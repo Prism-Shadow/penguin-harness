@@ -10,7 +10,7 @@ description: Manage your profile, preferences, archived chats, storage and passw
 
 ## Open Settings
 
-1. At the bottom of the sidebar, select your user row; if the sidebar is hidden, show it with its button in the top bar first. The account menu opens.
+1. At the bottom of the sidebar, select your user row, or your avatar when the sidebar is collapsed. The account menu opens.
 2. Select **Settings**.
 
 ## How the dialog is organized

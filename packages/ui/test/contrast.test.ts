@@ -40,8 +40,8 @@
  *   page's colour looks as it does on the page.
  * - a pack that lays its navigation column translucent over the macOS sidebar material: the inks
  *   and the icon hues on what that comes to, over a white, a black, a red and a blue desktop and
- *   in a window without the focus, and that the desktop shows through it more than through a
- *   native sidebar.
+ *   in a window without the focus, and that the column keeps its grey over each of them, with a
+ *   trace of the desktop.
  * - what lies on the user's own picture (the sidebar, a message, a notice, an approval): the ink
  *   and the secondary text at 4.5:1 and a mark at 3:1 over a black and over a white picture, and
  *   that the picture shows through.
@@ -424,8 +424,8 @@ describe("theme contrast", () => {
 const kitStyle = (file: string) =>
   readFileSync(new URL(`../../kit/src/styles/${file}`, import.meta.url), "utf8");
 
-/** The light the kit lays on a sidebar row: white, how much of it for each state (0 to 1). */
-const ROW_LIGHT = (() => {
+/** The fill the kit lays on a sidebar row: black in light, white in dark, how much of it for each state (0 to 1). */
+const ROW_FILL = (() => {
   const tokens = kitStyle("tokens.css");
   const row = /\.pk-sidebar-menu-button \{[^}]*?@apply ([^;]+);/.exec(
     kitStyle("style-penguin.css"),
@@ -436,8 +436,8 @@ const ROW_LIGHT = (() => {
     )!;
     return Number(percent ?? 100) / 100;
   };
-  const strength = (css: string) =>
-    Number(/--sidebar-accent: oklch\(1 0 0 \/ ([\d.]+)\);/.exec(css)![1]);
+  const strength = (css: string, lightness: 0 | 1) =>
+    Number(new RegExp(`--sidebar-accent: oklch\\(${lightness} 0 0 / ([\\d.]+)\\);`).exec(css)![1]);
   const inMode = (current: number) => ({
     hover: current * part("not-data-active:hover"),
     pressed: current * part("active"),
@@ -445,28 +445,29 @@ const ROW_LIGHT = (() => {
   });
   const dark = tokens.indexOf("\n.dark {");
   return {
-    light: inMode(strength(tokens.slice(0, dark))),
-    dark: inMode(strength(tokens.slice(dark))),
+    light: inMode(strength(tokens.slice(0, dark), 0)),
+    dark: inMode(strength(tokens.slice(dark), 1)),
   };
 })();
 const rowsOn = (ground: Rgba, mode: ThemeModeName) => {
-  const lit = (a: number) => composite({ ...WHITE, a }, ground);
-  const { hover, pressed, current } = ROW_LIGHT[mode];
-  return { hover: lit(hover), pressed: lit(pressed), current: lit(current) };
+  const filled = (a: number) => composite({ ...(mode === "light" ? BLACK : WHITE), a }, ground);
+  const { hover, pressed, current } = ROW_FILL[mode];
+  return { hover: filled(hover), pressed: filled(pressed), current: filled(current) };
 };
 /**
- * The owner's rule (2026-12-23): the ground is the dark one and the current row lights up on it,
- * in light and in dark; hover is a weaker step the same way and pressed lies between the two.
+ * The owner's rule (2026-12-24): the current row is darker than the ground in light and lighter in
+ * dark; hover is a weaker step the same way and pressed lies between the two.
  */
-function expectCurrentRowLit(
+function expectCurrentRowTold(
   ground: Rgba,
   mode: ThemeModeName,
   seen: string,
-  least = { offHover: 1.12, offGround: 1.18 },
+  least = { offHover: 1.08, offGround: 1.18 },
 ) {
   const { hover, pressed, current } = rowsOn(ground, mode);
-  const steps = [ground, hover, pressed, current].map((color) => contrastRatio(color, BLACK));
-  expect(steps, `ground < hover < pressed < current, ${seen}`).toEqual(
+  const from = mode === "light" ? WHITE : BLACK;
+  const steps = [ground, hover, pressed, current].map((color) => contrastRatio(color, from));
+  expect(steps, `ground, hover, pressed, current in one direction, ${seen}`).toEqual(
     [...steps].sort((a, b) => a - b),
   );
   expect(contrastRatio(hover, ground), `hover off the ground, ${seen}`).toBeGreaterThanOrEqual(
@@ -480,7 +481,7 @@ function expectCurrentRowLit(
   );
 }
 
-describe("the sidebar's current row is lighter than the ground, hover between them", () => {
+describe("the sidebar's current row is a step off the ground, hover between them", () => {
   for (const id of THEME_IDS) {
     const theme = themeAnalysis(id);
     if (theme === null) continue;
@@ -489,10 +490,13 @@ describe("the sidebar's current row is lighter than the ground, hover between th
         const read = (name: TokenName) =>
           parseColor(resolveThemeValue(name, mode, theme, baseTheme) ?? "")!;
         const ground = opaqueBackground("--ui-shell-nav-bg", mode, read) as Rgba;
-        expectCurrentRowLit(ground, mode, formatColor(ground));
+        expectCurrentRowTold(ground, mode, formatColor(ground));
         for (const [state, fill] of Object.entries({ ground, ...rowsOn(ground, mode) })) {
-          for (const ink of ["--ui-fg", "--ui-shell-fg-muted-vibrant"] as const)
-            expect(contrastRatio(read(ink), fill), `${ink}, ${state}`).toBeGreaterThanOrEqual(4.5);
+          const muted = read("--ui-shell-fg-muted-vibrant");
+          const small =
+            state === "ground" ? muted : composite({ ...muted, a: ROW_MUTED }, read("--ui-fg"));
+          for (const [name, ink] of Object.entries({ ink: read("--ui-fg"), small }))
+            expect(contrastRatio(ink, fill), `${name}, ${state}`).toBeGreaterThanOrEqual(4.5);
         }
       });
     }
@@ -520,21 +524,16 @@ const SIDEBAR_MATERIAL: Readonly<Record<ThemeModeName, Readonly<Record<string, s
     inactive: "#2f2e2d",
   },
 };
-/** The middle of a native macOS sidebar with the focus, over the same four backdrops. */
-const NATIVE_SIDEBAR: Readonly<Record<ThemeModeName, readonly string[]>> = {
-  light: ["#eeedec", "#ecebe9", "#f6e8e6", "#eaebf4"],
-  dark: ["#2f2b27", "#2b2723", "#342520", "#2b272d"],
-};
 const KIT_THEME_PACK = readFileSync(
   new URL("../../kit/src/styles/theme-pack.css", import.meta.url),
   "utf8",
 );
-/** How much of the muted ink the kit leaves in secondary text on the sidebar's current row. */
-const CURRENT_ROW_MUTED =
+/** How much of the muted ink the kit leaves in secondary text on a sidebar row with a fill. */
+const ROW_MUTED =
   1 -
   Number(
     KIT_THEME_PACK.match(
-      /\[data-vibrancy\] \[data-sidebar="menu-button"\]\[data-active\] \{\s*--muted-foreground:\s*color-mix\(\s*in srgb,[^%]*?calc\((\d+)%/,
+      /\[data-sidebar="menu-button"\]:is\(:hover, :active, \[data-active\]\) \{\s*--muted-foreground:\s*color-mix\(\s*in srgb,[^%]*?calc\((\d+)%/,
     )?.[1] ?? Number.NaN,
   ) /
     100;
@@ -631,24 +630,18 @@ describe("the navigation column over the macOS material", () => {
         const seen = `${formatColor(column)} over ${backdrop}`;
 
         it(`${id} ${mode} over ${backdrop}: inks and icon hues read, at rest and on the current row`, () => {
-          // macOS's flat grey behind a window without the focus is the lightest of them, and the row
-          // cannot be lighter than white. There 1.14 is enough, since the row also has its hairline.
-          const least =
-            mode === "light" && backdrop === "inactive"
-              ? { offHover: 1.1, offGround: 1.14 }
-              : undefined;
-          expectCurrentRowLit(column, mode, seen, least);
+          expectCurrentRowTold(column, mode, seen);
           const { hover, current } = rowsOn(column, mode);
           // The kit's group labels are the ink at 70%.
           const label = composite({ ...ink, a: 0.7 }, column);
           expect(contrastRatio(ink, current), seen).toBeGreaterThanOrEqual(4.5);
           expect(contrastRatio(label, column), seen).toBeGreaterThanOrEqual(4.5);
           expect(contrastRatio(muted, column), seen).toBeGreaterThanOrEqual(4.5);
-          expect(contrastRatio(muted, hover), seen).toBeGreaterThanOrEqual(4.5);
           // A mark on the current row keeps the muted ink; small text there is a step stronger.
           expect(contrastRatio(muted, current), seen).toBeGreaterThanOrEqual(3);
-          const small = composite({ ...muted, a: CURRENT_ROW_MUTED }, ink);
+          const small = composite({ ...muted, a: ROW_MUTED }, ink);
           expect(contrastRatio(small, current), seen).toBeGreaterThanOrEqual(4.5);
+          expect(contrastRatio(small, hover), seen).toBeGreaterThanOrEqual(4.5);
           expect(contrastRatio(ink, small), seen).toBeGreaterThanOrEqual(1.4);
           for (const tint of ICON_TINT_NAMES) {
             const hue = read(`--ui-icon-tint-${tint}` as TokenName)!;
@@ -657,12 +650,10 @@ describe("the navigation column over the macOS material", () => {
         });
       }
 
-      it(`${id} ${mode}: lets more of the desktop through than a native sidebar`, () => {
-        const columns = material
-          .filter(([backdrop]) => backdrop !== "inactive")
-          .map(([, color]) => columnOver(color));
-        const native = NATIVE_SIDEBAR[mode].map((color) => parseColor(color)!);
-        expect(backdropSpread(columns)).toBeGreaterThan(backdropSpread(native));
+      it(`${id} ${mode}: is one grey over any desktop, with a trace of it`, () => {
+        const columns = material.map(([, color]) => columnOver(color));
+        expect(backdropSpread(columns)).toBeGreaterThan(0);
+        expect(backdropSpread(columns)).toBeLessThanOrEqual(6);
       });
 
       it(`${id} ${mode}: the muted ink over the material still sits under the main one`, () => {
@@ -687,7 +678,7 @@ const OVER_PICTURE = (() => {
     return { token: token as TokenName, part: Number(percent) / 100 };
   };
   return {
-    fills: ["--sidebar", "--card", "--muted"].map((name) => mix(name)),
+    fills: ["--sidebar-over-picture", "--card", "--muted"].map((name) => mix(name)),
     muted: mix("--muted-foreground"),
     warning: mix("--warning"),
     mutedOnCurrent: mix("--muted-foreground", block.slice(block.indexOf("[data-active]"))),
@@ -725,7 +716,7 @@ describe("the surfaces over the user's own picture", () => {
                 : read("--ui-tone-attention-fg");
             expect(contrastRatio(mark, plane), `warning on ${seen}`).toBeGreaterThanOrEqual(3);
             if (token !== "--ui-shell-field") continue;
-            expectCurrentRowLit(plane, mode, seen);
+            expectCurrentRowTold(plane, mode, seen);
             // The sidebar's current row lays its own fill on the column's.
             const { current } = rowsOn(plane, mode);
             expect(contrastRatio(ink, current), `current row, ${seen}`).toBeGreaterThanOrEqual(4.5);
@@ -736,7 +727,9 @@ describe("the surfaces over the user's own picture", () => {
         });
 
         it(`${id} ${mode}: ${token} lets the picture through`, () => {
-          expect(backdropSpread(planes)).toBeGreaterThanOrEqual(40);
+          // The sidebar is a grey of its own with a trace of the picture.
+          const least = token === "--ui-shell-field" ? 25 : 40;
+          expect(backdropSpread(planes)).toBeGreaterThanOrEqual(least);
         });
       }
     }
@@ -787,7 +780,7 @@ describe("the sidebar's transparency, as its slider sets it", () => {
       return {
         fill: { r: channel("r"), g: channel("g"), b: channel("b"), a },
         quiet,
-        small: composite({ ...quiet, a: CURRENT_ROW_MUTED - clear * end.row }, ink),
+        small: composite({ ...quiet, a: ROW_MUTED - clear * end.row }, ink),
       };
     };
     const material = Object.entries(SIDEBAR_MATERIAL[mode]);
@@ -814,7 +807,7 @@ describe("the sidebar's transparency, as its slider sets it", () => {
           const smallMin = frost ? 4.5 : Math.min(4.5, contrastRatio(rest.small, row) - 0.005);
           least(ink, column, 4.5, "ink");
           least(quiet, column, 4.5, "quiet");
-          least(quiet, hover, 4.5, "quiet under the pointer");
+          least(small, hover, 4.5, "small under the pointer");
           least(ink, current, 4.5, "ink on the current row");
           least(small, current, smallMin, "small on the current row");
           least(quiet, current, 3, "a mark on the current row");

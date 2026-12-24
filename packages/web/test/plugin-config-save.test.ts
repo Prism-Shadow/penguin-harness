@@ -239,15 +239,23 @@ describe("a plugin settings card", () => {
     expect(bare.container.textContent).not.toContain(en.settings.pluginPage.options);
   });
 
-  it("puts the focus on the refused line of a list", async () => {
+  it.each([
     // As an older server says it, naming the field and the line in the message alone.
-    stubFetch(() => apiError(400, "plugin_config_invalid", '"index" must be a URL: not a url'));
+    ["plugin_config_invalid", undefined, '"index" must be a URL: not a url'],
+    [
+      "invalid_http_url",
+      { field: "index", value: "not a url" },
+      en.errors.invalidHttpUrl("not a url"),
+    ],
+  ])("puts the focus on the refused line of a list (%s)", async (code, details, said) => {
+    const message = '"index" must be a URL: not a url';
+    stubFetch(() => json({ error: { code, message, details } }, 400));
     await mount(h(Page, { entries: [listEntry()] }));
     await type(field("Index 2"), "not a url");
     await click(button("Save"));
     expect(document.activeElement).toBe(field("Index 2"));
     const alerts = [...document.querySelectorAll('[role="alert"]')];
-    expect(alerts.map((a) => a.textContent)).toEqual(['"index" must be a URL: not a url']);
+    expect(alerts.map((a) => a.textContent)).toEqual([said]);
     expect(field("Index 2").getAttribute("aria-describedby")).toBe(alerts[0]!.id);
     expect(field("Index 2").getAttribute("aria-invalid")).toBe("true");
     expect(field("Index 1").getAttribute("aria-invalid")).not.toBe("true");

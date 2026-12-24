@@ -33,7 +33,7 @@ test("folding the sidebar leaves the page's and the lists' elements alone", asyn
   await page.setViewportSize({ width: 1440, height: 900 });
   await provisionAndLogin(page.request, `foldstyle${process.pid}`, "password123");
   await page.goto(`${BASE}/agents`);
-  const lists = '[data-slot="sidebar-content"]';
+  const lists = '[data-slot="sidebar-content"] [data-list]';
   await fill(page, '[data-slot="page-frame-content"] > *');
   await fill(page, lists);
   await page.locator(lists).evaluate((host) => {

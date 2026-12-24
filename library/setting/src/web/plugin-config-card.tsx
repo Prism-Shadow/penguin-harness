@@ -30,7 +30,16 @@
  * It is laid out as the Settings route's sections (plugin-group-page.tsx): the group's cards of
  * rows, a nested group as a card of its own, Reset and Save as the footer of what they save.
  */
-import { useEffect, useRef, useState } from "react";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type Dispatch,
+  type ReactNode,
+  type SetStateAction,
+} from "react";
 import type {
   PluginConfigEntry,
   PluginConfigField,
@@ -64,7 +73,7 @@ import {
 import { ConfigField } from "./plugin-config-field";
 import { listLinesOf } from "./plugin-config-list-editor";
 import { ConfigNotices } from "./plugin-config-heading";
-import { PluginGroupPage } from "./plugin-group-page";
+import { PluginGroupPage, type PluginGroupPageProps } from "./plugin-group-page";
 import { SettingsCard, SettingsFormFooter, SettingsRow } from "./settings-kit";
 
 /** A card's draft: each member entry's typed fields, and the secrets the next Save clears. */
@@ -174,6 +183,38 @@ function refusedLine(lines: readonly string[], e: ApiError): number {
   });
 }
 
+/** What a page that lays a group out by itself is given: the group's page, and a write of its own. */
+export interface GroupLayout extends PluginGroupPageProps {
+  /**
+   * Stores `values` of the group at once, as a switch does, and puts them in the draft too, so a
+   * form beside the control isn't left behind. Resolves with whether they were stored. `named` is
+   * what was chosen, for a question about it; `onWrite` is called once it is being stored.
+   */
+  apply: (
+    values: Record<string, unknown>,
+    on?: { named?: string; onWrite?: () => void },
+  ) => Promise<boolean>;
+}
+
+/**
+ * Asked with every change before a card stores it, a switch, a Save or a page's own control alike:
+ * false leaves it unstored. A page whose settings hold something back gives it to the cards inside.
+ */
+export type AskBeforeSave = (change: {
+  entry: PluginConfigEntry;
+  values: Record<string, unknown>;
+  named?: string | undefined;
+  /** Where it is stored: null for this server. */
+  machine: string | null;
+  /** The entry as the server has it now; null when it doesn't say. */
+  read: () => Promise<PluginConfigEntry | null>;
+}) => Promise<boolean>;
+export const SaveGuard = createContext<AskBeforeSave | null>(null);
+
+/** So long the server has to say what it holds, and so long until the wait is shown. */
+const READ_MS = 5000;
+const SHOWN_MS = 300;
+
 export interface PluginCardProps {
   /** The card's own entry, then the entries drawn inside it. */
   members: readonly PluginConfigEntry[];
@@ -181,7 +222,8 @@ export interface PluginCardProps {
   machine: string | null;
   /** What on the page is mid-write (a card's save, a switch, an action); everything waits for it. */
   busy: string | null;
-  setBusy: (busy: string | null) => void;
+  /** Shared with the page: whoever marked it clears only its own mark. */
+  setBusy: Dispatch<SetStateAction<string | null>>;
   locale: Locale;
   /** One entry's stored state changed: the page takes it as the new truth. */
   onStored: (entry: PluginConfigEntry) => void;
@@ -191,8 +233,8 @@ export interface PluginCardProps {
   onAction: (entry: PluginConfigEntry, action: string) => void;
   /** An entry's `switch` was turned on (and stored). */
   onSwitchedOn: (entry: PluginConfigEntry) => void;
-  /** Kept for callers: every group is laid out as the route's sections now. */
-  layout?: "page";
+  /** Lays the group out in place of its page (plugin-group-page.tsx). */
+  layout?: ((group: GroupLayout) => ReactNode) | undefined;
   /** On a plugin's page holding more than one group: each is headed by its own title. */
   titled?: boolean;
   /** On a page: whether its options have a heading (plugin-group-page.tsx). */
@@ -200,6 +242,7 @@ export interface PluginCardProps {
 }
 
 export function PluginCard({
+  layout,
   titled = false,
   headed = true,
   members,
@@ -233,12 +276,13 @@ export function PluginCard({
   const root = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const at = focusAt.current;
-    if (busy !== null || at === null) return;
+    const page = root.current;
+    if (busy !== null || at === null || page === null) return;
     focusAt.current = null;
     // Save let the focus go as it was held or hidden; focus that is somewhere else by now stays there.
     const active = document.activeElement;
-    if (active !== null && active !== document.body && !root.current!.contains(active)) return;
-    const row = root.current!.querySelector(
+    if (active !== null && active !== document.body && !page.contains(active)) return;
+    const row = page.querySelector(
       `[data-settings-anchor="${CSS.escape(fieldAnchor(at.entry, at.name))}"]`,
     );
     const controls = (row?.closest("[data-plugin-field]") ?? row)?.querySelectorAll<HTMLElement>(
@@ -249,6 +293,17 @@ export function PluginCard({
   });
   /** Switches mid-write, at the position they were flipped to. */
   const [flipping, setFlipping] = useState<Record<string, boolean>>({});
+
+  const guard = useContext(SaveGuard);
+  /** From the question about a change to the server's answer, nothing else is stored. */
+  const storing = useRef(false);
+  /** How many writes have begun: a reading that one overtook no longer speaks for the card. */
+  const writes = useRef(0);
+  const beginWrite = (key: string) => {
+    writes.current += 1;
+    setBusy(key);
+  };
+  const free = (key: string) => setBusy((now) => (now === key ? null : now));
 
   const unparsed = unparsedNumbers(members, form.draft);
   // Checked on Save, by entry; after the first press, as the boxes change. Reset clears it.
@@ -296,32 +351,100 @@ export function PluginCard({
       clearing: on ? [...new Set([...prev.clearing, key])] : prev.clearing.filter((k) => k !== key),
     }));
 
-  /** A switch: its own value, to its own entry, now. */
-  const flip = async (entry: PluginConfigEntry, name: string, next: boolean) => {
-    if (busy !== null) return;
-    const key = keyOf(entry.name, name);
-    setFlipping((prev) => ({ ...prev, [key]: next }));
-    setBusy(key);
+  /** Reads the entry again and shows it, for what another window or a lost answer changed. */
+  const readAgain = async (entry: PluginConfigEntry): Promise<PluginConfigEntry | null> => {
+    const begun = writes.current;
+    const overtaken = () => writes.current !== begun;
+    const mark = keyOf(entry.name, "read");
+    const shown = window.setTimeout(() => setBusy((now) => now ?? mark), SHOWN_MS);
+    let late = 0;
     try {
-      const res = await api.adminPutPluginConfig(
-        { name: entry.name, values: { [name]: next } },
-        machine,
-      );
+      const res = await Promise.race([
+        api.adminGetPluginConfig(machine),
+        new Promise<null>((done) => (late = window.setTimeout(() => done(null), READ_MS))),
+      ]);
+      const now = res?.plugins.find((e) => e.name === entry.name) ?? null;
+      if (now !== null && !overtaken() && !sameValue(now.values, entry.values)) {
+        onStored(now);
+        dispatchPluginConfigSaved({ group: entry.name, card: card.name });
+      }
+      return now;
+    } catch {
+      return null;
+    } finally {
+      clearTimeout(shown);
+      clearTimeout(late);
+      free(mark);
+    }
+  };
+
+  /** Whether `values` may be stored: the page's guard is asked, where there is one. */
+  const mayStore = async (
+    entry: PluginConfigEntry,
+    values: Record<string, unknown>,
+    named?: string,
+  ): Promise<boolean> =>
+    guard === null || guard({ entry, values, named, machine, read: () => readAgain(entry) });
+
+  /** Writes `values` to their entry now; the answer is the new truth. Whether it was stored. */
+  const write = async (
+    entry: PluginConfigEntry,
+    key: string,
+    values: Record<string, unknown>,
+    on: { named?: string; onWrite?: () => void } = {},
+  ): Promise<boolean> => {
+    if (storing.current) return false;
+    storing.current = true;
+    try {
+      if (!(await mayStore(entry, values, on.named))) return false;
+      beginWrite(key);
+      on.onWrite?.();
+      const res = await api.adminPutPluginConfig({ name: entry.name, values }, machine);
       const stored = res.plugins.find((e) => e.name === entry.name);
       if (stored !== undefined) onStored(stored);
       else onStoredAll(res.plugins);
       dispatchPluginConfigSaved({ group: entry.name, card: card.name });
-      if (next && name === entry.configuration.switch) onSwitchedOn(stored ?? entry);
+      const name = entry.configuration.switch;
+      if (name !== undefined && values[name] === true) onSwitchedOn(stored ?? entry);
+      return true;
     } catch (e) {
       toastApiError(e);
+      // It may have been stored all the same, and only the answer lost.
+      if (guard !== null) void readAgain(entry);
+      return false;
     } finally {
-      setFlipping((prev) => {
-        const rest = { ...prev };
-        delete rest[key];
-        return rest;
-      });
-      setBusy(null);
+      storing.current = false;
+      free(key);
     }
+  };
+
+  /** A switch: its own value, to its own entry, now. */
+  const flip = async (entry: PluginConfigEntry, name: string, next: boolean) => {
+    if (busy !== null) return;
+    const key = keyOf(entry.name, name);
+    await write(
+      entry,
+      key,
+      { [name]: next },
+      { onWrite: () => setFlipping((prev) => ({ ...prev, [key]: next })) },
+    );
+    setFlipping((prev) => {
+      const rest = { ...prev };
+      delete rest[key];
+      return rest;
+    });
+  };
+
+  /** `GroupLayout.apply`: the card's own entry, now. */
+  const apply: GroupLayout["apply"] = async (values, on) => {
+    if (busy !== null) return false;
+    const stored = await write(card, keyOf(card.name, "apply"), values, on);
+    if (stored) {
+      for (const [name, field] of typedFields(card)) {
+        if (name in values && field.type !== "secret") patch(card.name, name, values[name]);
+      }
+    }
+    return stored;
   };
 
   /** Whether something typed in the entry's own fields is unsaved. */
@@ -342,9 +465,12 @@ export function PluginCard({
     if (busy !== null || values === null) return;
     setSubmitted((prev) => [...new Set([...prev, entry.name])]);
     if (unparsed.some((key) => isOf(entry.name, key))) return;
-    setBusy(entry.name);
-    clearErrors(entry);
+    if (storing.current) return;
+    storing.current = true;
     try {
+      if (!(await mayStore(entry, values))) return;
+      beginWrite(entry.name);
+      clearErrors(entry);
       const res = await api.adminPutPluginConfig({ name: entry.name, values }, machine);
       const stored = res.plugins.find((e) => e.name === entry.name);
       if (stored !== undefined) onStored(stored);
@@ -376,9 +502,14 @@ export function PluginCard({
           name: named.split(".")[0]!,
           ...(line >= 0 ? { line } : {}),
         };
-      } else toastApiError(e);
+      } else {
+        toastApiError(e);
+        // A named field is a no: nothing was stored. Anything else may have been, all the same.
+        if (guard !== null) void readAgain(entry);
+      }
     } finally {
-      setBusy(null);
+      storing.current = false;
+      free(entry.name);
     }
   };
 
@@ -539,20 +670,19 @@ export function PluginCard({
       nestedCard(child)
     ),
   );
-  return (
-    <PluginGroupPage
-      ref={root}
-      entry={card}
-      live={live}
-      titled={titled}
-      headed={headed}
-      drawn={drawnFields(card, viewOf(card))}
-      control={(name, field) => control(card, name, field)}
-      disabled={busy !== null}
-      onAction={(action) => onAction(card, action)}
-      locale={locale}
-      nested={nested.length > 0 ? nested : null}
-      footer={footerOf(card)}
-    />
-  );
+  const page: PluginGroupPageProps = {
+    ref: root,
+    entry: card,
+    live,
+    titled,
+    headed,
+    drawn: drawnFields(card, viewOf(card)),
+    control: (name, field) => control(card, name, field),
+    disabled: busy !== null,
+    onAction: (action) => onAction(card, action),
+    locale,
+    nested: nested.length > 0 ? nested : null,
+    footer: footerOf(card),
+  };
+  return layout === undefined ? <PluginGroupPage {...page} /> : layout({ ...page, apply });
 }

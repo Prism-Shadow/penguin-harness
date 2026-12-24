@@ -344,7 +344,7 @@ export function ModelPickerPanel({
                   variant="ghost"
                   size="sm"
                   onClick={() => openModels()}
-                  className="w-full justify-start gap-2 px-2.5 text-muted-foreground hover:bg-sidebar-accent/30"
+                  className="w-full justify-start gap-2 px-2.5 text-muted-foreground hover:bg-sidebar-accent/50"
                 >
                   <span className="grid size-4.5 shrink-0 place-items-center">
                     <Settings2Icon />
@@ -449,7 +449,7 @@ const RailEntry = memo(function RailEntry({
         // Lit on a darker ground, as the sidebar's current row is.
         chosen
           ? "bg-sidebar-accent font-medium ring-1 ring-edge-soft ring-inset hover:bg-sidebar-accent"
-          : "hover:bg-sidebar-accent/30",
+          : "hover:bg-sidebar-accent/50",
         count === 0 && "text-muted-foreground",
       )}
     >
