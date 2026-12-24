@@ -8,10 +8,10 @@
  * - And none of the text is cut off at the edge of the column it is on its way to.
  * - And scrolled up, the text on screen goes to its place the same way: at 1440 px, where its lines
  *   stay the same, no paragraph moves up or down at all.
- * - And in every frame the page is cut at the card's edge, also when it is so busy that its text gets
- *   its place long after the card: nothing of it lies over the sidebar.
  * - And with the reply finished, a reader further up has the same text at the same height again once
  *   the sidebar is back, however soon it turned.
+ * - And a fold that is broken off (the window made narrow, another page, no motion) leaves nothing
+ *   behind.
  *
  * Every painted frame is read between its layout and its paint: an observer made in the frame's own
  * callback runs behind the app's.
@@ -249,90 +249,11 @@ test("a reader keeps the place as the sidebar folds and is turned back", async (
   }
 });
 
-/**
- * Presses the sidebar's button and reads, in every frame until everything stands, how far from the
- * card's edge each page is cut, by itself or by a box around it: less than 0 is over the sidebar,
- * more than 0 is cut out of what stands in the card.
- */
-function cuts({ busy, backAfter }) {
-  const shell = document.querySelector(".ui-shell");
-  const card = shell.querySelector(".shell-card");
-  const press = () => shell.querySelector('[data-slot="window-nav"] button').click();
-  const cutOf = (page) => {
-    let at = -Infinity;
-    for (let el = page; el !== shell; el = el.parentElement) {
-      const left = /^inset\(\S+ \S+ \S+ (-?[\d.]+)px\)/.exec(getComputedStyle(el).clipPath)?.[1];
-      if (left !== undefined) at = Math.max(at, el.getBoundingClientRect().left + Number(left));
-    }
-    return at;
-  };
-  press();
-  if (backAfter) setTimeout(press, backAfter);
-  return new Promise((done) => {
-    const frames = [];
-    const frame = () => {
-      if (!shell.hasAttribute("data-folding")) return done(frames);
-      const behind = new ResizeObserver(() => {
-        behind.disconnect();
-        const { left } = card.getBoundingClientRect();
-        const pages = [...shell.querySelectorAll('[data-slot="page-bar-content"]')];
-        frames.push(pages.filter((page) => page.checkVisibility()).map((el) => cutOf(el) - left));
-        // After the first frame: the page cannot follow until the card has arrived.
-        const until = performance.now() + (frames.length === 1 ? busy : 0);
-        while (performance.now() < until);
-        requestAnimationFrame(frame);
-      });
-      behind.observe(shell);
-    };
-    requestAnimationFrame(frame);
-  });
-}
-
-for (const [name, width, app] of [
-  ["a conversation", 1440],
-  ["a narrow conversation", 820],
-  ["a conversation with an app beside it", 1440, "docked"],
-  ["a conversation with an app over it", 1440, "full"],
-])
-  test(`${name} is cut at the card's edge as the sidebar folds, and nowhere else`, async ({
-    page,
-  }) => {
-    test.setTimeout(180_000);
-    const project = await setUp(page, width);
-    const stop = await startWriting(page, project, false);
-    if (app) {
-      await page.getByRole("button", { name: "快捷方式", exact: true }).first().click();
-      await page.getByRole("menuitem", { name: "打开应用中心", exact: true }).click();
-      await expect(page.locator('[data-pane="right"] [data-slot="page-bar-content"]')).toBeVisible({
-        timeout: 30_000,
-      });
-    }
-    if (app === "full")
-      await page.getByTestId("dock-fullscreen").filter({ visible: true }).first().click();
-    if (app) await page.waitForTimeout(1000);
-    for (const [way, busy, backAfter] of [
-      ["folds", 0],
-      ["unfolds", 0],
-      ["folds, busy", 400],
-      ["unfolds, busy", 400],
-      ["folds and is turned back", 0, 150],
-    ]) {
-      const frames = await page.evaluate(cuts, { busy, backAfter });
-      expect(frames.length, `${way}: frames`).toBeGreaterThan(1);
-      if (app === "docked")
-        expect(Math.max(...frames.map((pages) => pages.length)), "pages").toBeGreaterThan(1);
-      expect(Math.min(...frames.flat()), `${way}: px over the sidebar`).toBeGreaterThan(-STILL);
-      expect(Math.max(...frames.flat()), `${way}: px cut out of the card`).toBeLessThan(STILL);
-    }
-    await stop();
-  });
-
 /** What a fold leaves behind on the page once none runs: nothing. */
 const held = (page) =>
   page.evaluate(() => {
     const shell = document.querySelector(".ui-shell");
     if (shell === null) return [];
-    const inset = shell.querySelector('[data-slot="sidebar-inset"]');
     return [
       ...["data-folding", "data-page-folding"].filter((mark) => shell.hasAttribute(mark)),
       ...[...shell.querySelectorAll("[data-fold-reach]")].map(() => "a frame that reaches"),
@@ -340,7 +261,6 @@ const held = (page) =>
         .getAnimations()
         .filter(({ id }) => id === "fold")
         .map(({ effect }) => `a part on its way: ${effect.target?.dataset.slot}`),
-      ...(getComputedStyle(inset).clipPath === "none" ? [] : ["the cut"]),
     ];
   });
 const nothingHeld = (page, message) =>

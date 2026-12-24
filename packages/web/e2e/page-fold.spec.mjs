@@ -517,6 +517,8 @@ test("nothing on a page jumps as the sidebar folds", async ({ page }) => {
     await expect(loading.filter({ visible: true }))
       .toHaveCount(0, { timeout: 15_000 })
       .catch(() => {});
+    // Nor is a notice that goes by itself: the page's own, about a list that is still coming in.
+    await expect(tab.getByText("个插件来源仍在加载")).toHaveCount(0, { timeout: 60_000 });
     await turnAtWidths(tab, entry.name, [1440, 1280, 1024, 900]);
   });
 });
