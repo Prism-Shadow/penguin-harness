@@ -63,25 +63,6 @@ export const OWNER_SEES = [
     spec: "page-fold",
     minutes: 4.0,
     breaks: "Something on the page jumps or is gone for a moment while the sidebar folds",
-    known: [
-      {
-        title: "nothing on a page jumps as the sidebar folds",
-        says: [
-          "agent at 1024",
-          "app center at 1440",
-          "agent at 900",
-          "company calendar at",
-          "company finance at 900",
-          "company handbook at 1280",
-          "plugins at 1280, unfolding",
-          "plugins at 1024, unfolding",
-          "plugins at 900, unfolding",
-          "tasks at",
-          "usage at",
-        ],
-        branch: "kit/fold-forms",
-      },
-    ],
   },
   {
     spec: "fold-icons",

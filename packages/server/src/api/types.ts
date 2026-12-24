@@ -137,6 +137,7 @@ import type { StoredKeybindings } from "@prismshadow/penguin-library-setting/typ
 import type {
   BackgroundSettingsDto,
   OwnFontsDto,
+  OwnThemeDto,
 } from "@prismshadow/penguin-library-auth/account-settings";
 import type { PinnedBalance } from "@prismshadow/penguin-library-auth/me-routes";
 import type { DraftShortcut } from "@prismshadow/penguin-library-workspace/drafts";
@@ -570,6 +571,10 @@ export interface UiPrefs {
   fontMono?: string | null;
   /** The user's own fonts, which show where the choice of that kind is "own". */
   ownFonts?: OwnFontsDto | null;
+  /** The user's own themes, each a base theme and the values that differ from it. */
+  ownThemes?: OwnThemeDto[] | null;
+  /** The id of the own theme that shows; none when absent. */
+  ownTheme?: string | null;
   /** Interface language: zh / en / system. */
   lang?: string | null;
   /** Display currency for prices. */
@@ -629,6 +634,12 @@ type HostServerEvent =
    * signed-in tab re-reads `GET /api/themes`. No payload; on the user channel of everyone online.
    */
   | { type: "themes_changed" }
+  /**
+   * Unsent drafts of this user changed on the account: `drafts` names each by its key with the
+   * `draftMark` of what is stored now. A page that shows one, and does not know that state, reads
+   * it (`GET /api/me/drafts?key=`). On that user's channel alone.
+   */
+  | { type: "drafts_changed"; drafts: Record<string, string> }
   /**
    * What an Agent has installed changed through this server: a plugin, a Skill, a hook package or
    * an MCP server was installed, imported, updated or uninstalled. A tab that shows the Agent's
@@ -1066,6 +1077,7 @@ export type {
   BackgroundSettingsDto,
   OwnFontDto,
   OwnFontsDto,
+  OwnThemeDto,
 } from "@prismshadow/penguin-library-auth/account-settings";
 
 export type {
@@ -1082,6 +1094,7 @@ export type {
   BackgroundImageRequest,
   BackgroundImageResponse,
   DraftsPatchRequest,
+  DraftsPatchResponse,
   DraftsResponse,
   MeResponse,
   PasswordChangeRequest,
@@ -1311,6 +1324,8 @@ export {
   DRAFTS_PATCH_MAX_ENTRIES,
   DRAFT_KINDS,
   DRAFT_VALUE_MAX_CHARS,
+  NO_DRAFT_MARK,
+  draftMark,
 } from "@prismshadow/penguin-library-workspace/drafts";
 
 /**

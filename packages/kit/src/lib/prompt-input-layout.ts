@@ -565,6 +565,11 @@ type Step = { need: number; least: string[] }
 
 const rows = new WeakMap<Element, () => void>()
 
+/** What Base UI puts beside an open popup's trigger: empty, out of the flow, so no word changed. */
+const GUARDS = "[data-base-ui-focus-guard], [aria-owns]:empty"
+const onlyGuards = ({ type, addedNodes, removedNodes }: MutationRecord) =>
+  type === "childList" && [...addedNodes, ...removedNodes].every((node) => node instanceof Element && node.matches(GUARDS))
+
 /** Fits the details rows in `within` to the width they have now, for who moves a page before the frame is drawn. */
 export function fitPromptInputDetails(within: ParentNode): void {
   for (const row of within.querySelectorAll('[data-slot="prompt-input-details"]')) rows.get(row)?.()
@@ -622,7 +627,7 @@ export function useDetailsFit(ref: React.RefObject<HTMLElement | null>) {
       read(0)
       fit()
     }
-    const words = new MutationObserver(measure)
+    const words = new MutationObserver((records) => records.every(onlyGuards) || measure())
     words.observe(row, { childList: true, characterData: true, subtree: true })
     const sized = () => (row.offsetHeight === height && steps.length ? fit() : measure())
     rows.set(row, sized)

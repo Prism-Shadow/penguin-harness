@@ -16,9 +16,12 @@
  * previous user's text, Workspace, model selection, and handoff target — a cross-account information leak.
  */
 import type { ApprovalMode, SessionSandbox } from "@prismshadow/penguin-server/api";
-import { syncedStorage } from "@prismshadow/penguin-web/internal";
+import { syncedStorage, versionsOf, type Versions } from "@prismshadow/penguin-web/internal";
 
 const APPROVAL_MODES: ApprovalMode[] = ["always-ask", "read-only", "allow-all", "deny-all"];
+
+/** Goal mode in a draft: one value, so that a join of two drafts never parts it from its budget. */
+export type DraftGoal = true | { budget: string };
 
 export interface DraftCache {
   /**
@@ -27,6 +30,8 @@ export interface DraftCache {
    */
   id?: string;
   text?: string;
+  /** The writes of each page that are in it (lib/account-sync/versions.ts). */
+  v?: Versions;
   agentId?: string;
   workspace?: string;
   /**
@@ -64,8 +69,8 @@ export interface DraftCache {
   skills?: string[];
   /** Installed skills explicitly picked for an interjection, a subset of skills. */
   steeringSkills?: string[];
-  /** Start in goal mode (written by a plugin's quick start whose demo is a goal); cleared with the draft on send. */
-  goal?: true;
+  /** In goal mode, with the token budget as it was typed, if one was; cleared with the draft on send. */
+  goal?: DraftGoal;
   /** The composer's switches on in this draft (prompt-modes.ts); on send they move to the Session it creates. */
   promptHooks?: string[];
   /**
@@ -182,6 +187,8 @@ export function draftFromUnknown(parsed: unknown): DraftCache {
   const out: DraftCache = {};
   if (typeof o.id === "string") out.id = o.id;
   if (typeof o.text === "string") out.text = o.text;
+  const v = versionsOf(o);
+  if (v) out.v = v;
   if (typeof o.agentId === "string") out.agentId = o.agentId;
   if (typeof o.workspace === "string") out.workspace = o.workspace;
   if (typeof o.machineId === "string" && o.machineId !== "") out.machineId = o.machineId;
@@ -202,7 +209,9 @@ export function draftFromUnknown(parsed: unknown): DraftCache {
     }
   }
   if (o.aiPrefill === true) out.aiPrefill = true;
-  if (o.goal === true) out.goal = true;
+  const budget = (o.goal as { budget?: unknown } | null | undefined)?.budget;
+  if (typeof budget === "string") out.goal = { budget };
+  else if (o.goal === true) out.goal = true;
   const sending = parseSending(o.sending);
   if (sending) out.sending = sending;
   for (const list of ["tookBack", "sentOn"] as const) {
@@ -244,6 +253,15 @@ export function loadDraft(key: string, storage: DraftStorage = syncedStorage): D
     return parseDraft(storage.getItem(key));
   } catch {
     return {};
+  }
+}
+
+/** A stored draft's own text, as `BoxDraft` compares it; null when there is none. */
+export function storedDraft(key: string): string | null {
+  try {
+    return syncedStorage.getItem(key);
+  } catch {
+    return null;
   }
 }
 

@@ -548,7 +548,14 @@ function DelegatedTooltipTrigger({
   manager: TooltipManager
 }) {
   const pointerDownRef = React.useRef(false)
+  // The element the pointer is known to be over.
+  const overRef = React.useRef<HTMLElement | null>(null)
   const effectiveDisabled = triggerDisabled ?? record.disabled
+  const enter = (event: React.PointerEvent<HTMLElement>) => {
+    if (event.pointerType === "touch") return
+    overRef.current = event.currentTarget
+    if (!effectiveDisabled) manager.enter(record, event.currentTarget, { delay, closeDelay })
+  }
   return useRender({
     defaultTagName: "button",
     ref: ref as React.Ref<HTMLElement> | undefined,
@@ -556,18 +563,21 @@ function DelegatedTooltipTrigger({
     props: mergeProps<"button">(
       {
         "data-slot": "tooltip-trigger",
-        onPointerEnter: (event) => {
-          if (effectiveDisabled) return
-          if (event.pointerType !== "touch") {
-            manager.enter(record, event.currentTarget, { delay, closeDelay })
-          }
+        onPointerEnter: enter,
+        // A trigger that took the place of the element under the pointer may never hear that the
+        // pointer came: the browser names the element that is gone as the one it came from, and React
+        // waits for that one to be left. The next move tells it.
+        onPointerMove: (event) => {
+          if (overRef.current !== event.currentTarget) enter(event)
         },
         onPointerLeave: (event) => {
           pointerDownRef.current = false
+          overRef.current = null
           manager.leave(record, { closeDelay, event })
         },
-        onPointerDown: () => {
+        onPointerDown: (event) => {
           pointerDownRef.current = true
+          overRef.current = event.currentTarget
           if (closeOnClick) manager.dismiss(record)
         },
         onFocus: (event) => {

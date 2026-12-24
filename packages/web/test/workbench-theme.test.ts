@@ -30,7 +30,7 @@ import { THEME_PACK_ATTR } from "../src/lib/theme-pack-links";
 
 const appRoot = (classes: string[], fontSize: string, attrs: Record<string, string> = {}) => ({
   classList: { contains: (t: string) => classes.includes(t) },
-  style: { fontSize },
+  style: Object.assign([] as string[], { fontSize, getPropertyValue: () => "" }),
   getAttribute: (name: string) => attrs[name] ?? null,
 });
 

@@ -28,6 +28,7 @@ import type { Auth, UserInfo, Users } from "./auth.js";
 import type {
   BackgroundImageStore,
   DraftWrite,
+  StoredDraft,
   StoredFont,
   UserDraftsStore,
   UserFontsStore,
@@ -46,7 +47,7 @@ import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import type { Config } from "@prismshadow/penguin-library-http/host-ports";
 import type { Settings, UiPrefsStore } from "@prismshadow/penguin-library-setting";
 import type { StoredKeybindings } from "@prismshadow/penguin-library-setting/types";
-import type { BackgroundSettingsDto, OwnFontsDto } from "./account-settings.js";
+import type { BackgroundSettingsDto, OwnFontsDto, OwnThemeDto } from "./account-settings.js";
 import { validateAccountSettings } from "./account-settings.js";
 
 /** The cap this package enforces for a background image, in characters of the data URL (the server's api/types.ts re-exports it). */
@@ -154,6 +155,10 @@ export interface UiPrefs {
   fontMono?: string | null;
   /** The user's own fonts, which show where the choice of that kind is "own". */
   ownFonts?: OwnFontsDto | null;
+  /** The user's own themes, each a base theme and the values that differ from it. */
+  ownThemes?: OwnThemeDto[] | null;
+  /** The id of the own theme that shows; none when absent. */
+  ownTheme?: string | null;
   /** Interface language: zh / en / system. */
   lang?: string | null;
   /** Display currency for prices. */
@@ -199,18 +204,34 @@ export interface PrefsResponse {
   prefs: UiPrefs;
 }
 
-/** GET /api/me/drafts: every draft the account keeps, by key, as the JSON each was written with. */
+/**
+ * GET /api/me/drafts: every draft the account keeps, by key, as the JSON each was written with;
+ * with `?key=`, that one alone.
+ */
 export interface DraftsResponse {
   drafts: Record<string, unknown>;
+  /** The ones emptied last: sent or deleted, and not dropped to make room. */
+  emptied?: string[];
 }
 
 /**
  * PATCH /api/me/drafts: drafts to write, by key; `null` removes one. Applied together. When the
  * account then holds more than its bound, its least recently written drafts outside this patch
  * are dropped.
+ *
+ * `known` names, by key, the states of the draft this page has seen, as their `draftMark`. A draft
+ * the account holds in another state is left as it is and comes back in `held`, for the page to
+ * join its own words to. A key without `known` is written whatever is stored.
  */
 export interface DraftsPatchRequest {
   drafts: Record<string, unknown>;
+  known?: Record<string, string[]>;
+}
+
+/** What a patch with `known` answers; one without answers 204. */
+export interface DraftsPatchResponse {
+  /** The drafts that were not written, with what the account holds; null for an emptied one. */
+  held: Record<string, unknown>;
 }
 
 /** GET /api/me/background-image. */
@@ -388,6 +409,8 @@ export interface MeRouteDeps {
   parseDraftsPatch: (body: Record<string, unknown>) => readonly DraftWrite[];
   draftsMaxCount: number;
   draftsMaxTotalChars: number;
+  /** Tells the user's open pages which drafts have changed; the values are what is stored now. */
+  announceDrafts?: (userId: string, changed: readonly StoredDraft[]) => void;
   /** The fixed upload-limit constants (the setting domain's attachment-limits file owns the numbers). */
   fixedUploadLimits: FixedUploadLimits;
   /** The server's preview-target resolver. */
@@ -731,24 +754,37 @@ export function meRoutes(deps: MeRouteDeps): Hono<AppEnv> {
   /** Every draft the account keeps. A row whose JSON no longer parses is left out, not served broken. */
   app.get("/drafts", (c) => {
     const drafts: Record<string, unknown> = {};
+    const emptied: string[] = [];
+    const only = c.req.query("key");
     for (const row of deps.draftsRepo.list(c.var.user.userId)) {
+      if (only !== undefined && row.key !== only) continue;
+      if (row.valueJson === null) {
+        emptied.push(row.key);
+        continue;
+      }
       try {
         drafts[row.key] = JSON.parse(row.valueJson) as unknown;
       } catch {
         // Never written by this route (it stores JSON.stringify's output): a hand-edited row.
       }
     }
-    return c.json({ drafts } satisfies DraftsResponse);
+    return c.json({ drafts, emptied } satisfies DraftsResponse);
   });
 
   /** Writes and removes drafts together; past the account's bound, its oldest other drafts go. */
   app.patch("/drafts", async (c) => {
-    const writes = deps.parseDraftsPatch(await readJson(c));
-    deps.draftsRepo.apply(c.var.user.userId, writes, {
+    const body = await readJson(c);
+    const { userId } = c.var.user;
+    const { changed, held } = deps.draftsRepo.apply(userId, deps.parseDraftsPatch(body), {
       maxCount: deps.draftsMaxCount,
       maxChars: deps.draftsMaxTotalChars,
     });
-    return c.body(null, 204);
+    if (changed.length > 0) deps.announceDrafts?.(userId, changed);
+    if (body.known === undefined) return c.body(null, 204);
+    const parsed = (json: string | null): unknown => (json === null ? null : JSON.parse(json));
+    return c.json({
+      held: Object.fromEntries(held.map(({ key, valueJson }) => [key, parsed(valueJson)])),
+    } satisfies DraftsPatchResponse);
   });
 
   return app;

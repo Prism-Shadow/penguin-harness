@@ -65,7 +65,7 @@ async function sendAndCheck(page, field, draft) {
   await expect(field).toHaveValue("");
   await expect.poll(() => lastUserBubble(page).textContent()).toBe(draft);
   // The reply ends before the next draft, which would otherwise go out as a steer.
-  await expect(page.getByRole("button", { name: "停止" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "停止", exact: true })).toHaveCount(0);
 }
 
 test("typed drafts are sent character for character", async ({ page }) => {

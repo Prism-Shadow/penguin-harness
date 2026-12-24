@@ -16,6 +16,8 @@ import { ConversationsPage } from "./conversations-page";
 import { GeneralPage } from "./general-page";
 import { NotificationsPage } from "./notifications-page";
 import { AppearancePage, THEME_PACKS_PAGE } from "./appearance-page";
+import { OwnThemePage } from "./own-theme-page";
+import { CUSTOMIZE_PAGE } from "./own-theme-rows";
 import { ThemePacksSection } from "./theme-packs-section";
 import { KeyboardPage } from "./keyboard-page";
 import { DevicePage } from "./device-page";
@@ -129,7 +131,14 @@ export function CategoryBody({
     </>
   );
   const themePacks = category === "appearance" && sub.length === 1 && sub[0] === THEME_PACKS_PAGE;
-  if (sub.length > 0 && !fillsPane(category, sub) && !OWN_SUB_PAGES.has(category) && !themePacks) {
+  const customize = category === "appearance" && sub.length === 1 && sub[0] === CUSTOMIZE_PAGE;
+  if (
+    sub.length > 0 &&
+    !fillsPane(category, sub) &&
+    !OWN_SUB_PAGES.has(category) &&
+    !themePacks &&
+    !customize
+  ) {
     return <ContributedSubPage category={category} sub={sub} model={model} />;
   }
   switch (category) {
@@ -165,6 +174,18 @@ export function CategoryBody({
               description={S.settingsPage.scopeServer}
             />
             <ThemePacksSection />
+          </>
+        );
+      }
+      if (customize) {
+        return (
+          <>
+            <SubPageHero
+              icon="appearance"
+              title={S.settings.customize.title}
+              description={S.settings.customize.info}
+            />
+            <OwnThemePage />
           </>
         );
       }
