@@ -3895,22 +3895,19 @@ export const en: Strings = {
     enable: "Enable",
     disable: "Disable",
     addTitle: "New scheduled task",
-    editTitle: (name: string): string => `Edit scheduled task "${name}"`,
-    nameHint: "The file name (without .toml); cannot be changed later",
-    nameInvalid: "Use only letters, digits, _ and -",
-    periodInvalid: "A number and m, h or d, at least 5m (30m, 12h, 7d)",
+    create: {
+      ai: "Let AI create it",
+      aiHint: "Say in a sentence what to do and when",
+      own: "Fill in the form",
+      ownHint: "Write what to do, then choose a time",
+    },
+    editTitle: "Edit scheduled task",
     /** Under an empty required field, after Create or Save: what to put there. */
-    nameRequired: "Enter a name for the task, such as daily_report.",
-    promptRequired: "Enter the prompt the Agent gets on each run.",
-    startRequired: "Choose when the task first runs.",
+    promptRequired: "Write what the Agent does on each run.",
     sessionRequired: "Choose the chat to bind the task to.",
-    prompt: "Prompt",
-    enabled: "Enabled",
-    startAt: "Start at",
-    endAt: "End at",
-    period: "Period",
-    periodPlaceholder: "30m / 12h / 7d; leave empty for a one-off task",
-    target: "Target",
+    prompt: "What to do",
+    promptPlaceholder: "For example: check yesterday’s builds and list the failures",
+    target: "Where",
     targetNew: "New chat each time",
     targetSession: "An existing chat",
     sessionId: "Chat",
@@ -3932,16 +3929,21 @@ export const en: Strings = {
     toastEnabled: "Scheduled task enabled",
     toastDisabled: "Scheduled task disabled",
     /** The form's target line when it is pinned to one Session (the chat dock panel). */
-    targetThisSession: "This chat",
+    targetThisSession: "Posts to this chat",
     /** The chat dock's scheduled-tasks panel (library/session/src/web/schedules/schedule-panel.tsx): the current Session's tasks. */
     panelTitle: "Scheduled tasks",
-    panelSubtitle:
-      "Ask the Agent to run tasks, send reminders or monitor for updates on a schedule",
     panelSearchPlaceholder: "Search scheduled tasks",
     filterAll: "All",
     filterActive: "Active",
     filterPaused: "Paused",
-    panelEmpty: "No scheduled tasks in this chat yet",
+    /** The panel's group headings: this chat's tasks, or, while it has none, suggestions under it. */
+    panelHere: "This chat",
+    panelHereNone: "Schedule something in this chat",
+    /** The same Agent's other tasks: those that open a new chat each time, or post into another one. */
+    panelOthers: (agent: string): string => `Other tasks of ${agent}`,
+    /** A task that posts into another chat whose title can't be read. */
+    targetOther: "Posts to another chat",
+    openChat: "Open the chat",
     panelNoMatch: "No matching scheduled tasks",
     /** The panel's "n of total" line while a search or a filter narrows the list. */
     panelMatchCount: (n: number, total: number): string => `${n} of ${total} scheduled tasks`,
@@ -3952,15 +3954,44 @@ export const en: Strings = {
     showAll: "Show all",
     /** The delete confirmation's line on what is lost. */
     deleteBody: "Its file is deleted and it won't fire again. This can't be undone.",
-    /** How a suggestion card's accessible name begins ("Use: Daily brief"): a press opens the AI dialog with its prompt. */
-    useSuggestion: "Use",
     /** The panel's body on the draft page, where no Session exists yet. */
     panelDraftEmpty: "Send the first message, then schedule tasks for this chat",
     /** Accessible name of a row's overflow menu (edit / delete). */
     rowActions: "More actions",
-    /** The human schedule line under a task's name (schedule-describe.ts). */
+    /** When a task or a calendar event runs, as a form asks it (components/ui/when-field.tsx). */
+    when: {
+      label: "When",
+      repeats: {
+        once: "Once",
+        daily: "Every day",
+        workdays: "Weekdays",
+        weekly: "Every week",
+        every: "At an interval",
+      },
+      at: "Date and time",
+      time: "Time",
+      days: "Days of the week",
+      count: "Interval",
+      unit: "Unit of the interval",
+      units: { m: "minutes", h: "hours", d: "days" },
+      first: "First run",
+      from: "Starts on",
+      until: "Ends on",
+      untilNone: "Never",
+      noNext: "It won’t run again with these settings",
+      problems: {
+        start: "Choose a date and a time.",
+        past: "This time has passed. Choose a later one.",
+        period: "Enter an interval of at least 5 minutes.",
+        end: "Choose an end after the first run.",
+      },
+    },
+    /** The human schedule line under a task's name (lib/schedule-when.ts). */
     human: {
       everyDay: (time: string): string => `Every day at ${time}`,
+      everyWorkday: (time: string): string => `Every weekday at ${time}`,
+      /** Several days of a week as one list, for `everyWeek`. */
+      weekdays: (names: string[]): string => new Intl.ListFormat("en-US").format(names),
       /** `weekday` is the locale's short weekday name (周一 / Monday). */
       everyWeek: (weekday: string, time: string): string => `Every ${weekday} at ${time}`,
       everyDays: (n: number, time: string): string => `Every ${n} days at ${time}`,

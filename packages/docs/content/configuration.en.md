@@ -677,6 +677,7 @@ Each file `agent_state/schedule/<name>.toml` describes one scheduled task, which
 | `enabled` | boolean | `false` | Whether the task fires |
 | `start_at` | datetime (ISO 8601) | Required | First trigger time |
 | `period` | string | Omitted: a one-shot task | Cadence such as `30m` / `12h` / `7d`; minimum 5 minutes |
+| `days` | list of strings | — | Fire only on these days of the week, such as `["mon", "fri"]`; only with `period = "1d"`. Days are counted at the UTC offset `start_at` is written with |
 | `end_at` | datetime (ISO 8601) | — | End time; must be later than `start_at` |
 | `session_id` | string | — | Binds the task to an existing Session; mutually exclusive with the three fields below |
 | `workspace` | string | — | Workspace for new-Session mode |

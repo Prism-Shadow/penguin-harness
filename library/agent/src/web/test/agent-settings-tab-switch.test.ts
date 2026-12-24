@@ -129,21 +129,21 @@ describe("switching Agent settings tabs", () => {
   it("refreshes the Schedules list in place after a change, never dropping back to the wait", async () => {
     const server = agentServer(agentConfig(), { schedules: [{ item: NIGHTLY }] });
     await mountAgentApp(h(AgentSettingsPage), { at: `${PAGE}?tab=schedules` });
-    await waitFor(() => document.body.textContent?.includes(NIGHTLY.name) === true);
+    await waitFor(() => document.body.textContent?.includes(NIGHTLY.prompt) === true);
     const entered = watchWaits();
     const reread = server.holdNext(null, /\/schedules$/);
 
-    await click(switchNamed(en.agent.scheduleSwitch(NIGHTLY.name)));
+    await click(switchNamed(en.agent.scheduleSwitch(NIGHTLY.prompt)));
     await waitFor(() => server.requests().some((r) => r.method === "PUT"));
-    expect(document.body.textContent).toContain(NIGHTLY.name);
+    expect(document.body.textContent).toContain(NIGHTLY.prompt);
     expect(waits()).toHaveLength(0);
 
     reread.release();
     await waitFor(
       () =>
-        switchNamed(en.agent.scheduleSwitch(NIGHTLY.name)).getAttribute("aria-checked") === "false",
+        switchNamed(en.agent.scheduleSwitch(NIGHTLY.prompt)).getAttribute("aria-checked") === "false",
     );
-    expect(document.body.textContent).toContain(NIGHTLY.name);
+    expect(document.body.textContent).toContain(NIGHTLY.prompt);
     expect(entered()).toBe(0);
   });
 });

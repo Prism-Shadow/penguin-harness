@@ -4176,22 +4176,19 @@ export const zh = {
     enable: "启用",
     disable: "停用",
     addTitle: "新建定时任务",
-    editTitle: (name: string): string => `编辑定时任务「${name}」`,
-    nameHint: "即文件名（不含 .toml），创建后不可改",
-    nameInvalid: "只能用字母、数字、_ 和 -",
-    periodInvalid: "数字加 m、h 或 d，至少 5m（如 30m、12h、7d）",
+    create: {
+      ai: "让 AI 创建",
+      aiHint: "用一句话说要做什么、什么时候做",
+      own: "自己填写",
+      ownHint: "写下要做的事，再选时间",
+    },
+    editTitle: "编辑定时任务",
     /** Under an empty required field, after Create or Save: what to put there. */
-    nameRequired: "请填写任务名称，例如 daily_report。",
-    promptRequired: "请填写每次运行时发给 Agent 的提示词。",
-    startRequired: "请选择第一次运行的时间。",
+    promptRequired: "请写下每次要 Agent 做什么。",
     sessionRequired: "请选择要绑定的对话。",
-    prompt: "提示词",
-    enabled: "启用",
-    startAt: "开始时间",
-    endAt: "结束时间",
-    period: "周期",
-    periodPlaceholder: "30m / 12h / 7d，留空为一次性",
-    target: "目标",
+    prompt: "做什么",
+    promptPlaceholder: "例如：看看昨天的构建结果，把失败的列出来",
+    target: "发到哪里",
     targetNew: "每次新建对话",
     targetSession: "绑定已有对话",
     sessionId: "对话",
@@ -4213,15 +4210,21 @@ export const zh = {
     toastEnabled: "已启用定时任务",
     toastDisabled: "已停用定时任务",
     /** The form's target line when it is pinned to one Session (the chat dock panel). */
-    targetThisSession: "本对话",
+    targetThisSession: "发到这段对话",
     /** The chat dock's scheduled-tasks panel (library/session/src/web/schedules/schedule-panel.tsx): the current Session's tasks. */
     panelTitle: "定时任务",
-    panelSubtitle: "让 Agent 按计划替你执行任务、发送提醒或监控更新",
     panelSearchPlaceholder: "搜索定时任务",
     filterAll: "全部",
     filterActive: "生效中",
     filterPaused: "已暂停",
-    panelEmpty: "这段对话还没有定时任务",
+    /** 面板的分组标题：这段对话的任务；一个都没有时，标题下面是建议。 */
+    panelHere: "这段对话",
+    panelHereNone: "为这段对话安排",
+    /** 同一个 Agent 的其他任务：每次新建对话的，或发往别的对话的。 */
+    panelOthers: (agent: string): string => cjk`${agent} 的其他定时任务`,
+    /** 发往别的对话、但那段对话已读不到标题时。 */
+    targetOther: "发往另一段对话",
+    openChat: "打开对话",
     panelNoMatch: "没有匹配的定时任务",
     /** 筛选或搜索时的“n / 总数”行。 */
     panelMatchCount: (n: number, total: number): string => `${total} 个定时任务中的 ${n} 个`,
@@ -4232,16 +4235,45 @@ export const zh = {
     showAll: "显示全部",
     /** 删除确认里说明会失去什么。 */
     deleteBody: "任务文件会被删除，之后不再触发。此操作无法撤销。",
-    /** 建议卡片的读屏名称的开头（「使用: 每日简报」）：按下即带着这条建议的提示词打开 AI 创建对话框。 */
-    useSuggestion: "使用",
     /** The panel's body on the draft page, where no Session exists yet. */
     panelDraftEmpty: "发送第一条消息后即可为这段对话安排定时任务",
     /** Accessible name of a row's overflow menu (edit / delete). */
     rowActions: "更多操作",
-    /** The human schedule line under a task's name (schedule-describe.ts). */
+    /** When a task or a calendar event runs, as a form asks it (components/ui/when-field.tsx). */
+    when: {
+      label: "什么时候",
+      repeats: {
+        once: "一次",
+        daily: "每天",
+        workdays: "工作日",
+        weekly: "每周",
+        every: "每隔一段时间",
+      },
+      at: "日期和时间",
+      time: "时间",
+      days: "星期几",
+      count: "间隔",
+      unit: "间隔的单位",
+      units: { m: "分钟", h: "小时", d: "天" },
+      first: "第一次",
+      from: "从哪天开始",
+      until: "到哪天为止",
+      untilNone: "一直重复",
+      noNext: "按这样设置，不会再运行",
+      problems: {
+        start: "请选择日期和时间。",
+        past: "这个时间已经过去了，请选择之后的时间。",
+        period: "请填写间隔，至少 5 分钟。",
+        end: "结束的日期要在第一次运行之后。",
+      },
+    },
+    /** The human schedule line under a task's name (lib/schedule-when.ts). */
     human: {
       everyDay: (time: string): string => `每天 ${time}`,
-      /** `weekday` is the locale's short weekday name (周一 / Monday). */
+      everyWorkday: (time: string): string => `每个工作日 ${time}`,
+      /** Several days of a week as one list, for `everyWeek`. */
+      weekdays: (names: string[]): string => names.join("、"),
+      /** `weekday` is the locale's short weekday name (周一 / Monday), or a list of them. */
       everyWeek: (weekday: string, time: string): string => `每${weekday} ${time}`,
       everyDays: (n: number, time: string): string => `每 ${n} 天 ${time}`,
       everyHours: (n: number): string => (n === 1 ? "每小时" : `每 ${n} 小时`),
