@@ -309,6 +309,8 @@ export interface SessionServiceDeps {
   sandboxSwitchOn?: () => boolean;
   /** The default preset's approval mode: a new Session's when neither its request nor its Project names one. */
   sandboxDefaultApproval?: () => ApprovalMode | undefined;
+  /** Whether a sandbox backend here enforces all of a policy (absent: not reported). */
+  sandboxEnforceable?: (policy: SandboxSettings) => boolean;
 }
 
 export class SessionService {
@@ -350,9 +352,12 @@ export class SessionService {
    */
   defaultsView(): SessionSandbox {
     const approval = this.deps.sandboxDefaultApproval?.();
+    const policy = this.defaultSandbox();
     return {
-      ...this.sandboxView(this.defaultSandbox()),
+      ...this.sandboxView(policy),
       ...(approval !== undefined ? { defaultApprovalMode: approval } : {}),
+      ...(this.deps.sandboxEnforceable?.(policy) === false ? { refusesCommands: true } : {}),
+      ...(policy.writableTemp === false ? { closedTemp: true } : {}),
     };
   }
 

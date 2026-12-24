@@ -163,6 +163,14 @@ export interface SessionSandbox {
    */
   defaultApprovalMode?: ApprovalMode;
   /**
+   * Response only, chat defaults only: true when no sandbox backend here can enforce what a new
+   * Session starts with, so each of its commands is refused. Absent: they run, or the server is
+   * too old to say.
+   */
+  refusesCommands?: boolean;
+  /** Response only, chat defaults only: true when a new Session can't write temporary folders. */
+  closedTemp?: boolean;
+  /**
    * Response only, ignored in requests: the Sandbox card's switch on this server — whether new
    * Sessions start confined. Off, the composer offers the approval modes alone (a Session keeps
    * its own policy either way). A server that does not report it is read as on.

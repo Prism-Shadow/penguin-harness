@@ -19,7 +19,7 @@ import { Bind, Component, Use } from "@prismshadow/penguin-core/kernel";
 import type { ClassCtx } from "@prismshadow/penguin-core/kernel";
 import { Sandbox } from "./service.js";
 import { SandboxModule } from "./module.js";
-import { requestedDimensions } from "./dimensions.js";
+import { enforceable, requestedDimensions } from "./dimensions.js";
 import { DEFAULT_PRESET, sandboxEnabledOf } from "./policy.js";
 import type { SandboxConfigNotice } from "./policy.js";
 import {
@@ -135,16 +135,13 @@ export class SandboxSettingsStatus {
         const settings = sandbox.currentSettings();
         const required = requestedDimensions(settings);
         // Full access needs a backend too once it cuts the network or masks a path.
-        if (settings.mode !== "danger-full-access" || required.length > 1) {
-          const served = backends.some((b) => required.every((d) => b.dimensions.includes(d)));
-          if (!served) {
-            const needs = required.join(" + ");
-            notices.push({
-              tone: "attention",
-              text: `The saved mode needs ${needs}, and no usable backend implements it: every agent command and hook script is refused until one does.`,
-              textZh: `当前保存的模式需要 ${needs}，但没有可用的后端实现它：在有后端能实施之前，Agent 的每条命令与钩子脚本都会被拒绝。`,
-            });
-          }
+        if (!enforceable(settings, backends)) {
+          const needs = required.join(" + ");
+          notices.push({
+            tone: "attention",
+            text: `The saved mode needs ${needs}, and no usable backend implements it: every agent command and hook script is refused until one does.`,
+            textZh: `当前保存的模式需要 ${needs}，但没有可用的后端实现它：在有后端能实施之前，Agent 的每条命令与钩子脚本都会被拒绝。`,
+          });
         }
         if (backends.length > 0) {
           // Confinement works: a backend that is not in use is disclosed under the headline.
