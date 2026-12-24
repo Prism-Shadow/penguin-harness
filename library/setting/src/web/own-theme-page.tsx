@@ -227,7 +227,7 @@ function RadiusRow({
           />
         </span>
         <Slider
-          className="min-w-0 flex-1 @max-3xs/corners:order-first @max-3xs/corners:basis-full"
+          className="min-w-0 flex-1 @max-2xs/corners:order-first @max-2xs/corners:basis-full"
           min={0}
           max={OWN_RADIUS_MAX}
           step={1}
