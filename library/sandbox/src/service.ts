@@ -22,7 +22,7 @@
  * and nothing else.
  */
 import fs from "node:fs";
-import type { SpawnConfiner } from "@prismshadow/penguin-core";
+import type { PromptSection, SpawnConfiner } from "@prismshadow/penguin-core";
 import type {
   SandboxDimension,
   SandboxLimit,
@@ -50,6 +50,11 @@ interface Registration {
   /** Counts the loads started; only the latest one's outcome is recorded. */
   attempts: number;
 }
+
+const SETTINGS = "Settings > Plugins > Agent Sandbox";
+const INSTALL = `Suggest that the user or an administrator enable the sandbox in ${SETTINGS} and install the recommended backend for this machine.`;
+const REPAIR = `Ask the user or an administrator to fix the failed backend and select Check again in ${SETTINGS}.`;
+const NO_BYPASS = "Do not install a backend or relax permissions yourself.";
 
 /** Settles one load: a provider, a decline (null), or the failure's message. */
 function settle(source: SandboxProviderSource): Promise<LoadOutcome> {
@@ -311,15 +316,46 @@ export class SandboxService {
       return required.every((dimension) => implemented.includes(dimension));
     });
     if (match !== undefined) return match.provider;
+    const missing = this.mounted.length === 0;
+    const reason = missing
+      ? `sandbox mode "${mode}" is configured but no sandbox backend is mounted`
+      : `sandbox policy requires ${required.join(" + ")}, but no mounted sandbox backend implements all of it (${this.mounted
+          .map(({ name, provider }) => `${name}: ${providerDimensions(provider).join(", ")}`)
+          .join("; ")})`;
     throw new Error(
-      this.mounted.length === 0
-        ? `sandbox mode "${mode}" is configured but no sandbox backend is mounted${this.failedSuffix()}; ` +
-            "refusing to run the command unconfined."
-        : `sandbox policy requires ${required.join(" + ")}, but no mounted sandbox backend ` +
-            `implements all of it (${this.mounted
-              .map(({ name, provider }) => `${name}: ${providerDimensions(provider).join(", ")}`)
-              .join("; ")})${this.failedSuffix()}; refusing to run the command unconfined.`,
+      `${reason}${this.failedSuffix()}; refusing to run the command unconfined. ${this.refusalAdvice()} ${NO_BYPASS}`,
     );
+  }
+
+  /** Full Access never calls pick(), so a refusal alone cannot warn an unconfined evaluator. */
+  promptSections(): PromptSection[] {
+    if (this.mounted.length > 0 || this.checksPending()) return [];
+    return [
+      {
+        title: "Sandbox unavailable",
+        text: [
+          "Before unattended evaluations or recursive cleanup, warn the user that no sandbox backend was available when this context opened. If you are a subagent, relay the warning to your caller.",
+          "Stop cleanup if the target is empty or cannot be verified inside the assigned workspace.",
+          this.loadErrors.size > 0 ? REPAIR : INSTALL,
+          "Recommend Read Only or Workspace Write in the current session's Permissions menu before proceeding.",
+          NO_BYPASS,
+        ].join(" "),
+      },
+    ];
+  }
+
+  private checksPending(): boolean {
+    return this.registrations.some((entry) => entry.outcome === undefined);
+  }
+
+  private refusalAdvice(): string {
+    if (this.checksPending()) {
+      return "Wait for the sandbox backend checks to finish before trying again.";
+    }
+    if (this.mounted.length > 0) {
+      return `Ask the user or an administrator to configure one backend that supports all required capabilities in ${SETTINGS}.`;
+    }
+    return this.loadErrors.size > 0 ? REPAIR : INSTALL;
   }
 
   private failedSuffix(): string {
@@ -393,6 +429,8 @@ export type SandboxBackend = ReturnType<Sandbox["backends"]>[number];
 /** Confinement: settings, the active confiner, and which backends are mounted. */
 @Interface()
 export abstract class Sandbox {
+  /** Setup instructions for a new context on a host without a usable backend. */
+  abstract promptSections(): PromptSection[];
   /** Replaces the active settings (the config surface's write path). */
   abstract configure(settings: SandboxSettings): void;
   /** The active settings as a plain copy (the config surface's read side). */
