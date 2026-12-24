@@ -78,6 +78,11 @@ export const dataFolder: MapNodeInput[] = [
   ),
   at("themes", "themes/", t("你添加的主题包。", "Theme packs you added.")),
 
+  own(
+    "project-link",
+    "<project>",
+    t("指向 projects/ 的链接，兼容旧版本。", "A link into projects/, for old versions."),
+  ),
   own("hmr", "hmr/", t("当前和以前的程序版本。", "This build and earlier ones.")),
   own("docs", "docs/", t("给 Agent 离线查的文档。", "The docs, for Agents to read offline.")),
   own("bin", "bin/", t("Agent 和终端用的 penguin 命令。", "penguin, for Agents and terminals.")),
@@ -140,7 +145,7 @@ export const dataFolder: MapNodeInput[] = [
   at(
     "organization-chart",
     `${ORG}/org_chart.yaml`,
-    t("员工、汇报线和预算。", "Employees, who reports to whom, budgets."),
+    t("员工、汇报线和预算。", "Employees, reporting lines, budgets."),
     made("library/organization/src/paths.ts", "orgChartPath"),
   ),
   at(
@@ -176,7 +181,7 @@ export const dataFolder: MapNodeInput[] = [
   at(
     "organization-workspace",
     `${ORG}/workspace/`,
-    t("员工共用的工作文件夹。", "The folder employees work in together."),
+    t("员工共用的工作文件夹。", "The folder employees share."),
     made("library/organization/src/paths.ts", "workspaceDir"),
   ),
   at("agent", `${AGENT}/`, t("每个 Agent 一个文件夹。", "One folder per Agent.")),
