@@ -459,7 +459,7 @@ PenguinHarness 升级可能往内置目录里增加预置模型。只要目录�
 | Anthropic 协议（`anthropic-official`、`ant-messages`） | 以 `speed: "fast"` 发送，外加 beta 请求头 |
 | `zai-official`、`moonshot-official`、`deepseek-official`、`google-genai`、OpenAI embeddings | 拒绝，不显示开关 |
 | `mmsp` | 转发给 MMSP 服务器，由其上游客户端决定，不显示开关 |
-| Bedrock 上的 `anthropic-official`，或 Claude 4.6、Sonnet 5.5、Haiku 5.5、Fable 5.1 的 id | 拒绝，不显示开关 |
+| `anthropic-official` 使用 Bedrock 或 Claude 4.6、Sonnet 5.5、Haiku 5.5、Fable 5.1、Opus 5.6、Sonnet 5.6 | 拒绝，不显示开关 |
 | MiniMax M3.1 Flash 或 M4 的 id 上的 `minimax-official`（二者没有优先级档位） | 拒绝，不显示开关 |
 
 路由跟随条目的 `client_type`；没有设置时，由 `model_id` 开头的厂商系列（`gpt-`、`text-embedding-`、`claude-`、`gemini-`、`glm-`、`kimi-`、`deepseek-`、`minimax-`）指定该厂商的官方客户端。因此同一个上游 id 可能落到不同的客户端。添加在网关分组下的 Kimi 模型（`client_type = "openai-chat"`）可以使用快速模式，同一个 id 路由到 Moonshot 的官方客户端就不行。你自己 base URL 背后的 custom 模型会保留开关：它走 OpenAI 协议，背后很可能就是 OpenAI，但第三方服务器完全可以接受这个参数，然后照常按标准层级提供服务。
@@ -615,6 +615,12 @@ MiniMax 的官方客户端读取 `MINIMAX_API_KEY`。内置的 MiniMax 预置模
 - `deepseek-ai/DeepSeek-V4.1-Flash`、`Qwen/Qwen3.8-27B`、`Qwen/Qwen3.8-Flash-Next`（ModelScope 的 api-inference，没有价格的预置条目）
 
 列表并未穷尽所有模型。
+
+使用 Kimi K3.2 Flash（`kimi-k3.2-flash`）需要在 Moonshot 单独开通权限。它支持文本和图像输入，上下文窗口为 1,048,576 Token。每百万 Token 输入 2 元、输出 8 元、缓存命中 0.04 元。
+
+Claude Opus 5.6 和 Sonnet 5.6 均支持图像输入，上下文窗口为 1,000,000 Token。Anthropic 分组使用 `claude-opus-5-6` 和 `claude-sonnet-5-6`，OpenRouter 分组使用 `anthropic/claude-opus-5.6` 和 `anthropic/claude-sonnet-5.6`。两个分组都按 5 分钟缓存写入价估算未命中缓存的输入成本，Opus 每百万 Token 5 美元，Sonnet 每百万 Token 2.50 美元。
+
+Gemini Helium 支持图像输入，上下文窗口为 1,048,576 Token。Google 和 OpenRouter 分组记录的牌价均为每百万 Token 输入 1.50 美元、输出 7.50 美元、缓存命中 0.075 美元。
 
 Google、Penguin Go 和 OpenRouter 分组均预置了 Gemini 4 Argon，支持图像输入，输入与输出共享 1,048,576 Token 的上下文窗口。Google 和 Penguin Go 使用 `gemini-4-argon`，OpenRouter 使用 `google/gemini-4-argon`。MMSP 的同步流最多支持 65,536 个输出 Token，包含思考；Google 的更长后台生成不在此接口范围内。
 
