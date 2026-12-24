@@ -833,14 +833,14 @@ describe("the App Center", { timeout: 30_000 }, () => {
       };
       const warm = vi.spyOn(service.builds, "warm");
       const apps = shortcuts.filter((app) => app.agentId === RECEIPTS);
-      asked.mock.contexts[0]!.expectOpening(PROJECT, apps);
-      expect(warm.mock.calls[0]![0].map((app) => app.id)).toEqual(apps.map((a) => a.workbenchId));
-      expect(warm.mock.calls[0]![0][0]!.agentDir).toBe(
-        path.dirname(agentStateDir(t.root, PROJECT, RECEIPTS)),
-      );
+      // One nothing here ever loads, so a second try of this case finds it as the first did.
+      const fresh = { ...apps[0]!, workbenchId: "never-loaded" };
+      asked.mock.contexts[0]!.expectOpening(PROJECT, [fresh]);
+      const folder = path.dirname(agentStateDir(t.root, PROJECT, RECEIPTS));
+      expect(warm.mock.calls).toEqual([[[{ agentDir: folder, id: "never-loaded" }]]]);
       // Loaded once in this server, if only to fail: what opening one takes is known.
       await owner.get(`/api/projects/${PROJECT}/agents/${RECEIPTS}/workbenches`);
-      asked.mock.contexts[0]!.expectOpening(PROJECT, apps);
+      asked.mock.contexts[0]!.expectOpening(PROJECT, [fresh, ...apps]);
       expect(warm).toHaveBeenCalledTimes(1);
       warm.mockRestore();
     } finally {
