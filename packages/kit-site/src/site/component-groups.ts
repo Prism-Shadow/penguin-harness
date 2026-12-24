@@ -43,7 +43,7 @@ export const componentGroups: { id: string; title: { en: string; zh: string }; s
   {
     id: "overlays",
     title: { en: "Overlays", zh: "浮层" },
-    slugs: ["dialog", "alert-dialog", "sheet", "drawer", "popover", "info-popover", "hover-card", "tooltip", "dropdown-menu", "context-menu", "menubar", "command"],
+    slugs: ["dialog", "alert-dialog", "sheet", "drawer", "popover", "info-popover", "hover-card", "tooltip", "dropdown-menu", "context-menu", "menubar", "command", "listbox"],
   },
   {
     id: "navigation",
@@ -69,7 +69,7 @@ export const componentGroups: { id: string; title: { en: string; zh: string }; s
       "destination-grid",
     ],
   },
-  { id: "content", title: { en: "Content", zh: "内容" }, slugs: ["code-block", "markdown", "diff", "log-view", "code-editor", "mermaid", "math-formula", "html-preview", "find-bar", "editable-text", "citation", "qr-code", "video", "emoji-picker"] },
+  { id: "content", title: { en: "Content", zh: "内容" }, slugs: ["code-block", "markdown", "diff", "log-view", "code-editor", "mermaid", "math-formula", "html-preview", "document-frame", "find-bar", "editable-text", "citation", "qr-code", "video", "emoji-picker"] },
   {
     id: "chat",
     title: { en: "Chat and agent", zh: "对话与 Agent" },
