@@ -62,8 +62,8 @@ test("chat + tool approval + stats/cost/copy + traces + files", async ({ page })
   await ta.fill("Help me set up @theme");
   await page.getByRole("button", { name: "发送" }).click();
 
-  // The card shows the short tool name and the toolbar signals the pending decision.
-  await expect(page.getByText("执行命令").first()).toBeVisible();
+  // The card asks in words and the toolbar signals the pending decision.
+  await expect(page.locator('[data-slot="confirmation-title"]')).toHaveText("允许运行这条命令？");
   const toolbar = page.locator("[data-session-toolbar]");
   await expect(toolbar.getByText("等你审批")).toBeVisible();
 
@@ -99,7 +99,7 @@ test("chat + tool approval + stats/cost/copy + traces + files", async ({ page })
   const runningGroup = page
     .locator("[data-group-header]")
     .filter({ has: page.locator("[data-step-count]") });
-  await runningGroup.click();
+  // The question stands under the group, which stays folded for it.
   await expect(runningGroup).toHaveAttribute("aria-expanded", "false");
   await runningGroup.click();
   await expect(runningGroup).toHaveAttribute("aria-expanded", "true");
@@ -110,11 +110,10 @@ test("chat + tool approval + stats/cost/copy + traces + files", async ({ page })
   await toolCard.click();
   await expect(toolCard).toHaveAttribute("aria-expanded", "true");
 
-  // The waiting call shows its command whole, in the Kit's wrapping code block, under the
-  // argument's own name (at 390 in layout.spec).
+  // The question shows the command whole, in the Kit's wrapping code block (at 390 in layout.spec).
   const command = page
-    .getByRole("group", { name: "执行命令" })
-    .getByRole("region", { name: "cmd" });
+    .getByRole("group", { name: "允许运行这条命令？" })
+    .getByRole("region", { name: "命令", exact: true });
   await expect(command).toHaveText("ls -la");
   await expect(command).toHaveCSS("white-space", "break-spaces");
   await answer(page.getByRole("button", { name: "仅本次允许", exact: true }));

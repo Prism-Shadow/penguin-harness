@@ -401,7 +401,7 @@ test("an approval inside the subagent stays discoverable via the chip badge and 
   await expect(
     page.getByRole("tab", { name: "Agent 面板", exact: true, selected: true }),
   ).toBeVisible();
-  await expect(page.getByText("执行命令").first()).toBeVisible();
+  await expect(page.locator('[data-slot="confirmation-title"]')).toHaveText("允许运行这条命令？");
   await answer(page.getByRole("button", { name: "允许" }));
 
   // The child completes inside the panel, and the parent's turn then runs to completion.

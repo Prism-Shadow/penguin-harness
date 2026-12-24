@@ -61,10 +61,8 @@ test("an overloaded provider is asked again after a countdown; 'retry now' skips
   await send(page, "overload retry test");
 
   // One line for all attempts, which moves on through them.
-  const third = ladder(page).filter({ hasText: /\d+ 秒后再试（第 3 次尝试）/ });
+  const third = ladder(page).filter({ hasText: /暂时出了问题，\d+ 秒后再试（第 3 次尝试）/ });
   await expect(third).toBeVisible({ timeout: 20000 });
-  await expect(ladder(page)).toHaveCount(1);
-  await expect(ladder(page)).toContainText("暂时出了问题");
   const seconds = async () => {
     const text = await third.textContent({ timeout: 500 }).catch(() => "");
     return Number(/(\d+) 秒后再试/.exec(text)?.[1] ?? NaN);
@@ -72,6 +70,7 @@ test("an overloaded provider is asked again after a countdown; 'retry now' skips
   const first = await seconds();
   expect(first).toBeGreaterThan(1);
   await expect.poll(seconds, "it counts down").toBeLessThan(first);
+  await expect(ladder(page)).toHaveCount(1);
 
   await page.getByRole("button", { name: "立即重试" }).click();
   const pressed = Date.now();
