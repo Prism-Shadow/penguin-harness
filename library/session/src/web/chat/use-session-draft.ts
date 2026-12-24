@@ -37,6 +37,7 @@ import type { ModelRefDto } from "@prismshadow/penguin-server/api";
 import {
   BoxDraft,
   forgetSentFiles,
+  messageOut,
   randomHex,
   syncedStorage,
   useAuth,
@@ -280,13 +281,16 @@ export function useSessionDraft(sessionId: string | null): {
       // another one's by then, and what is stored may have been written by another page of it.
       if (openKey.current !== key && key) {
         const { sending, ...stored } = loadDraft(key);
-        const draft = { id: stored.id ?? newDraftId(), mark: sending ?? null };
+        const { id: was = newDraftId() } = stored;
+        const draft = { id: was, mark: sending ?? null, out: messageOut(key, was) };
         const { id, mark } = afterEdit(draft, text, editedAt);
         putDraft(key, { ...stored, id, text, sending: mark ?? undefined });
       }
       if (seededKey.current !== key) return;
       textRef.current = text;
-      const draft = { id: idRef.current, mark: sendingRef.current };
+      const { current: was } = idRef;
+      const out = key ? messageOut(key, was) : undefined;
+      const draft = { id: was, mark: sendingRef.current, out };
       const { id, mark } = afterEdit(draft, text, editedAt);
       sendingRef.current = mark;
       if (openKey.current !== key) return;

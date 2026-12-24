@@ -50,7 +50,7 @@ export async function buildPage(): Promise<Page> {
       export * from ${JSON.stringify(at("library/workspace/src/drafts.ts"))};`,
     "@prismshadow/penguin-web/internal": `
       export * from "${sync}/cache.ts";
-      export { leaveDraft } from "${sync}/sync.ts";
+      export { leaveDraft, messageOut } from "${sync}/sync.ts";
       export { joinText } from "@prismshadow/penguin-server/api";
       export { randomHex } from "${at("packages/web/src/lib/random-id.ts")}";
       export { ApiError } from "client";
@@ -497,7 +497,9 @@ export async function day(
         },
         x: (text: string) => {
           view.text = text;
-          const next = app.afterEdit(view, text, 0);
+          const { draftId, id, mark } = view;
+          const out = app.messageOut(draftId === undefined ? slot : list, id, draftId);
+          const next = app.afterEdit({ id, mark, out }, text, 0);
           [view.id, view.mark] = [next.id, next.mark];
           type();
         },

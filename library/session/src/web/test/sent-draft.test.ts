@@ -96,7 +96,7 @@ describe("the draft a message is leaving", () => {
   it("keeps what was written after the message, unless that goes along", () => {
     write("fix and more", true);
     expect(take()).toBe(true);
-    expect(slot()).toEqual({ text: "and more" });
+    expect(slot()).toEqual({ id: expect.any(String), text: "and more" });
 
     write("fix and more", true);
     expect(take("fix and more")).toBe(true);
@@ -105,7 +105,7 @@ describe("the draft a message is leaving", () => {
     // Another window wrote as well, and the box has not shown it yet.
     write("from window two\nfix and more", true);
     expect(take("fix and more")).toBe(true);
-    expect(slot()).toEqual({ text: "from window two" });
+    expect(slot()).toEqual({ id: expect.any(String), text: "from window two" });
   });
 });
 

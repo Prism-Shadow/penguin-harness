@@ -94,8 +94,10 @@ export function noteEdit(
   text: string,
   editedAt = Infinity,
 ): void {
-  if (editedAt < sent.text.length || !text.startsWith(sent.text)) rewritten.add(sent.sentAt);
+  if (isOver(sent.text, text, editedAt)) rewritten.add(sent.sentAt);
 }
+const isOver = (sent: string, text: string, editedAt: number): boolean =>
+  editedAt < sent.length || !text.startsWith(sent);
 
 /** The message `first` goes out once more, as `again`: words changed since then stay changed. */
 export function noteResent(
@@ -106,20 +108,21 @@ export function noteResent(
 }
 
 /**
- * The draft `id` with `mark` after such an edit. The mark of a message names no words once they were
- * changed, and what is written over them is another draft than the one the message goes with.
+ * The draft `id` after such an edit. What is written over a message is another draft than the one
+ * the message goes with, and its mark names no words from then on. `out`: the words of a message
+ * without a mark that can still be accepted (`messageOut`), as after a reload.
  */
 export function afterEdit(
-  { id, mark }: { id: string; mark: SendingMark | null },
+  { id, mark, out = "" }: { id: string; mark: SendingMark | null; out?: string | undefined },
   text: string,
-  editedAt?: number,
+  editedAt = Infinity,
 ): { id: string; mark: SendingMark | null } {
   if (mark !== null) noteEdit(mark, text, editedAt);
-  const isOver = mark !== null && mark.text !== "" && rewritten.has(mark.sentAt);
+  const isMarkOver = mark !== null && mark.text !== "" && rewritten.has(mark.sentAt);
+  const isAnother = text === "" || isMarkOver || (mark === null && isOver(out, text, editedAt));
   return {
-    // What follows an emptied box, too, is another one than other windows may show.
-    id: text === "" || isOver ? randomHex(16) : id,
-    mark: isOver ? { ...mark, text: "" } : mark,
+    id: isAnother ? randomHex(16) : id,
+    mark: isMarkOver ? { ...mark, text: "" } : mark,
   };
 }
 

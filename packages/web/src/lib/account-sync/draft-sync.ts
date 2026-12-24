@@ -263,11 +263,13 @@ export class DraftSync {
       if (answer === null) continue;
       if (answer.taken) hasOne = true;
       const { messages = [], ...seen } = this.seen(key)!;
-      const next = messages.flatMap((one): Message[] => {
-        if (one.name !== name) return [one];
-        return answer.taken ? [{ ...one, isSent: true }] : [];
+      // It can still be on its way: then the account says so once it is there.
+      const next = messages.map((one): Message => {
+        if (one.name !== name) return one;
+        const { to: _asked, ...message } = one;
+        return answer.taken ? { ...message, isSent: true } : message;
       });
-      this.see(key, { ...seen, ...(next.length > 0 ? { messages: next } : {}) });
+      this.see(key, { ...seen, messages: next });
     }
     return hasOne;
   }
@@ -282,6 +284,9 @@ export class DraftSync {
    */
   private take(key: string, held: unknown, state: DraftState | undefined, answered?: string): void {
     const seen = this.seen(key);
+    // Another window of this browser has seen more by now than this answer says.
+    if (state !== undefined && seen?.at?.chain === state.chain && seen.at.number > state.number)
+      return void this.edited.add(key);
     const mine = state?.mine;
     const tries = seen?.try === undefined ? [] : [seen.try, ...(seen.try.earlier ?? [])];
     const all = seen?.messages ?? [];
@@ -429,13 +434,23 @@ export class DraftSync {
     noteAccountApplied();
   }
 
+  private keyOf(cacheKey: string, entryId?: string): string {
+    const key = accountKeyOf(cacheKey, this.userId)!;
+    return entryId === undefined ? key : `${key}:${entryId}`;
+  }
+
+  /** sync.ts, `messageOut`. */
+  messageOut(cacheKey: string, id: string, entryId?: string): string | undefined {
+    const { messages = [], of } = this.seen(this.keyOf(cacheKey, entryId)) ?? {};
+    return [...messages, ...(of === undefined ? [] : [of])].find((one) => one.id === id)?.text;
+  }
+
   /**
    * A message with the words `message` goes out of the draft cached under `cacheKey`. `saved` is
    * what its request names that draft by, once the account has it, and soon at the latest.
    */
   leave(cacheKey: string, message: string, entryId?: string): Leaving {
-    const list = accountKeyOf(cacheKey, this.userId)!;
-    const key = entryId === undefined ? list : `${list}:${entryId}`;
+    const key = this.keyOf(cacheKey, entryId);
     const { id } = fieldsOf(boxOf(key, this.cached(key)));
     this.leaving.set(key, String(id));
     // Named at once, for what comes between: a parked copy, a reload.

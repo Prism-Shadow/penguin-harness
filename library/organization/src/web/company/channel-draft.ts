@@ -16,6 +16,7 @@ import { useCallback, useEffect, useMemo } from "react";
 import {
   BoxDraft,
   leaveDraft,
+  messageOut,
   randomHex,
   useAuth,
   watchCached,
@@ -24,6 +25,7 @@ import {
   type ShowText,
 } from "@prismshadow/penguin-web/internal";
 import {
+  afterEdit,
   clearDraft,
   loadDraft,
   onPageLeave,
@@ -128,11 +130,12 @@ export function useChannelDraft(
   const onTextChange = useCallback(
     (text: string) => {
       own.text = text;
-      if (text === "") own.id = randomHex(16);
+      const out = key === null ? undefined : messageOut(key, own.id);
+      own.id = afterEdit({ id: own.id, mark: null, out }, text).id;
       cancelPending();
       own.timer = window.setTimeout(persistNow, SAVE_DEBOUNCE_MS);
     },
-    [cancelPending, own, persistNow],
+    [cancelPending, key, own, persistNow],
   );
 
   const leave = useCallback(() => {

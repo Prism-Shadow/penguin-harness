@@ -284,6 +284,13 @@ export function leaveDraft(cacheKey: string, text: string, entryId?: string): Le
   return state?.drafts.leave(cacheKey, text, entryId) ?? none;
 }
 
+/**
+ * The words of the message that went out of the draft `id`, cached under `cacheKey`, when nobody
+ * knows yet whether it was accepted: its page can be gone.
+ */
+export const messageOut = (cacheKey: string, id: string, entryId?: string): string | undefined =>
+  state?.drafts.messageOut(cacheKey, id, entryId);
+
 // ------------------------------------------------------------------------- lifecycle
 
 /**

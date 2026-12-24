@@ -15,12 +15,15 @@
  * - Given the page of a message is loaded again, the mark it left in the draft is there for it to
  *   go on to the conversation, was never on the account, and names no words that the account has
  *   taken out: the next message can begin with the same ones.
+ * - Given a page whose first read of the account comes late, it does not go back behind what
+ *   another window of the browser has seen since.
  * - Given an account out of reach, a message waits for it only so long, and names its save.
  *
  * And a box on screen (box-draft.ts):
  *
  * - Words from elsewhere come in beside its own. While it can't show them, what is typed is stored
  *   with them, and they come in later, once.
+ * - What is written in the place of a draft that went is not compared with it.
  * - A draft that was sent elsewhere leaves the box; one the browser has no room for costs it nothing.
  */
 import { accountDrafts } from "@prismshadow/penguin-library-workspace/account-drafts";
@@ -201,6 +204,23 @@ describe("the drafts of a browser and the account's", () => {
     expect(JSON.stringify(held())).not.toContain("sending");
   });
 
+  it("does not go back to an account's answer that is older than what the browser knows", async () => {
+    await reload();
+    type("w1");
+    await flushAccountSync();
+    const old = account.read("ann", { browser: store.getItem("penguin.browser")! });
+    type("w1 w2");
+    await flushAccountSync();
+    before = (req) => {
+      if (req.path !== "/api/me/drafts" || req.method !== "GET") return undefined;
+      before = () => undefined;
+      return json(old);
+    };
+    await reload();
+    expect(cached()).toMatchObject({ text: "w1 w2" });
+    expect(held()).toMatchObject({ [KEY]: { text: "w1 w2" } });
+  });
+
   it("lets a message go when the account can't be reached", async () => {
     await reload();
     type("hello");
@@ -260,6 +280,16 @@ describe("a box and the draft stored for it", () => {
     stored = null;
     expect(one.save({ id: "a", text: "hello and more" }, show)?.text).toBe("and more");
     expect(text()).toBe("and more");
+  });
+
+  it("keeps the words that the next draft has in common with the one that went", () => {
+    const one = box("fix the bug");
+    stored = null;
+    expect(one.save({ id: "b", text: "fix the tests" }, show)?.text).toBe("fix the tests");
+    const two = box("fix the bug");
+    stored = '{"id":"a","text":"fix the bug\\nfrom elsewhere"}';
+    const both = two.save({ id: "b", text: "fix the tests" }, show)?.text;
+    expect(both?.split("\n").sort()).toEqual(["fix the tests", "from elsewhere"]);
   });
 
   it("does not put the words back into the mark of a message once they are out", () => {

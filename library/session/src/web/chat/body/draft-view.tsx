@@ -51,6 +51,7 @@ import {
   machineLink,
   onPluginConfigSaved,
   passOnDraftUploads,
+  messageOut,
   randomHex,
   rememberMachineAgents,
   rememberSessionMachine,
@@ -803,7 +804,10 @@ export function DraftView({
   const onTextChange = useCallback(
     (text: string, editedAt?: number) => {
       textRef.current = text;
-      const { id, mark } = afterEdit({ id: idRef.current, mark: markRef.current }, text, editedAt);
+      const { current: was } = idRef;
+      const out = storedKey === null ? undefined : messageOut(storedKey, was, draftId);
+      const draft = { id: was, mark: markRef.current, out };
+      const { id, mark } = afterEdit(draft, text, editedAt);
       [idRef.current, markRef.current] = [id, mark];
       const acceptedExample = text === requestedExample.current;
       setExampleText((previous) => (acceptedExample || text === previous ? text : null));
@@ -816,7 +820,7 @@ export function DraftView({
         persistRef.current();
       }, DRAFT_SAVE_DEBOUNCE_MS);
     },
-    [cancelPendingSave],
+    [cancelPendingSave, draftId, storedKey],
   );
 
   /** Skill checklist change: writes back to the ref and persists immediately (discrete click, same convention as Agent/Model and other options). */
