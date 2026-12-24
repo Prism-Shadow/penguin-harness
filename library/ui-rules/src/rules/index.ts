@@ -2,7 +2,14 @@
 import type { Rule, Surface } from "../types.js";
 import { clickableBox } from "./clicks.js";
 import { colorPair, fixedColor, warningWords } from "./color.js";
-import { browserDialog, focusHidden, imageText, kitClass, rawControl } from "./controls.js";
+import {
+  browserDialog,
+  focusHidden,
+  imageText,
+  kitClass,
+  rawControl,
+  ringLine,
+} from "./controls.js";
 import { rawError } from "./errors.js";
 import { drawnIcon, emojiIcon, letterIcon } from "./icons.js";
 import { fixedWidth, pageBackground, rawLayer, windowWidth } from "./layout.js";
@@ -26,6 +33,7 @@ export const RULES: readonly Rule[] = [
   fixedFont,
   reducedMotion,
   imageText,
+  ringLine,
   transitionAll,
   kitClass,
   fixedDuration,

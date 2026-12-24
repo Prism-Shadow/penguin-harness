@@ -29,7 +29,6 @@ const PAGES = [
   "conversations/storage/all-chats",
   "general",
   "appearance",
-  "appearance/theme-packs",
   "notifications",
   "keyboard",
   "users",
@@ -176,6 +175,12 @@ test("what search finds is on screen once opened", async ({ page }) => {
     ["允许 Chrome 扩展连接", "chrome-extension"],
     ["插件镜像", "field:plugin-mirrors.mirrors"],
     ["存储空间", "storage"],
+    ["自定义主题", "customize"],
+    // Behind a fold, which opens for it.
+    ["中文字体", "cjk-font"],
+    ["代码字体", "code-font"],
+    ["终端主题", "terminal-theme"],
+    ["主题包", "theme-packs"],
   ]) {
     await field.fill(word);
     await expect(
