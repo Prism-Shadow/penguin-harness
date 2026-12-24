@@ -974,7 +974,7 @@ export const zh = {
     /** Agent sandbox: the card of backend pages. */
     sandboxBackends: "沙箱后端",
     /** Users & organization: where each person turns company mode on for themselves. */
-    companyPersonalNote: "开放后，每个人在「通用」里决定自己的账户菜单是否提供公司模式。",
+    companyPersonalNote: "开放后，每个人在「通用」里决定自己的 Project 菜单是否提供公司模式。",
     categories: {
       account: {
         title: "账户",
@@ -990,7 +990,7 @@ export const zh = {
       },
       general: {
         title: "通用",
-        description: "界面语言、对话的显示方式，以及账户菜单是否提供公司模式。",
+        description: "界面语言、对话的显示方式，以及 Project 菜单是否提供公司模式。",
       },
       appearance: {
         title: "外观",
@@ -1108,6 +1108,8 @@ export const zh = {
     /** The shared explicit proxy address (empty = follow the proxy environment variables). */
     proxyAddress: "代理地址",
     proxyAddressPlaceholder: "系统代理",
+    /** Under the address box: Save has sent nothing, as the password would become another part of it. */
+    proxyLoginMisplaced: "密码要写在「:」和「@」之间；用户名和密码里不能直接有 / ? # \\。",
     /** Under the two switches while the address has unsaved edits: they act on the saved address. */
     saveProxyAddressFirst: "先保存代理地址",
     /** Reachability test: the block's heading, and its button at rest and while probing. */
@@ -1594,7 +1596,7 @@ export const zh = {
     companyModeTitle: "公司模式",
     companyModePersonal: "公司模式",
     companyModePersonalInfo:
-      "打开后，账户菜单的「工作模式」里多一项「公司」；关闭后组织照常运转。管理员在「用户与组织」中为整个服务端开放公司模式。",
+      "打开后，侧栏顶部 Project 菜单的「工作模式」里多一项「公司」；关闭后组织照常运转。管理员在「用户与组织」中为整个服务端开放公司模式。",
     companyModeServer: "启用公司模式",
     /** Asked before the master switch goes off (turning it on does not ask). */
     companyModeOffTitle: "关闭公司模式",
@@ -8480,6 +8482,12 @@ export const zh = {
     copied: "已复制路径",
     copyFailed: "没能复制，请选中路径手动复制",
     close: "知道了",
+  },
+  /** A list the page cannot do without could not be read: said in its place, with Retry. */
+  listFailed: {
+    projects: "无法加载 Project 列表",
+    agents: "无法加载 Agent 列表",
+    chats: "无法加载对话列表",
   },
   /** The banner while the page cannot reach the server it came from. */
   serverAway: {
