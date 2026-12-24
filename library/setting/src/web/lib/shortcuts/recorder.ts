@@ -55,7 +55,7 @@ export function recorderStep(
   state: RecorderState,
   e: KeyLike,
   platform: Platform,
-  kept?: (chord: Chord) => KeptAction | null,
+  kept?: (chord: Chord, typed: string) => KeptAction | null,
 ): RecorderStep {
   if (state.phase !== "recording") return { state };
   if (e.repeat === true || e.isComposing === true) return { state };
@@ -73,7 +73,7 @@ export function recorderStep(
   if (!isBindableChord(chord, platform)) {
     return { state: { phase: "recording", preview: null, notice: "needsModifier" } };
   }
-  const item = kept?.(chord) ?? null;
+  const item = kept?.(chord, e.key) ?? null;
   if (item !== null) {
     return { state: { phase: "recording", preview: null, notice: { kept: item } } };
   }

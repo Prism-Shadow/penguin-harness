@@ -70,11 +70,14 @@ test("the keys of Copy and Paste are refused with the reason, and the next keys 
   await expect(row(page, "New chat: ⌥⌘L")).toBeVisible();
 });
 
-test("a link to a folded row opens its group", async ({ page }) => {
+test("a link to a folded row opens its group, and shows and focuses the row", async ({ page }) => {
+  await page.setViewportSize({ width: 1180, height: 700 });
   await open(page);
-  await expect(row(page, "Save: ⌘S")).toBeHidden();
-  await open(page, "#shortcut-editor.save");
-  await expect(row(page, "Save: ⌘S")).toBeVisible();
+  const close = row(page, "Close the focused terminal: ⌃⌥`");
+  await expect(close).toBeHidden();
+  await open(page, "#shortcut-terminal.close");
+  await expect(close).toBeInViewport();
+  await expect(close).toBeFocused();
 });
 
 test("on a phone a row is as high as its words", async ({ page }) => {

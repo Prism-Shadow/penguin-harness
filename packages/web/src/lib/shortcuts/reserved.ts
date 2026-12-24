@@ -420,14 +420,21 @@ export type KeptAction = keyof typeof KEPT;
  * What every app does with the chord, so that no command may take it: with Copy gone from its keys
  * nobody could copy by keyboard any more. They serve a browser tab and the desktop app alike, so
  * both refuse them. One that was set before stays. Windows has no key for Quit.
+ *
+ * `typed` is the press's own `key`, which knows better than the layout: Firefox and Safari tell none,
+ * and "Dvorak – QWERTY ⌘" types other letters while ⌘ is held. Without a Latin letter in it (a
+ * Cyrillic layout, the accent of a held ⌥) the layout decides, and else the key's place.
  */
 export function keptFor(
   chord: Chord,
   platform: Platform,
   layout: Layout = null,
+  typed = "",
 ): KeptAction | null {
-  const at = table("kept", Object.values(KEPT), platform, layout).findIndex((entry) =>
-    chordEquals(entry, chord),
+  const letter = /^[a-z]$/i.test(typed);
+  const pressed = letter ? { ...chord, code: `Key${typed.toUpperCase()}` } : chord;
+  const at = table("kept", Object.values(KEPT), platform, letter ? null : layout).findIndex(
+    (entry) => chordEquals(entry, pressed),
   );
   const action = (Object.keys(KEPT) as KeptAction[])[at] ?? null;
   return action === "quit" && platform === "windows" ? null : action;

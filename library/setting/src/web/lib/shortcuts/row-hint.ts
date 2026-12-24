@@ -15,6 +15,7 @@ import {
   firesFirst,
   isOverridden,
   keyboardLayout,
+  relocateChord,
   systemReserved,
   type Chord,
   type CommandId,
@@ -74,7 +75,10 @@ export function rowHint(
   // A default that shares a menu's key does so on purpose: the menu was made for it.
   if (currentHost() === "desktop") {
     const own = defaultChord(cmd, currentPlatform(), "desktop");
-    if (own !== null && chordEquals(own, chord)) return null;
+    const layout = keyboardLayout();
+    // On the key that carries its character here, as the keymap has it.
+    const placed = own === null || layout === null ? own : relocateChord(own, layout);
+    if (placed !== null && chordEquals(placed, chord)) return null;
   }
   const claim = claimOn(chord);
   return claim?.mark === "browserCommon" && cmd.sharesKey ? null : claim;

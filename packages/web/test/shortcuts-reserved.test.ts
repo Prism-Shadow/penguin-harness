@@ -79,3 +79,20 @@ it("goes by what the keys type: on a French keyboard Q and W stand elsewhere", (
   expect(desktopReserved(chord("Mod+KeyW"), "mac", french)).toBe("menu"); // Undo
   expect(browserReserved(chord("Mod+Digit1"), "mac", french)).toBe(true);
 });
+
+it("believes the press before the layout, which not every browser tells", () => {
+  const typed = (code: string, key: string, layout: ReadonlyMap<string, string> | null = null) =>
+    keptFor(chord(`Mod+${code}`), "mac", layout, key);
+  // Dvorak in Firefox: C is typed on the I key's place, and J on the C key's.
+  expect(typed("KeyI", "c")).toBe("copy");
+  expect(typed("Period", "v")).toBe("paste");
+  expect(typed("KeyC", "j")).toBeNull();
+  // French: the key that types A is Select all, not Quit.
+  expect(typed("KeyQ", "a")).toBe("selectAll");
+  // "Dvorak – QWERTY ⌘" tells Dvorak's letters and types the other ones with ⌘.
+  const dvorak = new Map(Object.entries({ KeyC: "j", KeyI: "c", KeyV: "k", Period: "v" }));
+  expect(typed("KeyC", "c", dvorak)).toBe("copy");
+  expect(typed("KeyV", "v", dvorak)).toBe("paste");
+  // A Cyrillic letter says nothing: the place decides.
+  expect(typed("KeyC", "\u0441")).toBe("copy");
+});

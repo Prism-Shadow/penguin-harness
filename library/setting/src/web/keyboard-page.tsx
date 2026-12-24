@@ -1,16 +1,17 @@
 /**
- * The Keyboard page: every rebindable command in its group, each row a recorder showing the current chord. General is open; the other groups are folded
- * under their name and count, and an address or a search that names one of their rows opens them.
- * Everything applies on the spot — the store writes the browser mirror and the account's prefs — so
- * there is no Save button: Undo changes, in the bar over the page, puts back what this visit changed.
- * The trailing action row only holds "Reset all", which asks first however many shortcuts it would
- * put back: it takes the user's own setup, of earlier visits too. What a row has to say about its
- * current state comes in two forms. A conflict with another command names that command, so it is said
- * in the line under the row's name, in place of what the command does: the rows stay where they are
- * under a pointer that has just chosen the keys. A claim on the chord from outside the page (a
- * browser tab never receives ⌘W; ⌘P takes over the browser's Print; the desktop menu also carries ⌘R)
- * is the same sentence on every row it applies to, so it is one small mark after the command, the
- * sentence in its tooltip and its name, and the common one is said once over the list.
+ * The Keyboard page: every rebindable command in its group, each row a recorder showing the current
+ * chord. General is open; the other groups are folded under their name and count, and an address or
+ * a search that names one of their rows opens them. Everything applies on the spot — the store
+ * writes the browser mirror and the account's prefs — so there is no Save button: Undo changes, in
+ * the bar over the page, puts back what this visit changed. The trailing action row only holds
+ * "Reset all", which asks first however many shortcuts it would put back: it takes the user's own
+ * setup, of earlier visits too. What a row has to say about its current state comes in two forms. A
+ * conflict with another command names that command, so it is said in the line under the row's name,
+ * in place of what the command does: the rows stay where they are under a pointer that has just
+ * chosen the keys. A claim on the chord from outside the page (a browser tab never receives ⌘W; ⌘P
+ * takes over the browser's Print; the desktop menu also carries ⌘R) is the same sentence on every
+ * row it applies to, so it is one small mark after the command, the sentence in its tooltip and its
+ * name, and the common one is said once over the list.
  */
 import { useRef, useState, type ReactNode } from "react";
 import {
@@ -39,7 +40,7 @@ import {
   type ShortcutCommand,
   type Chord,
 } from "@prismshadow/penguin-web/internal";
-import { conflictsOf, findConflicts, type Conflict } from "./lib/shortcuts/conflicts";
+import { findConflicts, type Conflict } from "./lib/shortcuts/conflicts";
 import { useKeymapChanges, type KeymapChanges } from "./lib/shortcuts/keymap-changes";
 import { longestWarnings, rowHint } from "./lib/shortcuts/row-hint";
 import { SettingsFold } from "./pages/fold";
@@ -306,9 +307,13 @@ export function KeyboardPage() {
             key={group}
             id={`keyboard-${group}`}
             title={S.shortcuts.groups[group]}
-            // Folded, the rows would say it out of sight.
+            // Folded, the rows would say it out of sight: only what one of them does say. Of keys
+            // that the editor takes from a global command, the global one's row tells.
             holds={
-              commands.some((cmd) => conflictsOf(cmd.id, conflicts).length > 0)
+              commands.some((cmd) => {
+                const hint = rowHint(cmd, keymap.get(cmd.id) ?? null, conflicts);
+                return hint !== null && hint.mark === undefined;
+              })
                 ? S.shortcuts.groupConflict(commands.length)
                 : `${commands.length}`
             }
