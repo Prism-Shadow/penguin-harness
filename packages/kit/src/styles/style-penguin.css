@@ -4881,7 +4881,7 @@
 
   /* MARK: Org Chart */
   /* Every box takes the same share of the width, between 11.5rem (ITEM_MIN in org-chart.tsx) and
-     16rem; alone in the width, up to 28rem. A level is a row of the grid, so boxes of different
+     16rem; as a single list, up to 28rem. A level is a row of the grid, so boxes of different
      heights never meet; a box is moved across to its place. The lines are borders: from a box down
      to the half of the gap below its row, and from there one elbow to each box under it. They
      overlap where they share a way, so their colour is opaque. */

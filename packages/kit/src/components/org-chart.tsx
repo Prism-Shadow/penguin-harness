@@ -232,7 +232,7 @@ function OrgChart<T extends OrgChartNode>({
       ref={composedRef}
       role="group"
       data-slot="org-chart"
-      data-single={layout.width === 1 ? "" : undefined}
+      data-single={layout.width === 1 && layout.places.some((p) => p.list.length > 0) ? "" : undefined}
       className={cn("pk-org-chart min-w-0", className)}
       style={{ "--org-chart-width": layout.width, ...style } as React.CSSProperties}
       {...props}
