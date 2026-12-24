@@ -69,5 +69,5 @@ export interface ModelRef {
 export interface Model extends ModelRef {
   label?: string;
   /** The model's mark as the app's picker draws it; absent from an app older than the field. */
-  mark?: unknown;
+  mark?: { path: string; color: string | null } | null;
 }

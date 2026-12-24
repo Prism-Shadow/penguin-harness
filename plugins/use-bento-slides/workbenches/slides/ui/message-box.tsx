@@ -21,22 +21,6 @@ import {
 } from "@prismshadow/penguin-kit";
 import { pickEffort, pickModel, pickStartModel, setStartEffort, useChoice } from "./models.js";
 import { S } from "./strings.js";
-import type { Model } from "./types.js";
-
-/** The model's own mark, as the app's picker draws it. */
-function ModelMark({ model }: { model: Model }) {
-  const mark = model.mark as { path: string; color: string | null } | null | undefined;
-  return (
-    <ModelSelectorLogo provider={model.provider}>
-      {mark && (
-        // ui-allow hand-svg: the brand's path comes from the app as data, for the model in use
-        <svg viewBox="0 0 24 24" fill={mark.color ?? "currentColor"}>
-          <path d={mark.path} />
-        </svg>
-      )}
-    </ModelSelectorLogo>
-  );
-}
 
 function ModelTools({ start }: { start: boolean }) {
   const { model, label, levels, effort, picking } = useChoice(start);
@@ -51,7 +35,7 @@ function ModelTools({ start }: { start: boolean }) {
         disabled={picking}
         onClick={() => void (start ? pickStartModel() : pickModel())}
       >
-        {model && <ModelMark model={model} />}
+        {model && <ModelSelectorLogo provider={model.provider} mark={model.mark ?? undefined} />}
         <ModelSelectorName>{label}</ModelSelectorName>
       </PromptInputButton>
       {/* A model with fewer than two levels to choose between has nothing to choose. */}
