@@ -120,10 +120,14 @@ import {
 } from "@prismshadow/penguin-ui";
 import type { Components } from "react-markdown";
 
-import type { WorkspaceSearchHit } from "@prismshadow/penguin-library-workspace/types";
+import type {
+  WorkspaceFileEntry,
+  WorkspaceSearchHit,
+} from "@prismshadow/penguin-library-workspace/types";
 import {
   ApiError,
   apiErrorText,
+  isPassingFailure,
   copyAndSay,
   filesApi,
   filesScopeKey,
@@ -184,6 +188,7 @@ import {
   startDownload,
 } from "@prismshadow/penguin-web/internal";
 import {
+  QUIET_MS,
   MachineCover,
   currentDockScope,
   tabKey,
@@ -200,6 +205,7 @@ import type {
   ComposerReference,
   EditorState,
   Listings,
+  TreeRow,
 } from "@prismshadow/penguin-web/internal";
 
 import { WorkspaceTreeView } from "./workspace-tree-view";
@@ -235,6 +241,15 @@ import {
   takePrefetchedTextPreview,
   unregisterMountedFilesScope,
 } from "./files/files-prefetch";
+import { useDrawnInSteps } from "./files/draw-in-steps";
+import { afterSeenFor } from "./page-waits";
+import {
+  forgetPanel,
+  keepPanel,
+  keepPast,
+  keptPanelKey,
+  readKeptPanel,
+} from "./files/files-kept-panel";
 import { FileEditor } from "./files/source";
 import { ReaderFind, ReaderFindBar, ReaderOutline } from "./files/reader-tools";
 import { TreePane } from "./files/tree-pane";
@@ -273,6 +288,35 @@ function withStorageShim(html: string): string {
   if (/<html[^>]*>/i.test(html)) return html.replace(/<html[^>]*>/i, (m) => m + STORAGE_SHIM);
   return STORAGE_SHIM + html;
 }
+
+/** Rows drawn above and below those in view: a listing may have changed by a few meanwhile. */
+const ROWS_AROUND = 4;
+/** Less than a row is high at any text size (px). */
+const ROW_AT_LEAST = 24;
+
+/** Which of `rows` the first draw of a list come back to has; `past`: how many are scrolled past. */
+function rowsInView(past: number, rows: readonly TreeRow[]): { from: number; to: number } {
+  let first = 0;
+  // An open folder with nothing in it says so in a line of its own, which is about a row high.
+  for (let at = 0; first < rows.length && at + 1 <= past; first += 1)
+    at += rows[first]!.expanded && rows[first]!.empty ? 2 : 1;
+  const shown = Math.ceil(window.innerHeight / ROW_AT_LEAST);
+  // A list that got shorter is scrolled to its end at most.
+  const from = Math.min(first, Math.max(0, rows.length - shown));
+  return { from: from - ROWS_AROUND, to: from + shown + ROWS_AROUND };
+}
+
+/** Whether a folder read again says what it said: then nothing is drawn anew. */
+const sameEntries = (
+  was: readonly WorkspaceFileEntry[] | undefined,
+  now: readonly WorkspaceFileEntry[],
+): boolean =>
+  was !== undefined &&
+  was.length === now.length &&
+  was.every(({ name, kind, sizeBytes, mtime }, i) => {
+    const is = now[i]!;
+    return name === is.name && kind === is.kind && sizeBytes === is.sizeBytes && mtime === is.mtime;
+  });
 
 interface Preview {
   path: string;
@@ -529,7 +573,7 @@ export function WorkspaceBrowser({
   // rendered view and "open in new tab" through the preview origin; false downgrades
   // the new tab to the same-origin sandbox (which the link flags rather than failing
   // silently in the page) and the in-app rendered view to the srcDoc fallback.
-  const { previewIsolated: serverPreviewIsolated, sessionVia } = useAuth();
+  const { previewIsolated: serverPreviewIsolated, sessionVia, user } = useAuth();
   // The Markdown preview's reader: its outline and find buttons sit in the panel's header row,
   // and its find takes the find.open binding while it has the focus.
   const reader = useMarkdownReader(useReaderFind());
@@ -575,6 +619,10 @@ export function WorkspaceBrowser({
   const viewScopeKey =
     inDock && pageWorkspace ? `${pageWorkspace.accountScope}:${pageWorkspace.scope}` : null;
   const initialViewSnapshot = useRef(readFilesViewSnapshot(viewScopeKey, scopeKey));
+  const keptKey =
+    viewScopeKey === null ? null : keptPanelKey(user?.userId ?? "", viewScopeKey, scopeKey);
+  // What this panel had read when it was last on screen: it starts whole, and reads anew behind it.
+  const [restored] = useState(() => readKeptPanel(keptKey));
   const pendingRestoreViewRef = useRef<{
     scopeKey: string;
     selectedPath: string | null;
@@ -612,7 +660,10 @@ export function WorkspaceBrowser({
   const lastTreeScrollTopRef = useRef(initialViewSnapshot.current?.treeScrollTop ?? 0);
 
   // ------------------------------------------------------------------------------- tree
-  const [listings, setListings] = useState<Listings>(() => new Map());
+  const [listings, setListings] = useState<Listings>(() => {
+    const open = new Set(["", ...(initialViewSnapshot.current?.expanded ?? [])]);
+    return new Map([...(restored?.listings ?? [])].filter(([dir]) => open.has(dir)));
+  });
   /** Open directories (the root is always open and never listed here). */
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => {
     const base = new Set(initialViewSnapshot.current?.expanded ?? []);
@@ -620,6 +671,8 @@ export function WorkspaceBrowser({
   });
   const [loadingDirs, setLoadingDirs] = useState<ReadonlySet<string>>(() => new Set());
   const [rootError, setRootError] = useState<ReactNode>(null);
+  /** Nobody asked for the last read, and it failed: what an earlier one put here still stands. */
+  const [rereadFailed, setRereadFailed] = useState(false);
   /** The directory the breadcrumbs name and uploads land in: the selected file's, or the last folder clicked. */
   const [currentDir, setCurrentDir] = useState(() =>
     openRequest?.path
@@ -658,8 +711,11 @@ export function WorkspaceBrowser({
     });
   }, []);
   const [scrollTo, setScrollTo] = useState<{ path: string; focus?: string } | null>(null);
-  /** The search box's text. Deliberately not persisted: a search is a thing you are doing, not a setting. */
-  const [query, setQuery] = useState("");
+  /**
+   * The search box's text. Kept with the panel, for the way back to it, but never stored: a search
+   * is a thing you are doing, not a setting.
+   */
+  const [query, setQuery] = useState(openRequest?.path ? "" : (restored?.query ?? ""));
   /**
    * The server's answer for the query the box currently holds — null while none has arrived for
    * it, which is also how the tree tells "still looking" from "nothing there".
@@ -667,14 +723,19 @@ export function WorkspaceBrowser({
   const [searchResult, setSearchResult] = useState<{
     hits: WorkspaceSearchHit[];
     truncated: boolean;
-  } | null>(null);
+  } | null>(restored?.hits ?? null);
   const [searchError, setSearchError] = useState<ReactNode>(null);
   /** Bumped to send the query in the box again (the machine back from out of reach). */
   const [searchRound, setSearchRound] = useState(0);
   /** Which search each in-flight answer belongs to; an older one must not overwrite a newer. */
   const searchSeq = useRef(0);
+  /** The query whose hits stand in the tree. */
+  const hitsFor = useRef(restored?.hits ? restored.query.trim() : null);
   // -------------------------------------------------------------------- preview / editor
-  const [preview, setPreview] = useState<Preview | null>(null);
+  const [preview, setPreview] = useState<Preview | null>(() => {
+    const text = restored?.text ?? null;
+    return text !== null && text.path === selectedPath ? { ...text, nonce: ++previewSeq } : null;
+  });
   /** HTML / Markdown preview: rendered view (HTML via sandboxed iframe, Markdown via DocumentReader) / source toggle. */
   const [richView, setRichView] = useState<"rendered" | "source">(
     () => initialViewSnapshot.current?.richView ?? "rendered",
@@ -685,7 +746,14 @@ export function WorkspaceBrowser({
   const [htmlDocument, setHtmlDocument] = useState<
     { nonce: number; html: string } | { nonce: number; error: ReactNode } | null
   >(null);
-  const [editor, setEditor] = useState<EditorState | null>(null);
+  const [editor, setEditor] = useState<EditorState | null>(() => {
+    if (preview === null || preview.truncated === true) return null;
+    const { path, content, version } = preview;
+    if (content === undefined || version === undefined) return null;
+    const draft = unsavedDrafts.get(draftKey(scopeKey, path));
+    if (draft === undefined || draft === content) return null;
+    return { path, baseline: content, draft, version };
+  });
   const [saving, setSaving] = useState(false);
   /** A save the server refused because the file had changed (non-null shows the conflict dialog). */
   const [conflict, setConflict] = useState<{ name: string } | null>(null);
@@ -732,6 +800,8 @@ export function WorkspaceBrowser({
    */
   const { copied, copy: copyText } = useCopyToClipboard();
   const rootRef = useRef<HTMLDivElement | null>(null);
+  /** What of a panel that starts whole is drawn already: the tree's rows in view are. */
+  const { file: fileDrawn, whole: treeWhole } = useDrawnInSteps(rootRef, restored !== null);
   // ----------------------------------------------------------------------- context menus
   // One menu per surface, not per row: the tree draws hundreds of rows. The row a gesture landed
   // on is resolved from the event instead, and held here for as long as its menu is up.
@@ -810,6 +880,7 @@ export function WorkspaceBrowser({
     setExpanded(new Set());
     setLoadingDirs(new Set());
     setRootError(null);
+    setRereadFailed(false);
     setCurrentDir("");
     setSelectedPath(null);
     setRichView("rendered");
@@ -876,7 +947,15 @@ export function WorkspaceBrowser({
   const loadDir = useCallback(
     async (
       dir: string,
-      opts?: { dedupe?: boolean; prefetchToken?: object | null },
+      opts?: {
+        dedupe?: boolean;
+        prefetchToken?: object | null;
+        /**
+         * Nobody asked for it: a listing on screen stands meanwhile, and also when the read fails
+         * on its way. A folder that is gone just closes.
+         */
+        quiet?: boolean;
+      },
     ): Promise<boolean> => {
       const key = scopeKey;
       const dedupe = opts?.dedupe === true;
@@ -888,7 +967,8 @@ export function WorkspaceBrowser({
       const seq = (dirSeq.current.get(dir) ?? 0) + 1;
       dirSeq.current.set(dir, seq);
       const current = () => scopeKeyRef.current === key && dirSeq.current.get(dir) === seq;
-      setLoadingDirs((s) => new Set(s).add(dir));
+      if (opts?.quiet !== true || !listingsRef.current.has(dir))
+        setLoadingDirs((s) => new Set(s).add(dir));
       let run!: Promise<boolean>;
       run = (async (): Promise<boolean> => {
         try {
@@ -898,7 +978,9 @@ export function WorkspaceBrowser({
           if (!current()) return false;
           reachRef.current.answered();
           startTransition(() => {
-            setListings((m) => new Map(m).set(dir, res.entries));
+            setListings((m) =>
+              sameEntries(m.get(dir), res.entries) ? m : new Map(m).set(dir, res.entries),
+            );
             if (dir === "") setRootError(null);
           });
           return true;
@@ -908,11 +990,16 @@ export function WorkspaceBrowser({
           // it is back.
           if (reachRef.current.caught(err)) return false;
           reachRef.current.answered();
+          if (opts?.quiet === true && listingsRef.current.has(dir) && isPassingFailure(err)) {
+            setRereadFailed(true);
+            return false;
+          }
           const text = err instanceof ApiError ? apiErrorText(err) : S.files.loadFailed;
           if (dir === "") {
             setRootError(failureNode(err, { text, ...privacyRef.current }));
           } else {
-            toastApiError(err, { text, ...privacyRef.current });
+            const gone = err instanceof ApiError && err.code === "path_not_found";
+            if (opts?.quiet !== true || !gone) toastApiError(err, { text, ...privacyRef.current });
             setListings((m) => {
               if (!m.has(dir)) return m;
               const next = new Map(m);
@@ -941,16 +1028,30 @@ export function WorkspaceBrowser({
     [scopeKey, files, waitForMountPaint],
   );
 
-  useEffect(() => {
-    const token = openRequestRef.current;
-    void loadDir("", { dedupe: true, prefetchToken: token });
-    for (const dir of expandedRef.current) {
-      if (dir !== "") void loadDir(dir, { dedupe: true, prefetchToken: token });
-    }
-  }, [loadDir]);
+  /** The list on screen is being read again, and the answer takes its time. */
+  const [rereading, setRereading] = useState(false);
+  /** Reads the root and the open folders though nobody asked: what stands there stays meanwhile. */
+  const reread = useCallback(
+    (opts?: { dedupe: boolean; prefetchToken: object | null | undefined }) => {
+      const slow = listingsRef.current.has("")
+        ? afterSeenFor(QUIET_MS, () => setRereading(true))
+        : undefined;
+      const over = () => {
+        slow?.();
+        setRereading(false);
+      };
+      setRereadFailed(false);
+      const dirs = new Set(["", ...expandedRef.current]);
+      void Promise.all([...dirs].map((dir) => loadDir(dir, { ...opts, quiet: true }))).then(over);
+      return over;
+    },
+    [loadDir],
+  );
+  useEffect(() => reread({ dedupe: true, prefetchToken: openRequestRef.current }), [reread]);
 
   /** Re-reads everything on screen: the root and every open directory that has a listing. */
   const refreshAll = useCallback(() => {
+    setRereadFailed(false);
     void loadDir("");
     for (const dir of expandedRef.current) {
       if (dir !== "" && listingsRef.current.has(dir)) void loadDir(dir);
@@ -1520,16 +1621,19 @@ export function WorkspaceBrowser({
     else if (shown.kind === "gone") show({ kind: "unsupported" });
   }, [files, rereadOpen]);
 
+  // A panel that starts with the file it had, or whose page was kept off screen, asks after it.
+  useEffect(() => void followDisk(), [followDisk]);
+
   // Edge-triggered refresh on the panel's hidden -> visible transition (doesn't count the
   // initial mount: mounting itself already fetches once).
   const prevActive = useRef(active);
   useEffect(() => {
     if (active && !prevActive.current) {
-      refreshAll();
+      reread();
       void followDisk();
     }
     prevActive.current = active;
-  }, [active, refreshAll, followDisk]);
+  }, [active, reread, followDisk]);
 
   const lastReloadSignal = useRef(reloadSignal);
   useEffect(() => {
@@ -1605,6 +1709,34 @@ export function WorkspaceBrowser({
     });
   }, [viewScopeKey, scopeKey, expanded, currentDir, selectedPath, richView]);
 
+  /**
+   * A rendered Markdown file is about to be drawn, or is and the reader has yet to take it up (the
+   * commit after): the head has its buttons all along.
+   */
+  const readerCame = useRef(restored === null);
+  if (reader.attached) readerCame.current = true;
+  const readerExpected =
+    !readerCame.current && preview?.kind === "md" && richView === "rendered" && editor === null;
+  const outline = readerExpected
+    ? restored?.outline === true
+    : reader.attached && reader.hasOutline && !reader.rail;
+  // What was read stays with them, for as long as the window lives.
+  useEffect(() => {
+    if (keptKey === null) return;
+    const text =
+      (preview?.kind === "text" || preview?.kind === "md") && preview.content !== undefined
+        ? {
+            path: preview.path,
+            name: preview.name,
+            kind: preview.kind,
+            content: preview.content,
+            truncated: preview.truncated === true,
+            version: preview.version,
+          }
+        : null;
+    keepPanel(keptKey, { listings, text, outline, query, hits: searchResult });
+  }, [keptKey, listings, preview, outline, query, searchResult]);
+
   // Capture the tree's scroll offset passively so even an <Activity> hide before unmount
   // preserves the last visible one. When unmounting because the user closed the
   // Workspace tab (×) in this session's dock scope, clear the snapshot so re-adding starts fresh.
@@ -1618,6 +1750,9 @@ export function WorkspaceBrowser({
       if (!(target instanceof HTMLElement)) return;
       if (!target.hasAttribute("data-tree-scroll")) return;
       lastTreeScrollTopRef.current = target.scrollTop;
+      const row = target.querySelector("[data-tree-path]")?.getBoundingClientRect().height;
+      // A list with no rows, as a search has until its answer, stands at its top.
+      keepPast(keptKey, row ? target.scrollTop / row : 0);
       writeFilesViewSnapshot(viewScopeKey, scopeKey, { treeScrollTop: target.scrollTop });
     };
     host.addEventListener("scroll", onScroll, { capture: true, passive: true });
@@ -1627,22 +1762,24 @@ export function WorkspaceBrowser({
       // rather than writing back to it so re-picking it later starts fresh, matching the base.
       if (scopeKeyRef.current !== scopeKey) {
         deleteFilesViewSnapshot(viewScopeKey, scopeKey);
+        forgetPanel(keptKey);
         return;
       }
       const dockScopeMatches = scopeSessionId === null || currentDockScope() === scopeSessionId;
       if (wasOpenInDockRef.current && dockScopeMatches && !isPanelOpen("workspace")) {
         deleteFilesViewSnapshot(viewScopeKey, scopeKey);
+        forgetPanel(keptKey);
         return;
       }
       writeFilesViewSnapshot(viewScopeKey, scopeKey, {
         treeScrollTop: lastTreeScrollTopRef.current,
       });
     };
-  }, [viewScopeKey, scopeKey, scopeSessionId]);
+  }, [viewScopeKey, scopeKey, scopeSessionId, keptKey]);
 
-  // Restore saved tree scroll position once the root listing arrives.
+  // Restore saved tree scroll position once the root listing arrives, before it is painted.
   const hasRootListing = listings.has("");
-  useEffect(() => {
+  useLayoutEffect(() => {
     const pending = pendingRestoreViewRef.current;
     if (!pending || pending.scopeKey !== scopeKey || !hasRootListing) return;
     const top = pending.treeScrollTop;
@@ -1735,6 +1872,7 @@ export function WorkspaceBrowser({
     const needle = query.trim();
     if (needle === "") {
       searchSeq.current += 1;
+      hitsFor.current = null;
       setSearchResult(null);
       setSearchError(null);
       return;
@@ -1746,11 +1884,18 @@ export function WorkspaceBrowser({
         .then((res) => {
           if (searchSeq.current !== run) return;
           reachRef.current.answered();
+          hitsFor.current = needle;
           setSearchResult({ hits: res.hits, truncated: res.truncated });
           setSearchError(null);
         })
         .catch((e: unknown) => {
           if (searchSeq.current !== run) return;
+          // The same search sent again, as on the way back: its hits stand as the listings do.
+          if (hitsFor.current === needle && isPassingFailure(e)) {
+            if (!reachRef.current.caught(e)) setRereadFailed(true);
+            return;
+          }
+          hitsFor.current = null;
           setSearchResult(null);
           // Out of reach, the search waits with the rest and is sent again once it is back.
           if (reachRef.current.caught(e)) {
@@ -2307,6 +2452,8 @@ export function WorkspaceBrowser({
     () => (filter === "" ? flattenTree(listings, expanded) : searchRows(searchResult?.hits ?? [])),
     [listings, expanded, filter, searchResult],
   );
+  /** The rows the panel came with: another listing has others at the place that was kept. */
+  const [firstRows] = useState(rows);
   const rootListing = listings.get("");
   /**
    * What the path strip names: the open file, or the current directory when none is open.
@@ -2440,7 +2587,11 @@ export function WorkspaceBrowser({
         note={
           searchResult?.truncated === true
             ? S.files.searchTruncated(searchResult.hits.length)
-            : null
+            : rereading
+              ? S.common.loading
+              : rereadFailed
+                ? S.common.refreshFailed
+                : null
         }
         empty={rows.length === 0}
         wrapBody={(body) => (
@@ -2451,6 +2602,7 @@ export function WorkspaceBrowser({
       >
         <WorkspaceTreeView
           rows={rows}
+          only={treeWhole || rows !== firstRows ? null : rowsInView(restored?.past ?? 0, rows)}
           selectedPath={selectedPath}
           currentDir={currentDir}
           loadingDirs={loadingDirs}
@@ -2795,7 +2947,7 @@ export function WorkspaceBrowser({
       )}
       {textActions}
       {/* The Markdown reader's outline, while a rendered file has one folded away. */}
-      <ReaderOutline reader={reader} />
+      <ReaderOutline reader={reader} expected={readerExpected && outline} />
       {editingShown && (
         <>
           {/* The draft's two answers in words, at the row's own control height: drop what was
@@ -2832,7 +2984,11 @@ export function WorkspaceBrowser({
             </FilesAction>
           )}
           {preview.kind === "md" && (
-            <ReaderFind reader={reader} className={editingShown ? reservedSlot : undefined} />
+            <ReaderFind
+              reader={reader}
+              expected={readerExpected}
+              className={editingShown ? reservedSlot : undefined}
+            />
           )}
         </FilesActionGroup>
       )}
@@ -2989,7 +3145,7 @@ export function WorkspaceBrowser({
           treeAlone={showTree}
           treeVisible={treeVisible}
           tree={tree}
-          preview={previewPane}
+          preview={(fileDrawn || selectedPath === null) && previewPane}
           dividerLabel={S.files.treeWidth}
           onTreeWidthCommit={writeTreeWidth}
           onTreeCollapsed={(focused) => {

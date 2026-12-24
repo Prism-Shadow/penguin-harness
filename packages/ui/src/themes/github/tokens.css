@@ -197,8 +197,8 @@
   --ui-glass-line: var(--ui-line);
 
   /* ---- Shell: the window chrome (title bar and sidebar, one plane) a grey step under the white
-     canvas, dark enough for the sidebar's current row to light up on it; the sidebar clear over it, one rule
-     between the columns, no inset, no corner, no shadow. Dark sets its own field. ---- */
+     canvas; the sidebar clear over it, one rule between the columns, no inset, no corner, no
+     shadow. Dark sets its own field. ---- */
   --ui-shell-field: #dfe2e6;
   --ui-shell-nav-bg: transparent;
   --ui-shell-nav-vibrant: none;
