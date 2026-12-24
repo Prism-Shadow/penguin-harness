@@ -3412,7 +3412,7 @@
      ring of foreground at 5%, padded 16px. The docs site's own well (kit-site app.css) shares the
      corners, the fill and the 16px inset. */
   .pk-code-block {
-    @apply rounded-2xl text-sm in-data-[slot=tool]:rounded-xl in-data-[slot=confirmation]:rounded-xl data-[size=sm]:text-xs;
+    @apply rounded-2xl text-sm in-data-[slot=tool]:rounded-xl in-data-[slot=confirmation]:rounded-xl in-data-[slot=card]:rounded-xl data-[size=sm]:text-xs;
   }
 
   .pk-code-block-variant-default {
