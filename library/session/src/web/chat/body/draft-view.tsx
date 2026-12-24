@@ -152,7 +152,7 @@ import {
   isUnderWay,
   landedAt,
   latestMark,
-  markAfterEdit,
+  afterEdit,
   messageKey,
   notePosted,
   passOn,
@@ -803,9 +803,8 @@ export function DraftView({
   const onTextChange = useCallback(
     (text: string, editedAt?: number) => {
       textRef.current = text;
-      markRef.current = markAfterEdit(markRef.current, text, editedAt);
-      // What is written from here on is another draft than the one other windows may show.
-      if (text === "") idRef.current = randomHex(16);
+      const { id, mark } = afterEdit({ id: idRef.current, mark: markRef.current }, text, editedAt);
+      [idRef.current, markRef.current] = [id, mark];
       const acceptedExample = text === requestedExample.current;
       setExampleText((previous) => (acceptedExample || text === previous ? text : null));
       // Editing an AI-composed prefill makes it the user's own text — an ordinary draft, kept

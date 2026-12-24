@@ -56,7 +56,7 @@ import {
 import { onPageLeave } from "./on-page-leave";
 import {
   isUnderWay,
-  markAfterEdit,
+  afterEdit,
   messageKey,
   noteMark,
   sentFromStored,
@@ -280,15 +280,17 @@ export function useSessionDraft(sessionId: string | null): {
       // another one's by then, and what is stored may have been written by another page of it.
       if (openKey.current !== key && key) {
         const { sending, ...stored } = loadDraft(key);
-        const mark = markAfterEdit(sending ?? null, text, editedAt) ?? undefined;
-        putDraft(key, { ...stored, text, sending: mark });
+        const draft = { id: stored.id ?? newDraftId(), mark: sending ?? null };
+        const { id, mark } = afterEdit(draft, text, editedAt);
+        putDraft(key, { ...stored, id, text, sending: mark ?? undefined });
       }
       if (seededKey.current !== key) return;
       textRef.current = text;
-      sendingRef.current = markAfterEdit(sendingRef.current, text, editedAt);
+      const draft = { id: idRef.current, mark: sendingRef.current };
+      const { id, mark } = afterEdit(draft, text, editedAt);
+      sendingRef.current = mark;
       if (openKey.current !== key) return;
-      // What is written from here on is another draft than the one other windows may show.
-      if (text === "") idRef.current = newDraftId();
+      idRef.current = id;
       cancelPending();
       timer.current = window.setTimeout(() => {
         timer.current = null;

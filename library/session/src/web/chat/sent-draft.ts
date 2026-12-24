@@ -105,15 +105,22 @@ export function noteResent(
   if (rewritten.has(first.sentAt)) rewritten.add(again.sentAt);
 }
 
-/** The mark of a message after such an edit: it names no words once they were changed. */
-export function markAfterEdit(
-  mark: SendingMark | null,
+/**
+ * The draft `id` with `mark` after such an edit. The mark of a message names no words once they were
+ * changed, and what is written over them is another draft than the one the message goes with.
+ */
+export function afterEdit(
+  { id, mark }: { id: string; mark: SendingMark | null },
   text: string,
   editedAt?: number,
-): SendingMark | null {
-  if (mark === null) return null;
-  noteEdit(mark, text, editedAt);
-  return rewritten.has(mark.sentAt) ? { ...mark, text: "" } : mark;
+): { id: string; mark: SendingMark | null } {
+  if (mark !== null) noteEdit(mark, text, editedAt);
+  const isOver = mark !== null && mark.text !== "" && rewritten.has(mark.sentAt);
+  return {
+    // What follows an emptied box, too, is another one than other windows may show.
+    id: text === "" || isOver ? randomHex(16) : id,
+    mark: isOver ? { ...mark, text: "" } : mark,
+  };
 }
 
 /**
@@ -311,7 +318,9 @@ export function takeSentFromDraft(
   const key = draftKey(userId, projectId);
   if (text.trim() !== "") {
     const more = skills?.filter((name) => !sent.skills?.includes(name)) ?? [];
-    const rest = { ...draft, text, ...(more.length > 0 ? { skills: more } : {}) };
+    // Named at once: a draft without a name would be compared with the message (join-drafts.ts).
+    const id = randomHex(16);
+    const rest = { id, ...draft, text, ...(more.length > 0 ? { skills: more } : {}) };
     if (stored.id === null) saveDraft(key, rest, storage);
     else saveDraftSession(userId, projectId, stored.id, rest, storage);
   } else if (stored.id !== null) removeDraftSession(userId, projectId, stored.id, storage);
