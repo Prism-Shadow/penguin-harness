@@ -2312,6 +2312,8 @@ export const en: Strings = {
     /** Sole button of a dialog that only informs: it has nothing to confirm or cancel, so the label acknowledges rather than agrees (and does not repeat the header X's "close"). */
     gotIt: "Got it",
     loading: "Loading…",
+    /** Under a list that was read before, when reading it again failed: what stands may be old. */
+    refreshFailed: "Couldn’t refresh. This is the last list loaded.",
     saved: "Saved",
     saving: "Saving…",
     /** Clicking save with nothing changed: an info toast instead of a silent no-op. */

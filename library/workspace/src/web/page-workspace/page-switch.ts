@@ -30,6 +30,7 @@ import {
   parkedDraftIdOf,
 } from "@prismshadow/penguin-library-session/web/chat/draft-sessions";
 import { inViewTransition, reducedMotion, timing } from "../motion";
+import { pageWaits, setWaiting } from "../page-waits";
 import { holdComposer, isDrawing } from "./composer-hold";
 
 /** The pages of the page area: a slot (an app docked beside a conversation has its own), a route. */
@@ -90,23 +91,6 @@ function settle(page: Element): void {
   }
 }
 
-let waiting = false;
-const listeners = new Set<() => void>();
-function setWaiting(next: boolean): void {
-  waiting = next;
-  for (const notify of listeners) notify();
-}
-
-/**
- * Whether what is on screen stands while the next page gets there: a conversation until the one
- * arriving, laid out unseen, takes its place, and any page between a new address and its layout.
- */
-export const pageWaits = () => waiting;
-export function subscribePageWaits(onChange: () => void): () => void {
-  listeners.add(onChange);
-  return () => listeners.delete(onChange);
-}
-
 /**
  * Keeps `standing` on screen until the conversation arriving in `area` has drawn its messages, then
  * calls `done`. The check runs at the start of a frame, so they are painted in that same frame,
@@ -139,7 +123,7 @@ function standIn(area: HTMLElement, standing: readonly Element[], done: () => vo
       const selection = getSelection();
       if (gone && page.contains(selection?.anchorNode ?? null)) selection!.removeAllRanges();
     }
-    if (waiting) setWaiting(false);
+    if (pageWaits()) setWaiting(false);
     settleOverlays();
   };
   function show() {

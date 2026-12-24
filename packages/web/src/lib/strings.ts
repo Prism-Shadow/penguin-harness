@@ -2486,6 +2486,8 @@ export const zh = {
     /** Sole button of a dialog that only informs: it has nothing to confirm or cancel, so the label acknowledges rather than agrees (and does not repeat the header X's "close"). */
     gotIt: "知道了",
     loading: "加载中…",
+    /** 列表先前已加载、再次读取失败时，显示在列表下方：眼前的内容可能不是最新的。 */
+    refreshFailed: "刷新失败，显示的是上次加载的列表。",
     saved: "已保存",
     saving: "保存中…",
     /** Clicking save with nothing changed: an info toast instead of a silent no-op. */
