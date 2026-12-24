@@ -11,6 +11,7 @@ export function inPage() {
     'button, a[href], input:not([type=hidden]), textarea, select, summary, [role=button], [role=tab], [role=menuitem], [role=switch], [role=checkbox], [role=radio], [role=combobox], [tabindex="0"]';
   const FIELD =
     "input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not([type=color]):not([type=range]):not([type=file]):not([type=button]):not([type=submit]), textarea";
+  const TYPED = /^(text|search|textarea|number|email|tel|url|password)$/;
   const style = (el) => getComputedStyle(el);
   const shown = (el) => {
     const box = el.getBoundingClientRect();
@@ -584,28 +585,48 @@ export function inPage() {
     },
     blur: () => (focused?.blur(), 0),
     refocus: () => (focused?.focus({ focusVisible: true }), 0),
-    /** Focuses the n-th empty field and gives what to type into it: null after the last, "" to skip. */
+    /** The fields a person types into, by their place: first one of each kind, then the others. */
+    fields() {
+      const kinds = new Set();
+      const all = [...top().querySelectorAll(FIELD)].filter(shown).flatMap((el, n) => {
+        if (el.disabled || el.readOnly || !TYPED.test(el.type)) return [];
+        const kind = [el.tagName, el.type, el.inputMode, el.maxLength, el.className].join("|");
+        const first = !kinds.has(kind);
+        kinds.add(kind);
+        return [{ n, first, who: name(el) }];
+      });
+      return all.toSorted((a, b) => b.first - a.first);
+    },
+    /** Focuses the n-th field and gives what to type into it, or "" when it takes nothing now. */
     typeInto(n) {
       const el = [...top().querySelectorAll(FIELD)].filter(shown)[n];
-      if (!el) return null;
-      if (
-        el.value ||
-        el.disabled ||
-        el.readOnly ||
-        !/^(text|search|textarea|number)$/.test(el.type)
-      )
-        return "";
+      if (!el || el.disabled || el.readOnly || !TYPED.test(el.type)) return "";
       const max = el.maxLength;
       const number = el.type === "number" || /decimal|numeric/.test(el.inputMode);
-      if (!number && !(max > 0 && max <= 500)) return "";
       el.focus();
       if (document.activeElement !== el) return "";
-      field = { el, before: said(el) };
+      const typing = { el, before: said(el), value: el.value, landed: false };
+      document.addEventListener("beforeinput", () => (typing.landed = true), {
+        capture: true,
+        once: true,
+      });
+      field = typing;
+      // Into a field that holds something, or without a limit, one character: the page must stand it.
+      if (el.value || (!number && !(max > 0 && max <= 500))) return number ? "1" : "a";
       return number ? "-5" : "a".repeat(max + 10);
     },
+    /** Whether the key reached a field at all. */
+    landed: () => field.landed,
+    /**
+     * Whether typing has taken all of the page away. A list that its search has emptied is none of
+     * that: the field still stands, and nothing was thrown.
+     */
+    emptied: (threw) =>
+      !document.body.innerText.trim() && (threw || !document.querySelector(FIELD)),
     /** What the page made of it. A page that says so on screen, or named its limit, is in the right. */
-    typed(n, typed) {
-      const { el, before } = field;
+    typed(typed) {
+      const { el, before, value } = field;
+      if (!el.isConnected) return null;
       const now = el.value;
       const told = said(el) !== before || el.matches(":invalid, [aria-invalid=true]");
       const hint = (el.getAttribute("aria-describedby") ?? "")
@@ -616,12 +637,12 @@ export function inPage() {
         `${hint} ${el.placeholder} ${el.closest("label")?.innerText ?? ""}`,
       );
       const proto = el.tagName === "TEXTAREA" ? HTMLTextAreaElement : HTMLInputElement;
-      Object.getOwnPropertyDescriptor(proto.prototype, "value").set.call(el, "");
+      Object.getOwnPropertyDescriptor(proto.prototype, "value").set.call(el, value);
       el.dispatchEvent(
         new InputEvent("input", { bubbles: true, inputType: "deleteContentBackward" }),
       );
       el.blur();
-      if (told) return null;
+      if (told || value || typed.length < 2) return null;
       if (typed === "-5")
         return now === "" || Number(now.replace(/[−–]/g, "-").replace(/[^\d.-]/g, "")) === -5
           ? null
@@ -629,7 +650,7 @@ export function inPage() {
               key: `typed ${name(el)}`,
               text: `${name(el)} turns a typed “-5” into “${now}” without a word, so a wrong figure can be saved. Keep what is typed; if it isn't allowed, refuse it beside the field, with the reason.`,
             };
-      return now.length >= typed.length || named
+      return now.length !== el.maxLength || named
         ? null
         : {
             key: `typed ${name(el)}`,
