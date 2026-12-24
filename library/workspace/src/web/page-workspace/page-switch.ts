@@ -31,6 +31,7 @@ import {
   parkedDraftIdOf,
 } from "@prismshadow/penguin-library-session/web/chat/draft-sessions";
 import { inViewTransition, reducedMotion, timing } from "../motion";
+import { pageWaits, setWaiting, UNDRAWN } from "../page-waits";
 import { holdComposer, isDrawing } from "./composer-hold";
 
 /** The pages of the page area: a slot (an app docked beside a conversation has its own), a route. */
@@ -39,8 +40,6 @@ const PAGES = ":is([data-pane], [data-page-route])";
 /** The longest a conversation stands in for one in memory (ms), should that never be drawn. */
 const STAND_MS = 100;
 
-/** On a panel that has what it shows and draws it in steps, until it is done (draw-in-steps.ts). */
-export const UNDRAWN = "data-undrawn";
 /** The longest a conversation stands in for such a panel of the next one (ms). */
 const PANEL_STAND_MS = 250;
 
@@ -96,23 +95,6 @@ function settle(page: Element): void {
   }
 }
 
-let waiting = false;
-const listeners = new Set<() => void>();
-function setWaiting(next: boolean): void {
-  waiting = next;
-  for (const notify of listeners) notify();
-}
-
-/**
- * Whether what is on screen stands while the next page gets there: a conversation until the one
- * arriving, laid out unseen, takes its place, and any page between a new address and its layout.
- */
-export const pageWaits = () => waiting;
-export function subscribePageWaits(onChange: () => void): () => void {
-  listeners.add(onChange);
-  return () => listeners.delete(onChange);
-}
-
 /**
  * Keeps `standing` on screen until the conversation arriving in `area` has drawn its messages, and
  * the panels that have what they show, then
@@ -146,7 +128,7 @@ function standIn(area: HTMLElement, standing: readonly Element[], done: () => vo
       const selection = getSelection();
       if (gone && page.contains(selection?.anchorNode ?? null)) selection!.removeAllRanges();
     }
-    if (waiting) setWaiting(false);
+    if (pageWaits()) setWaiting(false);
     settleOverlays();
   };
   function show() {

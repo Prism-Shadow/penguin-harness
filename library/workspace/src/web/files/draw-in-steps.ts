@@ -6,7 +6,7 @@
  */
 import { startTransition, useLayoutEffect, useState, type RefObject } from "react";
 import { flushSync } from "react-dom";
-import { pageWaits, subscribePageWaits, UNDRAWN } from "../page-workspace/page-switch";
+import { pageWaits, subscribePageWaits, UNDRAWN } from "../page-waits";
 
 /** How many of `steps` parts to draw, and the mark for the panel's element, `root`, until then. */
 export function useDrawnInSteps(root: RefObject<HTMLElement | null>, steps: number, on: boolean) {

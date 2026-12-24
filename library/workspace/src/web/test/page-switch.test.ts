@@ -29,13 +29,8 @@ import { ComposerFooter } from "@prismshadow/penguin-library-session/web/chat/bo
 import type { OpenPage } from "@prismshadow/penguin-web/internal";
 import { useDrawnInSteps } from "../files/draw-in-steps";
 import { HOLDING } from "../page-workspace/composer-hold";
-import {
-  pageOnScreen,
-  pageSwitch,
-  pageWaits,
-  subscribePageWaits,
-  usePageSwitch,
-} from "../page-workspace/page-switch";
+import { pageWaits, subscribePageWaits } from "../page-waits";
+import { pageOnScreen, pageSwitch, usePageSwitch } from "../page-workspace/page-switch";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
