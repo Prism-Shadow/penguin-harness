@@ -25,6 +25,18 @@ export interface ReadingLine {
   top: number;
   /** The groups it is in, the outermost first, each with the place its head has on screen. */
   groups: ReadonlyArray<{ head: Element; top: number }>;
+  /** The first word on screen, for a text that wraps anew: a paragraph's own top says little then. */
+  word?: { text: Text; at: number; top: number };
+}
+
+/** Where the letter `at` of a text stands, from the transcript's top edge. Null when it is gone. */
+function letterTop(scroller: Element, text: Text, at: number): number | null {
+  if (!text.isConnected || at >= text.length) return null;
+  const range = document.createRange();
+  range.setStart(text, at);
+  range.setEnd(text, at + 1);
+  const rect = range.getClientRects()[0];
+  return rect === undefined ? null : rect.top - scroller.getBoundingClientRect().top;
 }
 
 /** The first line on screen, or the one `at` is in when that is on screen: a hit the reader went to. */
@@ -58,13 +70,33 @@ export function readingLine(scroller: Element, at?: Element | null): ReadingLine
   return { line, top: topIn(scroller, line), groups };
 }
 
+/** The first line on screen with the word that begins it, to be found again at another width. */
+export function readingWord(scroller: Element): ReadingLine | null {
+  const at = readingLine(scroller);
+  if (at === null) return null;
+  const text = at.line.closest('[data-slot="markdown"]') ?? at.line;
+  const { left, top } = text.getBoundingClientRect();
+  const y = Math.max(scroller.getBoundingClientRect().top, top) + 2;
+  const caret = document.caretPositionFromPoint?.(left + 2, y);
+  const node = caret?.offsetNode;
+  if (!(node instanceof Text) || !text.contains(node)) return at;
+  const letter = Math.max(0, Math.min(caret!.offset, node.length - 1));
+  const place = letterTop(scroller, node, letter);
+  return place === null ? at : { ...at, word: { text: node, at: letter, top: place } };
+}
+
 /**
  * How far the line, or the head that stands for it now, is from where the reader had it. Null when
  * neither is there any more.
  */
-export function driftOf(scroller: Element, { line, top, groups }: ReadingLine): number | null {
+export function driftOf(
+  scroller: Element,
+  { line, top, groups, word }: ReadingLine,
+): number | null {
   const folded = groups.find(({ head }) => head.isConnected && isFolded(head));
   if (folded !== undefined) return topIn(scroller, folded.head) - folded.top;
+  const now = word === undefined ? null : letterTop(scroller, word.text, word.at);
+  if (now !== null) return now - word!.top;
   return line.isConnected ? topIn(scroller, line) - top : null;
 }
 

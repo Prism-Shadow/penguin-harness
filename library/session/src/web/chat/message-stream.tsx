@@ -87,7 +87,14 @@ import {
   scrolledPlace,
   stickToBottom,
 } from "./stream-follow";
-import { driftOf, lineAgain, readingLine, saveLine, type ReadingLine } from "./reading-line";
+import {
+  driftOf,
+  lineAgain,
+  readingLine,
+  readingWord,
+  saveLine,
+  type ReadingLine,
+} from "./reading-line";
 import { useFarText } from "./use-far-text";
 import { useOwnSend } from "./own-send";
 import { movedSince, readingPlace, type ReadingPlace } from "./reading-place";
@@ -172,6 +179,8 @@ function canScroll(event: Event, scroller: Element | null): boolean {
 }
 /** How long the groups may go on opening or folding once a search has set them off. */
 const GROUPS_SETTLE_MS = 1000;
+/** How long after a change of its width a transcript may go on being laid out (use-far-text.ts). */
+const WIDTH_SETTLES_MS = 1000;
 /** Keyboard navigation keys that express explicit user scroll intent inside the transcript. */
 const SCROLL_KEYS = new Set(["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "]);
 
@@ -1134,7 +1143,46 @@ export const MessageStream = memo(function MessageStream({
       anchorSaveRafRef.current = null;
     }
   };
-  const persistScrollNow = (el: HTMLDivElement | null, allowUnmeasured = false) => {
+  /** The width the transcript was last laid out at, as far as this page has heard. */
+  const widthRef = useRef(0);
+  /**
+   * The word that a reader who has scrolled up is at. The browser holds the text by itself, but not
+   * where the transcript's own sides change with its width, and it goes by a block, not by the rows
+   * of words in it. The same word is kept from one width to the next: there and back moves nothing.
+   */
+  const restingLineRef = useRef<(ReadingLine & { edges: Edges }) | null>(null);
+  const noteLine = (el: HTMLDivElement): ReadingLine | null => {
+    const line = readingWord(el);
+    // Between two widths the text may stand elsewhere already, and nobody has scrolled there.
+    if (heldLineRef.current === null && el.clientWidth === widthRef.current)
+      restingLineRef.current = line === null ? null : { ...line, edges: seenEdges(el) };
+    return line;
+  };
+  /** The transcript has been laid out: at another width, the reader's word is held where it was. */
+  const holdAtNewWidth = (el: HTMLDivElement) => {
+    const width = el.clientWidth;
+    const isRewrapped = widthRef.current !== 0 && width !== widthRef.current;
+    widthRef.current = width;
+    if (follow.snaps || returningRef.current || pendingRestoreAnchorRef.current !== null) return;
+    const held = heldLineRef.current;
+    const resting = restingLineRef.current;
+    if (held === null && resting !== null && isRewrapped) {
+      const until = performance.now() + WIDTH_SETTLES_MS;
+      heldLineRef.current = { ...resting, until, put: el.scrollTop };
+    } else if (held !== null && isRewrapped) {
+      held.until = Math.max(held.until, performance.now() + WIDTH_SETTLES_MS);
+    } else if (
+      held === null &&
+      (resting === null || Math.abs(driftOnScreen(el, resting) ?? Infinity) >= 0.5)
+    ) {
+      noteLine(el);
+    }
+  };
+  const persistScrollNow = (
+    el: HTMLDivElement | null,
+    allowUnmeasured = false,
+    line?: ReadingLine | null,
+  ) => {
     const ui = sessionUiRef.current;
     if (!ui || pendingRestoreAnchorRef.current !== null) return;
     if (getSessionReleaseGen(ui.sessionId) !== mountReleaseGenRef.current.gen) return;
@@ -1161,7 +1209,7 @@ export const MessageStream = memo(function MessageStream({
       anchorOffsetPx: captured.anchorOffsetPx,
       edges: seenEdges(el),
     };
-    const at = readingLine(el);
+    const at = line === undefined ? readingLine(el) : line;
     const row = at?.line.closest<HTMLElement>("[data-stream-block]");
     if (at !== null && row?.dataset.streamBlock === captured.anchorBlockKey)
       next.line = { ...saveLine(row, at), found: revealedForFindRef.current };
@@ -1170,7 +1218,7 @@ export const MessageStream = memo(function MessageStream({
     if (snap) snap.scroll = next;
   };
   const schedulePersistScroll = () => {
-    if (sessionUiRef.current === null || pendingRestoreAnchorRef.current !== null) return;
+    if (pendingRestoreAnchorRef.current !== null) return;
     if (follow.stick) {
       cancelAnchorSaveRaf();
       persistScrollNow(scrollRef.current);
@@ -1185,7 +1233,8 @@ export const MessageStream = memo(function MessageStream({
     const id = requestAnimationFrame(() => {
       ranSync = true;
       anchorSaveRafRef.current = null;
-      persistScrollNow(scrollRef.current);
+      const el = scrollRef.current;
+      persistScrollNow(el, false, el === null || el.scrollHeight === 0 ? undefined : noteLine(el));
     });
     if (!ranSync) anchorSaveRafRef.current = id;
   };
@@ -1325,9 +1374,12 @@ export const MessageStream = memo(function MessageStream({
     // Moved by the reader, or to a hit: the line the groups open and fold around is let go. Not when
     // the view is where it was put to hold that line: the groups have gone on folding since. Their
     // last step is a little over a pixel, and the browser may answer it by itself.
+    // Nor is it the reader's between two widths, where a shorter text pulls the view to its end.
     const line = heldLineRef.current;
-    const isMoved = line !== null && Math.abs(el.scrollTop - line.put) > 1;
+    const isRewrapping = el.clientWidth !== widthRef.current;
+    const isMoved = line !== null && !isRewrapping && Math.abs(el.scrollTop - line.put) > 1;
     if (isMoved && Math.abs(driftOnScreen(el, line) ?? Infinity) > 2) heldLineRef.current = null;
+    if (heldLineRef.current === null && !isRewrapping) restingLineRef.current = null;
     const prevTop = lastTopRef.current;
     lastTopRef.current = el.scrollTop;
     placeRef.current = scrolledPlace(el, placeRef.current);
@@ -1359,11 +1411,10 @@ export const MessageStream = memo(function MessageStream({
   };
 
   // The selection menu holds the view while it is open: it hangs off a point in the content, and
-  // a snap during a live reply would scroll that point out from under it (the menu then closes,
-  // as it does for any scroll that moves its anchor). Declared before the commit snap below so a
-  // commit that opens the menu applies the hold first. Releasing it catches a view that was
-  // following up with whatever arrived meanwhile; the user's own scrolling during the hold still
-  // decides whether it was following (see stream-follow.ts).
+  // a snap during a live reply would scroll that point out from under it. Declared before the
+  // commit snap below so a commit that opens the menu applies the hold first. Releasing it catches a
+  // view that was following up with whatever arrived meanwhile; the user's own scrolling during the
+  // hold still decides whether it was following (see stream-follow.ts).
   const menuOpen = selectionMenu.open;
   // A native anchor adjustment during reflow looks like the reader scrolling up. Let the browser
   // anchor history only while automatic follow is paused.
@@ -1629,6 +1680,7 @@ export const MessageStream = memo(function MessageStream({
       const edges = edgesOf(el);
       const isShown = edges.bottom > edges.top;
       let held: Place | null = null;
+      if (isShown) holdAtNewWidth(el);
       const line = heldLineRef.current;
       const drift = line === null ? null : driftOnScreen(el, line);
       if (drift === null) heldLineRef.current = null;
@@ -1718,7 +1770,7 @@ export const MessageStream = memo(function MessageStream({
     const onWheel = (e: WheelEvent) => {
       dropPendingAnchorRestore(false);
       // While the groups fold, a slow scroll would be taken back pixel by pixel.
-      if (e.deltaY !== 0) heldLineRef.current = null;
+      if (e.deltaY !== 0) heldLineRef.current = restingLineRef.current = null;
       follow.wheel(e.deltaY);
       if (e.deltaY < 0) cancelReturn(); // user takes over: the glide stops within a frame
       syncJump();
@@ -1859,7 +1911,7 @@ export const MessageStream = memo(function MessageStream({
       }}
       onTouchMove={(e) => {
         dropPendingAnchorRestore(false);
-        heldLineRef.current = null;
+        heldLineRef.current = restingLineRef.current = null;
         const t = e.touches[0];
         if (t) follow.touchMove(t.clientY);
         if (returningRef.current) cancelReturn(); // touching the list mid-return = taking control
