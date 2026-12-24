@@ -96,18 +96,33 @@ function deal(nodes: readonly OrgChartNode[], lists: number): OrgChartNode[][] {
   return dealt
 }
 
+/** The least width of a box and the gap beside it, in rem: `.pk-org-chart` in style-penguin.css. */
+const ITEM_MIN = 11.5
+const GAP = 1.5
+/** The least a box in a list keeps of it, and what each list takes at its start. */
+const LISTED_MIN = 10
+const INDENT = 1.5
+
+/**
+ * How many boxes fit across when lists `depth` deep hang in them: a deep list needs a wider box,
+ * so that its last boxes still say more than a name.
+ */
+const roomWith = (room: number, depth: number) =>
+  (room * (ITEM_MIN + GAP)) / (Math.max(ITEM_MIN, LISTED_MIN + INDENT * depth) + GAP)
+
 /**
  * The widest shape that fits `room` boxes across. The deepest level turns into lists first, whole
  * levels at a time, so people of one level always look alike.
  */
 function orgChartLayout(nodes: readonly OrgChartNode[], room: number): OrgChartLayout {
   if (nodes.length === 0) return { places: [], lists: [], width: 0 }
-  for (let stackFrom = depthOf(nodes); stackFrom > 0; stackFrom -= 1) {
+  const levels = depthOf(nodes)
+  for (let stackFrom = levels; stackFrom > 0; stackFrom -= 1) {
     const layout = tidy(nodes, stackFrom)
-    if (layout.width <= room) return layout
+    if (layout.width <= roomWith(room, Math.max(0, levels - 1 - stackFrom))) return layout
   }
   const [top] = nodes
-  const count = Math.max(1, Math.min(Math.floor(room), nodes.length > 1 ? nodes.length : under(top!).length))
+  const count = Math.max(1, Math.min(Math.floor(roomWith(room, levels - 1)), nodes.length > 1 ? nodes.length : under(top!).length))
   if (nodes.length > 1) {
     // Several tops: rows of them, each with its list.
     const places = nodes.map((node, i) => ({ node, depth: Math.floor(i / count), x: i % count, to: null, list: under(node) }))
@@ -122,10 +137,6 @@ function orgChartLayout(nodes: readonly OrgChartNode[], room: number): OrgChartL
     width: dealt.length,
   }
 }
-
-/** The least width of a box and the gap beside it, in rem: `.pk-org-chart` in style-penguin.css. */
-const ITEM_MIN = 11.5
-const GAP = 1.5
 
 const at = (x: number, depth: number, to: number | null) =>
   ({ "--org-chart-x": x, "--org-chart-to": Math.abs(to ?? 0), gridRow: depth + 1 }) as React.CSSProperties

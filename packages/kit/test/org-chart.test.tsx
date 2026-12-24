@@ -49,7 +49,7 @@ it.each([
 ])("fits any room with everybody in it: %s", (_name, nodes) => {
   for (const room of [Infinity, 30, 8, 4.5, 4, 3, 2.5, 2, 1]) {
     const { places, lists, width } = orgChartLayout(nodes, room)
-    expect(width).toBeLessThanOrEqual(room)
+    expect(width).toBeLessThanOrEqual(Math.max(1, room))
     const shown = [...places.flatMap((p) => [p.node.id, ...ids(p.list)]), ...lists.flatMap((l) => ids(l.nodes))]
     expect(shown.sort()).toEqual(ids(nodes).sort())
     for (const a of places) {
@@ -58,6 +58,12 @@ it.each([
       }
     }
   }
+})
+
+it("gives a chart with deep lists wider boxes, so the last ones keep room for their text", () => {
+  // Three plain boxes fit, but not three with a list in a list.
+  expect(orgChartLayout(fleet, 3).lists).toHaveLength(2)
+  expect(orgChartLayout(flat, 3).lists).toHaveLength(3)
 })
 
 it("draws everybody once, in lists as the tree is", async () => {

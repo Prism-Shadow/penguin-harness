@@ -4966,11 +4966,11 @@
   }
 
   .pk-org-chart-hung[data-line="after"]::before {
-    width: calc(var(--org-chart-step) * var(--org-chart-to) + 50% - --spacing(3));
+    width: calc(var(--org-chart-step) * var(--org-chart-to) + 50% - --spacing(3) + 0.75px);
   }
 
   .pk-org-chart-hung[data-line="before"]::before {
-    width: calc(var(--org-chart-step) * var(--org-chart-to) - 50% + --spacing(3));
+    width: calc(var(--org-chart-step) * var(--org-chart-to) - 50% + --spacing(3) + 2.25px);
     inset-inline: auto calc(100% - --spacing(3) - 1.5px);
   }
 
