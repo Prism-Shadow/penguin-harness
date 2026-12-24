@@ -26,10 +26,10 @@ test("the currency is chosen in the Cost Center, and its address lands on it", a
   const currency = page.getByRole("combobox", { name: "币种" });
   await expect(currency).toBeFocused();
   await page.keyboard.press("Enter");
-  await page.getByRole("option", { name: "USD $" }).click();
-  await expect(currency).toContainText("USD $");
+  await page.getByRole("option", { name: "美元 $" }).click();
+  await expect(currency).toContainText("美元 $");
   await page.reload();
-  await expect(currency).toContainText("USD $");
+  await expect(currency).toContainText("美元 $");
   await currency.click();
   await page.getByRole("option", { name: "跟随语言 ¥" }).click();
   await expect(currency).toContainText("跟随语言 ¥");

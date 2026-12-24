@@ -68,7 +68,7 @@ export function CurrencySelect() {
       >
         <SelectValue />
       </SelectTrigger>
-      <SelectContent align="end">
+      <SelectContent align="end" alignItemWithTrigger={false}>
         <SelectGroup>
           <SelectLabel className="max-w-56 text-pretty">{S.usage.currencyInfo}</SelectLabel>
           {items.map((item) => (
