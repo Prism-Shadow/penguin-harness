@@ -3,6 +3,7 @@
 - **Date:** 2026-12-25
 - **Type:** fix
 - **Scope:** `messaging`
+- **PR:** [#2486](https://github.com/Prism-Shadow/penguin-harness/pull/2486)
 
 [中文版](2026-12-25-messaging-save-keeps-bot.zh.md)
 
