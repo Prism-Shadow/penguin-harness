@@ -279,20 +279,8 @@ export function placedActions(report: PluginStatusReport | undefined): Set<strin
   return placed;
 }
 
-export function PluginGroupPage({
-  ref,
-  entry,
-  live,
-  titled,
-  headed: withHeading = true,
-  drawn,
-  control,
-  disabled,
-  onAction,
-  locale,
-  nested,
-  footer,
-}: {
+export interface PluginGroupPageProps {
+  /** The element that holds the group's fields: where a refused one is looked for. */
   ref?: Ref<HTMLDivElement>;
   entry: PluginConfigEntry;
   /** The group is in use: its switch, as drafted, is on (or it has none). */
@@ -312,7 +300,22 @@ export function PluginGroupPage({
   nested: ReactNode;
   /** The group's Reset and Save (an inset card's footer), or nothing when it has nothing typed. */
   footer: ReactNode;
-}) {
+}
+
+export function PluginGroupPage({
+  ref,
+  entry,
+  live,
+  titled,
+  headed: withHeading = true,
+  drawn,
+  control,
+  disabled,
+  onAction,
+  locale,
+  nested,
+  footer,
+}: PluginGroupPageProps) {
   const localized = (en: string | undefined, zh: string | undefined) =>
     en === undefined ? undefined : localizedText(locale, en, zh);
   const say = (en: string, zh: string | undefined) => localizedText(locale, en, zh);

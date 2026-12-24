@@ -530,6 +530,11 @@ export interface PluginConfigNotice {
    * step it is on.
    */
   tone: "attention" | "muted" | "progress";
+  /**
+   * What it says, by name: a page that says the same in words of its own leaves it out. The
+   * sandbox's are `refused` (nothing enforces what is saved) and `no-backend`.
+   */
+  about?: string;
   text: string;
   textZh?: string;
   /** More about the notice, disclosed under it on request; lines separated by `\n`. */

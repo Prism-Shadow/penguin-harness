@@ -126,6 +126,8 @@ export interface SessionSandbox {
   localNetworkSupported?: boolean;
   /** Response only, ignored in requests: whether a backend here can enforce `masksPaths`. */
   maskPathsSupported?: boolean;
+  /** Response only, ignored in requests: whether a backend here can close the temporary folders. */
+  closedTempSupported?: boolean;
   /**
    * Response only, ignored in requests: true when this policy hides paths (the Sandbox card's
    * masked paths, kept by every pick). Where `maskPathsSupported` is false, every level then
@@ -162,6 +164,14 @@ export interface SessionSandbox {
    * the server's own fallback (`allow-all`).
    */
   defaultApprovalMode?: ApprovalMode;
+  /**
+   * Response only, chat defaults only: true when no sandbox backend here can enforce what a new
+   * Session starts with, so each of its commands is refused. Absent: they run, or the server is
+   * too old to say.
+   */
+  refusesCommands?: boolean;
+  /** Response only, chat defaults only: true when a new Session can't write temporary folders. */
+  closedTemp?: boolean;
   /**
    * Response only, ignored in requests: the Sandbox card's switch on this server — whether new
    * Sessions start confined. Off, the composer offers the approval modes alone (a Session keeps

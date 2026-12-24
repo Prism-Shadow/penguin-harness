@@ -1,0 +1,254 @@
+/**
+ * What an Agent may do in a new conversation, a permission a row and a default a column. Someone
+ * who can change the default chooses it by its column; everyone else has the one column that holds
+ * for them, and is told who decides. Above all of it stands the warning that
+ * nothing here can enforce the default, so that every command is refused.
+ */
+import { useId, useState, type ReactNode } from "react";
+import { useNavigate } from "react-router";
+import { TriangleAlertIcon } from "lucide-react";
+import {
+  Alert,
+  AlertAction,
+  AlertDescription,
+  AlertTitle,
+  Button,
+  Skeleton,
+  cn,
+} from "@prismshadow/penguin-kit";
+import { S, localizedText } from "@prismshadow/penguin-web/internal";
+import type { ChatDefaultsDto, SessionSandbox } from "@prismshadow/penguin-server/api";
+import { webLocale } from "@prismshadow/penguin-web-plugin";
+import { SettingsBlock, SettingsCard } from "../../settings-kit";
+import { settingsReturnPath } from "../../settings-runtime";
+import { PermissionList, type Column } from "./permission-list";
+import { alsoOf, confines, permissionsOf, type Start } from "./permissions";
+import {
+  cardBlock,
+  cardPresets,
+  chosenPreset,
+  refusal,
+  startBlock,
+  startOf,
+  startWith,
+  type Extras,
+  type Preset,
+} from "./start";
+import { T } from "./strings";
+
+/** What an administrator can do with the default, as the sandbox's settings take it. */
+export interface StartEditing {
+  /** The stored default's row, when the settings name one. */
+  stored: string | undefined;
+  extras: Extras;
+  busy: boolean;
+  /**
+   * Makes `preset` the default, after a question when that lets more through; `onWrite` is called
+   * once it is being stored. Resolves when new conversations start from it, or it was refused.
+   */
+  choose: (preset: Preset, named: string, onWrite: () => void) => Promise<unknown>;
+  /** Offers the backend this system takes, when one is there to install. */
+  install?: (() => void) | undefined;
+  /** Loads again the backends that failed their check. */
+  check?: (() => void) | undefined;
+}
+
+/** The column of a default no preset gives. */
+const OWN = "own:current";
+
+const nameOf = (preset: Preset) => localizedText(webLocale(), preset.name, preset.nameZh);
+
+/** Why nothing runs, and what puts it right. */
+export function RefusedWarning({
+  sandbox,
+  editing,
+}: {
+  sandbox: SessionSandbox;
+  editing: StartEditing | null;
+}) {
+  const why = refusal(sandbox);
+  const text = why.why === "failed" ? T.refused.failed(why.name, why.reason) : T.refused[why.why];
+  const act: { label: string; run: () => void } | null =
+    why.why === "none" && editing?.install !== undefined
+      ? { label: T.refused.install, run: editing.install }
+      : why.why === "failed" && editing?.check !== undefined
+        ? { label: T.refused.check, run: editing.check }
+        : null;
+  return (
+    <Alert variant="warning">
+      <TriangleAlertIcon />
+      <AlertTitle>{T.refused.title}</AlertTitle>
+      <AlertDescription>
+        {text}
+        {editing === null && `${T.gap}${T.refused.member}`}
+      </AlertDescription>
+      {act !== null && (
+        <AlertAction>
+          <Button size="sm" variant="outline" disabled={editing?.busy} onClick={act.run}>
+            {act.label}
+          </Button>
+        </AlertAction>
+      )}
+    </Alert>
+  );
+}
+
+export function StartCard({
+  defaults,
+  projectName,
+  editing,
+}: {
+  defaults: ChatDefaultsDto;
+  projectName: string;
+  /** Null for someone who can't change the default. */
+  editing: StartEditing | null;
+}) {
+  const navigate = useNavigate();
+  const levelId = useId();
+  /** The default just chosen, until the server's own answer is on screen. */
+  const [pending, setPending] = useState<Preset | null>(null);
+  const sandbox = defaults.sandbox;
+  if (sandbox === undefined) return null;
+
+  const stored = chosenPreset(sandbox, editing?.stored);
+  const chosen = pending ?? stored;
+  const extras = editing?.extras ?? { hidesPaths: false, closedTemp: false };
+  const now = startOf(sandbox);
+  const start = pending === null ? now : startWith(sandbox, pending, extras);
+  const pin = defaults.approvalMode;
+  /** With what the Project on screen pins for its own conversations. */
+  const held = { ...start, approval: pin ?? start.approval };
+
+  const pick = async (id: string) => {
+    const preset = cardPresets(sandbox, chosen).find((p) => p.id === id);
+    if (preset === undefined || editing === null || editing.busy || preset.id === chosen?.id)
+      return;
+    await editing.choose(preset, nameOf(preset), () => setPending(preset));
+    setPending(null);
+  };
+
+  const starts: { preset: Preset | null; start: Start }[] =
+    editing === null
+      ? [{ preset: chosen, start: held }]
+      : [
+          ...(chosen === null ? [{ preset: null, start }] : []),
+          ...cardPresets(sandbox, chosen).map((preset) => ({
+            preset,
+            start: preset.id === chosen?.id ? start : startWith(sandbox, preset, extras),
+          })),
+        ];
+  /** Some column waits for a backend. */
+  let waiting = false;
+  const columns = starts.map(({ preset, start: from }): Column => {
+    const may = permissionsOf(from);
+    if (preset === null) return { id: OWN, name: editing === null ? T.level : T.own, may };
+    if (editing === null) return { id: preset.id, name: nameOf(preset), may };
+    // It says what the permission means all the same, and under its name what it waits for.
+    const block =
+      startBlock(sandbox, preset, extras) ??
+      (preset.id === chosen?.id && from.refused ? ("short" as const) : null);
+    if (block === "no-backend") waiting = true;
+    return {
+      id: preset.id,
+      name: nameOf(preset),
+      note:
+        block !== null
+          ? T.blocked[block]
+          : preset.id === "workspace-write"
+            ? T.recommended
+            : undefined,
+      may,
+      disabled: cardBlock(sandbox, preset, extras) !== null && preset.id !== chosen?.id,
+    };
+  });
+
+  const notes: ReactNode[] = alsoOf(starts.map((s) => s.start)).map((key) => (
+    <span key={key}>{T.also[key]}</span>
+  ));
+  if (pin !== undefined && pin !== start.approval) {
+    notes.push(
+      <span key="pin">
+        {T.pinned(projectName, S.chat.approvalModeNames[pin] ?? pin)}{" "}
+        <Button
+          variant="link"
+          size="sm"
+          className="h-auto p-0 text-xs"
+          onClick={() =>
+            void navigate(`${settingsReturnPath().split(/[?#]/)[0]}?projectSettings=defaults`)
+          }
+        >
+          {T.pinnedOpen}
+        </Button>
+      </span>,
+    );
+  }
+  if (!start.refused && ["always-ask", "read-only"].includes(pin ?? start.approval)) {
+    notes.push(<span key="unattended">{T.unattended}</span>);
+  }
+  if (!start.refused && (pin ?? start.approval) === "deny-all") {
+    notes.push(<span key="unattended">{T.unattendedDenied}</span>);
+  }
+  // With the default refused, the warning above has the button.
+  if (waiting && !start.refused && editing?.install !== undefined) {
+    notes.push(
+      <span key="waiting">
+        {T.waiting}{" "}
+        <Button
+          variant="link"
+          size="sm"
+          className="h-auto p-0 text-xs"
+          disabled={editing.busy}
+          onClick={editing.install}
+        >
+          {T.refused.install}
+        </Button>
+      </span>,
+    );
+  }
+
+  return (
+    <>
+      {start.refused && <RefusedWarning sandbox={sandbox} editing={editing} />}
+      <SettingsCard
+        anchor="access-level"
+        title={T.title}
+        footnote={editing === null ? undefined : T.scope}
+      >
+        <SettingsBlock anchor="access-permissions" className="@container flex flex-col gap-3 py-4">
+          <span id={levelId} className="sr-only">
+            {T.level}
+          </span>
+          <PermissionList
+            labelledBy={levelId}
+            chosen={chosen?.id ?? OWN}
+            columns={columns}
+            onPick={editing === null ? undefined : (id) => void pick(id)}
+          />
+          {editing === null && (
+            <p className="text-sm text-pretty">
+              {chosen === null ? T.memberCustom : T.member(nameOf(chosen))}
+              {T.gap}
+              {confines(now) ? T.memberHeld : T.memberOwn}
+            </p>
+          )}
+          {notes.length > 0 && (
+            <p className="flex flex-col gap-1 text-xs text-pretty text-muted-foreground">{notes}</p>
+          )}
+        </SettingsBlock>
+      </SettingsCard>
+    </>
+  );
+}
+
+/** The list's place while the server answers. */
+export function StartWaiting() {
+  return (
+    <SettingsCard title={T.title}>
+      <SettingsBlock className="flex flex-col gap-4 py-4">
+        {[0, 1, 2, 3, 4, 5].map((i) => (
+          <Skeleton key={i} aria-hidden className="h-6 rounded-md" />
+        ))}
+      </SettingsBlock>
+    </SettingsCard>
+  );
+}

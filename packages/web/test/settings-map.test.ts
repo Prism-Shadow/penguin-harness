@@ -302,9 +302,11 @@ describe("the search", () => {
 
   it("finds nothing of the server's for a member", () => {
     const found = (query: string) => searchSettings(query, context(member)).map((r) => r.row.id);
-    for (const query of ["代理", "沙箱", "备份", "gitoxide", "托盘"]) {
+    for (const query of ["代理", "备份", "gitoxide", "托盘"]) {
       expect(found(query), query).toEqual([]);
     }
+    // What their Agents may do is theirs to read; the sandbox's own settings are not.
+    expect(found("沙箱")).toEqual(["access-level"]);
     expect(found("新增用户")).not.toContain("users");
     expect(found("归档")).toContain("archived");
   });
