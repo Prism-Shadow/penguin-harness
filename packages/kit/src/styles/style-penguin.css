@@ -446,7 +446,7 @@
     height: 520%;
     scale: 0.4;
     opacity: 0;
-    background: radial-gradient(closest-side, oklch(from var(--icon-light, rgb(128 128 128 / 0.5)) 0.82 c h / calc(alpha * 0.3)), transparent);
+    background: radial-gradient(closest-side, oklch(from var(--icon-light, rgb(128 128 128 / 0.5)) 0.82 c h / calc(alpha * 0.26)), transparent);
     transition: opacity var(--duration-spring-effects-default) var(--ease-spring-effects-default), scale var(--duration-spring-spatial-default) var(--ease-spring-spatial-default);
   }
 
