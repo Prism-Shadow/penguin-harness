@@ -105,8 +105,7 @@ const zh = {
       count: (kind: "projects" | "plugins" | "agents" | "sessions", n: number): string =>
         `${n} ${{ projects: "个 Project", plugins: "个插件", agents: "个 Agent", sessions: "条对话" }[kind]}`,
       joiner: "、",
-      replaced: (projects: number, agents: number): string =>
-        `替换了 ${projects} 个 Project、${agents} 个 Agent。`,
+      replaced: (counts: string): string => `已替换 ${counts}。`,
       todoKeys: (project: string, keys: string): string =>
         `${project}：在模型页为 ${keys} 填写 API key。`,
       todoWorkspace: (project: string): string =>
@@ -227,8 +226,7 @@ const en: typeof zh = {
         return `${n} ${n === 1 ? one : many}`;
       },
       joiner: ", ",
-      replaced: (projects: number, agents: number): string =>
-        `Replaced ${projects} ${projects === 1 ? "Project" : "Projects"} and ${agents} ${agents === 1 ? "Agent" : "Agents"}.`,
+      replaced: (counts: string): string => `Replaced ${counts}.`,
       todoKeys: (project: string, keys: string): string =>
         `${project}: enter API keys for ${keys} on the Models page.`,
       todoWorkspace: (project: string): string =>

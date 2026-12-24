@@ -8,6 +8,7 @@
  *   part left out is not restored, and the card says what was done.
  */
 import { test, expect } from "@playwright/test";
+import { watchSocket } from "./api-socket.mjs";
 import { ADMIN_ID, ADMIN_PASSWORD, login } from "./auth.mjs";
 
 const BASE = process.env.BASE_URL;
@@ -28,12 +29,17 @@ test.beforeEach(async ({ page }) => {
 test("the numbers arrive without moving the page, and the old chats open unselected", async ({
   page,
 }) => {
-  let release;
-  const held = new Promise((done) => (release = done));
-  await page.route(/\/api\/me\/storage(\/freeable|\?wait.*)?$/, async (route) => {
-    await held;
-    await route.continue();
-  });
+  const socket = await watchSocket(page);
+  const { promise: held, resolve: release } = Promise.withResolvers();
+  // The answer that says whose data it is comes at once; what was measured waits.
+  let measured = false;
+  socket.answerLate(
+    ({ path }) => /^\/api\/me\/storage(\/freeable|\?wait.*)?$/.test(path),
+    async () => {
+      measured = true;
+      await held;
+    },
+  );
   await page.goto(`${BASE}/settings/conversations`);
   const rows = ["temporary-files", "all-chats", "archived"].map((name) =>
     page.locator(`[data-settings-anchor="${name}"]`),
@@ -43,6 +49,10 @@ test("the numbers arrive without moving the page, and the old chats open unselec
     return boxes.map(({ y, height }) => [Math.round(y), Math.round(height)]);
   };
   await expect(rows[2]).toBeVisible();
+  await expect.poll(() => measured).toBe(true);
+  await expect(
+    page.locator('[data-settings-anchor="storage"] [data-slot="skeleton"]'),
+  ).not.toHaveCount(0);
   const before = await places();
   release();
   await expect(rows[0]).toContainText(/最多可腾出|没有可腾出的|Frees up to|Nothing to free/);
@@ -58,6 +68,7 @@ test("the numbers arrive without moving the page, and the old chats open unselec
 test("a backup holds the parts chosen, and a restore only those still ticked", async ({
   page,
 }, info) => {
+  const socket = await watchSocket(page);
   await page.goto(`${BASE}/settings/backup`);
   const tile = (part) => page.locator(`[data-settings-anchor="backup-${part}"]`);
   await tile("plugins").click();
@@ -79,13 +90,14 @@ test("a backup holds the parts chosen, and a restore only those still ticked", a
   await parts.nth(1).click();
   await expect(parts.nth(0)).toBeChecked();
   await expect(parts.nth(1)).not.toBeChecked();
-  const sent = [];
-  page.on("request", (r) => {
-    if (r.url().includes("/api/admin/backup/restore/")) sent.push(new URL(r.url()).pathname);
-  });
   await dialog.getByRole("radio").nth(1).click();
   await dialog.getByRole("button", { name: /^(替换并恢复|Replace and restore)$/ }).click();
   await expect(dialog).toBeHidden();
-  expect(sent.length).toBeGreaterThan(0);
-  expect(new Set(sent)).toEqual(new Set(["/api/admin/backup/restore/projects"]));
+  const writes = socket.calls
+    .map(({ path }) => path)
+    .filter((path) => /\/backup\/restore\/(?!plan)/.test(path));
+  expect(new Set(writes)).toEqual(new Set(["/api/admin/backup/restore/projects"]));
+  await expect(page.locator('[role="status"]').last()).toContainText(
+    /已替换 \d+ 个 Project。|Replaced \d+ Projects?\./,
+  );
 });

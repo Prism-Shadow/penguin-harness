@@ -279,17 +279,13 @@ function ResultLine({
 }) {
   const { result } = line;
   const r = S.backup.result;
-  const counts = (
-    [
-      ["projects", result.added.projects],
-      ["plugins", result.added.plugins],
-      ["agents", result.added.agents],
-      ["sessions", result.added.sessions],
-    ] as const
-  )
-    .filter(([, n]) => n > 0)
-    .map(([kind, n]) => r.count(kind, n))
-    .join(r.joiner);
+  /** "2 Projects, 1 Agent": what there is of each kind, none of which are left out. */
+  const counted = (of: Partial<typeof result.added>) =>
+    (["projects", "plugins", "agents", "sessions"] as const)
+      .flatMap((kind) => ((of[kind] ?? 0) > 0 ? [r.count(kind, of[kind]!)] : []))
+      .join(r.joiner);
+  const added = counted(result.added);
+  const replaced = counted(result.replaced);
   const skipped = result.skipped.length + result.sessionsPresent;
   const todo = result.todo.map((item) => {
     switch (item.kind) {
@@ -305,10 +301,10 @@ function ResultLine({
   });
   return (
     <div role="status" className="flex flex-col gap-1 text-xs text-muted-foreground">
-      <p className="text-foreground">{r.restored(counts, skipped)}</p>
-      {result.replaced.projects + result.replaced.agents > 0 && (
-        <p>{r.replaced(result.replaced.projects, result.replaced.agents)}</p>
+      {(added !== "" || skipped > 0 || replaced === "") && (
+        <p className="text-foreground">{r.restored(added, skipped)}</p>
       )}
+      {replaced !== "" && <p className="text-foreground">{r.replaced(replaced)}</p>}
       {/* The app's Project and Agent lists are read when the app opens and on its own changes;
           what a restore adds reaches them on the next load. */}
       {result.added.projects +
