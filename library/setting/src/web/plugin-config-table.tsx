@@ -39,7 +39,6 @@ import {
   TableRow,
   cn,
 } from "@prismshadow/penguin-kit";
-import { layer } from "@prismshadow/penguin-ui";
 import { PlusIcon } from "lucide-react";
 import { S, localizedText, type Locale } from "@prismshadow/penguin-web/internal";
 import type { TableDraft } from "./plugin-config-draft";
@@ -342,33 +341,17 @@ export function ConfigTable({
           {rows.map((row) => {
             const rowLabel = rowName(row);
             const dy = drag !== null && drag.id === row.id ? drag.dy : null;
-            const dragging = dy !== null;
             const lineAbove = dropBefore === row.id;
             const lineBelow = dropAfterLast && row.id === others[others.length - 1];
             const chosen = choice === row.id;
             return (
-              // ui-allow hand-frame: the row in the hand stands above the others
               <TableRow
                 key={row.id}
                 ref={(el) => {
                   if (el === null) rowEls.current.delete(row.id);
                   else rowEls.current.set(row.id, el);
                 }}
-                // Lifted while dragged: it follows the pointer by transform, above the rest.
-                style={
-                  dragging
-                    ? {
-                        transform: `translateY(${dy}px)`,
-                        position: "relative",
-                        zIndex: layer("raised"),
-                      }
-                    : undefined
-                }
-                className={cn(
-                  // The lift fades in and out; the row's travel follows the pointer untimed.
-                  "transition-[background-color,box-shadow]",
-                  dragging ? "bg-popover shadow-lg hover:bg-popover" : "hover:bg-muted/50",
-                )}
+                dragBy={dy ?? undefined}
                 drop={lineAbove ? "before" : lineBelow ? "after" : undefined}
               >
                 {slots.map((slot) => {

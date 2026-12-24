@@ -170,14 +170,11 @@ export function PermissionList({
                   <span className="sr-only">{T.permission}</span>
                 </TableHead>
                 {columns.map((column) => (
-                  // ui-allow hand-frame: the chosen column, from its head to its last cell
                   <TableHead
                     key={column.id}
                     scope="col"
-                    className={cn(
-                      "h-auto rounded-t-lg p-0 align-top whitespace-normal",
-                      column.id === chosen && "bg-foreground/5",
-                    )}
+                    data-state={column.id === chosen ? "selected" : undefined}
+                    className="h-auto rounded-t-lg p-0 align-top whitespace-normal"
                   >
                     <label
                       htmlFor={`${id}-${column.id}`}
@@ -215,14 +212,10 @@ export function PermissionList({
             <Rows
               columns={columns}
               cell={(column, mark, last) => (
-                // ui-allow hand-frame: the chosen column, from its head to its last cell
                 <TableCell
                   key={column.id}
-                  className={cn(
-                    "relative text-center",
-                    column.id === chosen && "bg-foreground/5",
-                    last && "rounded-b-lg",
-                  )}
+                  data-state={column.id === chosen ? "selected" : undefined}
+                  className={cn("relative text-center", last && "rounded-b-lg")}
                 >
                   {mark}
                   {/* The whole column is the radio's label, so a click anywhere in it chooses. */}
