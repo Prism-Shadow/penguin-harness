@@ -648,8 +648,8 @@ export const zh = {
       /** Under the drawing, for a key that runs nothing. */
       sharedHintBrowser: "可以拿来用，在浏览器里会取代它原来的功能。",
       sharedHintMenu: "可以拿来用，会取代菜单里的同一个快捷键。",
-      /** The legend's and the line's words for keys that type with the held modifiers. */
-      typesOnly: "只能打字",
+      /** In the legend, for keys that only type with the held modifiers. */
+      needs: ([one, other]: readonly [string, string]): string => `还要加 ${one} 或 ${other}`,
       types: "不能单独用作快捷键",
       freeHint: "想用这个键：选一个命令，点「更改」，再点这个键。",
       change: "更改",

@@ -20,7 +20,6 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
-  type CSSProperties,
   type MouseEvent,
 } from "react";
 import {
@@ -58,7 +57,6 @@ import {
 import type { Conflict } from "./lib/shortcuts/conflicts";
 import {
   NO_MODIFIERS,
-  ROW_SPAN,
   drawnRows,
   keyUse,
   layerKey,
@@ -220,6 +218,7 @@ const Key = memo(function Key({
 }) {
   const small = half !== undefined;
   return (
+    // ui-allow raw-control: a key in a drawing, sixty of them over one listener; no control's look
     <button
       type="button"
       tabIndex={-1}
@@ -252,7 +251,9 @@ const Key = memo(function Key({
       >
         {print}
         {name !== undefined && !small && (
-          <span className="w-full text-[1.45cqi] leading-[1.1]">{name}</span>
+          <span className="text-[1.45cqi] whitespace-nowrap [&:lang(zh)]:text-[1.7cqi]">
+            {name}
+          </span>
         )}
       </span>
     </button>
@@ -272,17 +273,30 @@ function printOf(key: DrawnKey): string {
   return keyLabel(key.code, platform, keyboardLayout() ?? undefined);
 }
 
+/** What a chord does here and now. */
+const whatRuns = (chord: Chord, keymap: Keymap): KeyUse =>
+  keyUse(chord, {
+    keymap,
+    commands: SHORTCUT_COMMANDS,
+    platform: currentPlatform(),
+    host: currentHost(),
+    isOverride: isOverridden,
+  });
+
 /** The drawing alone. `onKey` hears the code of the key clicked. */
 const Keys = memo(function Keys({
   keymap,
   layer,
   chosen,
   onKey,
+  onPoint,
 }: {
   keymap: Keymap;
   layer: Layer;
   chosen: Chord | null;
   onKey: (key: DrawnKey) => void;
+  /** The code of the key under the pointer; null when it left the keys. */
+  onPoint: (code: string | null) => void;
 }) {
   const platform = currentPlatform();
   const layout = keyboardLayout();
@@ -292,23 +306,16 @@ const Keys = memo(function Keys({
     () => false,
   );
   const rows = useMemo(() => drawnRows(platform, iso || looksIso(layout)), [platform, iso, layout]);
-  const around = {
-    keymap,
-    commands: SHORTCUT_COMMANDS,
-    platform,
-    host: currentHost(),
-    isOverride: isOverridden,
-  };
+  const codeAt = ({ target }: MouseEvent) =>
+    target instanceof Element ? target.closest<HTMLElement>("[data-key]")?.dataset.key : undefined;
   const press = (event: MouseEvent) => {
-    const code =
-      event.target instanceof Element
-        ? event.target.closest<HTMLElement>("[data-key]")?.dataset.key
-        : undefined;
+    const code = codeAt(event);
     const key = rows.flat().find((one) => one.code === code);
     if (key !== undefined) onKey(key);
   };
   return (
     <div className="@container" aria-hidden {...{ [KEEPS_RECORDING]: "" }}>
+      {/* ui-allow clickable-box: one listener for the sixty keys in it, each of them a button */}
       <div
         data-slot="drawn-keyboard"
         dir="ltr"
@@ -319,6 +326,8 @@ const Keys = memo(function Keys({
         // The focus stays on the control that a recording began at.
         onMouseDown={(event) => event.preventDefault()}
         onClick={press}
+        onMouseOver={(event) => onPoint(codeAt(event) ?? null)}
+        onMouseLeave={() => onPoint(null)}
         onContextMenu={(event) => {
           // On a Mac a click with ⌃ held arrives as this and not as a click.
           event.preventDefault();
@@ -329,7 +338,7 @@ const Keys = memo(function Keys({
           let at = 1;
           return keys.map((key) => {
             const chord = { ...layer, code: key.code };
-            const use = keyUse(chord, around);
+            const use = whatRuns(chord, keymap);
             const look: Look =
               key.inert !== undefined
                 ? "inert"
@@ -352,9 +361,7 @@ const Keys = memo(function Keys({
                 row={row + 1}
                 at={place}
                 span={key.span}
-                half={
-                  key.half === undefined ? undefined : key.code === "ArrowUp" ? "up" : "down"
-                }
+                half={key.half === undefined ? undefined : key.code === "ArrowUp" ? "up" : "down"}
                 tall={key.tall === true}
               />
             );
@@ -364,6 +371,9 @@ const Keys = memo(function Keys({
     </div>
   );
 });
+
+/** One of these is in every shortcut but the function keys'. */
+const NEEDED = { mac: ["⌘", "⌃"], windows: ["Ctrl", "Alt"], linux: ["Ctrl", "Alt"] } as const;
 
 /** What the keys' looks mean, under them. `typing`: the letters write with these modifiers. */
 function Legend({ typing }: { typing: boolean }) {
@@ -375,22 +385,18 @@ function Legend({ typing }: { typing: boolean }) {
     ["shared", browser ? drawing.sharedBrowser : drawing.sharedMenu],
     [
       "reserved",
-      typing ? drawing.typesOnly : browser ? drawing.reservedBrowser : drawing.reservedSystem,
+      typing
+        ? drawing.needs(NEEDED[currentPlatform()])
+        : browser
+          ? drawing.reservedBrowser
+          : drawing.reservedSystem,
     ],
   ];
   return (
     <div aria-hidden className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
       {entries.map(([look, text]) => (
         <span key={look} className="flex items-center gap-1.5">
-          <span
-            className={cn(
-              "grid size-4 place-items-center rounded-sm border text-[0.625em] leading-none",
-              CAP[look],
-              PRINT[look],
-            )}
-          >
-            A
-          </span>
+          <span className={cn("size-3.5 rounded-sm border", CAP[look])} />
           {text}
         </span>
       ))}
@@ -411,10 +417,12 @@ const modifiersWritten = (layer: Layer): string =>
 const COMMAND_LAYER: Layer = { ...NO_MODIFIERS, mod: true };
 
 export function DrawnKeyboard({
+  className,
   keymap,
   conflicts,
   onCommit,
 }: {
+  className?: string;
   keymap: Keymap;
   conflicts: readonly Conflict[];
   onCommit: (id: CommandId, chord: Chord | null) => void;
@@ -425,6 +433,7 @@ export function DrawnKeyboard({
   const layer = held ?? kept;
   const [subject, setSubject] = useState<Subject>({ id: "search.open" });
   const recorded = useRecordedCommand();
+  const [pointed, setPointed] = useState<string | null>(null);
 
   // A command whose keys are being recorded, or have just been set, is the one shown, with its keys.
   const shownKeys = "id" in subject ? (keymap.get(subject.id) ?? null) : subject.chord;
@@ -440,6 +449,13 @@ export function DrawnKeyboard({
     return () => showKeysOf(latest.current.get(recorded) ?? null);
   }, [recorded, showKeysOf]);
 
+  // A taken key under the pointer says what it is; the command that was clicked comes back after it.
+  const under =
+    pointed === null || recorded !== null
+      ? undefined
+      : whatRuns({ ...layer, code: pointed }, keymap);
+  const line: Subject = under?.kind === "command" ? { id: under.id } : subject;
+
   const live = useRef({ layer, keymap, recorded });
   live.current = { layer, keymap, recorded };
   const onKey = useCallback((key: DrawnKey) => {
@@ -454,13 +470,7 @@ export function DrawnKeyboard({
       recordChord(chord);
       return;
     }
-    const use = keyUse(chord, {
-      keymap: now.keymap,
-      commands: SHORTCUT_COMMANDS,
-      platform: currentPlatform(),
-      host: currentHost(),
-      isOverride: isOverridden,
-    });
+    const use = whatRuns(chord, now.keymap);
     setSubject(use.kind === "command" ? { id: use.id } : { chord });
     // Let go, the keys clicked while modifiers were held stay in view with their modifiers.
     setKept(now.layer);
@@ -469,6 +479,7 @@ export function DrawnKeyboard({
   const layers = layersInUse(keymap, SHORTCUT_COMMANDS);
   return (
     <SettingsCard
+      className={className}
       title={drawing.title}
       description={drawing.description}
       footnote={keyboardLayout() === null ? drawing.usLayout : undefined}
@@ -498,19 +509,19 @@ export function DrawnKeyboard({
             );
           })}
         </ToggleGroup>
-        <Keys keymap={keymap} layer={layer} chosen={shownKeys} onKey={onKey} />
+        <Keys keymap={keymap} layer={layer} chosen={shownKeys} onKey={onKey} onPoint={setPointed} />
         <Legend typing={!isBindableChord({ ...layer, code: "KeyA" }, currentPlatform())} />
       </SettingsBlock>
-      {"id" in subject ? (
+      {"id" in line ? (
         <CommandLine
-          id={subject.id}
-          chord={shownKeys}
+          id={line.id}
+          chord={keymap.get(line.id) ?? null}
           layer={layer}
           conflicts={conflicts}
           onCommit={onCommit}
         />
       ) : (
-        <FreeLine chord={subject.chord} />
+        <FreeLine chord={line.chord} />
       )}
     </SettingsCard>
   );
@@ -591,9 +602,7 @@ function CommandLine({
       </ItemContent>
       <ItemActions>
         {recording ? (
-          <span className="text-sm text-muted-foreground">
-            {held === "" ? record : `${held}…`}
-          </span>
+          <span className="text-sm text-muted-foreground">{held === "" ? record : `${held}…`}</span>
         ) : chord === null ? (
           <span className="text-sm text-muted-foreground">{unbound}</span>
         ) : (

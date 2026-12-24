@@ -130,10 +130,7 @@ export function drawnRows(platform: Platform, iso: boolean): DrawnKey[][] {
     key("ArrowRight"),
   ];
   return [
-    [
-      key("Escape", 12),
-      ...Array.from({ length: 12 }, (_, index) => key(`F${index + 1}`)),
-    ],
+    [key("Escape", 12), ...Array.from({ length: 12 }, (_, index) => key(`F${index + 1}`))],
     [
       key("Backquote"),
       ...[..."1234567890"].map((digit) => key(`Digit${digit}`)),
