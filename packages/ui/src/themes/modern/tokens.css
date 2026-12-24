@@ -216,17 +216,14 @@
   --ui-shell-nav-bg: transparent;
   /* Over the macOS sidebar material (Electron's `sidebar` vibrancy) the desktop shows through more
      than through a native sidebar (owner, 2026-12-22), and the column is a bit brighter than
-     the chrome's colour alone would make it (owner, 2026-12-24): 217 over a black desktop and 233
-     over a white one, 237 in a window without the focus. The tint is the chrome's colour most of the way to the page's. Any
-     lighter and the current row, which is all but white, no longer lights up on it (owner,
-     2026-12-23). The muted ink is a step darker while the material is on, for 4.5:1 over a black
-     desktop. All of them are made from the pack's own chrome, page and inks, so a pack built on
-     Frost keeps its colours over the material. */
-  --ui-shell-nav-vibrant: color-mix(
-    in srgb,
-    color-mix(in srgb, var(--ui-shell-field) 35%, var(--ui-shell-main-bg)) 38%,
-    transparent
-  );
+     `--ui-shell-field` alone would make it (owner, 2026-12-24): 217 over a black desktop and 233
+     over a white one, 237 in a window without the focus. Any lighter and the current row, which
+     is all but white, no longer lights up on it (owner, 2026-12-23). This tint is Frost's alone:
+     a pack built on it and a reader's own sidebar colour lay `--ui-shell-field` itself over the
+     material, stronger, so that the colour is told (the rules at the end of this file; the web
+     app's own-theme.ts). The muted ink is a step darker while the material is on, for 4.5:1 over
+     a black desktop. */
+  --ui-shell-nav-vibrant: color-mix(in srgb, #f1f1f3 38%, transparent);
   --ui-shell-fg-muted-vibrant: color-mix(in srgb, var(--ui-fg-muted) 74%, var(--ui-fg));
   --ui-shell-main-bg: #fafafa;
   --ui-shell-line: rgb(28 40 72 / 0.08);
@@ -581,4 +578,13 @@
   --ui-selection-bg: rgb(139 191 245 / 0.28);
   --ui-scrollbar-thumb: rgb(255 255 255 / 0.16);
   --ui-scrollbar-thumb-hover: rgb(255 255 255 / 0.3);
+}
+
+/* A pack built on Frost brings its own chrome colour, so that colour is what lies over the macOS
+   material, strong enough to be told. A pack's own `--ui-shell-nav-vibrant` wins by layer. */
+:is(:root, [data-theme-scope])[data-theme-base="modern"]:not([data-theme="modern"]) {
+  --ui-shell-nav-vibrant: color-mix(in srgb, var(--ui-shell-field) 45%, transparent);
+}
+:is(:root, [data-theme-scope])[data-theme-base="modern"]:not([data-theme="modern"]).dark {
+  --ui-shell-nav-vibrant: color-mix(in srgb, var(--ui-shell-field) 50%, transparent);
 }

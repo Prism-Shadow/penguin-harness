@@ -563,8 +563,11 @@ describe("the navigation column over the macOS material", () => {
         it(`${id} ${mode} over ${backdrop}: inks and icon hues read, at rest and on the current row`, () => {
           // macOS's flat grey behind a window without the focus is the lightest of them, and the row
           // cannot be lighter than white. There 1.14 is enough, since the row also has its hairline.
-          const least = { offHover: 1.1, offGround: 1.14 };
-          expectCurrentRowLit(column, mode, seen, backdrop === "inactive" ? least : undefined);
+          const least =
+            mode === "light" && backdrop === "inactive"
+              ? { offHover: 1.1, offGround: 1.14 }
+              : undefined;
+          expectCurrentRowLit(column, mode, seen, least);
           const { hover, current } = rowsOn(column, mode);
           // The kit's group labels are the ink at 70%.
           const label = composite({ ...ink, a: 0.7 }, column);
@@ -680,6 +683,46 @@ describe("the material tokens under a pack built on Frost", () => {
     } }`,
     "sepia",
   );
+  const packWith = (mode: ThemeModeName, field: string) =>
+    analyzeThemeFile(
+      `@layer ui-theme { :root[data-theme="own"]${mode === "dark" ? ".dark" : ""} { --ui-shell-field: ${field}; } }`,
+      "own",
+    );
+  const columnsOf = (mode: ThemeModeName, field: string) => {
+    const theme = packWith(mode, field);
+    const fill = parseColor(
+      resolveThemeValue("--ui-shell-nav-vibrant", mode, theme, baseTheme) ?? "",
+    )!;
+    return Object.entries(SIDEBAR_MATERIAL[mode]).map(([backdrop, color]) => ({
+      backdrop,
+      material: parseColor(color)!,
+      column: composite(fill, parseColor(color)!),
+    }));
+  };
+  it.each(["#b9d3f5", "#f5c2d0", "#cfe0d2"])("%s is still told in the column", (field) => {
+    // The column goes 45% of the way from the material to the pack's colour, in every channel.
+    const chosen = parseColor(field)!;
+    for (const { backdrop, material, column } of columnsOf("light", field)) {
+      for (const channel of ["r", "g", "b"] as const) {
+        const way = 0.45 * (chosen[channel] - material[channel]);
+        expect(column[channel] - material[channel], `${channel} over ${backdrop}`).toBeCloseTo(
+          way,
+          0,
+        );
+      }
+    }
+  });
+  it("quiet text on a wine column reads as well as over half of the colour", () => {
+    const wine = parseColor("#3a1526")!;
+    const muted = parseColor(
+      resolveThemeValue("--ui-shell-fg-muted-vibrant", "dark", baseTheme, baseTheme) ?? "",
+    )!;
+    for (const { backdrop, material, column } of columnsOf("dark", "#3a1526")) {
+      const half = contrastRatio(muted, composite({ ...wine, a: 0.5 }, material));
+      expect(contrastRatio(muted, column), backdrop).toBeGreaterThanOrEqual(half - 0.01);
+      expect(contrastRatio(muted, column), backdrop).toBeGreaterThanOrEqual(4.5);
+    }
+  });
   it("the column and the muted ink follow the pack's own colours", () => {
     const read = (name: TokenName) =>
       parseColor(resolveThemeValue(name, "light", pack, baseTheme) ?? "")!;
