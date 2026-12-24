@@ -245,6 +245,34 @@ describe("previewText", () => {
     expect(previewText(md, 200)).toBe("Title Some bold and code, a link and const a = 1 item");
   });
 
+  it.each([
+    [
+      "Set `max_turns` to 20 and `api_key` in `user_config.json`",
+      "Set max_turns to 20 and api_key in user_config.json",
+    ],
+    ["Edited `src/**/*.ts` and `~/.penguin/a.yaml`", "Edited src/**/*.ts and ~/.penguin/a.yaml"],
+    [
+      "Ran snake_case_name in about ~5 min: 12 * 3 = 36",
+      "Ran snake_case_name in about ~5 min: 12 * 3 = 36",
+    ],
+    ["Run ``a`b_c`` then:\n```py\nx = a_b * c_d * 2\n```", "Run a`b_c then: x = a_b * c_d * 2"],
+    ["把 `max_turns` 改成 **20**，见 _说明_", "把 max_turns 改成 20，见 说明"],
+    ["Ran:\n```\nrm **/*.js", "Ran: rm **/*.js"],
+    ["Copy *.js and *.map, or a_b_ c and _a_b", "Copy *.js and *.map, or a_b_ c and _a_b"],
+  ])("keeps the underscores, asterisks and tildes that are part of the text: %s", (md, plain) => {
+    expect(previewText(md, 200)).toBe(plain);
+  });
+
+  it("drops the markers of bold, italic and struck text, around code too", () => {
+    const md = "**Done**: *two* __files__ and _one_ ~~old~~ note, **see `a_b`**, ***all***";
+    expect(previewText(md, 200)).toBe("Done: two files and one old note, see a_b, all");
+    // Three backticks on one line are inline code, and three asterisks alone are a rule.
+    expect(previewText("```npm test```\n**Done** now", 200)).toBe("npm test Done now");
+    expect(previewText("First.\n\n***\n\n**Result**: ok, **next**\n\n* * *", 200)).toBe(
+      "First. Result: ok, next",
+    );
+  });
+
   it("truncates with an ellipsis at the cap", () => {
     expect(previewText("hello world", 5)).toBe("hello…");
     expect(previewText("hello", 5)).toBe("hello");
