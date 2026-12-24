@@ -21,7 +21,7 @@ import type { FileHandle } from "node:fs/promises";
 import path from "node:path";
 import { HARNESS_DIR } from "./compile.js";
 import { etagOf } from "./page-sdk.js";
-import { isSafeRelPath } from "./store.js";
+import { isSafeRelPath } from "./source-host.js";
 
 /** Where the runtime lies among the Web App's files. */
 export const UI_RUNTIME_DIR = "workbench-runtime";
