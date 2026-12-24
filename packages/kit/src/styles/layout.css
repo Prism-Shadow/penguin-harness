@@ -58,7 +58,7 @@
 @source inline("@md/field-group:*:data-[slot=field-label]:flex-auto");
 @source inline("@md/field-group:*:w-auto");
 @source inline("@md/field-group:flex-row");
-@source inline("@min-2xl/find-row:inline");
+@source inline("@min-2xl/find-row:not-sr-only");
 @source inline("@min-sm/find-row:@max-lg/find-row:hidden");
 @source inline("@min-sm/find-row:@max-lg/find-row:inline-flex");
 @source inline("@xl:grid-cols-[repeat(4,auto)]");
@@ -733,7 +733,7 @@
 @source inline("placeholder-shown:text-ellipsis");
 @source inline("placeholder:text-muted-foreground");
 @source inline("pointed:text-foreground");
-@source inline("pointer-coarse:@max-3xl/find-row:hidden");
+@source inline("pointer-coarse:@max-3xl/find-row:sr-only");
 @source inline("pointer-coarse:@max-md/find-row:flex-wrap");
 @source inline("pointer-coarse:@max-md/find-row:h-auto");
 @source inline("pointer-coarse:@max-md/find-row:justify-end");
