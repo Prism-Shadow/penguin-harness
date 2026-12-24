@@ -34,12 +34,10 @@
  *   longer fits — checked at 420/320/240px tall in both sidebar states, since the sidebar's
  *   chrome used to stop fitting below ~412px;
  * - the sidebar's "New chat" button has no background fill (same gray-scale style as nav items);
- * - the folded sidebar shows the open one's rows as icons, in the same order: Project / new chat /
- *   Agents / App Center (the system apps open from the App Center, which stays lit on their
- *   pages) / Search, then its own way back to the last conversation; each labeled by a localized
- *   (en + zh) styled tooltip on hover and by no native `title` (two tooltips would stack); "last
- *   conversation" targets the most recently active non-archived session and is disabled while none
- *   exists; unfolding brings the lists back;
+ * - the sidebar's rows stand in one order in both languages, Project / new chat / Agents / App
+ *   Center (the system apps open from the App Center, which stays lit on their pages), with no
+ *   native `title`; hidden, none of them is left on screen or in the tab order, and the top bar's
+ *   button brings them back;
  * - login page: a single brand penguin logo above the form (part of the form area; the
  *   background still only has the trace animation), the trace animation grows in after a
  *   delayed blank first paint, no two trace segments cross or touch (except where a fork shares
@@ -392,7 +390,9 @@ test("models: a group's header keeps its name and its actions at every width", a
   }
 });
 
-test("layout: collapsed rail — order, bilingual tooltips, last conversation", async ({ page }) => {
+test("layout: the sidebar — order, bilingual names, and nothing left of it once hidden", async ({
+  page,
+}) => {
   await provisionAndLogin(page.request, "railuser", P);
   await setAccountPrefs(page.request, { lang: "en" });
   const projects = await (await page.request.get(`${BASE}/api/projects`)).json();
@@ -405,34 +405,12 @@ test("layout: collapsed rail — order, bilingual tooltips, last conversation", 
   });
   expect(put.ok(), "put models").toBeTruthy();
 
-  // --- No sessions yet: the rail shows all its entries, "last conversation" disabled ---
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.goto(`${BASE}/chat`);
-  await page.getByRole("button", { name: "Collapse sidebar" }).click();
-  // The sidebar's own rows above the lists, the one entry that stands in the lists' place, and the
-  // foot's three, which sit beside the account while the column is open. An app that is open has
-  // its own icon between them, in the Apps' own nav.
-  const rail = page.locator('[data-slot="sidebar-container"]');
-  const entries = rail.locator(
-    ':is([data-slot="sidebar-header"], nav:not(:has([data-app-row])), [data-only="rail"]) :is(a, button)',
+  const sidebar = page.locator('[data-slot="sidebar-container"]');
+  const entries = sidebar.locator(
+    ':is([data-slot="sidebar-header"], nav:not(:has([data-app-row]))) :is(a, button):visible',
   );
-  await expect(entries).toHaveCount(9);
-  await expect(rail.getByRole("button", { name: "Last chat" })).toBeDisabled();
-
-  // --- Order and tooltips (en): the accessible name defines the order, and the styled tooltip shows
-  // the same copy on hover. Traces has no rail entry — the Trace panel lives in the chat toolbar's
-  // panel switcher. ---
-  const EN = [
-    "Project",
-    "New chat",
-    "Agents",
-    "App Center",
-    "Search",
-    "Last chat",
-    "Help",
-    "Archived chats",
-    "Settings",
-  ];
   const attrs = (name) =>
     entries.evaluateAll((els, n) => els.map((el) => el.getAttribute(n) || null), name);
   // The switcher appends the current Project (" · …") to its name, and an entry on a badge trail
@@ -443,94 +421,36 @@ test("layout: collapsed rail — order, bilingual tooltips, last conversation", 
         els.map((el) => el.getAttribute("aria-label") ?? el.textContent.trim()),
       )
     ).map((name) => name.split(" · ")[0]);
-  expect(await names(), "rail order (en)").toEqual(EN);
-  // No native title anywhere on the rail: it would open a second, slower tooltip under the
-  // styled one, which is the whole reason the styled one exists.
-  expect(await attrs("title"), "rail carries no native tooltips (en)").toEqual(EN.map(() => null));
-  const tooltip = page.locator('[data-slot="tooltip-content"]');
-  await rail.getByRole("link", { name: "App Center" }).hover();
-  await expect(tooltip, "rail tooltip (en)").toHaveText(/^App Center/);
-  // (Last chat is disabled here, and a disabled row takes no pointer.)
-  await rail.getByRole("button", { name: "New chat" }).hover();
-  await expect(tooltip, "rail tooltip follows the pointer (en)").toHaveText(/^New chat/);
+  for (const [lang, order, hide, show] of [
+    ["en", ["Project", "New chat", "Agents", "App Center"], "Collapse sidebar", "Expand sidebar"],
+    ["zh", ["Project", "新建对话", "Agent", "应用中心"], "收起侧栏", "展开侧栏"],
+  ]) {
+    await setAccountPrefs(page.request, { lang });
+    await page.reload();
+    await expect(entries).toHaveCount(order.length);
+    expect(await names(), `order (${lang})`).toEqual(order);
+    // A native title would open a second, slower tooltip.
+    expect(await attrs("title"), `no native tooltips (${lang})`).toEqual(order.map(() => null));
+    await page.getByRole("button", { name: hide }).first().click();
+    await expect(page.locator(".ui-shell[data-folding]")).toHaveCount(0);
+    await expect(sidebar.locator(":is(a, button):visible")).toHaveCount(0);
+    await page.getByRole("button", { name: show }).first().click();
+    await expect(page.locator('[data-find-region="sessions"]').first()).toBeVisible();
+  }
 
-  // --- Three sessions via the API (distinct createdAt, so distinct lastActiveAt — a row starts
-  // out last-active at its creation), newest archived: the rail must target the most recently
-  // active *non-archived* one ---
-  const mkSession = async () => {
-    const res = await page.request.post(
-      `${BASE}/api/projects/${projectId}/agents/default_agent/sessions`,
-      { data: { provider: "custom", modelId: "claude-4-8" } },
-    );
-    expect(res.ok(), "create session").toBeTruthy();
-    return (await res.json()).session.sessionId;
-  };
-  await mkSession();
-  await page.waitForTimeout(25);
-  const target = await mkSession();
-  await page.waitForTimeout(25);
-  const archived = await mkSession();
-  const patched = await page.request.patch(`${BASE}/api/sessions/${archived}`, {
-    data: { archived: true },
-  });
-  expect(patched.ok(), "archive newest session").toBeTruthy();
-  await page.reload(); // the session store loads on mount; the collapsed state persists via localStorage
-
-  // A click during the fetch window is a graceful no-op (the entry stays enabled while the
-  // list loads), so retry click+assert until the store has settled.
-  await expect(async () => {
-    await rail.getByRole("button", { name: "Last chat" }).click();
-    await expect(page, "last conversation → newest non-archived session").toHaveURL(
-      `${BASE}/chat/${target}`,
-      { timeout: 1000 },
-    );
-  }).toPass({ timeout: 15_000 });
-  // The current entry is the kit's active row (`data-active`), the rail's soft fill.
+  // --- Entries navigate and light as "you are here"; a system app the App Center opened has a row
+  // of its own, which is lit in its place ---
   const lit = (locator) => expect(locator).toHaveAttribute("data-active");
-  const unlit = (locator) => expect(locator).not.toHaveAttribute("data-active");
-  // On a conversation, the entry lights as "you are here" (any non-draft /chat/:id).
-  await lit(rail.getByRole("button", { name: "Last chat" }));
-
-  // --- New chat enters the draft page and shows the rail's gray active fill there ---
-  await rail.getByRole("button", { name: "New chat" }).click();
+  await sidebar.getByRole("button", { name: "新建对话" }).first().click();
   await expect(page).toHaveURL(`${BASE}/chat/new`);
-  await lit(rail.getByRole("button", { name: "New chat" }));
-  // The draft belongs to the new-chat entry: the last-conversation one must not stay lit here.
-  await unlit(rail.getByRole("button", { name: "Last chat" }));
-
-  // --- Page entries navigate and highlight like the pinned nav; the App Center stays lit on a
-  // system app it opened ---
-  await rail.getByRole("link", { name: "App Center" }).click();
+  await lit(sidebar.getByRole("button", { name: "新建对话" }).first());
+  await sidebar.getByRole("link", { name: "应用中心" }).click();
   await expect(page).toHaveURL(`${BASE}/apps`);
-  await lit(rail.getByRole("link", { name: "App Center" }));
+  await lit(sidebar.getByRole("link", { name: "应用中心" }));
   await page.locator('li[data-app="system_agent/plugins"] button').first().click();
   await expect(page).toHaveURL(`${BASE}/plugins`);
-  await lit(rail.getByRole("link", { name: "App Center" }));
-
-  // --- zh: tooltips follow the product-specified wording ---
-  await setAccountPrefs(page.request, { lang: "zh" });
-  await page.reload();
-  await expect(entries).toHaveCount(9);
-  const ZH = [
-    "Project",
-    "新建对话",
-    "Agent",
-    "应用中心",
-    "搜索",
-    "最近一次对话",
-    "帮助",
-    "已归档对话",
-    "设置",
-  ];
-  expect(await names(), "rail order (zh)").toEqual(ZH);
-  expect(await attrs("title"), "rail carries no native tooltips (zh)").toEqual(ZH.map(() => null));
-  await rail.getByRole("link", { name: "应用中心" }).hover();
-  await expect(tooltip, "rail tooltip (zh)").toHaveText(/^应用中心/);
-
-  // --- Unfold: the row's button (localized) brings the lists back ---
-  await page.getByRole("button", { name: "展开侧栏" }).first().click();
-  await expect(page.locator('[data-find-region="sessions"]').first()).toBeVisible();
-  await expect(page.getByRole("button", { name: "收起侧栏" }).first()).toBeVisible();
+  await lit(sidebar.locator('[data-app-row="system_agent/plugins"]'));
+  await expect(sidebar.getByRole("link", { name: "应用中心" })).not.toHaveAttribute("data-active");
 });
 
 test("layout: the phone's menu button keeps its icon clear of its count", async ({ page }) => {
@@ -564,6 +484,32 @@ test("layout: the phone's menu button keeps its icon clear of its count", async 
     });
     for (const gap of gaps) expect(gap, path).toBeGreaterThan(0);
   }
+});
+
+test("layout: the phone's start page has its panel switch in the one bar", async ({ page }) => {
+  await provisionAndLogin(page.request, "layoutswitch", P);
+  await setAccountPrefs(page.request, { lang: "en" });
+  // A keyed model, or the question for a key lies over the page.
+  const { projects } = await (await page.request.get(`${BASE}/api/projects`)).json();
+  const model = { provider: "custom", modelId: "claude-4-8" };
+  const put = await page.request.put(`${BASE}/api/projects/${projects[0].projectId}/models`, {
+    data: {
+      defaultModel: model,
+      models: [{ ...model, apiKey: "sk-mock", baseUrl: MOCK, contextWindow: 200000 }],
+    },
+  });
+  expect(put.ok(), await put.text()).toBeTruthy();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`${BASE}/chat/new`);
+  const toggle = page.getByTestId("dock-toggle-bottom");
+  await expect(toggle).toHaveCount(1, { timeout: 60_000 });
+  const button = await toggle.boundingBox();
+  const bar = await page.locator("header", { hasText: "PenguinHarness" }).first().boundingBox();
+  expect(button.y).toBeGreaterThanOrEqual(bar.y);
+  expect(button.y + button.height).toBeLessThanOrEqual(bar.y + bar.height);
+  // The bar lies over nothing of it: the press arrives.
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-pressed", "true");
 });
 
 test("layout: mobile chat dropdowns stay inside the viewport", async ({ page }) => {
@@ -917,9 +863,9 @@ test("layout: no page grows the document (absolute descendants stay in their scr
   // The other way to grow the document: content that cannot shrink. The sidebar's own chrome
   // (Project switcher, New chat, eight nav entries, user row) used to be fixed height and
   // stopped fitting below ~412px — a window that short is reachable by browser zoom or docked
-  // devtools. The nav now scrolls with the session list, and the collapsed rail scrolls its
-  // icons the same way, so both states shrink to nothing instead of pushing the page out.
-  const railToggle = page.getByRole("button", { name: "收起侧栏" });
+  // devtools. The nav now scrolls with the session list, so it shrinks to nothing instead of
+  // pushing the page out.
+  const toggle = page.getByRole("button", { name: "收起侧栏" });
   for (const height of [420, 320, 240]) {
     await page.setViewportSize({ width: 1440, height });
     await page.goto(`${BASE}/chat`);
@@ -928,11 +874,11 @@ test("layout: no page grows the document (absolute descendants stay in their scr
   }
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(`${BASE}/chat`);
-  await railToggle.click();
+  await toggle.click();
   for (const height of [420, 320, 240]) {
     await page.setViewportSize({ width: 1440, height });
     await page.waitForTimeout(700);
-    expect(await grewBy(page), `collapsed rail @${height}`).toBe(0);
+    expect(await grewBy(page), `sidebar hidden @${height}`).toBe(0);
   }
 });
 

@@ -290,6 +290,23 @@ export function hidesOnClose(state: {
   return !state.quitting && state.trayShown && state.closeToTray;
 }
 
+/** The part of a BrowserWindow that bringing it back takes. */
+export interface ReturningWindow {
+  isVisible(): boolean;
+  show(): void;
+  webContents: { focus(): void };
+}
+
+/**
+ * Shows a window that may be hidden, by itself or with the whole app (Cmd-H). On macOS the page
+ * gets the focus first. Shown without it, the window gives it to the page's first link, "Skip to
+ * content", and what the person types next is lost instead of standing in the message box.
+ */
+export function showAgain(window: ReturningWindow, platform: NodeJS.Platform): void {
+  if (platform === "darwin" && !window.isVisible()) window.webContents.focus();
+  window.show();
+}
+
 /** The part of a BrowserWindow that hiding it takes. */
 export interface HiddenWindow {
   isDestroyed(): boolean;
