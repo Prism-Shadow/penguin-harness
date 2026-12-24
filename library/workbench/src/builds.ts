@@ -7,12 +7,14 @@
  *
  *   <agentDir>/workbench-builds/<id>.json   { key, pages, files: { <path>: <sha256> } }
  *
- * The key covers everything the output depends on: the source's revision, this server's code, the
+ * The key covers everything the output depends on: the source's revision, the code that compiles it
+ * (the compile thread's file, which holds all of it; the server's own where there is no thread), the
  * compiler and Node's declarations, the platform's interface table, the types the workbench was
  * written against and the page runtime its pages were checked with. With the same key and files
  * that still have their hashes, the checks that passed would pass again and the output would be
- * the same, so neither is repeated. Anything else is compiled as if nothing were there: another
- * version of the server, a file cut short or edited, a record that does not read.
+ * the same, so neither is repeated. Anything else is compiled as if nothing were there: a file cut
+ * short or edited, a record that does not read. An update of the server that changes none of this
+ * leaves every workbench ready to open.
  *
  * The record is not beside the output because a sandboxed Agent can be given its workbenches to
  * write, and never this folder: output changed by hand, with a record of its own beside it,
@@ -55,10 +57,29 @@ import { harnessIdentity, installHarnessTypes, ownHarnessIdentity } from "./harn
 import { COMPILE_WORKER_FILE, CompilerThread, ThreadUnavailable } from "./compiler-thread.js";
 import { digest } from "./source-host.js";
 import type { SourceFile } from "./repo.js";
-import { isSafeRelPath, UI_DIR, type WorkbenchFolder } from "./store.js";
-import { uiRuntimeIdentity, type WebFiles } from "./ui-runtime.js";
+import { isSafeRelPath, readFolder, UI_DIR, type WorkbenchFolder } from "./store.js";
+import {
+  installUiTypes,
+  requireUiRuntime,
+  uiRuntimeIdentity,
+  type WebFiles,
+} from "./ui-runtime.js";
 
 const ENTRY_OUT = "index.js";
+
+/**
+ * Raised by hand when output of before may no longer be loaded: when what {@link WorkbenchBuilds}
+ * or the loading of a workbench (./service.ts) expects of the files changes, or the page runtime
+ * the server answers a page's imports with. What compiles them is in the key by itself.
+ */
+const OUTPUT_FORMAT = 1;
+
+/** The packing scripts/prebuild-workbenches.mjs asks a server for. */
+export function packingFromEnv(env: NodeJS.ProcessEnv): BuildsHost["packing"] {
+  const into = env["PENGUIN_PACK_WORKBENCHES_INTO"];
+  return into ? { into, from: env["PENGUIN_PACK_WORKBENCHES_FROM"] || undefined } : undefined;
+}
+
 /** The output the app was packed with, beside the server's code. */
 const PACKED_DIR = "workbench-builds";
 
@@ -72,8 +93,10 @@ const recordFile = (agentDir: string, id: string): string =>
 
 interface BuildRecord {
   key: string;
-  /** The server's code, which is in the key as well: {@link WorkbenchBuilds.warm} looks at it alone. */
+  /** The code that compiled it, which is in the key as well: {@link WorkbenchBuilds.warm} looks at it alone. */
   code: string | null;
+  /** It came with the app: no compiler was started for it. */
+  packed?: true;
   pages: boolean;
   files: Record<string, string>;
 }
@@ -82,6 +105,8 @@ interface BuildRecord {
 interface PackedBuild {
   /** Of the files and `pages`: a damaged file is compiled over. */
   digest: string;
+  /** Of the source it was compiled from. */
+  revision: string;
   files: Record<string, string>;
   pages: boolean;
 }
@@ -111,8 +136,11 @@ export interface BuildsHost {
   web(): WebFiles;
   now(): Date;
   log(line: string): void;
-  /** While an app is packed: where what is compiled is written as well, for it to ship. */
-  packInto?: string | undefined;
+  /**
+   * While an app is packed: where the output of what is loaded is written as well, for it to ship,
+   * and a folder of an earlier packing's to take from what is still the same.
+   */
+  packing?: { into: string; from?: string | undefined } | undefined;
   /** The compiler as {@link compilerIdentity} names it. */
   compiler?(): string;
   /** The file with this server's code; by default the one this module runs from. */
@@ -167,6 +195,10 @@ export class WorkbenchBuilds {
   /** Set once this server has found that it cannot compile on a thread. */
   private here = false;
   private closed = false;
+  /** The compile thread's file as {@link thread} runs it. */
+  private threadCode: { file: string; seen: string; id: string } | null = null;
+  private readonly unpacked = new Set<string>();
+  private revisions: Promise<Set<string>> | null = null;
   private own: { table: object; id: string } | null = null;
 
   constructor(private readonly host: BuildsHost) {
@@ -194,8 +226,10 @@ export class WorkbenchBuilds {
     const nodeTypes = nodeTypesRoot(this.host.assets());
     const web = this.host.web();
     // Everything but the types the workbench was written against, which a first build writes.
+    const code = await this.compileCode();
     const parts = [
-      await this.code,
+      code,
+      OUTPUT_FORMAT,
       this.host.compiler?.() ?? compilerIdentity(this.host.assets()).id,
       nodeTypesIdentity(nodeTypes),
       tableIdentity(this.host.platform()),
@@ -217,7 +251,8 @@ export class WorkbenchBuilds {
       if (packed !== null) {
         // As a build does: the Agent writes against them, and its record goes by them.
         installHarnessTypes(folder.dir, this.host.platform(), this.host.keys, this.host.now());
-        return this.unpack(agentDir, folder, packed, keyFor(harnessIdentity(folder.dir)));
+        if (this.host.packing !== undefined) await this.pack(packedKey, packed);
+        return this.unpack(agentDir, folder, packed, keyFor(harnessIdentity(folder.dir)), code);
       }
     }
     const output = await this.compile({
@@ -228,9 +263,38 @@ export class WorkbenchBuilds {
       web,
       now: this.host.now(),
     });
-    const whole = output.closed && folder.unread.length === 0;
-    if (whole && packedKey !== null && output.harness === own) await this.pack(packedKey, output);
-    return this.made(agentDir, folder, output, whole ? keyFor(output.harness) : null);
+    // Compiled by other code than the key names, where the thread did not start: not kept this time.
+    const whole =
+      output.closed && folder.unread.length === 0 && (await this.compileCode()) === code;
+    if (whole && packedKey !== null && output.harness === own && this.host.packing !== undefined) {
+      const files = Object.fromEntries(output.files);
+      const pages = output.staging !== null;
+      const { revision } = folder;
+      await this.pack(packedKey, { digest: packedDigest(files, pages), revision, files, pages });
+    }
+    return this.made(agentDir, folder, output, whole ? keyFor(output.harness) : null, { code });
+  }
+
+  /**
+   * The code that compiles, as a text that differs when it does. An upgrade can replace the thread's
+   * file under a running server: the next compile is then a new thread's, and one that still runs
+   * ends with the jobs it has. Null when it can't be read; nothing is kept then.
+   */
+  private async compileCode(): Promise<string | null> {
+    const file = this.threadFile();
+    if (file === null) return this.code;
+    try {
+      const { mtimeMs, size } = await fs.stat(file);
+      const seen = `${mtimeMs}:${size}`;
+      if (this.threadCode?.file !== file || this.threadCode.seen !== seen) {
+        const id = digest(await fs.readFile(file));
+        if (this.threadCode !== null && this.threadCode.id !== id) this.thread = null;
+        this.threadCode = { file, seen, id };
+      }
+      return this.threadCode.id;
+    } catch {
+      return null;
+    }
   }
 
   /** The types this server gives a new workbench, as {@link harnessIdentity} names them. */
@@ -244,7 +308,15 @@ export class WorkbenchBuilds {
 
   /** What the app was packed with for `key`; null when there is none, or it does not read. */
   private async packed(key: string): Promise<PackedBuild | null> {
-    const file = path.join(path.dirname(this.codeFile), PACKED_DIR, `${key}.json`);
+    const from = this.host.packing?.from;
+    return (
+      (await this.readPacked(path.join(path.dirname(this.codeFile), PACKED_DIR), key)) ??
+      (from === undefined ? null : await this.readPacked(from, key))
+    );
+  }
+
+  private async readPacked(dir: string, key: string): Promise<PackedBuild | null> {
+    const file = path.join(dir, `${key}.json`);
     let text: string;
     try {
       text = await fs.readFile(file, "utf8");
@@ -268,13 +340,20 @@ export class WorkbenchBuilds {
     return null;
   }
 
+  /** Whether this server loaded that source from what an app was packed with. */
+  cameWithTheApp(revision: string): boolean {
+    return this.unpacked.has(revision);
+  }
+
   /** Puts packed output where a compile puts its own: the code in place, the pages aside. */
   private async unpack(
     agentDir: string,
     folder: WorkbenchFolder,
     packed: PackedBuild,
     key: string | null,
+    code: string | null,
   ): Promise<Build> {
+    this.unpacked.add(folder.revision);
     const files = new Map(Object.entries(packed.files));
     const outDir = path.join(folder.dir, BUILD_DIR, folder.revision);
     for (const [rel, text] of files) {
@@ -284,18 +363,38 @@ export class WorkbenchBuilds {
       await fs.writeFile(target, text);
     }
     const staging = packed.pages ? stagePages(folder, files) : null;
-    return this.made(agentDir, folder, { files, staging, closed: true, harness: null }, key);
+    const output = { files, staging, closed: true, harness: null };
+    const build = this.made(agentDir, folder, output, key, { code, packed: true });
+    if (staging === null) return build;
+    const commit = async () => {
+      await build.commit();
+      this.givePageTypes(folder.dir);
+    };
+    return { ...build, commit };
+  }
+
+  /**
+   * The declarations a compile leaves for whoever edits the pages. Nobody who opens the workbench
+   * waits for them, and they are many files, so the compile thread writes them.
+   */
+  private givePageTypes(dir: string): void {
+    const web = this.host.web();
+    try {
+      const thread = this.compiler();
+      if (thread === null) installUiTypes(dir, requireUiRuntime(web));
+      else thread.givePageTypes(dir, web);
+    } catch (err) {
+      // The next compile writes them.
+      const why = err instanceof Error ? err.message : String(err);
+      this.host.log(`[workbenches] ${dir}: no declarations for its pages: ${why}`);
+    }
   }
 
   /** Writes output for the app that is being packed; a failure fails the load, and so the packing. */
-  private async pack(key: string, output: BuildOutput): Promise<void> {
-    const dir = this.host.packInto;
-    if (dir === undefined) return;
-    const files = Object.fromEntries(output.files);
-    const pages = output.staging !== null;
-    const packed: PackedBuild = { digest: packedDigest(files, pages), files, pages };
-    await fs.mkdir(dir, { recursive: true });
-    await fs.writeFile(path.join(dir, `${key}.json`), JSON.stringify(packed));
+  private async pack(key: string, packed: PackedBuild): Promise<void> {
+    const { into } = this.host.packing!;
+    await fs.mkdir(into, { recursive: true });
+    await fs.writeFile(path.join(into, `${key}.json`), JSON.stringify(packed));
   }
 
   /** Drops the record of a workbench that is gone. */
@@ -305,28 +404,22 @@ export class WorkbenchBuilds {
 
   /**
    * Gets the compiler ready when opening one of these workbenches is about to need it: none of
-   * them was built since this version of the server came, or none ever. What was built last says
-   * it; one of an older version that nobody opens any more is not waited for. Never on the
+   * those that did not come with the app was compiled since the code that compiles changed, or none
+   * ever. What was compiled last says it; one from before that nobody opens any more is not waited
+   * for. What came with the app needs no compiler and says nothing of the others. Never on the
    * server's own thread.
    */
-  async warm(workbenches: readonly { agentDir: string; id: string }[]): Promise<void> {
-    if (this.closed || this.here || workbenches.length === 0) return;
-    const code = await this.code;
-    const records = await Promise.all(
-      workbenches.map(async ({ agentDir, id }) => {
-        const file = recordFile(agentDir, id);
-        try {
-          const { mtimeMs } = await fs.stat(file);
-          const { code: by } = JSON.parse(await fs.readFile(file, "utf8")) as Partial<BuildRecord>;
-          return { mtimeMs, by };
-        } catch {
-          return null;
-        }
-      }),
+  async warm(
+    workbenches: readonly { agentDir: string; id: string; dir?: string }[],
+  ): Promise<void> {
+    if (this.closed || this.here || this.host.packing || workbenches.length === 0) return;
+    const code = await this.compileCode();
+    const own = (await Promise.all(workbenches.map((one) => this.compiled(one, code)))).filter(
+      (one) => one !== null,
     );
-    const built = records.filter((record) => record !== null);
-    const newest = built.sort((a, b) => b.mtimeMs - a.mtimeMs)[0];
-    if (newest !== undefined && newest.by === code) return;
+    if (own.length === 0) return;
+    const newest = own.sort((a, b) => b.mtimeMs - a.mtimeMs)[0]!;
+    if (newest.mtimeMs > 0 && newest.by === code) return;
     try {
       this.compiler()?.warm(nodeTypesRoot(this.host.assets()));
     } catch {
@@ -334,12 +427,55 @@ export class WorkbenchBuilds {
     }
   }
 
+  /** When a workbench was compiled, and by what; null for one that came with the app. */
+  private async compiled(
+    { agentDir, id, dir }: { agentDir: string; id: string; dir?: string },
+    code: string | null,
+  ): Promise<{ mtimeMs: number; by: string | null } | null> {
+    const never: { mtimeMs: number; by: string | null } = { mtimeMs: 0, by: null };
+    let record = never;
+    try {
+      const file = recordFile(agentDir, id);
+      const { mtimeMs } = await fs.stat(file);
+      const read = JSON.parse(await fs.readFile(file, "utf8")) as Partial<BuildRecord>;
+      if (read.packed === true && read.code === code) return null;
+      record = read.packed === true ? never : { mtimeMs, by: read.code ?? null };
+    } catch {
+      // Never compiled here.
+    }
+    if (dir === undefined || record.by === code) return record;
+    const revision = (await readFolder(dir, id))?.revision;
+    return revision !== undefined && (await this.shipped()).has(revision) ? null : record;
+  }
+
+  /** The revisions of the workbenches the app was packed with. */
+  private shipped(): Promise<Set<string>> {
+    return (this.revisions ??= (async () => {
+      const dir = path.join(path.dirname(this.codeFile), PACKED_DIR);
+      const out = new Set<string>();
+      for (const name of await fs.readdir(dir).catch(() => [])) {
+        try {
+          const text = await fs.readFile(path.join(dir, name), "utf8");
+          out.add((JSON.parse(text) as PackedBuild).revision);
+        } catch {
+          // Damaged: opening it compiles, and says so.
+        }
+      }
+      return out;
+    })());
+  }
+
+  /** The compile thread's file, or null where this server compiles on its own thread. */
+  private threadFile(): string | null {
+    return this.here ? null : (this.host.thread ?? shippedThread)(this.host.assets());
+  }
+
   /** The compiler off this thread, or null where there is none. */
   private compiler(): CompilerThread | null {
-    if (this.closed || this.here) return null;
-    if (this.thread !== null) return this.thread;
-    const file = (this.host.thread ?? shippedThread)(this.host.assets());
+    if (this.closed) return null;
+    const file = this.threadFile();
     if (file === null) return null;
+    if (this.thread !== null) return this.thread;
     const data = () => ({
       compiler: compilerIdentity(this.host.assets()).file,
       platform: this.host.platform(),
@@ -391,6 +527,7 @@ export class WorkbenchBuilds {
       if (body === null || digest(body) !== hash) return null;
       files.set(rel, body);
     }
+    if (record.packed === true) this.unpacked.add(folder.revision);
     return {
       load: () => importFrom(outDir, files),
       pages: record.pages,
@@ -404,6 +541,7 @@ export class WorkbenchBuilds {
     folder: WorkbenchFolder,
     output: BuildOutput,
     key: string | null,
+    by: Pick<BuildRecord, "code" | "packed">,
   ): Build {
     const outDir = path.join(folder.dir, BUILD_DIR, folder.revision);
     const { files, staging } = output;
@@ -416,7 +554,7 @@ export class WorkbenchBuilds {
           if (key === null) return await this.forget(agentDir, folder.id);
           await this.record(agentDir, folder.id, {
             key,
-            code: await this.code,
+            ...by,
             pages: staging !== null,
             files: Object.fromEntries([...files].map(([rel, text]) => [rel, digest(text)])),
           });

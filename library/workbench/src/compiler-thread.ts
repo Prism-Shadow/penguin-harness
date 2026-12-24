@@ -29,7 +29,10 @@ export interface ThreadData {
 }
 /** What the thread is sent: what it compiles with, once, then one job at a time, or to get ready for one. */
 export type ThreadOrder =
-  { data: ThreadData } | { id: number; job: ThreadJob } | { nodeTypes: string | null };
+  | { data: ThreadData }
+  | { id: number; job: ThreadJob }
+  | { nodeTypes: string | null }
+  | { pageTypes: { dir: string; web: WebFiles } };
 export type ThreadAnswer =
   | { ready: true }
   | { taken: number }
@@ -126,6 +129,8 @@ export class CompilerThread {
   private readonly jobs: Waiting[] = [];
   private idle: NodeJS.Timeout | null = null;
   private limit: NodeJS.Timeout | null = null;
+  /** Whether the thread was asked for something that takes the compiler and its declarations. */
+  private warmed = false;
   private next = 0;
   private closed = false;
   private readonly idleMs: number;
@@ -153,14 +158,28 @@ export class CompilerThread {
 
   /** Has a thread ready for a job that is likely to come: it ends like one that has done its last. */
   warm(nodeTypes: string | null): void {
-    if (this.closed || this.worker !== null) return;
+    if (this.closed || this.warmed) return;
     try {
-      this.worker = this.start();
+      this.worker ??= this.start();
+      this.warmed = true;
       this.worker.post({ nodeTypes });
       this.begin();
     } catch {
       // The job will find out, and say so.
       this.stop();
+    }
+  }
+
+  /** Has the page runtime's declarations written into a workbench's folder, after the jobs before it. */
+  givePageTypes(dir: string, web: WebFiles): void {
+    if (this.closed) return;
+    try {
+      this.worker ??= this.start();
+      this.worker.post({ pageTypes: { dir, web: pageRuntimeOf(web) } });
+      if (this.jobs.length === 0) this.begin();
+    } catch {
+      // The next compile writes them.
+      if (this.jobs.length === 0) this.stop();
     }
   }
 
@@ -185,6 +204,7 @@ export class CompilerThread {
     first.given++;
     try {
       this.worker ??= this.start();
+      this.warmed = true;
       this.worker.post({ id, job: { ...job, web: pageRuntimeOf(job.web) } });
     } catch (err) {
       this.stop();
@@ -264,6 +284,7 @@ export class CompilerThread {
     clearInterval(this.limit ?? undefined);
     const { worker } = this;
     this.worker = null;
+    this.warmed = false;
     worker?.end();
   }
 

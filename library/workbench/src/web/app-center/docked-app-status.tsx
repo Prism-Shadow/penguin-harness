@@ -10,27 +10,26 @@ import {
   EmptyDescription,
   EmptyHeader,
   EmptyMedia,
-  Spinner,
 } from "@prismshadow/penguin-kit";
 import { LayoutGridIcon } from "lucide-react";
 import { S } from "@prismshadow/penguin-web/internal";
+import { AppOpening } from "../workbenches/app-opening";
 
 export function DockedAppStatus({ gone, onAppCenter }: { gone: boolean; onAppCenter: () => void }) {
+  if (!gone) return <AppOpening />;
   return (
     <Empty className="h-full">
       <EmptyHeader>
-        <EmptyMedia variant="icon">{gone ? <LayoutGridIcon /> : <Spinner />}</EmptyMedia>
-        <EmptyDescription role="status">
-          {gone ? S.appCenter.appGone : S.workbenches.loadingPage}
-        </EmptyDescription>
+        <EmptyMedia variant="icon">
+          <LayoutGridIcon />
+        </EmptyMedia>
+        <EmptyDescription role="status">{S.appCenter.appGone}</EmptyDescription>
       </EmptyHeader>
-      {gone && (
-        <EmptyContent>
-          <Button size="sm" variant="outline" onClick={onAppCenter}>
-            {S.dock.openAppCenter}
-          </Button>
-        </EmptyContent>
-      )}
+      <EmptyContent>
+        <Button size="sm" variant="outline" onClick={onAppCenter}>
+          {S.dock.openAppCenter}
+        </Button>
+      </EmptyContent>
     </Empty>
   );
 }

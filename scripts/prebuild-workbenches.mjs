@@ -3,26 +3,40 @@
  * Compiles the apps an installation ships, once, while it is packed: opening one for the first time
  * then loads the output instead of compiling and checking it on the reader's machine.
  *
- *   node scripts/prebuild-workbenches.mjs <server.js> <web dist>
+ *   node scripts/prebuild-workbenches.mjs <server.js> <web dist> [--out <dir>]
  *
  * It starts that server on a new data root and has it load every app its Agents come with. The server
- * writes what it compiled (library/workbench/src/builds.ts) aside; once all of it is there it goes
- * into `workbench-builds/` beside `<server.js>`, where the installed app's server looks for it. That
- * file is part of the key, so this runs last: after any change of it the output fits no more, and is
- * not used. An app that does not load, or is not written, stops the packing.
+ * writes the output (library/workbench/src/builds.ts) aside; once all of it is there it goes into
+ * `<dir>`, by default `workbench-builds/` beside `<server.js>`, where the installed app's server
+ * looks for it. The output goes by the file the server compiles on (workbench-compile-worker.mjs),
+ * the compiler, the page runtime and the apps' sources, so another build of the server from the same
+ * sources takes it too. An app that does not load, or is not written, stops the packing.
+ *
+ * The last output stays in node_modules/.cache: what is still the same is not compiled again.
  */
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
+import { parseArgs } from "node:util";
 
-const [serverFile, webDist] = process.argv.slice(2).map((arg) => path.resolve(arg));
+const { values, positionals } = parseArgs({
+  allowPositionals: true,
+  options: { out: { type: "string" } },
+});
+const [serverFile, webDist] = positionals.map((arg) => path.resolve(arg));
 if (serverFile === undefined || webDist === undefined) {
-  console.error("usage: node scripts/prebuild-workbenches.mjs <server.js> <web dist>");
+  console.error(
+    "usage: node scripts/prebuild-workbenches.mjs <server.js> <web dist> [--out <dir>]",
+  );
   process.exit(2);
 }
-const out = path.join(path.dirname(serverFile), "workbench-builds");
+const out = path.resolve(values.out ?? path.join(path.dirname(serverFile), "workbench-builds"));
+const cache = path.resolve(
+  import.meta.dirname,
+  "../node_modules/.cache/penguin-prebuilt-workbenches",
+);
 fs.rmSync(out, { recursive: true, force: true });
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "penguin-prebuild-"));
 const home = path.join(root, "home");
@@ -49,6 +63,7 @@ const server = spawn(process.execPath, [serverFile], {
     HOST: "127.0.0.1",
     PORT: String(port),
     PENGUIN_PACK_WORKBENCHES_INTO: packed,
+    PENGUIN_PACK_WORKBENCHES_FROM: cache,
   },
   stdio: ["ignore", "pipe", "pipe"],
 });
@@ -105,10 +120,13 @@ try {
     throw new Error(`${files.length} of ${apps.length} apps were written (${apps.join(", ")})`);
   }
   const bytes = files.reduce((sum, name) => sum + fs.statSync(path.join(packed, name)).size, 0);
+  const again = files.filter((name) => fs.existsSync(path.join(cache, name))).length;
   fs.cpSync(packed, out, { recursive: true });
+  fs.rmSync(cache, { recursive: true, force: true });
+  fs.cpSync(packed, cache, { recursive: true });
   const seconds = Math.round(performance.now() / 1000);
   console.log(
-    `[prebuild-workbenches] ${apps.join(", ")}: ${Math.round(bytes / 1024)} KB in ${seconds} s`,
+    `[prebuild-workbenches] ${apps.join(", ")}: ${Math.round(bytes / 1024)} KB in ${seconds} s, ${again} as last time`,
   );
 } catch (err) {
   console.error(`[prebuild-workbenches] ${err.message}\n${log.split("\n").slice(-30).join("\n")}`);

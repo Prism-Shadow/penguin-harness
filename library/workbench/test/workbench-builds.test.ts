@@ -12,6 +12,9 @@
  * - Given output the desktop app was packed with, then the same app loads it, pages and all, and
  *   compiles nothing; given another source, page, page runtime, compiler or server, a reload asked
  *   for, or a damaged file (which the log names), then it is compiled.
+ * - Given an update that leaves the compile thread's file as it is, then what was compiled still
+ *   loads; given a thread that does not start, then what is compiled here is not kept by its name.
+ * - Given an earlier packing's output, then the next one takes what is still the same.
  * - Given an Agent whose folder has types of before an update, then it loads the packed output of
  *   the same source, and compiles once its Agent changed the app.
  * - Given a server file that an upgrade replaces before the first compile, then the upgraded
@@ -20,14 +23,22 @@
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { buildWorkbenchCompiler } from "../../../scripts/workbench-compiler.mjs";
 import { webDistWithUiRuntime } from "../../../packages/server/test/fixtures/workbench-runtime.js";
 import { WorkbenchBuilds, type BuildsHost } from "../src/builds.js";
+import { COMPILE_WORKER_FILE } from "../src/compiler-thread.js";
 import { readFolderSource } from "../src/store.js";
 import { agentWith, hostFor, index } from "./builds-fixture.js";
 
 describe("the kept output of a Workbench", { timeout: 60_000 }, () => {
   const made: string[] = [];
+  let shipped = "";
+  beforeAll(async () => {
+    shipped = await fs.mkdtemp(path.join(os.tmpdir(), "workbench-shipped-"));
+    await buildWorkbenchCompiler(shipped);
+  }, 60_000);
+  afterAll(() => fs.rm(shipped, { recursive: true, force: true }));
   afterEach(async () => {
     for (const dir of made.splice(0)) await fs.rm(dir, { recursive: true, force: true });
   });
@@ -147,7 +158,7 @@ describe("the kept output of a Workbench", { timeout: 60_000 }, () => {
       log,
       codeFile,
       opens,
-      packed: (at: { root: string; dir: string }) => opens(at, { packInto: dir }),
+      packed: (at: { root: string; dir: string }) => opens(at, { packing: { into: dir } }),
     };
   }
   /** An app with a page in TSX. */
@@ -171,10 +182,49 @@ describe("the kept output of a Workbench", { timeout: 60_000 }, () => {
     const page = (at: { dir: string }) =>
       fs.readFile(path.join(at.dir, ".build", revision, "ui", "app.js"), "utf8");
     expect(await page(installed)).toBe(await page(packing));
+    // Whoever edits the page finds the declarations a compile would have left.
+    const types = ".harness/ui/node_modules/@types/react/index.d.ts";
+    expect(await fs.readFile(path.join(installed.dir, types), "utf8")).toBe(
+      await fs.readFile(path.join(packing.dir, types), "utf8"),
+    );
     // Kept as its own from then on.
     await fs.rm(app.dir, { recursive: true });
     expect(await app.opens(installed)).toMatchObject({ said: "packed", compiled: false });
     expect(app.log).toEqual([]);
+  });
+
+  it("outlives an update of the server that compiles as before", async () => {
+    const [packing, installed] = [await agent("same"), await agent("same")];
+    const app = await desktop();
+    const thread = path.join(path.dirname(app.codeFile), "thread.mjs");
+    // It does not start, so the compile is done here and says nothing of the thread's file.
+    await fs.writeFile(thread, "process.exit(1);");
+    expect(await app.opens(packing, { thread: () => thread })).toMatchObject({ compiled: true });
+    expect(await app.opens(packing, { thread: () => thread })).toMatchObject({ compiled: true });
+
+    const worker = path.join(shipped, COMPILE_WORKER_FILE);
+    await app.opens(installed, { thread: () => worker });
+    const updated = path.join(path.dirname(app.codeFile), "updated.js");
+    await fs.writeFile(updated, "v2");
+    const next = { thread: () => worker, codeFile: updated };
+    expect(await app.opens(installed, next)).toMatchObject({ compiled: false });
+    const other = path.join(shipped, "other.mjs");
+    await fs.writeFile(other, `${await fs.readFile(worker, "utf8")}\n// v2\n`);
+    expect(await app.opens(installed, { ...next, thread: () => other })).toMatchObject({
+      compiled: true,
+    });
+  });
+
+  it("is taken from an earlier packing where it is still the same", async () => {
+    const [first, same, changed] = [await agent("one"), await agent("one"), await agent("two")];
+    const app = await desktop();
+    const [old, into] = [path.join(app.dir, "../old"), path.join(app.dir, "../new")];
+    await app.opens(first, { packing: { into: old } });
+    const packing = { into, from: old };
+    expect(await app.opens(same, { packing })).toMatchObject({ said: "one", compiled: false });
+    expect(await fs.readdir(into)).toEqual(await fs.readdir(old));
+    expect(await app.opens(changed, { packing })).toMatchObject({ said: "two", compiled: true });
+    expect(await fs.readdir(into)).toHaveLength(2);
   });
 
   it("is compiled when the app is not the packed one: its code or its page changed", async () => {
