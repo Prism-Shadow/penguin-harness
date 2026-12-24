@@ -47,10 +47,15 @@ function Waiting({ onWait }: { onWait: (waits: boolean) => void }) {
 
 /**
  * What follows the first card. Only the answer says how tall that card is (its notes, its columns),
- * so the rest shows once it is there: nothing under it moves away from a pointer.
+ * so the rest shows once it is there: nothing under it moves away from a pointer. A link to one of
+ * these rows waits for that too (`data-arriving`, settings-anchor.ts).
  */
 function AfterStart({ waits, children }: { waits: boolean; children: ReactNode }) {
-  return <div className={cn("contents", waits && "invisible")}>{children}</div>;
+  return (
+    <div data-arriving={waits || undefined} className={cn("contents", waits && "invisible")}>
+      {children}
+    </div>
+  );
 }
 
 function AdminAccess({ machine, model }: PageProps) {

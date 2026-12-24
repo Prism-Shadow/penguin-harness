@@ -15,6 +15,8 @@
  * - Given a control that takes no focus (its part not on screen), then the next one is focused.
  * - Given a picker that is invisible while its choices are on their way, when they are there, then
  *   it is focused.
+ * - Given a row in a part that is in the page and not shown yet, then it is lit and focused once that
+ *   part is shown, and not before.
  * - Given a slider whose handle is hidden until it is measured, when it is shown, then it is focused.
  * - Given a page that grows once the setting has landed (its fold is still opening), then the
  *   setting is placed again though it has not moved.
@@ -261,4 +263,25 @@ it.each([
   await frames();
   expect(placed.mock.calls.length > landed).toBe(loading);
   for (const spy of [placed, clock, grows]) spy.mockRestore();
+});
+
+it("waits for a part of the page that is not shown yet", async () => {
+  function Page({ arriving }: { arriving: boolean }) {
+    const root = useSettingsAnchor("browser", "visit");
+    return h(
+      "div",
+      { ref: root },
+      h(
+        "div",
+        { "data-arriving": arriving || undefined },
+        h("section", { "data-settings-anchor": "browser" }, h("button", null, "Connect")),
+      ),
+    );
+  }
+  const lit = () => document.querySelector("[data-highlight]") !== null;
+  const page = await mount(h(Page, { arriving: true }));
+  expect([lit(), focused()]).toEqual([false, "BODY"]);
+  await page.rerender(h(Page, { arriving: false }));
+  await waitFor(() => focused() === "BUTTON");
+  expect(lit()).toBe(true);
 });
