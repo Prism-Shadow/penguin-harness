@@ -6,8 +6,7 @@
  * - Save is held while the limits are as stored. Pressed with a box that is empty, not a whole
  *   number or out of range, it sends nothing and marks that box with what to type; the other
  *   is not marked.
- * - A box left out of range says so at once, before Save, which stays pressable; its own buttons
- *   stop at the ends of the range.
+ * - A box left out of range says nothing until Save is pressed; Reset takes its number back.
  * - Typing the stored numbers back is no change.
  * - Save sends both numbers and the page is clean afterwards.
  * - A limit the server refuses stays on screen, unsaved, with the reason under the boxes.
@@ -63,7 +62,7 @@ describe("the Upload limits page", () => {
     expect(field(MAX).getAttribute("aria-invalid")).toBeNull();
   });
 
-  it("says what is wrong with a box once it is left, and leaves Save pressable", async () => {
+  it("says what is wrong with a box on Save, not as it is left", async () => {
     const server = await openPage();
     await run(() => field(TOTAL).focus());
     await type(field(TOTAL), "99999");
@@ -71,11 +70,12 @@ describe("the Upload limits page", () => {
     await run(() => field(TOTAL).blur());
     // The number stays as typed: it is said, not changed.
     expect(field(TOTAL).value.replace(/\D/g, "")).toBe("99999");
-    expect(field(TOTAL).getAttribute("aria-invalid")).toBe("true");
-    expect(document.body.textContent).toContain(en.settings.attachmentLimitError(1, 1024));
-    expect(button("Save").disabled).toBe(false);
+    expect(field(TOTAL).getAttribute("aria-invalid")).toBeNull();
     await click(button("Save"));
     expect(server.puts()).toEqual([]);
+    expect(field(TOTAL).getAttribute("aria-invalid")).toBe("true");
+    expect(document.body.textContent).toContain(en.settings.attachmentLimitError(1, 1024));
+    expect(document.activeElement).toBe(field(TOTAL));
     await click(button("Reset"));
     expect(field(TOTAL).getAttribute("aria-invalid")).toBeNull();
     expect(field(TOTAL).value).toBe("120");
