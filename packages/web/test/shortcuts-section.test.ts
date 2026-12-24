@@ -76,9 +76,10 @@ describe("ShortcutsSection", () => {
     setPlatformForTests("mac");
     configureKeybindingsStoreForTests({});
     const mac = render();
-    expect(mac).toContain("⇧⌘P");
-    expect(mac).toContain("⌃⌥`");
-    expect(mac).toContain("⌘S");
+    // A square for each, and one shortcut to a screen reader.
+    for (const sign of ["⇧", "⌥", "⌘", "P", "S"]) expect(mac).toMatch(key(sign));
+    expect(mac).toContain('role="img" aria-label="⇧⌘P"');
+    expect(mac).not.toMatch(key("⇧⌘P"));
     expect(mac).not.toContain("Ctrl");
   });
 
@@ -196,7 +197,8 @@ describe("ShortcutsSection", () => {
 
   it("keeps the place of the browser's mark after every name that has none", () => {
     const html = render();
-    const marks = count(html, 'role="img"');
+    // The keys of a row are a picture to a screen reader too.
+    const marks = count(html, 'role="img"') - count(html, 'data-slot="kbd-group"');
     expect(marks).toBeGreaterThan(0);
     expect(marks + count(html, "inline-block size-3.5")).toBe(SHORTCUT_COMMANDS.length);
   });

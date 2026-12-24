@@ -1,6 +1,6 @@
 import { SquarePenIcon } from "lucide-react"
 
-import { Button, Kbd, Tooltip, TooltipContent, TooltipTrigger } from "@prismshadow/penguin-kit"
+import { Button, Kbd, KbdGroup, Tooltip, TooltipContent, TooltipTrigger } from "@prismshadow/penguin-kit"
 
 export function TooltipKeyboard() {
   return (
@@ -11,7 +11,7 @@ export function TooltipKeyboard() {
         <SquarePenIcon />
       </TooltipTrigger>
       <TooltipContent>
-        New chat <Kbd>⌘N</Kbd>
+        New chat <KbdGroup><Kbd>⌘</Kbd><Kbd>N</Kbd></KbdGroup>
       </TooltipContent>
     </Tooltip>
   )

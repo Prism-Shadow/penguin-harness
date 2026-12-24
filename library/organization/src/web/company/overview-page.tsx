@@ -414,8 +414,9 @@ export function OverviewPage() {
       box.current?.focus({ preventScroll: true });
     retried.current = false;
   }, [state]);
-  // Neither the list nor the details say whose page it is, and one of them still may.
-  const unknown = known === null && (state === "loading" || !company.orgsLoaded);
+  // Neither the list nor the details say whose page it is. Beside a failure nothing is grey: the
+  // places stay, unseen, for the list that may still come.
+  const unknown = known === null && (state === "error" ? "failed" : "loading");
   // One frame, whatever stands in it.
   const frame = (content: ReactNode, above?: ReactNode, desk = atWork) => (
     <OrgPage
@@ -428,8 +429,10 @@ export function OverviewPage() {
           }
         : {})}
       actions={
-        unknown ? (
+        unknown === "loading" ? (
           <Skeleton className="rounded-md">{deskButton("outline", "sm")}</Skeleton>
+        ) : unknown === "failed" ? (
+          <div className="invisible">{deskButton("outline", "sm")}</div>
         ) : known !== null && desk ? (
           deskButton("outline", "sm")
         ) : undefined

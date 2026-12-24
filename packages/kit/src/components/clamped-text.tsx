@@ -72,38 +72,44 @@ function ClampedText({
 function ClampedTextContent({
   className,
   render,
+  children,
   ...props
 }: useRender.ComponentProps<"div">) {
   const { expanded, setOverflowing, contentId } = useClampedText()
   const ref = React.useRef<HTMLElement>(null)
-  React.useLayoutEffect(() => {
+  const measure = React.useCallback(() => {
     const el = ref.current
     if (!el) return
-    const measure = () => {
-      // Collapsed with no inline height tween: read directly without dirtying inline styles.
-      if (!expanded && !el.style.height) {
-        setOverflowing(el.scrollHeight > el.clientHeight + 1)
-        return
-      }
-      // Measure as it would be collapsed, so the toggle stays once the text is open. An
-      // `!important` height outranks the Show more / less height tween, which would otherwise
-      // be measured in its place and hide the toggle mid-tween.
-      const height = el.style.getPropertyValue("height")
-      const priority = el.style.getPropertyPriority("height")
-      el.style.setProperty("height", "auto", "important")
-      if (expanded) el.dataset.measuring = ""
+    // Collapsed with no inline height tween: read directly without dirtying inline styles.
+    if (!expanded && !el.style.height) {
       setOverflowing(el.scrollHeight > el.clientHeight + 1)
-      delete el.dataset.measuring
-      el.style.setProperty("height", height, priority)
-    }
-    if (typeof ResizeObserver === "undefined") {
-      measure()
       return
     }
+    // Measure as it would be collapsed, so the toggle stays once the text is open. An
+    // `!important` height outranks the Show more / less height tween, which would otherwise
+    // be measured in its place and hide the toggle mid-tween.
+    const height = el.style.getPropertyValue("height")
+    const priority = el.style.getPropertyPriority("height")
+    el.style.setProperty("height", "auto", "important")
+    if (expanded) el.dataset.measuring = ""
+    setOverflowing(el.scrollHeight > el.clientHeight + 1)
+    delete el.dataset.measuring
+    el.style.setProperty("height", height, priority)
+  }, [expanded, setOverflowing])
+  // A new text is measured before it is painted, so the toggle comes with it: the observer's answer
+  // is drawn a frame later, and the row it adds pushes down what stands below. Not on Show more /
+  // less, which changes no answer: measured then, an open text shrinks for a moment, and a scroller
+  // resting at its end loses its place.
+  const latest = React.useRef(measure)
+  latest.current = measure
+  React.useLayoutEffect(() => latest.current(), [children])
+  React.useLayoutEffect(() => {
+    const el = ref.current
+    if (!el || typeof ResizeObserver === "undefined") return
     const observer = new ResizeObserver(measure)
     observer.observe(el)
     return () => observer.disconnect()
-  }, [expanded, setOverflowing])
+  }, [measure])
   // Show more / less: the text eases to its new height instead of jumping.
   useSwapAnimation(ref, expanded, { height: true, fade: false })
   return useRender({
@@ -117,6 +123,7 @@ function ClampedTextContent({
         // Stretched to the column (the root aligns its children to the start, which would
         // size the text to its longest line and push the page sideways).
         className: cn("pk-clamped-text-content min-w-0 self-stretch wrap-break-word", className),
+        children,
       } as React.ComponentProps<"div">,
       props
     ),
