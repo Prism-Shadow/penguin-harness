@@ -17,10 +17,13 @@ import { DownloadIcon, ImagePlusIcon } from "lucide-react";
 import type { Picture } from "./api.js";
 import { S } from "./strings.js";
 
-/** The largest box of these proportions the stage holds: the room it stands in is a size container. */
+/**
+ * The largest box of these proportions that fits the room, a size container, with the row of
+ * actions (2rem) and its gap (0.5rem) under it.
+ */
 const boxOf = (ratio: number): CSSProperties => ({
   aspectRatio: ratio,
-  width: `min(100cqw, calc(100cqh * ${ratio}))`,
+  width: `min(100cqw, calc((100cqh - 2.5rem) * ${ratio}))`,
 });
 
 export function Stage({
@@ -45,45 +48,43 @@ export function Stage({
   const rows = Math.max(1, Math.ceil(pictures.length / columns));
   const each = alone && own?.url === alone.url ? own.ratio : ratio;
   return (
-    <div className="flex min-h-50 w-full flex-1 flex-col gap-2">
-      <div className="@container-[size] grid min-h-0 flex-1 place-items-center">
-        {pictures.length === 0 ? (
-          <div className="relative" style={boxOf(each)}>
-            {/* An Image without a source is the kit's own waiting frame. */}
-            <Image alt="" className="size-full" />
-            <p role="status" className="absolute inset-0 grid place-items-center">
-              <ShimmerText>{waiting ?? ""}</ShimmerText>
-            </p>
-          </div>
-        ) : (
-          <ImageGrid style={boxOf((each * columns) / rows)}>
-            {pictures.map((picture) => (
-              <div key={picture.url} className="group relative">
-                <ImageLightbox>
-                  <ImageLightboxTrigger render={<button type="button" className="size-full" />}>
-                    <Image
-                      src={picture.url}
-                      alt={alt}
-                      className="size-full"
-                      onLoad={({ currentTarget: { naturalWidth, naturalHeight } }) => {
-                        if (naturalWidth > 0 && naturalHeight > 0)
-                          setOwn({ url: picture.url, ratio: naturalWidth / naturalHeight });
-                      }}
-                    />
-                  </ImageLightboxTrigger>
-                  <ImageLightboxContent src={picture.url} alt={alt} />
-                </ImageLightbox>
-                {!alone && (
-                  <div className="pointer-events-none absolute inset-x-2 bottom-2 flex flex-wrap justify-center gap-1.5 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 *:pointer-events-auto [@media(hover:none)]:opacity-100">
-                    <Actions picture={picture} onGoOn={onGoOn} variant="secondary" />
-                  </div>
-                )}
-              </div>
-            ))}
-          </ImageGrid>
-        )}
-      </div>
-      <div className="flex min-h-8 shrink-0 items-center justify-center gap-1">
+    <div className="@container-[size] grid min-h-50 w-full flex-1 place-content-center justify-items-center gap-2">
+      {pictures.length === 0 ? (
+        <div className="relative" style={boxOf(each)}>
+          {/* An Image without a source is the kit's own waiting frame. */}
+          <Image alt="" className="size-full" />
+          <p role="status" className="absolute inset-0 grid place-items-center">
+            <ShimmerText>{waiting ?? ""}</ShimmerText>
+          </p>
+        </div>
+      ) : (
+        <ImageGrid style={boxOf((each * columns) / rows)}>
+          {pictures.map((picture) => (
+            <div key={picture.url} className="group relative">
+              <ImageLightbox>
+                <ImageLightboxTrigger render={<button type="button" className="size-full" />}>
+                  <Image
+                    src={picture.url}
+                    alt={alt}
+                    className="size-full"
+                    onLoad={({ currentTarget: { naturalWidth, naturalHeight } }) => {
+                      if (naturalWidth > 0 && naturalHeight > 0)
+                        setOwn({ url: picture.url, ratio: naturalWidth / naturalHeight });
+                    }}
+                  />
+                </ImageLightboxTrigger>
+                <ImageLightboxContent src={picture.url} alt={alt} />
+              </ImageLightbox>
+              {!alone && (
+                <div className="pointer-events-none absolute inset-x-2 bottom-2 flex flex-wrap justify-center gap-1.5 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 *:pointer-events-auto [@media(hover:none)]:opacity-100">
+                  <Actions picture={picture} onGoOn={onGoOn} variant="secondary" />
+                </div>
+              )}
+            </div>
+          ))}
+        </ImageGrid>
+      )}
+      <div className="flex min-h-8 items-center justify-center gap-1">
         {alone && <Actions picture={alone} onGoOn={onGoOn} variant="ghost" />}
         {pictures.length > 0 && waiting !== null && (
           <span role="status">

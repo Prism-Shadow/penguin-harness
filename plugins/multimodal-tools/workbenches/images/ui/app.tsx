@@ -226,17 +226,19 @@ function App() {
   if (setup === null || jobs === null) return null;
   if (jobs === "unreadable")
     return (
-      <Middle icon={<UnplugIcon />} title={S.historyUnreadable}>
-        <Button
-          variant="outline"
-          onClick={() => {
-            setJobs(null);
-            readJobs();
-          }}
-        >
-          {S.retry}
-        </Button>
-      </Middle>
+      <main className="flex h-dvh">
+        <Middle icon={<UnplugIcon />} title={S.historyUnreadable}>
+          <Button
+            variant="outline"
+            onClick={() => {
+              setJobs(null);
+              readJobs();
+            }}
+          >
+            {S.retry}
+          </Button>
+        </Middle>
+      </main>
     );
 
   const openModels = () => void api.openModels().catch(api.say);
@@ -250,9 +252,11 @@ function App() {
           : null;
   if (unset && list.length === 0)
     return (
-      <Middle icon={<ImageIcon />} title={unset.text}>
-        <Button onClick={unset.go}>{unset.label}</Button>
-      </Middle>
+      <main className="flex h-dvh">
+        <Middle icon={<ImageIcon />} title={unset.text}>
+          <Button onClick={unset.go}>{unset.label}</Button>
+        </Middle>
+      </main>
     );
 
   const working = typeof outcome === "object" && outcome.working;
@@ -293,7 +297,7 @@ function App() {
               </EmptyHeader>
             </Empty>
             {box}
-            <Suggestions className="max-w-full">
+            <Suggestions className="max-w-full flex-wrap justify-center">
               {S.ideas.map(({ name, prompt }) => (
                 <Suggestion
                   key={name}
