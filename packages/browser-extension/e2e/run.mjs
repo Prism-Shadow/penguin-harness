@@ -57,8 +57,10 @@ async function expectOk(res, what) {
 const fixture = await startFixtureSite();
 const server = await startRealServer({ repoRoot });
 const userDataDir = mkdtempSync(path.join(tmpdir(), "penguin-ext-e2e-"));
+const headless = process.env.E2E_HEADLESS === "1";
 const context = await chromium.launchPersistentContext(userDataDir, {
-  headless: false,
+  headless,
+  ...(headless ? { channel: "chromium" } : {}),
   viewport: null,
   args: [
     `--disable-extensions-except=${dist}`,

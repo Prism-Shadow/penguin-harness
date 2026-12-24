@@ -58,8 +58,10 @@ const stub = await startStubServer({ pingMs: 2_000 });
 const userDataDir = mkdtempSync(path.join(tmpdir(), "penguin-ext-e2e-"));
 // A Chinese Chrome: the extension's pages open in Chinese, as its listing does. Chrome on Linux
 // takes its language from LANGUAGE as well as --lang.
+const headless = process.env.E2E_HEADLESS === "1";
 const context = await chromium.launchPersistentContext(userDataDir, {
-  headless: false,
+  headless,
+  ...(headless ? { channel: "chromium" } : {}),
   viewport: null,
   env: { ...process.env, LANGUAGE: "zh_CN" },
   args: [
@@ -418,26 +420,31 @@ try {
     }
     return { ...(await reading), prompted };
   }
-  const first = await importWithAllow("chrome-prompt");
-  check(
-    "on a fresh install the first Allow brings Chrome's own prompt for the access",
-    first.prompted,
-  );
-  const granted = await access();
-  check(
-    "Allow has Chrome grant the cookie access, and the import gets the page's cookie",
-    first.cookies?.some((c) => c.name === "e2e_import" && c.value === "yes") === true &&
-      granted.permissions.includes("cookies") &&
-      granted.origins.includes("*://*/*") &&
-      granted.cookiesApi,
-    first.error ?? `${first.cookies?.length} cookies; ${JSON.stringify(granted)}`,
-  );
-  const second = await importWithAllow("second-prompt");
-  check(
-    "the next import's Allow finds the access already granted, with no Chrome prompt",
-    second.cookies?.some((c) => c.name === "e2e_import") === true && !second.prompted,
-    second.error ?? `${second.cookies?.length} cookies`,
-  );
+  // Chrome's own prompt needs a window and a keyboard.
+  if (headless) console.log("SKIP  the cookie import: Chrome's own prompt needs a display");
+  else await cookieImport();
+  async function cookieImport() {
+    const first = await importWithAllow("chrome-prompt");
+    check(
+      "on a fresh install the first Allow brings Chrome's own prompt for the access",
+      first.prompted,
+    );
+    const granted = await access();
+    check(
+      "Allow has Chrome grant the cookie access, and the import gets the page's cookie",
+      first.cookies?.some((c) => c.name === "e2e_import" && c.value === "yes") === true &&
+        granted.permissions.includes("cookies") &&
+        granted.origins.includes("*://*/*") &&
+        granted.cookiesApi,
+      first.error ?? `${first.cookies?.length} cookies; ${JSON.stringify(granted)}`,
+    );
+    const second = await importWithAllow("second-prompt");
+    check(
+      "the next import's Allow finds the access already granted, with no Chrome prompt",
+      second.cookies?.some((c) => c.name === "e2e_import") === true && !second.prompted,
+      second.error ?? `${second.cookies?.length} cookies`,
+    );
+  }
 
   // --- a picture of the window for the PR -----------------------------------------------------------
   await stub.request({ op: "activate-tab", tabId: tab.id });
