@@ -747,7 +747,7 @@ test("cards that get another row fade there, and none lies over another", async 
       await page.waitForTimeout(400);
       await page.evaluate(() => window.__page.turn());
       const copies = page.locator('[data-slot="page-bar"] [data-fold-copy]');
-      expect(await copies.count(), `${name} at ${width}, ${way}`).toBeGreaterThan(0);
+      expect.soft(await copies.count(), `${name} at ${width}, ${way}`).toBeGreaterThan(0);
       for (const part of [0.05, 0.15, 0.3, 0.45, 0.6, 0.8, 0.95]) {
         await page.evaluate((at) => window.__page.at(at), part);
         const over = await page.evaluate(() => window.__page.over());
