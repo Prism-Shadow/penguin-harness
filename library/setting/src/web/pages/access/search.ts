@@ -8,12 +8,12 @@ import { en, zh } from "./strings";
 
 export const ROWS: readonly SearchRow[] = [
   {
-    id: "access-areas",
+    id: "access-permissions",
     category: "access",
     label: { zh: zh.title, en: en.title },
     also: [
-      ...Object.values(zh.areas),
-      ...Object.values(en.areas),
+      ...Object.values(zh.may),
+      ...Object.values(en.may),
       "权限",
       "文件",
       "读写",

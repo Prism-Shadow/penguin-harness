@@ -376,8 +376,8 @@ export const zh = {
       builtinNote: "在这个应用里，有自己的登录状态，碰不到你的 Chrome。",
       chrome: "你的 Chrome",
       chromeNote: "用你已经登录的网站，只操作它打开的和你交给它的标签页。",
-      /** Where there is nothing to choose. */
-      only: "这里只能用这一个。",
+      /** The one browser there is, where there is nothing to choose. */
+      alone: (note: string): string => `${note}这里只能用这一个。`,
     },
   },
 
@@ -713,7 +713,7 @@ export const en: BrowserStrings = {
       chrome: "Your Chrome",
       chromeNote:
         "Uses the sites you are signed in to, only in tabs it opens and tabs you hand it.",
-      only: "It is the only one here.",
+      alone: (note) => `${note} It is the only one here.`,
     },
   },
 

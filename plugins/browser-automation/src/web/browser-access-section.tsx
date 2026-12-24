@@ -147,7 +147,7 @@ export function BrowserAccessSection() {
                 anchor="agent-browser"
                 icon={choice.backend === "chrome" ? AppWindowIcon : GlobeIcon}
                 label={S.browserSettings.backend}
-                description={`${noteOf(choice.backend)} ${S.browserSettings.choice.only}`}
+                description={S.browserSettings.choice.alone(noteOf(choice.backend))}
               >
                 <span className="text-sm text-muted-foreground">{nameOf(choice.backend)}</span>
               </SettingRow>

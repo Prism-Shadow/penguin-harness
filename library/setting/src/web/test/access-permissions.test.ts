@@ -1,8 +1,8 @@
 /**
  * What the page Agent permissions says an Agent may do in a new conversation
- * (pages/access/areas.ts), from what the server reports.
+ * (pages/access/permissions.ts, start.ts), from what the server reports.
  *
- * - Given each preset the server ships, the four areas say what it enforces.
+ * - Given each preset the server ships, every permission has the answer the server enforces.
  * - Given a level no backend here enforces, everything is refused, whichever of the server's own
  *   word or its reported levels tells; full access with an open network runs without a backend.
  * - Given two defaults, the page knows what the second lets through that the first held.
@@ -12,18 +12,21 @@ import { describe, expect, it } from "vitest";
 import { BUILTIN_PRESETS } from "@prismshadow/penguin-web/internal";
 import type { SessionSandbox } from "@prismshadow/penguin-server/api";
 import {
-  areasOf,
+  alsoOf,
+  loosened,
+  permissionKeys,
+  permissionsOf,
+  type Start,
+} from "../pages/access/permissions";
+import {
   cardBlock,
   cardPresets,
   chosenPreset,
-  loosened,
   refusal,
-  shortOf,
   startOf,
   startWith,
   type Preset,
-  type Start,
-} from "../pages/access/areas";
+} from "../pages/access/start";
 
 const NONE = { hidesPaths: false, closedTemp: false };
 /** A machine whose backend does everything. */
@@ -47,68 +50,61 @@ const BARE: SessionSandbox = {
   maskPathsSupported: false,
 };
 const row = (id: string): Preset => BUILTIN_PRESETS.find((p) => p.id === id)!;
-const words = (start: Start) =>
-  Object.fromEntries(areasOf(start).areas.map((a) => [a.key, a.says]));
-const also = (start: Start) => areasOf(start).also;
-const open = (start: Start) => areasOf(start).areas.map((a) => a.open);
+const may = (id: string) => permissionsOf(startWith(ABLE, row(id), NONE));
 
-describe("the four areas", () => {
+describe("the permissions", () => {
   it.each([
-    ["full-access", "write", "write", "online", "runs"],
-    ["always-ask", "writeAsks", "writeAsks", "onlineAsks", "runAsks"],
-    ["workspace-write", "write", "look", "online", "runs"],
-    ["read-only", "look", "look", "online", "runs"],
-    ["workspace-write-ask", "writeAsks", "lookAsks", "onlineAsks", "runAsks"],
-    ["denied-all", "filesClosed", "filesClosed", "networkClosed", "runClosed"],
-  ])("say what %s enforces", (id, workspace, computer, network, run) => {
-    expect(words(startWith(ABLE, row(id), NONE))).toEqual({ workspace, computer, network, run });
+    // read and change the workspace, read and change other files, go online, run
+    ["full-access", "yes", "yes", "yes", "yes", "yes", "yes"],
+    ["always-ask", "ask", "ask", "ask", "ask", "ask", "ask"],
+    ["workspace-write", "yes", "yes", "yes", "no", "yes", "yes"],
+    ["read-only", "yes", "no", "yes", "no", "yes", "yes"],
+    ["workspace-write-ask", "ask", "ask", "ask", "no", "ask", "ask"],
+    ["denied-all", "no", "no", "no", "no", "no", "no"],
+  ])("answer what %s enforces", (id, ...answers) => {
+    const got = may(id);
+    expect(permissionKeys([got]).map((key) => got[key])).toEqual(answers);
   });
 
-  it("asks before changes and commands where reads alone are approved", () => {
+  it("ask before changes and commands where only reads pass unasked", () => {
     const start = startWith(ABLE, { ...row("full-access"), approvalMode: "read-only" }, NONE);
-    expect(words(start)).toEqual({
-      workspace: "writeAsksChanges",
-      computer: "writeAsksChanges",
-      network: "online",
-      run: "runAsks",
+    expect(permissionsOf(start)).toMatchObject({
+      readWorkspace: "yes",
+      changeWorkspace: "ask",
+      readComputer: "yes",
+      changeComputer: "ask",
+      online: "yes",
+      run: "ask",
     });
   });
 
-  it("names what a cut network leaves open", () => {
-    const cut = (network: Start["network"]) =>
-      startWith(ABLE, { ...row("workspace-write"), network }, NONE);
-    expect(words(cut("none")).network).toBe("offline");
-    expect(also(cut("none"))).toContain("mcp");
-    expect(words(cut("local")).network).toBe("local");
-    expect(also(cut("local"))).toContain("mcpAndBrowser");
+  it("have a row for this computer's own addresses only where one default tells them apart", () => {
+    const local = permissionsOf(
+      startWith(ABLE, { ...row("workspace-write"), network: "local" }, NONE),
+    );
+    expect([local.online, local.local]).toEqual(["no", "yes"]);
+    expect(permissionKeys([may("full-access"), local])).toContain("local");
+    expect(permissionKeys([may("full-access"), may("read-only")])).not.toContain("local");
   });
 
-  it("names the temporary folders and the hidden paths only where they hold", () => {
+  it("come with what a yes or a no leaves out, where a column calls for it", () => {
+    const start = (id: string, extras = NONE, level: Partial<Preset> = {}) =>
+      startWith(ABLE, { ...row(id), ...level }, extras);
     const held = { hidesPaths: true, closedTemp: true };
-    expect(also(startWith(ABLE, row("workspace-write"), NONE))).toEqual(["temp", "policy"]);
-    expect(also(startWith(ABLE, row("read-only"), held))).toEqual(["hidden", "policy"]);
+    expect(alsoOf([start("full-access")])).toEqual(["policy"]);
+    expect(alsoOf([start("workspace-write")])).toEqual(["commands", "temp", "policy"]);
     // Full access confines nothing, the hidden paths included.
-    expect(also(startWith(ABLE, row("full-access"), held))).toEqual(["policy"]);
-  });
-
-  it("call attention to what reaches past the workspace unasked, and to nothing else", () => {
-    const of = (id: string) => open(startWith(ABLE, row(id), NONE));
-    expect(of("full-access")).toEqual(["free", "wide", "free", "wide"]);
-    for (const id of ["always-ask", "workspace-write", "read-only"]) {
-      expect(of(id)).not.toContain("wide");
-    }
-  });
-
-  it("have one line each for the shipped presets", () => {
-    const line = (p: Preset) => shortOf({ mode: p.mode, approval: p.approvalMode });
-    expect(BUILTIN_PRESETS.map((p) => [p.id, line(p)])).toEqual([
-      ["full-access", "everywhere"],
-      ["always-ask", "asks"],
-      ["workspace-write", "workspace"],
-      ["read-only", "look"],
-      ["workspace-write-ask", "asks"],
-      ["denied-all", "nothing"],
+    expect(alsoOf([start("full-access", held)])).toEqual(["policy"]);
+    expect(alsoOf([start("full-access", held), start("read-only", held)])).toEqual([
+      "commands",
+      "hidden",
+      "policy",
     ]);
+    expect(alsoOf([start("workspace-write", NONE, { network: "none" })])).toContain("mcp");
+    expect(alsoOf([start("workspace-write", NONE, { network: "local" })])).toContain(
+      "mcpAndBrowser",
+    );
+    expect(alsoOf([start("denied-all")])).toEqual([]);
   });
 });
 
@@ -116,7 +112,7 @@ describe("a default nothing here can enforce", () => {
   it("refuses everything, and full access needs no backend", () => {
     const refused = startWith(BARE, row("workspace-write"), NONE);
     expect(refused.refused).toBe(true);
-    expect(areasOf(refused).areas.every((a) => a.open === "closed")).toBe(true);
+    expect(new Set(Object.values(permissionsOf(refused)))).toEqual(new Set(["no"]));
     expect(startWith(BARE, row("full-access"), NONE).refused).toBe(false);
     // The network cut alone needs one too.
     expect(startWith(BARE, { ...row("full-access"), network: "none" }, NONE).refused).toBe(true);
@@ -137,7 +133,7 @@ describe("a default nothing here can enforce", () => {
     expect(refusal({ ...ABLE, noNetworkSupported: false })).toEqual({ why: "short" });
   });
 
-  it("keeps a card from being chosen, unless a backend could be installed for it", () => {
+  it("keeps a default from being chosen, unless a backend could be installed for it", () => {
     expect(cardBlock(BARE, row("read-only"), false)).toBeNull();
     const failed = [{ name: "bwrap", reason: "" }];
     expect(cardBlock({ ...BARE, unavailableBackends: failed }, row("read-only"), false)).toBe(
@@ -175,7 +171,7 @@ describe("a default that lets more through", () => {
   });
 });
 
-describe("the cards", () => {
+describe("the columns", () => {
   it("are the pinned presets and the default in use", () => {
     const ids = (chosen: Preset | null) => cardPresets(ABLE, chosen).map((p) => p.id);
     const pinned = ["full-access", "always-ask", "workspace-write", "read-only"];

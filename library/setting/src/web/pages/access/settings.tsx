@@ -1,7 +1,7 @@
 /**
- * The sandbox's settings as this page lays them out, in one form: the default permission as cards
- * at the top, and in the page's fold the rest of it (the switch, the presets table, the temporary
- * folder, the hidden paths, the backends with their checks). A card is stored on the click; the
+ * The sandbox's settings as this page lays them out, in one form: the default permission as the
+ * list at the top, and in the page's fold the rest of it (the switch, the presets table, the temporary
+ * folder, the hidden paths, the backends with their checks). A column is stored on the click; the
  * table keeps its Save. What lets more through is asked first, the switch going off among it.
  */
 import { useEffect, useState } from "react";
@@ -12,7 +12,8 @@ import { fieldAnchor } from "../../plugin-config-draft";
 import { PluginGroupPage } from "../../plugin-group-page";
 import { SettingsUnread, type MachineGroupLayout } from "../../plugins-section";
 import { ConfirmDialog, SettingsSwitchRow } from "../../settings-kit";
-import { loosened, startOf, type Preset } from "./areas";
+import { loosened } from "./permissions";
+import { startOf, type Preset } from "./start";
 import { LoosenedLines, StartCard, StartWaiting } from "./start-card";
 import { T } from "./strings";
 import { useStart } from "./use-start";
@@ -46,7 +47,7 @@ export function AccessSettings({
   const choose = async (preset: Preset) => {
     const off = sandbox !== undefined && sandboxSwitchOff(sandbox);
     await apply({ ...(off ? { [SWITCH]: true } : {}), defaultPreset: preset.id });
-    // The areas keep the choice until the server says what it made of it.
+    // The list keeps the choice until the server says what it made of it.
     await reload();
   };
 

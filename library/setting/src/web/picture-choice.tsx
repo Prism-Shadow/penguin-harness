@@ -42,7 +42,6 @@ export function PictureChoice({
   name,
   note,
   className,
-  disabled = false,
   children,
 }: {
   value: string;
@@ -51,8 +50,6 @@ export function PictureChoice({
   note?: ReactNode;
   /** The picture's size. */
   className?: string;
-  /** It can't be chosen here; `note` says why. */
-  disabled?: boolean;
   /** The picture, which says nothing the name does not. */
   children: ReactNode;
 }) {
@@ -61,7 +58,6 @@ export function PictureChoice({
     <label className="group/choice relative isolate flex min-w-0 flex-col items-center gap-2 text-center text-sm">
       <RadioGroupItem
         value={value}
-        disabled={disabled}
         aria-labelledby={id}
         className="absolute inset-0 z-raised aspect-auto size-full rounded-lg opacity-0 after:hidden"
       />
@@ -70,8 +66,7 @@ export function PictureChoice({
         className={cn(
           "relative block w-full overflow-hidden rounded-lg ring-1 ring-foreground/15 outline-ring",
           "transition-shadow duration-(--duration-state) ease-(--ease-out)",
-          disabled ? "opacity-50" : "group-hover/choice:ring-foreground/30",
-          "peer-focus-visible:outline-2 peer-focus-visible:outline-offset-6",
+          "group-hover/choice:ring-foreground/30 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-6",
           "peer-data-checked:ring-2 peer-data-checked:ring-primary peer-data-checked:ring-offset-2 peer-data-checked:ring-offset-card",
           // The chosen one keeps its ring under the pointer.
           "peer-data-checked:group-hover/choice:ring-primary",

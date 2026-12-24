@@ -1,7 +1,7 @@
 /**
- * What an Agent may touch in a new conversation: the four areas, in words and with a mark each, and
- * under them the default permission that decides them. Someone who can change the default has it as
- * cards; everyone else is told what it is and who decides. Above all of it stands the warning that
+ * What an Agent may do in a new conversation, a permission a row and a default a column. Someone
+ * who can change the default chooses it by its column; everyone else has the one column that holds
+ * for them, and is told who decides. Above all of it stands the warning that
  * nothing here can enforce the default, so that every command is refused.
  */
 import { useId, useState, type ReactNode } from "react";
@@ -19,24 +19,19 @@ import {
 import { S, localizedText } from "@prismshadow/penguin-web/internal";
 import type { ChatDefaultsDto, SessionSandbox } from "@prismshadow/penguin-server/api";
 import { webLocale } from "@prismshadow/penguin-web-plugin";
-import { PictureChoice, PictureChoices } from "../../picture-choice";
 import { ConfirmDialog, SettingsBlock, SettingsCard } from "../../settings-kit";
 import { settingsReturnPath } from "../../settings-runtime";
+import { PermissionList, type Column } from "./permission-list";
+import { alsoOf, confines, loosened, permissionsOf, type Start } from "./permissions";
 import {
-  areasOf,
   cardBlock,
   cardPresets,
   chosenPreset,
-  loosened,
   refusal,
-  shortOf,
   startOf,
   startWith,
-  type Area,
   type Preset,
-  type Start,
-} from "./areas";
-import { AREA_ICON, LevelPicture, OpenMark, TINT } from "./pictures";
+} from "./start";
 import { T } from "./strings";
 
 /** What an administrator can do with the default, as the sandbox's settings take it. */
@@ -54,30 +49,10 @@ export interface StartEditing {
   check?: (() => void) | undefined;
 }
 
-const nameOf = (preset: Preset) => localizedText(webLocale(), preset.name, preset.nameZh);
+/** The column of a default no preset gives. */
+const OWN = "own:current";
 
-function AreaTile({ area }: { area: Area }) {
-  const Icon = AREA_ICON[area.key];
-  return (
-    <li
-      className={cn(
-        "flex min-w-0 gap-3 rounded-lg p-3 transition-colors duration-(--duration-state)",
-        TINT[area.open],
-      )}
-    >
-      <Icon aria-hidden size={20} strokeWidth={1.75} trigger="none" className="mt-0.5 shrink-0" />
-      <span className="flex min-w-0 flex-col gap-0.5">
-        <span className="text-xs text-muted-foreground">{T.areas[area.key]}</span>
-        <span className="flex items-start gap-1.5 text-sm font-medium text-pretty">
-          {T.says[area.says]}
-          <span className="flex h-lh items-center">
-            <OpenMark open={area.open} />
-          </span>
-        </span>
-      </span>
-    </li>
-  );
-}
+const nameOf = (preset: Preset) => localizedText(webLocale(), preset.name, preset.nameZh);
 
 /** Why nothing runs, and what puts it right. */
 export function RefusedWarning({
@@ -149,9 +124,9 @@ export function StartCard({
 }) {
   const navigate = useNavigate();
   const levelId = useId();
-  /** The card just chosen, until the server's own answer is on screen. */
+  /** The default just chosen, until the server's own answer is on screen. */
   const [pending, setPending] = useState<Preset | null>(null);
-  /** A card that lets more through, waiting for the answer. */
+  /** One that lets more through, waiting for the answer. */
   const [asking, setAsking] = useState<Preset | null>(null);
   const sandbox = defaults.sandbox;
   if (sandbox === undefined) return null;
@@ -162,7 +137,8 @@ export function StartCard({
   const now = startOf(sandbox);
   const start = pending === null ? now : startWith(sandbox, pending, extras);
   const pin = defaults.approvalMode;
-  const { areas, also } = areasOf({ ...start, approval: pin ?? start.approval });
+  /** With what the Project on screen pins for its own conversations. */
+  const held = { ...start, approval: pin ?? start.approval };
 
   const choose = async (preset: Preset) => {
     if (editing === null) return;
@@ -178,7 +154,41 @@ export function StartCard({
     else void choose(preset);
   };
 
-  const notes: ReactNode[] = also.map((key) => <span key={key}>{T.also[key]}</span>);
+  // One not in use says what it gives where a backend holds it; choosing it offers one.
+  const starts: { preset: Preset | null; start: Start }[] =
+    editing === null
+      ? [{ preset: chosen, start: held }]
+      : [
+          ...(chosen === null ? [{ preset: null, start }] : []),
+          ...cardPresets(sandbox, chosen).map((preset) => ({
+            preset,
+            start:
+              preset.id === chosen?.id
+                ? start
+                : { ...startWith(sandbox, preset, extras), refused: false },
+          })),
+        ];
+  const columns = starts.map(({ preset, start: from }): Column => {
+    const may = permissionsOf(from);
+    if (preset === null) return { id: OWN, name: editing === null ? T.level : T.own, may };
+    const block = editing === null ? null : cardBlock(sandbox, preset, extras.hidesPaths);
+    return {
+      id: preset.id,
+      name: nameOf(preset),
+      note:
+        block !== null
+          ? T.blocked[block]
+          : editing !== null && preset.id === "workspace-write"
+            ? T.recommended
+            : undefined,
+      may,
+      disabled: block !== null && preset.id !== chosen?.id,
+    };
+  });
+
+  const notes: ReactNode[] = alsoOf(starts.map((s) => s.start)).map((key) => (
+    <span key={key}>{T.also[key]}</span>
+  ));
   if (pin !== undefined && pin !== start.approval) {
     notes.push(
       <span key="pin">
@@ -204,67 +214,29 @@ export function StartCard({
     <>
       {start.refused && <RefusedWarning sandbox={sandbox} editing={editing} />}
       <SettingsCard
-        anchor="access-areas"
+        anchor="access-level"
         title={T.title}
         footnote={editing === null ? undefined : T.scope}
       >
-        <SettingsBlock className="@container flex flex-col gap-2.5 py-4">
-          <ul aria-live="polite" className="grid gap-2 @md:grid-cols-2">
-            {areas.map((area) => (
-              <AreaTile key={area.key} area={area} />
-            ))}
-          </ul>
-          {notes.length > 0 && (
-            <p className="flex flex-col gap-1 text-xs text-pretty text-muted-foreground">{notes}</p>
-          )}
-        </SettingsBlock>
-        <SettingsBlock anchor="access-level" className="@container flex flex-col gap-3 py-4">
-          <span id={levelId} className="text-sm">
+        <SettingsBlock anchor="access-permissions" className="@container flex flex-col gap-3 py-4">
+          <span id={levelId} className="sr-only">
             {T.level}
           </span>
-          {editing === null ? (
-            <p className="flex flex-col gap-1 text-sm text-pretty text-muted-foreground">
-              <span>{chosen === null ? T.memberCustom : T.member(nameOf(chosen))}</span>
-              <span>{T.memberOwn}</span>
+          <PermissionList
+            labelledBy={levelId}
+            chosen={chosen?.id ?? OWN}
+            columns={columns}
+            onPick={editing === null ? undefined : pick}
+          />
+          {editing === null && (
+            <p className="text-sm text-pretty">
+              {chosen === null ? T.memberCustom : T.member(nameOf(chosen))}
+              {T.gap}
+              {confines(now) ? T.memberHeld : T.memberOwn}
             </p>
-          ) : (
-            <>
-              {chosen === null && <p className="text-sm text-muted-foreground">{T.custom}</p>}
-              <PictureChoices
-                value={chosen?.id ?? ""}
-                onChange={pick}
-                labelledBy={levelId}
-                className="grid-cols-2 gap-x-3 gap-y-4 @lg:grid-cols-4"
-              >
-                {cardPresets(sandbox, chosen).map((preset) => {
-                  const block = cardBlock(sandbox, preset, extras.hidesPaths);
-                  const short =
-                    T.short[shortOf({ mode: preset.mode, approval: preset.approvalMode })];
-                  const note =
-                    block !== null
-                      ? T.blocked[block]
-                      : preset.id === "workspace-write"
-                        ? T.recommended(short)
-                        : short;
-                  return (
-                    <PictureChoice
-                      key={preset.id}
-                      value={preset.id}
-                      name={nameOf(preset)}
-                      note={note}
-                      disabled={block !== null && preset.id !== chosen?.id}
-                      className="h-24"
-                    >
-                      <LevelPicture
-                        areas={
-                          areasOf({ ...startWith(sandbox, preset, extras), refused: false }).areas
-                        }
-                      />
-                    </PictureChoice>
-                  );
-                })}
-              </PictureChoices>
-            </>
+          )}
+          {notes.length > 0 && (
+            <p className="flex flex-col gap-1 text-xs text-pretty text-muted-foreground">{notes}</p>
           )}
         </SettingsBlock>
       </SettingsCard>
@@ -286,19 +258,14 @@ export function StartCard({
   );
 }
 
-/** The card's place while the server answers. */
+/** The list's place while the server answers. */
 export function StartWaiting() {
   return (
     <SettingsCard title={T.title}>
-      <SettingsBlock className="@container py-4">
-        <div aria-hidden className="grid gap-2 @md:grid-cols-2">
-          {[0, 1, 2, 3].map((i) => (
-            <Skeleton key={i} className="h-16 rounded-lg" />
-          ))}
-        </div>
-      </SettingsBlock>
-      <SettingsBlock className="py-4">
-        <Skeleton aria-hidden className="h-40 rounded-lg" />
+      <SettingsBlock className="flex flex-col gap-4 py-4">
+        {[0, 1, 2, 3, 4, 5].map((i) => (
+          <Skeleton key={i} aria-hidden className="h-6 rounded-md" />
+        ))}
       </SettingsBlock>
     </SettingsCard>
   );
