@@ -7,7 +7,7 @@
  *   focus; when it succeeds, then the alert goes, the content comes and the focus stays in the page.
  * - Given nobody presses Retry, when the server answers again, then the alert goes by itself.
  * - Given one group of an Agent's memories can't be read, then that group says so and isn't called empty.
- * - Given the calendar can't be read, then no employee is said to have nothing planned.
+ * - Given the calendar can't be read, then nothing says that none is planned.
  * - Given a schedule is switched and the list can't be read again, then its row shows the server's answer.
  * - Given the company's employees can't be read, then the ticket board and the calendar still stand.
  * - Given a conversation's messages can't be read, when Retry is pressed from the keyboard, then it
@@ -142,7 +142,7 @@ test("a group of memories that can't be read isn't called empty", async ({ page 
   ).toBeVisible();
 });
 
-test("a calendar that can't be read says of no employee that nothing is planned", async ({
+test("a calendar that can't be read never says that nothing is planned", async ({
   page,
 }) => {
   const { socket, path } = await start(page, { of: "company calendar" });
@@ -150,7 +150,12 @@ test("a calendar that can't be read says of no employee that nothing is planned"
   await page.goto(path);
   const alert = failed(page, "无法加载日历");
   await expect(alert).toBeVisible({ timeout: 30_000 });
-  const employee = page.locator("main").getByRole("button", { name: /Folding CEO/ });
+  const nothing = page.getByText("例如每天早上检查看板");
+  await expect(nothing).toHaveCount(0);
+  works();
+  await retryIn(alert).click();
+  await expect(nothing).toBeVisible();
+});
   await expect(employee).toBeVisible();
   await expect(employee).not.toContainText("还没有日程");
   works();
