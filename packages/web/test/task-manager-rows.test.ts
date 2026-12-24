@@ -12,9 +12,10 @@
  *   and keeps the selected row and the open process list.
  * - With no session to list, the page has the button that starts one.
  * - What runs stands first, each row with a Stop that keeps the conversation: it cuts off the reply,
- *   or, between two replies, ends the commands that still run. The idle ones are folded away while
- *   something runs, and open when nothing does.
- *   Its word says which.
+ *   or, between two replies, ends the commands and subagents that still work. Its word says which.
+ *   The idle ones are folded away while something runs, and open when nothing does.
+ * - A row that leaves with the keyboard's focus in it hands the focus to the next row, or to the
+ *   idle ones' fold when it was the last.
  * - A row that waits for an approval opens with a click, at the question.
  * - Session and process ids are copied from the menu, never written on a row.
  */
@@ -291,6 +292,53 @@ describe("the Task Manager's rows", () => {
     await click(stop);
     const posts = fetch.requests.filter((r) => r.method === "POST").map((r) => r.path);
     expect(posts).toEqual(["/api/me/tasks/sessions/session-a/processes/b1/signal"]);
+  });
+
+  it("between two replies, Stop ends a subagent and says so", async () => {
+    const command: TaskProcessInfo = { ...subagentCall, kind: "background", id: "b1" };
+    const quiet = (id: string, left: TaskProcessInfo[]) => session(id, left);
+    const { page, fetch } = await open({
+      ...tree,
+      users: [
+        {
+          ...tree.users[0]!,
+          sessions: [
+            quiet("session-a", [subagentCall]),
+            quiet("session-b", [subagentCall, command]),
+          ],
+        },
+      ],
+    });
+    const stopOf = (id: string) =>
+      sessionRow(page, id).querySelector<HTMLElement>('[data-testid="task-stop"]')!;
+    expect(stopOf("session-a").textContent).toBe(S.tasks.stopSubagents(1));
+    expect(stopOf("session-b").textContent).toBe(S.tasks.stopAll);
+    await click(stopOf("session-b"));
+    const posts = fetch.requests.filter((r) => r.method === "POST").map((r) => r.path);
+    expect(posts).toEqual([
+      "/api/me/tasks/sessions/session-b/processes/call-1/signal",
+      "/api/me/tasks/sessions/session-b/processes/b1/signal",
+    ]);
+  });
+
+  it("hands the focus on when a stopped row leaves", async () => {
+    const replying = (id: string) => ({ ...session(id), status: "running" as const });
+    const user = {
+      ...tree.users[0]!,
+      sessions: [replying("session-a"), replying("session-b"), session("session-c")],
+    };
+    const { page } = await open({ ...tree, users: [user] });
+    const stop = async (id: string) => {
+      const button = sessionRow(page, id).querySelector<HTMLElement>('[data-testid="task-stop"]')!;
+      await act(async () => button.focus());
+      user.sessions = user.sessions.map((s) => (s.sessionId === id ? session(id) : s));
+      await click(button);
+      await waitFor(() => page.querySelector(`[data-session-id="${id}"]`) === null);
+    };
+    await stop("session-a");
+    expect(document.activeElement).toBe(sessionRow(page, "session-b"));
+    await stop("session-b");
+    expect(document.activeElement).toBe(page.querySelector('[data-testid="idle-sessions"]'));
   });
 
   it("opens a row that waits for an approval at its question, with one click", async () => {

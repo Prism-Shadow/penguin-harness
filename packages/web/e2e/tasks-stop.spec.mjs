@@ -9,6 +9,12 @@
  *   nothing runs. The conversation and its messages stay.
  * - Given a conversation that waits for an approval and whose reader had left it at its top, a click
  *   on its row opens it with the question and its answers in view.
+ * - Given that conversation, Stop from the keyboard ends its turn and takes the question back, and
+ *   the focus stays on the page.
+ * - Given a conversation at rest whose subagent still works, Stop says that it ends the subagent,
+ *   and does.
+ * - Given the address of a question in a conversation where none waits, and a reader who has
+ *   scrolled up, the next approval leaves the reader where they are.
  */
 import { test, expect } from "@playwright/test";
 import { provisionAndLogin } from "./auth.mjs";
@@ -45,6 +51,25 @@ const run = (page, id, text) =>
   page.request.post(`${BASE}/api/sessions/${id}/tasks`, {
     data: { input: [{ type: "text", text }] },
   });
+/** Something to scroll up in: a few finished answers. */
+async function fill(page, id) {
+  for (const n of [0, 1, 2, 3, 4]) {
+    expect((await run(page, id, `still at rest test ${n}`)).ok()).toBeTruthy();
+    await expect.poll(async () => (await read(page, id)).status).toBe("idle");
+  }
+}
+/** By the wheel, as a person does, from the last answer up. */
+async function scrollToTop(page) {
+  const transcript = page.locator('[data-find-region="conversation"]');
+  await expect(page.getByText("still at rest test 4")).toBeVisible();
+  const box = await transcript.boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await expect(async () => {
+    await page.mouse.wheel(0, -2000);
+    expect(await transcript.evaluate((el) => el.scrollTop)).toBeLessThan(20);
+  }).toPass();
+}
+const allow = (page) => page.locator('[data-slot="confirmation-action"][data-decision="allow"]');
 const rowOf = (page, id) =>
   page.locator(`[data-testid="task-session-row"][data-session-id="${id}"]`);
 
@@ -93,36 +118,80 @@ test("a row that waits for an approval opens the conversation at its question", 
 }) => {
   const conversation = await setUp(page, "tasksstop3");
   const asks = await conversation("Asks", "always-ask");
-  // Something to have scrolled up in: a few finished answers.
-  for (const n of [0, 1, 2, 3, 4]) {
-    expect((await run(page, asks, `still at rest test ${n}`)).ok()).toBeTruthy();
-    await expect.poll(async () => (await read(page, asks)).status).toBe("idle");
-  }
+  await fill(page, asks);
   // Within one page from here on: a reload would forget where the reader was.
   await page.goto("/tasks");
   await rowOf(page, asks).press("Enter");
   await expect(page).toHaveURL(new RegExp(`/chat/${asks}$`));
-  const transcript = page.locator('[data-find-region="conversation"]');
-  await expect(page.getByText("still at rest test 4")).toBeVisible();
-  const box = await transcript.boundingBox();
-  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-  await expect(async () => {
-    await page.mouse.wheel(0, -2000);
-    expect(await transcript.evaluate((el) => el.scrollTop)).toBeLessThan(20);
-  }).toPass();
+  await scrollToTop(page);
   await run(page, asks, "please list the files");
   await expect.poll(async () => (await read(page, asks)).pendingApprovalCount).toBe(1);
-  const allow = page.locator('[data-slot="confirmation-action"][data-decision="allow"]');
   await page.goBack();
   await expect(rowOf(page, asks)).toContainText("待审批");
   // Any other way back leads to where the reader was, with the question below the fold.
   await page.goForward();
   await expect(page.getByText("still at rest test 0")).toBeInViewport();
-  await expect(allow).not.toBeInViewport();
+  await expect(allow(page)).not.toBeInViewport();
 
   await page.goBack();
   await expect(rowOf(page, asks)).toContainText("待审批");
   await rowOf(page, asks).click();
   await expect(page).toHaveURL(new RegExp(`/chat/${asks}#question$`));
-  await expect(allow).toBeInViewport({ ratio: 1 });
+  await expect(allow(page)).toBeInViewport({ ratio: 1 });
+});
+
+test("a question that comes later leaves the reader where they are", async ({ page }) => {
+  const conversation = await setUp(page, "tasksstop4");
+  const quiet = await conversation("Quiet", "always-ask");
+  await fill(page, quiet);
+  await page.goto(`/chat/${quiet}#question`);
+  await scrollToTop(page);
+  await run(page, quiet, "please list the files");
+  // In the document, and so told to the page: only then does the place say anything.
+  await expect(allow(page)).toBeAttached();
+  await page.waitForTimeout(1500);
+  await expect(page.getByText("still at rest test 0")).toBeInViewport();
+  await expect(allow(page)).not.toBeInViewport();
+});
+
+test("Stop from the keyboard ends a turn that waits for an approval", async ({ page }) => {
+  const conversation = await setUp(page, "tasksstop5");
+  const asks = await conversation("Asks", "always-ask");
+  await run(page, asks, "please list the files");
+  await expect.poll(async () => (await read(page, asks)).pendingApprovalCount).toBe(1);
+  await page.goto("/tasks");
+  await expect(rowOf(page, asks)).toContainText("待审批");
+  await rowOf(page, asks).focus();
+  const stop = rowOf(page, asks).getByTestId("task-stop");
+  await expect(async () => {
+    await page.keyboard.press("Tab");
+    await expect(stop).toBeFocused({ timeout: 100 });
+  }).toPass();
+  await page.keyboard.press("Enter");
+  await expect(rowOf(page, asks)).toHaveCount(0);
+  await expect(page.getByTestId("idle-sessions")).toBeFocused();
+  const after = await read(page, asks);
+  expect([after.status, after.pendingApprovalCount ?? 0]).toEqual(["idle", 0]);
+});
+
+test("Stop ends the subagent that a conversation at rest left at work", async ({ page }) => {
+  const conversation = await setUp(page, "tasksstop6");
+  const parent = await conversation("Parent", "always-ask");
+  await run(page, parent, "background subagent test");
+  const url = `${BASE}/api/sessions/${parent}/approvals`;
+  const waiting = async () => (await (await page.request.get(url)).json()).approvals;
+  // The parent's launch, then its turn ends; the child asks for its command and waits there.
+  await expect.poll(async () => (await waiting()).length).toBe(1);
+  const [launch] = await waiting();
+  await page.request.post(`${url}/${launch.tool_call.tool_call_id}`, {
+    data: { decision: "allow" },
+  });
+  await expect.poll(async () => (await waiting()).some((one) => one.origin?.length)).toBe(true);
+  await expect.poll(async () => (await read(page, parent)).status).toBe("idle");
+  await page.goto("/tasks");
+  const stop = rowOf(page, parent).getByTestId("task-stop");
+  await expect(stop).toHaveText("停止子 Agent");
+  await stop.click();
+  await expect.poll(async () => (await read(page, parent)).backgroundTasks ?? null).toBeNull();
+  expect(await waiting()).toEqual([]);
 });

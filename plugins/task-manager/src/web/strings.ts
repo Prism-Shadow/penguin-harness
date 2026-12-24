@@ -10,7 +10,7 @@ import { defineStrings } from "@prismshadow/penguin-web-plugin";
 const zh = {
   tasks: {
     title: "任务管理器",
-    info: "「停止」会中断正在进行的回复，对话保留。单击只选中一行；用行内的打开按钮或回车进入对话，右键可打开操作菜单。",
+    info: "「停止」会中断正在进行的回复，对话保留。单击选中一行，等待审批的一行则直接打开到它的问题；用行内的打开按钮或回车进入对话，右键可打开操作菜单。",
     /** Shown while the first answer is on its way. */
     loading: "正在读取任务树…",
     /** The first answer failed; `reason` is the server's words. */
@@ -39,8 +39,11 @@ const zh = {
     nothingRuns: "现在没有任务在运行。",
     /** Stops what a session does now and keeps the conversation. */
     stop: "停止",
-    /** Between two replies: what Stop ends is the commands the conversation left running. */
+    /** Between two replies: what Stop ends is the commands and subagents still at work. */
     stopCommands: (count: number): string => (count > 1 ? `停止 ${count} 个命令` : "停止命令"),
+    stopSubagents: (count: number): string =>
+      count > 1 ? `停止 ${count} 个子 Agent` : "停止子 Agent",
+    stopAll: "全部停止",
     stopNamed: (word: string, title: string): string => `${word}：${title}`,
     stopFailed: (reason: string): string => `没能停止：${reason}`,
     /** The line under a running session's title, while it runs no command. */
@@ -142,7 +145,7 @@ const zh = {
 const en: typeof zh = {
   tasks: {
     title: "Task Manager",
-    info: "Stop cuts off the reply in progress and keeps the conversation. A click only selects a row; open a conversation with the row's open button or Enter, or right-click for actions.",
+    info: "Stop cuts off the reply in progress and keeps the conversation. A click selects a row; on one that waits for an approval, it opens the question. Open any conversation with the row's open button or Enter, or right-click for actions.",
     loading: "Reading the task tree…",
     loadFailed: (reason: string): string => `Could not read the task tree: ${reason}`,
     empty: "No sessions right now.",
@@ -166,6 +169,9 @@ const en: typeof zh = {
     stop: "Stop",
     stopCommands: (count: number): string =>
       count > 1 ? `Stop ${count} commands` : "Stop command",
+    stopSubagents: (count: number): string =>
+      count > 1 ? `Stop ${count} subagents` : "Stop subagent",
+    stopAll: "Stop all",
     stopNamed: (word: string, title: string): string => `${word}: ${title}`,
     stopFailed: (reason: string): string => `Couldn't stop it: ${reason}`,
     replyingNow: "Replying",

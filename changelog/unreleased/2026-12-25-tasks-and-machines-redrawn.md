@@ -10,8 +10,8 @@ You open the Task Manager to see what is running and to stop it. The page now st
 
 ## Details
 
-- Running conversations stand at the top, with the command or tool each one is at. Stop cuts off the reply. When only background commands still run, the button says "Stop command" and ends them. Before, a conversation could only be stopped by archiving it.
-- A conversation whose background command still runs counts as running, however long ago it last replied.
+- Running conversations stand at the top, with the command or tool each one is at. Stop cuts off the reply. When only background commands or subagents still work, the button says "Stop command" or "Stop subagent" and ends them. Before, a conversation could only be stopped by archiving it.
+- A conversation whose background command or subagent still works counts as running, however long ago it last replied.
 - A click on a conversation that waits for an approval opens it at the question, wherever you had left its transcript.
 - Idle conversations are folded below, with the time each one was last active. They start open when nothing runs.
 - The four large tiles are now one line of numbers.

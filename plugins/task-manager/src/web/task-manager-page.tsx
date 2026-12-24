@@ -13,7 +13,8 @@
  *
  * Clicking column headers (`Status`, `Tokens`, `CPU`, `Memory`) sorts sessions. A row is a line
  * of a process list, not a link: clicking it (or focusing it) only selects it, and nothing on the
- * page leaves for another page by itself. Opening a conversation is always an explicit action —
+ * page leaves for another page by itself. The one exception is a row that waits for an approval: a
+ * click opens its question. Opening any other conversation is an explicit action —
  * the row's open button (shown on hover, focus and selection), Enter on the selected row, or
  * 「打开会话」 in its context menu (right-click, Shift+F10 or a long press). The same holds
  * for a subagent's process row and the subagent's conversation. Up and Down move the selection
@@ -194,7 +195,10 @@ const Kind = createContext<TableKind>("tree");
 /** Whether the rows name their Agent: only while the page lists more than one. */
 const AgentsDiffer = createContext(false);
 
-/** A session that runs: it replies, compacts or waits for an approval, or a command of its runs. */
+/**
+ * A session that runs: it replies, compacts or waits for an approval, or a command or a subagent of
+ * its works on in the background. The server counts by the same rule (`sessionRuns`, tree.ts).
+ */
 export function isActive(session: TaskSessionInfo): boolean {
   return session.status !== "idle" || session.processes.some((p) => p.status !== "exited");
 }
@@ -219,6 +223,33 @@ function stepRowFocus(from: HTMLElement, step: 1 | -1): void {
   if (list === null) return;
   const rows = Array.from(list.querySelectorAll<HTMLElement>(`[${ROW_ATTRIBUTE}]`));
   rows[rows.indexOf(from) + step]?.focus();
+}
+
+/**
+ * A row that leaves the list with the keyboard's focus in it (its session was stopped, or came to
+ * its end) hands the focus to the next one, else to the one before, else to the idle ones' fold.
+ */
+function useHandsFocusOn() {
+  const row = useRef<HTMLTableRowElement>(null);
+  useLayoutEffect(() => {
+    const own = row.current;
+    return () => {
+      const list = own?.closest("[data-task-rows]");
+      if (!own || !list || !own.contains(document.activeElement)) return;
+      if (!document.activeElement?.matches(":focus-visible")) return;
+      const rows = Array.from(list.querySelectorAll<HTMLElement>(`[${ROW_ATTRIBUTE}]`));
+      const at = rows.indexOf(own);
+      const heirs = [...rows.slice(at + 1), ...rows.slice(0, at).reverse()];
+      // Once the page has drawn itself without the row, so that only what stays is asked.
+      queueMicrotask(() => {
+        const heir =
+          heirs.find((one) => one.isConnected) ??
+          list.querySelector<HTMLElement>('[data-slot="fold-trigger"]');
+        if (document.activeElement === document.body) heir?.focus();
+      });
+    };
+  }, []);
+  return row;
 }
 
 /**
@@ -1338,10 +1369,14 @@ function useStopSession(session: TaskSessionInfo, onRefresh: () => void) {
   return { stopping, stop };
 }
 
-/** What Stop ends, in its own words: the reply, or between two replies the commands left running. */
+/** What Stop ends, in its own words: the reply, or between two replies what works on behind it. */
 function stopWord(session: TaskSessionInfo): string {
-  if (session.status !== "idle") return S.tasks.stop;
-  return S.tasks.stopCommands(session.processes.filter((p) => p.status !== "exited").length);
+  const words = S.tasks;
+  if (session.status !== "idle") return words.stop;
+  const left = session.processes.filter((p) => p.status !== "exited");
+  const commands = left.filter((p) => p.kind === "background").length;
+  if (commands === left.length) return words.stopCommands(commands);
+  return commands === 0 ? words.stopSubagents(left.length) : words.stopAll;
 }
 
 function StopButton({
@@ -1661,6 +1696,7 @@ function SessionRows({
   // Kill & archive cannot be taken back (its processes stop, a reply is cut off): it confirms first.
   const [confirmKill, setConfirmKill] = useState(false);
   const longPress = useLongPressGuard();
+  const row = useHandsFocusOn();
   const words = S.tasks;
   const { selected, select } = useContext(Selection);
   const rowKey = `session:${session.sessionId}`;
@@ -1700,6 +1736,7 @@ function SessionRows({
     <>
       <ContextMenu onOpenChange={longPress.onOpenChange}>
         <ContextMenuTrigger
+          ref={row}
           render={<TableRow />}
           // The row is the keyboard stop: focus selects it, Enter opens it, Shift+F10 its menu.
           tabIndex={0}
@@ -1764,8 +1801,8 @@ function SessionRows({
                 <OpenRowAction label={words.openSession} shown={isSelected} onOpen={openSession} />
               </div>
               <SessionFacts
+                activity={active ? activityOf(session) : null}
                 facts={[
-                  active && activityOf(session),
                   session.processes.length > 1 && words.processCount(session.processes.length),
                   agentNamed && session.agentName,
                   origin,
@@ -1884,14 +1921,24 @@ function activityOf(session: TaskSessionInfo): string {
   return `${label} ${code}`;
 }
 
-/** The line under a session's title: only what differs from row to row. What it does now is cut last. */
-function SessionFacts({ facts }: { facts: readonly (string | false | null)[] }) {
-  const shown = facts.filter((fact): fact is string => typeof fact === "string");
-  if (shown.length === 0) return null;
+/**
+ * The line under a session's title: only what differs from row to row. What it does now gives way
+ * to the others, which stand whole; a name of the person's own ends at 12rem.
+ */
+function SessionFacts({
+  activity,
+  facts,
+}: {
+  activity: string | null;
+  facts: readonly (string | false | null)[];
+}) {
+  const others = facts.filter((fact): fact is string => typeof fact === "string");
+  if (activity === null && others.length === 0) return null;
   return (
     <span className="col-start-2 flex min-w-0 gap-x-3 text-xs text-muted-foreground @max-4xl/page-frame:flex-wrap">
-      {shown.map((fact, i) => (
-        <Truncate key={i} className={i === 0 ? "min-w-0" : "min-w-0 shrink-[4]"}>
+      {activity !== null && <Truncate className="min-w-0">{activity}</Truncate>}
+      {others.map((fact) => (
+        <Truncate key={fact} className="max-w-48 shrink-0">
           {fact}
         </Truncate>
       ))}

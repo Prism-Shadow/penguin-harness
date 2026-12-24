@@ -27,6 +27,7 @@ import {
 import { measureProcesses, type ProcSampler } from "./proc.js";
 import {
   buildTree,
+  sessionRuns,
   type PageSeed,
   type ProcessSeed,
   type ProjectSeed,
@@ -196,6 +197,22 @@ export function taskRoutes(deps: TaskRouteDeps): Hono<AppEnv> {
   const ownApprovals = (sessionId: string): PendingApproval[] =>
     deps.pendingOf(sessionId).filter((a) => !a.origin?.length || a.origin.at(-1) === sessionId);
 
+  /** The rows of this Session's calls: the ones that wait for an approval, then the ones that run. */
+  const callsOf = (sessionId: string): ToolCallSeed[] => [
+    ...ownApprovals(sessionId).map(pendingSeed),
+    ...deps.toolCallsOf(sessionId).map((call) => ({
+      toolCallId: call.toolCallId,
+      name: call.name,
+      startedAtMs: call.startedAtMs,
+      ...(call.detail !== undefined ? { detail: call.detail } : {}),
+      ...(call.description !== undefined ? { description: call.description } : {}),
+      ...(call.pid !== undefined ? { pid: call.pid } : {}),
+      ...(call.subagentSessionId !== undefined
+        ? { subagentSessionId: call.subagentSessionId }
+        : {}),
+    })),
+  ];
+
   routes.get("/", async (c) => {
     const now = deps.now();
     const machine = hostname();
@@ -244,35 +261,24 @@ export function taskRoutes(deps: TaskRouteDeps): Hono<AppEnv> {
 
     // Cap idle sessions to `idleLimit` (most recently active first) before querying per-session
     // runtime state, tokens and costs so a server with many historical sessions stays fast.
-    // A chat between two replies whose background command still runs is one that runs.
-    const isActive = (session: SessionSeed): boolean =>
-      session.status !== "idle" || deps.processesOf(session.sessionId).some((p) => p.running);
-    const activeSessions = allSessions.filter(isActive);
+    // A chat between two replies whose command or subagent still works is one that runs.
+    const active = new Set(
+      allSessions.filter((session) =>
+        sessionRuns(session, callsOf(session.sessionId), deps.processesOf(session.sessionId)),
+      ),
+    );
     const idleSessions = allSessions
-      .filter((session) => !isActive(session))
+      .filter((session) => !active.has(session))
       .sort(
         (a, b) =>
           b.lastActiveAt.localeCompare(a.lastActiveAt) || a.sessionId.localeCompare(b.sessionId),
       );
     const idleTotal = idleSessions.length;
-    const sessions = [...activeSessions, ...idleSessions.slice(0, idleLimit)];
+    const sessions = [...active, ...idleSessions.slice(0, idleLimit)];
 
     const idsByProject = new Map<string, string[]>();
     for (const session of sessions) {
-      toolCalls.set(session.sessionId, [
-        ...ownApprovals(session.sessionId).map(pendingSeed),
-        ...deps.toolCallsOf(session.sessionId).map((call) => ({
-          toolCallId: call.toolCallId,
-          name: call.name,
-          startedAtMs: call.startedAtMs,
-          ...(call.detail !== undefined ? { detail: call.detail } : {}),
-          ...(call.description !== undefined ? { description: call.description } : {}),
-          ...(call.pid !== undefined ? { pid: call.pid } : {}),
-          ...(call.subagentSessionId !== undefined
-            ? { subagentSessionId: call.subagentSessionId }
-            : {}),
-        })),
-      ]);
+      toolCalls.set(session.sessionId, callsOf(session.sessionId));
       processes.set(session.sessionId, deps.processesOf(session.sessionId));
       const list = idsByProject.get(session.projectId) ?? [];
       list.push(session.sessionId);
