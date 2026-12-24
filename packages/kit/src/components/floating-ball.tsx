@@ -18,6 +18,9 @@ import { usePresence } from "../lib/presence"
  * `value` / `defaultValue` (`{ side, y, tucked }`); each drop, tuck and untuck calls
  * `onValueChange` once.
  *
+ * `tuckable={false}` keeps it in sight, for a ball that is the way out of something: no ×, a drop
+ * on an edge leaves it whole beside that edge, and a value that says tucked is read as not tucked.
+ *
  * `hideBelow` takes the ball and its handle away while the area is narrower than that many pixels,
  * for a pane where a floating control would sit on the text.
  */
@@ -42,6 +45,7 @@ type FloatingBallContextValue = {
   areaRef: React.RefObject<HTMLDivElement | null>
   ballRef: React.RefObject<HTMLDivElement | null>
   handleRef: React.RefObject<HTMLButtonElement | null>
+  tuckable: boolean
   drag: { x: number; y: number } | null
   setDrag: (point: { x: number; y: number } | null) => void
 }
@@ -61,6 +65,7 @@ function FloatingBall({
   value: valueProp,
   defaultValue = { side: "right", y: 0.75, tucked: false },
   onValueChange,
+  tuckable = true,
   hideBelow,
   showLabel,
   children,
@@ -69,13 +74,16 @@ function FloatingBall({
   value?: FloatingBallValue
   defaultValue?: FloatingBallValue
   onValueChange?: (value: FloatingBallValue) => void
+  /** Whether the reader can put it away into its edge. */
+  tuckable?: boolean
   hideBelow?: number
   /** The handle's name: "Show launcher". */
   showLabel?: string
 }) {
   const t = useKitStrings()
   const [valueState, setValueState] = React.useState(defaultValue)
-  const value = valueProp ?? valueState
+  const asked = valueProp ?? valueState
+  const value = asked.tucked && !tuckable ? { ...asked, tucked: false } : asked
   const areaRef = React.useRef<HTMLDivElement>(null)
   const ballRef = React.useRef<HTMLDivElement>(null)
   const handleRef = React.useRef<HTMLButtonElement>(null)
@@ -151,8 +159,8 @@ function FloatingBall({
     : { x: value.tucked ? away : left, y: topFor("100%") }
 
   const context = React.useMemo(
-    () => ({ value, commit, areaRef, ballRef, handleRef, drag, setDrag }),
-    [value, commit, drag]
+    () => ({ value, commit, areaRef, ballRef, handleRef, tuckable, drag, setDrag }),
+    [value, commit, tuckable, drag]
   )
 
   const tuck = (fromKeyboard: boolean) => {
@@ -185,16 +193,18 @@ function FloatingBall({
             style={{ transform: `translate(${position.x}, ${position.y})` }}
           >
             {children}
-            <button
-              type="button"
-              data-slot="floating-ball-tuck"
-              aria-label={t.hideToEdge}
-              title={t.hideToEdge}
-              onClick={(event) => tuck(event.detail === 0)}
-              className="pk-floating-ball-tuck absolute -top-1 flex items-center justify-center group-data-[side=left]/floating-ball:-right-1 group-data-[side=right]/floating-ball:-left-1"
-            >
-              <XIcon />
-            </button>
+            {tuckable && (
+              <button
+                type="button"
+                data-slot="floating-ball-tuck"
+                aria-label={t.hideToEdge}
+                title={t.hideToEdge}
+                onClick={(event) => tuck(event.detail === 0)}
+                className="pk-floating-ball-tuck absolute -top-1 flex items-center justify-center group-data-[side=left]/floating-ball:-right-1 group-data-[side=right]/floating-ball:-left-1"
+              >
+                <XIcon />
+              </button>
+            )}
           </div>
         )}
         {handleShown && (
@@ -211,7 +221,7 @@ function FloatingBall({
               commit({ ...value, tucked: false })
               if (event.detail === 0) {
                 requestAnimationFrame(() =>
-                  ballRef.current?.querySelector<HTMLElement>('[data-slot="floating-ball-trigger"]')?.focus()
+                  ballRef.current?.querySelector<HTMLElement>(".pk-floating-ball-trigger")?.focus()
                 )
               }
             }}
@@ -236,7 +246,7 @@ function FloatingBallTrigger({
   onPointerDown,
   ...props
 }: React.ComponentProps<"button">) {
-  const { value, commit, areaRef, ballRef, setDrag } = useFloatingBall()
+  const { value, commit, areaRef, ballRef, tuckable, setDrag } = useFloatingBall()
   const dragged = React.useRef(false)
   return (
     <button
@@ -269,7 +279,7 @@ function FloatingBallTrigger({
           }
           ball.toggleAttribute(
             "data-tuck-zone",
-            last.x + size / 2 < TUCK_ZONE || box.width - (last.x + size / 2) < TUCK_ZONE
+            tuckable && (last.x + size / 2 < TUCK_ZONE || box.width - (last.x + size / 2) < TUCK_ZONE)
           )
           setDrag(last)
         }
@@ -284,7 +294,7 @@ function FloatingBallTrigger({
           const side = centre < box.width / 2 ? "left" : "right"
           const span = Math.max(1, box.height - size - INSET * 2)
           const y = Math.min(1, Math.max(0, (last.y - INSET) / span))
-          const tucked = centre < TUCK_ZONE || box.width - centre < TUCK_ZONE
+          const tucked = tuckable && (centre < TUCK_ZONE || box.width - centre < TUCK_ZONE)
           commit({ side, y, tucked: tucked || value.tucked })
         }
         button.addEventListener("pointermove", move)
