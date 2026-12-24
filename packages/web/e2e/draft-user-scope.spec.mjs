@@ -7,15 +7,15 @@
  * fix, the key includes userId (penguin.chatDraft.<userId>.<projectId>), so each account only sees its own draft.
  */
 import { test, expect } from "@playwright/test";
-import { provisionAndLogin, provisionUser } from "./auth.mjs";
+import { provisionAndLogin, provisionUser, userFor } from "./auth.mjs";
 
 const BASE = process.env.BASE_URL;
 const MOCK = process.env.MOCK_URL;
 const P = "password123";
-const UA = "draftowner";
-const UB = "draftguest";
 
 test("switching accounts: B does not restore A's draft; both drafts coexist", async ({ page }) => {
+  const UA = userFor("draftowner");
+  const UB = userFor("draftguest");
   // A is provisioned and logged in (page's cookie belongs to A); B is only provisioned, logging in via the UI later. userId is the username.
   const userA = (await provisionAndLogin(page.request, UA, P)).userId;
   await provisionUser(UB, P);
@@ -73,7 +73,7 @@ test("switching accounts: B does not restore A's draft; both drafts coexist", as
   // By name: while the page that was left fades out, its message box still has a submit button.
   await page.getByRole("button", { name: "登录", exact: true }).click();
   await page.waitForURL(/\/chat/);
-  await expect(page.getByRole("heading", { name: "今天要做什么？" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "PenguinHarness" })).toBeVisible();
 
   // The leak's regression point: B's input area must be empty (before the fix, it would restore A's body and selections).
   await expect(ta).toHaveValue("");

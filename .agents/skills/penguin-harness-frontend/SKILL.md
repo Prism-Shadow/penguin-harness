@@ -141,9 +141,8 @@ before any request. The helpers decide, so a call site never does:
   comes with its conversation, or opens by itself, waits behind its button when the sidebar would have
   to fold for it (`keepDockBack` in `packages/web/src/web-app/app-layout.tsx`). A figure that arrives or
   grows pushes no button aside.
-- **The folded sidebar carries navigation only** (owner, 2026-10-03): the open one's own rows as their
-  icons, which never move, and one way back to the last conversation. In company mode the all-hands
-  channel stands there instead. No mode switch of its own; that is in the Project switcher's menu.
+- **A hidden sidebar is gone completely** (owner, 2026-12-24): no strip of icons. The top bar stays as it
+  is and only the card's start edge moves; a dot on the sidebar button says that something waits there.
 - **Every scroll container is a containing block** (`packages/web/src/styles.css`). Leave it so, or an
   absolute child gives the shell a second scrollbar. That bug shipped three times.
 
@@ -225,7 +224,8 @@ Kit Checks draws every page of the demo app and compares it with the commit your
 your change alters how a page looks, name the page in a commit message of the branch, on a line of
 its own: `Pages: chat, settings`, or `Pages: all` for a token. The names are the ids in
 `packages/ui-gallery/src/app/surfaces.ts`. A page that changed without its name makes the job
-"Pictures" red; its log says where to look and prints the line to copy. Open each page it lists: one
+"Gallery and pictures" red; its log says where to look and prints the line to copy. On a topic branch
+that job runs only for a commit with `Final: yes` in its message. Open each page it lists: one
 you did not mean to change is a fault, not a name to add.
 
 A green comparison does not see everything: an icon a little smaller or turned may pass, and so may

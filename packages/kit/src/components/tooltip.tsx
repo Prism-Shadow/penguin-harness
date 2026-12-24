@@ -5,6 +5,7 @@ import { mergeProps } from "@base-ui/react/merge-props"
 import { Tooltip as TooltipPrimitive } from "@base-ui/react/tooltip"
 import { useRender } from "@base-ui/react/use-render"
 import { closesWithPage, portalOfPage, useCloseWithPage } from "../lib/page-overlays"
+import { isAtRest, isGivenFocus } from "../lib/pointing"
 import { useComposedRefs } from "../lib/text"
 import { cn } from "../lib/utils"
 
@@ -442,23 +443,6 @@ function TooltipProvider({
   )
 }
 
-const POPUP = '[role="menu"], [role="menubar"], [role="listbox"], [role="dialog"], [role="alertdialog"]'
-
-/**
- * True when focus came back to the trigger from a popup that just closed (a menu dismissed with
- * Escape or an item chosen from the keyboard), not from the person moving to it.
- */
-function isReturnedFocus(event: Event | undefined) {
-  if (!(event instanceof FocusEvent)) return false
-  const trigger = event.target
-  if (!(trigger instanceof Element)) return false
-  const from = event.relatedTarget
-  // The popup can be gone before focus lands; a popup trigger focused from nowhere was returned to.
-  if (!(from instanceof Element)) return trigger.hasAttribute("aria-haspopup")
-  const popup = from.closest(POPUP)
-  return popup !== null && !popup.contains(trigger)
-}
-
 function DelegatedTooltip({
   disabled = false,
   disableHoverablePopup = false,
@@ -485,9 +469,10 @@ function DelegatedTooltip({
 }
 
 /**
- * A tooltip does not open on focus handed back by a closing menu or dialog: it would repeat what
- * the trigger just did, and take the next Escape (the one meant for the sheet or dialog around
- * it) for itself.
+ * A tooltip opens for a person who points: with the pointer, or by moving the focus. It does not open
+ * over what slid under a pointer at rest, nor on the focus an opening dialog takes. Nor does it on
+ * focus handed back by a closing menu or dialog: it would repeat what the trigger just did, and take
+ * the next Escape (the one meant for the sheet or dialog around it) for itself.
  */
 function Tooltip({ onOpenChange, ...props }: TooltipPrimitive.Root.Props) {
   const manager = React.useContext(TooltipManagerContext)
@@ -519,7 +504,7 @@ function Tooltip({ onOpenChange, ...props }: TooltipPrimitive.Root.Props) {
       <TooltipRoot
         data-slot="tooltip"
         onOpenChange={(open, details) => {
-          if (open && details.reason === "trigger-focus" && isReturnedFocus(details.event)) {
+          if (open && details.reason === "trigger-focus" && isGivenFocus(details.event)) {
             details.cancel()
             return
           }
@@ -552,7 +537,7 @@ function DelegatedTooltipTrigger({
   const overRef = React.useRef<HTMLElement | null>(null)
   const effectiveDisabled = triggerDisabled ?? record.disabled
   const enter = (event: React.PointerEvent<HTMLElement>) => {
-    if (event.pointerType === "touch") return
+    if (event.pointerType === "touch" || isAtRest(event)) return
     overRef.current = event.currentTarget
     if (!effectiveDisabled) manager.enter(record, event.currentTarget, { delay, closeDelay })
   }
@@ -564,9 +549,10 @@ function DelegatedTooltipTrigger({
       {
         "data-slot": "tooltip-trigger",
         onPointerEnter: enter,
-        // A trigger that took the place of the element under the pointer may never hear that the
-        // pointer came: the browser names the element that is gone as the one it came from, and React
-        // waits for that one to be left. The next move tells it.
+        // What came under a pointer at rest is pointed at with the next move. And a trigger that took
+        // the place of the element under the pointer may never hear that the pointer came: the browser
+        // names the element that is gone as the one it came from, and React waits for that one to be
+        // left. The next move tells it.
         onPointerMove: (event) => {
           if (overRef.current !== event.currentTarget) enter(event)
         },
@@ -583,7 +569,7 @@ function DelegatedTooltipTrigger({
         onFocus: (event) => {
           if (effectiveDisabled) return
           const hadPointer = pointerDownRef.current
-          if (isReturnedFocus(event.nativeEvent)) return
+          if (isGivenFocus(event.nativeEvent)) return
           if (!matchesFocusVisible(event.currentTarget, hadPointer)) return
           manager.enter(record, event.currentTarget, { closeDelay, fromFocus: true })
         },
@@ -625,6 +611,8 @@ function useTooltipArea(
   const [record] = React.useState<DelegatedTooltipRecord>(() => ({ disabled: false, disableHoverablePopup: true }))
   const at = React.useRef<HTMLElement | null>(null)
   const pressed = React.useRef(false)
+  // A control came under the pointer while that was at rest: the next move points at it.
+  const waits = React.useRef(false)
   React.useEffect(() => () => manager.unmount(record), [manager, record])
   const leave = (immediate?: boolean) => {
     at.current = null
@@ -645,10 +633,18 @@ function useTooltipArea(
       // The app-wide hint for clipped text (TooltipHints) leaves this list alone.
       "data-tooltip-owned": "",
       onPointerOver: (event: React.PointerEvent<HTMLElement>) => {
-        if (event.pointerType !== "touch") enter(event)
+        if (event.pointerType === "touch") return
+        waits.current = isAtRest(event) && controlOf(event.target as Element) !== at.current
+        if (waits.current) leave()
+        else enter(event)
+      },
+      onPointerMove: (event: React.PointerEvent<HTMLElement>) => {
+        if (!waits.current || isAtRest(event)) return
+        waits.current = false
+        enter(event)
       },
       onPointerLeave: () => {
-        pressed.current = false
+        pressed.current = waits.current = false
         leave()
       },
       onPointerDown: () => {
@@ -656,7 +652,7 @@ function useTooltipArea(
         manager.dismiss(record)
       },
       onFocus: (event: React.FocusEvent<HTMLElement>) => {
-        if (isReturnedFocus(event.nativeEvent) || !matchesFocusVisible(event.target, pressed.current)) return
+        if (isGivenFocus(event.nativeEvent) || !matchesFocusVisible(event.target, pressed.current)) return
         enter(event, true)
       },
       onBlur: () => {
@@ -888,7 +884,11 @@ function TooltipHints({ resolve, delay = 500 }: {
       const el = event.target
       if (!(el instanceof Element) || el === target) return
       close()
-      if ("pointerType" in event && event.pointerType === "touch") return
+      if ("pointerType" in event) {
+        if (event.pointerType === "touch") return
+        // The next move points at what came under a pointer at rest.
+        if (isAtRest(event)) return document.addEventListener("pointermove", show, { once: true })
+      } else if (isGivenFocus(event)) return
       if (el.closest('[data-slot="tooltip-trigger"],[data-slot="tooltip-content"],[title],[data-tooltip-owned]')) return
       target = el
       detached.observe(document.body, { childList: true, subtree: true })
@@ -915,6 +915,7 @@ function TooltipHints({ resolve, delay = 500 }: {
       clearTimeout(timer)
       detached.disconnect()
       document.removeEventListener("pointerover", show)
+      document.removeEventListener("pointermove", show)
       document.removeEventListener("pointerout", leave)
       document.removeEventListener("pointerdown", close, true)
       document.removeEventListener("focusin", show)

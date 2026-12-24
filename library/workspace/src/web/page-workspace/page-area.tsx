@@ -2,6 +2,7 @@ import { memo, useEffect, useLayoutEffect, useRef, useState, type ReactNode } fr
 import { Outlet, useLocation, type Location } from "react-router";
 import {
   ErrorBoundary,
+  ListFailedState,
   RescuePanel,
   S,
   PageSlot,
@@ -12,6 +13,7 @@ import {
   useRunningAppRecords,
   usePageReloads,
   usePageWorkspace,
+  useProjectIfAny,
 } from "@prismshadow/penguin-web/internal";
 import { WorkbenchExitBall } from "@prismshadow/penguin-library-workbench/web";
 import {
@@ -58,6 +60,9 @@ export const PageRoute = memo(function PageRoute({
 
 /** The id of the page area's <main>: where the shell's skip link moves focus. */
 export const PAGE_MAIN_ID = "page-main";
+
+/** The pages that work without a Project. */
+const OUTSIDE_PROJECTS = /^\/(settings|tasks)(\/|$)/;
 
 let mountedPageViewports = 0;
 
@@ -136,6 +141,18 @@ export function PageArea({
   );
   // The full-page exit fades in with the full page and out when it ends; it keeps its last way
   // out while it leaves.
+  // The list of Projects could not be read: no page that works inside one can stand, so the shell
+  // says it in their place. The address stays, and with the list the page opens as if it had been
+  // there at once.
+  const lists = useProjectIfAny();
+  const unread = OUTSIDE_PROJECTS.test(location.pathname) ? null : (lists?.projectsFailure ?? null);
+  const wasUnread = useRef(false);
+  useLayoutEffect(() => {
+    // Retry goes with the message: the focus it leaves on nothing goes to the page.
+    if (wasUnread.current && unread === null && document.activeElement === document.body)
+      mainRef.current?.focus({ preventScroll: true });
+    wasUnread.current = unread !== null;
+  }, [unread]);
   const ballBox = useRef<HTMLDivElement>(null);
   const exitFullScreen = workspace.exitFullScreen;
   const lastExit = useRef(exitFullScreen);
@@ -221,7 +238,20 @@ export function PageArea({
       // stands a pixel over its panel's edge would move every page.
       className={`relative isolate min-h-0 min-w-0 flex-1 overflow-clip outline-none ${HOLDING} ${appDrop.draggingId ? "[&_iframe]:pointer-events-none" : ""}`}
     >
-      {!current && (
+      {unread !== null && (
+        <div data-page-route="" className="relative h-full">
+          <PageUnderRow>
+            <ListFailedState
+              failure={{
+                of: "projects",
+                cause: unread.cause,
+                retry: async () => lists?.reloadProjects().catch(() => undefined),
+              }}
+            />
+          </PageUnderRow>
+        </div>
+      )}
+      {unread === null && !current && (
         <div key={`${mended}:${location.pathname}`} data-page-route="" className="relative h-full">
           <PageUnderRow>
             <ErrorBoundary fallback={(error) => <RescuePanel error={error} />}>
@@ -230,7 +260,7 @@ export function PageArea({
           </PageUnderRow>
         </div>
       )}
-      {pages.map((page) => (
+      {(unread === null ? pages : []).map((page) => (
         <PageSlot
           key={JSON.stringify([
             page.kind === "system" ? workspace.accountScope : workspace.scope,

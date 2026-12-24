@@ -1,11 +1,11 @@
 /**
  * Settings › Appearance: how the app looks, and nothing else. A small window of the app stands at
  * the top and wears every choice as it is made (appearance-preview.tsx); under it come the theme,
- * light or dark and the accent, the text's size and faces, the background, the terminal's colours,
- * and the way to the theme packs this server offers. What is best told by looking is chosen by its
- * picture. Everything applies on the spot and follows the account, so there is no Save; the way
- * back is one button in the page's top row, which puts everything as it was when the page was
- * opened. (How chats show their work and the launcher moved to General; the tray icon to This
+ * light or dark, the accent, the text's size and the background. The fonts are one line that opens
+ * its choices, and the terminal's colours and this server's theme packs are under "More". What is
+ * best told by looking is chosen by its picture. Everything applies on the spot and follows the
+ * account, so there is no Save; the way back is one button in the page's top row, which puts
+ * everything as it was when the page was opened. (How chats show their work and the launcher moved to General; the tray icon to This
  * device.)
  *
  * The theme's pictures are the built-in packs and then the packs an admin imported on this server.
@@ -20,6 +20,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type ReactNode,
   type RefObject,
 } from "react";
 import {
@@ -42,11 +43,11 @@ import {
   TEXT_SIZE_PX,
   type OwnFont,
   type OwnFontKind,
+  type OwnFonts,
   type ThemePaint,
 } from "@prismshadow/penguin-ui/boot";
 import {
   S,
-  useAuth,
   useThemePackList,
   useLocale,
   accentSwatches,
@@ -59,7 +60,6 @@ import {
   type TextSize,
   type ThemeEntry,
   type ThemeMode,
-  settingsPath,
   shownTheme,
   themeEntries,
   themeName,
@@ -70,13 +70,12 @@ import {
   type BaseLook,
   type OwnTheme,
 } from "@prismshadow/penguin-web/internal";
-import { PlusIcon, Undo2Icon } from "lucide-react";
+import { Undo2Icon } from "lucide-react";
 import { DialogPresence } from "@prismshadow/penguin-library-workspace/web/dialog-presence";
 import {
   BracesIcon,
   ContrastIcon,
   DropletIcon,
-  PackageIcon,
   SquareTerminalIcon,
   TextSizeIcon,
   TypeIcon,
@@ -88,20 +87,25 @@ import { FONT_SAMPLES, FontDialog } from "./font-dialog";
 import { useLook } from "./lib/appearance-look";
 import { isInstalled } from "./lib/font-check";
 import { useHoldInPlace } from "./lib/hold-in-place";
-import { PictureChoice, PictureChoices } from "./picture-choice";
+import { useLetGo } from "./lib/let-go";
+import { T } from "./pages/appearance/strings";
+import { SettingsFold } from "./pages/fold";
+import { PictureChoice, PictureChoices, PlusTile } from "./picture-choice";
 import {
   SettingsBlock,
   SettingsCard,
-  SettingsLinkRow,
   SettingsRow,
   rowDescribedBy,
   type RowIcon,
 } from "./settings-kit";
-import { OwnThemeRows } from "./own-theme-rows";
+import { SettingsOpenRow } from "./settings-open-row";
+import { OwnThemeRow, OwnThemeTile } from "./own-theme-rows";
+import { SidebarClarityRow } from "./sidebar-clarity-row";
 import { SettingsActions } from "./settings-trail";
 import { ModePicture, TerminalPicture, WindowPicture } from "./theme-pictures";
+import { ThemePacksSection } from "./theme-packs-section";
 
-/** The theme packs' own page, under this one's address. */
+/** The packs' old page: its address leads to them on this one. */
 export const THEME_PACKS_PAGE = "theme-packs";
 
 /** The list before this browser has read it. One identity, so the rows keep still. */
@@ -137,6 +141,10 @@ function faceOf(choice: string, own: string): string {
   const bundled = Object.entries(BUNDLED_FONT_FAMILIES).find(([name]) => name === label)?.[1];
   return bundled === undefined ? "system-ui, sans-serif" : `"${bundled}", system-ui, sans-serif`;
 }
+
+/** The reader's own face, and the theme's for what it lacks. */
+const ownFace = (kind: OwnFontKind, themes: string): string =>
+  `"${OWN_FONT_FACES[kind].family}", "${themes}", system-ui`;
 
 /** What a family is called: a bundled face by its display name, another by its own. */
 function faceName(family: string): string {
@@ -237,21 +245,13 @@ function FaceRow<T extends string>({
               {...(missing ? { note: S.settings.ownFont.missing } : {})}
               className="h-14 bg-background"
             >
-              {written(`"${OWN_FONT_FACES[kind].family}", "${themeFont}", system-ui`)}
+              {written(ownFace(kind, themeFont))}
             </PictureChoice>
           )}
         </PictureChoices>
-        <Button
-          variant="ghost"
-          aria-haspopup="dialog"
-          onClick={() => onBring(kind)}
-          className="group/bring flex h-auto min-w-0 flex-col items-center gap-2 self-start border-0 p-0 font-normal whitespace-normal text-muted-foreground outline-none hover:bg-transparent"
-        >
-          <span className="flex h-14 w-full items-center justify-center rounded-lg border border-dashed border-foreground/25 outline-ring group-hover/bring:border-foreground/40 group-focus-visible/bring:outline-2 group-focus-visible/bring:outline-offset-2">
-            <PlusIcon aria-hidden className="size-5" />
-          </span>
+        <PlusTile picture="h-14" aria-haspopup="dialog" onClick={() => onBring(kind)}>
           {S.settings.ownFont.choose}
-        </Button>
+        </PlusTile>
       </div>
     </div>
   );
@@ -260,10 +260,11 @@ function FaceRow<T extends string>({
 const FaceChoices = memo(FaceRow) as typeof FaceRow;
 
 /**
- * The text size as a slider with a step for each size. While it is dragged only the preview is
- * drawn at the new size; letting go, or an arrow key, sets it. Esc lets go of the knob with nothing
- * changed, and so does a finger whose press turns out to scroll the page. The page grows or shrinks
- * under the hand then, so the slider's knob is kept where the hand left it.
+ * The text size as a slider with a step for each size. While it is dragged only the preview, and
+ * the size's name beside the slider, are drawn at the new size; letting go, or an arrow key, sets
+ * it. Esc lets go of the knob with nothing changed, and so does a finger whose press turns out to
+ * scroll the page. The page grows or shrinks under the hand then, so the slider's knob is kept
+ * where the hand left it.
  */
 const TextSizeRow = memo(function TextSizeRow({
   value,
@@ -278,8 +279,6 @@ const TextSizeRow = memo(function TextSizeRow({
   const box = useRef<HTMLDivElement>(null);
   const hold = useHoldInPlace(box, "[data-slot=slider-thumb]");
   const [at, setAt] = useState<TextSize | null>(null);
-  /** The press now on the slider was given up: what it still says is not taken. */
-  const dropped = useRef(false);
   const shown = at ?? value;
   const sizeOf = (next: number | readonly number[]) =>
     TEXT_SIZES[typeof next === "number" ? next : (next[0] ?? 0)] ?? value;
@@ -287,28 +286,7 @@ const TextSizeRow = memo(function TextSizeRow({
     stage.current?.style.removeProperty("zoom");
     setAt(null);
   };
-  const press = () => {
-    dropped.current = false;
-    const drop = () => {
-      dropped.current = true;
-      rest();
-    };
-    const key = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      event.preventDefault();
-      event.stopPropagation();
-      drop();
-    };
-    const end = (event: PointerEvent) => {
-      if (event.type === "pointercancel") drop();
-      window.removeEventListener("keydown", key, true);
-      window.removeEventListener("pointerup", end, true);
-      window.removeEventListener("pointercancel", end, true);
-    };
-    window.addEventListener("keydown", key, true);
-    window.addEventListener("pointerup", end, true);
-    window.addEventListener("pointercancel", end, true);
-  };
+  const { dropped, holding } = useLetGo(rest);
   return (
     <SettingsRow
       anchor="text-size"
@@ -331,10 +309,7 @@ const TextSizeRow = memo(function TextSizeRow({
         </span>
         <div
           className="w-[min(180px,100vw-210px)] min-w-0 md:w-[min(180px,100vw-620px)] xl:w-[234px]"
-          onPointerDownCapture={press}
-          onKeyDownCapture={() => {
-            dropped.current = false;
-          }}
+          {...holding}
         >
           <Slider
             // A finger may begin to scroll the page on it.
@@ -365,9 +340,13 @@ const TextSizeRow = memo(function TextSizeRow({
         <span aria-hidden className="text-xl leading-none max-xl:hidden">
           A
         </span>
+        {/* Written in the size it names, held or not: the preview may be out of view by here. In
+            pixels, so letting go, when the page takes the size over, changes nothing in it. */}
         <span
           aria-hidden
-          className="w-[40px] shrink-0 text-end text-sm whitespace-nowrap text-muted-foreground"
+          data-slot="size-sample"
+          className="h-[20px] w-[40px] shrink-0 text-end leading-[20px] whitespace-nowrap"
+          style={{ fontSize: TEXT_SIZE_PX[shown] }}
         >
           {S.settings.textSizeNames[shown]}
         </span>
@@ -378,7 +357,6 @@ const TextSizeRow = memo(function TextSizeRow({
 
 const px = (size: TextSize) => Number.parseInt(TEXT_SIZE_PX[size], 10);
 
-/** The theme's pictures: the built-in packs, then the imported ones. */
 /** Before the id of an own theme among the pictures; no theme's id has a colon. */
 const OWN = "own:";
 
@@ -391,6 +369,10 @@ interface OwnPicture {
   look: BaseLook | null;
 }
 
+/** The size of a theme's picture. */
+const THEME_PICTURE = "h-24";
+
+/** The theme's pictures: the built-in packs, the imported ones, then the reader's own. */
 const ThemeChoices = memo(function ThemeChoices({
   entries,
   owns,
@@ -412,14 +394,14 @@ const ThemeChoices = memo(function ThemeChoices({
       value={value}
       onChange={onChange}
       labelledBy="appearance-theme"
-      className="grid-cols-2 @[34rem]:grid-cols-4"
+      className="contents"
     >
       {entries.map((entry) => (
         <PictureChoice
           key={entry.id}
           value={entry.id}
           name={themeName(entry, locale)}
-          className="h-28"
+          className={THEME_PICTURE}
         >
           <WindowPicture theme={entry} dark={dark} accent={effectiveAccent(entry, accent)} />
         </PictureChoice>
@@ -430,7 +412,7 @@ const ThemeChoices = memo(function ThemeChoices({
           value={`${OWN}${own.id}`}
           name={own.name}
           note={S.settings.customize.mine(themeName(base, locale))}
-          className="h-28"
+          className={THEME_PICTURE}
         >
           <WindowPicture
             theme={base}
@@ -588,18 +570,89 @@ const TerminalRow = memo(function TerminalRow({
   );
 });
 
+/** The fonts in one line: what they are and how they look, and the button that opens the choices. */
+function FontsRow({
+  latin,
+  cjk,
+  mono,
+  theme,
+  own,
+  children,
+}: {
+  latin: FontLatin;
+  cjk: FontCjk;
+  mono: FontMono;
+  theme: ThemeEntry;
+  own: OwnFonts;
+  children: ReactNode;
+}) {
+  const kinds = [
+    { kind: "latin", choice: latin, themes: theme.fonts.sans },
+    { kind: "cjk", choice: cjk, themes: theme.fonts.cjk },
+    { kind: "mono", choice: mono, themes: theme.fonts.mono },
+  ] as const;
+  const names = kinds.map(({ kind, choice, themes }) => {
+    if (choice === FONT_FOLLOWS_THEME) return faceName(themes);
+    if (choice === OWN_FONT) return own[kind]?.name ?? faceName(themes);
+    if (choice === "system") return S.settings.fontSystem;
+    const options = [...FONT_LATIN_OPTIONS, ...FONT_CJK_OPTIONS];
+    return options.find(({ id }) => id === choice)?.label ?? choice;
+  });
+  const all = [...new Set(names)].join(S.todo.listSeparator);
+  const following = kinds.every(({ choice }) => choice === FONT_FOLLOWS_THEME);
+  const lacking = [
+    useMissing(latin === OWN_FONT ? own.latin : undefined) ? own.latin : undefined,
+    useMissing(cjk === OWN_FONT ? own.cjk : undefined) ? own.cjk : undefined,
+    useMissing(mono === OWN_FONT ? own.mono : undefined) ? own.mono : undefined,
+  ].flatMap((font) => font?.name ?? []);
+  return (
+    <SettingsOpenRow
+      id="appearance-fonts"
+      anchor="fonts"
+      icon={TypeIcon}
+      label={S.settings.fonts}
+      now={following ? S.settings.customize.themeFont(all) : all}
+      status={
+        lacking.length > 0
+          ? S.settings.ownFont.lacking(lacking.join(S.todo.listSeparator))
+          : undefined
+      }
+      sample={
+        <span className="flex items-baseline gap-2 text-lg leading-none">
+          {kinds.map(({ kind, choice, themes }) => (
+            <span
+              key={kind}
+              className={cn(kind === "mono" && "text-sm")}
+              style={{
+                fontFamily: choice === OWN_FONT ? ownFace(kind, themes) : faceOf(choice, themes),
+              }}
+            >
+              {FONT_SAMPLES[kind]}
+            </span>
+          ))}
+        </span>
+      }
+      open={S.settings.customize.change}
+      openLabel={S.settings.customize.changeFont(S.settings.fonts)}
+    >
+      {children}
+    </SettingsOpenRow>
+  );
+}
+
 const Preview = memo(AppearancePreview);
 const Background = memo(BackgroundControls);
+const ThemePacks = memo(ThemePacksSection);
 
 /** Each row takes only what it shows and is a `memo`: a choice draws its own row, not the page. */
 export function AppearancePage() {
   const { theme: chosen, appliedTheme, themePackFailed, retryThemePack } = useTheme();
   const { look, set, changed, undo, dropFonts } = useLook();
   const [undone, setUndone] = useState(0);
+  const [refused, setRefused] = useState<string | null>(null);
   const [bringing, setBringing] = useState<OwnFontKind | null>(null);
   const bring = useCallback((kind: OwnFontKind) => setBringing(kind), []);
   const { locale } = useLocale();
-  const { user } = useAuth();
   const list = useThemePackList().value;
   const packs = list ?? NO_PACKS;
   const stage = useRef<HTMLDivElement>(null);
@@ -618,6 +671,12 @@ export function AppearancePage() {
   const theme = useMemo(() => shownTheme(appliedTheme.id, packs), [appliedTheme.id, packs]);
   const accent = effectiveAccent(theme, look.accent);
   const { ownThemes } = look;
+  // Why a file was not taken holds for the themes there were: one more or less, and it is gone.
+  const [counted, setCounted] = useState(ownThemes.length);
+  if (counted !== ownThemes.length) {
+    setCounted(ownThemes.length);
+    setRefused(null);
+  }
   const owns = useMemo(() => {
     const looks = new Map<string, BaseLook | null>();
     return ownThemes.map((own): OwnPicture => {
@@ -644,6 +703,21 @@ export function AppearancePage() {
       }
     },
     [owns, set],
+  );
+  const setClarity = useCallback(
+    (next: number) => {
+      try {
+        set.sidebarClarity(next);
+      } catch {
+        toastError(S.settings.sidebarClarity.saveFailed);
+      }
+    },
+    [set],
+  );
+  // One element for as long as the value stands: `Background` is a memo.
+  const clarityRow = useMemo(
+    () => <SidebarClarityRow value={look.sidebarClarity} onChange={setClarity} />,
+    [look.sidebarClarity, setClarity],
   );
   // While the chosen pack's stylesheet is not in, the row says what shows instead.
   const failedHint =
@@ -695,14 +769,29 @@ export function AppearancePage() {
       />
       <SettingsCard title={<span id="appearance-theme">{S.settings.theme}</span>}>
         <SettingsBlock anchor="theme" className="py-4">
-          <ThemeChoices
-            entries={offered}
-            owns={owns}
-            value={worn === undefined ? look.themeId : `${OWN}${worn.own.id}`}
-            dark={dark}
-            accent={look.accent}
-            onChange={choose}
-          />
+          <div className="grid grid-cols-2 gap-3 @[18rem]:grid-cols-3 @[34rem]:grid-cols-5">
+            <ThemeChoices
+              entries={offered}
+              owns={owns}
+              value={worn === undefined ? look.themeId : `${OWN}${worn.own.id}`}
+              dark={dark}
+              accent={look.accent}
+              onChange={choose}
+            />
+            <OwnThemeTile
+              themes={ownThemes}
+              own={worn?.own ?? null}
+              offered={offered}
+              set={set}
+              onRefused={setRefused}
+              className={THEME_PICTURE}
+            />
+          </div>
+          {refused !== null && (
+            <p role="alert" className="pt-3 text-sm text-destructive">
+              {refused}
+            </p>
+          )}
           {failedHint}
         </SettingsBlock>
         <ModeRow
@@ -719,52 +808,13 @@ export function AppearancePage() {
           own={worn?.paint?.[dark ? "dark" : "light"]["--ui-accent"]}
           onChange={set.accent}
         />
-        <OwnThemeRows
+        <TextSizeRow value={look.textSize} stage={stage} onChange={set.textSize} />
+        <OwnThemeRow
           themes={ownThemes}
           own={worn?.own ?? null}
           base={theme}
           look={worn?.look ?? null}
-          offered={offered}
           set={set}
-        />
-      </SettingsCard>
-      <SettingsCard title={S.settingsPage.sections.text}>
-        <TextSizeRow value={look.textSize} stage={stage} onChange={set.textSize} />
-        <FaceChoices<FontLatin>
-          kind="latin"
-          anchor="fonts"
-          icon={TypeIcon}
-          label={S.settings.fontLatin}
-          options={latinFaces}
-          themeFont={theme.fonts.sans}
-          ownFont={look.ownFonts.latin}
-          value={look.fontLatin}
-          onChange={set.fontLatin}
-          onBring={bring}
-        />
-        <FaceChoices<FontCjk>
-          kind="cjk"
-          icon={TypeSquareIcon}
-          label={S.settings.fontCjk}
-          options={cjkFaces}
-          themeFont={theme.fonts.cjk}
-          ownFont={look.ownFonts.cjk}
-          value={look.fontCjk}
-          onChange={set.fontCjk}
-          onBring={bring}
-        />
-        <FaceChoices<FontMono>
-          kind="mono"
-          anchor="code-font"
-          icon={BracesIcon}
-          label={S.settings.fontMono}
-          description={S.settings.fontMonoInfo}
-          options={monoFaces}
-          themeFont={theme.fonts.mono}
-          ownFont={look.ownFonts.mono}
-          value={look.fontMono}
-          onChange={set.fontMono}
-          onBring={bring}
         />
       </SettingsCard>
       <DialogPresence when={bringing}>
@@ -784,21 +834,62 @@ export function AppearancePage() {
           />
         )}
       </DialogPresence>
-      <Background setImage={set.image} setSettings={set.background} undone={undone} />
-      <SettingsCard title={S.settingsPage.sections.terminal}>
-        <TerminalRow value={look.terminalMode} dark={dark} onChange={set.terminalMode} />
+      <Background setImage={set.image} setSettings={set.background} undone={undone}>
+        {clarityRow}
+      </Background>
+      <SettingsCard>
+        <FontsRow
+          latin={look.fontLatin}
+          cjk={look.fontCjk}
+          mono={look.fontMono}
+          theme={theme}
+          own={look.ownFonts}
+        >
+          <FaceChoices<FontLatin>
+            kind="latin"
+            anchor="latin-font"
+            icon={TypeIcon}
+            label={S.settings.fontLatin}
+            options={latinFaces}
+            themeFont={theme.fonts.sans}
+            ownFont={look.ownFonts.latin}
+            value={look.fontLatin}
+            onChange={set.fontLatin}
+            onBring={bring}
+          />
+          <FaceChoices<FontCjk>
+            kind="cjk"
+            anchor="cjk-font"
+            icon={TypeSquareIcon}
+            label={S.settings.fontCjk}
+            options={cjkFaces}
+            themeFont={theme.fonts.cjk}
+            ownFont={look.ownFonts.cjk}
+            value={look.fontCjk}
+            onChange={set.fontCjk}
+            onBring={bring}
+          />
+          <FaceChoices<FontMono>
+            kind="mono"
+            anchor="code-font"
+            icon={BracesIcon}
+            label={S.settings.fontMono}
+            description={S.settings.fontMonoInfo}
+            options={monoFaces}
+            themeFont={theme.fonts.mono}
+            ownFont={look.ownFonts.mono}
+            value={look.fontMono}
+            onChange={set.fontMono}
+            onBring={bring}
+          />
+        </FontsRow>
       </SettingsCard>
-      <SettingsCard title={S.settings.themePacks.title}>
-        <SettingsLinkRow
-          anchor="theme-packs"
-          icon={PackageIcon}
-          label={user?.isAdmin === true ? S.settings.themePacks.manage : S.settings.themePacks.view}
-          // A member configures nothing there.
-          action={S.settingsPage.open}
-          description={S.settingsPage.scopeServer}
-          to={settingsPath({ category: "appearance", sub: [THEME_PACKS_PAGE] })}
-        />
-      </SettingsCard>
+      <SettingsFold id="appearance-more" title={S.settingsPage.more} holds={T.more}>
+        <SettingsCard>
+          <TerminalRow value={look.terminalMode} dark={dark} onChange={set.terminalMode} />
+        </SettingsCard>
+        <ThemePacks />
+      </SettingsFold>
     </>
   );
 }

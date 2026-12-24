@@ -2,7 +2,9 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { siAnthropic, siNvidia, siQwen } from "simple-icons";
-import { ModelMark, ProviderMark, brandColor, modelMarkData } from "../brand-mark";
+import { ModelMark, ModelName, ProviderMark, brandColor, modelMarkData } from "../brand-mark";
+import { ImportPickList } from "../models/group-import-picker";
+import { ModelWords } from "../model-picker/model-select";
 
 function logo(id: string, label: string) {
   return renderToStaticMarkup(createElement(ProviderMark, { id, label, className: "size-4" }));
@@ -52,6 +54,61 @@ describe("the provider mark shared by chat and the model picker", () => {
     // The box where the maker has no mark; nothing where the page draws the provider itself.
     expect(modelMarkData("openrouter", "Grok 5", "Grok 5")).toBeNull();
     expect(modelMarkData("penguin-go", "Space Bunny", "Space Bunny")).toBeUndefined();
+  });
+
+  it("stands before a chosen model's name in the ink of the text, at every width", () => {
+    const words = (provider: string, label: string, modelId = label) =>
+      renderToStaticMarkup(createElement(ModelWords, { provider, modelId, label, level: "High" }));
+    // Qwen has a colour of its own; a user's group and an unknown maker get the neutral mark.
+    for (const [provider, name, mark] of [
+      ["openrouter", "qwen3-max", siQwen.path],
+      ["my-group", "Space Bunny", "lucide-box"],
+      ["openrouter", "Grok 5", "lucide-box"],
+    ] as const) {
+      const html = words(provider, name);
+      expect(html.indexOf(mark)).toBeGreaterThan(0);
+      expect(html.indexOf(mark)).toBeLessThan(html.indexOf('data-leave="7"'));
+      expect(html).not.toMatch(/ hidden|fill:(?!currentColor)/);
+    }
+  });
+
+  it("stands before a model's name in a line of facts, in the ink of the text", () => {
+    const html = renderToStaticMarkup(
+      createElement(ModelName, { provider: "openrouter", modelId: "q", name: "Qwen3 Max" }),
+    );
+    expect(html).toContain(`d="${siQwen.path}"`);
+    expect(html).toContain("fill:currentColor");
+    expect(html.endsWith("Qwen3 Max")).toBe(true);
+    // A group's name beside the model's never chooses the mark.
+    const grouped = createElement(
+      ModelName,
+      { provider: "my-proxy", modelId: "llm-x", name: "llm-x" },
+      "llm-x (My GPT proxy)",
+    );
+    const neutral = createElement(ModelName, {
+      provider: "my-proxy",
+      modelId: "llm-x",
+      name: "llm-x",
+    });
+    expect(renderToStaticMarkup(grouped)).toBe(
+      renderToStaticMarkup(neutral).replace(/llm-x$/, "llm-x (My GPT proxy)"),
+    );
+  });
+
+  it("stands in the list of models to import, before each id", () => {
+    const html = renderToStaticMarkup(
+      createElement(ImportPickList, {
+        ids: ["qwen/qwen3-max", "llm-x"],
+        picked: new Set<string>(),
+        onChange: () => undefined,
+        disabled: false,
+      }),
+    );
+    const [, known, unknown] = html.split("data-pick-row=");
+    expect(known).toContain(`d="${siQwen.path}"`);
+    expect(known!.indexOf(siQwen.path)).toBeLessThan(known!.indexOf('data-slot="truncate"'));
+    expect(unknown).toContain('data-slot="model-selector-logo"');
+    expect(unknown).not.toContain(siQwen.path);
   });
 
   it("shifts a colour that is too faint on one theme, and leaves a near-black one to the text", () => {

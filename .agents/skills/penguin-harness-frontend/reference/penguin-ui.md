@@ -203,17 +203,17 @@ size, in all three forms, light and dark, and the greyscale row. A third party's
 gets no drawing: a monochrome SVG icon (`tint`) is its mark in white on a saturated tile picked
 from its id by a stable hash (`markTileOf`), anything else wears the default.
 
-**In the Web App the same drawings are the kit's `AppIcon`.** The registry above stays
-the one source; `pnpm --filter @prismshadow/penguin-kit gen:app-icons` writes each drawing as static
-SVG files (`packages/kit/src/assets/app-icons/`: a tile form and a small form, plus the mark tiles),
-which `AppIcon` loads with an `<img>` on first use, so the art never enters the kit's JavaScript
-(kit `test` fails on stale files). Draw an app with `<AppIcon app={appId} />` (main's app ids:
+**The Web App draws the owner's icons, not this registry's.** Each app, plugin and idea of ours is
+one SVG file in `packages/kit/src/assets/app-icons/` (2026-12-24), flat, with no tile, which the
+kit's `AppIcon` loads with an `<img>` on first use, so the art never enters the kit's JavaScript.
+Draw an app with `<AppIcon app={appId} />` (main's app ids:
 `terminal`, `models`, `<plugin>/<workbench>`) or `<AppIcon plugin={packageName} />`; a third
 party's Lucide or monochrome mark is `mark` + `hue`, its colour picture `image`. In the Web App every
 App Center surface goes through `TileIcon` (`library/workbench/src/web/app-center/app-icon-of.tsx`
 maps an entry to its app id and fallbacks). A grid of places to open (the App Center, the dock's start
-page) is the kit's `DestinationGrid`. The sidebar's destinations keep Kubai's colour style and its
-controls Kubai's line style; an app is its `AppIcon` wherever it appears.
+page) is the kit's `DestinationGrid`. In the sidebar, Agents, the App Center and
+the open apps are their `AppIcon` too; its other destinations keep Kubai's colour style and its controls
+Kubai's line style.
 
 Two marks deliberately live off that grid, because a two-stroke mark aliases when its grid and its
 render size disagree: `ChevronDown` (12×12, stroke 1.5) and `CloseIcon` (14×14, stroke 1.5). Charts,

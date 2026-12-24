@@ -6,19 +6,29 @@
  *
  * - Filters on top: an Agent (every one, or one "Project › Agent"), archived or not, last active
  *   more than N days ago (blank for any time; applied once typing rests), and the order. Clean up
- *   old chats opens on archived, idle for a month, everything chosen; Manage chats with no filter
- *   and nothing chosen. The filters, the list and the choice are kept while the reader is on
- *   another page.
+ *   old chats opens on what was idle for a month, Manage chats with no filter. Neither chooses
+ *   anything by itself: a chat deleted here is gone for good. The filters, the list and the choice
+ *   are kept while the reader is on another page.
  * - One group of rows (storage-review-list.tsx): the title, an Archived badge, a running mark on a
  *   conversation under way — which cannot be chosen — where it lives, its last activity and its
  *   size (its Trace and its scratchpad). The server lists at most 500; a muted line says so when
- *   more matched.
- * - The foot counts the choice and its size; Delete asks first, then deletes through the archive
- *   page's batch delete (the one way a conversation is deleted), says how many went and lists
- *   again. Deleting a chat does not move the measurement by itself, so a new one is asked for.
+ *   more matched. A conversation pinned in the sidebar is marked too.
+ * - The head's button chooses every row listed but the pinned ones, which are ticked one by one, and
+ *   says how many that is. The foot's button names the count and the size, and waits while the rows
+ *   are not yet those of the filters shown. It asks first (the count to type when it is more than
+ *   ten), and what it asks is what goes, whatever the list does meanwhile. The archive page's batch
+ *   delete (the one way a conversation is deleted) does it. A chat used since it was ticked is kept; a
+ *   server too old to tell is said to be, and nothing can be deleted.
+ *   While many go, the dialog counts them and can stop; it is there again for a reader who left and
+ *   came back. One message says how many went, and how many stayed and why, wherever the reader is
+ *   by then; the list is read again. Deleting a chat does not move the measurement by itself, so a
+ *   new one is asked for.
  */
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { TriangleAlertIcon } from "lucide-react";
 import {
+  Alert,
+  AlertDescription,
   Badge,
   Input,
   Select,
@@ -31,7 +41,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@prismshadow/penguin-kit";
-import { toastSuccess } from "@prismshadow/penguin-ui";
+import { toastError, toastInfo, toastSuccess } from "@prismshadow/penguin-ui";
 import type {
   StorageSessionListing,
   StorageSessionRow,
@@ -41,6 +51,8 @@ import type {
 import {
   formatDateTime,
   formatRelativeShort,
+  pinnedSessions,
+  toastApiError,
   type SettingsPageProps,
 } from "@prismshadow/penguin-web-plugin";
 import { useStore } from "zustand/react";
@@ -56,6 +68,7 @@ import {
   chosenSessions,
   createSessionsStore,
   sessionBytes,
+  BATCH_MAX,
   type SessionFilters,
 } from "./storage-sessions-state";
 import { S } from "./strings";
@@ -92,9 +105,24 @@ function parseOlderDays(text: string): number | null | undefined {
   return n >= CLEANUP_MIN_DAYS && n <= CLEANUP_MAX_DAYS ? n : undefined;
 }
 
+const sameFilters = (a: SessionFilters, b: SessionFilters) =>
+  a.agent?.projectId === b.agent?.projectId &&
+  a.agent?.agentId === b.agent?.agentId &&
+  a.listing === b.listing &&
+  a.olderThanDays === b.olderThanDays &&
+  a.sort === b.sort;
+
+/** The conversations of `rows` pinned in this browser's sidebar. */
+function pinnedOf(rows: readonly StorageSessionRow[]): ReadonlySet<string> {
+  const pinned = new Set<string>();
+  for (const projectId of new Set(rows.map((row) => row.projectId)))
+    for (const id of pinnedSessions(projectId)) pinned.add(id);
+  return pinned;
+}
+
 /** A conversation as a review row. */
-function rowOf(row: StorageSessionRow): ReviewItem {
-  const marks = row.archived || row.running;
+function rowOf(row: StorageSessionRow, pinned: boolean): ReviewItem {
+  const marks = row.archived || row.running || pinned;
   return {
     key: row.sessionId,
     title: row.title ?? S.storage.untitledChat,
@@ -102,6 +130,7 @@ function rowOf(row: StorageSessionRow): ReviewItem {
       ? {
           trail: (
             <>
+              {pinned && <Badge variant="secondary">{S.storage.chats.pinned}</Badge>}
               {row.archived && <Badge variant="secondary">{S.storage.chats.archived}</Badge>}
               {row.running && (
                 <Tooltip>
@@ -119,14 +148,18 @@ function rowOf(row: StorageSessionRow): ReviewItem {
     time: formatRelativeShort(row.lastActiveAt),
     timeTitle: formatDateTime(row.lastActiveAt),
     value: formatSize(sessionBytes(row)),
+    ...(pinned ? { apart: true } : {}),
     ...(row.running ? { disabled: true, disabledReason: S.storage.chats.running } : {}),
   };
 }
 
-/** What a review opens on: its first filters, and whether its first list is all chosen. */
+/** More conversations than this go at once only after their count is typed. */
+const TYPE_ABOVE = 10;
+
+/** What a review opens on: its first filters. */
 const PRESETS = {
-  old: { start: OLD_SESSIONS, chooseAll: true, title: () => S.storage.cleanOld },
-  all: { start: ALL_SESSIONS, chooseAll: false, title: () => S.storage.manageSessions },
+  old: { start: OLD_SESSIONS, title: () => S.storage.cleanOld },
+  all: { start: ALL_SESSIONS, title: () => S.storage.manageSessions },
 } as const;
 
 /** The filters as they stand in their controls. */
@@ -145,8 +178,8 @@ export const StorageAllChatsReview = (props: SettingsPageProps) => (
 );
 
 function SessionsReview({ preset, kept, foot }: SettingsPageProps & { preset: "old" | "all" }) {
-  const { start, chooseAll, title } = PRESETS[preset];
-  const store = useKept(kept, `review:${preset}`, () => createSessionsStore(reportFailure));
+  const { start, title } = PRESETS[preset];
+  const store = useKept(kept, `review:${preset}`, createSessionsStore);
   const state = useStore(store);
   // The Agent filter offers the usage's Projects and Agents.
   const usage = useUsageStore(kept);
@@ -174,29 +207,53 @@ function SessionsReview({ preset, kept, foot }: SettingsPageProps & { preset: "o
     const current = store.getState();
     const typed = current.list !== null && current.filters.olderThanDays !== olderThanDays;
     const timer = setTimeout(
-      () => {
-        // Clean up old chats chooses everything on its first list, and only then.
-        const first = store.getState().list === null;
-        void store.getState().load(filters, { chooseAll: chooseAll && first });
-      },
+      () => void store.getState().load(filters),
       typed ? DAYS_DEBOUNCE_MS : 0,
     );
     return () => clearTimeout(timer);
-  }, [store, chooseAll, agent, listing, days, sort]);
+  }, [store, agent, listing, days, sort]);
 
+  const { asked, run } = state;
   const chosen = chosenSessions(state);
   const count = chosen.length;
   const bytes = chosen.reduce((n, row) => n + sessionBytes(row), 0);
 
+  // The rows are those of the filters shown: not while a change of them waits or is being read.
+  const olderThanDays = parseOlderDays(days);
+  const oldServer = state.list !== null && state.list.asOf === undefined;
+  const settled =
+    !oldServer &&
+    !state.loading &&
+    state.error === null &&
+    olderThanDays !== undefined &&
+    sameFilters(state.filters, { agent: agentOf(agent), listing, olderThanDays, sort });
+  const ask = () => {
+    if (store.getState().ask() !== null) setConfirming(true);
+  };
+
   const remove = async () => {
-    const deleted = await store.getState().remove();
+    if (asked === null) return;
+    const removing = store.getState().remove(asked);
+    // The run holds the dialog from here on.
     setConfirming(false);
-    if (deleted === null) return;
-    toastSuccess(S.storage.chats.deleted(deleted));
-    void usage.getState().refresh();
+    const outcome = await removing;
+    const { deleted, failed, unsure, left, failure } = outcome;
+    const said = S.storage.chats.outcome(outcome);
+    if (failure !== undefined) {
+      // Refused before anything was done: the reason is all there is to say.
+      if (left === asked.ids.length) reportFailure(failure.reason, failure.error);
+      else {
+        const text = S.storage.chats.brokeOff(said, failure.reason);
+        toastApiError(failure.error, { text });
+      }
+    } else if (failed > 0) toastError(said);
+    else if (left > 0 || deleted === 0) toastInfo(said);
+    else toastSuccess(said);
+    if (deleted + unsure > 0) void usage.getState().refresh();
   };
 
   const list = state.list;
+  const pinned = useMemo(() => pinnedOf(list?.sessions ?? []), [list]);
   const group: ReviewGroup | null =
     list === null || list.sessions.length === 0
       ? null
@@ -204,8 +261,13 @@ function SessionsReview({ preset, kept, foot }: SettingsPageProps & { preset: "o
           key: "chats",
           label: S.storage.chats.group,
           total: formatSize(list.sessions.reduce((n, row) => n + sessionBytes(row), 0)),
-          items: list.sessions.map((row) => rowOf(row)),
+          selectAll: S.storage.chats.selectShown(
+            list.sessions.filter((row) => !row.running && !pinned.has(row.sessionId)).length,
+          ),
+          items: list.sessions.map((row) => rowOf(row, pinned.has(row.sessionId))),
         };
+
+  const going = asked?.ids.length ?? 0;
 
   const agentOptions = [
     { value: ALL_AGENTS, label: S.storage.chats.allAgents },
@@ -290,6 +352,12 @@ function SessionsReview({ preset, kept, foot }: SettingsPageProps & { preset: "o
                 {S.storage.chats.loadFailed(state.error)}
               </p>
             )}
+            {oldServer && (
+              <Alert variant="warning">
+                <TriangleAlertIcon />
+                <AlertDescription>{S.storage.chats.oldServer}</AlertDescription>
+              </Alert>
+            )}
             {group === null ? (
               <ReviewEmpty>{S.storage.chats.empty}</ReviewEmpty>
             ) : (
@@ -311,17 +379,38 @@ function SessionsReview({ preset, kept, foot }: SettingsPageProps & { preset: "o
         group === null ? null : (
           <ReviewFoot
             count={count}
-            bytes={bytes}
-            busy={state.busy}
-            onDelete={() => setConfirming(true)}
+            status={
+              count === 0
+                ? S.storage.chats.chooseFirst
+                : S.storage.chats.chosen(count, list?.sessions.length ?? 0)
+            }
+            label={S.storage.chats.deleteChosen(count, formatSize(bytes))}
+            busy={run !== null || !settled}
+            onDelete={ask}
           />
         ),
       )}
       <DeleteConfirm
-        open={confirming}
-        title={S.storage.chats.confirmTitle(count)}
-        body={S.storage.chats.confirmBody(count, formatSize(bytes))}
-        busy={state.busy}
+        open={confirming || run !== null}
+        title={S.storage.chats.confirmTitle(going)}
+        body={S.storage.chats.confirmBody(going, formatSize(asked?.bytes ?? 0))}
+        label={S.storage.chats.confirmDelete(going)}
+        typed={going > TYPE_ABOVE ? String(going) : undefined}
+        busy={run !== null}
+        progress={
+          run !== null && going > BATCH_MAX
+            ? {
+                ...run,
+                total: going,
+                title: S.storage.chats.deletingTitle(going),
+                body: S.storage.chats.deletingBody,
+                label: run.stopping
+                  ? S.storage.chats.stopping(run.done, going)
+                  : S.storage.chats.deleting(run.done, going),
+                onStop: () => store.getState().stop(),
+              }
+            : undefined
+        }
         onClose={() => setConfirming(false)}
         onConfirm={() => void remove()}
       />

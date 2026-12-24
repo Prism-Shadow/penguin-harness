@@ -25,6 +25,7 @@ export {
   navigate,
   offerPanel,
   openPanel,
+  pinnedSessions,
   requestSettings,
   retryDownload,
   revealDownload,

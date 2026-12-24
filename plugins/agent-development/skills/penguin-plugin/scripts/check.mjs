@@ -31,6 +31,9 @@ if (!base || !token || missing) {
 }
 /** How long --follow waits for the main conversation's task_end. */
 const FOLLOW_LIMIT_MS = 60_000;
+/** How long one answer may take, and how often the wait says so: a busy machine compiles slowly. */
+const ANSWER_LIMIT_MS = 300_000;
+const STILL_LOADING_MS = 15_000;
 /** One JSON request to the injected server; a refusal rejects with the server's own message. */
 async function request(method, route, body) {
   const url = new URL(route, base);
@@ -45,7 +48,6 @@ async function request(method, route, body) {
           authorization: `Bearer ${token}`,
           ...(payload === undefined ? {} : { "content-type": "application/json" }),
         },
-        timeout: 30000,
       },
       (res) => {
         let text = "";
@@ -72,7 +74,19 @@ async function request(method, route, body) {
         });
       },
     );
-    req.on("timeout", () => req.destroy(new Error("Workbench check timed out after 30 seconds")));
+    let waited = 0;
+    const wait = setInterval(() => {
+      waited += STILL_LOADING_MS;
+      if (waited < ANSWER_LIMIT_MS)
+        console.error(`Still loading after ${waited / 1000} seconds. Waiting for the server.`);
+      else
+        req.destroy(
+          new Error(
+            `No answer in ${waited / 60_000} minutes. The server goes on loading by itself: run this command again before you change any file.`,
+          ),
+        );
+    }, STILL_LOADING_MS);
+    req.on("close", () => clearInterval(wait));
     req.on("error", reject);
     req.end(payload);
   });

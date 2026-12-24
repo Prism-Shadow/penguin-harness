@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import type { SessionInfo } from "@prismshadow/penguin-server/api";
+import type { LaidOutSession } from "@prismshadow/penguin-web/internal";
 import {
   collapsedGroupsKey,
   isSidebarRow,
@@ -28,7 +28,7 @@ export function useMainSidebarSessions(scope: ReturnType<typeof useMainSidebarIn
    */
   const sessions = useMemo(() => allSessions.filter(isSidebarRow), [allSessions]);
   const byAgent = useMemo(() => {
-    const map = new Map<string, SessionInfo[]>();
+    const map = new Map<string, LaidOutSession[]>();
     for (const [agentId, rows] of allByAgent) map.set(agentId, rows.filter(isSidebarRow));
     return map;
   }, [allByAgent]);

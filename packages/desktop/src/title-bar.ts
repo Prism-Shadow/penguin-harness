@@ -1,9 +1,9 @@
 /**
- * An app window's title bar (the main window's, and a New Window's): the system's is hidden on every platform, and there is no band
- * across the window's top. The Web App's top row is the window's: the sidebar's top row holds the
- * traffic lights' inset, the sidebar toggle and back and forward, and the content pane's header
- * beside it drags the window. Pure — no Electron imports — so it unit-tests under plain vitest,
- * and the preload (preload.ts) bundles it.
+ * An app window's title bar (the main window's, and a New Window's): the system's is hidden on
+ * every platform. The Web App's top row is the window's: one thin bar over the whole width with the
+ * traffic lights, the sidebar button, back, forward and search at its start and the page's title
+ * and actions after them. Its empty parts drag the window. Pure — no Electron imports — so it
+ * unit-tests under plain vitest, and the preload (preload.ts) bundles it.
  *
  * - macOS keeps the traffic lights (`hiddenInset`), placed in the page's top row: on the row's
  *   default centre here (`trafficLightPosition`) or where a page last had it, then wherever the
@@ -27,16 +27,9 @@ export const TITLE_BAR_HEIGHT = 36;
 
 /**
  * The page's top row before any page has said otherwise, in Frost, the theme a browser starts in,
- * at its text size (a spacing unit of 4.48px): the window edge's gap above the content pane, 2
- * units, plus a pane header of 12.
+ * at its text size: 7 spacing units of 4.48px, with everything on its middle line.
  */
-const DEFAULT_TOP_ROW_HEIGHT = 63;
-
-/**
- * Where that row's buttons are centred: on the pane header's line, below the gap. Half the row's
- * height would put the lights above it, and they would drop as the first page loads.
- */
-const DEFAULT_ROW_CENTER = 35.84;
+const DEFAULT_ROW_CENTER = 15.68;
 
 /** The traffic lights' left edge, in points from the window's left, whatever the page's zoom. */
 export const TRAFFIC_LIGHT_X = 16;
@@ -56,7 +49,7 @@ export function trafficLightPosition(centerY: number): { x: number; y: number } 
 export type TitleBarWindowOptions =
   | {
       titleBarStyle: "hiddenInset";
-      titleBarOverlay: { height: number };
+      titleBarOverlay: true;
       trafficLightPosition: { x: number; y: number };
     }
   | { titleBarStyle: "hidden" };
@@ -69,7 +62,9 @@ export function titleBarWindowOptions(
   if (platform === "darwin") {
     return {
       titleBarStyle: "hiddenInset",
-      titleBarOverlay: { height: DEFAULT_TOP_ROW_HEIGHT },
+      // Never with a height of its own: Electron 43 then moves the lights three points for each one
+      // they are asked to move, until the window is next resized.
+      titleBarOverlay: true,
       trafficLightPosition: trafficLightPosition(rowCenter),
     };
   }

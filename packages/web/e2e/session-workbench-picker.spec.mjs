@@ -3,6 +3,26 @@ import { provisionAndLogin } from "./auth.mjs";
 import { setAccountPrefs } from "./account-prefs.mjs";
 import { watchApi } from "./api-socket.mjs";
 
+/** Notes the height of the terminal panel on screen in every frame, until `panelHeights` asks. */
+const watchPanelHeights = (page) =>
+  page.evaluate(() => {
+    window.__heights = new Set();
+    const look = () => {
+      if (window.__heights === undefined) return;
+      for (const panel of document.querySelectorAll('[data-testid="terminal-panel"]'))
+        if (panel.checkVisibility()) window.__heights.add(Math.round(panel.offsetHeight));
+      requestAnimationFrame(look);
+    };
+    look();
+  });
+/** The heights the panel has had since. */
+const panelHeights = (page) =>
+  page.evaluate(() => {
+    const heights = [...window.__heights];
+    delete window.__heights;
+    return heights;
+  });
+
 test("an App Center workbench lists archived Sessions and closes only their selected terminal groups", async ({
   page,
 }) => {
@@ -136,6 +156,7 @@ test("an App Center workbench lists archived Sessions and closes only their sele
       (await (await page.request.get("/api/sessions/" + owner.sessionId)).json()).session;
     const original = await readOwner();
     expect(original.archived).toBe(owner === first);
+    await watchPanelHeights(page);
     await row.click();
     const activeGroup = page.locator('[data-testid="terminal-panel"]:visible');
     await expect(activeGroup.getByTestId("terminal-tab")).toHaveCount(expectedCount);
@@ -154,6 +175,13 @@ test("an App Center workbench lists archived Sessions and closes only their sele
           .evaluateAll((tabs) => tabs.map((tab) => tab.getAttribute("data-tab-id")))
       ).sort(),
     ).toEqual(owned.map((t) => t.id).sort());
+    // The panel fills its dock from its first frame on, also as another shell is chosen.
+    for (const tab of await activeGroup.getByTestId("terminal-tab").all()) {
+      await tab.click();
+      await expect(tab).toHaveAttribute("data-active", "true");
+      await page.waitForTimeout(400);
+    }
+    expect(await panelHeights(page)).toHaveLength(1);
     expect(await readOwner()).toMatchObject({
       sessionId: original.sessionId,
       source: original.source,
@@ -211,9 +239,9 @@ test("an App Center workbench lists archived Sessions and closes only their sele
   const composer = chat.locator('[data-slot="composer"] textarea').first();
   await composer.fill("Keep my draft while browsing");
   for (const kind of ["workspace", "memory", "agents", "trace"]) {
-    // A closed tab leaves its dock open on the start page; the dock's × puts it away, and the
+    // A closed tab leaves its dock open on the start page; its button in the top bar puts it away, and the
     // Shortcuts launcher comes back.
-    await page.locator('[data-testid="dock"][data-open="true"]').getByTestId("dock-close").click();
+    await page.locator('[data-testid^="dock-toggle-"][aria-pressed="true"]').click();
     await page.getByRole("button", { name: "Shortcuts", exact: true }).click();
     await page.getByTestId("dock-launcher-open-" + kind).click();
     const tab = page.locator(

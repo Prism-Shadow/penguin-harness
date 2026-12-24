@@ -1,7 +1,13 @@
 import { Activity, memo, useMemo, type ReactNode } from "react";
 import { Button } from "@prismshadow/penguin-kit";
-import { MessageSquareIcon, MessagesSquareIcon } from "lucide-react";
-import { S, apiErrorText } from "@prismshadow/penguin-web/internal";
+import { MessagesSquareIcon } from "lucide-react";
+import {
+  ListFailedState,
+  S,
+  apiErrorText,
+  latestConversation,
+  withoutOrgSessions,
+} from "@prismshadow/penguin-web/internal";
 import { MessageStream } from "../message-stream";
 import { RunningSubagentsProvider } from "../running-subagents";
 import { ChatDropRegion } from "../drop-zone";
@@ -17,7 +23,7 @@ import {
   offlineItems,
 } from "../offline-session-history";
 import { HistoryLoadFailed } from "../history-load-failed";
-import { KeptBackToggle } from "../dock-toggles";
+import { PanelSwitches } from "../dock-toggles";
 import { HistoryBars, HistoryLoading } from "../history-loading";
 import { RequestFailureDialog } from "../request-failure-dialog";
 import { MachineRestartNotice } from "../machine-restart-notice";
@@ -43,6 +49,7 @@ import { releaseSessionCache } from "../../lib/session-cache-release";
 import type { MainChatView } from "./main-chat-view";
 import { PaneState } from "./transcript-parts";
 import { Arrival } from "../arrival";
+import { EmptyChatBrand } from "../start-brand";
 import { ComposerFooter } from "./composer-footer";
 
 /** The scroll-up backfill while the conversation's machine is out of reach. */
@@ -133,15 +140,30 @@ const MainChatStream = memo(function MainChatStream({
   );
 });
 
-/** Whether the page still reads the conversation it opens: its record, or then its messages. */
+/**
+ * Whether the page is about to open another conversation, or a new one where there is none: the
+ * address changes right after this render (session/main-chat-lifecycle.tsx). A page behind another
+ * one does that once it is in front.
+ */
+function goesOn(scope: MainChatView): boolean {
+  return (
+    scope.routeOutcome === "redirect" &&
+    (scope.paneFocused || latestConversation(withoutOrgSessions(scope.allConversations())) !== null)
+  );
+}
+
+/** Whether the page still waits for the conversation it opens: which one, its record, or then its messages. */
 export function awaitsHistory(scope: MainChatView): boolean {
   if (scope.draft) return false;
   if (!scope.selected)
     return (
       scope.routeOutcome !== "deleted" &&
-      (scope.sessionsLoading || (scope.routeSessionPending && scope.probeUnanswered === null))
+      scope.listFailure === null &&
+      (scope.sessionsLoading ||
+        (scope.routeSessionPending && scope.probeUnanswered === null) ||
+        goesOn(scope))
     );
-  return !scope.stream.error && (scope.stream.loading || !scope.repliesReady);
+  return scope.historyFailure === null && (scope.stream.loading || !scope.repliesReady);
 }
 
 export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
@@ -151,6 +173,8 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
     company,
     projectId,
     sessionsLoading,
+    listFailure,
+    historyFailure,
     machineLabels,
     removeSession,
     replace,
@@ -199,6 +223,8 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
   // A conversation whose machine is out of reach (or was, and is being read afresh): its
   // transcript stays where it is, read-only, and the input box carries the machine's state.
   const offline = offlineHistory && (selected || routeSessionPending) ? offlineHistory : null;
+  // The list has said all it will for now: what is in it, or that it could not be read.
+  const listSettled = !sessionsLoading || listFailure !== null;
   const liveReady = !stream.loading && !stream.error && repliesReady;
   const copy = offline !== null ? offlineItems(offline) : null;
   // While the live read cannot show (held for the machine, reading again now that it is back,
@@ -226,6 +252,7 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
               />
             )
           }
+          switches={showDocks && <PanelSwitches agents={subagentQuestions} />}
         >
           <div data-dock-bottom-area className="flex min-h-0 min-w-0 flex-1 flex-col">
             {/* The chat area, and the only region a dragged file may be dropped on (#311): it
@@ -234,7 +261,6 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                 it (terminal panes included) are all outside, where a file drop is inert (see
                 drop-zone.tsx). `relative` bounds the drop overlay to this column. */}
             <ChatDropRegion className="relative flex min-h-0 min-w-0 flex-1 flex-col">
-              {draft && <KeptBackToggle />}
               {draft ? (
                 // Draft state: DraftView's vertically centered input card + Agent / Workspace
                 // selection panel; the Session is only created once the first message is sent. Keyed
@@ -288,15 +314,16 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                         <div className="min-h-0 flex-1">
                           {offline !== null ? (
                             <OfflineHistoryNote copy={offline.copy} />
-                          ) : stream.error ? (
+                          ) : historyFailure !== null ? (
                             // History failed to load: say why and offer the way on, instead of staying on
                             // a misleading empty state — for a conversation on a machine out of reach,
                             // the machine's state rather than the transport's error.
                             <HistoryLoadFailed
                               projectId={projectId}
                               sessionId={selected.sessionId}
-                              error={stream.error}
-                              cause={stream.errorCause}
+                              error={historyFailure.error}
+                              cause={historyFailure.cause}
+                              asking={historyFailure.asking}
                               onRetry={stream.retry}
                             />
                           ) : (
@@ -324,15 +351,7 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                           {showCopy && copy.length === 0 ? (
                             <OfflineHistoryNote copy={{ items: copy }} />
                           ) : emptyChat ? (
-                            // Whole or not at all: with too little room over the message box the
-                            // mark goes first, then the words, instead of standing cut.
-                            <div className="@container-[size]/empty-chat h-full">
-                              <PaneState
-                                className="[@container_empty-chat_(height<4.5rem)]:hidden [@container_empty-chat_(height<8rem)]:[&_[data-slot=empty-icon]]:hidden"
-                                icon={<MessageSquareIcon />}
-                                title={S.chat.emptyGreeting}
-                              />
-                            </div>
+                            <EmptyChatBrand />
                           ) : (
                             // An organization's conversation cites the organization's files
                             // by path; they read as capsules, as they do in its channels, and a
@@ -426,8 +445,7 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                       disconnected={scope.disconnectedMachineIds}
                       labels={machineLabels}
                     />
-                  ) : routeOutcome === "deleted" ||
-                    (!sessionsLoading && routeOutcome === "notFound") ? (
+                  ) : routeOutcome === "deleted" || (listSettled && routeOutcome === "notFound") ? (
                     // Gone, or a dead link: said in place, with the one way on that fits the mode
                     // — a new conversation, or back to the organization in company mode.
                     <GoneConversation
@@ -441,15 +459,20 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                       onNewChat={company.workMode === "company" ? null : scope.newChatWithTyped}
                       onOverview={() => navigate("/org")}
                     />
-                  ) : !sessionsLoading && scope.probeUnanswered && scope.routeSessionId ? (
+                  ) : listSettled && scope.probeUnanswered && scope.routeSessionId ? (
                     <HistoryLoadFailed
                       projectId={projectId}
                       sessionId={scope.routeSessionId}
                       error={apiErrorText(scope.probeUnanswered.cause)}
                       cause={scope.probeUnanswered.cause}
+                      asking={routeSessionPending}
                       onRetry={scope.retryRoute}
                     />
-                  ) : sessionsLoading || routeSessionPending ? (
+                  ) : listFailure !== null && !scope.routeSessionId ? (
+                    // No conversation is named, and which one was last isn't known.
+                    <ListFailedState failure={listFailure} />
+                  ) : sessionsLoading || routeSessionPending || goesOn(scope) ? (
+                    // Nothing is said of a list with conversations in it: the last one opens next.
                     <HistoryBars />
                   ) : (
                     <PaneState icon={<MessagesSquareIcon />} title={S.chat.noSessions}>

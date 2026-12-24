@@ -2,7 +2,7 @@
  * A dock tool's icon, the one every place of the dock draws: the "+" menu's rows, the launcher's
  * menu, the start page's cards and the tabs. It is the kit's `AppIcon` by the tool's id, a dock
  * panel's kind, which is the tool's app id (main's naming: `terminal`, `workspace`,
- * `builtin-browser`, `app-center`): a tool we ship wears its full-colour drawing; one without a
+ * `builtin-browser`, `app-center`): a tool we ship wears its own drawing; one without a
  * drawing (a plugin's panel) its own line glyph in white on a tile its id picks; a tool nothing is
  * known of (a plugin's tab stored before the plugin loads) the default app icon.
  */
@@ -28,10 +28,10 @@ export function useMenuIconsRead(ids: readonly string[]): void {
     const next = () => {
       const id = left.shift();
       if (id === undefined) return;
-      const file = APP_ICON_FILES[id.replace("/", "--") + "flat"];
+      const file = APP_ICON_FILES[id.replace("/", "--")];
       if (file !== undefined) {
         const image = new Image();
-        image.src = file[0];
+        image.src = file;
         read.set(id, image);
         void image.decode().catch(() => undefined); // The menu's own image reports it.
       }

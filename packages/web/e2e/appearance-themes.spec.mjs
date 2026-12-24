@@ -49,12 +49,22 @@ async function open(page, prefs = {}) {
 // The other specs use the same account.
 test.afterEach(async ({ page }) => {
   await page.goto("about:blank");
-  await setAccountPrefs(page.request, { themeId: "modern", ownThemes: null, ownTheme: null });
+  await setAccountPrefs(page.request, {
+    themeId: "modern",
+    textSize: "m",
+    ownThemes: null,
+    ownTheme: null,
+  });
 });
 const themes = (page) => page.getByRole("radiogroup", { name: "Theme", exact: true });
 const value = (page, name) =>
   page.evaluate((n) => document.documentElement.style.getPropertyValue(n), name);
-const customize = (page) => page.getByRole("button", { name: "Customize", exact: true }).click();
+/** The tile after the last theme, and one of the two ways it offers. */
+async function fromTile(page, way) {
+  await page.getByRole("button", { name: "Make or import", exact: true }).click();
+  await page.getByRole("menuitem", { name: way }).click();
+}
+const customize = (page) => fromTile(page, "Customize this theme");
 async function color(page, name, hex) {
   await page.getByRole("button", { name: new RegExp(`^#[0-9a-f]{6}, ${name}$`) }).click();
   const box = page.getByRole("dialog").getByRole("textbox");
@@ -139,6 +149,10 @@ test("corners held under the pointer show in the preview, then everywhere", asyn
   const box = await slider.boundingBox();
   const before = await value(page, "--ui-radius-md");
   const y = box.y + box.height / 2;
+  // The preview is out of view by here: the corner in the row is as round as the number says.
+  const sample = page.locator("[data-slot=corner-sample]");
+  const place = await sample.boundingBox();
+  const seen = [];
   await page.mouse.move(box.x + 8, y);
   await page.mouse.down();
   // Slower than a drag's own pace: each step alone is a single change.
@@ -146,9 +160,97 @@ test("corners held under the pointer show in the preview, then everywhere", asyn
     await page.mouse.move(box.x + box.width * part, y);
     await page.waitForTimeout(300);
     expect(await value(page, "--ui-radius-md")).toBe(before);
+    seen.push(await sample.evaluate((el) => getComputedStyle(el).borderStartStartRadius));
+    await expect(sample.locator("xpath=following-sibling::*[1]")).toHaveText(
+      seen.at(-1).replace("px", " px"),
+    );
+    expect(await sample.boundingBox()).toEqual(place);
+    expect(await slider.boundingBox()).toEqual(box);
   }
+  expect(new Set(seen).size).toBe(3);
   await page.mouse.up();
   await expect.poll(() => value(page, "--ui-radius-md")).not.toBe(before);
+});
+
+test("Esc lets go of held corners with nothing changed", async ({ page }) => {
+  await open(page);
+  await customize(page);
+  const slider = page
+    .locator("[data-slot=slider]")
+    .filter({ has: page.getByRole("slider", { name: "Corners" }) });
+  const preview = page.locator("[data-slot=appearance-preview] > [inert]");
+  await slider.scrollIntoViewIfNeeded();
+  const box = await slider.boundingBox();
+  const before = await preview.getAttribute("style");
+  await page.mouse.move(box.x + 8, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * 0.8, box.y + box.height / 2, { steps: 4 });
+  await expect.poll(() => preview.getAttribute("style")).not.toBe(before);
+  await page.keyboard.press("Escape");
+  const rests = async () => {
+    await expect.poll(() => preview.getAttribute("style")).toBe(before);
+    await expect(page.locator("[data-slot=corner-sample] + span")).toHaveText("Theme");
+    await expect(page).toHaveURL(/\/appearance\/customize$/);
+  };
+  await rests();
+  await page.mouse.move(box.x + box.width * 0.4, box.y + box.height / 2);
+  await page.mouse.up();
+  await rests();
+});
+
+for (const textSize of ["m", "xl"])
+  test(`the corners' slider is long enough to aim with in every window at ${textSize}`, async ({
+    page,
+  }) => {
+    test.setTimeout(120_000);
+    await open(page, { textSize });
+    await customize(page);
+    const input = page.getByRole("slider", { name: "Corners" });
+    const slider = page.locator("[data-slot=slider]").filter({ has: input });
+    const short = [];
+    for (const changed of [false, true]) {
+      if (changed) {
+        await page.setViewportSize({ width: 1440, height: 900 });
+        await input.press("ArrowRight");
+      }
+      for (let width = 1440; width >= 390; width -= 14) {
+        await page.setViewportSize({ width, height: 900 });
+        await page.evaluate(() => new Promise((done) => requestAnimationFrame(done)));
+        const long = (await slider.boundingBox()).width;
+        if (long < 110) short.push([changed, width, Math.round(long)]);
+      }
+    }
+    expect(short).toEqual([]);
+  });
+
+test("with twenty themes one more is refused, and the line goes with the first that is deleted", async ({
+  page,
+}) => {
+  const twenty = Array.from({ length: 20 }, (_, n) => ({
+    ...MOSS,
+    id: `moss00${String(n).padStart(2, "0")}`,
+    name: `Moss ${n}`,
+  }));
+  await open(page, { ownThemes: twenty, ownTheme: twenty[0].id });
+  const chooser = page.waitForEvent("filechooser");
+  await fromTile(page, "Import a theme file…");
+  await (
+    await chooser
+  ).setFiles({
+    name: "guest.json",
+    mimeType: "application/json",
+    buffer: Buffer.from("{}"),
+  });
+  const said = page.getByText("You can keep up to 20 themes. Delete one first.");
+  await expect(said).toBeVisible();
+  await page
+    .locator("[data-slot=item]")
+    .filter({ hasText: "Moss 0" })
+    .getByRole("button", { name: "Delete" })
+    .click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Delete" }).click();
+  await expect(page.getByRole("radio", { name: /^Moss 0/ })).toHaveCount(0);
+  await expect(said).toHaveCount(0);
 });
 
 test("text nobody could read stays in the preview", async ({ page }) => {
@@ -171,7 +273,7 @@ test("a theme is passed on as values, and only values are taken in", async ({ pa
   expect(file).toMatchObject({ kind: "penguin-theme", name: "Moss", light: MOSS.light });
 
   const chooser = page.waitForEvent("filechooser");
-  await page.getByRole("button", { name: "Import theme" }).click();
+  await fromTile(page, "Import a theme file…");
   await (
     await chooser
   ).setFiles({
@@ -234,6 +336,58 @@ test("text nobody could read is not saved: Save leads to the way to mend it", as
   await adjust.press("Enter");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByRole("dialog", { name: "Name your theme" })).toBeVisible();
+});
+
+test("text unreadable in both modes is mended in one after the other", async ({ page }) => {
+  const own = { ...MOSS, light: { text: "#f0f0f0" }, dark: { text: "#333333" } };
+  await open(page, { ownThemes: [own], ownTheme: own.id });
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  const adjust = page.getByRole("button", { name: "Adjust" });
+  const save = page.getByRole("button", { name: "Save", exact: true });
+  await adjust.press("Enter");
+  // The button is gone with what it mended, and the keyboard's place is on the colour beside it.
+  await expect(adjust).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /, Text$/ })).toBeFocused();
+  await save.click();
+  await expect(page.getByText(/Not saved: in dark mode, text on .* can't be read/)).toBeVisible();
+  await expect(page.getByRole("radio", { name: "Dark", exact: true })).toBeChecked();
+  await expect(adjust).toBeFocused();
+  await adjust.press("Enter");
+  await expect(adjust).toHaveCount(0);
+  await save.click();
+  await expect(themes(page).getByRole("radio", { name: /^Moss/ })).toBeChecked();
+});
+
+test("text that no colour makes easy to read is adjusted once in each mode", async ({ page }) => {
+  // On a middle grey neither black nor white reaches the contrast asked for.
+  const grey = { main: "#777777", text: "#8a8a8a" };
+  const own = { ...MOSS, light: grey, dark: grey };
+  await open(page, { ownThemes: [own], ownTheme: own.id });
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  // The accent has an Adjust of its own.
+  const adjust = page
+    .getByRole("alert")
+    .filter({ hasText: /^Text on/ })
+    .getByRole("button", { name: "Adjust" });
+  const faint = page.getByText(/^Text on .* has a contrast of/);
+  const mode = (name) => page.getByRole("radio", { name, exact: true });
+  for (const name of ["Light", "Dark"]) {
+    await mode(name).click();
+    await expect(faint).toBeVisible();
+    await adjust.click();
+    // As good as it gets: it is still said, and there is nothing more to press.
+    await expect(faint).toBeVisible();
+    await expect(adjust).toHaveCount(0);
+  }
+  // Each mode remembers its own.
+  await mode("Light").click();
+  await expect(faint).toBeVisible();
+  await expect(adjust).toHaveCount(0);
+  await color(page, "Text", "#8a8a8a");
+  await expect(adjust).toBeVisible();
+  await mode("Dark").click();
+  await expect(faint).toBeVisible();
+  await expect(adjust).toHaveCount(0);
 });
 
 test("the default look called back in the editor: go on editing, or leave", async ({ page }) => {
@@ -324,7 +478,9 @@ async function importPack(page) {
           .replace(
             /^:root\[data-theme="e2e-pack"\] \{/m,
             ':root[data-theme="e2e-pack"]:not(.dark), :root[data-theme="e2e-pack"].dark {',
-          ),
+          )
+          // A dark card that lets its ground through.
+          .replace("--ui-surface: #36243f;", "--ui-surface: rgb(255 255 255 / 0.06);"),
       );
   }
   const imported = await page.request.post(`${BASE}/api/themes?replace=1`, {
@@ -333,7 +489,12 @@ async function importPack(page) {
   });
   expect(imported.status()).toBe(201);
   return async () => {
-    await setAccountPrefs(page.request, { themeId: "modern", ownThemes: null, ownTheme: null });
+    await setAccountPrefs(page.request, {
+      themeId: "modern",
+      textSize: "m",
+      ownThemes: null,
+      ownTheme: null,
+    });
     await page.request.delete(`${BASE}/api/themes/e2e-pack`);
   };
 }
@@ -344,7 +505,7 @@ test("a theme on an imported pack starts from the pack's own colours", async ({ 
   try {
     await setAccountPrefs(page.request, {
       themeId: "e2e-pack",
-      ownThemes: [{ ...MOSS, base: "e2e-pack" }],
+      ownThemes: [{ ...MOSS, base: "e2e-pack", dark: { text: "#d8cfe0" } }],
       ownTheme: MOSS.id,
     });
     await page.reload();
@@ -354,6 +515,8 @@ test("a theme on an imported pack starts from the pack's own colours", async ({ 
     await expect(page.getByRole("button", { name: "#402e40, Text" })).toBeVisible();
     await page.getByRole("radio", { name: "Dark", exact: true }).click();
     await expect(page.getByRole("button", { name: "#211d29, Main area" })).toBeVisible();
+    await expect.poll(() => value(page, "--ui-fg")).toBe("#d8cfe0");
+    await expect(page.getByText("only the preview shows it")).toHaveCount(0);
   } finally {
     await remove();
   }

@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import { test, expect } from "@playwright/test";
 import { setAccountPrefs } from "./account-prefs.mjs";
 import { provisionAndLogin } from "./auth.mjs";
+import { moveDock } from "./move-dock.mjs";
 import { zip } from "./workbench-zip.mjs";
 
 const BASE = process.env.BASE_URL;
@@ -185,7 +186,7 @@ test("the workbench opened beside a conversation returns to its docked App Cente
   // A Trace panel tab on the right, put away: the bottom dock's start page opens it, and the
   // whole dock moves over.
   await openDock(page, "bottom", "trace");
-  await dockAt(page, "bottom").getByTestId("dock-move").click();
+  await moveDock(dockAt(page, "bottom"));
   await page.getByTestId("dock-toggle-right").click();
   await expect(dockAt(page, "right")).toHaveCount(0);
 

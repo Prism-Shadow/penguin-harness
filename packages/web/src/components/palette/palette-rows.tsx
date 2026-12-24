@@ -45,6 +45,7 @@ import {
   type PaletteView,
 } from "../../lib/palette/palette-view";
 import type { PaletteItem } from "../../lib/palette/palette-types";
+import { ChordKbd } from "../ui/chord-kbd";
 
 /** The list's height before it is measured, in rem: what its box is given on a tall window. */
 export const FULL_ROOM_REM = 26;
@@ -467,9 +468,7 @@ const PaletteRow = memo(function PaletteRow({
       >
         {wide ? item.state?.label : (item.state?.short ?? item.state?.label)}
       </span>
-      <kbd className="shrink-0 font-sans text-xs text-muted-foreground empty:hidden">
-        {item.shortcut}
-      </kbd>
+      {item.shortcut && <ChordKbd chord={item.shortcut} className="shrink-0" />}
     </div>
   );
 });

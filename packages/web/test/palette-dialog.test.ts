@@ -19,6 +19,8 @@
  * - Enter opens the row that is lit on the page;
  * - what is on the page stays where it is, and lit, whatever is found later: that joins below all
  *   of it. With nothing typed no row is there before the group that leads;
+ * - a place two groups found is offered once, by the group that comes first, and on the other's own tab
+ *   by that one; the row that is on the page already keeps it;
  * - an Enter ahead of the finds opens the first row as soon as it is lit on the page, and typing on, a
  *   key that moves the highlight, another tab and closing call it off.
  */
@@ -1419,5 +1421,39 @@ describe("the palette panel", () => {
     } finally {
       off();
     }
+  });
+});
+
+describe("a place that two groups offer", () => {
+  const offer = (id: string, title: string, place = "/models"): PaletteItem => ({
+    id,
+    title,
+    place,
+    run: () => void ran.push(id),
+  });
+
+  it("is listed once, by the first of them, and once on the other's own tab", async () => {
+    told.set("agents", { items: [offer("app", "Zeta models")] });
+    told.set("commands", { items: [offer("row", "Zeta models"), offer("other", "Zeta", "/z")] });
+    await open();
+    await type(field(), "zeta");
+    await settle();
+    expect(rows()!.sort()).toEqual(["app", "other"]);
+    expect(count()).toBe(S.commandPalette.count(2));
+    await act(async () => closePalette());
+    await open({ scope: "commands" });
+    await type(field(), "zeta");
+    await settle();
+    expect(rows()).toContain("row");
+  });
+
+  it("stays with the row on the page when the first of them finds it later", async () => {
+    told.set("commands", { items: [offer("row", "Zeta models")] });
+    await open();
+    await type(field(), "zeta");
+    await settle();
+    expect(rows()).toEqual(["row"]);
+    await answer("agents", { items: [offer("app", "Zeta models")] });
+    expect(rows()).toEqual(["row"]);
   });
 });

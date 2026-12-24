@@ -350,10 +350,12 @@ it("marks an app's row with its App Center tile and drawing: the default app ico
   const art = (el: Element) => el.querySelector("img")?.getAttribute("src") ?? "";
 
   // A third party's app with no icon of its own wears the default app icon, never a letter: the
-  // card and the row draw the same drawing, the row in its small, flat form.
-  expect(art(tile)).toMatch(/default\.white\.svg/);
-  expect(art(mark)).toMatch(/default\.white\.flat\.svg/);
+  // card and the row draw the same drawing.
+  expect(art(tile)).toMatch(/default\.svg/);
+  expect(art(mark)).toMatch(/default\.svg/);
   expect(mark.textContent).toBe("");
+  // Its icon takes the same slot as the rows of the lists below (ICON_BOX), so their words line up.
+  expect(mark.parentElement!.parentElement!.style.width).toBe("1rem");
 });
 
 it("opens an app's window over the conversation, lit while in front, and Close returns there", async () => {
@@ -671,7 +673,7 @@ it("draws each row's icon as the App Center does: a declared Lucide icon, a nati
   expect(glyph(key("board"))!.classList.contains("lucide-square-kanban")).toBe(true);
   await run(() => router.navigate("/usage"));
   expect(row("system_agent/usage")!.querySelector(".pk-app-icon img")!.getAttribute("src")).toMatch(
-    /\/usage\.\w+\.flat\.svg/,
+    /\/usage\.svg/,
   );
 });
 

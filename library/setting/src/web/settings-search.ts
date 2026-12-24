@@ -13,12 +13,18 @@
  * whose own rule says no (the password where none can be changed), is never matched.
  */
 import {
+  NEW_SETTINGS,
   S,
+  SETTINGS_PAGES,
   isDesktopShellWindow,
+  isSettingsPage,
+  newPlace,
   offersChangePassword,
+  oldPageOpen,
   settingsPath,
   type PluginIconSource,
   type SettingsCategoryKey,
+  type SettingsPlace,
   type SettingsViewer,
   type Strings,
   en,
@@ -36,6 +42,15 @@ import {
   type Phrase,
   type Vocabulary,
 } from "./settings-search-words";
+import { oldTitle, pageTitle } from "./page-title";
+import { ROWS as ACCESS } from "./pages/access/search";
+import { ROWS as ACCOUNT } from "./pages/account/search";
+import { ROWS as APPEARANCE } from "./pages/appearance/search";
+import { ROWS as CHAT } from "./pages/chat/search";
+import { ROWS as GENERAL } from "./pages/general/search";
+import { ROWS as KEYBOARD } from "./pages/keyboard/search";
+import { ROWS as SERVER } from "./pages/server/search";
+import { ROWS as STORAGE } from "./pages/storage/search";
 
 /** Who is searching: the viewer, the categories they have, and what decides a row on its page. */
 export interface SearchContext {
@@ -43,6 +58,10 @@ export interface SearchContext {
   categories: readonly SettingsCategoryKey[];
   /** The server has company mode on, so General offers it. */
   companyMode?: boolean;
+  /** The macOS material lies behind the sidebar, so Appearance has its slider. */
+  sidebarMaterial?: boolean;
+  /** The categories contributed pages ask to join (`SettingsModel.brought`). */
+  brought?: ReadonlySet<string>;
 }
 
 /** A name in both languages. */
@@ -54,6 +73,10 @@ export interface Named {
 export interface SearchRow {
   /** Unique; the anchor too on a category's page, unless `anchor` says otherwise. */
   id: string;
+  /**
+   * The page it is on: one of the eight, or the old page it was on, whose place now (and whose
+   * title, as one more word for it) the table in settings-map.ts knows.
+   */
   category: SettingsCategoryKey;
   /** The row's `data-settings-anchor`; null opens the page at its top. */
   anchor?: string | null;
@@ -126,7 +149,7 @@ const CATEGORY_WORDS: Partial<Record<SettingsCategoryKey, readonly string[]>> = 
   backup: ["备份", "恢复", "还原", "迁移", "导出", "export", "restore", "migrate"],
 };
 
-const CATEGORY_ROWS: readonly SearchRow[] = (
+const OLD_CATEGORY_ROWS: readonly SearchRow[] = (
   [
     "account",
     "usage",
@@ -152,7 +175,35 @@ const CATEGORY_ROWS: readonly SearchRow[] = (
   also: CATEGORY_WORDS[category] ?? [],
 }));
 
-export const SEARCH_ROWS: readonly SearchRow[] = [
+/**
+ * The eight pages, then every old page whose name is no page's now: someone who knows it by that
+ * name finds it, and lands where its settings are.
+ */
+const CATEGORY_ROWS: readonly SearchRow[] = NEW_SETTINGS
+  ? [
+      // A page a member has under another name is a row for each of the two.
+      ...SETTINGS_PAGES.flatMap((page): SearchRow[] => {
+        const row = { category: page, anchor: null, also: CATEGORY_WORDS[page] ?? [] };
+        const named = (isAdmin: boolean) => (d: Strings) => pageTitle(d, page, isAdmin);
+        if (named(true)(en) === named(false)(en)) {
+          return [{ ...row, id: `category-${page}`, label: named(true) }];
+        }
+        return [
+          { ...row, id: `category-${page}`, label: named(true), when: admin },
+          { ...row, id: `category-${page}-member`, label: named(false), when: (c) => !admin(c) },
+        ];
+      }),
+      ...OLD_CATEGORY_ROWS.filter((row) => !isSettingsPage(row.category)).map((row) => ({
+        ...row,
+        ...(row.category === "backup"
+          ? { when: (c: SearchContext) => c.brought?.has("backup") === true }
+          : {}),
+      })),
+    ]
+  : OLD_CATEGORY_ROWS;
+
+/** Every row but the pages' own (pages/<page>/search.ts). */
+const COMMON_ROWS: readonly SearchRow[] = [
   ...CATEGORY_ROWS,
   // Account
   {
@@ -195,10 +246,12 @@ export const SEARCH_ROWS: readonly SearchRow[] = [
     also: ["货币", "人民币", "美元", "价格", "CNY", "USD", "price"],
   },
   {
+    // The page's row for it only leads to the app, so the result opens that: one Cost Center in all.
     id: "cost-center",
     category: "usage",
     label: (d) => d.nav.usage,
-    also: ["用量", "花费", "usage", "spend", "tokens"],
+    also: ["用量", "费用", "花费", "usage", "cost", "spend", "tokens"],
+    outside: "/usage",
   },
   // Conversations & storage
   {
@@ -262,7 +315,10 @@ export const SEARCH_ROWS: readonly SearchRow[] = [
     id: "customize",
     category: "appearance",
     label: (d) => d.settings.customize.title,
-    also: ["自定义", "主题", "颜色", "圆角", "间距", "custom theme", "colors", "spacing"],
+    also: [
+      ...["自定义", "主题", "颜色", "圆角", "间距", "导入主题"],
+      ...["custom theme", "customize", "import theme", "colors", "corners", "spacing"],
+    ],
   },
   {
     id: "color-mode",
@@ -289,6 +345,13 @@ export const SEARCH_ROWS: readonly SearchRow[] = [
     category: "appearance",
     label: (d) => d.settings.accent,
     also: ["颜色", "主题色", "color", "colour", "theme color"],
+  },
+  {
+    id: "sidebar-transparency",
+    category: "appearance",
+    label: (d) => d.settings.sidebarClarity.title,
+    also: ["侧栏", "半透明", "毛玻璃", "opacity", "translucent", "vibrancy", "material"],
+    when: (c) => c.sidebarMaterial === true,
   },
   {
     id: "background",
@@ -321,6 +384,8 @@ export const SEARCH_ROWS: readonly SearchRow[] = [
     label: (d) => d.settings.fonts,
     also: ["字体", "font", "typeface"],
   },
+  { id: "latin-font", category: "appearance", label: (d) => d.settings.fontLatin },
+  { id: "cjk-font", category: "appearance", label: (d) => d.settings.fontCjk },
   {
     id: "code-font",
     category: "appearance",
@@ -336,8 +401,6 @@ export const SEARCH_ROWS: readonly SearchRow[] = [
   {
     id: "theme-packs",
     category: "appearance",
-    sub: ["theme-packs"],
-    anchor: null,
     label: (d) => d.settings.themePacks.title,
     also: ["主题包", "theme pack"],
   },
@@ -596,6 +659,16 @@ export const SEARCH_ROWS: readonly SearchRow[] = [
   },
 ];
 
+const PAGE_ROWS: readonly SearchRow[] = NEW_SETTINGS
+  ? [APPEARANCE, CHAT, KEYBOARD, ACCOUNT, ACCESS, STORAGE, SERVER, GENERAL].flat()
+  : [];
+
+/** The app's own rows; a page's row with the id of a common one is that row, said better. */
+export const SEARCH_ROWS: readonly SearchRow[] = [
+  ...COMMON_ROWS.map((row) => PAGE_ROWS.find((own) => own.id === row.id) ?? row),
+  ...PAGE_ROWS.filter((own) => !COMMON_ROWS.some((row) => row.id === own.id)),
+];
+
 // ---------------------------------------------------------------------------------------------
 // Matching
 
@@ -637,26 +710,38 @@ function namesOf(row: SearchRow): Named {
   return typeof row.label === "function" ? { en: row.label(en), zh: row.label(zh) } : row.label;
 }
 
-const vocabularies = new WeakMap<SearchRow, Vocabulary>();
-/** The row's words in both languages, and those of the page it is on. */
-function wordsOf(row: SearchRow): Vocabulary {
-  let words = vocabularies.get(row);
+/** The titles of the page a row is on, and of the one it was on, in both languages. */
+function pageNames(row: SearchRow, isAdmin: boolean): string[] {
+  const place = placeOf(row);
+  const now = "outside" in place ? [] : [zh, en].map((d) => pageTitle(d, place.category, isAdmin));
+  const before = [zh, en].map((d) => oldTitle(d, row.category)).filter((t) => t !== null);
+  return [...now, ...before];
+}
+
+const vocabularies = { admin: new WeakMap(), member: new WeakMap() } as Record<
+  "admin" | "member",
+  WeakMap<SearchRow, Vocabulary>
+>;
+/** The row's words in both languages, and those of the page it is on, as this viewer has it. */
+function wordsOf(row: SearchRow, isAdmin: boolean): Vocabulary {
+  const known = vocabularies[isAdmin ? "admin" : "member"];
+  let words = known.get(row);
   if (words === undefined) {
     const { zh: name, en: english } = namesOf(row);
-    const categories = [zh, en].map((d) => d.settingsPage.categories[row.category].title);
-    const place = row.within ? [row.within.zh, row.within.en, ...categories] : categories;
+    const pages = pageNames(row, isAdmin);
+    const place = row.within ? [row.within.zh, row.within.en, ...pages] : pages;
     words = vocabularyOf(
       [name, english, ...(row.also ?? [])],
       row.outside === undefined ? place : [],
     );
-    vocabularies.set(row, words);
+    known.set(row, words);
   }
   return words;
 }
 
 /** How well `query`, as it is written, names a row; 0 for not at all. */
-function scoreOf(row: SearchRow, query: string): number {
-  const [name, english, ...also] = wordsOf(row).phrases;
+function scoreOf(row: SearchRow, query: string, isAdmin: boolean): number {
+  const [name, english, ...also] = wordsOf(row, isAdmin).phrases;
   const names = [name!, english!];
   const whole = (phrase: Phrase) => phrase.join("");
   const holds = (phrase: Phrase) => phraseHolds(phrase, query);
@@ -670,21 +755,22 @@ function scoreOf(row: SearchRow, query: string): number {
   if (row.within !== undefined) {
     return [row.within.zh, row.within.en].map(phraseOf).some(holds) ? 20 : 0;
   }
-  const zhCategory = zh.settingsPage.categories[row.category].title;
-  const enCategory = en.settingsPage.categories[row.category].title;
-  if (row.outside === undefined && [zhCategory, enCategory].map(phraseOf).some(holds)) return 10;
+  if (row.outside === undefined && pageNames(row, isAdmin).map(phraseOf).some(holds)) return 10;
   return 0;
 }
 
 /** The ways to read a query, the plainest first (settings-search-words.ts). */
-function readingsOf(query: string): readonly ((row: SearchRow) => number)[] {
+function readingsOf(query: string, isAdmin: boolean): readonly ((row: SearchRow) => number)[] {
   const about = aboutOf(query);
   const joined = about.join("");
   return [
-    (row) => scoreOf(row, fold(query)),
-    (row) => (joined === "" ? 0 : scoreOf(row, joined) || (isAbout(wordsOf(row), about) ? 5 : 0)),
-    (row) => looselyAbout(wordsOf(row), about),
-    (row) => (mistyped(wordsOf(row), about, pinyinInitials) ? 1 : 0),
+    (row) => scoreOf(row, fold(query), isAdmin),
+    (row) =>
+      joined === ""
+        ? 0
+        : scoreOf(row, joined, isAdmin) || (isAbout(wordsOf(row, isAdmin), about) ? 5 : 0),
+    (row) => looselyAbout(wordsOf(row, isAdmin), about),
+    (row) => (mistyped(wordsOf(row, isAdmin), about, pinyinInitials) ? 1 : 0),
   ];
 }
 
@@ -701,31 +787,66 @@ export function searchSettings(
 ): SearchResult[] {
   if (fold(query) === "") return [];
   const lang = S === en ? "en" : "zh";
-  const open = rows.filter(
-    (row) =>
-      (row.outside !== undefined || context.categories.includes(row.category)) &&
-      (row.when?.(context) ?? true),
-  );
+  const open = rows.filter((row) => opens(row, context) && (row.when?.(context) ?? true));
   let found: { row: SearchRow; index: number; score: number }[] = [];
-  for (const score of readingsOf(query)) {
+  for (const score of readingsOf(query, context.viewer.isAdmin)) {
     found = open
       .map((row, index) => ({ row, index, score: score(row) }))
       .filter((hit) => hit.score > 0);
     if (found.length > 0) break;
   }
-  return found
+  return withoutOldNames(found)
     .sort((a, b) => b.score - a.score || a.index - b.index)
     .map(({ row }) => {
       const label = namesOf(row)[lang];
-      const where = whereOf(row, lang);
+      const where = whereOf(row, lang, context.viewer.isAdmin);
       return { row, label, to: addressOf(row, returnPath), ...(where === label ? {} : { where }) };
     });
 }
 
+/**
+ * An old page's name is for who still looks for it: where the page that has its settings now is
+ * found too, that one says it all.
+ */
+function withoutOldNames<T extends { row: SearchRow }>(found: T[]): T[] {
+  if (!NEW_SETTINGS) return found;
+  const pages = new Set(
+    found
+      .filter(({ row }) => isPageRow(row) && isSettingsPage(row.category))
+      .map((hit) => hit.row.category),
+  );
+  return found.filter(({ row }) => {
+    if (!isPageRow(row) || isSettingsPage(row.category)) return true;
+    const place = placeOf(row);
+    return "outside" in place || !pages.has(place.category);
+  });
+}
+
+/** Whether a row is a page of Settings itself, by its present or its old name. */
+const isPageRow = (row: SearchRow): boolean => row.id.startsWith("category-");
+
+/** The icon of the page a row is on, by its registry name (settings-kit.tsx). */
+export function iconOf(row: SearchRow): string {
+  if (row.outside !== undefined) return "appWindow";
+  const place = placeOf(row);
+  return row.icon ?? ("outside" in place ? row.category : place.category);
+}
+
+/** Whether this viewer has the page a row is on. */
+function opens(row: SearchRow, { viewer, categories }: SearchContext): boolean {
+  if (row.outside !== undefined) return true;
+  if (!NEW_SETTINGS) return categories.includes(row.category);
+  if (!oldPageOpen(row.category, viewer)) return false;
+  const place = placeOf(row);
+  // A plugin's own page is in no list of pages: whoever its row is for may open it.
+  return "outside" in place || place.category === "plugins" || categories.includes(place.category);
+}
+
 /** Where the row is, as the result's second line says it. */
-function whereOf(row: SearchRow, lang: keyof Named): string {
-  if (row.outside !== undefined) return S.settingsPage.opensElsewhere;
-  const category = S.settingsPage.categories[row.category].title;
+function whereOf(row: SearchRow, lang: keyof Named, isAdmin: boolean): string {
+  const place = placeOf(row);
+  if (row.outside !== undefined || "outside" in place) return S.settingsPage.opensElsewhere;
+  const category = pageTitle(S, place.category, isAdmin);
   return row.within === undefined ? category : `${category} › ${row.within[lang]}`;
 }
 
@@ -735,10 +856,20 @@ function addressOf(row: SearchRow, returnPath: string): string {
       ? `${returnPath.split(/[?#]/)[0]}${row.outside}`
       : row.outside;
   }
+  return settingsPath(targetOf(row));
+}
+
+/** The row's address as it is written in the index. */
+function targetOf(row: SearchRow) {
   const anchor = row.anchor === undefined && row.sub === undefined ? row.id : row.anchor;
-  return settingsPath({
+  return {
     category: row.category,
     ...(row.sub !== undefined ? { sub: row.sub } : {}),
     ...(typeof anchor === "string" ? { anchor } : {}),
-  });
+  };
+}
+
+/** Where the row is now. */
+function placeOf(row: SearchRow): SettingsPlace {
+  return NEW_SETTINGS ? newPlace(targetOf(row)) : targetOf(row);
 }

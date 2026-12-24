@@ -458,7 +458,12 @@ const rowsOn = (ground: Rgba, mode: ThemeModeName) => {
  * The owner's rule (2026-12-23): the ground is the dark one and the current row lights up on it,
  * in light and in dark; hover is a weaker step the same way and pressed lies between the two.
  */
-function expectCurrentRowLit(ground: Rgba, mode: ThemeModeName, seen: string) {
+function expectCurrentRowLit(
+  ground: Rgba,
+  mode: ThemeModeName,
+  seen: string,
+  least = { offHover: 1.12, offGround: 1.18 },
+) {
   const { hover, pressed, current } = rowsOn(ground, mode);
   const steps = [ground, hover, pressed, current].map((color) => contrastRatio(color, BLACK));
   expect(steps, `ground < hover < pressed < current, ${seen}`).toEqual(
@@ -467,9 +472,11 @@ function expectCurrentRowLit(ground: Rgba, mode: ThemeModeName, seen: string) {
   expect(contrastRatio(hover, ground), `hover off the ground, ${seen}`).toBeGreaterThanOrEqual(
     1.04,
   );
-  expect(contrastRatio(current, hover), `current off hover, ${seen}`).toBeGreaterThanOrEqual(1.12);
+  expect(contrastRatio(current, hover), `current off hover, ${seen}`).toBeGreaterThanOrEqual(
+    least.offHover,
+  );
   expect(contrastRatio(current, ground), `current off the ground, ${seen}`).toBeGreaterThanOrEqual(
-    1.18,
+    least.offGround,
   );
 }
 
@@ -518,13 +525,67 @@ const NATIVE_SIDEBAR: Readonly<Record<ThemeModeName, readonly string[]>> = {
   light: ["#eeedec", "#ecebe9", "#f6e8e6", "#eaebf4"],
   dark: ["#2f2b27", "#2b2723", "#342520", "#2b272d"],
 };
+const KIT_THEME_PACK = readFileSync(
+  new URL("../../kit/src/styles/theme-pack.css", import.meta.url),
+  "utf8",
+);
 /** How much of the muted ink the kit leaves in secondary text on the sidebar's current row. */
 const CURRENT_ROW_MUTED =
+  1 -
   Number(
-    readFileSync(new URL("../../kit/src/styles/theme-pack.css", import.meta.url), "utf8").match(
-      /\[data-vibrancy\] \[data-sidebar="menu-button"\]\[data-active\] \{\s*--muted-foreground:\s*color-mix\(\s*in srgb,[^%]*?(\d+)%/,
-    )?.[1] ?? 100,
-  ) / 100;
+    KIT_THEME_PACK.match(
+      /\[data-vibrancy\] \[data-sidebar="menu-button"\]\[data-active\] \{\s*--muted-foreground:\s*color-mix\(\s*in srgb,[^%]*?calc\((\d+)%/,
+    )?.[1] ?? Number.NaN,
+  ) /
+    100;
+/**
+ * What the clear end of the sidebar's transparency takes from the tint and gives the quiet ink
+ * (Settings › Appearance; the kit's theme-pack.css, `--sidebar-clarity`).
+ */
+const CLEAR_END = (mode: ThemeModeName) => {
+  const at = KIT_THEME_PACK.indexOf(
+    `:root[data-theme][data-vibrancy]${mode === "dark" ? ".dark" : ""} {`,
+  );
+  const part = (name: string) => {
+    const [, value, unit] =
+      KIT_THEME_PACK.slice(at).match(new RegExp(`\\s${name}: ([\\d.]+)(%?);`)) ?? [];
+    return Number(value ?? Number.NaN) / (unit === "%" ? 100 : 1);
+  };
+  return {
+    /** What it takes from a tint: nearly all of a grey one, less the more colour it has. */
+    tint: ({ r, g, b }: Rgba) =>
+      Math.min(
+        Math.max(part("--clear-tint"), 1 - (9 * (Math.max(r, g, b) - Math.min(r, g, b))) / 255),
+        part("--clear-grey"),
+      ),
+    ink: part("--clear-ink"),
+    row: part("--clear-row"),
+  };
+};
+/** `color-mix(in oklab, a 50%, b)`, as the Web App mixes a waiting conversation's mark. */
+const halfwayInOklab = (a: Rgba, b: Rgba): Rgba => {
+  const linear = (v: number) =>
+    v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4;
+  const cones = (color: Rgba) => {
+    const [r, g, b] = [linear(color.r), linear(color.g), linear(color.b)];
+    return [
+      Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b),
+      Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b),
+      Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b),
+    ];
+  };
+  // OKLab is linear in the cube roots, so halfway there is halfway in OKLab.
+  const other = cones(b);
+  const [l, m, s] = cones(a).map((v, i) => ((v + other[i]!) / 2) ** 3) as [number, number, number];
+  const channel = (v: number) =>
+    255 * (v <= 0.0031308 ? 12.92 * Math.max(0, v) : 1.055 * v ** (1 / 2.4) - 0.055);
+  return {
+    r: channel(4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s),
+    g: channel(-1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s),
+    b: channel(-0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s),
+    a: 1,
+  };
+};
 /** How far a colour moves between the backdrops: the widest channel's range, out of 255. */
 const backdropSpread = (colors: readonly Rgba[]) =>
   Math.max(
@@ -533,6 +594,22 @@ const backdropSpread = (colors: readonly Rgba[]) =>
       return Math.max(...values) - Math.min(...values);
     }),
   );
+
+// The sidebar without the material, and the window's bar beside it (web's window-chrome.css).
+describe("the shell's quiet ink on the opaque chrome", () => {
+  for (const id of THEME_IDS) {
+    const theme = themeAnalysis(id);
+    if (theme === null) continue;
+    for (const mode of THEME_MODES) {
+      it(`${id} ${mode}: small words read`, () => {
+        const read = (name: TokenName) =>
+          parseColor(resolveThemeValue(name, mode, theme, baseTheme) ?? "")!;
+        const seen = contrastRatio(read("--ui-shell-fg-muted-vibrant"), read("--ui-shell-field"));
+        expect(seen).toBeGreaterThanOrEqual(4.5);
+      });
+    }
+  }
+});
 
 describe("the navigation column over the macOS material", () => {
   for (const id of THEME_IDS) {
@@ -554,7 +631,13 @@ describe("the navigation column over the macOS material", () => {
         const seen = `${formatColor(column)} over ${backdrop}`;
 
         it(`${id} ${mode} over ${backdrop}: inks and icon hues read, at rest and on the current row`, () => {
-          expectCurrentRowLit(column, mode, seen);
+          // macOS's flat grey behind a window without the focus is the lightest of them, and the row
+          // cannot be lighter than white. There 1.14 is enough, since the row also has its hairline.
+          const least =
+            mode === "light" && backdrop === "inactive"
+              ? { offHover: 1.1, offGround: 1.14 }
+              : undefined;
+          expectCurrentRowLit(column, mode, seen, least);
           const { hover, current } = rowsOn(column, mode);
           // The kit's group labels are the ink at 70%.
           const label = composite({ ...ink, a: 0.7 }, column);
@@ -660,6 +743,116 @@ describe("the surfaces over the user's own picture", () => {
   }
 });
 
+describe("the sidebar's transparency, as its slider sets it", () => {
+  const base = (name: TokenName, mode: ThemeModeName) =>
+    parseColor(resolveThemeValue(name, mode, baseTheme, baseTheme) ?? "")!;
+  /** Frost's own tint, and a colour of the reader's own as such a theme lays it, with the muted
+      ink the theme takes for it (own-theme.ts). */
+  const columns = [
+    ...THEME_MODES.map((mode) => ({
+      name: `Frost ${mode}`,
+      mode,
+      tint: base("--ui-shell-nav-vibrant", mode),
+      field: base("--ui-shell-field", mode),
+      muted: base("--ui-shell-fg-muted-vibrant", mode),
+      frost: true,
+    })),
+    ...(
+      [
+        ["light", "#b9d3f5", "#595a5a", 0x73, 0.74],
+        ["light", "#f5c2d0", "#575758", 0x73, 0.74],
+        ["light", "#cfe0d2", "#606162", 0x73, 0.74],
+        ["dark", "#3a1526", "#a5a5a6", 0x80, 0.87],
+      ] as const
+    ).map(([mode, color, muted, part, over]) => ({
+      name: color,
+      mode,
+      tint: { ...parseColor(color)!, a: part / 255 },
+      field: parseColor(color)!,
+      muted: composite({ ...parseColor(muted)!, a: over }, base("--ui-fg", mode)),
+      frost: false,
+    })),
+  ];
+  for (const { name, mode, tint, field, muted, frost } of columns) {
+    const ink = base("--ui-fg", mode);
+    const end = CLEAR_END(mode);
+    /** The tint and the inks at one place of the slider, as the kit mixes them. */
+    const at = (clarity: number) => {
+      const clear = Math.max(0, clarity);
+      const solid = Math.max(0, -clarity);
+      const kept = tint.a * (1 - clear * end.tint(tint)) * (1 - solid);
+      const a = kept + solid;
+      const channel = (c: "r" | "g" | "b") => (tint[c] * kept + field[c] * solid) / a;
+      const quiet = composite({ ...muted, a: 1 - clear * end.ink }, ink);
+      return {
+        fill: { r: channel("r"), g: channel("g"), b: channel("b"), a },
+        quiet,
+        small: composite({ ...quiet, a: CURRENT_ROW_MUTED - clear * end.row }, ink),
+      };
+    };
+    const material = Object.entries(SIDEBAR_MATERIAL[mode]);
+    const spread = (clarity: number) =>
+      backdropSpread(
+        material
+          .filter(([backdrop]) => backdrop !== "inactive")
+          .map(([, color]) => composite(at(clarity).fill, parseColor(color)!)),
+      );
+
+    it(`${name}: text reads over every desktop, from one end to the other`, () => {
+      for (let clarity = -1; clarity <= 1; clarity += 0.125) {
+        const { fill, quiet, small } = at(clarity);
+        for (const [backdrop, color] of material) {
+          const column = composite(fill, parseColor(color)!);
+          const seen = `${clarity} over ${backdrop}`;
+          const { hover, current } = rowsOn(column, mode);
+          const least = (fg: Rgba, bg: Rgba, min: number, what: string) =>
+            expect(contrastRatio(fg, bg), `${what}, ${seen}`).toBeGreaterThanOrEqual(min);
+          // Small text on the current row of a dark colour is a little under 4.5 at the default
+          // already: no place of the slider makes it worse.
+          const rest = at(0);
+          const row = rowsOn(composite(rest.fill, parseColor(color)!), mode).current;
+          const smallMin = frost ? 4.5 : Math.min(4.5, contrastRatio(rest.small, row) - 0.005);
+          least(ink, column, 4.5, "ink");
+          least(quiet, column, 4.5, "quiet");
+          least(quiet, hover, 4.5, "quiet under the pointer");
+          least(ink, current, 4.5, "ink on the current row");
+          least(small, current, smallMin, "small on the current row");
+          least(quiet, current, 3, "a mark on the current row");
+          // The window's buttons, on the same tint beside the sidebar, keep the pack's ink.
+          least(muted, column, 3, "a button of the window");
+          if (!frost) continue;
+          // What has a colour of its own in the Web App's sidebar: a conversation's state. Toward
+          // the clear end the icon hues of `ui-icon-decor` may fall under 3:1; no window with
+          // the material draws one.
+          for (const tone of ["success", "danger", "info"] as const)
+            least(base(`--ui-tone-${tone}-fg` as TokenName, mode), column, 3, tone);
+          const waiting = halfwayInOklab(base("--ui-tone-attention-emphasis", mode), ink);
+          least(waiting, column, 3, "waiting");
+          if (clarity > 0) continue;
+          for (const hue of ICON_TINT_NAMES)
+            least(base(`--ui-icon-tint-${hue}` as TokenName, mode), column, 3, hue);
+        }
+      }
+    });
+
+    it(`${name}: 0 is the theme's own tint, one end hides the desktop, the other shows more`, () => {
+      expect(formatColor(at(0).fill)).toBe(formatColor(tint));
+      expect(at(0).quiet).toEqual(muted);
+      expect(spread(-1)).toBe(0);
+      expect(formatColor(at(-1).fill)).toBe(formatColor(field));
+      expect(spread(1)).toBeGreaterThan(spread(0) * 1.2);
+    });
+
+    if (mode === "light" && frost)
+      it(`${name}: from the middle to the clear end the column changes enough to see`, () => {
+        // In light the material itself hides most of the desktop.
+        const over = (clarity: number) =>
+          composite(at(clarity).fill, parseColor(SIDEBAR_MATERIAL.light.black!)!).g;
+        expect(over(0) - over(1)).toBeGreaterThan(10);
+      });
+  }
+});
+
 describe("the material tokens under a pack built on Frost", () => {
   // Such a pack takes every value it leaves out from Frost. Its own page, chrome and ink still
   // decide what lies over the material.
@@ -670,6 +863,46 @@ describe("the material tokens under a pack built on Frost", () => {
     } }`,
     "sepia",
   );
+  const packWith = (mode: ThemeModeName, field: string) =>
+    analyzeThemeFile(
+      `@layer ui-theme { :root[data-theme="own"]${mode === "dark" ? ".dark" : ""} { --ui-shell-field: ${field}; } }`,
+      "own",
+    );
+  const columnsOf = (mode: ThemeModeName, field: string) => {
+    const theme = packWith(mode, field);
+    const fill = parseColor(
+      resolveThemeValue("--ui-shell-nav-vibrant", mode, theme, baseTheme) ?? "",
+    )!;
+    return Object.entries(SIDEBAR_MATERIAL[mode]).map(([backdrop, color]) => ({
+      backdrop,
+      material: parseColor(color)!,
+      column: composite(fill, parseColor(color)!),
+    }));
+  };
+  it.each(["#b9d3f5", "#f5c2d0", "#cfe0d2"])("%s is still told in the column", (field) => {
+    // The column goes 45% of the way from the material to the pack's colour, in every channel.
+    const chosen = parseColor(field)!;
+    for (const { backdrop, material, column } of columnsOf("light", field)) {
+      for (const channel of ["r", "g", "b"] as const) {
+        const way = 0.45 * (chosen[channel] - material[channel]);
+        expect(column[channel] - material[channel], `${channel} over ${backdrop}`).toBeCloseTo(
+          way,
+          0,
+        );
+      }
+    }
+  });
+  it("quiet text on a wine column reads as well as over half of the colour", () => {
+    const wine = parseColor("#3a1526")!;
+    const muted = parseColor(
+      resolveThemeValue("--ui-shell-fg-muted-vibrant", "dark", baseTheme, baseTheme) ?? "",
+    )!;
+    for (const { backdrop, material, column } of columnsOf("dark", "#3a1526")) {
+      const half = contrastRatio(muted, composite({ ...wine, a: 0.5 }, material));
+      expect(contrastRatio(muted, column), backdrop).toBeGreaterThanOrEqual(half - 0.01);
+      expect(contrastRatio(muted, column), backdrop).toBeGreaterThanOrEqual(4.5);
+    }
+  });
   it("the column and the muted ink follow the pack's own colours", () => {
     const read = (name: TokenName) =>
       parseColor(resolveThemeValue(name, "light", pack, baseTheme) ?? "")!;

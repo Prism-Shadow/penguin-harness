@@ -41,7 +41,7 @@ import {
 import { profileControls } from "./lib/profile-form";
 import { SETTINGS_SCOPE } from "./lib/unsaved/scopes";
 import { ConfirmDialog, SettingsCard, SettingsFormFooter, SettingsRow } from "./settings-kit";
-import { KeyRoundIcon, LogOutIcon, UserPenIcon } from "kubai-icons-react/line";
+import { ImageIcon, KeyRoundIcon, LogOutIcon, UserPenIcon } from "kubai-icons-react/line";
 
 /** Which row is mid-write. One at a time, so the busy mark always names the row being used. */
 type PendingWrite = "avatar" | "nickname";
@@ -122,14 +122,12 @@ export function AccountPage() {
           anchor="avatar"
           label={S.profile.avatar}
           description={S.profile.avatarHint}
-          tile={false}
-          media={
-            <Avatar aria-hidden className="size-8">
-              {user.avatar !== undefined && <AvatarImage src={user.avatar} alt="" />}
-              <AvatarFallback />
-            </Avatar>
-          }
+          icon={ImageIcon}
         >
+          <Avatar aria-hidden className="size-8">
+            {user.avatar !== undefined && <AvatarImage src={user.avatar} alt="" />}
+            <AvatarFallback />
+          </Avatar>
           <AvatarPicker
             size="sm"
             hasPicture={controls.canRestoreAvatar}

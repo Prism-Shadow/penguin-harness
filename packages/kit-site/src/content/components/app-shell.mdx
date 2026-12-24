@@ -97,15 +97,17 @@ The main column paints over the sidebar beside it, so a sheet's shadow falls on 
 
 ### Without a title bar
 
-A desktop window can leave out the `TitleBar` and use the top row of its panes instead, as Codex and Linear do: the window's controls are the sidebar's first row, and the main column's header, at the same height, drags the window. Mark a box `data-window-drag` to make it drag the window; the buttons, links and fields inside it stay clickable.
+A desktop window can leave out the `TitleBar` and put the page's own bar there instead: one thin row over the whole window with the window's controls, the sidebar button and the page's title and actions, which also drags the window. Mark a box `data-window-drag` to make it drag the window; the buttons, links and fields inside it stay clickable.
 
-Keep it one row when the sidebar folds to icons: the title and the actions stay on that line beside the controls, and the main column's card begins below it. Wrap each page in [PageBar](/docs/components/page-header#in-a-top-bar) to put its `PageHeader` on that row.
+Keep that row where it is when the sidebar is hidden: only the start edge of the main column's card moves. Wrap each page in [PageBar](/docs/components/page-header#in-a-top-bar) to put its `PageHeader` on that row.
 
 ### Window material
 
 On a desktop window with a material of its own behind it, such as macOS vibrancy, set `data-vibrancy` on the root once the window reports that the material is there. The page then clears down to the shell, which lays `--sidebar-vibrant` over the material, and the sidebar paints nothing of its own.
 
 The main column, the dock and every overlay keep their opaque fills. Set it only while the theme gives `--sidebar-vibrant` a colour. The rules do not apply under "Reduce transparency" (`prefers-reduced-transparency`).
+
+Under a theme pack, a person can set how much shows through: `--sidebar-clarity` on the root goes from -1, the opaque sidebar, over 0, the pack's own tint and the default, to 1. To change it while the page is up, set `--sidebar-held` on the shell and `--sidebar-clarity` on the sidebar instead: a new value on the root restyles the whole page. The quiet text moves toward the main text's color on the way to 1, so it stays readable over any desktop.
 
 ## API Reference
 

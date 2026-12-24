@@ -81,6 +81,12 @@
   --selection: color-mix(in srgb, var(--ui-accent) 22%, transparent);
   --selection-foreground: var(--ui-fg);
 
+  /* The product's name over an empty chat, in the type of the pack's largest heading */
+  --display-size: var(--ui-h1-size);
+  --display-leading: var(--ui-h1-lh);
+  --display-weight: var(--ui-h1-weight);
+  --display-tracking: var(--ui-h1-tracking);
+
   /* Radius scale derived from --ui-radius-md (never the pill --ui-radius-control), so square
      themes (0px) stay square across every rung while rounded themes scale smoothly. */
   --radius: var(--ui-radius-md);
@@ -130,21 +136,84 @@
 
 /* Over a desktop window's own material (`data-vibrancy`, AppShell) secondary text sits on a colour
    the desktop decides, so the pack gives it an ink of its own there. The sidebar's rules are its
-   own ink, thinned: an opaque grey can match the column. */
+   own ink, thinned: an opaque grey can match the column.
+
+   The person may set how much shows through: `--sidebar-clarity` on the root, from -1 (nothing: the
+   column a window without the material has) over 0 (the pack's own tint) to 1. The clear end takes
+   the tint away: a grey one by `--clear-grey`, and the more colour it has the less, down to
+   `--clear-tint`, so that a colour is still told. It moves the sidebar's quiet ink `--clear-ink` of
+   the way to the main one (on the current row `--clear-row`), so it keeps 4.5:1 over any desktop
+   (packages/ui/test/contrast.test.ts). A value on the root restyles the whole page, so one that
+   changes is put on the shell as `--sidebar-held`, and on the sidebar, for its ink, as
+   `--sidebar-clarity`. A long sidebar takes its ink in parts, a few rows a frame: `data-ink-part`
+   with a value of its own, until the sidebar has it. For the same reason neither name below is
+   inherited. */
+@property --sidebar-held {
+  syntax: "*";
+  inherits: false;
+}
+@property --sidebar-tint {
+  syntax: "*";
+  inherits: false;
+}
+
 @media not (prefers-reduced-transparency: reduce) {
   :root[data-theme][data-vibrancy] {
     --muted-foreground: var(--ui-shell-fg-muted-vibrant, var(--ui-fg-muted));
     --sidebar-border: color-mix(in srgb, var(--sidebar-foreground) 8%, transparent);
+    --clear-tint: 0.36;
+    --clear-grey: 0.94;
+    --clear-ink: 18%;
+    --clear-row: 0%;
+  }
+
+  :root[data-theme][data-vibrancy].dark {
+    --clear-tint: 0.6;
+    --clear-grey: 0.6;
+    --clear-ink: 27%;
+    --clear-row: 30%;
+  }
+
+  :root[data-theme][data-vibrancy] .pk-app-shell {
+    --sidebar-tint: color-mix(
+      in srgb,
+      color(
+        from var(--sidebar-vibrant) srgb r g b /
+          calc(
+            alpha *
+              (
+                1 - max(0, var(--sidebar-held, var(--sidebar-clarity, 0))) *
+                  clamp(var(--clear-tint), 1 - 9 * (max(r, g, b) - min(r, g, b)), var(--clear-grey))
+              )
+          )
+      ),
+      var(--sidebar) calc(max(0, -1 * var(--sidebar-held, var(--sidebar-clarity, 0))) * 100%)
+    );
+  }
+
+  :root[data-theme][data-vibrancy] :is([data-slot="sidebar"], [data-ink-part]) {
+    --clear: max(0, var(--sidebar-clarity, 0));
+    --muted-foreground: var(--sidebar-muted-foreground);
+    --sidebar-muted-foreground: color-mix(
+      in srgb,
+      var(--ui-shell-fg-muted-vibrant, var(--ui-fg-muted)),
+      var(--ui-fg) calc(var(--clear) * var(--clear-ink))
+    );
   }
 
   /* The current row's fill takes from the contrast of what is secondary on it. */
   :root[data-theme][data-vibrancy] [data-sidebar="menu-button"][data-active] {
     --muted-foreground: color-mix(
       in srgb,
-      var(--ui-shell-fg-muted-vibrant, var(--ui-fg-muted)) 75%,
-      var(--ui-fg)
+      var(--sidebar-muted-foreground),
+      var(--ui-fg) calc(25% + var(--clear, 0) * var(--clear-row))
     );
   }
+}
+
+/* In dark a picture can shine through the page lighter than a card, so a tile there is lighter still. */
+.dark [data-wallpaper] {
+  --tile: oklch(from var(--card) calc(l + 0.17) c h);
 }
 
 /* Over the user's own picture (`data-wallpaper` on the AppShell) what lies straight on it lets

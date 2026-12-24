@@ -96,10 +96,10 @@ export function ResourceLimitsSection() {
     };
   }, [retry]);
   const valid = fields.every((field) => positiveInteger(form.draft[field]) !== null);
-  // A box is checked once it has been left, and both once Save is pressed; from then on as they
-  // change. Save itself is never held back (the kit's Forms pattern).
+  // Both boxes are checked once Save is pressed, and from then on as they change. Not as one is left:
+  // the error's line would push Reset and Save from under the press that leaves it (the kit's Forms
+  // pattern).
   const [submitted, setSubmitted] = useState(false);
-  const [left, setLeft] = useState<ReadonlySet<keyof Limits>>(new Set());
   async function save() {
     if (!stored || busy || !form.dirty) return;
     setSubmitted(true);
@@ -118,7 +118,6 @@ export function ResourceLimitsSection() {
       const { settings } = await adminPutSettings(changes);
       adopt(settings);
       setSubmitted(false);
-      setLeft(new Set());
       toastSuccess(S.common.saved);
     } catch (err) {
       toastApiError(err);
@@ -170,7 +169,6 @@ export function ResourceLimitsSection() {
             onReset={() => {
               form.reset();
               setSubmitted(false);
-              setLeft(new Set());
             }}
             onSave={() => void save()}
             saveLabel={S.common.save}
@@ -181,9 +179,7 @@ export function ResourceLimitsSection() {
         {fields.map((field) => {
           const id = `resource-limit-${field}`;
           const invalid =
-            (submitted || left.has(field)) &&
-            stored !== null &&
-            positiveInteger(form.draft[field]) === null;
+            submitted && stored !== null && positiveInteger(form.draft[field]) === null;
           return (
             // The draft stays text, so a value the box cannot hold (0, 1.5, past the safe
             // integers) is said under the name rather than silently clamped.
@@ -214,7 +210,6 @@ export function ResourceLimitsSection() {
                     <NumberInputInput
                       id={id}
                       aria-invalid={invalid || undefined}
-                      onBlur={() => setLeft((now) => new Set(now).add(field))}
                       {...(describedBy !== undefined ? { "aria-describedby": describedBy } : {})}
                     />
                     <NumberInputIncrement />

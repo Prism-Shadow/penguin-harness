@@ -21,7 +21,14 @@ import { writeCompanyMode } from "./company-mode-write";
 import { BuildingIcon } from "kubai-icons-react/line";
 import { ConfirmDialog, SettingsCard, SettingsSwitchRow } from "./settings-kit";
 
-export function CompanySection() {
+export function CompanySection({
+  label = S.settings.companyModeServer,
+  personal,
+}: {
+  label?: string;
+  /** The person's own switch, where it stands in this card, under everybody's. */
+  personal?: ReactNode;
+}) {
   const { refresh } = useAuth();
   /** The last value the server confirmed; null until the settings load. */
   const [stored, setStored] = useState<boolean | null>(null);
@@ -79,15 +86,17 @@ export function CompanySection() {
     <>
       <SettingsCard
         title={S.settings.companyModeTitle}
-        description={S.settingsPage.scopeServer}
-        footnote={S.settingsPage.companyPersonalNote}
+        {...(personal === undefined && {
+          description: S.settingsPage.scopeServer,
+          footnote: S.settingsPage.companyPersonalNote,
+        })}
       >
         {/* The mode is a beta, and this switch signs a whole server up for it: the caution
             stands under its description unconditionally, as its status line. */}
         <SettingsSwitchRow
           anchor="company"
           icon={BuildingIcon}
-          label={S.settings.companyModeServer}
+          label={label}
           description={S.settings.companyModeServerInfo}
           status={S.company.betaNotice}
           checked={companyMode}
@@ -97,6 +106,7 @@ export function CompanySection() {
           }}
           disabled={!hydrated || busy}
         />
+        {personal}
       </SettingsCard>
       {/* The reason the switch went back, under the card it went back in. */}
       {error !== undefined && (

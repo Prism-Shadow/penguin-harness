@@ -1,7 +1,7 @@
 /**
  * The chat page's top bar over an open conversation, on the kit's ChatHeader: the Session title
  * (the page's h1) and its run state on the start side; the live statistics that open the
- * details card, the outline's menu fallback and the dock toggles on the end. An archived row shows
+ * details card and the outline's menu fallback on the end, before the panels' switches. An archived row shows
  * its title alone.
  *
  * The bar is a size container (`@container/session-toolbar`): the run state's word and the stat
@@ -15,7 +15,6 @@ import { ConversationTitle, PlainTitle } from "../../lib/conversation-title";
 import { renderMainSessionDetails } from "./main-session-details";
 import { OutlineMenuButton } from "../conversation-outline";
 import { useArrival } from "../arrival";
-import { DockToggles } from "../dock-toggles";
 import { RunStatus } from "../run-status";
 import type { MainChatView } from "../body/main-chat-view";
 
@@ -76,7 +75,7 @@ const BAR =
 // from which width the find shares the line there is said with the bar's own rules
 // (window-chrome.css).
 const FIND_TITLE =
-  "group-data-find-open/session-toolbar:min-h-[calc(var(--pane-header-height)-1px)] group-data-find-open/session-toolbar:@min-[48rem]/session-toolbar:@max-[56rem]/session-toolbar:in-[.ui-shell:not([data-page-beside=rail])]:contents group-data-find-open/session-toolbar:@min-[48rem]/session-toolbar:@max-[56rem]/session-toolbar:in-[.ui-shell:not([data-page-beside=rail])]:[&>h1]:sr-only";
+  "group-data-find-open/session-toolbar:min-h-[calc(var(--pane-header-height)-var(--bar-rule,1px))] group-data-find-open/session-toolbar:@min-[48rem]/session-toolbar:@max-[56rem]/session-toolbar:in-[.ui-shell:not([data-page-beside=window])]:contents group-data-find-open/session-toolbar:@min-[48rem]/session-toolbar:@max-[56rem]/session-toolbar:in-[.ui-shell:not([data-page-beside=window])]:[&>h1]:sr-only";
 // That second line starts at the page's own edge, not after what stands on the first alone
 // (`--trigger-room`): on a phone the sidebar's trigger with its count, beside the folded sidebar
 // the window's buttons. There it is the first line on the card (`--find-room`). The find asks for
@@ -147,9 +146,6 @@ export function renderMainChatToolbar(scope: MainChatView) {
                 running={stream.taskState !== "idle"}
               />
             )}
-            {/* Panel switcher: the two dock toggles, bound to the dock store; this page only
-                feeds the mark of a subagent that waits. */}
-            <DockToggles agents={subagentQuestions} />
           </ChatHeaderActions>
         </PhoneBarHeader>
       )}

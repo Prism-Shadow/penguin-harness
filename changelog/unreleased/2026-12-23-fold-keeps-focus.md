@@ -6,4 +6,4 @@
 
 [中文版](2026-12-23-fold-keeps-focus.zh.md)
 
-Folding or opening the sidebar with the keyboard no longer loses your place in it. With Help, Archived chats or Settings at its foot selected, the same button stays selected in the other state. From a conversation in the list, the focus waits on "Last conversation" and returns to the conversation when the sidebar opens.
+Hiding the sidebar with the keyboard no longer loses your place in it. The focus waits on the sidebar button in the top bar and returns to where it was when the sidebar comes back.

@@ -18,7 +18,6 @@ export {
   draftKey,
   loadDraft,
   saveDraft,
-  storedDraft,
 } from "./draft-cache";
 export { onPageLeave } from "./on-page-leave";
 export type { DraftCache, DraftStorage } from "./draft-cache";
@@ -63,6 +62,10 @@ export { useNewChat } from "./use-new-chat";
 export { STEER_MODE_KEY } from "./steer-mode";
 
 export { HistoryFileLoading } from "./history-loading";
+
+// The transcript's own drawing of its items, for a picture of a conversation (Settings).
+export { MessageItems } from "./message-stream";
+export type { StreamRenderContext } from "./message-stream";
 
 // A machine's cover for a folder browser on it: the Files panel outside a covered dock, the
 // part-files browser and the Workspace picker wait for the machine with the conversation's words.

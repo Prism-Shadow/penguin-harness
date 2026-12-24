@@ -126,7 +126,7 @@ const card = (at: number) =>
 /** The keys a card's buttons show now, Deny before Allow. */
 const keysOf = (at: number) =>
   [...card(at).querySelectorAll("[data-slot=confirmation-action-key]:not([data-idle])")].map(
-    (key) => key.textContent,
+    (keys) => [...keys.children].map((key) => key.textContent).join("+"),
   );
 const keyEvent = (type: "keydown" | "keyup", code: string, init: KeyboardEventInit) =>
   new KeyboardEvent(type, {
