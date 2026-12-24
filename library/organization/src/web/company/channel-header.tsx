@@ -43,9 +43,7 @@ import {
   CommandList,
   DropdownMenu,
   DropdownMenuContent,
-  DropdownMenuGroup,
   DropdownMenuItem,
-  DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
   InfoPopover,
@@ -660,18 +658,6 @@ export function ChannelHeader({
                       {S.company.channels.archive}
                     </DropdownMenuItem>
                   )}
-                </>
-              )}
-              {/* The all-hands channel simply has no archive row; one short line says why it is
-                  missing. What that channel IS belongs to the header's "?". */}
-              {allHands && detail.archived === false && (
-                <>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuGroup>
-                    <DropdownMenuLabel className="font-normal">
-                      {S.company.channels.allHandsNoArchive}
-                    </DropdownMenuLabel>
-                  </DropdownMenuGroup>
                 </>
               )}
             </DropdownMenuContent>
