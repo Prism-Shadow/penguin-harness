@@ -137,7 +137,10 @@ export function ModelTable({
           <TableHeader>
             <TableRow>
               <TableHead>{S.models.columns.model}</TableHead>
-              <TableHead className={AT.abilities}>{S.models.columns.abilities}</TableHead>
+              {/* What a tool model is for arrives after the table: its room is there from the start. */}
+              <TableHead className={cn("@lg/models:min-w-30", AT.abilities)}>
+                {S.models.columns.abilities}
+              </TableHead>
               <TableHead className={cn("text-end", AT.context)}>
                 {S.models.columns.context}
               </TableHead>
