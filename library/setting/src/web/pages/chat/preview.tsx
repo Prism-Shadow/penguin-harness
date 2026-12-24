@@ -22,10 +22,7 @@ import {
   cn,
 } from "@prismshadow/penguin-kit";
 import { S, type ChatItem, type SendShortcut } from "@prismshadow/penguin-web/internal";
-import {
-  MessageItems,
-  type StreamRenderContext,
-} from "@prismshadow/penguin-library-session/web/chat/message-stream";
+import { MessageItems, type StreamRenderContext } from "@prismshadow/penguin-web/internal-hub";
 import { LayoutGridIcon, PlusIcon } from "lucide-react";
 import { PreviewWindow } from "../../appearance-preview";
 import { SendKeys } from "./pictures";
