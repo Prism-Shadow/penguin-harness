@@ -20,6 +20,7 @@ import {
   mkdir,
   mkdtemp,
   readFile,
+  readdir,
   realpath,
   rm,
   symlink,
@@ -205,6 +206,63 @@ describe("one helper per Session", () => {
       await new Promise<void>((resolve) => server.close(() => resolve()));
     }
   });
+
+  it("an abort leaves the work the helper does for other calls alone", async () => {
+    // Two downloads at once: one is aborted, the other finishes afterwards.
+    let finish: (() => void) | undefined;
+    const server = createServer((req, res) => {
+      res.writeHead(200, { "content-type": "image/png" });
+      res.write("partial");
+      if (req.url === "/kept") finish = () => res.end(" and the rest");
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    const host = new SandboxedFsHost();
+    try {
+      const port = host.portFor(marked());
+      const stop = new AbortController();
+      const kept = port.fetch(`${base}/kept`, { maxBytes: 1000 });
+      const stopped = port.fetch(`${base}/stopped`, { maxBytes: 1000, signal: stop.signal });
+      await expect.poll(() => finish).toBeDefined();
+      stop.abort();
+      await expect(stopped).rejects.toMatchObject({ name: "AbortError" });
+      finish!();
+      expect((await kept).bytes.toString()).toBe("partial and the rest");
+    } finally {
+      host.dispose();
+      server.closeAllConnections();
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  });
+
+  it.skipIf(process.platform === "win32")(
+    "a stopped write that the helper comes to only later leaves the file as it is",
+    async () => {
+      let helper!: ReturnType<typeof spawn>;
+      const host = new SandboxedFsHost((confined) => {
+        const [program, ...args] = confined.argv;
+        helper = spawn(program!, args, { stdio: ["pipe", "pipe", "pipe"] });
+        return helper;
+      });
+      try {
+        const file = path.join(tmp, "f.txt");
+        const port = host.portFor(marked());
+        await port.stat(tmp);
+        helper.kill("SIGSTOP");
+        const stop = new AbortController();
+        const write = port.writeFileAtomic(file, Buffer.from("stopped"), { signal: stop.signal });
+        const refused = expect(write).rejects.toThrow("aborted");
+        stop.abort();
+        await writeFile(file, "newer");
+        helper.kill("SIGCONT");
+        await refused;
+        expect(await readFile(file, "utf8")).toBe("newer");
+        expect(await readdir(tmp)).toEqual(["f.txt"]);
+      } finally {
+        host.dispose();
+      }
+    },
+  );
 
   it("a helper that cannot start fails the operation with the spawn error", async () => {
     const host = new SandboxedFsHost();

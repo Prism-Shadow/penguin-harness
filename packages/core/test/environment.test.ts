@@ -1209,6 +1209,41 @@ describe("Environment.executeTool — timeoutMs (PRN-013)", () => {
   });
 });
 
+describe("Environment.executeTool — a caller that leaves the stream", () => {
+  it("stops the tool", async () => {
+    let toolSignal: AbortSignal | undefined;
+    const name = "__waiting_tool__";
+    BUILTIN_TOOL_FACTORIES[name] = (definition) => ({
+      name,
+      definition,
+      async *execute(_args, ctx) {
+        toolSignal = ctx.signal;
+        yield partialToolCallOutput({
+          eventType: "delta",
+          output: "begun",
+          toolCallId: ctx.toolCallId,
+        });
+      },
+    });
+    try {
+      const env = new Environment({
+        workspaceDir: tmp,
+        toolConfig: makeToolConfig({ name, description: "waiting", permission: "rw" }),
+      });
+      const stream = env.executeTool({
+        toolCall: toolCall({ name, arguments: "{}", toolCallId: "s1" }),
+      });
+      await stream.next(); // start
+      await stream.next(); // "begun"
+      await stream.return(undefined);
+      expect(toolSignal?.aborted).toBe(true);
+      expect(env.detachToolCall("s1")).toBe("not_running");
+    } finally {
+      delete BUILTIN_TOOL_FACTORIES[name];
+    }
+  });
+});
+
 describe("Environment — stored entries for tools removed since (read_image / describe_image)", () => {
   it("skips them at assembly: not listed to the model, and a call by the old name gets the unknown-tool reply", async () => {
     const stale: ToolDefinitionConfig[] = [

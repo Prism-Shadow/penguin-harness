@@ -109,10 +109,13 @@ async function applyWrite(params: {
     // The parent to create is the one holding the file that will actually be written:
     // through a symlink that is the target's directory, not the link's (a link pointing
     // into a directory that does not exist yet is created the way `>` would).
-    await fs.mkdir(path.dirname(await resolveWriteTargetThrough(fs, resolved)));
+    const parent = path.dirname(await resolveWriteTargetThrough(fs, resolved));
+    signal?.throwIfAborted();
+    await fs.mkdir(parent);
     await fs.writeFileAtomic(resolved, Buffer.from(content, "utf8"), {
       ...(fileMode !== undefined ? { mode: fileMode } : {}),
       followSymlinks: true,
+      ...(signal ? { signal } : {}),
     });
   } catch (err) {
     if (signal?.aborted) return { kind: "aborted" };

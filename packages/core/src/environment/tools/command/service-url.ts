@@ -41,6 +41,8 @@ function normalizeHost(url: string): string {
  * sentence punctuation trimmed; null when the text prints none.
  */
 export function extractLastLocalUrl(text: string): string | null {
+  // Most output has neither: this runs on every chunk a command prints.
+  if (!text.includes("://") && !text.includes("\x1b")) return null;
   const clean = stripAnsi(text);
   let last: string | null = null;
   for (const m of clean.matchAll(LOCAL_URL_RE)) {

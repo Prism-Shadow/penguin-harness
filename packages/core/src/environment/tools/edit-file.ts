@@ -137,6 +137,7 @@ async function applyEdit(params: {
     await fs.writeFileAtomic(resolved, Buffer.from(newContent, "utf8"), {
       ...(fileMode !== undefined ? { mode: fileMode } : {}),
       followSymlinks: true,
+      ...(signal ? { signal } : {}),
     });
   } catch (err) {
     if (signal?.aborted) return { kind: "aborted" };

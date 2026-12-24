@@ -1,7 +1,8 @@
 /**
  * Behavior tests for long-running command sessions (exec_command yield + input_command).
  */
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { existsSync, writeFileSync } from "node:fs";
 import { access, chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -298,6 +299,148 @@ describe("exec_command — long-running command sessions", () => {
       session.kill();
     }
   });
+});
+
+describe("the end of a command", () => {
+  /** Freezes the harness's own waits: whatever a command still gets done, it does without them. */
+  const withoutTimers = async (body: () => Promise<void>): Promise<void> => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    try {
+      await body();
+    } finally {
+      vi.useRealTimers();
+    }
+  };
+
+  it("is the end of its output: the result waits for no time to pass after it", () =>
+    withoutTimers(async () => {
+      const env = new Environment({ workspaceDir: tmp, toolConfig: sessionConfig() });
+      const { output } = await runTool(env, "exec_command", { cmd: "echo out; echo err >&2" });
+      expect(output).toMatch(/^(out\nerr|err\nout)\n$/);
+      await env.dispose();
+    }));
+
+  describe.skipIf(process.platform === "win32")("what a command leaves running", () => {
+    const at = (name: string): string => path.join(tmp, name);
+    const alive = (pid: number): boolean => {
+      try {
+        process.kill(pid, 0);
+        return true;
+      } catch {
+        return false;
+      }
+    };
+    /** Waits on the machine, not on the clock. */
+    const until = async (condition: () => boolean): Promise<void> => {
+      while (!condition()) await new Promise((resolve) => setImmediate(resolve));
+    };
+    /** Enough for every signal a command's end is followed by. */
+    const allSignals = () => vi.advanceTimersByTimeAsync(5_000);
+    let env: Environment;
+    let started: number[];
+
+    beforeEach(() => {
+      env = new Environment({ workspaceDir: tmp, toolConfig: sessionConfig() });
+      started = [];
+    });
+    afterEach(async () => {
+      vi.restoreAllMocks();
+      for (const pid of started) if (alive(pid)) process.kill(pid, "SIGKILL");
+      await env.dispose();
+    });
+
+    /** Runs a command that puts each script into the background; answers with their pids. */
+    const leave = async (...scripts: string[]): Promise<number[]> => {
+      const { output } = await runTool(env, "exec_command", {
+        cmd: scripts.map((script) => `${script} >/dev/null 2>&1 </dev/null & echo $!`).join("\n"),
+      });
+      started = output!.trim().split("\n").map(Number);
+      return started;
+    };
+
+    it.each(["", "nohup "])(
+      "has time to detach itself (%ssetsid server &); the rest is ended",
+      (prefix) =>
+        withoutTimers(async () => {
+          // The server comes to its setsid only when the call has long ended.
+          await writeFile(
+            at("server.sh"),
+            `until [ -e go ]; do sleep 0.01; done
+exec perl -MPOSIX -e 'POSIX::setsid(); open(my $f, ">", "detached"); sleep 60'`,
+          );
+          const [server, other] = await leave(`${prefix}sh server.sh`, `${prefix}sleep 60`);
+          writeFileSync(at("go"), "");
+          await until(() => existsSync(at("detached")));
+          await allSignals();
+          await until(() => !alive(other!));
+          expect(alive(server!)).toBe(true);
+        }),
+    );
+
+    it("is forced to end when it ignores the polite signal", () =>
+      withoutTimers(async () => {
+        await writeFile(
+          at("stubborn.sh"),
+          `trap "" TERM; touch ready; while :; do sleep 0.01; done`,
+        );
+        const [stubborn] = await leave("sh stubborn.sh");
+        await until(() => existsSync(at("ready")));
+        await allSignals();
+        await until(() => !alive(stubborn!));
+      }));
+
+    it("is left alone once the group's id may be another program's", () =>
+      withoutTimers(async () => {
+        await leave("sleep 60");
+        // From here on a process has the shell's id. The system gives it out only when nobody
+        // of the old group is left; that the child is still there keeps the test to one step.
+        const real = process.kill.bind(process);
+        const kill = vi
+          .spyOn(process, "kill")
+          .mockImplementation((pid, signal) => signal === 0 || real(pid, signal));
+        await allSignals();
+        expect(kill.mock.calls.filter(([, signal]) => signal !== 0)).toEqual([]);
+      }));
+
+    it("is ended at once when the harness exits first", () =>
+      withoutTimers(async () => {
+        const before = process.listeners("exit");
+        const [child] = await leave("sleep 60");
+        for (const listener of process.listeners("exit"))
+          if (!before.includes(listener)) (listener as () => void)();
+        await until(() => !alive(child!));
+        expect(process.listeners("exit")).toEqual(before);
+      }));
+  });
+
+  it.skipIf(process.platform === "win32")(
+    "loses no output to a harness that is busy while a child holds the pipes",
+    async () => {
+      const at = (name: string): string => path.join(tmp, name);
+      const child = "until [ -e go ]; do sleep 0.01; done; echo late; touch written; sleep 30";
+      const session = new ManagedSession({
+        cmd: `(${child}) & echo early`,
+        cwd: tmp,
+        env: process.env,
+      });
+      try {
+        // Right after the command's exit the event loop is held until the child has written and
+        // all the time there is for its output has passed.
+        session.setExitListener(() =>
+          setImmediate(() => {
+            const until = Date.now() + 100;
+            writeFileSync(at("go"), "");
+            while (Date.now() < until || !existsSync(at("written")));
+          }),
+        );
+        let output = "";
+        for await (const chunk of session.collect(20_000)) output += chunk;
+        expect(output).toBe("early\nlate\n");
+      } finally {
+        session.kill();
+      }
+    },
+  );
 });
 
 describe("harness environment variables never reach a spawned command", () => {

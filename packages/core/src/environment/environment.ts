@@ -9,17 +9,17 @@
  * names, so the execution contract below applies to them unchanged. Tool call **rendering** is
  * not core's concern; it's handled by the CLI / Web frontend.
  *
- * The **framing and finalization** of the tool stream is handled uniformly by Environment:
+ * The **framing and finalization** of the tool stream is handled uniformly by Environment, with
+ * one concern per file in `execution/`:
  * - Entering execution immediately emits `start`; the tool only needs to yield output deltas
  *   (its own start/stop are ignored);
- * - Output is bounded online by maxOutputLength as **head and tail windows**: the budget splits
- *   in half, the head window streams live, and text past it is withheld into a fixed-capacity
- *   rolling tail flushed at finalization — verbatim when the total stayed within budget, or as
- *   a truncation marker carrying kept/total counts followed by the last tail window when it did
- *   not. The marker, the tool's self-reported end marker (`ToolResult.note`, e.g. exit code —
- *   appended outside the budget, never lost even when long output is truncated), and
- *   timeout/interruption/error markers are all emitted as part of the stream — **the content
- *   produced by concatenating streamed chunks matches the full message exactly**;
+ * - The user's stop and the timeout reach the tool as one signal (`running-call.ts`); the call
+ *   ends when its tool does;
+ * - Output is bounded online by maxOutputLength as head and tail windows (`output-window.ts`).
+ *   The truncation marker, the tool's self-reported end marker (`ToolResult.note`, e.g. exit
+ *   code), and timeout/interruption/error markers (`outcome.ts`) are all emitted as part of the
+ *   stream — **the content produced by concatenating streamed chunks matches the full message
+ *   exactly**;
  * - Nested session messages carrying an origin marker (e.g. forwarded from run_subagent) pass
  *   through unchanged, taking no part in this tool's output or finalization;
  * - Argument parsing failures, unknown tool names, tool throws, and other exceptions all
@@ -59,25 +59,16 @@ import type { ToolFs } from "./tools/fs-port.js";
 import { McpToolProvider } from "./mcp/provider.js";
 import { CommandSessionManager } from "./tools/command/index.js";
 import { SubagentSessionManager } from "./tools/subagent/index.js";
-import {
-  TRUNCATED_TOOL_OUTPUT_FILE_LIMIT_BYTES,
-  TruncatedToolOutputArchive,
-  type TruncatedToolOutputArchiveSaveResult,
-  type TruncatedToolOutputCapture,
-} from "./truncated-tool-output-archive.js";
-import { modelVisiblePath } from "../internal/model-visible-path.js";
+import { archiveMarker, closingText, judge } from "./execution/outcome.js";
+import { OutputWindow } from "./execution/output-window.js";
+import { RunningCall } from "./execution/running-call.js";
+import { TruncatedToolOutputArchive } from "./truncated-tool-output-archive.js";
 
 /** Default cap on tool output truncation (characters). */
 const DEFAULT_MAX_OUTPUT_LENGTH = 16000;
 
 /** Default timeout cap for a single tool call (milliseconds); <=0 disables it (every tool must be bound by timeoutMs). */
 const DEFAULT_TOOL_TIMEOUT_MS = 120000;
-
-/** Marker appended to the result when a tool is interrupted by the user. */
-const TOOL_ABORTED_NOTE = "[interrupted: tool aborted by user]";
-
-/** Placeholder marker used when a tool produces no output at all (tool_call_output content is never empty). */
-const TOOL_EMPTY_NOTE = "[no output]";
 
 /** Primary target keys inspected on tool call arguments to summarize what a running call is acting on. */
 const DETAIL_ARG_KEYS = [
@@ -113,68 +104,26 @@ function extractToolCallMeta(args: Record<string, unknown>): {
 }
 
 /**
- * Explanation for a failed argument JSON parse. The normal pipeline never reaches this: bad
- * JSON already throws during MMSP's parsing stage, and the LLM layer finalizes it as
- * malformed for the engine to reconnect (see generative-model.ts) — it's never dispatched into
- * Environment as a completed tool_call. This function is only a defensive fallback for the
- * public interface.
+ * The call's argument object, and what is wrong with it when it is not JSON. The normal
+ * pipeline never meets such a fault: bad JSON already throws during MMSP's parsing stage, and
+ * the LLM layer finalizes it as malformed for the engine to reconnect (see
+ * generative-model.ts). This is the public interface's own fallback.
  */
-function describeArgumentsError(name: string, raw: string, err: unknown): string {
-  const detail = err instanceof Error ? err.message : String(err);
-  if (raw.trim() === "") {
-    return `Tool call "${name}" failed: the arguments field is empty. Re-issue the call with a complete JSON object.`;
+function parseArguments(
+  name: string,
+  json: string,
+): { args: Record<string, unknown>; fault?: string } {
+  try {
+    const parsed: unknown = JSON.parse(json);
+    const isObject = parsed !== null && typeof parsed === "object";
+    return { args: isObject ? (parsed as Record<string, unknown>) : {} };
+  } catch (err) {
+    const fault =
+      json.trim() === ""
+        ? "the arguments field is empty. Re-issue the call with a complete JSON object."
+        : `the arguments are not valid JSON (${err instanceof Error ? err.message : String(err)}). Re-issue the call with one complete, valid JSON object.`;
+    return { args: {}, fault: `Tool call "${name}" failed: ${fault}` };
   }
-  return `Tool call "${name}" failed: the arguments are not valid JSON (${detail}). Re-issue the call with one complete, valid JSON object.`;
-}
-
-/** Appends a marker after existing content: newline-joins if content is non-empty, otherwise just returns the marker. */
-function appendNote(base: string, note: string): string {
-  return base ? `${base}\n${note}` : note;
-}
-
-/** The delta needed to stream out `note` on top of existing content `base` (includes separator, same basis as appendNote). */
-function noteSuffix(base: string, note: string): string {
-  return base ? `\n${note}` : note;
-}
-
-/** UTF-16 surrogate probes for budget cuts: the visible windows must not end or start mid-pair. */
-function isHighSurrogate(code: number): boolean {
-  return code >= 0xd800 && code <= 0xdbff;
-}
-
-function isLowSurrogate(code: number): boolean {
-  return code >= 0xdc00 && code <= 0xdfff;
-}
-
-/** The truncation marker placed between the kept head and tail windows; the total lets the model judge whether the recovery file is worth reading. */
-function truncationMarker(headLen: number, tailLen: number, totalLen: number): string {
-  return `[output truncated: kept first ${headLen} and last ${tailLen} of ${totalLen} chars]`;
-}
-
-/** Joins visible windows around the marker; empty sides drop out so a zero head budget does not lead with a blank line. */
-function joinVisibleParts(head: string, marker: string, tail: string): string {
-  return [head, marker, tail].filter((part) => part !== "").join("\n");
-}
-
-/**
- * Bounds one complete string (the compatibility full-message basis) to the visible budget:
- * head and tail windows around a counting marker, with surrogate pairs kept whole at both cuts.
- */
-function boundVisible(
-  text: string,
-  headBudget: number,
-  tailBudget: number,
-): { visible: string; truncated: boolean } {
-  const cap = headBudget + tailBudget;
-  if (text.length <= cap) return { visible: text, truncated: false };
-  let head = text.slice(0, headBudget);
-  if (head !== "" && isHighSurrogate(head.charCodeAt(head.length - 1))) head = head.slice(0, -1);
-  let tail = text.slice(text.length - tailBudget);
-  if (tail !== "" && isLowSurrogate(tail.charCodeAt(0))) tail = tail.slice(1);
-  return {
-    visible: joinVisibleParts(head, truncationMarker(head.length, tail.length, text.length), tail),
-    truncated: true,
-  };
 }
 
 export class Environment implements EnvironmentInterface {
@@ -609,25 +558,13 @@ export class Environment implements EnvironmentInterface {
   }
 
   /**
-   * Detach channels of the calls currently executing, keyed by tool_call_id: the only handle
-   * a host has on one call. An entry lives exactly as long as its call — `executeTool`
-   * registers one on entry and deletes it in its finalization — so an id that is not here is
-   * a call that is not running. `detachable` is the tool's own declaration; a call whose tool
-   * has no background form still gets an entry, so the registry can tell "nothing is running"
-   * apart from "that tool cannot be detached".
+   * The calls currently executing, keyed by tool_call_id: the only handle a host has on one
+   * call. An entry lives exactly as long as its call — `executeTool` registers one before the
+   * tool starts and deletes it when the tool is done — so an id that is not here is a call that
+   * is not running. A call whose tool has no background form still gets an entry, so the
+   * registry can tell "nothing is running" apart from "that tool cannot be detached".
    */
-  private readonly inFlight = new Map<
-    string,
-    {
-      detach: AbortController;
-      detachable: boolean;
-      name: string;
-      startedAtMs: number;
-      args: Record<string, unknown>;
-      pid?: number | null;
-      subagentSessionId?: string;
-    }
-  >();
+  private readonly inFlight = new Map<string, RunningCall>();
 
   /**
    * Asks one executing call to continue as a background task (see
@@ -639,7 +576,7 @@ export class Environment implements EnvironmentInterface {
     const entry = this.inFlight.get(toolCallId);
     if (!entry) return "not_running";
     if (!entry.detachable) return "not_detachable";
-    entry.detach.abort();
+    entry.detach();
     return "detached";
   }
 
@@ -710,367 +647,145 @@ export class Environment implements EnvironmentInterface {
    * Executes an approved tool call, streaming `partial_tool_call_output` and a final
    * `tool_call_output`; nested messages carrying origin pass through unchanged. Dispatches by
    * looking up the tool name; any exception collapses into an explanatory output — never throws.
-   *
-   * The priority for deciding the result's status is: user interruption > timeout > tool
-   * throw > tool self-report. Interruption is determined by the `signal` held by Environment,
-   * and is compatible with both a tool self-reporting aborted and an AbortError raised by the
-   * interruption. An internal abort raised by a timeout does not count as a user interruption —
-   * it's finalized as failed, with the timeout reason written into the output.
+   * How the result's status is decided is `judge`'s (execution/outcome.ts).
    * Docs: /docs/tools § "Execution contract".
    */
   async *executeTool(request: ToolExecutionRequest): AsyncGenerator<AmspRecord> {
-    const payload = request.toolCall.payload;
     // tool_call_id is passed through unchanged, so context_engine and the LLM can associate the
     // request with its result.
-    const toolCallId = payload.tool_call_id;
-    const name = payload.name;
+    const { tool_call_id: toolCallId, name, arguments: json } = request.toolCall.payload;
+    const delta = (output: string): AmspRecord =>
+      partialToolCallOutput({ eventType: "delta", output, toolCallId });
+    const { args, fault } = parseArguments(name, json);
+    const call = new RunningCall(name, args, request.signal);
+    const end = (): void => {
+      call.end();
+      // A detach arriving from here on has nothing to act on and must answer "not running".
+      if (this.inFlight.get(toolCallId) === call) this.inFlight.delete(toolCallId);
+    };
 
-    // Every path is framed uniformly by Environment: entering execution emits start; the end
-    // uniformly emits stop + the full message.
-    yield partialToolCallOutput({ eventType: "start", toolCallId });
-
-    // Builtin lookup first; an MCP-prefixed name resolves through the provider (which
-    // connects on demand — resolution failures fall through to the unknown-tool reply).
-    const tool = this.tools.get(name) ?? (await this.mcp?.resolveTool(name));
-    if (!tool) {
-      yield* emitFailure(toolCallId, `Unknown tool: ${name}`);
-      return;
-    }
-
-    // Parse the tool's argument JSON; a parse failure collapses into an explanatory output
-    // (also streamed, so the frontend can render it).
-    let parsed: unknown;
     try {
-      parsed = JSON.parse(payload.arguments);
-    } catch (err) {
-      yield* emitFailure(toolCallId, describeArgumentsError(name, payload.arguments, err));
-      return;
-    }
+      // Every path is framed uniformly by Environment: entering execution emits start; the end
+      // uniformly emits stop + the full message.
+      yield partialToolCallOutput({ eventType: "start", toolCallId });
 
-    const args =
-      parsed !== null && typeof parsed === "object" ? (parsed as Record<string, unknown>) : {};
-
-    const maxOutputLength = tool.definition.maxOutputLength ?? DEFAULT_MAX_OUTPUT_LENGTH;
-    const timeoutMs = tool.definition.timeoutMs ?? DEFAULT_TOOL_TIMEOUT_MS;
-    const signal = request.signal;
-
-    // User interruption and tool timeout are merged into a single internal signal handed to the
-    // tool: either one triggers abortion of execution.
-    // The timeout constraint is enforced uniformly by Environment for all tools; the
-    // tool only needs to respond to signal.
-    const ac = new AbortController();
-    if (signal?.aborted) ac.abort();
-    const onAbort = (): void => ac.abort();
-    signal?.addEventListener("abort", onAbort, { once: true });
-    // Per-call detach channel, minted here so something outside the engine can reach ONE call
-    // (see detachToolCall). Kept separate from `ac`: that signal means "stop", this one means
-    // "hand your work back and let the turn close".
-    const detachCtrl = new AbortController();
-    this.inFlight.set(toolCallId, {
-      detach: detachCtrl,
-      detachable: tool.detachable === true,
-      name,
-      startedAtMs: Date.now(),
-      args,
-    });
-    let timedOut = false;
-    const timer =
-      timeoutMs > 0
-        ? setTimeout(() => {
-            timedOut = true;
-            ac.abort();
-          }, timeoutMs)
-        : null;
-    timer?.unref?.();
-
-    // Consume the tool stream: the head window is forwarded live, text past it is withheld into
-    // a bounded rolling tail; nested messages pass through; manual iteration to capture the
-    // generator's return value.
-    // maxOutputLength <= 0 disables the budget entirely (same semantics as timeoutMs).
-    const truncationEnabled = maxOutputLength > 0;
-    const headBudget = truncationEnabled
-      ? Math.floor(maxOutputLength / 2)
-      : Number.POSITIVE_INFINITY;
-    const tailBudget = truncationEnabled ? maxOutputLength - headBudget : 0;
-    // Tail window plus slack: one char for the head's surrogate retraction and one more so a
-    // run that ends exactly on the budget boundary never evicts — a within-budget run must
-    // flush its withheld text verbatim.
-    const withheldCapacity = tailBudget + 2;
-    let streamed = ""; // Head window forwarded so far (<= headBudget)
-    let headClosed = false; // Once true, nothing more streams live; all further text is withheld
-    let withheld = ""; // Rolling buffer of text past the head window (<= withheldCapacity)
-    let contentLen = 0; // Total length of content produced by the tool (including evicted parts)
-    let toolOutput: string | null = null; // Fallback: content basis when the tool produces a full message itself
-    let selfReported: ToolStatus | undefined; // Tool's self-reported status (return value takes priority over the full message)
-    let selfNote: string | null = null; // Tool's self-reported end marker (e.g. exit code), appended outside truncation
-    let selfImages: string[] | undefined; // Tool's self-reported images (data URL), carried via a single streamed delta and the full message
-    let thrown: unknown = null;
-    // Created lazily on the first delta that takes the total past the budget when this
-    // Environment has a Session scratchpad. It captures the tool's complete text before the
-    // rolling tail evicts the middle, but does not alter the model/frontend stream.
-    let archiveCapture: TruncatedToolOutputCapture | null = null;
-    const gen = tool.execute(args, {
-      workspaceDir: this.workspaceDir,
-      toolCallId,
-      signal: ac.signal,
-      detachSignal: detachCtrl.signal,
-      // The file system a file tool works through, decided from the Session's confiner
-      // when the tool first touches a file (see fileSystem below).
-      fs: lazyToolFs(() => this.fileSystem()),
-      onSpawnPid: (pid) => {
-        const entry = this.inFlight.get(toolCallId);
-        if (entry) entry.pid = pid;
-      },
-      onSubagentSession: (subagentSessionId) => {
-        const entry = this.inFlight.get(toolCallId);
-        if (entry) entry.subagentSessionId = subagentSessionId;
-      },
-      // Pass through the parent's approve callback (run_subagent uses it so the child Session
-      // inherits the parent's approval mode; other tools ignore it).
-      ...(request.approve ? { approve: request.approve } : {}),
-    });
-    try {
-      for (;;) {
-        const res = await gen.next();
-        if (res.done) {
-          const result: ToolResult | void = res.value;
-          if (result?.status) selfReported = result.status;
-          if (result?.note) selfNote = result.note;
-          if (result?.images && result.images.length > 0) selfImages = result.images;
-          break;
-        }
-        const out = res.value;
-        if (out.origin && out.origin.length > 0) {
-          yield out; // Nested session message: pass through unchanged, not part of this tool's output/finalization
-          continue;
-        }
-        const p = out.payload as {
-          type?: string;
-          event_type?: string;
-          status?: string;
-          output?: string;
-        };
-        if (p.type === "partial_tool_call_output") {
-          // Only takes delta content; start/stop are ignored (framing is uniformly handled by Environment).
-          if (p.event_type !== "delta" || !p.output) continue;
-          contentLen += p.output.length;
-          if (
-            truncationEnabled &&
-            contentLen > maxOutputLength &&
-            this.truncatedToolOutputArchive
-          ) {
-            if (!archiveCapture) {
-              archiveCapture = this.truncatedToolOutputArchive.startCapture();
-              // `streamed` then `withheld` is exactly the tool text accepted before this delta:
-              // forwarding stops for good once the head window closes, so the two segments are
-              // contiguous. Appending them once, then every complete current/future delta,
-              // reconstructs the pre-truncation tool text without changing what is forwarded.
-              archiveCapture.append(streamed);
-              archiveCapture.append(withheld);
-            }
-            archiveCapture.append(p.output);
-          }
-          let rest = p.output;
-          if (!headClosed) {
-            const room = headBudget - streamed.length;
-            if (rest.length < room) {
-              streamed += rest;
-              // Rebuild the delta: tool_call_id is uniformly enforced by Environment, never trusting the tool's own value.
-              yield partialToolCallOutput({
-                eventType: "delta",
-                output: rest,
-                toolCallId,
-              });
-              rest = "";
-            } else {
-              headClosed = true;
-              let chunk = rest.slice(0, room);
-              // The closed head must not end on a pairable high surrogate: its low half would
-              // otherwise sit across the marker or in the dropped middle. Withholding it keeps
-              // the pair whole — the finalization flush reunites the two halves whenever the
-              // boundary region survives.
-              if (chunk !== "" && isHighSurrogate(chunk.charCodeAt(chunk.length - 1))) {
-                chunk = chunk.slice(0, -1);
-              }
-              if (chunk !== "") {
-                streamed += chunk;
-                yield partialToolCallOutput({
-                  eventType: "delta",
-                  output: chunk,
-                  toolCallId,
-                });
-              }
-              rest = rest.slice(chunk.length);
-            }
-          }
-          if (rest !== "") {
-            withheld += rest;
-            if (withheld.length > withheldCapacity) {
-              withheld = withheld.slice(withheld.length - withheldCapacity);
-            }
-          }
-        } else if (p.type === "tool_call_output") {
-          // Fallback: if the tool still produces a full message, use it as the basis for content and status (not needed under the new contract).
-          toolOutput = p.output ?? "";
-          if (
-            maxOutputLength > 0 &&
-            toolOutput.length > maxOutputLength &&
-            this.truncatedToolOutputArchive
-          ) {
-            if (!archiveCapture) {
-              archiveCapture = this.truncatedToolOutputArchive.startCapture();
-            }
-            // A compatibility tool's complete message is Environment's content basis, so it
-            // also becomes the recovery basis instead of any deltas it happened to emit.
-            archiveCapture.replace(toolOutput);
-          }
-          if (selfReported === undefined && p.status) {
-            selfReported = p.status as ToolStatus;
-          }
-        } else {
-          // Other message types without origin: protocol misuse, ignore and warn (keep the parent stream clean).
-          process.stderr.write(
-            `[penguin] tool "${name}" yielded unexpected message type "${p.type}"; ignored.\n`,
-          );
-        }
+      // Builtin lookup first; an MCP-prefixed name resolves through the provider (which
+      // connects on demand — a server that does not answer leaves the name unknown).
+      let tool: BuiltinTool | undefined;
+      let failure: string | undefined;
+      try {
+        tool = this.tools.get(name) ?? (await this.mcp?.resolveTool(name));
+        failure = tool ? fault : `Unknown tool: ${name}`;
+      } catch (err) {
+        failure = `[tool error] ${err instanceof Error ? err.message : String(err)}`;
       }
-    } catch (err) {
-      // A tool throw also collapses into the uniform finalization: keep already-streamed content, don't discard produced output.
-      thrown = err;
-    } finally {
-      if (timer) clearTimeout(timer);
-      signal?.removeEventListener("abort", onAbort);
-      // The call is over: a detach arriving from here on has nothing to act on and must
-      // answer "not running" rather than firing a controller nobody is listening to.
-      this.inFlight.delete(toolCallId);
-    }
+      if (!tool || failure !== undefined) {
+        const output = failure ?? "";
+        yield delta(output);
+        yield partialToolCallOutput({ eventType: "stop", toolCallId });
+        yield toolCallOutput({ output, toolCallId, status: "fatal" });
+        return;
+      }
 
-    // Uniform finalization. Content basis = the tool's self-produced full message (fallback
-    // path) or the forwarded head plus the withheld tail. A within-budget run flushes the
-    // withheld text verbatim; an over-budget run keeps the head and tail windows around a
-    // counting marker. Markers and notes are then appended in turn, all made up via streamed
-    // deltas — streamed concatenation == the full message.
-    let visible: string;
-    let truncated: boolean;
-    if (toolOutput !== null) {
-      ({ visible, truncated } = boundVisible(toolOutput, headBudget, tailBudget));
-    } else if (!truncationEnabled || contentLen <= maxOutputLength) {
-      // The rolling buffer never evicts within budget, so this is the complete tool text.
-      visible = streamed + withheld;
-      truncated = false;
-    } else {
-      let tail = withheld.slice(withheld.length - tailBudget);
-      if (tail !== "" && isLowSurrogate(tail.charCodeAt(0))) tail = tail.slice(1);
-      visible = joinVisibleParts(
-        streamed,
-        truncationMarker(streamed.length, tail.length, contentLen),
-        tail,
+      call.detachable = tool.detachable === true;
+      this.inFlight.set(toolCallId, call);
+      const run = tool.execute(args, {
+        workspaceDir: this.workspaceDir,
+        toolCallId,
+        signal: call.signal,
+        detachSignal: call.detachSignal,
+        // The file system a file tool works through, decided from the Session's confiner
+        // when the tool first touches a file (see fileSystem below).
+        fs: lazyToolFs(() => this.fileSystem()),
+        onSpawnPid: (pid) => (call.pid = pid),
+        onSubagentSession: (sessionId) => (call.subagentSessionId = sessionId),
+        // Pass through the parent's approve callback (run_subagent uses it so the child Session
+        // inherits the parent's approval mode; other tools ignore it).
+        ...(request.approve ? { approve: request.approve } : {}),
+      });
+      // Every tool is bound by a time limit, enforced here for all of them: the tool only needs
+      // to respond to its signal.
+      call.begin(run, tool.definition.timeoutMs ?? DEFAULT_TOOL_TIMEOUT_MS);
+
+      const output = new OutputWindow(
+        tool.definition.maxOutputLength ?? DEFAULT_MAX_OUTPUT_LENGTH,
+        this.truncatedToolOutputArchive,
       );
-      truncated = true;
-    }
-    // Freeze the tool's terminal facts before auxiliary archive I/O. A user abort arriving
-    // while the file is being written must not reclassify an already-finished tool.
-    const aborted =
-      signal?.aborted === true ||
-      (!timedOut &&
-        (selfReported === "aborted" ||
-          (thrown as { name?: string } | null)?.name === "AbortError"));
-    let archiveResult: TruncatedToolOutputArchiveSaveResult | null = null;
-    if (truncated && archiveCapture) {
-      // Both truncation paths initialize this capture at the exact point they first exceed the
-      // visible cap, so a truncated call with a Session scratchpad always has one to save. A
-      // standalone Environment has no capture and retains truncation-only behavior.
-      archiveResult = await archiveCapture.save(name, toolCallId);
-    } else {
-      archiveCapture?.cancel();
-    }
-
-    let status: ToolStatus;
-    const notes: string[] = [];
-    if (truncated) {
-      if (archiveResult?.status === "saved") {
-        const archivePath = modelVisiblePath(archiveResult.path);
-        if (archiveResult.archiveTruncated) {
-          const limitMiB = Math.ceil(TRUNCATED_TOOL_OUTPUT_FILE_LIMIT_BYTES / (1024 * 1024));
-          notes.push(
-            `[output archived (${limitMiB} MiB limit; head and tail kept): ${archivePath}]`,
-          );
-        } else {
-          notes.push(`[output archived: ${archivePath}]`);
+      let result: ToolResult | undefined;
+      let thrown: unknown = null;
+      let messageStatus: ToolStatus | undefined; // The status of a complete message the tool made itself
+      try {
+        // Iterated by hand for the generator's return value.
+        for (;;) {
+          const step = await call.next(run);
+          if (step.done) {
+            result = step.value ?? undefined;
+            break;
+          }
+          const out = step.value;
+          if (out.origin && out.origin.length > 0) {
+            yield out; // Nested session message: pass through unchanged, not part of this tool's output/finalization
+            continue;
+          }
+          const p = out.payload as {
+            type?: string;
+            event_type?: string;
+            status?: string;
+            output?: string;
+          };
+          if (p.type === "partial_tool_call_output") {
+            // Only takes delta content; start/stop are ignored (framing is uniformly handled by
+            // Environment). The delta is rebuilt: tool_call_id is uniformly enforced by
+            // Environment, never trusting the tool's own value.
+            if (p.event_type !== "delta" || !p.output) continue;
+            const live = output.push(p.output);
+            if (live !== "") yield delta(live);
+          } else if (p.type === "tool_call_output") {
+            // Fallback: if the tool still produces a full message, use it as the basis for content and status (not needed under the new contract).
+            output.replace(p.output ?? "");
+            messageStatus ??= p.status as ToolStatus | undefined;
+          } else {
+            // Other message types without origin: protocol misuse, ignore and warn (keep the parent stream clean).
+            process.stderr.write(
+              `[penguin] tool "${name}" yielded unexpected message type "${p.type}"; ignored.\n`,
+            );
+          }
         }
-      } else if (archiveResult?.status === "failed") {
-        notes.push(`[output archive failed: ${archiveResult.code}]`);
+      } catch (err) {
+        // A tool throw also collapses into the uniform finalization: keep already-streamed content, don't discard produced output.
+        thrown = err;
       }
-    }
-    // The tool's self-reported end marker (e.g. exit code): appended outside the budget — as a
-    // content delta it could be evicted from the tail window by trailing output, and the model
-    // would misread a command that failed after printing lots of output as successful.
-    if (selfNote) {
-      notes.push(selfNote);
-    }
-    if (aborted) {
-      status = "aborted";
-      notes.push(TOOL_ABORTED_NOTE);
-    } else if (timedOut) {
-      // A tool timeout or error is definitive for this call — nothing in the harness
-      // retries a tool, so the result is fed back to the model as fatal.
-      status = "fatal";
-      notes.push(`[tool timeout: exceeded ${timeoutMs}ms]`);
-    } else if (thrown != null) {
-      status = "fatal";
-      notes.push(`[tool error] ${thrown instanceof Error ? thrown.message : String(thrown)}`);
-    } else {
-      status = selfReported ?? "completed";
-    }
-    // The tool's reply must never be empty: an empty tool_result leaves the model unable to
-    // tell "silent success" apart from "call failed", and some Providers outright reject empty
-    // content blocks.
-    if (visible === "" && notes.length === 0) {
-      notes.push(TOOL_EMPTY_NOTE);
-    }
-    const noteText = notes.join("\n");
-    const fullOutput = noteText ? appendNote(visible, noteText) : visible;
+      end();
 
-    // Compensating content delta: everything in the visible content beyond the already-forwarded
-    // head — the withheld flush, the marker plus the tail window, or a fallback full message (if
-    // the tool is internally inconsistent, the full message wins — no further reconciliation).
-    const compensation = visible.startsWith(streamed) ? visible.slice(streamed.length) : "";
-    if (compensation) {
-      yield partialToolCallOutput({
-        eventType: "delta",
-        output: compensation,
-        toolCallId,
+      // The outcome is settled before the archive is written: a stop that arrives meanwhile must
+      // not reclassify a call whose tool has finished.
+      const { status, marker } = judge({
+        stopped: call.stopped,
+        timedOutAfterMs: call.timedOutAfterMs,
+        thrown,
+        reported: result?.status ?? messageStatus,
       });
-    }
-    if (noteText) {
-      yield partialToolCallOutput({
-        eventType: "delta",
-        output: noteSuffix(visible, noteText),
+      const { visible, rest, capture } = output.close();
+      const markers: string[] = [];
+      if (capture) markers.push(archiveMarker(await capture.save(name, toolCallId)));
+      if (result?.note) markers.push(result.note);
+      if (marker !== undefined) markers.push(marker);
+      const closing = closingText(visible, markers);
+      if (rest !== "") yield delta(rest);
+      if (closing !== "") yield delta(closing);
+      // Images are not delta'd: a single delta carries them all right before stop, and the full
+      // message carries them again. Only a call that completed has any.
+      const images = status === "completed" && result?.images?.length ? result.images : undefined;
+      if (images) yield partialToolCallOutput({ eventType: "delta", toolCallId, images });
+      yield partialToolCallOutput({ eventType: "stop", toolCallId });
+      yield toolCallOutput({
+        output: visible + closing,
         toolCallId,
+        status,
+        ...(images ? { images } : {}),
       });
+    } finally {
+      end(); // For a caller that stopped listening halfway
     }
-    // Images are made up via streaming: images are not delta'd — a single delta carries them
-    // all at once right before stop, and the full message carries them again — satisfying
-    // "streamed concatenation == full message" the same way text does (truncation only applies
-    // to text, never touches images).
-    // Only carried on normal completion; interruption/timeout/error paths carry no images, to keep finalization simple.
-    const images = status === "completed" ? selfImages : undefined;
-    if (images) {
-      yield partialToolCallOutput({ eventType: "delta", toolCallId, images });
-    }
-    yield partialToolCallOutput({ eventType: "stop", toolCallId });
-    yield toolCallOutput({
-      output: fullOutput,
-      toolCallId,
-      status,
-      ...(images ? { images } : {}),
-    });
   }
-}
-
-/** Upfront failure (unknown tool/argument parse failure): delta(explanation) -> stop -> full failed output (start already emitted by the caller). */
-function* emitFailure(toolCallId: string, message: string): Generator<AmspRecord> {
-  yield partialToolCallOutput({ eventType: "delta", output: message, toolCallId });
-  yield partialToolCallOutput({ eventType: "stop", toolCallId });
-  yield toolCallOutput({ output: message, toolCallId, status: "fatal" });
 }

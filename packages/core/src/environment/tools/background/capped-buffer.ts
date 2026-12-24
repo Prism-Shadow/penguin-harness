@@ -22,16 +22,23 @@ export class CappedTextBuffer {
 
   append(chunk: string): void {
     this.text += chunk;
-    if (this.text.length > this.cap) {
-      const drop = this.text.length - this.cap;
-      this.text = this.text.slice(drop); // Keep the newest (tail), drop the oldest
-      this.omitted += drop;
-    }
+    // Trimming copies the whole text: with some slack, a chatty process pays for it once in
+    // half a capacity of output instead of on every line.
+    if (this.text.length > 1.5 * this.cap) this.trim();
+  }
+
+  /** Keeps the newest `cap` characters (the tail) and drops the oldest. */
+  private trim(): void {
+    const drop = this.text.length - this.cap;
+    if (drop <= 0) return;
+    this.text = this.text.slice(drop);
+    this.omitted += drop;
   }
 
   /** Takes the current unread content (including the drop marker); clears the buffer. */
   drain(): string {
     if (this.isEmpty) return "";
+    this.trim();
     const b = this.text;
     this.text = "";
     if (this.omitted > 0) {
