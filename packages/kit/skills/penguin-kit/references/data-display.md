@@ -916,8 +916,8 @@ Board
     │   └── BoardColumnCount
     └── BoardColumnContent
         └── BoardCard
-            ├── BoardCardNotice
             ├── BoardCardTitle
+            ├── BoardCardNotice
             ├── BoardCardDescription
             └── BoardCardFooter
                 ├── BoardCardAsk

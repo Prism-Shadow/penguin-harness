@@ -59,8 +59,8 @@ Board
     │   └── BoardColumnCount
     └── BoardColumnContent
         └── BoardCard
-            ├── BoardCardNotice
             ├── BoardCardTitle
+            ├── BoardCardNotice
             ├── BoardCardDescription
             └── BoardCardFooter
                 ├── BoardCardAsk
@@ -72,7 +72,7 @@ Board
 
 A card says what differs from the others:
 
-- `BoardCardNotice` comes first on a card that is held up: an icon and the reason in words.
+- `BoardCardNotice` stands under the title of a card that is held up: an icon and the reason in words. The titles keep one height.
 - `BoardCardMeta` holds short facts. Only the one that asks for a hand is `urgent`.
 - `BoardCardAsk` stands in the owner's place when the card waits for the reader.
 

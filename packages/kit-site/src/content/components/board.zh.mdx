@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:1edd58eed776 */}
+{/* en: sha256:1dcc765f1142 */}
 
 <ComponentPreview name="board-demo" />
 
@@ -61,8 +61,8 @@ Board
     │   └── BoardColumnCount
     └── BoardColumnContent
         └── BoardCard
-            ├── BoardCardNotice
             ├── BoardCardTitle
+            ├── BoardCardNotice
             ├── BoardCardDescription
             └── BoardCardFooter
                 ├── BoardCardAsk
@@ -74,7 +74,7 @@ Board
 
 卡片只写与别的卡片不同的地方：
 
-- `BoardCardNotice` 放在被卡住的卡片最前面：一个图标和用文字写明的原因。
+- `BoardCardNotice` 放在被卡住的卡片的标题下面：一个图标和用文字写明的原因。这样各卡片的标题高度一致。
 - `BoardCardMeta` 放几项简短的信息，只有需要人处理的那一项用 `urgent`。
 - `BoardCardAsk` 在卡片等读者本人时放在负责人的位置。
 

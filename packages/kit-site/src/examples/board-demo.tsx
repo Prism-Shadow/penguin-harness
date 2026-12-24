@@ -71,13 +71,13 @@ export function BoardDemo() {
                 <BoardColumnContent>
                   {held.map((card) => (
                     <BoardCard key={card.id} data-card={card.id}>
+                      <BoardCardTitle>{card.title}</BoardCardTitle>
                       {card.held && (
                         <BoardCardNotice>
                           <OctagonPauseIcon aria-hidden />
                           {card.held}
                         </BoardCardNotice>
                       )}
-                      <BoardCardTitle>{card.title}</BoardCardTitle>
                       <BoardCardFooter>
                         {card.owner}
                         <BoardCardMeta>
