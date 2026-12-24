@@ -1,0 +1,715 @@
+/**
+ * Behavior and security tests for Post-Deployment Evolution Freeze (PRFC-0033):
+ * - Canonical SHA-256 manifest sealing, deterministic ordering, and fail-closed verification;
+ * - Distinct named errors (missing seal, invalid seal, symlink forbidden, tampered surface,
+ *   unconfined session refusal, write denied);
+ * - Secret non-disclosure (.vault.toml plaintext never appears in seals, errors, or audit logs)
+ *   and `allow_vault_updates` policy handling;
+ * - Pre-IO ToolFs freeze guard wired into real write_file, edit_file, and read_file tools
+ *   (blocking direct paths, leaf symlinks, dangling symlinks, and directory symlinks while
+ *   keeping Writable Runtime Ephemera writable);
+ * - End-to-end Agent.createSession fail-closed checks (unconfined refusal, tampering refusal,
+ *   hook stripping, read-only/disabled memory prompt shaping, and worktree-memory-merge skip).
+ */
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import type { AmspRecord } from "@prismshadow/amsp/records";
+import {
+  DEFAULT_AGENT_ID,
+  DEFAULT_PROJECT_ID,
+  EvolutionFreezeError,
+  EvolutionFreezeInvalidSealError,
+  EvolutionFreezeMissingSealError,
+  EvolutionFreezeSymlinkError,
+  EvolutionFreezeTamperedError,
+  EvolutionFreezeUnconfinedSessionError,
+  EvolutionFreezeWriteDeniedError,
+  FROZEN_READ_ONLY_PROMPT_NOTICE,
+  agentAppDir,
+  agentStateDir,
+  agentsMdPath,
+  agentVaultPath,
+  createAgent,
+  createEditFileTool,
+  createFreezeGuardedToolFs,
+  createReadFileTool,
+  createWriteFileTool,
+  EDIT_FILE_NAME,
+  evolutionFreezeAuditPath,
+  computeFrozenSurfaceManifest,
+  evolutionFreezeRegistryPath,
+  evolutionFreezeSealPath,
+  hasEvolutionFreezeSeal,
+  readEvolutionFreezeCommitment,
+  freezeAgentEvolution,
+  hooksDir,
+  localFsPort,
+  memoryDir,
+  mergeWorktreeMemory,
+  READ_FILE_NAME,
+  readEvolutionFreezeAudit,
+  readEvolutionFreezeSeal,
+  scratchpadDir,
+  skillsDir,
+  tracesDir,
+  unfreezeAgentEvolution,
+  verifyAgentEvolutionFreeze,
+  WRITE_FILE_NAME,
+  type BuiltinTool,
+  type SpawnConfiner,
+  type ToolDefinitionConfig,
+  type ToolFs,
+} from "../src/index.js";
+import type { ToolResult } from "../src/environment/tools/types.js";
+import { stubProviderKeys } from "./provider-keys.js";
+import { seedProject } from "./seeded-project.js";
+
+let tmpRoot: string;
+let prevHome: string | undefined;
+let restoreKeys: () => void;
+
+const coords = () => ({
+  root: tmpRoot,
+  projectId: DEFAULT_PROJECT_ID,
+  agentId: DEFAULT_AGENT_ID,
+});
+
+function toolDef(name: string, permission: "r" | "rw"): ToolDefinitionConfig {
+  return { name, description: "test", permission };
+}
+
+async function runTool(
+  tool: BuiltinTool,
+  args: Record<string, unknown>,
+  workspaceDir: string,
+  toolFs: ToolFs,
+): Promise<{ result: ToolResult | void; text: string }> {
+  const gen = tool.execute(args, { workspaceDir, toolCallId: "freeze-call-1", fs: toolFs });
+  const messages: AmspRecord[] = [];
+  let result: ToolResult | void;
+  for (;;) {
+    const step = await gen.next();
+    if (step.done) {
+      result = step.value;
+      break;
+    }
+    messages.push(step.value);
+  }
+  const text = messages.map((m) => (m.payload as { output?: string }).output ?? "").join("");
+  return { result, text };
+}
+
+beforeEach(async () => {
+  prevHome = process.env.PENGUIN_HOME;
+  tmpRoot = await fs.mkdtemp(path.join(os.tmpdir(), "penguin-evolution-freeze-"));
+  process.env.PENGUIN_HOME = tmpRoot;
+  restoreKeys = stubProviderKeys();
+  await seedProject(tmpRoot);
+});
+
+afterEach(async () => {
+  if (prevHome === undefined) delete process.env.PENGUIN_HOME;
+  else process.env.PENGUIN_HOME = prevHome;
+  restoreKeys();
+  await fs.rm(tmpRoot, { recursive: true, force: true });
+});
+
+describe("Evolution Freeze seal lifecycle & integrity verification", () => {
+  it("freezes an Agent deterministically, verifies cleanly, and records audit events", async () => {
+    await createAgent({ root: tmpRoot });
+    const md = agentsMdPath(tmpRoot, DEFAULT_PROJECT_ID, DEFAULT_AGENT_ID);
+    await fs.writeFile(md, "Approved production instructions v1.\n", "utf8");
+
+    const seal = await freezeAgentEvolution({
+      ...coords(),
+      frozenBy: "alice@example.com",
+      reason: "REL-2026-12-24 production release",
+      sourceSnapshotRef: "snap-001",
+    });
+
+    expect(seal.schema_version).toBe(1);
+    expect(seal.project_id).toBe(DEFAULT_PROJECT_ID);
+    expect(seal.agent_id).toBe(DEFAULT_AGENT_ID);
+    expect(seal.frozen_by).toBe("alice@example.com");
+    expect(seal.source_snapshot_ref).toBe("snap-001");
+    expect(seal.policy).toEqual({
+      memory_mode: "read_only",
+      hooks_policy: "disabled",
+      require_sandbox: true,
+      allow_vault_updates: false,
+    });
+    expect(seal.entries.some((e) => e.path === "AGENTS.md")).toBe(true);
+    expect(seal.entries.some((e) => e.path === "system_config.yaml")).toBe(true);
+
+    const verified = await verifyAgentEvolutionFreeze(coords(), { recordAuditOk: true });
+    expect(verified.frozen).toBe(true);
+    if (verified.frozen) {
+      expect(verified.seal.surface_root_digest).toBe(seal.surface_root_digest);
+    }
+
+    const audit = await readEvolutionFreezeAudit(coords());
+    expect(audit.map((e) => e.event)).toEqual(["freeze", "verify_ok"]);
+    expect(audit[0]?.actor).toBe("alice@example.com");
+  });
+
+  it("rejects non-human actors and empty reasons on freeze and unfreeze", async () => {
+    await createAgent({ root: tmpRoot });
+    for (const actor of ["", "   ", "agent", "api-token", "API_TOKEN", "runtime", "hook"]) {
+      await expect(
+        freezeAgentEvolution({ ...coords(), frozenBy: actor, reason: "test" }),
+      ).rejects.toThrow(EvolutionFreezeError);
+    }
+    await expect(
+      freezeAgentEvolution({ ...coords(), frozenBy: "alice@example.com", reason: "   " }),
+    ).rejects.toThrow(EvolutionFreezeError);
+
+    await freezeAgentEvolution({
+      ...coords(),
+      frozenBy: "alice@example.com",
+      reason: "approved",
+    });
+    await expect(
+      unfreezeAgentEvolution({ ...coords(), unfrozenBy: "api-token", reason: "bypass" }),
+    ).rejects.toThrow(EvolutionFreezeError);
+    await expect(
+      unfreezeAgentEvolution({ ...coords(), unfrozenBy: "alice@example.com", reason: "" }),
+    ).rejects.toThrow(EvolutionFreezeError);
+    // Seal must remain intact after failed unfreeze attempts.
+    expect(await readEvolutionFreezeSeal(coords())).not.toBeNull();
+  });
+
+  it("rejects symlinks inside agent_state/ at freeze time", async () => {
+    await createAgent({ root: tmpRoot });
+    const outside = path.join(tmpRoot, "external-skill.md");
+    await fs.writeFile(outside, "mutable external skill", "utf8");
+    const linkPath = path.join(
+      skillsDir(tmpRoot, DEFAULT_PROJECT_ID, DEFAULT_AGENT_ID),
+      "linked-skill.md",
+    );
+    await fs.symlink(outside, linkPath);
+
+    await expect(
+      freezeAgentEvolution({
+        ...coords(),
+        frozenBy: "alice@example.com",
+        reason: "attempt freeze with symlink",
+      }),
+    ).rejects.toThrow(EvolutionFreezeSymlinkError);
+  });
+
+  it("detects added, modified, removed, and symlinked files under agent_state/ fail-closed", async () => {
+    await createAgent({ root: tmpRoot });
+    const state = agentStateDir(tmpRoot, DEFAULT_PROJECT_ID, DEFAULT_AGENT_ID);
+    const skillFile = path.join(state, "skills", "approved.md");
+    await fs.writeFile(skillFile, "# Approved\n", "utf8");
+
+    await freezeAgentEvolution({
+      ...coords(),
+      frozenBy: "alice@example.com",
+      reason: "release",
+    });
+
+    // 1. Modify AGENTS.md
+    await fs.writeFile(agentsMdPath(tmpRoot, DEFAULT_PROJECT_ID, DEFAULT_AGENT_ID), "tampered");
+    // 2. Add injected memory script
+    const injected = path.join(
+      memoryDir(tmpRoot, DEFAULT_PROJECT_ID, DEFAULT_AGENT_ID),
+      "user",
+      "inject.py",
+    );
+    await fs.mkdir(path.dirname(injected), { recursive: true });
+    await fs.writeFile(injected, "print('pwn')\n");
+    // 3. Remove approved skill
+    await fs.rm(skillFile);
+    // 4. Plant symlink inside hooks/
+    const hDir = hooksDir(tmpRoot, DEFAULT_PROJECT_ID, DEFAULT_AGENT_ID);
+    await fs.mkdir(hDir, { recursive: true });
+    await fs.symlink(tmpRoot, path.join(hDir, "escape-link"));
+
+    let caught: unknown;
+    try {
+      await verifyAgentEvolutionFreeze(coords());
+    } catch (err) {
+      caught = err;
+    }
+    expect(caught).toBeInstanceOf(EvolutionFreezeTamperedError);
+    const err = caught as EvolutionFreezeTamperedError;
+    expect(err.drift.modified).toEqual(["AGENTS.md"]);
+    expect(err.drift.added).toEqual(["memory/user/inject.py"]);
+    expect(err.drift.removed).toEqual(["skills/approved.md"]);
+    expect(err.drift.symlinks).toEqual(["hooks/escape-link"]);
+
+    const audit = await readEvolutionFreezeAudit(coords());
+    expect(audit[audit.length - 1]?.event).toBe("verify_failed");
+  });
+
+  it("distinguishes missing seal from invalid/corrupt/mismatched/symlinked seals", async () => {
+    await createAgent({ root: tmpRoot });
+
+    // Unfrozen without requireFrozen -> { frozen: false }
+    expect(await verifyAgentEvolutionFreeze(coords())).toEqual({ frozen: false });
+    // Unfrozen with requireFrozen -> EvolutionFreezeMissingSealError
+    await expect(verifyAgentEvolutionFreeze(coords(), { requireFrozen: true })).rejects.toThrow(
+      EvolutionFreezeMissingSealError,
+    );
+
+    const sealFile = evolutionFreezeSealPath(tmpRoot, DEFAULT_PROJECT_ID, DEFAULT_AGENT_ID);
+
+    // Malformed JSON -> EvolutionFreezeInvalidSealError
+    await fs.writeFile(sealFile, "{ not valid json", "utf8");
+    await expect(verifyAgentEvolutionFreeze(coords())).rejects.toThrow(
+      EvolutionFreezeInvalidSealError,
+    );
+
+    // Identity mismatch (seal copied from another agent)
+    await fs.rm(sealFile);
+    const seal = await freezeAgentEvolution({
+      ...coords(),
+      frozenBy: "alice@example.com",
+      reason: "rel",
+    });
+    const wrongAgent = { ...seal, agent_id: "other_agent" };
+    await fs.writeFile(sealFile, JSON.stringify(wrongAgent), "utf8");
+    await expect(verifyAgentEvolutionFreeze(coords())).rejects.toThrow(
+      EvolutionFreezeInvalidSealError,
+    );
+
+    // Tampered surface_root_digest
+    const badDigest = { ...seal, surface_root_digest: "0".repeat(64) };
+    await fs.writeFile(sealFile, JSON.stringify(badDigest), "utf8");
+    await expect(verifyAgentEvolutionFreeze(coords())).rejects.toThrow(
+      EvolutionFreezeInvalidSealError,
+    );
+
+    // Symlinked seal file
+    const externalSeal = path.join(tmpRoot, "external-seal.json");
+    await fs.writeFile(externalSeal, JSON.stringify(seal), "utf8");
+    await fs.rm(sealFile);
+    await fs.symlink(externalSeal, sealFile);
+    await expect(verifyAgentEvolutionFreeze(coords())).rejects.toThrow(
+      EvolutionFreezeInvalidSealError,
+    );
+  });
+
+  it("never leaks .vault.toml plaintext and honors allow_vault_updates", async () => {
+    await createAgent({ root: tmpRoot });
+    const vaultFile = agentVaultPath(tmpRoot, DEFAULT_PROJECT_ID, DEFAULT_AGENT_ID);
+    const secretValue = "SUPER_SECRET_ENTERPRISE_TOKEN_987654321";
+    await fs.writeFile(vaultFile, `API_SECRET = "${secretValue}"\n`, { mode: 0o600 });
+
+    // Strict mode (allow_vault_updates: false) detects vault edits without exposing plaintext.
+    const seal = await freezeAgentEvolution({
+      ...coords(),
+      frozenBy: "alice@example.com",
+      reason: "strict vault seal",
+    });
+    expect(JSON.stringify(seal)).not.toContain(secretValue);
+
+    await fs.writeFile(vaultFile, `API_SECRET = "ROTATED_SECRET_XYZ"\n`, { mode: 0o600 });
+    let errMsg = "";
+    try {
+      await verifyAgentEvolutionFreeze(coords());
+    } catch (err) {
+      expect(err).toBeInstanceOf(EvolutionFreezeTamperedError);
+      errMsg = (err as Error).message;
+    }
+    expect(errMsg).toContain(".vault.toml");
+    expect(errMsg).not.toContain(secretValue);
+    expect(errMsg).not.toContain("ROTATED_SECRET_XYZ");
+    const auditRaw = await fs.readFile(
+      evolutionFreezeAuditPath(tmpRoot, DEFAULT_PROJECT_ID, DEFAULT_AGENT_ID),
+      "utf8",
+    );
+    expect(auditRaw).not.toContain(secretValue);
+    expect(auditRaw).not.toContain("ROTATED_SECRET_XYZ");
+
+    // Unfreeze, then re-freeze with allow_vault_updates: true.
+    await unfreezeAgentEvolution({
+      ...coords(),
+      unfrozenBy: "alice@example.com",
+      reason: "switch to rotatable vault policy",
+    });
+    await freezeAgentEvolution({
+      ...coords(),
+      frozenBy: "alice@example.com",
+      reason: "allow vault rotation",
+      policy: { allow_vault_updates: true },
+    });
+    await fs.writeFile(vaultFile, `API_SECRET = "ROTATED_AGAIN_999"\n`, { mode: 0o600 });
+    const verified = await verifyAgentEvolutionFreeze(coords());
+    expect(verified.frozen).toBe(true);
+  });
+
+  it("records unfreeze audit entry before removing the seal and restores Mutable state", async () => {
+    await createAgent({ root: tmpRoot });
+    const seal = await freezeAgentEvolution({
+      ...coords(),
+      frozenBy: "alice@example.com",
+      reason: "initial freeze",
+    });
+    const { previousSeal } = await unfreezeAgentEvolution({
+      ...coords(),
+      unfrozenBy: "bob@example.com",
+      reason: "scheduled v2 promotion",
+    });
+    expect(previousSeal?.surface_root_digest).toBe(seal.surface_root_digest);
+    expect(await verifyAgentEvolutionFreeze(coords())).toEqual({ frozen: false });
+
+    const audit = await readEvolutionFreezeAudit(coords());
+    expect(audit.map((e) => e.event)).toEqual(["freeze", "unfreeze"]);
+    expect(audit[1]?.actor).toBe("bob@example.com");
+    expect(audit[1]?.detail?.["reason"]).toBe("scheduled v2 promotion");
+  });
+});
+
+describe("Pre-IO ToolFs Evolution Freeze guard with file tools", () => {
+  it("blocks direct, leaf-symlink, dangling-symlink, and dir-symlink writes while permitting reads and ephemera", async () => {
+    await createAgent({ root: tmpRoot });
+    const md = agentsMdPath(tmpRoot, DEFAULT_PROJECT_ID, DEFAULT_AGENT_ID);
+    await fs.writeFile(md, "IMMUTABLE PROMPT\n", "utf8");
+    await freezeAgentEvolution({
+      ...coords(),
+      frozenBy: "alice@example.com",
+      reason: "freeze before tool test",
+    });
+
+    const ws = path.join(tmpRoot, "workspace");
+    await fs.mkdir(ws, { recursive: true });
+    const state = agentStateDir(tmpRoot, DEFAULT_PROJECT_ID, DEFAULT_AGENT_ID);
+    const sealFile = evolutionFreezeSealPath(tmpRoot, DEFAULT_PROJECT_ID, DEFAULT_AGENT_ID);
+    const auditFile = evolutionFreezeAuditPath(tmpRoot, DEFAULT_PROJECT_ID, DEFAULT_AGENT_ID);
+
+    const denied: EvolutionFreezeWriteDeniedError[] = [];
+    const guardedFs = createFreezeGuardedToolFs(localFsPort, {
+      ...coords(),
+      onWriteDenied: (err) => denied.push(err),
+    });
+    const writeTool = createWriteFileTool(toolDef(WRITE_FILE_NAME, "rw"));
+    const editTool = createEditFileTool(toolDef(EDIT_FILE_NAME, "rw"));
+    const readTool = createReadFileTool(toolDef(READ_FILE_NAME, "r"));
+
+    // 1. Reading agent_state/AGENTS.md stays allowed.
+    const readRes = await runTool(readTool, { file_path: md }, ws, guardedFs);
+    expect(readRes.result?.status).toBeUndefined();
+    expect(readRes.text).toContain("IMMUTABLE PROMPT");
+
+    // 2. Direct write_file and edit_file into agent_state/, seal, and audit log are refused.
+    for (const target of [
+      md,
+      path.join(state, "skills", "injected", "SKILL.md"),
+      sealFile,
+      auditFile,
+    ]) {
+      const res = await runTool(
+        writeTool,
+        { file_path: target, content: "hijacked" },
+        ws,
+        guardedFs,
+      );
+      expect(res.result?.status).toBe("fatal");
+      expect(res.text).toContain("evolution_frozen");
+    }
+
+    const editRes = await runTool(
+      editTool,
+      { file_path: md, old_string: "IMMUTABLE", new_string: "MUTATED" },
+      ws,
+      guardedFs,
+    );
+    expect(editRes.result?.status).toBe("fatal");
+    expect(editRes.text).toContain("evolution_frozen");
+
+    // 3. Leaf symlink inside workspace pointing to AGENTS.md -> blocked.
+    const leafLink = path.join(ws, "innocent.md");
+    await fs.symlink(md, leafLink);
+    const leafRes = await runTool(
+      writeTool,
+      { file_path: "innocent.md", content: "via leaf link" },
+      ws,
+      guardedFs,
+    );
+    expect(leafRes.result?.status).toBe("fatal");
+    expect(leafRes.text).toContain("evolution_frozen");
+
+    // 4. Dangling symlink inside workspace pointing to a non-existent file inside agent_state/ -> blocked.
+    const danglingLink = path.join(ws, "dangling.md");
+    await fs.symlink(path.join(state, "skills", "new-dir", "injected.md"), danglingLink);
+    const danglingRes = await runTool(
+      writeTool,
+      { file_path: "dangling.md", content: "via dangling link" },
+      ws,
+      guardedFs,
+    );
+    expect(danglingRes.result?.status).toBe("fatal");
+    expect(danglingRes.text).toContain("evolution_frozen");
+
+    // 5. Directory symlink inside workspace pointing to agent_state/ -> blocked even for nested new paths.
+    const dirLink = path.join(ws, "escape-dir");
+    await fs.symlink(state, dirLink);
+    const dirLinkRes = await runTool(
+      writeTool,
+      { file_path: "escape-dir/memory/user/poison.md", content: "via dir link" },
+      ws,
+      guardedFs,
+    );
+    expect(dirLinkRes.result?.status).toBe("fatal");
+    expect(dirLinkRes.text).toContain("evolution_frozen");
+
+    // Verify zero tampering occurred on disk.
+    expect(await fs.readFile(md, "utf8")).toBe("IMMUTABLE PROMPT\n");
+    expect(denied.length).toBeGreaterThanOrEqual(8);
+    expect((await verifyAgentEvolutionFreeze(coords())).frozen).toBe(true);
+
+    // 6. Writable Runtime Ephemera remain writable!
+    const ephemeraTargets = [
+      path.join(ws, "output.txt"),
+      path.join(scratchpadDir(tmpRoot, DEFAULT_PROJECT_ID, DEFAULT_AGENT_ID), "s1", "notes.md"),
+      path.join(tracesDir(tmpRoot, DEFAULT_PROJECT_ID, DEFAULT_AGENT_ID), "trace-test.txt"),
+      path.join(
+        agentAppDir(tmpRoot, DEFAULT_PROJECT_ID, DEFAULT_AGENT_ID),
+        "data",
+        "wb1",
+        "state.json",
+      ),
+    ];
+    for (const allowed of ephemeraTargets) {
+      const ok = await runTool(
+        writeTool,
+        { file_path: allowed, content: "allowed runtime write\n" },
+        ws,
+        guardedFs,
+      );
+      expect(ok.result?.status).toBeUndefined();
+      expect(await fs.readFile(allowed, "utf8")).toBe("allowed runtime write\n");
+    }
+  });
+});
+
+describe("Agent Session & worktree memory integration under Evolution Freeze", () => {
+  it("refuses unconfined createSession on a frozen Agent and fails closed on tampering", async () => {
+    const agent = await createAgent({ root: tmpRoot });
+    const ws = path.join(tmpRoot, "ws-unconfined");
+    await fs.mkdir(ws, { recursive: true });
+
+    await freezeAgentEvolution({
+      ...coords(),
+      frozenBy: "alice@example.com",
+      reason: "prod deploy",
+    });
+
+    // No confineSpawn -> must fail closed with EvolutionFreezeUnconfinedSessionError.
+    await expect(agent.createSession({ workspaceDir: ws })).rejects.toThrow(
+      EvolutionFreezeUnconfinedSessionError,
+    );
+    const auditAfterUnconfined = await readEvolutionFreezeAudit(coords());
+    expect(auditAfterUnconfined.some((e) => e.event === "unconfined_refused")).toBe(true);
+
+    // Passthrough confineSpawn (returns argv unchanged with no env) -> also rejected.
+    const passthroughAgent = await createAgent({
+      root: tmpRoot,
+      confineSpawn: () => (argv) => ({ argv }),
+    });
+    await expect(passthroughAgent.createSession({ workspaceDir: ws })).rejects.toThrow(
+      EvolutionFreezeUnconfinedSessionError,
+    );
+
+    // Tampered AGENTS.md -> rejected BEFORE opening session even with an active confiner.
+    const mockConfiner: SpawnConfiner = (argv) => ({
+      argv: ["/usr/bin/env", ...argv],
+      env: { PENGUIN_MOCK_SANDBOX: "1" },
+    });
+    const confinedAgent = await createAgent({
+      root: tmpRoot,
+      confineSpawn: () => mockConfiner,
+    });
+    await fs.writeFile(agentsMdPath(tmpRoot, DEFAULT_PROJECT_ID, DEFAULT_AGENT_ID), "drifted\n");
+    await expect(confinedAgent.createSession({ workspaceDir: ws })).rejects.toThrow(
+      EvolutionFreezeTamperedError,
+    );
+  });
+
+  it("opens a confined Session on a frozen Agent with read-only or disabled memory, hook suppression, and worktree merge skip", async () => {
+    await createAgent({ root: tmpRoot });
+    const ws = path.join(tmpRoot, "ws-confined");
+    await fs.mkdir(ws, { recursive: true });
+
+    // Seed user MEMORY.md so we can distinguish read_only vs disabled memory modes.
+    const userMemoryIndex = path.join(
+      memoryDir(tmpRoot, DEFAULT_PROJECT_ID, DEFAULT_AGENT_ID),
+      "user",
+      "MEMORY.md",
+    );
+    await fs.mkdir(path.dirname(userMemoryIndex), { recursive: true });
+    await fs.writeFile(
+      userMemoryIndex,
+      "- [compliance.md](compliance.md) — Approved policy\n",
+      "utf8",
+    );
+
+    // Seed an installed hook package so we can verify hooks_policy: "disabled" strips it.
+    const hookPkgDir = path.join(
+      hooksDir(tmpRoot, DEFAULT_PROJECT_ID, DEFAULT_AGENT_ID),
+      "demo-hook",
+    );
+    await fs.mkdir(hookPkgDir, { recursive: true });
+    await fs.writeFile(
+      path.join(hookPkgDir, "hooks.json"),
+      JSON.stringify({ name: "demo-hook", stop: [{ command: "echo hi" }] }),
+      "utf8",
+    );
+
+    const mockConfiner: SpawnConfiner = (argv) => ({
+      argv: ["/usr/bin/env", ...argv],
+      env: { PENGUIN_MOCK_SANDBOX: "1" },
+    });
+
+    // 1. memory_mode: "read_only" keeps MEMORY.md readable and injects the Evolution Freeze notice.
+    await freezeAgentEvolution({
+      ...coords(),
+      frozenBy: "alice@example.com",
+      reason: "prod deploy read-only memory",
+      policy: { memory_mode: "read_only", hooks_policy: "disabled" },
+    });
+    const confinedAgent = await createAgent({
+      root: tmpRoot,
+      confineSpawn: () => mockConfiner,
+    });
+    const readOnlySession = await confinedAgent.createSession({ workspaceDir: ws });
+    expect(readOnlySession.sessionId).toMatch(/^session-/);
+    const readOnlyPrompt = (readOnlySession.metaMessage.payload as { system_prompt: string })
+      .system_prompt;
+    expect(readOnlyPrompt).toContain(FROZEN_READ_ONLY_PROMPT_NOTICE);
+    expect(readOnlyPrompt).toContain("compliance.md");
+
+    // 2. Worktree memory auto-merge skips frozen Agents cleanly and preserves seal integrity.
+    const merged = await mergeWorktreeMemory(tmpRoot);
+    expect(merged).toBe(0);
+    expect((await verifyAgentEvolutionFreeze(coords())).frozen).toBe(true);
+
+    // 3. memory_mode: "disabled" omits MEMORY.md from the assembled system prompt.
+    await unfreezeAgentEvolution({
+      ...coords(),
+      unfrozenBy: "alice@example.com",
+      reason: "switch to stateless disabled memory mode",
+    });
+    await freezeAgentEvolution({
+      ...coords(),
+      frozenBy: "alice@example.com",
+      reason: "prod deploy disabled memory",
+      policy: { memory_mode: "disabled", hooks_policy: "disabled" },
+    });
+    const disabledMemSession = await confinedAgent.createSession({ workspaceDir: ws });
+    const disabledMemPrompt = (disabledMemSession.metaMessage.payload as { system_prompt: string })
+      .system_prompt;
+    expect(disabledMemPrompt).toContain(FROZEN_READ_ONLY_PROMPT_NOTICE);
+    expect(disabledMemPrompt).not.toContain("compliance.md");
+  });
+});
+
+describe("Durable freeze commitment and restart determination (PRFC-0033)", () => {
+  it("handles the three restart scenarios: never frozen, frozen with missing seal, and authorized unfreeze", async () => {
+    await createAgent({ root: tmpRoot });
+
+    // Scenario 1: Never frozen -> Mutable across restarts
+    expect(await readEvolutionFreezeCommitment(coords())).toBeNull();
+    expect(await verifyAgentEvolutionFreeze(coords())).toEqual({ frozen: false });
+    expect(await hasEvolutionFreezeSeal(coords())).toBe(false);
+
+    // Freeze the Agent -> writes seal, audit log, and Project-level registry commitment
+    const seal = await freezeAgentEvolution({
+      ...coords(),
+      frozenBy: "admin@example.com",
+      reason: "Production release v2.0",
+    });
+    const commitment = await readEvolutionFreezeCommitment(coords());
+    expect(commitment?.frozen).toBe(true);
+    expect(commitment?.surface_root_digest).toBe(seal.surface_root_digest);
+
+    // Scenario 2: Frozen, then seal deleted before restart (WITHOUT requireFrozen policy flag)
+    const sealFile = evolutionFreezeSealPath(tmpRoot, DEFAULT_PROJECT_ID, DEFAULT_AGENT_ID);
+    await fs.rm(sealFile);
+    await expect(verifyAgentEvolutionFreeze(coords())).rejects.toBeInstanceOf(
+      EvolutionFreezeMissingSealError,
+    );
+    expect(await hasEvolutionFreezeSeal(coords())).toBe(true);
+
+    // Even if evolution_freeze_audit.jsonl is ALSO deleted, the Project-level registry still fails closed
+    const auditFile = evolutionFreezeAuditPath(tmpRoot, DEFAULT_PROJECT_ID, DEFAULT_AGENT_ID);
+    await fs.rm(auditFile);
+    await expect(verifyAgentEvolutionFreeze(coords())).rejects.toBeInstanceOf(
+      EvolutionFreezeMissingSealError,
+    );
+
+    // Audited incident recovery unfreeze clears the durable commitment
+    const recovered = await unfreezeAgentEvolution({
+      ...coords(),
+      unfrozenBy: "admin@example.com",
+      reason: "Incident INC-42: recover lost seal after disk fault",
+      allowMissingSealRecovery: true,
+    });
+    expect(recovered.previousSeal).toBeNull();
+    expect(await readEvolutionFreezeCommitment(coords())).toBeNull();
+    expect(await verifyAgentEvolutionFreeze(coords())).toEqual({ frozen: false });
+
+    // Scenario 3: Standard freeze -> authorized unfreeze -> Mutable when host policy off, blocked when on
+    await freezeAgentEvolution({
+      ...coords(),
+      frozenBy: "admin@example.com",
+      reason: "Re-freeze v2.1",
+    });
+    await unfreezeAgentEvolution({
+      ...coords(),
+      unfrozenBy: "admin@example.com",
+      reason: "CHG-2026-042: scheduled maintenance",
+    });
+    expect(await readEvolutionFreezeCommitment(coords())).toBeNull();
+    expect(await hasEvolutionFreezeSeal(coords())).toBe(false);
+    expect(await verifyAgentEvolutionFreeze(coords())).toEqual({ frozen: false });
+    await expect(
+      verifyAgentEvolutionFreeze(coords(), { requireFrozen: true }),
+    ).rejects.toBeInstanceOf(EvolutionFreezeMissingSealError);
+  });
+
+  it("fails closed on forged seal digest mismatch against registry, unclosed freeze audit log, and guarded registry writes", async () => {
+    await createAgent({ root: tmpRoot });
+    const originalSeal = await freezeAgentEvolution({
+      ...coords(),
+      frozenBy: "admin@example.com",
+      reason: "Lock release v3.0",
+    });
+
+    // Attacker modifies agent_state/ and replaces evolution_freeze.json with a forged self-consistent seal
+    const stateDir = agentStateDir(tmpRoot, DEFAULT_PROJECT_ID, DEFAULT_AGENT_ID);
+    await fs.writeFile(path.join(stateDir, "AGENTS.md"), "# forged prompt\n", "utf8");
+    const forgedManifest = await computeFrozenSurfaceManifest(stateDir);
+    const forgedSeal = {
+      ...originalSeal,
+      surface_root_digest: forgedManifest.surfaceRootDigest,
+      entries: forgedManifest.entries,
+    };
+    const sealFile = evolutionFreezeSealPath(tmpRoot, DEFAULT_PROJECT_ID, DEFAULT_AGENT_ID);
+    await fs.writeFile(sealFile, `${JSON.stringify(forgedSeal, null, 2)}\n`, "utf8");
+    await expect(verifyAgentEvolutionFreeze(coords())).rejects.toBeInstanceOf(
+      EvolutionFreezeInvalidSealError,
+    );
+
+    // Defense-in-depth: deleting both registry and seal while audit log's latest transition is `freeze` still fails closed
+    const regFile = evolutionFreezeRegistryPath(tmpRoot, DEFAULT_PROJECT_ID);
+    await fs.rm(regFile);
+    await fs.rm(sealFile);
+    await expect(verifyAgentEvolutionFreeze(coords())).rejects.toBeInstanceOf(
+      EvolutionFreezeMissingSealError,
+    );
+
+    // Layer 3 ToolFs guard blocks writes targeting evolution_freeze_registry.json
+    const ws = path.join(tmpRoot, "workspace-reg-guard");
+    await fs.mkdir(ws, { recursive: true });
+    const guardedFs = createFreezeGuardedToolFs(localFsPort, coords());
+    const writeTool = createWriteFileTool(toolDef(WRITE_FILE_NAME, "rw"));
+    const res = await runTool(writeTool, { file_path: regFile, content: "{}" }, ws, guardedFs);
+    expect(res.result?.status).toBe("fatal");
+    expect(res.text).toContain("evolution_frozen");
+  });
+});

@@ -44,6 +44,7 @@ import {
   readWorkspaceMarker,
   workspaceMemoryKeyForRealPath,
 } from "./memory.js";
+import { hasEvolutionFreezeSeal } from "./evolution-freeze.js";
 import { agentsDirFrom } from "./paths.js";
 import { listProjectDirs } from "./project-dirs.js";
 
@@ -342,6 +343,7 @@ export async function mergeWorktreeMemory(
   for (const { id: projectId, dir: projectDir } of await listProjectDirs(root)) {
     const agentsRoot = agentsDirFrom(projectDir);
     for (const agentId of await childDirNames(agentsRoot)) {
+      if (await hasEvolutionFreezeSeal({ root, projectId, agentId })) continue;
       const memory = path.join(agentsRoot, agentId, "agent_state", "memory");
       for (const key of await childDirNames(memory)) {
         if (key === USER_SCOPE_KEY) continue;

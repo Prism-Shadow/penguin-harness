@@ -19,7 +19,12 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { parse as parseYaml } from "yaml";
 import {
+  appendEvolutionFreezeAudit,
   assertValidId,
+  EvolutionFreezeError,
+  EvolutionFreezeUnconfinedSessionError,
+  FROZEN_READ_ONLY_PROMPT_NOTICE,
+  verifyAgentEvolutionFreeze,
   assembleSystemPrompt,
   buildToolConfig,
   selectBuiltinToolsForModel,
@@ -52,6 +57,7 @@ import {
   tracesDir,
   type AgentState,
   type CompactionConfig,
+  type EvolutionFreezeSeal,
   type InstalledHook,
   type ModelRef,
   type ModelEntry,
@@ -401,6 +407,8 @@ interface AssembledContext {
   hookPackages: InstalledHook[];
   /** The session_meta describing this context: the prompt and the model it runs with, and the Session-fixed facts. */
   meta: SessionMetaPayload;
+  /** Present when this Agent is sealed under Post-Deployment Evolution Freeze (PRFC-0033). */
+  frozenSeal?: EvolutionFreezeSeal;
 }
 
 // Compaction-threshold derivation (`effectiveMaxContextLength`) lives with the rest of the
@@ -620,6 +628,43 @@ export class Agent {
     opts: { systemPrompt?: string } = {},
   ): Promise<AssembledContext> {
     const { root, projectId, agentId } = this.state;
+    // Verify Evolution Freeze seal fail-closed before reading any file from agent_state/ (PRFC-0033).
+    const freezeStatus = await verifyAgentEvolutionFreeze({ root, projectId, agentId });
+    const frozenSeal = freezeStatus.frozen ? freezeStatus.seal : undefined;
+    if (frozenSeal?.policy.require_sandbox) {
+      const confiner =
+        this.confineSpawn?.({
+          projectId,
+          agentId,
+          sessionId: spec.sessionId,
+        }) ?? null;
+      const probeArgv = ["__penguin_evolution_freeze_probe__"];
+      const confined =
+        confiner === null
+          ? null
+          : confiner(probeArgv, {
+              cwd: spec.workspaceDir,
+              workspaceDir: spec.workspaceDir,
+              scratchpadDir: sessionScratchpadDir(root, projectId, agentId, spec.sessionId),
+            });
+      const isConfined =
+        confined !== null &&
+        (confined.env !== undefined ||
+          confined.argv.length !== probeArgv.length ||
+          confined.argv.some((arg, i) => arg !== probeArgv[i]));
+      if (!isConfined) {
+        await appendEvolutionFreezeAudit(
+          { root, projectId, agentId },
+          {
+            event: "unconfined_refused",
+            actor: "runtime",
+            surface_root_digest: frozenSeal.surface_root_digest,
+            detail: { session_id: spec.sessionId },
+          },
+        ).catch(() => undefined);
+        throw new EvolutionFreezeUnconfinedSessionError(projectId, agentId);
+      }
+    }
     const state = await loadAgentState({ root, projectId, agentId });
     const vault = await loadAgentVault(root, projectId, agentId);
     // Strict-tier alongside the Agent State even though it is Project-owned: the command
@@ -631,7 +676,9 @@ export class Agent {
     // all the same: a package the model wrote during one context is consulted from the next.
     const child = spec.subagentDepth > 0 || spec.source === "subagent";
     const hookPackages =
-      child || state.systemConfig.hooks?.enabled === false
+      child ||
+      state.systemConfig.hooks?.enabled === false ||
+      frozenSeal?.policy.hooks_policy === "disabled"
         ? []
         : await listInstalledHooks(root, projectId, agentId);
     let systemPrompt = opts.systemPrompt;
@@ -640,15 +687,25 @@ export class Agent {
       // Schedule task names for the {{SCHEDULES}} roster (names only; the files' contents are
       // the server-side scheduler's concern).
       const scheduleNames = await listScheduleNames(root, projectId, agentId);
-      // Memory for this Session: null when the Agent has Memory off; a temporary Workspace
-      // gets the user scope only (nothing written against it could ever be read back).
+      // Memory for this Session: null when the Agent has Memory off or Evolution Freeze
+      // disables memory; a temporary Workspace gets the user scope only.
       const memory = await resolveSessionMemory({
         root,
         projectId,
         agentId,
         workspaceDir: spec.workspaceDir,
-        enabled: state.systemConfig.memory?.enabled !== false,
+        enabled:
+          state.systemConfig.memory?.enabled !== false &&
+          frozenSeal?.policy.memory_mode !== "disabled",
+        ...(frozenSeal !== undefined ? { readOnly: true } : {}),
       });
+      const promptSections = [...(this.assembly?.promptSections?.() ?? [])];
+      if (frozenSeal !== undefined) {
+        promptSections.push({
+          title: "Evolution Freeze (Read-Only)",
+          text: FROZEN_READ_ONLY_PROMPT_NOTICE,
+        });
+      }
       systemPrompt = withPromptSections(
         assembleSystemPrompt(
           state,
@@ -663,7 +720,7 @@ export class Agent {
           memory,
           scheduleNames,
         ),
-        this.assembly?.promptSections?.() ?? [],
+        promptSections,
       );
     }
 
@@ -753,6 +810,7 @@ export class Agent {
       compaction,
       hookPackages,
       meta,
+      ...(frozenSeal !== undefined ? { frozenSeal } : {}),
     };
   }
 
@@ -1546,6 +1604,15 @@ export class Agent {
       };
     };
     const visionDescriber = visionDescriberFor(initial.modelEntry);
+    const freezeGuardFor = (context: AssembledContext) =>
+      context.frozenSeal !== undefined
+        ? {
+            root: this.state.root,
+            projectId: this.state.projectId,
+            agentId: this.state.agentId,
+            requireSandbox: context.frozenSeal.policy.require_sandbox,
+          }
+        : null;
 
     // Environment binds the Workspace for the Session's lifetime and is equipped with the
     // initial context's tool config and vault (a later context re-equips it, see
@@ -1594,6 +1661,9 @@ export class Agent {
                 sessionId,
               }),
           }
+        : {}),
+      ...(freezeGuardFor(initial) !== null
+        ? { evolutionFreezeGuard: freezeGuardFor(initial)! }
         : {}),
     });
 
@@ -1680,6 +1750,7 @@ export class Agent {
         toolConfig: context.toolConfig,
         vault: context.vault,
         visionDescriber: visionDescriberFor(context.modelEntry) ?? null,
+        evolutionFreezeGuard: freezeGuardFor(context),
       });
     // What an assembled context tells the Session and its engine beyond its LLM (see
     // SessionOpenedContext): its meta and engine settings, its vision answer, and the hooks
@@ -1722,7 +1793,7 @@ export class Agent {
       try {
         next = await this.assembleContext(spec, entry);
       } catch (err) {
-        if (modelRef) throw err;
+        if (modelRef || err instanceof EvolutionFreezeError) throw err;
         const message = err instanceof Error ? err.message : String(err);
         next = current;
         process.stderr.write(

@@ -305,15 +305,34 @@ export async function resolveSessionMemory(args: {
   agentId: string;
   workspaceDir: string;
   enabled: boolean;
+  /** When true (e.g. Post-Deployment Evolution Freeze), reads existing scopes without creating directories or files on disk. */
+  readOnly?: boolean;
 }): Promise<SessionMemory | null> {
   if (!args.enabled) return null;
   try {
-    const userDir = await ensureUserMemoryDir(args.root, args.projectId, args.agentId);
+    const userDir = args.readOnly
+      ? memoryScopeDir(args.root, args.projectId, args.agentId, USER_SCOPE_KEY)
+      : await ensureUserMemoryDir(args.root, args.projectId, args.agentId);
     const userIndex = await readScopeIndex(userDir);
     if (await isTemporaryWorkspace(args.root, args.projectId, args.workspaceDir)) {
       return { userDir, userIndex };
     }
     const identity = await workspaceMemoryIdentity(args.workspaceDir);
+    if (args.readOnly) {
+      const dir = memoryScopeDir(args.root, args.projectId, args.agentId, identity.workspaceKey);
+      let dirExists = false;
+      try {
+        dirExists = (await fs.stat(dir)).isDirectory();
+      } catch {
+        dirExists = false;
+      }
+      if (!dirExists) return { userDir, userIndex };
+      return {
+        userDir,
+        userIndex,
+        workspace: { key: identity.workspaceKey, dir, index: await readScopeIndex(dir) },
+      };
+    }
     const dir = await ensureWorkspaceMemoryDir({
       root: args.root,
       projectId: args.projectId,
