@@ -4,11 +4,21 @@
  * under way; the message goes once the messages are there.
  */
 import { useRef } from "react";
+import { ApiError, mayPass } from "@prismshadow/penguin-web/internal";
 
 export interface HistoryFailure {
   error: string;
   cause: unknown;
   asking: boolean;
+}
+
+/**
+ * Whether the page asks for it again by itself. A read of a conversation on a machine that gave up
+ * waits for the machine's return instead (HistoryLoadFailed), unless this server answered with an
+ * error of its own, which has a status and says nothing about the machine.
+ */
+export function asksAgain(cause: unknown, onMachine: boolean): boolean {
+  return mayPass(cause) && (!onMachine || (cause instanceof ApiError && cause.status !== 0));
 }
 
 export function useHistoryFailure(

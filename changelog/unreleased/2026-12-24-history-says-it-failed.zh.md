@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-24
 - **Type:** fix
-- **Scope:** `web`
+- **Scope:** `web`, `session`
 
 [English](2026-12-24-history-says-it-failed.md)
 
