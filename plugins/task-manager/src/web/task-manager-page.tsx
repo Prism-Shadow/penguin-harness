@@ -3,9 +3,13 @@
  * user event stream (`/api/events`).
  *
  * Supports two views, defaulting to `flat`:
- * - `flat`: running/compacting sessions first, followed by the most recent idle sessions (5 by
- *   default, loaded on demand from `/api/me/tasks?idleLimit=…`).
- * - `tree`: grouped as `machine > user` → `app / direct sessions` → `session` → `process`.
+ * - `flat`: what runs first, each row with what it does now and a Stop; the idle sessions folded
+ *   under it (5 by default, more loaded on demand from `/api/me/tasks?idleLimit=…`).
+ * - `tree`: grouped as `user` → `app / direct sessions` → `session` → `process`.
+ *
+ * A row says only what differs from row to row: the Agent while there are several, where a session
+ * came from when no person started it. Ids and pids are copied from its menu. Stop ends what runs
+ * and keeps the conversation; Kill & archive, in the menu, is the other one, and asks first.
  *
  * Clicking column headers (`Status`, `Tokens`, `CPU`, `Memory`) sorts sessions. A row is a line
  * of a process list, not a link: clicking it (or focusing it) only selects it, and nothing on the
@@ -22,36 +26,30 @@
  *
  * CPU and memory are sampled only while an administrator has turned collection on (the plugin's
  * setting, off by default; `systemUsage` in the answer). While it is off the two columns are not
- * drawn, and a card under the summary has an administrator's switch; a member is told who has it.
- * While it is on, stopping it is in the header's "…" menu.
+ * drawn. An administrator turns it on and off in the header's "…" menu; the title's "?" tells a
+ * member who has it.
  *
- * Composition (the kit's dashboard block): PageHeader with a Segmented view switch and the
- * refresh button, a StatGroup of outline Stats for the machine, and a Card per table: a Table
- * with sortable heads, Status in the status column, ContextMenus on the rows, and a CardFooter
- * for more idle sessions.
+ * Composition: a PageFrame; PageHeader with a Segmented view switch and the refresh button; one
+ * line of numbers; an InsetGroup for what runs and a Fold for the idle ones, each a Table in a
+ * Card, with sortable heads and ContextMenus on the rows.
  *
- * The table answers the width the page is given, not the window's (`@container/main`): under
+ * The table answers the width the page is given, not the window's (the PageFrame's container): under
  * 42rem — a phone, or a tablet with the navigation open — the status and figure columns fold into
  * each row (STACKED / WIDE below), so nothing the row is for is ever off-screen.
  */
 import {
-  Fragment,
   createContext,
   useCallback,
   useContext,
   useEffect,
-  useId,
   useLayoutEffect,
   useRef,
   useState,
-  type CSSProperties,
   type KeyboardEvent,
   type ReactNode,
   type Ref,
 } from "react";
 import {
-  Alert,
-  AlertDescription,
   AlertDialog,
   AlertDialogAction,
   AlertDialogCancel,
@@ -83,6 +81,7 @@ import {
   InsetGroup,
   InsetGroupDescription,
   InsetGroupLabel,
+  PageFrame,
   PageHeader,
   PageHeaderActions,
   PageHeaderContent,
@@ -138,7 +137,6 @@ import {
   useFormatMoney,
 } from "@prismshadow/penguin-web-plugin";
 import type {
-  TaskAppInfo,
   TaskProcessInfo,
   TaskProcessSignal,
   TaskSessionInfo,
@@ -158,9 +156,9 @@ import { S } from "./strings";
 import { formatCost, formatCpu, formatMemory, formatTokens, touchesTaskTree } from "./task-format";
 
 /** Shown only while the page is narrower than the table's columns need (stacked rows). */
-const STACKED = "@2xl/main:hidden";
+const STACKED = "@2xl/page-frame:hidden";
 /** Shown only while the page holds the table's columns. */
-const WIDE = "@max-2xl/main:hidden";
+const WIDE = "@max-2xl/page-frame:hidden";
 
 const DEFAULT_IDLE_LIMIT = 5;
 const IDLE_LIMIT_STEP = 10;
@@ -982,25 +980,21 @@ export function TaskManagerPage() {
       onCollect={(collect) => void collecting.write(collect)}
     />
   );
-  // The dashboard block's frame: the page scrolls, and its rows answer the width it is given.
-  const frame =
-    "@container/main flex h-full flex-col gap-4 overflow-y-auto p-4 outline-none *:shrink-0 md:gap-6 lg:p-6";
-
   // One frame, whatever stands in it: a header that was drawn anew as the first data came would close
   // its open menu and lose the focus.
   const page = (content: ReactNode, usageShown: boolean) => (
     <Selection.Provider value={{ selected, select: setSelected }}>
       <UsageShown.Provider value={usageShown}>
-        <div
+        <PageFrame
           ref={scroller}
           tabIndex={-1}
           data-pane-scroller
-          className={frame}
+          className="outline-none"
           data-task-rows={tree === null ? undefined : ""}
         >
           {header}
           {content}
-        </div>
+        </PageFrame>
       </UsageShown.Provider>
     </Selection.Provider>
   );
@@ -1149,7 +1143,7 @@ function SessionTable({
     <Kind.Provider value={kind}>
       <Card size="sm">
         <CardContent>
-          <Table className="@max-2xl/main:table-fixed">
+          <Table className="@max-2xl/page-frame:table-fixed">
             <SessionTableHeader sort={sort} onSort={onSort} />
             <TableBody>{children}</TableBody>
           </Table>
@@ -1245,6 +1239,7 @@ function UsageCells({ cpu, memory }: { cpu: number | null; memory: number | null
   );
 }
 
+// ui-allow hand-twin: one muted line of text inside a table's row, no label over a value as a Stat has
 /**
  * A row's figures as one muted line with their units and no label row ("12.6k Token · 8.1% CPU ·
  * 96 MB"), shown only while the rows are stacked. A figure nobody could take is left out, and a row
@@ -1469,7 +1464,7 @@ function UserCard({
         <CardDescription>{words.userSessions(sessionCount)}</CardDescription>
       </CardHeader>
       <CardContent>
-        <Table className="@max-2xl/main:table-fixed">
+        <Table className="@max-2xl/page-frame:table-fixed">
           <SessionTableHeader sort={sort} onSort={onSort} />
           <TableBody>
             {user.apps.map((app) => (
@@ -1536,7 +1531,7 @@ function SessionGroup({
     <>
       <TableRow
         data-testid="task-group-row"
-        className="cursor-pointer bg-muted/50"
+        className="cursor-pointer"
         onClick={() => setOpen((prev) => !prev)}
       >
         <TableCell className="whitespace-normal">
@@ -1562,7 +1557,7 @@ function SessionGroup({
               {words.userSessions(sessions.length)}
             </span>
             {(meta !== undefined || id !== undefined) && (
-              <span className="flex min-w-0 items-center gap-x-2 text-xs text-muted-foreground @max-2xl/main:basis-full @max-2xl/main:ps-6">
+              <span className="flex min-w-0 items-center gap-x-2 text-xs text-muted-foreground @max-2xl/page-frame:basis-full @max-2xl/page-frame:ps-6">
                 {meta !== undefined && <Truncate className="min-w-0">{meta}</Truncate>}
                 {id !== undefined && <span className="shrink-0">{id}</span>}
               </span>
@@ -1968,7 +1963,7 @@ function ProcessRow({
           data-testid="task-process-row"
           data-process-id={process.id}
           data-subagent-session-id={subagentSessionId ?? undefined}
-          className="group/row cursor-default bg-muted/30 data-[state=selected]:bg-muted"
+          className="group/row cursor-default"
           onFocus={(e) => {
             if (e.target === e.currentTarget) select(rowKey);
           }}
@@ -1987,7 +1982,7 @@ function ProcessRow({
                 as the kit's TraceTarget cuts one, so its program and first arguments stay. Stacked, the command takes a line of its own and
                 the pid drops under it: the command is what the row is for, so it is set at the
                 figures' 14px and the words around it at 12px. */}
-            <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 ps-8 @2xl/main:flex-nowrap">
+            <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 ps-8 @2xl/page-frame:flex-nowrap">
               <span className="shrink-0 text-xs font-medium text-muted-foreground">
                 {display.label}
               </span>
@@ -2004,7 +1999,7 @@ function ProcessRow({
               <Tooltip>
                 <TooltipTrigger
                   render={
-                    <span className="flex min-w-0 flex-1 items-center gap-2 @max-2xl/main:basis-full" />
+                    <span className="flex min-w-0 flex-1 items-center gap-2 @max-2xl/page-frame:basis-full" />
                   }
                 >
                   <code className="flex min-w-0 font-mono text-sm text-foreground">
@@ -2013,7 +2008,7 @@ function ProcessRow({
                     </Truncate>
                   </code>
                   {display.subtitle !== undefined && (
-                    <span className="min-w-0 shrink-[2] truncate text-xs text-muted-foreground @max-2xl/main:hidden">
+                    <span className="min-w-0 shrink-[2] truncate text-xs text-muted-foreground @max-2xl/page-frame:hidden">
                       {display.subtitle}
                     </span>
                   )}

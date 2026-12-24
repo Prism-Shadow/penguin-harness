@@ -53,7 +53,13 @@
  * markup and read back as a tree (test/helpers/markup.ts). The dialog's verbs are found by their `data-verb`,
  * its steps by their `data-step`, the card's buttons by their `data-action`, never by their words.
  */
-import { createElement, isValidElement, type ReactElement, type ReactNode } from "react";
+import {
+  createElement,
+  isValidElement,
+  type ComponentProps,
+  type ReactElement,
+  type ReactNode,
+} from "react";
 
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
@@ -65,7 +71,7 @@ import type {
 } from "@prismshadow/penguin-library-machine/contract";
 import { ReportIssueAction } from "@prismshadow/penguin-ui";
 import * as kit from "@prismshadow/penguin-kit";
-import { Button } from "@prismshadow/penguin-kit";
+import { Button, LogFold } from "@prismshadow/penguin-kit";
 import {
   JobBar,
   MachineCard,
@@ -77,7 +83,6 @@ import { RetryRow } from "@prismshadow/penguin-library-machine/web/retry-row";
 import {
   DetailSection,
   JobSteps,
-  LogFold,
   MachineDetailBody,
   type MachineDetailBodyProps,
   type MachineVerb,
@@ -349,7 +354,9 @@ function section(tree: AnyElement[], title: string): AnyElement[] | null {
 function fold(tree: AnyElement[]): { open: boolean; copy: boolean } | null {
   const found = tree.find((el) => el.type === LogFold);
   if (found === undefined) return null;
-  const html = renderToStaticMarkup(createElement(LogFold, found.props as { job: MachineJob }));
+  const html = renderToStaticMarkup(
+    createElement(LogFold, found.props as ComponentProps<typeof LogFold>),
+  );
   return {
     open: /aria-expanded="true"/.test(html),
     copy: elementsOf(readMarkup(html)).some(

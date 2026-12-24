@@ -157,9 +157,9 @@ it("says what it said when the server refuses", async () => {
 
 /** What the "?" beside the title says. */
 async function told(page: Element): Promise<string> {
-  await click(page.querySelector('[data-slot="page-header-title"] button')!);
-  await waitFor(() => document.querySelector('[data-slot="popover-content"]') !== null);
-  return document.querySelector('[data-slot="popover-content"]')!.textContent!;
+  await click(page.querySelector('[data-slot="info-popover-trigger"]')!);
+  await waitFor(() => document.querySelector('[data-slot="info-popover-content"]') !== null);
+  return document.querySelector('[data-slot="info-popover-content"]')!.textContent!;
 }
 
 it("tells a member who has it, only while collection is off", async () => {
