@@ -9,6 +9,7 @@ export const zh = {
     expanded: "思考和结果都打开",
   },
   tryNotice: "试一下",
+  trying: "正在试…",
   systemSettings: "打开系统设置",
   /** The one line under the notification's name: what happens, or why nothing can. */
   notice: {
@@ -46,6 +47,7 @@ export const en: typeof zh = {
     expanded: "Thinking and results open",
   },
   tryNotice: "Try it",
+  trying: "Trying…",
   systemSettings: "Open system settings",
   notice: {
     on: "Shows while the window is in the background.",

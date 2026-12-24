@@ -23,7 +23,7 @@ import { SETTINGS_PAGES } from "../src/lib/settings-map";
 import { setActiveStrings } from "../src/lib/strings";
 import { en } from "../src/lib/strings-en";
 import { adminSettingsServer } from "./helpers/admin-settings";
-import { click, mount, run, settle, unmountAll, waitFor } from "./helpers/dom";
+import { click, mount, run, settle, unmountAll, waitFor, waitForMotion } from "./helpers/dom";
 import { rowsFor, viewer } from "./helpers/settings-search-rows";
 import { settingsTree, stubMatchMedia } from "./helpers/settings-tree";
 
@@ -179,9 +179,37 @@ describe("trying a notification", () => {
     await click(settings);
     expect(openSettings).toHaveBeenCalledOnce();
     expect(refused()).toBe(true);
+    // It stands when the reader comes back to the page, and a second refusal offers the settings again.
+    await unmountAll();
+    await open();
+    expect(refused()).toBe(true);
+    await click(tryIt());
+    await waitFor(() => tryIt() === undefined);
+    await click(
+      [...row("notifications").querySelectorAll("button")].find(
+        (b) => b.textContent === "Open system settings",
+      )!,
+    );
     took = true;
     await click(tryIt());
     await waitFor(() => row("notifications").textContent!.includes("Sent."));
+  });
+
+  it("shows that it waits after a second, and takes one press at a time", async () => {
+    system("granted");
+    let answer!: (took: boolean) => void;
+    const tryNotice = vi.fn(() => new Promise<boolean>((resolve) => (answer = resolve)));
+    vi.stubGlobal("penguinNotices", { finished() {}, onOpen: () => () => {}, tryNotice });
+    await open();
+    const button = tryIt();
+    await click(button);
+    await click(button);
+    expect(tryNotice).toHaveBeenCalledOnce();
+    expect(button.textContent).toBe("Try it");
+    await waitForMotion(() => button.textContent === "Trying…");
+    await run(() => answer(true));
+    await waitFor(() => row("notifications").textContent!.includes("Sent."));
+    expect(button.textContent).toBe("Try it");
   });
 
   it("keeps the last answer until the next one, and the keyboard's place when refused", async () => {
