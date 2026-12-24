@@ -86,6 +86,10 @@ function partsOfPage(STILL) {
     )) {
       const cards = [...grid.children]
         .filter((el) => el.checkVisibility() && Number(getComputedStyle(el).opacity) > 0.02)
+        .filter((el) => {
+          const { top, bottom } = el.getBoundingClientRect();
+          return top < innerHeight && bottom > 0;
+        })
         .map((el) => {
           // A picture with its name under it is seen by the picture.
           const seen = [el, ...el.children].find((at) => {
