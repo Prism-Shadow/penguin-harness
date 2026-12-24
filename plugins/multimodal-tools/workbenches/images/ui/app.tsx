@@ -210,6 +210,7 @@ function App() {
                   label: S.history,
                   icon: "panel" as const,
                   pressed: past,
+                  hint: past ? S.hideHistory : S.showHistory,
                   onPress: () => setPast((shown) => !shown),
                 },
               ]
