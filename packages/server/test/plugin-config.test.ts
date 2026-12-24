@@ -496,6 +496,27 @@ describe("/api/admin/plugin-config", () => {
     expect(shapeless.status).toBe(400);
   });
 
+  it("names a plugin index address that is none by its code, with the field and the address", async () => {
+    const good = "https://one.example/index.json";
+    const res = await admin.put("/api/admin/plugin-config", {
+      name: "plugin-index",
+      values: { sources: [good, "ftp://two.example/index.json"] },
+    });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({
+      error: {
+        code: "invalid_http_url",
+        message: '"sources" must be an http(s) URL: ftp://two.example/index.json',
+        details: { field: "sources", value: "ftp://two.example/index.json" },
+      },
+    });
+    const saved = await admin.put("/api/admin/plugin-config", {
+      name: "plugin-index",
+      values: { sources: [good] },
+    });
+    expect(saved.status).toBe(200);
+  });
+
   // Every Agent's shell holds the local API token, which stands for the administrator: it may
   // read the settings, but changing them — loosening its own sandbox, say — takes a person.
   it("lets the local API token read the settings but never save them or run an action", async () => {

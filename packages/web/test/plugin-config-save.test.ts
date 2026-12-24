@@ -18,6 +18,7 @@
  * - Its options have a heading, except on a page that is about them alone.
  * - A field the server refuses is named under that field, which has the focus, and the card keeps
  *   its draft; of a list, the line the server names has it.
+ * - An address that is none is said in the page's language, Chinese or English, with the address.
  * - When the page reads the entries again, a clean card follows them and a dirty one keeps the
  *   typing.
  * - Picking another machine while a card is dirty asks first, and switches only on discard.
@@ -55,15 +56,18 @@ const ENTRY: PluginConfigEntry = {
 };
 
 /** The plugin-config route: a PUT merges into the entry and answers with every entry. */
-function pluginServer(): { fetch: FakeFetch; refuseNext: (code: string, message: string) => void } {
+function pluginServer(): {
+  fetch: FakeFetch;
+  refuseNext: (code: string, message: string, details?: Record<string, string>) => void;
+} {
   let entry = structuredClone(ENTRY);
-  let refusal: { code: string; message: string } | null = null;
+  let refusal: { code: string; message: string; details?: Record<string, string> } | null = null;
   const fetch = stubFetch((request) => {
     if (request.path === "/api/admin/plugin-config" && request.method === "PUT") {
       if (refusal !== null) {
-        const { code, message } = refusal;
+        const error = refusal;
         refusal = null;
-        return apiError(400, code, message);
+        return json({ error }, 400);
       }
       const body = request.body as { values: Record<string, unknown> };
       entry = { ...entry, values: { ...entry.values, ...body.values } };
@@ -73,8 +77,8 @@ function pluginServer(): { fetch: FakeFetch; refuseNext: (code: string, message:
   });
   return {
     fetch,
-    refuseNext: (code, message) => {
-      refusal = { code, message };
+    refuseNext: (code, message, details) => {
+      refusal = { code, message, ...(details && { details }) };
     },
   };
 }
@@ -235,6 +239,30 @@ describe("a plugin settings card", () => {
     await type(field("Index 2"), "not a url");
     await click(button("Save"));
     expect(document.activeElement).toBe(field("Index 2"));
+  });
+
+  it.each([
+    ["zh", zh, "「ftp://a.example」不是有效的地址"],
+    ["en", en, "“ftp://a.example” isn’t a valid address"],
+  ])("says in %s that an address is none, under its field", async (_, strings, words) => {
+    setActiveStrings(strings);
+    try {
+      const server = pluginServer();
+      await mount(h(Page));
+      await click(switchNamed("Enable"));
+      server.refuseNext("invalid_http_url", '"note" must be an http(s) URL: ftp://a.example', {
+        field: "note",
+        value: "ftp://a.example",
+      });
+      await type(field("Note"), "ftp://a.example");
+      await click(button(strings.common.save));
+      expect(document.body.textContent).toContain(words);
+      expect(document.body.textContent).not.toContain("must be an http(s) URL");
+      expect(field("Note").getAttribute("aria-invalid")).toBe("true");
+      expect(toastStore.getState().items).toEqual([]);
+    } finally {
+      setActiveStrings(en);
+    }
   });
 
   it("follows a reload while clean, and keeps the typing while dirty", async () => {

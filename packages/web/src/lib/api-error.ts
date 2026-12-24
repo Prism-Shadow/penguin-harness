@@ -32,6 +32,9 @@ export function apiErrorText(err: unknown, ctx?: { modelId?: string }): string {
   if (err.code === "project_config_unreadable" && err.details !== undefined) {
     return S.errors.projectConfigUnreadable(err.details.file ?? "", err.details.line ?? "");
   }
+  if (err.code === "invalid_http_url" && err.details?.value !== undefined) {
+    return S.errors.invalidHttpUrl(err.details.value);
+  }
   // A conversation that can't go on for its folder: in the words the folder's own refusals have.
   const code = err.details?.workspaceTrouble
     ? `workspace_${err.details.workspaceTrouble}`
