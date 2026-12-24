@@ -66,11 +66,16 @@ let left = { modeKey: "", top: 0 };
  */
 function useListPlace(rootRef: RefObject<HTMLDivElement | null>, modeKey: string) {
   useLayoutEffect(() => {
-    const list = rootRef.current?.querySelector('[data-slot="sidebar-content"]');
+    const list = rootRef.current?.querySelector<HTMLElement>('[data-slot="sidebar-content"]');
     if (!list) return;
-    if (left.modeKey === modeKey && left.top > 0) list.scrollTop = left.top;
+    if (left.modeKey === modeKey && left.top > 0) {
+      // Beside the folded column it waits for the list (web-app/shell-fold.tsx).
+      if (list.closest('[data-sidebar="collapsed"]') && list.querySelector("[data-list]"))
+        list.dataset.place = String(left.top);
+      else list.scrollTop = left.top;
+    }
     return () => {
-      left = { modeKey, top: list.scrollTop };
+      left = { modeKey, top: Number(list.dataset.place ?? list.scrollTop) };
     };
   }, [rootRef, modeKey]);
 }

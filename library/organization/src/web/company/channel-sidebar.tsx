@@ -411,5 +411,5 @@ function RailUnread({ show, mention }: { show: boolean; mention: boolean }) {
   const ref = useRef<HTMLSpanElement>(null);
   const warn = useLastWhile(mention, show);
   if (!usePresence(ref, show)) return null;
-  return <CornerDot ref={ref} tone={warn ? "attention" : "neutral"} />;
+  return <CornerDot row ref={ref} tone={warn ? "attention" : "neutral"} />;
 }
