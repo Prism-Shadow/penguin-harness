@@ -17,8 +17,8 @@ import { buildPage, day, type Act } from "./helpers/draft-days";
 const DAYS = Number(process.env.DRAFT_DAYS ?? 8);
 const ONE = process.env.DRAFT_DAY;
 const split = (kinds: string) => [...kinds] as Act[];
-const ONE_WINDOW = split("ttttpponsedrk");
-const DEVICES = split("ttttpponsedrkww");
+const ONE_WINDOW = split("ttttpponssxxedrk");
+const DEVICES = split("ttttpponssxxedrkww");
 
 describe("a day with drafts", () => {
   let page: Awaited<ReturnType<typeof buildPage>>;
@@ -32,8 +32,8 @@ describe("a day with drafts", () => {
     { what: "on several devices", kinds: DEVICES, isUsed: false },
     { what: "on several devices, on a used account", kinds: DEVICES, isUsed: true },
     { what: "in one window, the server away", kinds: [...ONE_WINDOW, "R" as Act], isUsed: false },
-    { what: "on several devices, in a hurry", kinds: split("ttttonsedrkWWW"), isUsed: true },
-    { what: "on several devices, saves slow", kinds: split("ttttpponsssedrkwwLL"), isUsed: true },
+    { what: "on several devices, in a hurry", kinds: split("ttttonssxxedrkWWW"), isUsed: true },
+    { what: "on several devices, saves slow", kinds: split("ttttpponsssxxedrkwwLL"), isUsed: true },
     { what: "on several devices, the server away", kinds: [...DEVICES, "R" as Act], isUsed: true },
   ])(
     "$what",

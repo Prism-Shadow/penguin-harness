@@ -9,8 +9,9 @@
  * are the page around the box, as short as body/draft-view.tsx allows, the browser, and the time: a
  * day passes in some milliseconds, and the same number gives the same day.
  *
- * Every word is typed once. At rest each word that was not taken away must be on the account once,
- * and each that was, nowhere.
+ * A message can wait for seconds to be accepted, and its page be closed by then; the next one often
+ * says most of its words again, over it or in the emptied box. Every other word is typed once. At
+ * rest each word that was not taken away must be on the account once, and each that was, nowhere.
  */
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
@@ -82,7 +83,7 @@ export async function buildPage(): Promise<Page> {
         export * from "${chat}/draft-cache.ts";
         export * from "${chat}/draft-sessions.ts";
         export * from "${chat}/new-chat.ts";
-        export { sendingMark, notePosted, takeSentFromDraft } from "${chat}/sent-draft.ts";
+        export { afterEdit, sendingMark, notePosted, takeSentFromDraft, textAfterSend } from "${chat}/sent-draft.ts";
         export * from "${sync}/sync.ts";
         export * from "${sync}/cache.ts";
         export { BoxDraft } from "${sync}/box-draft.ts";
@@ -152,10 +153,11 @@ export interface Faults {
  * What the person does: `t` type a word, `p` New chat (which parks what is written), `n` go to New
  * chat's box, `o` open a parked draft, `s` send, `e` rub out, `d` delete a parked one, `r` reload,
  * `k` the page is killed and opened again, `w` go to another device, `W` at once, whether or not
- * the last words have got there, `R` the server is away for 8 s, `L`
- * for 8 s a save needs longer to get there than a message waits for it.
+ * the last words have got there, `R` the server is away for 8 s, `L` for 8 s a save needs longer to
+ * get there than a message waits for it, `x` write the last message again with another end, over it
+ * while it waits, or in the box it has left.
  */
-export type Act = "t" | "p" | "n" | "o" | "s" | "e" | "d" | "r" | "k" | "w" | "W" | "R" | "L";
+export type Act = "x" | "t" | "p" | "n" | "o" | "s" | "e" | "d" | "r" | "k" | "w" | "W" | "R" | "L";
 
 export async function day(
   page: Page,
@@ -245,7 +247,9 @@ export async function day(
     text: () => string;
     parked: () => { id: string; text: string }[];
     openId: () => string | undefined;
-    act: Record<"t" | "o" | "d", (what: string) => void> &
+    /** The words of the message this window sent last. */
+    sent: readonly string[];
+    act: Record<"t" | "o" | "d" | "x", (what: string) => void> &
       Record<"p" | "n" | "e" | "s", () => void>;
     tell: (type: string, event: object) => void;
     /** `isKilled`: nothing of it gets out any more. */
@@ -287,6 +291,7 @@ export async function day(
       name,
       browser,
       isUp: true,
+      sent: [],
       hear: [],
       tell: (type: string, event: object) => heard(type).forEach((fn) => fn(event)),
     } as unknown as Opened;
@@ -399,9 +404,7 @@ export async function day(
     /** The message has left the box, and the draft it was written in. */
     const letGo = (one: View, sent: Mark) => {
       if (view === one) {
-        one.text = one.text.startsWith(sent.text)
-          ? one.text.slice(sent.text.length).trim()
-          : one.text;
+        one.text = app.textAfterSend(one.text, sent);
         one.id = app.randomHex(16);
       }
       app.takeSentFromDraft("u", PROJECT, one.draftId, sent);
@@ -423,6 +426,8 @@ export async function day(
     /** As body/draft-view.tsx sends: the draft is saved, the message posted, then it is let go of. */
     const send = async (from: View, words: readonly string[]) => {
       const { draftId, text } = from;
+      const typed = new Map(words.map((word) => [word, live.get(word)]));
+      self.sent = words;
       const sentAt = new Clock().toISOString() + drawn;
       const sent = { sentAt, text, skills: [], attachments: [] };
       from.mark = app.sendingMark(sent);
@@ -431,6 +436,7 @@ export async function day(
       const leaving = app.leaveDraft(draftId === undefined ? slot : list, text, draftId);
       const messageKey = `m${sentAt}`;
       const fate = pick(["taken", "taken", "taken", "refused", "lost"] as const);
+      const wait = pick([20, 20, 300, 1_500, 3_000]);
       const query = new URLSearchParams(await leaving.saved);
       const mark = app.sendingMark(sent, { to: "s", key: messageKey });
       underWay.add(messageKey);
@@ -439,7 +445,12 @@ export async function day(
       leaving.postedTo({ sessionId: "s", messageKey });
       const answer = await new Promise<"taken" | "refused" | "lost">((resolve) => {
         after(20, () => {
-          if (isAway || isCut) return after(5, () => self.isUp && resolve("refused"));
+          const isAnswered = isAway || isCut;
+          if (isAnswered) return after(5, () => self.isUp && resolve("refused"));
+          return after(wait, accept);
+        });
+        // It has got there: from here on the page can go.
+        const accept = () => {
           say(" ", name, "message", fate, text, query.toString());
           if (fate === "refused") return after(20, () => self.isUp && resolve(fate));
           const [key, browser, name_] = [
@@ -449,9 +460,10 @@ export async function day(
           ];
           account.sent("u", { key: key!, browser: browser!, try: name_! });
           taken.add(messageKey);
-          onTaken(words);
+          // Typed again since, a word is another one.
+          drop(words.filter((word) => live.get(word) === typed.get(word)));
           return after(20, () => self.isUp && resolve(fate));
-        });
+        };
       });
       from.mark = null;
       underWay.delete(sentAt);
@@ -465,6 +477,11 @@ export async function day(
       leaving.end();
     };
 
+    const type = () => {
+      if (view.timer !== null) cancel(view.timer);
+      const one = view;
+      one.timer = after(300, () => self.isUp && one.save());
+    };
     Object.assign(self, {
       text: () => view.text,
       openId: () => view.draftId,
@@ -476,9 +493,13 @@ export async function day(
       act: {
         t: (word: string) => {
           view.text += (view.text === "" ? "" : " ") + word;
-          if (view.timer !== null) cancel(view.timer);
-          const one = view;
-          one.timer = after(300, () => self.isUp && one.save());
+          type();
+        },
+        x: (text: string) => {
+          view.text = text;
+          const next = app.afterEdit(view, text, 0);
+          [view.id, view.mark] = [next.id, next.mark];
+          type();
         },
         p: () => {
           app.prepareNewChatDraft("u", PROJECT);
@@ -516,14 +537,14 @@ export async function day(
   };
 
   // The person, and what they know of their words.
-  const live = new Set<string>();
+  /** With the number of the act that typed it. */
+  const live = new Map<string, number>();
   const gone = new Set<string>();
   const drop = (list: readonly string[]) =>
     list.forEach((word) => {
       live.delete(word);
       gone.add(word);
     });
-  const onTaken = drop;
   const onAccount = () => {
     const { drafts } = account.read("u", { browser: "x" }) as { drafts: Record<string, unknown> };
     return Object.values(drafts).flatMap((value) => {
@@ -532,7 +553,7 @@ export async function day(
     });
   };
   const faults = (there: readonly string[]): Omit<Faults, "acts"> | null => {
-    const lost = [...live].filter((word) => !there.includes(word));
+    const lost = [...live.keys()].filter((word) => !there.includes(word));
     const back = [...gone].filter((word) => there.includes(word));
     const twice = there.filter((word, i) => there.indexOf(word) !== i);
     return lost.length + back.length + twice.length > 0 ? { lost, back, twice } : null;
@@ -540,7 +561,7 @@ export async function day(
 
   const computer: Browser = new Map();
   const phone: Browser = new Map();
-  if (isUsed) for (const word of leaveUsed(rows, computer, phone)) live.add(word);
+  if (isUsed) for (const word of leaveUsed(rows, computer, phone)) live.set(word, -1);
   const devices = [
     await open(computer, "one"),
     await open(computer, "two"),
@@ -555,8 +576,19 @@ export async function day(
     let what = "";
     if (act === "t") {
       what = `w${i}`;
-      live.add(what);
+      live.set(what, i);
       one.act.t(what);
+    } else if (act === "x") {
+      // Over the message that waits, or in the box that it has left.
+      const { sent } = one;
+      const text = one.text().trim();
+      if (sent.length === 0 || ![sent.join(" "), ""].includes(text)) continue;
+      if (text === "" && sent.some((word) => live.has(word))) continue;
+      what = [...sent.slice(0, -1), `w${i}`].join(" ");
+      if (text !== "") drop(sent);
+      for (const word of words(what)) live.set(word, i);
+      for (const word of words(what)) gone.delete(word);
+      one.act.x(what);
     } else if (act === "p" || act === "n") {
       if (one.text().trim() === "" || one.openId() !== undefined) act = "n";
       one.act[act]();
@@ -575,6 +607,7 @@ export async function day(
       if (act === "k" || chance() < 0.5) await pass(1_000);
       one.close(act === "k");
       devices[here] = await open(one.browser, one.name);
+      devices[here]!.sent = one.sent;
     } else if (act === "w" || act === "W") {
       if (act === "w") await pass(4_000);
       here = (here + 1 + Math.floor(chance() * 2)) % 3;
