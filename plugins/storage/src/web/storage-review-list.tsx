@@ -10,6 +10,8 @@
  *   (`trail`), where it lives and when it was last used under it, and its size at the end.
  * - An item that cannot be chosen keeps its row with its box disabled; the box's tooltip says why.
  *   Select all passes it by, and it is never in the choice handed back.
+ * - An item set apart (`apart`) is ticked by itself only: Select all passes it by, Deselect all does
+ *   not.
  */
 import type { ReactNode } from "react";
 import {
@@ -45,6 +47,8 @@ export interface ReviewItem {
   timeTitle?: string;
   /** Its size as printed ("1.2 GB"). */
   value: string;
+  /** Select all passes it by; it can be ticked by itself. */
+  apart?: boolean;
   disabled?: boolean;
   /** Why it cannot be chosen, on its box's tooltip. */
   disabledReason?: string;
@@ -58,11 +62,14 @@ export interface ReviewGroup {
   note?: string;
   /** The group's size together, as printed. */
   total?: string;
+  /** What its Select all says, where that is more than "Select all". */
+  selectAll?: string;
   items: readonly ReviewItem[];
 }
 
+/** What the group's Select all chooses. */
 const choosable = (group: ReviewGroup): string[] =>
-  group.items.flatMap((item) => (item.disabled === true ? [] : [item.key]));
+  group.items.flatMap((item) => (item.disabled === true || item.apart === true ? [] : [item.key]));
 
 function groupChosen(group: ReviewGroup, selected: ReadonlySet<string>): boolean {
   const keys = choosable(group);
@@ -87,10 +94,8 @@ export function ReviewList({
   const toggleGroup = (group: ReviewGroup) => {
     const next = new Set(selected);
     const all = groupChosen(group, selected);
-    for (const key of choosable(group)) {
-      if (all) next.delete(key);
-      else next.add(key);
-    }
+    if (all) for (const item of group.items) next.delete(item.key);
+    else for (const key of choosable(group)) next.add(key);
     onChange(next);
   };
   return (
@@ -115,11 +120,13 @@ export function ReviewList({
                   aria-label={
                     groupChosen(group, selected)
                       ? S.storage.deselectAllOf(group.label)
-                      : S.storage.selectAllOf(group.label)
+                      : (group.selectAll ?? S.storage.selectAllOf(group.label))
                   }
                   onClick={() => toggleGroup(group)}
                 >
-                  {groupChosen(group, selected) ? S.storage.deselectAll : S.storage.selectAll}
+                  {groupChosen(group, selected)
+                    ? S.storage.deselectAll
+                    : (group.selectAll ?? S.storage.selectAll)}
                 </Button>
               )}
             </div>
@@ -177,7 +184,8 @@ function ReviewRow({
       <ItemContent className="min-w-0">
         {/* The title wraps rather than cuts: two chats are told apart by their whole names. It
             wraps beside its marks (the badge, the spinner) rather than pushing them to a line of
-            their own. */}
+            their own. In a card too narrow for both (a phone at a large text size) the marks stand
+            under it instead, and it takes two lines at most. */}
         <ItemTitle
           className={
             disabled
@@ -185,30 +193,38 @@ function ReviewRow({
               : "w-full min-w-0 flex-nowrap items-baseline"
           }
         >
-          <span className="min-w-0 wrap-anywhere">{item.title}</span>
-          {item.trail}
+          <span className="min-w-0 wrap-anywhere @max-xs:line-clamp-2">{item.title}</span>
+          {item.trail !== undefined && (
+            <span className="contents @max-xs:hidden">{item.trail}</span>
+          )}
         </ItemTitle>
-        {(item.meta !== undefined || item.time !== undefined) && (
-          <MetaLine>
-            {item.meta !== undefined && (
-              <MetaLineItem className="min-w-0 shrink">
-                <Truncate className="min-w-0">{item.meta}</Truncate>
-              </MetaLineItem>
-            )}
-            {item.time !== undefined && (
-              <MetaLineItem className="shrink-0 whitespace-nowrap last:shrink-0 last:overflow-visible">
-                {item.timeTitle !== undefined ? (
-                  <Tooltip>
-                    <TooltipTrigger render={<span />}>{item.time}</TooltipTrigger>
-                    <TooltipContent>{item.timeTitle}</TooltipContent>
-                  </Tooltip>
-                ) : (
-                  item.time
-                )}
-              </MetaLineItem>
-            )}
-          </MetaLine>
-        )}
+        {/* The marks of a narrow card stand beside the place and the time, or over them. */}
+        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+          {item.trail !== undefined && (
+            <span className="hidden items-center gap-1.5 @max-xs:inline-flex">{item.trail}</span>
+          )}
+          {(item.meta !== undefined || item.time !== undefined) && (
+            <MetaLine className="flex-[1_1_7rem]">
+              {item.meta !== undefined && (
+                <MetaLineItem className="min-w-0 shrink">
+                  <Truncate className="min-w-0">{item.meta}</Truncate>
+                </MetaLineItem>
+              )}
+              {item.time !== undefined && (
+                <MetaLineItem className="shrink-0 whitespace-nowrap last:shrink-0 last:overflow-visible">
+                  {item.timeTitle !== undefined ? (
+                    <Tooltip>
+                      <TooltipTrigger render={<span />}>{item.time}</TooltipTrigger>
+                      <TooltipContent>{item.timeTitle}</TooltipContent>
+                    </Tooltip>
+                  ) : (
+                    item.time
+                  )}
+                </MetaLineItem>
+              )}
+            </MetaLine>
+          )}
+        </div>
       </ItemContent>
       {/* Beside the title at every width: a figure is never a line of its own. */}
       <span className="shrink-0 text-sm text-muted-foreground tabular-nums">{item.value}</span>

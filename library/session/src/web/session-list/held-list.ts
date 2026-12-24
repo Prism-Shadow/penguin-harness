@@ -1,4 +1,5 @@
-import type { SessionCategoryCounts, SessionInfo } from "@prismshadow/penguin-server/api";
+import type { SessionCategoryCounts } from "@prismshadow/penguin-server/api";
+import type { LaidOutSession } from "@prismshadow/penguin-web/internal";
 import {
   isSidebarRow,
   machineForSession,
@@ -7,8 +8,8 @@ import {
 
 /** The conversations of a list, whole and by Agent, and how many there are, by Agent and by folder. */
 export interface ListRows {
-  sessions: SessionInfo[];
-  byAgent: ReadonlyMap<string, SessionInfo[]>;
+  sessions: LaidOutSession[];
+  byAgent: ReadonlyMap<string, LaidOutSession[]>;
   countsByAgent: ReadonlyMap<string, SessionCategoryCounts>;
   workspaceCountsByAgent: ReadonlyMap<string, Readonly<Record<string, SessionCategoryCounts>>>;
 }
@@ -23,13 +24,13 @@ export const NONE_GONE: ReadonlySet<string> = new Set();
  */
 export function heldRows(
   held: ListRows,
-  now: readonly SessionInfo[],
+  now: readonly LaidOutSession[],
   isDeleted: (sessionId: string) => boolean,
   mine: ReadonlySet<string>,
 ): ListRows & { gone: ReadonlySet<string> } {
   const known = new Map(now.map((s) => [s.sessionId, s]));
   const gone = new Set<string>();
-  const asIsNow = (rows: SessionInfo[]): SessionInfo[] =>
+  const asIsNow = (rows: LaidOutSession[]): LaidOutSession[] =>
     rows.flatMap((s) => {
       const live = known.get(s.sessionId);
       if (live !== undefined && isSidebarRow(live)) return [live];
@@ -51,7 +52,7 @@ export function heldRows(
   };
 }
 
-function countedWithout(held: ListRows, taken: readonly SessionInfo[]) {
+function countedWithout(held: ListRows, taken: readonly LaidOutSession[]) {
   const { countsByAgent, workspaceCountsByAgent } = held;
   if (taken.length === 0) return { countsByAgent, workspaceCountsByAgent };
   const one = (counts: SessionCategoryCounts) => ({

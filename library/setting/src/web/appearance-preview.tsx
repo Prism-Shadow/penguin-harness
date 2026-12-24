@@ -75,6 +75,7 @@ const KIT_TOKENS: Readonly<Record<string, string>> = {
 export function AppearancePreview({
   label,
   stage,
+  card,
   values,
 }: {
   label: string;
@@ -82,6 +83,8 @@ export function AppearancePreview({
   values?: Readonly<Record<string, string>> | undefined;
   /** What the window is drawn on. While the text size is dragged, the page sets its `zoom`. */
   stage: RefObject<HTMLDivElement | null>;
+  /** What wears `values`: the page sets one of them on it while its slider is held. */
+  card?: RefObject<HTMLDivElement | null>;
 }) {
   return (
     <PreviewWindow
@@ -118,6 +121,7 @@ export function PreviewWindow({
   return (
     <div role="img" aria-label={label} data-slot={slot} className="@container">
       <div
+        ref={card}
         inert
         {...(values !== undefined ? { style: { ...values, ...KIT_TOKENS } as CSSProperties } : {})}
         className={cn(

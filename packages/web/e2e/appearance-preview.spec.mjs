@@ -3,6 +3,7 @@
  *
  * - Given the page scrolls, the preview goes with it, in a high window as in a low one.
  * - Given the text size's slider held, only the preview is drawn at the new size; let go, the app is.
+ * - Given it held with the preview out of view, the size's name in the row is written in that size.
  * - Given a click on its track, the knob ends under the pointer; given Esc while it is held, nothing
  *   is changed and the page stays open.
  * - Given any choices, Undo in the top row puts the look back as it was when the page was opened.
@@ -65,9 +66,14 @@ for (const { width, height } of [
       await page.goto(`${BASE}/settings/${path}`);
       await expect(page.locator(PREVIEW)).toBeVisible();
       await scrollTo(page, 0);
-      const rest = await places(page);
+      // Within the page: the notice about the first password may come in above it meanwhile.
+      const down = async () => {
+        const at = await places(page);
+        return at.card.top - at.page.top;
+      };
+      const rest = await down();
       await scrollTo(page, 100);
-      expect(rest.card.top - (await places(page)).card.top, path).toBeCloseTo(100, 0);
+      expect(rest - (await down()), path).toBeCloseTo(100, 0);
       await scrollTo(page, 700);
       const now = await places(page);
       expect(now.card.bottom, path).toBeLessThan(now.page.top);
@@ -103,6 +109,48 @@ test("the size's slider scales the preview while it is held, and the app when it
   expect(Math.abs((await drawn()) - held)).toBeLessThan(1.5);
   expect((await places(page)).card.height).toBe(card.height);
 });
+
+for (const { width, height } of [
+  { width: 1440, height: 900 },
+  { width: 390, height: 844 },
+]) {
+  test(`the size held is seen in its row at ${width}×${height}, and nothing in the row moves`, async ({
+    page,
+  }) => {
+    await open(page, { width, height });
+    const row = page.locator("[data-settings-anchor=text-size]");
+    await row.evaluate((el) => el.scrollIntoView({ block: "center" }));
+    const sample = row.locator("[data-slot=size-sample]");
+    const written = () => sample.evaluate((el) => getComputedStyle(el).fontSize);
+    const stand = async () => [
+      await row.boundingBox(),
+      await row.locator("[data-slot=slider]").boundingBox(),
+      await sample.boundingBox().then(({ x, width: wide }) => [x, wide]),
+    ];
+    const knob = await row.locator("[data-slot=slider-thumb]").boundingBox();
+    const [rest, track] = [await stand(), await row.locator("[data-slot=slider]").boundingBox()];
+    expect(await written()).toBe("16px");
+    const y = knob.y + knob.height / 2;
+    await page.mouse.move(knob.x + knob.width / 2, y);
+    await page.mouse.down();
+    for (const [share, size] of [
+      [0.75, "18px"],
+      [1, "20px"],
+      [0.25, "15px"],
+      [0, "14px"],
+    ]) {
+      await page.mouse.move(track.x + 8 + (track.width - 16) * share, y, { steps: 3 });
+      await expect.poll(written).toBe(size);
+      expect(await stand()).toEqual(rest);
+      expect(await sample.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+    }
+    await page.mouse.up();
+    await expect
+      .poll(() => page.evaluate(() => getComputedStyle(document.documentElement).fontSize))
+      .toBe("14px");
+    expect(await written()).toBe("14px");
+  });
+}
 
 test("a click on the slider's track leaves the knob under the pointer", async ({ page }) => {
   await open(page);

@@ -15,6 +15,7 @@ import type {
   SessionCategoryCounts,
   SessionInfo,
 } from "@prismshadow/penguin-server/api";
+import type { LaidOutSession } from "./still-rows";
 
 /** Group key of the merged temporary-workspace group ("\0" can never appear in a filesystem path, so it never collides with a real Workspace). */
 export const TEMP_WORKSPACE_GROUP_KEY = "\0temp-workspaces";
@@ -332,7 +333,7 @@ export function splitPage<T>(fetched: T[], pageSize: number): { items: T[]; hasM
  * already — the user archived the Session, or a program opened it and nobody kept it — so the
  * archive page lists it, and every other row is the sidebar's.
  */
-export function sessionCategory(s: SessionInfo): SessionCategory | null {
+export function sessionCategory(s: LaidOutSession): SessionCategory | null {
   if (s.source === "company" || s.source === "subagent") return null;
   return s.archived ? "archived" : "active";
 }
@@ -343,12 +344,12 @@ export function sessionCategory(s: SessionInfo): SessionCategory | null {
  * draws — the archived, subagent or organization Session the chat page is showing — so the
  * page's writes keep reaching it; the sidebar draws only these.
  */
-export function isSidebarRow(s: SessionInfo): boolean {
+export function isSidebarRow(s: LaidOutSession): boolean {
   return sessionCategory(s) === "active" && !isOrgSession(s);
 }
 
 /** Whether the person opened this conversation and archived it; a program's own Session is not theirs. */
-export function isOwnArchived(s: SessionInfo): boolean {
+export function isOwnArchived(s: LaidOutSession): boolean {
   return s.archived && s.source === "user" && !isOrgSession(s);
 }
 
@@ -366,7 +367,7 @@ export function waitsForPerson(s: SessionInfo): boolean {
  * over the stored title (untitled Sessions have none and never match a non-empty
  * query); a blank/whitespace query matches everything (search inactive).
  */
-export function matchesSessionQuery(s: SessionInfo, query: string): boolean {
+export function matchesSessionQuery(s: LaidOutSession, query: string): boolean {
   const q = query.trim().toLowerCase();
   if (q === "") return true;
   return (s.title ?? "").toLowerCase().includes(q);
@@ -427,8 +428,8 @@ export function aggregateWorkspaceCounts(
  * uniform ISO-8601 UTC like createdAt and comparable as a string), ties broken by sessionId —
  * the list's ordering convention. Input order doesn't matter.
  */
-export function latestConversation(sessions: readonly SessionInfo[]): SessionInfo | null {
-  let best: SessionInfo | null = null;
+export function latestConversation<T extends LaidOutSession>(sessions: readonly T[]): T | null {
+  let best: T | null = null;
   for (const s of sessions) {
     if (sessionCategory(s) !== "active") continue;
     if (
