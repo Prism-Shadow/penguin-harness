@@ -46,7 +46,8 @@ const TITLES = "[data-fold-title]";
 const ROW = "[data-top-row]";
 const TRANSCRIPT = '[data-slot="message-scroller-content"]';
 const TRANSCRIPT_SCROLLER = '[data-slot="message-scroller-viewport"]';
-const FOLLOWS = `${TRANSCRIPT_SCROLLER}[data-following]`;
+/** Goes to its end with every line that comes in (message-stream.tsx). */
+const FOLLOWS = "[data-following]";
 /** A conversation, and its right dock beside it. */
 const COLUMN = "[data-session-column]";
 const DOCK = '.pk-dock[data-side="right"]';
@@ -134,16 +135,19 @@ function* partsOf(el: HTMLElement): Generator<HTMLElement> {
         if (!child.matches(OWN)) yield child as HTMLElement;
 }
 
+/** A line that has just come in may not be scrolled to yet: its reader is at the end all the same. */
+const atEnd = (el: HTMLElement) =>
+  el.scrollHeight - el.scrollTop - el.clientHeight <= 1 || el.matches(FOLLOWS);
+
 /** Keeps the reader's place in the transcripts over a change of width: call the answer after it. */
 export function holdReading(shell: HTMLElement, shown: (el: HTMLElement) => boolean): () => void {
-  const atEnd: HTMLElement[] = [];
+  const ended: HTMLElement[] = [];
   const between: HTMLElement[] = [];
   for (const el of shell.querySelectorAll<HTMLElement>(TRANSCRIPT_SCROLLER))
-    if (shown(el) && el.querySelector(HELD) === null)
-      (el.scrollHeight - el.scrollTop - el.clientHeight <= 1 ? atEnd : between).push(el);
+    if (shown(el) && el.querySelector(HELD) === null) (atEnd(el) ? ended : between).push(el);
   const lines = holdLines(between);
   return () => {
-    for (const el of atEnd) el.scrollTop = el.scrollHeight;
+    for (const el of ended) el.scrollTop = el.scrollHeight;
     lines();
   };
 }
@@ -165,6 +169,9 @@ export function snapshot(shell: HTMLElement): Snapshot {
   const pages = [...shell.querySelectorAll<HTMLElement>(PAGE)].filter((page) =>
     page.checkVisibility({ visibilityProperty: true }),
   );
+  for (const page of pages)
+    for (const el of page.querySelectorAll<HTMLElement>(TRANSCRIPT_SCROLLER))
+      if (el.matches(FOLLOWS) && el.querySelector(HELD) === null) el.scrollTop = el.scrollHeight;
   for (const page of pages) read(page);
   for (const el of shell.querySelectorAll<HTMLElement>(TITLES))
     if (el.checkVisibility()) places.titles.set(el, roomEnd(el));
@@ -227,7 +234,7 @@ interface Resize {
 interface Going {
   transcript: HTMLElement;
   /** Its parts on their way, in tree order, and how far from their final places they began. */
-  parts: { el: HTMLElement; x: number; y: number }[];
+  parts: { el: HTMLElement; x: number; y: number; more?: number }[];
   /** Its column now, and how far from there its two sides began: not as far at both if it got wider
    * or narrower. */
   column: { left: number; right: number };
@@ -296,13 +303,10 @@ function compare(
   ) => {
     if (parts.length === 0) return;
     const beside = placeOf(by);
-    // A reply being written goes on under the window's edge until its transcript has followed.
-    const under = !live && !up && by.closest(FOLLOWS) !== null ? innerHeight : 0;
     for (const el of parts) {
       const now = placeOf(el);
       // Not the next card of a grid: that one goes a way of its own.
-      if (outside({ ...now, y: now.y - under }) || Math.abs(now.x - beside.x) > beside.width / 2)
-        return;
+      if (outside(now) || Math.abs(now.x - beside.x) > beside.width / 2) return;
       if (tall(el, now)) {
         const inside = [...partsOf(el)];
         bring(up ? inside.reverse() : inside, by, x, y, up, live);
@@ -429,13 +433,13 @@ function goingOf(before: Snapshot, roots: HTMLElement[], moves: readonly Move[])
     .flatMap((transcript) => {
       const parts = moves
         .filter(({ el }) => transcript.contains(el))
-        .map(({ el }) => {
+        .map(({ el, more }) => {
           let [x, y] = [0, 0];
           for (let at = el; at !== transcript; at = at.parentElement!) {
             x += own.get(at)?.x ?? 0;
             y += own.get(at)?.y ?? 0;
           }
-          return { el, x, y };
+          return { el, x, y, more };
         });
       // The turns are as wide as the column. One that is there says where it was and is.
       const turn = [...transcript.children].findLast(
@@ -525,7 +529,9 @@ export function carry(before: Snapshot, edge: Edge): Carried {
         (part) => part.el.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING,
       );
       const x = !whole && column.right - right < 1 ? end : start;
-      ways.push({ el, x, y: (before ?? parts[0]!).y });
+      // One that is taller now shows only the lines it had room for: this stands under those.
+      const y = before === undefined ? parts[0]!.y : before.y - Math.max(0, before.more ?? 0);
+      ways.push({ el, x, y });
     };
     for (const el of els) {
       const going = goings.find(({ transcript }) => transcript.contains(el));
