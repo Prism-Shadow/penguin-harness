@@ -50,7 +50,7 @@ function Line({
       role="status"
       data-history-unread=""
       inert={!shown || undefined}
-      className="absolute inset-x-0 top-2 z-3 mx-auto flex w-fit max-w-[calc(100%-2rem)] items-center gap-2 rounded-lg border bg-popover py-1 pr-1 pl-3 text-sm text-popover-foreground shadow-sm"
+      className="absolute inset-x-0 top-2 z-raised mx-auto flex w-fit max-w-[calc(100%-2rem)] items-center gap-2 rounded-lg border bg-popover py-1 pr-1 pl-3 text-sm text-popover-foreground shadow-sm"
     >
       <span className="min-w-0">{S.chat.historyUnread}</span>
       <LineAction
