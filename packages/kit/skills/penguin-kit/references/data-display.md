@@ -376,7 +376,7 @@ import {
 
 #### Typography
 
-`Typography` applies the styles on this page to the plain HTML inside it. A class on a child still wins, and kit components keep their own look. [Markdown](content.md#markdown) renders into it.
+`Typography` applies the styles on this page to the plain HTML inside it. A class on a child still wins, and kit components keep their own look. Anything else that draws itself, such as a card in a reply, goes into an element with the class `not-prose`. [Markdown](content.md#markdown) renders into it.
 
 Use `size="sm"` for a chat message.
 
@@ -612,7 +612,7 @@ StatGroup
 
 `StatGroup` fits as many columns as it can, each at least 12rem wide. Set `--stat-min` to change the width.
 
-With `columns`, the stats share the row instead: at most that many equal columns, and fewer once a column would be narrower than `--stat-min`, which is 9rem here. Four tiles then become a 2 by 2 grid on a phone.
+With `columns`, the stats share the row instead: at most that many equal columns, and fewer once a column would be narrower than `--stat-min`, which is 9rem here. Four tiles then become a 2 by 2 grid on a phone, and six stand in twos.
 
 The gap is `--stat-gap`, 16px by default. Set the variable rather than a `gap-*` class, so the column widths follow it.
 

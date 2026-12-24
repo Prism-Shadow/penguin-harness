@@ -601,7 +601,7 @@ OptionList
     └── OptionListDescription
 ```
 
-Put it straight into a [Card](data-display.md#card) after the header, without `CardContent`: the rows reach the card’s edges. When the list ends the card, give the card `pb-0`.
+Put it straight into a [Card](data-display.md#card) after the header, without `CardContent`: the rows reach the card’s edges. It also closes the space under itself, at the end of a card as before a `CardFooter`.
 
 ## Switch
 

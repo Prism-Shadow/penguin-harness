@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 // The parts the cards in a reply are made of: OptionList, Sparkline, ClockFace, Progress `variant`.
+import { readFileSync } from "node:fs"
+import { join } from "node:path"
 import * as React from "react"
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
@@ -70,4 +72,17 @@ it("shows the seconds hand only when it is told the second", () => {
 
 it("says on the bar which news its colour is", () => {
   expect(renderToStaticMarkup(<Progress value={90} variant="warning" />)).toContain('data-variant="warning"')
+})
+
+it("keeps the prose's own style out of what stands inside not-prose", () => {
+  const css = readFileSync(join(import.meta.dirname, "../src/styles/style-penguin.css"), "utf8")
+  const prose = css.slice(css.indexOf("\n  .pk-typography {"), css.indexOf("/* Footnotes (GFM)"))
+  for (const tag of ["h1", "h2", "p", "ul", "ol", "li", "dl", "dt", "dd", "hr", "img"]) {
+    const rules = [...prose.matchAll(new RegExp(`where\\([^{]*\\b${tag}\\b[^{]*\\{`, "g"))]
+      .map(([rule]) => rule)
+      // A task list's own, and the look shared by every heading, which leaves parts out itself.
+      .filter((rule) => !/task-list|li >|not\(pre\)|h1, h2/.test(rule))
+    expect(rules.length, tag).toBeGreaterThan(0)
+    for (const rule of rules) expect(rule).toContain(".not-prose *")
+  }
 })

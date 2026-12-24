@@ -20,7 +20,7 @@ const answers = [
 export function OptionListDemo() {
   const [picked, setPicked] = React.useState<readonly string[]>(["file"])
   return (
-    <Card size="sm" className="w-full max-w-md pb-0">
+    <Card size="sm" className="w-full max-w-md">
       <CardHeader>
         <CardTitle id="store-question">Where should sessions be kept?</CardTitle>
       </CardHeader>

@@ -22,7 +22,7 @@ function OptionList({ className, multiple = false, ...props }: ToggleGroupPrimit
         data-slot="option-list"
         orientation="vertical"
         multiple={multiple}
-        className={cn("group/option-list flex w-full min-w-0 flex-col", className)}
+        className={cn("group/option-list -mb-(--card-spacing) flex min-w-0 flex-col", className)}
         {...props}
       />
     </OptionListContext.Provider>
@@ -59,7 +59,7 @@ function OptionListItem({
           "mt-0.5 flex size-4 shrink-0 items-center justify-center text-muted-foreground [&>svg]:size-4",
           icon === undefined &&
             "border border-control-edge text-transparent group-data-disabled/option:border-border group-data-pressed/option:border-primary group-data-pressed/option:bg-primary group-data-pressed/option:text-primary-foreground [&>svg]:size-3",
-          icon === undefined && (multiple ? "rounded-[4px]" : "rounded-full")
+          icon === undefined && (multiple ? "rounded-xs" : "rounded-full")
         )}
       >
         {icon ?? (multiple ? <CheckIcon /> : <span className="size-1.5 rounded-full bg-current" />)}

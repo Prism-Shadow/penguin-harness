@@ -21,6 +21,7 @@
 @source inline("*:w-full");
 @source inline("-bottom-12");
 @source inline("-left-12");
+@source inline("-mb-(--card-spacing)");
 @source inline("-ml-4");
 @source inline("-mt-1");
 @source inline("-mt-4");
@@ -719,7 +720,6 @@
 @source inline("rotate-90");
 @source inline("rounded-(--cell-radius)");
 @source inline("rounded-[2px]");
-@source inline("rounded-[4px]");
 @source inline("rounded-[inherit]");
 @source inline("rounded-full");
 @source inline("rounded-l-(--cell-radius)");
@@ -727,6 +727,7 @@
 @source inline("rounded-none");
 @source inline("rounded-r-(--cell-radius)");
 @source inline("rounded-sm");
+@source inline("rounded-xs");
 @source inline("row-start-1");
 @source inline("rtl:**:[.rdp-button\_next>svg]:rotate-180");
 @source inline("rtl:**:[.rdp-button\_previous>svg]:rotate-180");
