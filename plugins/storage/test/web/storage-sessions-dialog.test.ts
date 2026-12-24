@@ -6,6 +6,7 @@
  *
  * - Given a chat used after the list was read, the delete says when that was, and the message says
  *   the chat was kept.
+ * - Given a server too old to say when it read the list, the page says so and Delete is off.
  * - Given many chats, the page waits for the answer far longer than for any other call: the server
  *   goes through them one by one, and giving up would report a failure while it goes on deleting.
  */
@@ -62,6 +63,8 @@ const rowsOf = (count: number) => Array.from({ length: count }, (_, n) => row(n)
 let fetch: FakeFetch;
 /** Used since they were listed: the fake server keeps them. */
 let usedAgain: string[] = [];
+/** The server doesn't say when it read the list. */
+let oldServer = false;
 
 async function open(rows: StorageSessionRow[]) {
   fetch = stubFetch((request) => {
@@ -71,7 +74,7 @@ async function open(rows: StorageSessionRow[]) {
         total: rows.length,
         totalBytes: 0,
         truncated: false,
-        asOf: AS_OF,
+        ...(oldServer ? {} : { asOf: AS_OF }),
       });
     }
     if (request.path === DELETE) {
@@ -118,6 +121,7 @@ afterEach(async () => {
   await unmountAll();
   toasts.length = 0;
   usedAgain = [];
+  oldServer = false;
 });
 
 describe("Clean up old chats", () => {
@@ -129,6 +133,13 @@ describe("Clean up old chats", () => {
     await waitFor(() => toasts.length > 0);
     expect(deletes()).toEqual([{ sessionIds: ["s-0", "s-1", "s-2"], until: AS_OF }]);
     expect(toasts).toEqual([S.storage.chats.deleted(2, 1)]);
+  });
+
+  it("deletes nothing on a server that doesn't say when it read the list, and says so", async () => {
+    oldServer = true;
+    await open(rowsOf(2));
+    expect(dialogs()[0]!.textContent).toContain(S.storage.chats.oldServer);
+    expect((button(S.storage.delete) as HTMLButtonElement).disabled).toBe(true);
   });
 
   it("waits for the answer to a delete of many chats", async () => {

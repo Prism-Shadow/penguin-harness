@@ -12,7 +12,8 @@
  *   more matched.
  * - The foot counts the choice and its size; Delete asks first, then deletes through the archive
  *   page's batch delete (the one way a conversation is deleted), says how many went and how many
- *   stayed because they were used since the list was read, lists again, and the page measures again.
+ *   stayed because they were used since they were ticked, lists again, and the page measures again. A
+ *   server too old to tell is said to be, and nothing can be deleted there.
  */
 import { useEffect, useRef, useState } from "react";
 import {
@@ -124,8 +125,10 @@ export function StorageSessionsDialog({
 }) {
   const start = preset === "old" ? OLD_SESSIONS : ALL_SESSIONS;
   const [store] = useState<SessionsStore>(() =>
-    createSessionsStore((reason, err) =>
-      toastApiError(err, { text: S.storage.actionFailed(reason) }),
+    createSessionsStore((reason, err, mayGoOn) =>
+      toastApiError(err, {
+        text: mayGoOn ? S.storage.chats.deleteUnanswered(reason) : S.storage.actionFailed(reason),
+      }),
     ),
   );
   const state = useStore(store);
@@ -171,6 +174,7 @@ export function StorageSessionsDialog({
   };
 
   const list = state.list;
+  const oldServer = list !== null && list.asOf === undefined;
   const group: ReviewGroup | null =
     list === null || list.sessions.length === 0
       ? null
@@ -192,7 +196,7 @@ export function StorageSessionsDialog({
           <ReviewFoot
             count={count}
             bytes={bytes}
-            busy={state.busy}
+            busy={state.busy || oldServer}
             onDelete={() => setConfirming(true)}
           />
         }
@@ -276,6 +280,7 @@ export function StorageSessionsDialog({
               {state.error !== null && (
                 <p className="text-xs text-fg-muted">{S.storage.chats.loadFailed(state.error)}</p>
               )}
+              {oldServer && <p className="text-sm">{S.storage.chats.oldServer}</p>}
               {group === null ? (
                 <SettingsEmpty>{S.storage.chats.empty}</SettingsEmpty>
               ) : (
