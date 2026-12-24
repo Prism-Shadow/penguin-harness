@@ -2486,6 +2486,8 @@ export const zh = {
     /** Sole button of a dialog that only informs: it has nothing to confirm or cancel, so the label acknowledges rather than agrees (and does not repeat the header X's "close"). */
     gotIt: "知道了",
     loading: "加载中…",
+    /** 列表先前已加载、再次读取失败时，显示在列表下方：眼前的内容可能不是最新的。 */
+    refreshFailed: "刷新失败，显示的是上次加载的列表。",
     saved: "已保存",
     saving: "保存中…",
     /** Clicking save with nothing changed: an info toast instead of a silent no-op. */
@@ -6255,6 +6257,11 @@ export const zh = {
     newChatWithTyped: "用这段内容新建对话",
     emptyStream: "发送一条消息开始对话",
     historyLoadFailed: "历史消息加载失败",
+    /** Under it, for an answer whose code has no words of its own. */
+    historyRefused: "服务器拒绝了这次读取。",
+    historyTooOften: "请求过于频繁，请稍后重试。",
+    /** Over a conversation on screen whose newest state could not be read. */
+    historyUnread: "无法加载最新消息",
     /**
      * A conversation on a machine the server cannot reach: its history lives there. The headline
      * names the machine by its alias and says its link state; one button opens the Machines page;
