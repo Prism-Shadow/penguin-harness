@@ -2,6 +2,7 @@ import { useCallback, useContext, useEffect, useRef, useState, useSyncExternalSt
 import type { SessionInfo } from "@prismshadow/penguin-server/api";
 import {
   PageIdentity,
+  SessionPageUploads,
   S,
   machineForSession,
   sessionAppPair,
@@ -38,6 +39,7 @@ export function useMainChatRouting(scope: ReturnType<typeof useMainChatInputs>) 
   const routeSessionId = params.sessionId ?? null;
   const workspace = usePageWorkspace();
   const slot = useContext(PageIdentity);
+  const sessionUploads = useContext(SessionPageUploads);
   const scopedHost = slot?.sessionHost;
   const hostsAppPanel =
     !!workspace?.current &&
@@ -266,6 +268,7 @@ export function useMainChatRouting(scope: ReturnType<typeof useMainChatInputs>) 
   return {
     ...scope,
     paneFocused,
+    sessionUploads,
     hostsAppPanel,
     scopedHost,
     routeSessionId,

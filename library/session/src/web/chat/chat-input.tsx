@@ -1053,8 +1053,8 @@ export function ChatInput({
   /** Live text mirror for slash-command run() closures (the commands memo deliberately doesn't depend on text). */
   const textRef = useRef(text);
   textRef.current = text;
-  // Staged images and files (the "+" menu, paste, drop): a draft keeps its tray while parked, so
-  // its uploads carry on; any other composer owns one for its life and drops it on unmount.
+  // A parked draft or a hidden Session page keeps its tray. Only a composer without a
+  // parent-owned tray should discard its uploads on unmount.
   const [tray] = useState(() => draftUploads?.tray ?? new AttachmentTray());
   useEffect(
     () => (draftUploads?.tray === tray ? undefined : () => tray.dispose()),
