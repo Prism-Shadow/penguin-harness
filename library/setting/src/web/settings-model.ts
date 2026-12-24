@@ -9,7 +9,8 @@ import {
   useModuleGates,
   visibleSettingsGroups,
   NEW_SETTINGS,
-  newPlace,
+  oldPageOpen,
+  pageOfPart,
   type SettingsCategoryKey,
   type SettingsContributions,
   type SettingsViewer,
@@ -29,7 +30,10 @@ export interface SettingsModel {
 
 /** Whether a contributed page is this viewer's to see. */
 export function contributedVisible(section: ContributedSection, viewer: SettingsViewer): boolean {
-  return section.data.visibility !== "admin" || viewer.isAdmin;
+  const { visibility, category } = section.data;
+  if (visibility === "admin" && !viewer.isAdmin) return false;
+  // On an old page that was not this viewer's, it was not theirs either.
+  return !NEW_SETTINGS || category === undefined || oldPageOpen(category, viewer);
 }
 
 /** What the contributions bring to the category rule, for this viewer. */
@@ -47,11 +51,10 @@ export function contributionsOf(
   };
 }
 
-/** Whether a contributed page that asked for `joined` (an old category's name) is on `category`'s. */
-function joins(joined: string | undefined, category: string): boolean {
-  if (joined === undefined || !NEW_SETTINGS) return joined === category;
-  const place = newPlace({ category: joined as SettingsCategoryKey });
-  return !("outside" in place) && place.category === category;
+/** Whether a contributed page is on `category`'s, by the category it asked for (an old name). */
+function joins({ data }: ContributedSection, category: string): boolean {
+  if (data.category === undefined || !NEW_SETTINGS) return data.category === category;
+  return pageOfPart(data.category as SettingsCategoryKey, data.key) === category;
 }
 
 /** The contributed pages a category's page draws after its own cards, in their order. */
@@ -61,7 +64,7 @@ export function contributedIn(
   viewer: SettingsViewer,
 ): ContributedSection[] {
   return sections
-    .filter((s) => joins(s.data.category, category) && contributedVisible(s, viewer))
+    .filter((s) => joins(s, category) && contributedVisible(s, viewer))
     .sort((a, b) => a.data.order - b.data.order);
 }
 
