@@ -766,8 +766,6 @@ export const en: Strings = {
       taskAlerts: "Task alerts",
       costs: "Costs",
       conversations: "Conversations",
-      text: "Text",
-      terminal: "Terminal",
       profile: "Profile",
       signIn: "Sign-in",
       agentApi: "Agent API",
@@ -1283,8 +1281,6 @@ export const en: Strings = {
     },
     themePacks: {
       title: "Theme packs",
-      manage: "Import, export and remove",
-      view: "View and export",
       versionLabel: (version: string) => `v${version}`,
       base: { root: "Base", modern: "On Frost", foundation: "Standalone" },
       baseHint: {
