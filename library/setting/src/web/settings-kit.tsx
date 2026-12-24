@@ -1429,9 +1429,11 @@ export function rowDescribedBy(
 const BESIDE_TEXT = [
   "@md:not-has-[>:is([data-slot=segmented],[data-field])]:max-w-[calc(100cqi-11rem-var(--spacing)*22)]",
   "@lg:has-[>[data-field]]:max-w-[calc(100cqi-11rem-var(--spacing)*22)]",
-  "@max-lg:has-[>[data-field]]:ms-[calc(var(--spacing)*11)]",
-  "@max-lg:has-[>[data-field]]:max-w-[calc(100%-var(--spacing)*11)] @max-lg:has-[>[data-field]]:basis-full",
+  "@max-lg:has-[>[data-field]]:basis-full",
 ].join(" ");
+/** Under the text of a row with a tile, a typed field starts where the text does. */
+const UNDER_TEXT =
+  "@max-lg:has-[>[data-field]]:ms-[calc(var(--spacing)*11)] @max-lg:has-[>[data-field]]:max-w-[calc(100%-var(--spacing)*11)]";
 
 export function SettingsRow({
   rowId: givenRowId,
@@ -1517,7 +1519,9 @@ export function SettingsRow({
         )}
       </ItemContent>
       {control !== undefined && control !== null && (
-        <ItemActions className={BESIDE_TEXT}>{control}</ItemActions>
+        <ItemActions className={cn(BESIDE_TEXT, (icon ?? media) !== undefined && UNDER_TEXT)}>
+          {control}
+        </ItemActions>
       )}
     </Item>
   );
