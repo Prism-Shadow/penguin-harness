@@ -324,7 +324,9 @@ async function importPack(page) {
           .replace(
             /^:root\[data-theme="e2e-pack"\] \{/m,
             ':root[data-theme="e2e-pack"]:not(.dark), :root[data-theme="e2e-pack"].dark {',
-          ),
+          )
+          // A dark card that lets its ground through.
+          .replace("--ui-surface: #36243f;", "--ui-surface: rgb(255 255 255 / 0.06);"),
       );
   }
   const imported = await page.request.post(`${BASE}/api/themes?replace=1`, {
@@ -344,7 +346,7 @@ test("a theme on an imported pack starts from the pack's own colours", async ({ 
   try {
     await setAccountPrefs(page.request, {
       themeId: "e2e-pack",
-      ownThemes: [{ ...MOSS, base: "e2e-pack" }],
+      ownThemes: [{ ...MOSS, base: "e2e-pack", dark: { text: "#d8cfe0" } }],
       ownTheme: MOSS.id,
     });
     await page.reload();
@@ -354,6 +356,8 @@ test("a theme on an imported pack starts from the pack's own colours", async ({ 
     await expect(page.getByRole("button", { name: "#402e40, Text" })).toBeVisible();
     await page.getByRole("radio", { name: "Dark", exact: true }).click();
     await expect(page.getByRole("button", { name: "#211d29, Main area" })).toBeVisible();
+    await expect.poll(() => value(page, "--ui-fg")).toBe("#d8cfe0");
+    await expect(page.getByText("only the preview shows it")).toHaveCount(0);
   } finally {
     await remove();
   }

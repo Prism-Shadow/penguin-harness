@@ -264,10 +264,15 @@ export function OwnThemePage() {
     const { [key]: _was, ...rest } = draft[mode];
     change({ ...draft, [mode]: color === undefined ? rest : { ...rest, [key]: color } });
   };
+  /** What Adjust came to for the text: another press would change nothing. */
+  const [best, setBest] = useState<OwnTheme | null>(null);
   const adjust = (key: OwnThemeColor) => {
     if (shown === null || base === undefined) return;
-    if (key === "text") change(withReadableText(draft, mode, base));
-    else paint(key, readable(shown[key], [shown.main], CONTRAST_WANTED));
+    if (key === "text") {
+      const mended = withReadableText(draft, mode, base);
+      setBest(mended);
+      change(mended);
+    } else paint(key, readable(shown[key], [shown.main], CONTRAST_WANTED));
   };
   const nameField = useRef<HTMLInputElement>(null);
   const [nameError, setNameError] = useState<string | null>(null);
@@ -307,15 +312,17 @@ export function OwnThemePage() {
     return (
       <>
         {key === "text" ? words.textFaint(ratio, checks.on) : words.accentFaint(ratio)}{" "}
-        <Button
-          ref={key === "text" ? adjustText : undefined}
-          variant="link"
-          size="xs"
-          className="h-auto p-0 align-baseline"
-          onClick={() => adjust(key)}
-        >
-          {words.adjust}
-        </Button>
+        {(key !== "text" || best !== draft) && (
+          <Button
+            ref={key === "text" ? adjustText : undefined}
+            variant="link"
+            size="xs"
+            className="h-auto p-0 align-baseline"
+            onClick={() => adjust(key)}
+          >
+            {words.adjust}
+          </Button>
+        )}
       </>
     );
   };

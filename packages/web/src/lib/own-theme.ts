@@ -353,6 +353,7 @@ export const unreadableIn = (theme: OwnTheme, base: BaseLook): ModeName[] =>
  */
 export function withReadableText(theme: OwnTheme, mode: ModeName, base: BaseColors): OwnTheme {
   const { main, sidebar } = shownColors(theme, mode, base);
+  let best: { ratio: number; theme: OwnTheme } | null = null;
   for (let share = 0; share <= 1; share += 0.1) {
     let next = theme;
     if (share > 0) {
@@ -368,8 +369,10 @@ export function withReadableText(theme: OwnTheme, mode: ModeName, base: BaseColo
       if (text === shown.text) break;
       next = { ...next, [mode]: { ...next[mode], text } };
     }
-    if (checkColors(next, mode, base).text >= CONTRAST_LEAST) return next;
+    const ratio = checkColors(next, mode, base).text;
+    if (ratio >= CONTRAST_LEAST && ratio > (best?.ratio ?? 0)) best = { ratio, theme: next };
   }
+  if (best !== null) return best.theme;
   const { accent } = theme[mode];
   return { ...theme, [mode]: accent === undefined ? {} : { accent } };
 }
@@ -413,6 +416,8 @@ export function ownThemeValues(
   if (own.main !== undefined || own.text !== undefined || own.sidebar !== undefined) {
     const { card: raised, code: recessed, filled, edge } = surfacesOf(theme, mode, base[mode]);
     const grounds = [main, sidebar, raised, filled, recessed];
+    // Where nothing quieter reads on every ground, it is the text's own colour.
+    const quiet = readable(mix(text, main, 0.38), grounds, CONTRAST_WANTED);
     const mark = besideText(base[mode].mark, text, [main, raised, recessed]);
     const tone = (color: string) => readable(color, [main, recessed], CONTRAST_WANTED);
     // The base's own surfaces stay under a new text or sidebar colour alone.
@@ -446,7 +451,10 @@ export function ownThemeValues(
       own.main === undefined ? {} : surfaces,
       own.main === undefined && own.text === undefined ? {} : inks,
       // Quiet text stands on the sidebar too.
-      { "--ui-fg-muted": readable(mix(text, main, 0.38), grounds, CONTRAST_WANTED) },
+      {
+        "--ui-fg-muted":
+          least(quiet, grounds) >= Math.min(least(text, grounds), CONTRAST_WANTED) ? quiet : text,
+      },
     );
   }
   if (theme.radius !== undefined) {
