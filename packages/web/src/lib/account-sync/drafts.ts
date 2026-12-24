@@ -16,7 +16,7 @@
  * Pure, like prefs.ts: draft-sync.ts does the I/O.
  */
 import type { DraftKind } from "@prismshadow/penguin-server/api";
-import { fieldsOf } from "./join-drafts";
+import { fieldsOf, type Fields } from "./join-drafts";
 
 interface DraftFamily {
   kind: DraftKind;
@@ -85,20 +85,50 @@ export function draftsIn(accountKey: string, json: string | null): string[] {
   });
 }
 
+/** The mark of a message on its way out of a box, which is this browser's alone. */
+const markIn = (box: unknown): Fields | undefined => {
+  const { sending } = fieldsOf(box);
+  return fieldsOf(sending).isHere === true ? fieldsOf(sending) : undefined;
+};
+function withoutMark(box: unknown): unknown {
+  if (markIn(box) === undefined) return box;
+  const { sending: _mark, ...rest } = fieldsOf(box);
+  return Object.keys(rest).length === 0 ? null : rest;
+}
+const entryIn = (json: string | null, entryId: string): unknown =>
+  entriesIn(json).find((entry) => fieldsOf(entry).id === entryId);
+
 /** A draft as the account keeps it, out of the cached value it stands in; null for none. */
 export function draftIn(json: string | null, entryId?: string): unknown {
-  if (entryId === undefined) return parsed(json);
-  const entry = entriesIn(json).find((entry) => fieldsOf(entry).id === entryId);
+  if (entryId === undefined) return withoutMark(parsed(json));
+  const entry = entryIn(json, entryId);
   if (entry === undefined) return null;
   const { savedAt, draft } = fieldsOf(entry);
-  return { savedAt, draft };
+  return { savedAt, draft: withoutMark(draft) };
 }
 
-/** The cached value with `draft` in it in the place of the one that was; null when it holds none. */
-export function withDraft(json: string | null, draft: unknown, entryId?: string): string | null {
-  if (entryId === undefined) return draft === null ? null : JSON.stringify(draft);
+/**
+ * The cached value with `draft` in it in the place of the one that was; null when it holds none. A
+ * mark stays with its draft. `isSent`: the words of its message are out, and the mark names none
+ * from now on; the page that finds it goes to the conversation, and forgets the files that went.
+ */
+export function withDraft(
+  json: string | null,
+  draft: unknown,
+  { entryId, isSent = false }: { entryId?: string | undefined; isSent?: boolean } = {},
+): string | null {
+  const own = entryId === undefined ? parsed(json) : fieldsOf(entryIn(json, entryId)).draft;
+  const found = markIn(own);
+  const mark = isSent && found !== undefined ? { ...found, text: "" } : found;
+  const marked = (box: unknown): unknown =>
+    mark === undefined ? box : { ...fieldsOf(box), sending: mark };
+  if (entryId === undefined) {
+    if (draft === null) return isSent && mark !== undefined ? JSON.stringify(marked(null)) : null;
+    return JSON.stringify(marked(draft));
+  }
   const others = entriesIn(json).filter((entry) => fieldsOf(entry).id !== entryId);
-  const all = draft === null ? others : [...others, { id: entryId, ...fieldsOf(draft) }];
+  const { savedAt, draft: box } = fieldsOf(draft);
+  const all = draft === null ? others : [...others, { id: entryId, savedAt, draft: marked(box) }];
   const at = (entry: unknown) => String(fieldsOf(entry).savedAt ?? "");
   all.sort((a, b) => at(b).localeCompare(at(a)));
   return all.length === 0 ? null : JSON.stringify(all);

@@ -118,13 +118,10 @@ import { APPROVAL_MODES } from "../approval-mode";
 import { adoptDockScope, currentDockScope, setDockConversation } from "../../dock";
 import { StartDashboard } from "../start-dashboard";
 import {
-  asStored,
   clearDraft,
   draftKey,
   loadDraft,
-  noteDraftMark,
   saveDraft,
-  storeDraft,
   storedDraft,
   type DraftCache,
 } from "../draft-cache";
@@ -133,7 +130,7 @@ import {
   DRAFT_FLUSH_EVENT,
   draftSessionsKey,
   getDraftSession,
-  storeDraftSession,
+  saveDraftSession,
   storedDraftSession,
 } from "../draft-sessions";
 import {
@@ -296,15 +293,12 @@ export function DraftView({
   const [box] = useState(() => {
     if (userId === null) return null;
     const key = draftKey(userId, projectId);
-    const slot = { read: () => storedDraft(key), write: (d: DraftCache) => storeDraft(key, d) };
+    const slot = { read: () => storedDraft(key), write: (d: DraftCache) => saveDraft(key, d) };
     const entry = (id: string) => ({
       read: () => storedDraftSession(userId, projectId, id),
-      write: (d: DraftCache) => storeDraftSession(userId, projectId, id, d),
+      write: (d: DraftCache) => saveDraftSession(userId, projectId, id, d),
     });
-    return new BoxDraft<DraftCache>(
-      draftId === undefined ? slot : entry(draftId),
-      asStored(cached),
-    );
+    return new BoxDraft<DraftCache>(draftId === undefined ? slot : entry(draftId), cached);
   });
   const showRef = useRef<ShowText | null>(null);
 
@@ -758,9 +752,8 @@ export function DraftView({
     // rather than resuming it as if it had been typed here.
     if (aiPrefillRef.current) data.aiPrefill = true;
     if (markRef.current) data.sending = latestMark(markRef.current);
-    noteDraftMark(data);
     const show: ShowText = (text, place) => showRef.current?.(text, place) === true;
-    const both = box.save(asStored(data), show);
+    const both = box.save(data, show);
     if (both === null) return;
     // What is left of a message sent elsewhere is another draft.
     idRef.current = both.id ?? randomHex(16);

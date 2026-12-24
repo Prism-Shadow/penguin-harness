@@ -12,6 +12,9 @@
  *   next page asks the server for it: taken, its words leave the box; not taken, they stay.
  * - Given New chat pressed while a message is on its way, and the page gone before the answer, the
  *   parked copy goes with the message, and stays when it was not accepted.
+ * - Given the page of a message is loaded again, the mark it left in the draft is there for it to
+ *   go on to the conversation, was never on the account, and names no words that the account has
+ *   taken out: the next message can begin with the same ones.
  * - Given an account out of reach, a message waits for it only so long, and names its save.
  *
  * And a box on screen (box-draft.ts):
@@ -182,6 +185,22 @@ describe("the drafts of a browser and the account's", () => {
     expect(texts).toHaveLength(isAccepted ? 0 : 2);
   });
 
+  it("keeps the mark of a message in this browser, without the words that are gone", async () => {
+    await reload();
+    const mark = { isHere: true, sentAt: "2026-12-24", text: "fix", to: "s1" };
+    const write = (text: string) =>
+      syncedStorage.setItem(CACHE, JSON.stringify({ id: "one", text, sending: mark }));
+    write("fix");
+    const query = new URLSearchParams(await leaveDraft(CACHE, "fix").saved);
+    expect(held()).toEqual({ [KEY]: { id: "one", text: "fix" } });
+    write("fix this too");
+    account.sent("ann", { key: KEY, browser: query.get("browser")!, try: query.get("try")! });
+    await reload();
+    expect(cached()).toMatchObject({ text: "this too", sending: { ...mark, text: "" } });
+    expect(held()).toMatchObject({ [KEY]: { text: "this too" } });
+    expect(JSON.stringify(held())).not.toContain("sending");
+  });
+
   it("lets a message go when the account can't be reached", async () => {
     await reload();
     type("hello");
@@ -241,6 +260,14 @@ describe("a box and the draft stored for it", () => {
     stored = null;
     expect(one.save({ id: "a", text: "hello and more" }, show)?.text).toBe("and more");
     expect(text()).toBe("and more");
+  });
+
+  it("does not put the words back into the mark of a message once they are out", () => {
+    const one = box("fix");
+    const sending = { sentAt: "2026-12-24", text: "fix" };
+    stored = JSON.stringify({ id: "b", text: "", sending: { ...sending, text: "" } });
+    one.save({ id: "a", text: "fix", sending: { ...sending, to: "s1" } } as object, show);
+    expect(JSON.parse(stored)).toMatchObject({ text: "", sending: { text: "" } });
   });
 
   it("keeps the words that the browser has no room for", () => {

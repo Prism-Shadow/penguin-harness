@@ -77,7 +77,7 @@ export interface DraftCache {
    * Dropped by the first edit: from then on the text is the user's and is cached like any other.
    */
   aiPrefill?: true;
-  /** The message that is on its way out of this draft, until its answer is in (`asStored`). */
+  /** The message that is on its way out of this draft, until its answer is in. */
   sending?: SendingMark;
   /**
    * Messages no run delivered whose words this draft took in, by their ids, until the server has
@@ -94,9 +94,15 @@ export interface DraftCache {
  * can be sent a second time (sent-draft.ts).
  */
 export interface SendingMark {
+  /**
+   * It is this browser's alone: the account takes the words out by itself, and is not told
+   * (lib/account-sync/drafts.ts). A mark without it is one a build up to 0.2.23 put on the account,
+   * and stays there until somebody has looked for its message; it can go in 0.3.0.
+   */
+  isHere?: true;
   /** When it was sent (ISO), which also names it: two drafts can hold the same text. */
   sentAt: string;
-  /** What it takes from the draft. */
+  /** What it takes from the draft: "" once those words were changed, or are out of it. */
   text: string;
   skills?: string[];
   /** The staged images and files it carries, by the ids they are kept under in this browser. */
@@ -114,34 +120,6 @@ export interface SendingMark {
   after?: number;
   /** How many messages with the same words, newer than that, were on their way in before it. */
   already?: number;
-}
-
-/**
- * The messages this page has sent, by the id of the draft each of them leaves. They die with the
- * page: the next one hears from the account whether the words have gone (`leaveDraft`).
- */
-const marks = new Map<string, SendingMark>();
-const ownMarks = new Set<string>();
-
-export function ownMark(mark: SendingMark): SendingMark {
-  ownMarks.add(mark.sentAt);
-  return mark;
-}
-
-/**
- * A draft as it is stored, without such a mark. One that a build up to 0.2.23 stored stays until it
- * is known what became of its message; in 0.3.0 the field can go.
- */
-export function asStored({ sending, ...draft }: DraftCache): DraftCache {
-  if (sending === undefined || ownMarks.has(sending.sentAt)) return draft;
-  return { ...draft, sending };
-}
-
-/** Remembers whether a message is on its way out of `draft`. */
-export function noteDraftMark({ id, sending }: DraftCache): void {
-  if (id === undefined) return;
-  if (sending === undefined) marks.delete(id);
-  else if (ownMarks.has(sending.sentAt)) marks.set(id, sending);
 }
 
 /** Minimal storage interface (a subset of localStorage). */
@@ -174,9 +152,11 @@ function parseModelRef(value: unknown): { provider: string; modelId: string } | 
 function parseSending(value: unknown): SendingMark | undefined {
   if (typeof value !== "object" || value === null) return undefined;
   const o = value as Record<string, unknown>;
-  const { sentAt, text, skills, attachments, goal, to, machineId, key, body, after, already } = o;
+  const { isHere, sentAt, text, skills, attachments, goal, to } = o;
+  const { machineId, key, body, after, already } = o;
   if (typeof sentAt !== "string" || typeof text !== "string") return undefined;
   return {
+    ...(isHere === true ? { isHere } : {}),
     sentAt,
     text,
     ...(Array.isArray(skills) ? { skills: skills.filter((s) => typeof s === "string") } : {}),
@@ -231,7 +211,7 @@ export function draftFromUnknown(parsed: unknown): DraftCache {
   }
   if (o.aiPrefill === true) out.aiPrefill = true;
   if (o.goal === true) out.goal = true;
-  const sending = marks.get(out.id ?? "") ?? parseSending(o.sending);
+  const sending = parseSending(o.sending);
   if (sending) out.sending = sending;
   for (const list of ["tookBack", "sentOn"] as const) {
     const ids = o[list];
@@ -280,8 +260,11 @@ export function saveDraft(
   draft: DraftCache,
   storage: DraftStorage = syncedStorage,
 ): void {
-  noteDraftMark(draft);
-  storeDraft(key, draft, storage);
+  try {
+    storage.setItem(key, JSON.stringify(draft));
+  } catch {
+    /* Write fails under quota limits/private browsing: draft cache is best-effort */
+  }
 }
 
 /** What stands under `key`, as JSON text; null for nothing. */
@@ -290,19 +273,6 @@ export function storedDraft(key: string): string | null {
     return syncedStorage.getItem(key);
   } catch {
     return null;
-  }
-}
-
-/** Writes a draft without a word about the message that is leaving it. */
-export function storeDraft(
-  key: string,
-  draft: DraftCache,
-  storage: DraftStorage = syncedStorage,
-): void {
-  try {
-    storage.setItem(key, JSON.stringify(asStored(draft)));
-  } catch {
-    /* Write fails under quota limits/private browsing: draft cache is best-effort */
   }
 }
 

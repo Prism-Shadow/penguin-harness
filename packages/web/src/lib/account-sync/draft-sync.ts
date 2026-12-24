@@ -130,9 +130,10 @@ export class DraftSync {
     return place === null ? null : draftIn(rawGet(place.cacheKey), place.entryId);
   }
 
-  private cache(key: string, draft: unknown): void {
+  /** `isSent`: the message on its way out of it was accepted, and `draft` has its words no more. */
+  private cache(key: string, draft: unknown, isSent = false): void {
     const { cacheKey, entryId } = placeOf(key, this.userId)!;
-    rawSet(cacheKey, withDraft(rawGet(cacheKey), draft, entryId));
+    rawSet(cacheKey, withDraft(rawGet(cacheKey), draft, { entryId, isSent }));
   }
 
   private isEdited(key: string, seen: Seen | null): boolean {
@@ -234,7 +235,7 @@ export class DraftSync {
       .catch(() => null);
     if (answer === null) return;
     if (!answer.taken) return this.see(key, { ...seen, try: last });
-    this.cache(key, this.withoutMessage(key, last));
+    this.cache(key, this.withoutMessage(key, last), true);
     this.begin(key);
   }
 
@@ -279,7 +280,8 @@ export class DraftSync {
       ),
     );
     this.see(key, { at, was: held, ...(isOver ? {} : { try: { ...tries[0]!, earlier } }) });
-    if (!isSame(next, this.cached(key))) this.cache(key, next);
+    const isSent = last?.isSent === true && tries.some(({ name }) => name === last.try);
+    if (isSent || !isSame(next, this.cached(key))) this.cache(key, next, isSent);
     if (next === held) this.edited.delete(key);
     else this.edited.add(key);
   }

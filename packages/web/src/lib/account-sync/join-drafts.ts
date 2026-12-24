@@ -40,6 +40,12 @@ function joinNames(was: unknown, theirs: unknown, mine: unknown): unknown[] {
   return [...new Set([...t, ...m])].filter((name) => !gone.includes(name));
 }
 
+/** Whether the words of the message that `mark` stands for are out of the stored draft already. */
+const isGone = (stored: unknown, mark: unknown): boolean => {
+  const { sentAt, text } = fieldsOf(stored);
+  return text === "" && sentAt === fieldsOf(mark).sentAt;
+};
+
 /** A message box's draft. `was` is undefined when nobody can say where the two began. */
 export function joinBox(
   was: Fields | undefined,
@@ -70,6 +76,10 @@ export function joinBox(
         : isSame(mine[name], before[name])
           ? theirs[name]
           : mine[name];
+    if (name === "sending" && isGone(theirs.sending, value)) {
+      joined.sending = theirs.sending;
+      continue;
+    }
     if (value !== undefined && !(Array.isArray(value) && value.length === 0)) joined[name] = value;
   }
   return { draft: joined, place };

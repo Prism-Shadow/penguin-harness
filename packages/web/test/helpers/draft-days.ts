@@ -131,6 +131,13 @@ interface Draft {
   id?: string;
   text?: string;
   modelRef?: object;
+  sending?: Mark;
+}
+/** Of a message on its way (SendingMark). */
+interface Mark {
+  sentAt: string;
+  text: string;
+  key?: string;
 }
 
 export interface Faults {
@@ -326,7 +333,7 @@ export async function day(
       id: string;
       text: string;
       timer: number | null;
-      mark: object | null;
+      mark: Mark | null;
       save: () => void;
       flush: () => void;
       unmount: () => void;
@@ -337,10 +344,10 @@ export async function day(
       const id = cached.id ?? app.randomHex(16);
       const box = new app.BoxDraft(
         draftId === undefined
-          ? { read: () => app.storedDraft(slot), write: (d: Draft) => app.storeDraft(slot, d) }
+          ? { read: () => app.storedDraft(slot), write: (d: Draft) => app.saveDraft(slot, d) }
           : {
               read: () => app.storedDraftSession("u", PROJECT, draftId),
-              write: (d: Draft) => app.storeDraftSession("u", PROJECT, draftId, d),
+              write: (d: Draft) => app.saveDraftSession("u", PROJECT, draftId, d),
             },
         cached,
       );
@@ -349,13 +356,13 @@ export async function day(
         id,
         text: cached.text ?? "",
         timer: null,
-        mark: null,
+        mark: cached.sending ?? null,
         save: () => {
           if (one.timer !== null) cancel(one.timer);
           one.timer = null;
           const mine = { id: one.id, text: one.text, workspace: "", modelRef: { modelId: "m" } };
-          app.noteDraftMark({ ...mine, ...(one.mark ? { sending: one.mark } : {}) });
-          const both = box.save(mine, () => true);
+          const marked = { ...mine, ...(one.mark === null ? {} : { sending: one.mark }) };
+          const both = box.save(marked, () => true);
           one.id = both?.id ?? app.randomHex(16);
           one.text = both?.text ?? "";
         },
@@ -372,23 +379,63 @@ export async function day(
       const stop = app.watchCached(draftId === undefined ? slot : list, one.save);
       view = one;
       one.save();
+      ask(one);
+    };
+    /** Messages on their way out of this page, by their keys. */
+    const underWay = new Set<string>();
+    const isTaken = (mark?: Mark | null) => mark?.key !== undefined && taken.has(mark.key);
+    /** A page that finds a mark asks the server for the message (`whereArrived`). */
+    const ask = (one: View) => {
+      const { mark } = one;
+      if (mark === null || underWay.has(mark.key ?? mark.sentAt)) return;
+      after(40, () => {
+        if (!self.isUp || view !== one || one.mark !== mark) return;
+        if (isAway) return void after(500, () => ask(one));
+        one.mark = null;
+        if (!isTaken(mark)) return one.save();
+        letGo(one, mark);
+      });
+    };
+    /** The message has left the box, and the draft it was written in. */
+    const letGo = (one: View, sent: Mark) => {
+      if (view === one) {
+        one.text = one.text.startsWith(sent.text)
+          ? one.text.slice(sent.text.length).trim()
+          : one.text;
+        one.id = app.randomHex(16);
+      }
+      app.takeSentFromDraft("u", PROJECT, one.draftId, sent);
+      if (view === one && one.text !== "") one.save();
+      else if (view === one) go();
     };
     const go = (draftId?: string) => {
       view.unmount();
       mount(draftId);
     };
     mount();
+    // The sidebar looks for those it lists (use-arrived-drafts.ts).
+    for (const { id, draft } of JSON.parse(browser.get(list) ?? "[]") as {
+      id: string;
+      draft: Draft;
+    }[])
+      if (isTaken(draft.sending)) app.takeSentFromDraft("u", PROJECT, id, draft.sending);
 
     /** As body/draft-view.tsx sends: the draft is saved, the message posted, then it is let go of. */
     const send = async (from: View, words: readonly string[]) => {
       const { draftId, text } = from;
       const sentAt = new Clock().toISOString() + drawn;
-      from.mark = app.sendingMark({ sentAt, text, skills: [], attachments: [] });
+      const sent = { sentAt, text, skills: [], attachments: [] };
+      from.mark = app.sendingMark(sent);
       from.save();
+      underWay.add(sentAt);
       const leaving = app.leaveDraft(draftId === undefined ? slot : list, text, draftId);
       const messageKey = `m${sentAt}`;
       const fate = pick(["taken", "taken", "taken", "refused", "lost"] as const);
       const query = new URLSearchParams(await leaving.saved);
+      const mark = app.sendingMark(sent, { to: "s", key: messageKey });
+      underWay.add(messageKey);
+      if (view === from) from.mark = mark;
+      app.notePosted("u", PROJECT, draftId, mark);
       leaving.postedTo({ sessionId: "s", messageKey });
       const answer = await new Promise<"taken" | "refused" | "lost">((resolve) => {
         after(20, () => {
@@ -407,18 +454,13 @@ export async function day(
         });
       });
       from.mark = null;
+      underWay.delete(sentAt);
+      underWay.delete(messageKey);
       if (answer === "refused") {
         if (view === from) from.save();
-        else app.noteDraftMark({ id: from.id });
       } else {
         // A lost answer is asked for, by the message's key.
-        if (view === from) {
-          from.text = from.text.startsWith(text) ? from.text.slice(text.length).trim() : from.text;
-          from.id = app.randomHex(16);
-        }
-        app.takeSentFromDraft("u", PROJECT, draftId, { sentAt, text });
-        if (view === from && from.text !== "") from.save();
-        else if (view === from) go();
+        letGo(from, { sentAt, text });
       }
       leaving.end();
     };

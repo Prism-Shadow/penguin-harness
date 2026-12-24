@@ -3,15 +3,16 @@
  * can take a while to go (its Agent still loading, the server slow), and what is typed or attached
  * meanwhile belongs to the next one: once it is accepted, only this leaves the draft.
  *
- * Until then this page knows the draft as marked (`DraftCache.sending`). It can be left and opened
- * again in between, or lose its connection, and would offer the text of a message the server already
- * has. Two things keep it from going twice. Each message has a key (`messageKey`), under which
- * the server takes it once. And the mark says which message to ask for before the text can be
- * sent again (`whereArrived`): the server by that key, or, when it has started since and no
- * longer knows, the transcript of the conversation it was written in or began.
+ * Until then the draft is marked (`DraftCache.sending`), in this browser alone. The page can be left
+ * and opened again in between, loaded again, or lose its connection, and would offer the text and
+ * the files of a message the server already has. Two things keep it from going twice. Each message
+ * has a key (`messageKey`), under which the server takes it once. And the mark says which message to
+ * ask for before the text can be sent again (`whereArrived`): the server by that key, or, when it
+ * has started since and no longer knows, the transcript of the conversation it was written in or
+ * began.
  *
- * The account takes the words out of its own draft when it accepts the message (`leaveDraft`), so a
- * page that is loaded again finds them gone, or still there, without a mark.
+ * The account takes the words out of its own draft when it accepts the message (`leaveDraft`), also
+ * when no page of this browser is left to do it.
  */
 import type { TaskInputPart } from "@prismshadow/penguin-library-plugin/types";
 import type {
@@ -36,7 +37,6 @@ import {
   clearDraft,
   draftKey,
   loadDraft,
-  ownMark,
   saveDraft,
   sessionDraftKey,
   type DraftCache,
@@ -182,15 +182,15 @@ export function passOn(
 export const sendingMark = (
   { sentAt, text, skills, attachments, goal }: Omit<SentDraft, "box" | "left" | "handOver">,
   at: Pick<SendingMark, "to" | "machineId" | "key" | "body" | "after" | "already"> = {},
-): SendingMark =>
-  ownMark({
-    sentAt,
-    text: rewritten.has(sentAt) ? "" : text,
-    ...(skills.length > 0 ? { skills: [...skills] } : {}),
-    ...(attachments.length > 0 ? { attachments: [...attachments] } : {}),
-    ...(goal ? { goal } : {}),
-    ...at,
-  });
+): SendingMark => ({
+  isHere: true,
+  sentAt,
+  text: rewritten.has(sentAt) ? "" : text,
+  ...(skills.length > 0 ? { skills: [...skills] } : {}),
+  ...(attachments.length > 0 ? { attachments: [...attachments] } : {}),
+  ...(goal ? { goal } : {}),
+  ...at,
+});
 
 /** A short stand-in for a text (cyrb53): enough to tell the messages of one draft apart. */
 function digest(text: string): string {
@@ -302,11 +302,12 @@ export function takeSentFromDraft(
   const stored = storedSent(userId, projectId, draftId, sent, storage);
   if (stored === null) return false;
   forgetSentFiles(sent.attachments ?? []);
-  const { id: _id, sending: _sent, skills, ...draft } = stored.draft;
+  const { id: _id, sending: mark, skills, ...draft } = stored.draft;
   const { text: before = "" } = draft;
-  // Another window can have written beside it, which this box has not shown yet.
+  // The account can have taken the words out by now, as the mark says. And another window can have
+  // written beside them, which this box has not shown yet.
   const text =
-    held === undefined ? textAfterSend(before, sent) : joinText(held, before, "").text.trim();
+    held === undefined ? textAfterSend(before, mark!) : joinText(held, before, "").text.trim();
   const key = draftKey(userId, projectId);
   if (text.trim() !== "") {
     const more = skills?.filter((name) => !sent.skills?.includes(name)) ?? [];

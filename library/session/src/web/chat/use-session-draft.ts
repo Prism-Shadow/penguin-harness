@@ -47,10 +47,8 @@ import {
 import {
   clearDraft,
   loadDraft,
-  asStored,
-  noteDraftMark,
   sessionDraftKey,
-  storeDraft,
+  saveDraft,
   storedDraft,
   type DraftCache,
   type SendingMark,
@@ -77,7 +75,7 @@ const allSent = ({ tookBack = [], sentOn = [] }: Pick<DraftCache, "tookBack" | "
 /** A Session's draft with what it keeps of `draft`: nothing empty but the text. */
 function kept(draft: DraftCache): DraftCache {
   const { id, text, handoffAgentId, switchModelRef, skills, steeringSkills } = draft;
-  const { sending, tookBack, sentOn } = asStored(draft);
+  const { sending, tookBack, sentOn } = draft;
   return {
     ...(id ? { id } : {}),
     text: text ?? "",
@@ -96,12 +94,7 @@ function putDraft(key: string, draft: DraftCache): void {
   const all = kept(draft);
   const isEmpty = Object.keys(all).every((name) => name === "id" || name === "text") && !all.text;
   if (isEmpty) clearDraft(key);
-  else storeDraft(key, all);
-}
-
-function writeDraft(key: string, draft: DraftCache): void {
-  noteDraftMark(draft);
-  putDraft(key, draft);
+  else saveDraft(key, all);
 }
 
 const boxDraftOf = (key: string, was: DraftCache) =>
@@ -231,7 +224,6 @@ export function useSessionDraft(sessionId: string | null): {
       tookBack: tookBackRef.current,
       sentOn: sentOnRef.current,
     };
-    noteDraftMark(mine);
     const show: ShowText = (text, place) =>
       openKey.current === key && showRef.current?.(text, place) === true;
     const both = box.current.save(kept(mine), show);
@@ -289,7 +281,7 @@ export function useSessionDraft(sessionId: string | null): {
       if (openKey.current !== key && key) {
         const { sending, ...stored } = loadDraft(key);
         const mark = markAfterEdit(sending ?? null, text, editedAt) ?? undefined;
-        writeDraft(key, { ...stored, text, sending: mark });
+        putDraft(key, { ...stored, text, sending: mark });
       }
       if (seededKey.current !== key) return;
       textRef.current = text;
@@ -348,7 +340,7 @@ export function useSessionDraft(sessionId: string | null): {
       }
       if (!key) return;
       const draft = loadDraft(key);
-      if (draft.sending?.sentAt === sentAt) writeDraft(key, stored(draft));
+      if (draft.sending?.sentAt === sentAt) putDraft(key, stored(draft));
     },
     [key, persistNow],
   );
@@ -467,7 +459,7 @@ export function useSessionDraft(sessionId: string | null): {
       } else if (key) {
         const { tookBack = [], sentOn = [], ...draft } = loadDraft(key);
         if (tookBack.includes(id) || sentOn.includes(id))
-          writeDraft(key, { ...draft, tookBack: others(tookBack), sentOn: others(sentOn) });
+          putDraft(key, { ...draft, tookBack: others(tookBack), sentOn: others(sentOn) });
       }
     },
     [key, persistNow],
@@ -484,7 +476,7 @@ export function useSessionDraft(sessionId: string | null): {
       if (seededKey.current === key) {
         textRef.current = text;
         persistNow();
-      } else if (key) writeDraft(key, { ...initial, text });
+      } else if (key) putDraft(key, { ...initial, text });
     },
     [key, initial, persistNow],
   );

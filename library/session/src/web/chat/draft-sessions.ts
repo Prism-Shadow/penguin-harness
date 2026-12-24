@@ -34,12 +34,10 @@ import {
 } from "@prismshadow/penguin-web/internal";
 
 import {
-  asStored,
   clearDraft,
   draftFromUnknown,
   draftKey,
   loadDraft,
-  noteDraftMark,
   saveDraft,
   type DraftCache,
   type DraftStorage,
@@ -149,11 +147,7 @@ function writeEntries(key: string, entries: DraftSessionEntry[], storage?: Draft
   unstored.delete(key);
   try {
     if (entries.length === 0) s.removeItem(key);
-    else
-      s.setItem(
-        key,
-        JSON.stringify(entries.map((entry) => ({ ...entry, draft: asStored(entry.draft) }))),
-      );
+    else s.setItem(key, JSON.stringify(entries));
   } catch {
     // Quota/private mode: the in-memory copy still serves this tab.
     unstored.add(key);
@@ -245,7 +239,7 @@ export function findDraftSession(
 /** What stands of a parked draft, as JSON text; null for nothing. */
 export function storedDraftSession(userId: string, projectId: string, id: string): string | null {
   const entry = storedEntries(draftSessionsKey(userId, projectId)).find((e) => e.id === id);
-  return entry === undefined ? null : JSON.stringify(asStored(entry.draft));
+  return entry === undefined ? null : JSON.stringify(entry.draft);
 }
 
 /** One parked entry by id, or null. */
@@ -270,21 +264,8 @@ export function saveDraftSession(
   draft: DraftCache,
   storage?: DraftStorage,
 ): void {
-  noteDraftMark(draft);
-  storeDraftSession(userId, projectId, id, draft, storage);
-}
-
-/** The same without a word about the message that is leaving it. */
-export function storeDraftSession(
-  userId: string,
-  projectId: string,
-  id: string,
-  next: DraftCache,
-  storage?: DraftStorage,
-): void {
   const key = draftSessionsKey(userId, projectId);
   const entries = storedEntries(key, storage);
-  const draft = draftFromUnknown(next);
   if (!entries.some((e) => e.id === id)) {
     if (!draft.text?.trim()) return;
     const entry = { id, savedAt: new Date().toISOString(), draft };
