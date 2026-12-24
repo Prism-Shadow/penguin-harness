@@ -1,4 +1,4 @@
-import { memo, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Outlet, useLocation, type Location } from "react-router";
 import {
   ErrorBoundary,
@@ -8,6 +8,8 @@ import {
   PageSlot,
   PageUnderRow,
   onceLeft,
+  useEscapeLeaves,
+  usePaletteActions,
   slotDomId,
   pageSessionId,
   useRunningAppRecords,
@@ -15,6 +17,7 @@ import {
   usePageWorkspace,
   useProjectIfAny,
 } from "@prismshadow/penguin-web/internal";
+import type { PaletteAction } from "@prismshadow/penguin-ui";
 import { WorkbenchExitBall } from "@prismshadow/penguin-library-workbench/web";
 import {
   evictParkedControllersForSession,
@@ -65,6 +68,27 @@ export const PAGE_MAIN_ID = "page-main";
 const OUTSIDE_PROJECTS = /^\/(settings|tasks)(\/|$)/;
 
 let mountedPageViewports = 0;
+
+/** The way out of a system app's full screen, as the command palette lists it. */
+function useFullPageExit(exit: (() => void) | undefined): PaletteAction[] {
+  const latest = useRef(exit);
+  latest.current = exit;
+  const active = exit !== undefined;
+  return useMemo(
+    () =>
+      active
+        ? [
+            {
+              id: "exit-full-page",
+              label: S.workbenches.exitToWindow,
+              keywords: ["exit", "leave", "full page", "app", "window"],
+              run: () => latest.current?.(),
+            },
+          ]
+        : [],
+    [active],
+  );
+}
 
 export function PageArea({
   renderRoute,
@@ -158,6 +182,31 @@ export function PageArea({
   const lastExit = useRef(exitFullScreen);
   if (exitFullScreen) lastExit.current = exitFullScreen;
   const ballShown = usePresence(ballBox, !!exitFullScreen);
+  const leave = () => exitFullScreen?.();
+  useEscapeLeaves(leave, !!exitFullScreen);
+  // The keyboard goes back with the page: to what held it before the way out was pressed, else to
+  // the page itself, and not to the conversation beside it.
+  const wholePage = exitFullScreen ? (current?.id ?? null) : null;
+  const wasWhole = useRef(wholePage);
+  const heldBefore = useRef<Element | null>(null);
+  useLayoutEffect(() => {
+    const left = wholePage === null ? wasWhole.current : null;
+    wasWhole.current = wholePage;
+    const slot = left && document.getElementById(slotDomId(left));
+    if (!slot) return;
+    // The page was alone on screen: a message box that has the keyboard by now took it on arriving.
+    const holder = document.activeElement;
+    if (slot.contains(holder) || holder?.closest('[role="dialog"]')) return;
+    const before = heldBefore.current;
+    heldBefore.current = null;
+    if (before instanceof HTMLElement && slot.contains(before))
+      before.focus({ preventScroll: true });
+    if (slot.contains(document.activeElement)) return;
+    slot.tabIndex = -1;
+    slot.focus({ preventScroll: true });
+  }, [wholePage]);
+  // An app's window offers its own way out in the palette (app-center-window.tsx).
+  usePaletteActions(useFullPageExit(current?.kind === "system" ? exitFullScreen : undefined));
   const visibleCandidates = layout.pages.filter(
     (page) =>
       page.kind !== "window" ||
@@ -292,15 +341,12 @@ export function PageArea({
       {ballShown && lastExit.current && (
         <div
           ref={ballBox}
+          onPointerDownCapture={() => (heldBefore.current = document.activeElement)}
           inert={!exitFullScreen}
           // Leaving, the ball fades where it stands: the page resizing under it does not slide it.
           className={`pointer-events-none absolute inset-0 ${exitFullScreen ? "" : "[&_*]:transition-none!"}`}
         >
-          <WorkbenchExitBall
-            label={S.workbenches.exitFullPageButton}
-            showLabel={S.workbenches.exitBallShow}
-            onExit={lastExit.current}
-          />
+          <WorkbenchExitBall label={S.workbenches.exitFullPageButton} onExit={lastExit.current} />
         </div>
       )}
     </main>
