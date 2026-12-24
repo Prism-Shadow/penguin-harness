@@ -70,7 +70,9 @@ async function heldAnswer(page, name) {
   const finish = async () => {
     await expect(async () => {
       if (await allow.isVisible()) await allow.click({ timeout: 1_000 });
-      await expect(page.getByRole("button", { name: "停止" })).toHaveCount(0, { timeout: 500 });
+      await expect(page.getByRole("button", { name: "停止", exact: true })).toHaveCount(0, {
+        timeout: 500,
+      });
     }).toPass();
   };
   return { frames, box, finish };
