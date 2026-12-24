@@ -1241,7 +1241,6 @@ function UsageCells({ cpu, memory }: { cpu: number | null; memory: number | null
   );
 }
 
-// ui-allow hand-twin: one muted line of text inside a table's row, no label over a value as a Stat has
 /**
  * A row's figures as one muted line with their units and no label row ("12.6k Token · 8.1% CPU ·
  * 96 MB"), shown only while the rows are stacked. A figure nobody could take is left out, and a row
