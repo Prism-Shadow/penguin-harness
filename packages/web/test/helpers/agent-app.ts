@@ -1656,8 +1656,10 @@ export async function mountAgentApp(
           ...(route === "/agents/:agentId"
             ? []
             : [{ path: "/agents/:agentId", element: h("p", null, "Agent settings") }]),
-          // After the page's own route, so a page mounted at a conversation's path still wins.
-          { path: "/chat/:sessionId", element: h("p", null, "Conversation") },
+          // A workspace mounted on the catch-all owns its chat routes too.
+          ...(route === "*"
+            ? []
+            : [{ path: "/chat/:sessionId", element: h("p", null, "Conversation") }]),
           ...extra,
         ],
       },
