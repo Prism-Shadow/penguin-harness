@@ -146,7 +146,7 @@ import type { MenuCommands } from "./menu-commands.js";
 import { installAppMenu } from "./menu.js";
 import type { AppMenuHandle } from "./menu.js";
 import { NOTICE_CHANNEL } from "./notice-bridge.js";
-import { installNotices } from "./notices.js";
+import { installNotices, notificationSettingsUrl } from "./notices.js";
 import { QUIT_LEAVE, leaveQuestion, quitGate, quitQuestion } from "./quit-question.js";
 import type { Leaving } from "./quit-question.js";
 import { isDevToolsKey, isMenuBarKey } from "./shortcuts.js";
@@ -1770,6 +1770,13 @@ if (!useInstalledProfile() || !app.requestSingleInstanceLock()) {
         raise: raiseNotification,
         bringForward: (target) => (target === win ? showMainWindow() : bringToFront(target)),
         openInMain: openConversationInMain,
+        openSettings: () => {
+          const url = notificationSettingsUrl(process.platform, identity.appUserModelId);
+          if (url === null) return;
+          shell.openExternal(url).catch((err: unknown) => {
+            logLine(`[shell] the notification settings could not be opened: ${String(err)}`);
+          });
+        },
         now: Date.now,
       });
       // The page's say over the macOS material and where the traffic lights sit (window-material.ts).

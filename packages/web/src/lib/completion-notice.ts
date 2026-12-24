@@ -20,6 +20,8 @@ export interface FinishedNotice {
 interface NoticeBridge {
   finished(notice: FinishedNotice): void;
   onOpen(listener: (sessionId: string) => void): () => void;
+  /** Absent in an older desktop app, and where the system has no address for them. */
+  openSettings?(): void;
 }
 
 function noticeBridge(): NoticeBridge | null {
@@ -53,6 +55,12 @@ export function announceFinished(notice: FinishedNotice, open: () => void): void
     // Notification construction is best-effort; a platform refusing it must not
     // break the app.
   }
+}
+
+/** Opens the system's notification settings; null where this window can't. */
+export function notificationSettingsOpener(): (() => void) | null {
+  const shell = noticeBridge();
+  return shell?.openSettings === undefined ? null : () => shell.openSettings?.();
 }
 
 /** Calls `open` with each conversation the shell has this window show; returns its unsubscribe. */

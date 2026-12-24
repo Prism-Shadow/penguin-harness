@@ -8,11 +8,13 @@
  *   none either once the person has looked away.
  * - Given a click, the window that shows the conversation comes forward; with none, the main window
  *   does and is told to go there. No other window hears of it.
+ * - Given the App's own page asks for the system's notification settings, the shell opens them; the
+ *   page is offered it only where the system has an address for them.
  * - Given a message from a page that is not the App's, or one that is no notice, nothing happens.
  */
 import { describe, expect, it } from "vitest";
 import { NOTICE_CHANNEL, noticeBridge } from "../src/notice-bridge.js";
-import { LATE_REPORT_MS, installNotices } from "../src/notices.js";
+import { LATE_REPORT_MS, installNotices, notificationSettingsUrl } from "../src/notices.js";
 
 const CHAT = "session-2026-12-23-03-16-00-0a1b2c3d";
 
@@ -20,15 +22,16 @@ const CHAT = "session-2026-12-23-03-16-00-0a1b2c3d";
 function shell(...paths: string[]) {
   const seen = {
     now: 0,
+    settings: 0,
     front: false,
     raised: [] as Array<{ body: string; click: () => void; up: boolean }>,
     forward: [] as string[],
     opened: [] as string[],
   };
-  let receive!: (event: { page: object | null }, value: unknown) => void;
+  const receive: Record<string, (event: { page: object | null }, value: unknown) => void> = {};
   const windows = paths.map((path, index) => ({ name: index === 0 ? "main" : `w${index}`, path }));
   installNotices<(typeof windows)[number], { page: object | null }>(
-    { on: (_channel, listener) => void (receive = listener) },
+    { on: (channel, listener) => void (receive[channel] = listener) },
     {
       ownPage: (event) => event.page,
       watched: () => seen.front,
@@ -41,11 +44,18 @@ function shell(...paths: string[]) {
       },
       bringForward: (window) => void seen.forward.push(window.name),
       openInMain: (sessionId) => void seen.opened.push(sessionId),
+      openSettings: () => void (seen.settings += 1),
       now: () => seen.now,
     },
   );
   const pageOf = (page: object | null) =>
-    noticeBridge({ on: () => undefined, send: (_channel, value) => receive({ page }, value) });
+    noticeBridge(
+      {
+        on: () => undefined,
+        send: (channel, value) => receive[channel]!({ page }, value),
+      },
+      "darwin",
+    );
   const pages = windows.map((window) => pageOf(window));
   const finished = (body = "done") => ({ sessionId: CHAT, title: "Finished", body });
   return {
@@ -54,7 +64,7 @@ function shell(...paths: string[]) {
     pages,
     stranger: pageOf(null),
     finished,
-    receive: (v: unknown) => receive({ page: {} }, v),
+    receive: (v: unknown) => receive[NOTICE_CHANNEL.finished]!({ page: {} }, v),
   };
 }
 
@@ -115,13 +125,14 @@ describe("a click on the notification", () => {
 
 it("tells the page which conversation to show, until it stops listening", () => {
   let deliver!: (event: unknown, ...args: unknown[]) => void;
-  const bridge = noticeBridge({
-    on: (channel, listener) => {
+  const ipc = {
+    on: (channel: string, listener: typeof deliver) => {
       expect(channel).toBe(NOTICE_CHANNEL.open);
       deliver = listener;
     },
     send: () => undefined,
-  });
+  };
+  const bridge = noticeBridge(ipc, "darwin");
   const opened: string[] = [];
   const stop = bridge.onOpen((sessionId) => opened.push(sessionId));
   deliver({}, CHAT);
@@ -137,4 +148,18 @@ it("takes nothing from another page, and nothing that is no notice", () => {
   for (const value of [null, "done", {}, { ...finished(), sessionId: "../settings" }])
     receive(value);
   expect(seen.raised).toEqual([]);
+});
+
+it("opens the system's notification settings for the App's own page, where they have an address", () => {
+  const { seen, pages, stranger } = shell("/");
+  stranger.openSettings!();
+  expect(seen.settings).toBe(0);
+  pages[0]!.openSettings!();
+  expect(seen.settings).toBe(1);
+
+  const ipc = { on: () => undefined, send: () => undefined };
+  for (const platform of ["darwin", "win32", "linux"]) {
+    const offered = noticeBridge(ipc, platform).openSettings !== undefined;
+    expect(offered, platform).toBe(notificationSettingsUrl(platform, "app.id") !== null);
+  }
 });

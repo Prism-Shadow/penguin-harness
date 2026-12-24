@@ -11,12 +11,21 @@
  * - While a window of the App is in front the person is looking at the App: no notification.
  * - A click brings forward the window that shows the conversation. With none, the main window comes
  *   forward and goes to it, and every other window stays on its page.
+ *
+ * A page may also ask for the system's notification settings; it names no address, the shell does.
  */
 import { NOTICE_CHANNEL } from "./notice-bridge.js";
 import type { FinishedNotice } from "./notice-bridge.js";
 
 /** How late another window's page may report a finish. */
 export const LATE_REPORT_MS = 60_000;
+
+/** The system's notification settings, on macOS at this app's own entry; null where none open by address. */
+export function notificationSettingsUrl(platform: string, appId: string): string | null {
+  if (platform === "darwin")
+    return `x-apple.systempreferences:com.apple.Notifications-Settings.extension?id=${appId}`;
+  return platform === "win32" ? "ms-settings:notifications" : null;
+}
 
 /** A notice off a page's message, or null when it is not one. */
 function finishedNotice(value: unknown): FinishedNotice | null {
@@ -42,6 +51,8 @@ export interface NoticeDeps<W, Event> {
   bringForward(window: W): void;
   /** Brings the main window forward, and in it the conversation. */
   openInMain(sessionId: string): void;
+  /** Opens the system's notification settings. */
+  openSettings(): void;
   now(): number;
 }
 
@@ -84,5 +95,9 @@ export function installNotices<W, Event>(ipc: NoticeIpc<Event>, deps: NoticeDeps
       takeAway = deps.raise({ title, body }, () => open(sessionId));
     }
     finishes.set(sessionId, { at, by: new WeakSet([page]), takeAway });
+  });
+
+  ipc.on(NOTICE_CHANNEL.openSettings, (event) => {
+    if (deps.ownPage(event) !== null) deps.openSettings();
   });
 }
