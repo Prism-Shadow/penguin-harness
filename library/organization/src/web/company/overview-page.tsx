@@ -829,11 +829,7 @@ export function OverviewPage() {
       )}
     </>,
     error !== null && (
-      <ErrorLine
-        message={S.readFailed.stale}
-        detail={error}
-        onRetry={() => void load()}
-      />
+      <ErrorLine message={S.readFailed.stale} detail={error} onRetry={() => void load()} />
     ),
     // While the first steps are on screen their step 1 IS this button.
     !steps.fresh,
