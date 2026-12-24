@@ -803,6 +803,11 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
         // The buffer has been evicted, or records the disk had refused are in the Trace now:
         // refetch history to rebuild the model, then continue consuming the same connection.
         if (ev.filled === true) lacksRecords = true;
+        // An approval decided while disconnected shouldn't leave a lingering button: the server
+        // resends the still-pending approval_request events on the same connection right after
+        // this, naturally rebuilding the table. Records the disk took after all are said on a
+        // connection that missed nothing: there the server resends none, and the open ones stay.
+        else clearPending();
         void rebuild();
         return;
       }
@@ -848,10 +853,6 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
     epoch += 1;
     phase = "buffering";
     buffer = [];
-    // Clear the pending-approvals table: an approval decided while
-    // disconnected shouldn't leave a lingering button; the server will
-    // resend still-pending approval_request events on the same connection afterward, naturally rebuilding it.
-    clearPending();
     stopOlder();
     // Atomic swap — deliberately NOT `onLoading(true)`. The fresh model (shared localDecisions
     // injected, so approvals decided on this end stay labeled "manual") is handed to load(), which

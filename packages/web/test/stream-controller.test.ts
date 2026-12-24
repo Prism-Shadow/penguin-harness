@@ -649,6 +649,24 @@ describe("resync rebuild", () => {
     expect(h.controller.pendingApprovals.size).toBe(1);
   });
 
+  it("a rebuild for records the disk took after all keeps the open approvals: nothing was missed, and the server does not say them again", async () => {
+    const h = createHarness();
+    const p = h.controller.load();
+    h.resolveLoad([]);
+    await p;
+    const tc = toolCall({ name: "x", arguments: "{}", toolCallId: "t1" });
+    h.controller.handleServer({ type: "approval_request", toolCall: tc });
+    h.controller.handleServer({ type: "resync_required", filled: true });
+    expect(h.controller.pendingApprovals.size).toBe(1);
+    const asked = at(tc, "2026-07-05T00:00:00.000Z");
+    h.resolveLoad([asked]);
+    await flush();
+    expect(h.controller.pendingApprovals.size).toBe(1);
+    // Answered on another device, it goes as ever.
+    h.controller.handleRecord(at(approvalDecision("allow", "t1"), "2026-07-05T00:00:01.000Z"));
+    expect(h.controller.pendingApprovals.size).toBe(0);
+  });
+
   it("rebuild keeps localDecisions: approvals clicked locally still show as manual after replay (#22)", async () => {
     const h = createHarness();
     const p = h.controller.load();
