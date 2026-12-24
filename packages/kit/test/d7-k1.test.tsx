@@ -79,7 +79,7 @@ describe("interactive cards (d7 K1-06, DM)", () => {
   })
 
   it("gives Card, a stretched EntityCard and an interactive Item one recipe", () => {
-    expect(css).toMatch(/\.pk-card\[data-interactive\], \.pk-entity-card:has\(\.pk-entity-card-link\), \.pk-item\[data-interactive\] \{\n\s*@apply relative shadow-4 hover:shadow-8/)
+    expect(css).toMatch(/\.pk-card\[data-interactive\], \.pk-entity-card:has\(\.pk-entity-card-link\), \.pk-item\[data-interactive\] \{\n\s*@apply relative shadow-none /)
     expect(css).not.toMatch(/\.pk-entity-card:has\(\.pk-entity-card-link\) \{\n\s*@apply hover:bg-muted/)
   })
 })
