@@ -33,6 +33,12 @@
   inherits: false;
   initial-value: 0px;
 }
+/* The gap round the card. A length, worked out: `overflow-clip-margin` takes no `calc()`. */
+@property --card-gap {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
 /* Where the page's header starts while the sidebar is open. Set on the parts that read it and not
    inherited: it follows the sidebar's width, which changes on every move of a drag. */
 @property --shell-bar-start {
@@ -432,15 +438,14 @@ body {
   }
   /* With no card the docks' lines run on through its gap, to the window's edges. The tails come and
      go with the page's surface (web-app/fold-parts.ts). */
-  .ui-shell .pk-dock[data-side="right"]:not([data-fullscreen]) {
-    overflow-y: visible;
-  }
-  .ui-shell:is([data-sidebar="collapsed"], [data-folding])
-    .pk-dock[data-side="bottom"][data-state="open"]:not([data-fullscreen]) {
-    overflow-x: visible;
+  /* Cut by a path: a clip on one axis has no margin, and one on both shows what the box has not
+     opened to yet. The 3px are the resize handle's. */
+  .ui-shell .pk-dock[data-state="open"]:not([data-fullscreen]) {
+    overflow: visible;
+    clip-path: inset(0 -3px calc(var(--card-gap) * -1));
 
-    & [data-dock-content] {
-      border-end-start-radius: var(--card-radius);
+    &[data-side="bottom"] {
+      clip-path: inset(-3px calc(var(--card-gap) * -1) 0);
     }
   }
   .ui-shell .pk-dock[data-state="open"]:not([data-fullscreen]) {
@@ -449,21 +454,24 @@ body {
     &[data-side="bottom"]::after {
       position: absolute;
       pointer-events: none;
-      background-color: var(--shell-line, var(--border));
+      border: 0 solid var(--shell-line, var(--border));
       opacity: 0;
     }
     &[data-side="right"]::after {
       content: "";
       inset-block-start: 100%;
       inset-inline-start: 0;
-      width: 1px;
       height: var(--card-gap);
+      border-inline-start-width: 1px;
     }
+    /* Its own edge and the rule under its header, which is 9 units high. */
     &[data-side="bottom"]::before,
     &[data-side="bottom"]::after {
+      box-sizing: border-box;
       inset-block-start: -1px;
       width: var(--card-gap);
-      height: 1px;
+      height: calc(var(--spacing) * 9 + 1px);
+      border-block-width: 1px;
     }
     &[data-side="bottom"]::before {
       content: "";
@@ -614,6 +622,22 @@ body {
   .ui-shell .pk-dock[data-side="right"] [data-dock-body] {
     border-start-end-radius: var(--card-radius);
     overflow: clip;
+  }
+  /* The page's own box is open to the window's edges, so what stands in the card's lower corners cuts
+     itself. */
+  .ui-shell .pk-dock[data-side="bottom"] [data-dock-content] {
+    border-end-start-radius: var(--card-radius);
+  }
+  .ui-shell .pk-dock[data-side="right"] [data-dock-content],
+  .ui-shell
+    [data-dock-row]:not(:has(> .pk-dock[data-side="right"][data-state="open"]))
+    .pk-dock[data-side="bottom"]
+    [data-dock-content],
+  .ui-shell
+    [data-page-viewport]:not(:has(> [data-pane="right"]))
+    [data-slot="page-bar"]:not([data-disabled])
+    > .pk-page-bar-content:not(:has(> [data-page-top], > * > [data-page-top])) {
+    border-end-end-radius: var(--card-radius);
   }
 
   /* The page takes its final width at once, a frame after the press (`data-page-beside`): the press
