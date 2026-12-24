@@ -92,8 +92,8 @@ export function destinationIcon(name: string | undefined): Destination {
 
 /**
  * A destination icon: the page's registry name, drawn in Kubai's colour style. Drawn at the
- * control icons' size, in a layout box of `box`, so a column that mixes the two styles, as the
- * rail does, holds one icon size.
+ * control icons' size, in a layout box of `box`, so a column that mixes the two styles
+ * holds one icon size.
  */
 export function DestinationIcon({ name, box = 16 }: { name: string | undefined; box?: number }) {
   const { icon: Icon, color } = destinationIcon(name);

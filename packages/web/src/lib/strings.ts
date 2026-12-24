@@ -120,8 +120,6 @@ export const zh = {
     /** The work-mode choice at the end of the switcher's menu, and its default option (the other options are the contributed modes' own). */
     workMode: "工作模式",
     modeDev: "开发",
-    // Collapsed-rail tooltips (product-specified wording; new chat reuses chat.newSessionMenu, the pages use their own titles, PageData.title).
-    lastConversation: "最近一次对话",
     collapseSidebar: "收起侧栏",
     expandSidebar: "展开侧栏",
     /** The handle on the pinned sidebar's edge: its accessible name and tooltip. */

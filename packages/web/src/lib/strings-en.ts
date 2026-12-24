@@ -108,8 +108,6 @@ export const en: Strings = {
     /** The work-mode choice at the end of the switcher's menu, and its default option (the other options are the contributed modes' own). */
     workMode: "Work mode",
     modeDev: "Development",
-    // Collapsed-rail tooltips (product-specified wording; new chat reuses chat.newSessionMenu, the pages use their own titles, PageData.title).
-    lastConversation: "Last chat",
     collapseSidebar: "Collapse sidebar",
     expandSidebar: "Expand sidebar",
     /** The pinned sidebar's fixed block and company mode's page rows, as a landmark. */

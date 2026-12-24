@@ -49,7 +49,6 @@ import { CircleAlertIcon } from "lucide-react";
 import type { KubaiIconComponent } from "kubai-icons-react";
 import {
   CornerDot,
-  OpenOnly,
   RowFill,
   S,
   SIDEBAR_ROW,
@@ -206,41 +205,30 @@ function ChannelRow({
         }
         className={`${SIDEBAR_ROW} ${unread ? "font-medium text-sidebar-foreground" : "text-muted-foreground"}`}
       >
-        <RowFill
-          icon={
-            <>
-              <SidebarGlyph icon={sidebarChannelGlyph(channel.channelId)} />
-              <span data-only="rail" className="absolute inset-0">
-                <RailUnread show={unread} mention={channel.mentionsMe > 0} />
-              </span>
-            </>
-          }
-        >
+        <RowFill icon={<SidebarGlyph icon={sidebarChannelGlyph(channel.channelId)} />}>
           <span className="min-w-0 flex-1 truncate">{label}</span>
           <MentionBadge show={channel.mentionsMe > 0} />
         </RowFill>
       </SidebarMenuButton>
-      <OpenOnly>
-        <UnreadBadge show={unread && join === undefined} count={channel.unread} />
-        {join !== undefined && (
-          /* Shown on hover and on focus, so a keyboard reaches it; the row's label keeps its
+      <UnreadBadge show={unread && join === undefined} count={channel.unread} />
+      {join !== undefined && (
+        /* Shown on hover and on focus, so a keyboard reaches it; the row's label keeps its
              width at rest. */
-          <Tooltip>
-            <TooltipTrigger
-              render={
-                <SidebarMenuAction
-                  showOnHover
-                  onClick={join}
-                  aria-label={`${S.company.channels.join} · ${label}`}
-                />
-              }
-            >
-              <SidebarGlyph icon={LogInIcon} />
-            </TooltipTrigger>
-            <TooltipContent side="right">{S.company.channels.join}</TooltipContent>
-          </Tooltip>
-        )}
-      </OpenOnly>
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <SidebarMenuAction
+                showOnHover
+                onClick={join}
+                aria-label={`${S.company.channels.join} · ${label}`}
+              />
+            }
+          >
+            <SidebarGlyph icon={LogInIcon} />
+          </TooltipTrigger>
+          <TooltipContent side="right">{S.company.channels.join}</TooltipContent>
+        </Tooltip>
+      )}
     </SidebarMenuItem>
   );
 }
@@ -307,45 +295,33 @@ export function ChannelSidebar({
   return (
     <>
       <SidebarGroup className="px-0">
-        <OpenOnly>
-          <SidebarGroupLabel>{S.company.channels.listTitle}</SidebarGroupLabel>
-          <NewChannelButton
-            projectId={projectId}
-            orgId={orgId}
-            {...(onNavigate ? { onNavigate } : {})}
-          />
-        </OpenOnly>
+        <SidebarGroupLabel>{S.company.channels.listTitle}</SidebarGroupLabel>
+        <NewChannelButton
+          projectId={projectId}
+          orgId={orgId}
+          {...(onNavigate ? { onNavigate } : {})}
+        />
         <SidebarGroupContent>
-          {!loaded || nothing ? (
-            <OpenOnly>
-              {loaded ? (
-                <p className="px-2 text-xs text-muted-foreground">
-                  {S.company.channels.noChannels}
-                </p>
-              ) : company.channelsError !== null ? (
-                <Alert variant="destructive">
-                  <CircleAlertIcon />
-                  <AlertDescription>{company.channelsError}</AlertDescription>
-                  <AlertAction>
-                    <Button
-                      size="xs"
-                      variant="outline"
-                      onClick={() => void company.reloadChannels()}
-                    >
-                      {S.common.retry}
-                    </Button>
-                  </AlertAction>
-                </Alert>
-              ) : (
-                <SidebarMenu aria-busy="true">
-                  {[0, 1, 2].map((i) => (
-                    <SidebarMenuItem key={i}>
-                      <SidebarMenuSkeleton showIcon />
-                    </SidebarMenuItem>
-                  ))}
-                </SidebarMenu>
-              )}
-            </OpenOnly>
+          {nothing ? (
+            <p className="px-2 text-xs text-muted-foreground">{S.company.channels.noChannels}</p>
+          ) : !loaded && company.channelsError !== null ? (
+            <Alert variant="destructive">
+              <CircleAlertIcon />
+              <AlertDescription>{company.channelsError}</AlertDescription>
+              <AlertAction>
+                <Button size="xs" variant="outline" onClick={() => void company.reloadChannels()}>
+                  {S.common.retry}
+                </Button>
+              </AlertAction>
+            </Alert>
+          ) : !loaded ? (
+            <SidebarMenu aria-busy="true">
+              {[0, 1, 2].map((i) => (
+                <SidebarMenuItem key={i}>
+                  <SidebarMenuSkeleton showIcon />
+                </SidebarMenuItem>
+              ))}
+            </SidebarMenu>
           ) : (
             <SidebarMenu compact>
               {groups.allHands !== null && row(groups.allHands)}
@@ -356,12 +332,10 @@ export function ChannelSidebar({
       </SidebarGroup>
       {groups.others.length > 0 && (
         <SidebarGroup className="px-0">
-          <OpenOnly>
-            <SidebarGroupLabel className="gap-1.5">
-              {S.company.channels.others}
-              <span className="tabular-nums">{groups.others.length}</span>
-            </SidebarGroupLabel>
-          </OpenOnly>
+          <SidebarGroupLabel className="gap-1.5">
+            {S.company.channels.others}
+            <span className="tabular-nums">{groups.others.length}</span>
+          </SidebarGroupLabel>
           <SidebarGroupContent>
             <SidebarMenu compact>{groups.others.map((c) => row(c, true))}</SidebarMenu>
           </SidebarGroupContent>
@@ -374,16 +348,14 @@ export function ChannelSidebar({
           className="group/collapsible"
         >
           <SidebarGroup className="px-0">
-            <OpenOnly>
-              <SidebarGroupLabel render={<CollapsibleTrigger />} className="w-full gap-1.5">
-                {S.company.channels.archivedGroup}
-                <span className="tabular-nums">{groups.archived.length}</span>
-                <SidebarGlyph
-                  icon={ChevronDownIcon}
-                  className="ml-auto motion-chevron group-data-open/collapsible:rotate-180"
-                />
-              </SidebarGroupLabel>
-            </OpenOnly>
+            <SidebarGroupLabel render={<CollapsibleTrigger />} className="w-full gap-1.5">
+              {S.company.channels.archivedGroup}
+              <span className="tabular-nums">{groups.archived.length}</span>
+              <SidebarGlyph
+                icon={ChevronDownIcon}
+                className="ml-auto motion-chevron group-data-open/collapsible:rotate-180"
+              />
+            </SidebarGroupLabel>
             <CollapsibleContent>
               <SidebarGroupContent>
                 <SidebarMenu compact>{groups.archived.map((c) => row(c))}</SidebarMenu>
@@ -402,15 +374,4 @@ export function ChannelSidebar({
       />
     </>
   );
-}
-
-/**
- * Unread messages on a folded row, whose count the open one has at its end. A mention takes the
- * warning hue; the row's name and hint say it in words.
- */
-function RailUnread({ show, mention }: { show: boolean; mention: boolean }) {
-  const ref = useRef<HTMLSpanElement>(null);
-  const warn = useLastWhile(mention, show);
-  if (!usePresence(ref, show)) return null;
-  return <CornerDot ref={ref} tone={warn ? "attention" : "neutral"} />;
 }
