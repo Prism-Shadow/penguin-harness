@@ -62,6 +62,7 @@ import {
   isImageFileReference,
   isModelMessage,
   isPartialPayload,
+  isTaskBegin,
   isTaskRecord,
   normalizeSessionSource,
   taskRunState,
@@ -97,6 +98,8 @@ import {
   seedPriorStats,
   trackMainUsage,
   trackSubagentUsage,
+  beginPriorWork,
+  endPriorWork,
   type TaskStats,
   type TaskStatsTracker,
 } from "./task-stats";
@@ -1020,8 +1023,11 @@ export function pushMessage(model: StreamModel, msg: AmspRecord, nowMs: number =
     // A Retry's first request opens its Task here, before anything is timed against the
     // cut-short one — the same point a Prompt opens its own (see StreamModel.runEnded).
     if (startsRetryRun(model, msg)) startTask(model, msg.timestamp, nowMs);
-    touchTask(model, msg.timestamp);
-    handleEvent(model, msg.payload as EventPayload, tsMs, nowMs);
+    // The abort a restarted server writes for a Task its exit cut short is stamped when it was
+    // found, not when the work stopped (mirrored by the server's scan, message-window.ts).
+    const p = msg.payload as EventPayload;
+    if (p.type !== "abort" || p.error_code !== "server_shutdown") touchTask(model, msg.timestamp);
+    handleEvent(model, p, tsMs, nowMs);
     advanceLastTs(model, msg.timestamp);
     return;
   }
@@ -1337,6 +1343,7 @@ function finalizeOpenTask(model: StreamModel): void {
   // latency folded into it.
   const endMs = model.taskLastReqEndMs ?? model.taskLastTsMs;
   const elapsed = Math.max(0, endMs - model.taskFirstTsMs);
+  if (elapsed > 0) model.stats.workSpans.push([model.taskFirstTsMs, endMs]);
   if (model.taskOutcome) {
     for (let i = model.items.length - 1; i >= 0; i--) {
       const item = model.items[i]!;
@@ -2638,13 +2645,30 @@ function routeNested(model: StreamModel, msg: AmspRecord, nowMs: number): void {
 function noteTaskRecord(model: StreamModel, msg: AmspRecord): void {
   let target: StreamModel | undefined = model;
   for (const hop of msg.origin ?? []) {
-    if (target.detachedChildren.has(hop)) return;
-    target = target.subagents.get(hop);
-    if (target === undefined) return;
+    if (target?.detachedChildren.has(hop)) return;
+    target = target?.subagents.get(hop);
   }
+  if (msg.origin?.length) noteWorkOutsideWindow(model, target, msg);
+  if (target === undefined) return;
   // Filed as the Session's own record, as routeNested hands a child its records.
   const { origin: _origin, ...own } = msg;
   target.taskRecords.push(own);
+}
+
+/**
+ * The elapsed time of a subagent the window does not hold (session-work.ts): one with no model
+ * here starts counting with its `task_begin`, and one that counts is settled by its `task_end`.
+ */
+function noteWorkOutsideWindow(
+  model: StreamModel,
+  sub: StreamModel | undefined,
+  msg: AmspRecord,
+): void {
+  const sessionId = msg.origin!.at(-1)!;
+  const ms = tsOf(msg.timestamp);
+  if (ms === undefined) return;
+  if (!isTaskBegin(msg)) endPriorWork(model.stats, sessionId, sub?.taskLastReqEndMs ?? null, ms);
+  else if (sub === undefined) beginPriorWork(model.stats, sessionId, ms);
 }
 
 /**
