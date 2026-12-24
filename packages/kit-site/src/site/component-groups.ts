@@ -80,6 +80,6 @@ export const componentGroups: { id: string; title: { en: string; zh: string }; s
   {
     id: "app-shell",
     title: { en: "App shell", zh: "应用框架" },
-    slugs: ["app-shell", "title-bar", "page-header", "section", "inset-group", "settings-hero", "dock", "tab-bar", "floating-panel", "floating-ball"],
+    slugs: ["app-shell", "title-bar", "app-title-row", "page-header", "section", "inset-group", "settings-hero", "dock", "tab-bar", "floating-panel", "floating-ball"],
   },
 ]
