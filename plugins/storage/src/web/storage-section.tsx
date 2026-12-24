@@ -171,8 +171,8 @@ function FreeUp({
           icon={BroomSparklesIcon}
           title={S.storage.free.temp}
           hint={S.storage.cleanTempHint}
+          amount={<Amount bytes={freeable?.temporary.bytes} waiting={waiting} />}
         >
-          <Amount bytes={freeable?.temporary.bytes} waiting={waiting} />
           <Button size="sm" variant="outline" onClick={() => openSubPage("temporary-files")}>
             {f.review}
           </Button>
@@ -182,8 +182,8 @@ function FreeUp({
           icon={MessageSquareTextIcon}
           title={S.storage.manageSessions}
           hint={S.storage.manageSessionsHint}
+          amount={<Amount bytes={freeable?.oldChats.bytes} waiting={waiting} />}
         >
-          <Amount bytes={freeable?.oldChats.bytes} waiting={waiting} />
           <Button size="sm" variant="outline" onClick={() => openSubPage("old-chats")}>
             {f.oldChats}
             <OldCount count={freeable?.oldChats.count} waiting={waiting} />
@@ -217,12 +217,15 @@ function FreeRow({
   icon: Icon,
   title,
   hint,
+  amount,
   children,
 }: {
   anchor: string;
   icon: KubaiIconComponent;
   title: string;
   hint: string;
+  /** What the row can give back: beside the buttons, or over them where the card is narrower. */
+  amount?: ReactNode;
   children: ReactNode;
 }) {
   return (
@@ -240,7 +243,10 @@ function FreeRow({
         <ItemTitle className="font-normal">{title}</ItemTitle>
         <ItemDescription>{hint}</ItemDescription>
       </ItemContent>
-      <ItemActions>{children}</ItemActions>
+      <ItemActions className="flex-col items-start gap-x-2 gap-y-1.5 @md:items-end @2xl:flex-row @2xl:items-center">
+        {amount}
+        <span className="flex flex-wrap gap-2">{children}</span>
+      </ItemActions>
     </Item>
   );
 }
@@ -250,13 +256,12 @@ const WIDEST = 888.8 * 1024 ** 2;
 
 /**
  * What a row can give back. Its room is kept from the start, so the row's text stays where it is
- * when the amount arrives; where there is none to say it stays empty. In a narrow card it has a line
- * to itself, over the buttons.
+ * when the amount arrives; where there is none to say it stays empty.
  */
 function Amount({ bytes, waiting }: { bytes: number | undefined; waiting: boolean }) {
   const f = S.storage.free;
   return (
-    <span className="grid basis-full items-center text-sm whitespace-nowrap text-muted-foreground tabular-nums *:[grid-area:1/1] @md:basis-auto @md:justify-items-end">
+    <span className="grid items-center text-sm whitespace-nowrap text-muted-foreground tabular-nums *:[grid-area:1/1] @md:justify-items-end">
       <span aria-hidden className="invisible">
         {f.amount(formatSize(WIDEST))}
       </span>

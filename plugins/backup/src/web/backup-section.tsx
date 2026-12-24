@@ -1,7 +1,7 @@
 /**
  * Settings › Storage & backup, the backup plugin's part, for an administrator: one card.
  *
- * - Four tiles, a part each (the Projects, the plugin list, the Agents, the conversations), all
+ * - Four rows, a part each (the Projects, the plugin list, the Agents, the conversations), all
  *   ticked to begin with: a tick says that part goes into the backup. The choice is kept while the
  *   reader is on another page.
  * - Under them what no backup holds, then Restore from a file… and the one button that backs up,
@@ -21,11 +21,6 @@ import { useStore } from "zustand/react";
 import {
   Button,
   Checkbox,
-  Field,
-  FieldContent,
-  FieldDescription,
-  FieldLabel,
-  FieldTitle,
   FileUpload,
   FileUploadTrigger,
   InsetGroup,
@@ -33,6 +28,11 @@ import {
   InsetGroupDescription,
   InsetGroupFootnote,
   InsetGroupLabel,
+  Item,
+  ItemContent,
+  ItemDescription,
+  ItemMedia,
+  ItemTitle,
 } from "@prismshadow/penguin-kit";
 import type { KubaiIconComponent } from "kubai-icons-react";
 import { BotIcon, FolderIcon, MessageSquareTextIcon, PuzzleIcon } from "kubai-icons-react/line";
@@ -87,20 +87,14 @@ export function BackupSection({ openPage, kept }: Pick<SettingsPageProps, "openP
         <InsetGroupLabel>{S.backup.title}</InsetGroupLabel>
         <InsetGroupDescription>{S.backup.scope}</InsetGroupDescription>
         <InsetGroupContent>
-          <div
-            role="group"
-            aria-label={S.backup.partsLabel}
-            className="grid grid-cols-1 gap-2 p-4 @md:grid-cols-2 @2xl:grid-cols-4"
-          >
-            {BACKUP_PARTS.map((part) => (
-              <PartTile
-                key={part}
-                part={part}
-                checked={parts.includes(part)}
-                onChange={(on) => tick(part, on)}
-              />
-            ))}
-          </div>
+          {BACKUP_PARTS.map((part) => (
+            <PartRow
+              key={part}
+              part={part}
+              checked={parts.includes(part)}
+              onChange={(on) => tick(part, on)}
+            />
+          ))}
           <div
             data-settings-anchor="backup-restore"
             className="flex scroll-mt-6 flex-wrap items-center justify-end gap-x-4 gap-y-3 px-4 py-3"
@@ -118,7 +112,7 @@ export function BackupSection({ openPage, kept }: Pick<SettingsPageProps, "openP
                 disabled={packing || parts.length === 0}
                 onClick={() => void backUp(parts)}
               >
-                {/* As wide as its widest words, so ticking a tile moves nothing. */}
+                {/* As wide as its widest words, so ticking a row moves nothing. */}
                 <span className="grid justify-items-center *:[grid-area:1/1]">
                   {[S.backup.backUpAll, S.backup.backUpSome(BACKUP_PARTS.length)].map((words) => (
                     <span key={words} aria-hidden className="invisible">
@@ -149,8 +143,11 @@ export function BackupSection({ openPage, kept }: Pick<SettingsPageProps, "openP
   );
 }
 
-/** A part of the backup as a tile: its drawing, its name, what it holds, and its tick. */
-function PartTile({
+/**
+ * A part of the backup as a row: its drawing, its name, what it holds, and its tick at the end. The
+ * row is the box's label, so a press anywhere on it ticks it.
+ */
+function PartRow({
   part,
   checked,
   onChange,
@@ -163,22 +160,34 @@ function PartTile({
   const Icon = PART_ICONS[part];
   const { title, hint } = S.backup.rows[part];
   return (
-    <FieldLabel htmlFor={id} data-settings-anchor={`backup-${part}`} className="scroll-mt-6">
-      <Field orientation="horizontal" className="h-full items-start">
-        <FieldContent>
-          <Icon
-            aria-hidden
-            size={18}
-            strokeWidth={1.75 / (18 / 16)}
-            className="mb-1 text-muted-foreground"
-            trigger="none"
-          />
-          <FieldTitle>{title}</FieldTitle>
-          <FieldDescription className="text-xs">{hint}</FieldDescription>
-        </FieldContent>
-        <Checkbox id={id} checked={checked} onCheckedChange={(on) => onChange(on === true)} />
-      </Field>
-    </FieldLabel>
+    <Item
+      size="sm"
+      render={<label />}
+      data-settings-anchor={`backup-${part}`}
+      className="scroll-mt-6 flex-nowrap"
+    >
+      <ItemMedia variant="icon">
+        <Icon
+          aria-hidden
+          size={18}
+          strokeWidth={1.75 / (18 / 16)}
+          style={{ margin: -1 }}
+          trigger="none"
+        />
+      </ItemMedia>
+      <ItemContent>
+        <ItemTitle id={`${id}-title`} className="font-normal">
+          {title}
+        </ItemTitle>
+        <ItemDescription id={`${id}-hint`}>{hint}</ItemDescription>
+      </ItemContent>
+      <Checkbox
+        aria-labelledby={`${id}-title`}
+        aria-describedby={`${id}-hint`}
+        checked={checked}
+        onCheckedChange={(on) => onChange(on === true)}
+      />
+    </Item>
   );
 }
 

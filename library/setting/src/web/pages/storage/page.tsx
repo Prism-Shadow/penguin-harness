@@ -1,7 +1,7 @@
 /**
  * Settings › Storage & backup, top to bottom: what the data takes and the ways to make room (the
- * storage plugin's first part), for an administrator the backup (the backup plugin's), what each
- * Project and folder takes, folded, and the import of a conversation. The archived chats are a
+ * storage plugin's first part), for an administrator the backup (the backup plugin's), the
+ * import of a conversation, and what each Project and folder takes, folded. The archived chats are a
  * sub-page; the storage plugin's reviews are its own sub-pages (`storage/storage/<review>`).
  */
 import { ArchivedCard } from "../../conversations-page";
@@ -27,12 +27,12 @@ export function StoragePage({ model }: PageProps) {
       {/* The storage plugin's part has this row among its own. */}
       {!has("storage") && <ArchivedCard />}
       <ContributedPart page="storage" name="backup" model={model} />
+      <TraceImportCard />
       {has("storageByProject") && (
         <SettingsFold id="storage-by-project" title={T.byProject}>
           <ContributedPart page="storage" name="storageByProject" model={model} />
         </SettingsFold>
       )}
-      <TraceImportCard />
     </>
   );
 }

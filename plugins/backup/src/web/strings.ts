@@ -17,8 +17,6 @@ const zh = {
     /** Under the heading: whose data it is. */
     scope: "对本服务端的所有用户",
     info: "把选定的部分备份成一个文件，在本机或另一台电脑上恢复。",
-    /** The tiles' accessible name. */
-    partsLabel: "要备份的部分",
     rows: {
       projects: { title: "Project", hint: "模型与设置，不含 API key。" },
       plugins: { title: "插件列表", hint: "恢复时重新下载插件。" },
@@ -132,7 +130,6 @@ const en: typeof zh = {
     title: "Backup",
     scope: "Everyone on this server",
     info: "Back up the parts you choose into one file, and restore them here or on another computer.",
-    partsLabel: "Parts to back up",
     rows: {
       projects: { title: "Projects", hint: "Models and settings, without API keys." },
       plugins: { title: "Plugin list", hint: "A restore downloads the plugins again." },
