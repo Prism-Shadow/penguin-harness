@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:4d441db624ba */}
+{/* en: sha256:0d185e9e80a5 */}
 
 <ComponentPreview
   name="chart-demo"
@@ -51,7 +51,7 @@ export function MyChart() {
 }
 ```
 
-组件库没有封装 Recharts，所以 Recharts 的文档可以直接照用。
+组件库没有封装 Recharts，所以 Recharts 的文档可以直接照用。只有 [`ChartBar`](#many-bars) 用来代替 Recharts 的组件，适合柱子很多的图表。
 
 像这里的示例一样，给每个系列传入 `isAnimationActive={false}`，页面加载时图表就不会有入场动画。如果系列显示的内容之后会变化（切换系列、新的数据），改为在它上面展开 `useChartTween(key)`：加载时保持稳定，`key` 每次变化时用组件库的进入时长从旧图形补间过去，顶部的交互式柱状图就是这样做的。
 
@@ -535,6 +535,17 @@ const chartConfig = {
 | `onItemEnter`、`onItemLeave` | `(key: string) => void` | - | 悬停和聚焦时调用。 |
 
 `ChartSwatch` 只是条目前的标记，用在自己写的工具提示行里。
+
+## 大量柱子 \{#many-bars\}
+
+`ChartBar` 就是 Recharts 的 `Bar`，只是每个系列画成一条路径。Recharts 会为每根柱子单独创建组件，宽度每变一次就全部重建，所以堆叠了一个月的柱状图在面板滑动时会掉帧。把 `Bar` 换成 `ChartBar` 即可：属性相同，画面、工具提示、图例和键盘操作也都相同。
+
+<ComponentPreview name="chart-bar" />
+
+- `onMouseEnter`、`onMouseLeave` 和 `onClick` 属于整个系列，不属于单根柱子，只会收到事件本身。
+- `useChartTween` 的用法和在 `Bar` 上一样。
+- 如果每根柱子需要自己的元素，它会像 `Bar` 一样逐根绘制：包含 `Cell`、`LabelList` 等子元素，或使用 `shape`、`label`、`background`、`activeBar`、`minPointSize`。设置了 `barSize`、`stackOffset`，或坐标轴是数值轴时也一样。
+- 图表要直接放在 `ChartContainer` 里，`ChartContainer` 会读取它的 `data`。
 
 ## 迷你图 \{#sparklines\}
 
