@@ -8,6 +8,11 @@
 @import "../styles/theme-pack.css" layer(components);
 
 @layer base {
+  /* The unit of every size, from the app's theme: with the kit's own a page came out a tenth
+     smaller than the app around it. */
+  :root {
+    --spacing: var(--ui-space-unit, 0.25rem);
+  }
   html,
   body {
     min-height: 100%;
