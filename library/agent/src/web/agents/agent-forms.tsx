@@ -11,8 +11,9 @@ import {
   DialogHeader,
   DialogTitle,
   Spinner,
+  useFormDraft,
+  useGuardedClose,
 } from "@prismshadow/penguin-kit";
-import { useFormDraft, useGuardedClose } from "@prismshadow/penguin-ui";
 import { S } from "@prismshadow/penguin-web/internal";
 import { SettingsFormFooter } from "@prismshadow/penguin-library-setting/web/settings-kit";
 
