@@ -27,13 +27,14 @@ const line = () =>
     el.className.includes("truncate"),
   )!;
 const hint = () => document.querySelector('[data-slot="tooltip-content"]')?.textContent ?? null;
+// The pointer moves onto it, from elsewhere each time: over what is under one at rest no hint opens.
+let place = 0;
 const hover = () =>
-  act(
-    async () =>
-      void line().dispatchEvent(
-        new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse" }),
-      ),
-  );
+  act(async () => {
+    const at = { bubbles: true, pointerType: "mouse", clientX: ++place };
+    for (const type of ["pointerover", "pointermove"])
+      line().dispatchEvent(new PointerEvent(type, at));
+  });
 /** The browser's word that sizes have changed. */
 const resize = (width: number) =>
   act(async () => {

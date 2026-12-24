@@ -21,9 +21,11 @@ if (typeof document !== "undefined") {
 }
 
 // The event came to an element because the page moved, not the pointer: it is where it last was. An
-// enter comes before the move it belongs to is noted, a move after.
+// enter comes before the move it belongs to is noted, a move after. One with no place noted before it is
+// the page that loaded under a pointer at rest: if a person did point, their move follows at once.
 export function isAtRest(event: { type: string; clientX: number; clientY: number }) {
-  return event.type === "pointermove" ? !moved : event.clientX === x && event.clientY === y
+  if (event.type === "pointermove") return !moved
+  return Number.isNaN(x) || (event.clientX === x && event.clientY === y)
 }
 
 const POPUP = '[role="menu"], [role="menubar"], [role="listbox"], [role="dialog"], [role="alertdialog"]'

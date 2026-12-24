@@ -100,6 +100,15 @@ const KINDS: Array<[string, ReactNode]> = [
   ["the hint of a clipped line", [<p key="p" id="row" />, <TooltipHints key="h" resolve={hints} delay={0} />]],
 ]
 
+// First in this file: no place of the pointer is noted yet, as in a page that has just loaded.
+it("a page that loads under a pointer at rest opens no hint, and the first move does", async () => {
+  render(<Hinted id="row" />)
+  await slidesUnder("row")
+  expect(shown()).toBeNull()
+  await send("row", ["pointermove"])
+  expect(shown()).toBe("About row")
+})
+
 describe.each(KINDS)("%s", (_, thing) => {
   it("stays shut over what comes under a pointer at rest, and opens with the next move", async () => {
     render([<button key="open" id="open" />, <div key="thing">{thing}</div>])
