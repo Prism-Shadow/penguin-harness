@@ -6,13 +6,15 @@ base: base
 component: true
 ---
 
-{/* en: sha256:e3404642d595 */}
+{/* en: sha256:4ccac8710290 */}
 
 <ComponentPreview name="floating-ball-demo" frame="window" />
 
 用于常驻页面上方的快捷入口，比如向 Agent 提问。拖动悬浮球，松手后它会吸附到较近的一侧。把它拖到边缘或按它的 ×，就会收成一个把手；点把手再把它拿回来。
 
 把手是贴在那条边上的一个窄条，上面的箭头指向页面内侧。
+
+如果悬浮球是退出某个状态（比如全屏）唯一看得见的入口，就传 `tuckable={false}`：它没有 ×，拖到边缘松手后也会完整地留在那一侧。
 
 `FloatingBall` 铺满最近的定位祖先元素，点击会穿透到页面。
 
@@ -53,6 +55,7 @@ FloatingBall
 | `value`         | `FloatingBallValue`                  | -                                         |
 | `defaultValue`  | `FloatingBallValue`                  | `{ side: "right", y: 0.75, tucked: false }` |
 | `onValueChange` | `(value: FloatingBallValue) => void` | -                                         |
+| `tuckable`      | `boolean`                            | `true`                                    |
 | `hideBelow`     | `number`                             | -                                         |
 | `showLabel`     | `string`                             | `"显示"`                                  |
 
