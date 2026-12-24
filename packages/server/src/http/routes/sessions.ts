@@ -2522,6 +2522,7 @@ export class SessionApiRoutes {
             } satisfies SessionServiceEvent),
           ),
         statusOf: (sessionId) => manager.statusOf(sessionId),
+        sessionInUse: (sessionId) => manager.sessionInUse(sessionId),
         notifyProjectUsers: (projectId, event) =>
           projectEvents.notifyProjectUsers(projectId, event),
         machines: async (projectId) =>

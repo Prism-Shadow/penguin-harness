@@ -15,8 +15,9 @@
  *   more matched.
  * - The head's button chooses every row listed and says how many that is. The foot's button names
  *   the count and the size; it asks first (the count to type when it is more than ten), then deletes
- *   through the archive page's batch delete (the one way a conversation is deleted), says how many
- *   went and lists again. Deleting a chat does not move the measurement by itself, so a new one is asked for.
+ *   through the archive page's batch delete (the one way a conversation is deleted). A chat used
+ *   since it was listed is kept. One message says how many went, and which stayed and why; the list is
+ *   read again. Deleting a chat does not move the measurement by itself, so a new one is asked for.
  */
 import { useEffect, useState } from "react";
 import {
@@ -32,7 +33,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@prismshadow/penguin-kit";
-import { toastSuccess } from "@prismshadow/penguin-ui";
+import { toastInfo, toastSuccess } from "@prismshadow/penguin-ui";
 import type {
   StorageSessionListing,
   StorageSessionRow,
@@ -42,6 +43,7 @@ import type {
 import {
   formatDateTime,
   formatRelativeShort,
+  toastApiError,
   type SettingsPageProps,
 } from "@prismshadow/penguin-web-plugin";
 import { useStore } from "zustand/react";
@@ -150,7 +152,7 @@ export const StorageAllChatsReview = (props: SettingsPageProps) => (
 
 function SessionsReview({ preset, kept, foot }: SettingsPageProps & { preset: "old" | "all" }) {
   const { start, title } = PRESETS[preset];
-  const store = useKept(kept, `review:${preset}`, () => createSessionsStore(reportFailure));
+  const store = useKept(kept, `review:${preset}`, createSessionsStore);
   const state = useStore(store);
   // The Agent filter offers the usage's Projects and Agents.
   const usage = useUsageStore(kept);
@@ -189,11 +191,18 @@ function SessionsReview({ preset, kept, foot }: SettingsPageProps & { preset: "o
   const bytes = chosen.reduce((n, row) => n + sessionBytes(row), 0);
 
   const remove = async () => {
-    const deleted = await store.getState().remove();
+    const outcome = await store.getState().remove();
     setConfirming(false);
-    if (deleted === null) return;
-    toastSuccess(S.storage.chats.deleted(deleted));
-    void usage.getState().refresh();
+    if (outcome === null) return;
+    const { deleted, kept: used, gone, failure } = outcome;
+    const words = S.storage.chats;
+    const said = words.outcome(deleted, used, gone);
+    if (failure === undefined) {
+      if (deleted > 0) toastSuccess(said);
+      else toastInfo(said);
+    } else if (deleted + used + gone === 0) reportFailure(failure.reason, failure.error);
+    else toastApiError(failure.error, { text: words.stopped(said, failure.reason) });
+    if (deleted > 0) void usage.getState().refresh();
   };
 
   const list = state.list;
