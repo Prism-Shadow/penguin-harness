@@ -2373,7 +2373,6 @@ export const en: Strings = {
     /** Nickname row: the field, and its length and blank-clears rule, disclosed by the "?" (user decision, 2026-10-03). */
     displayName: "Nickname",
     displayNameInfo: "1–32 characters; leave blank to clear",
-    displayNamePlaceholder: "Username",
   },
 
   account: {

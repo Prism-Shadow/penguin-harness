@@ -256,7 +256,7 @@ for (const width of [1440, 390, 320]) {
       const at = await page.locator(PAGE).evaluate((root) => {
         const { box, lines } = window.look;
         const part = (row, slot) => row.querySelector(`[data-slot=${slot}]`);
-        const update = root.querySelector("[data-settings-anchor=updates] [data-slot=item]");
+        const update = root.querySelector("[data-slot=item][data-settings-anchor=updates]");
         const link = root.querySelector("[data-settings-anchor=links] [data-slot=item]");
         const media = box(part(update, "item-media"));
         const text = box(part(update, "item-content"));
@@ -292,10 +292,13 @@ test("General & updates: its sections stand as far apart as on every other page"
 }) => {
   const gap = () =>
     page.locator(PAGE).evaluate((root) => {
-      const [first, second] = [...root.querySelectorAll("[data-slot=inset-group]")].slice(-2);
+      // Not those in a fold, which is closed.
+      const [first, second] = [...root.querySelectorAll("[data-slot=inset-group]")]
+        .filter((el) => el.checkVisibility({ contentVisibilityAuto: true }))
+        .slice(-2);
       return second.getBoundingClientRect().top - first.getBoundingClientRect().bottom;
     });
-  await open(page, "appearance");
+  await open(page, "account");
   const usual = await gap();
   await open(page, "general");
   expect(Math.abs((await gap()) - usual)).toBeLessThan(1);
