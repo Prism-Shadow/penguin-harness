@@ -7533,6 +7533,13 @@ export const zh = {
     /** The page's one answer, under the range's name: its other figures. */
     successRate: "成功率",
     todayCost: "今日",
+    /** How the range compares with the span of the same length before it, named by `daysBefore` or `hourBefore`. */
+    hourBefore: "前一小时",
+    daysBefore: (n: number): string => (n === 1 ? "前一天" : `前 ${n} 天`),
+    asBefore: (before: string): string => `和${before}差不多`,
+    moreThanBefore: (share: string, before: string): string => `比${before}多 ${share}`,
+    lessThanBefore: (share: string, before: string): string => `比${before}少 ${share}`,
+    timesBefore: (times: string, before: string): string => `是${before}的 ${times} 倍`,
     /** Models whose use counts toward no cost: a single one is named, and the link goes to the models. */
     unpriced: (n: number, name: string): string =>
       n === 1 ? `${name} 没有价格` : `${n} 个模型没有价格`,

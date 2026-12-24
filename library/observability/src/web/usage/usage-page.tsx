@@ -609,6 +609,19 @@ export function UsageOverview({ currencyRow = false }: { currencyRow?: boolean }
                         : rangeItems.find((item) => item.value === loaded.preset)!.label
                     }
                     total={data.summary.total}
+                    before={
+                      data.summary.before === undefined
+                        ? null
+                        : {
+                            bucket: data.summary.before,
+                            name:
+                              loaded.preset === "1h"
+                                ? S.usage.hourBefore
+                                : S.usage.daysBefore(
+                                    loaded.preset === "1d" ? 1 : rangeDays(loaded.from, loaded.to),
+                                  ),
+                          }
+                    }
                     today={data.summary.today}
                     series={series}
                     unpriced={unpriced}

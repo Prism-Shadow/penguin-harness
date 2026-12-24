@@ -7,6 +7,8 @@
  *   named as left out, with a link to the models.
  * - Given no model has a price, the Tokens are the answer, no figure is a dash, and the bars and the
  *   list count Tokens.
+ * - Given the span before the range had use, one line says how the two compare; given it had none,
+ *   there is no such line.
  * - Given two models, the list under the chart puts the one that cost most first, and the switch
  *   changes what both are split by. Tokens can also be split by their kind, with the cache hit rate.
  * - Given no error, there is no errors card; given one, there is.
@@ -191,6 +193,29 @@ describe("the Cost Center's answer", () => {
     expect(root.querySelector('[role="radio"][aria-checked="true"]')?.textContent).toBe(
       S.usage.tokens,
     );
+  });
+});
+
+describe("how the range compares with the one before", () => {
+  const compared = async (cost: number, earlier: number | null) => {
+    const usage = answer([model("priced", cost, 1000)]);
+    const { total } = usage.summary;
+    usage.summary.before = { ...total, cost: earlier, total: earlier === null ? 0 : 1000 };
+    const said = text(await page(usage), "stat-description").join(" ");
+    await unmountAll();
+    return said;
+  };
+  it.each([
+    [12, 10, "20% more than the 7 days before"],
+    [8, 10, "20% less than the 7 days before"],
+    [10.2, 10, "About the same as the 7 days before"],
+    [32, 10, "3.2 times the 7 days before"],
+  ])("says of %d after %d: %s", async (cost, earlier, words) => {
+    expect(await compared(cost, earlier)).toContain(words);
+  });
+
+  it("says nothing when nothing was used before", async () => {
+    expect(await compared(12, null)).not.toContain("before");
   });
 });
 

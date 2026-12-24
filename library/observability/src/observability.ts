@@ -156,6 +156,12 @@ export interface UsageResponse {
     today: UsageBucket;
     last7d: UsageBucket;
     total: UsageBucket;
+    /**
+     * The span of the same length right before the requested range, under the same filters. A range
+     * that is still running (it ends today, or is a trailing window) is held against as much of that
+     * span as has passed of the range itself. Absent without a bounded range.
+     */
+    before?: UsageBucket;
   };
   groupBy: UsageGroupBy;
   groups: UsageGroupRow[];

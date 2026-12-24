@@ -1074,6 +1074,36 @@ describe("usage-service series (zero-filled time-series buckets)", () => {
     expect(free.hasUncosted).toBe(true);
   });
 
+  it("holds a range against the span before it, as far along as the range is", async () => {
+    const now = new Date(2026, 6, 6, 10, 0);
+    const at = (day: number, hour: number) => new Date(2026, 6, day, hour).toISOString();
+    insert("2026-07-06", { ts: at(6, 9) });
+    insert("2026-07-05", { ts: at(5, 20) });
+    // The two days before: the first counts whole, the second only up to ten o'clock.
+    insert("2026-07-04", { ts: at(4, 9) });
+    insert("2026-07-04", { ts: at(4, 11) });
+    insert("2026-07-03", { ts: at(3, 23) });
+    insert("2026-07-02", { ts: at(2, 12) });
+    const read = async (range: object) =>
+      (await service(now).query("p1", { groupBy: "date", ...range })).summary;
+    const running = await read({ from: "2026-07-05", to: "2026-07-06" });
+    expect(running.total.requests).toBe(2);
+    expect(running.before?.requests).toBe(2);
+    // A range that is over is held against whole days.
+    expect((await read({ from: "2026-07-05", to: "2026-07-05" })).before?.requests).toBe(2);
+    // A trailing day, by instants: neither end is counted twice.
+    const day = await read({
+      from: "2026-07-05",
+      to: "2026-07-06",
+      fromTs: at(5, 10),
+      toTs: at(6, 10),
+      granularity: "hour",
+    });
+    expect([day.total.requests, day.before?.requests]).toEqual([2, 1]);
+    // Without a range there is nothing before it.
+    expect((await read({})).before).toBeUndefined();
+  });
+
   it("minute buckets: a trailing timestamp window zero-fills by minute and bounds every range-scoped aggregate", async () => {
     // Build everything from local wall-clock times so expectations hold in any test timezone.
     const at = (h: number, m: number, s = 0) => new Date(2026, 6, 6, h, m, s);

@@ -267,6 +267,11 @@ export class UsageService implements UsageQueries {
       tiers,
     );
     const totalRows = this.usage.bucketByModel(projectId, { ...win(q.from, q.to), ...ts }, tiers);
+    const beforeFilter = this.spanBefore(q, today);
+    const beforeRows =
+      beforeFilter === null
+        ? null
+        : this.usage.bucketByModel(projectId, { ...base, ...beforeFilter }, tiers);
     // An Agent or a Session row is that Agent's or Session's: a tool request with no Session
     // counts toward the Project's totals alone.
     const perSession = q.groupBy === "agent" || q.groupBy === "session";
@@ -361,6 +366,7 @@ export class UsageService implements UsageQueries {
       ...todayRows,
       ...last7dRows,
       ...totalRows,
+      ...(beforeRows ?? []),
       ...groupRows,
       ...seriesRows,
       ...agentBucketRows,
@@ -378,6 +384,7 @@ export class UsageService implements UsageQueries {
         today: this.foldBucket(todayRows, rates),
         last7d: this.foldBucket(last7dRows, rates),
         total: this.foldBucket(totalRows, rates),
+        ...(beforeRows === null ? {} : { before: this.foldBucket(beforeRows, rates) }),
       },
       groupBy: q.groupBy,
       groups: this.foldGroups(groupRows, rates, q.groupBy),
@@ -518,6 +525,33 @@ export class UsageService implements UsageQueries {
       }
     }
     return this.foldGroups(rows, rates, "session")[0] ?? null;
+  }
+
+  /** The span right before a bounded range, as long as the range and as far along as it is. */
+  private spanBefore(q: UsageQuery, today: string): UsageFilter | null {
+    if (q.fromTs !== undefined && q.toTs !== undefined) {
+      const [from, to] = [Date.parse(q.fromTs), Date.parse(q.toTs)];
+      if (!(to > from)) return null;
+      // The range's own first instant is the range's: the filter takes both of its ends in.
+      return {
+        fromTs: new Date(2 * from - to).toISOString(),
+        toTs: new Date(from - 1).toISOString(),
+      };
+    }
+    if (q.from === undefined || q.to === undefined) return null;
+    const day = 86_400_000;
+    const at = (date: string) => Date.parse(`${date}T00:00:00Z`);
+    const days = Math.round((at(q.to) - at(q.from)) / day) + 1;
+    if (!(days > 0)) return null;
+    const back = (date: string) => new Date(at(date) - days * day).toISOString().slice(0, 10);
+    const now = this.clock.now();
+    const then = new Date(now);
+    then.setDate(then.getDate() - days);
+    return {
+      from: back(q.from),
+      to: back(q.to),
+      ...(q.to >= today ? { toTs: then.toISOString() } : {}),
+    };
   }
 
   private foldBucket(

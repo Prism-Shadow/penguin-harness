@@ -7160,6 +7160,12 @@ Example: Optimize the current app's interface so complete beginners with no tech
     rangeCustom: "Custom",
     successRate: "Success rate",
     todayCost: "Today",
+    hourBefore: "the hour before",
+    daysBefore: (n: number): string => (n === 1 ? "the day before" : `the ${n} days before`),
+    asBefore: (before: string): string => `About the same as ${before}`,
+    moreThanBefore: (share: string, before: string): string => `${share} more than ${before}`,
+    lessThanBefore: (share: string, before: string): string => `${share} less than ${before}`,
+    timesBefore: (times: string, before: string): string => `${times} times ${before}`,
     unpriced: (n: number, name: string): string =>
       n === 1 ? `${name} has no price` : `${n} models have no price`,
     unpricedLeftOut: (n: number, name: string): string =>
