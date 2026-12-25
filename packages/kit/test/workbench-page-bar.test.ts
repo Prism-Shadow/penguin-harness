@@ -6,7 +6,7 @@ import { notePageBar } from "../src/workbench/page-bar"
 const root = document.documentElement
 afterEach(() => vi.unstubAllGlobals())
 
-it("notes the bar's room, and holds it while a veil has taken the bar away", () => {
+it("notes the bar's room, and holds it while the parts keep the room without a bar", async () => {
   let measure = () => {}
   vi.stubGlobal(
     "ResizeObserver",
@@ -18,19 +18,27 @@ it("notes the bar's room, and holds it while a veil has taken the bar away", () 
       disconnect() {}
     }
   )
+  // jsdom doesn't know the property.
+  let gutter = ""
+  Object.defineProperty(root.style, "scrollbarGutter", { get: () => gutter })
   const wide = (width: number) => vi.spyOn(root, "clientWidth", "get").mockReturnValue(width)
-  const noted = () => [root.hasAttribute("data-page-bar"), root.style.getPropertyValue("--page-bar")]
-  notePageBar()
+  const noted = async () => {
+    root.style.setProperty("--told", gutter)
+    await Promise.resolve()
+    return [root.hasAttribute("data-bar-room-kept"), root.style.getPropertyValue("--page-bar")]
+  }
+  const stop = notePageBar()
   wide(window.innerWidth - 15)
   measure()
-  expect(noted()).toEqual([true, "15px"])
+  expect(await noted()).toEqual([false, "15px"])
 
-  root.style.overflowY = "hidden"
+  gutter = "stable"
   wide(window.innerWidth)
   measure()
-  expect(noted()).toEqual([true, "15px"])
+  expect(await noted()).toEqual([true, "15px"])
 
-  root.style.overflowY = ""
+  gutter = ""
   measure()
-  expect(noted()).toEqual([false, "0px"])
+  expect(await noted()).toEqual([false, "0px"])
+  stop()
 })

@@ -146,35 +146,60 @@ test("an open picture is on paper alone, without its ground and its button", asy
   expect(await shown(page)).toEqual(["picture", "caption"]);
 });
 
-test("a veil covers the room of the page's scroll bar, and nothing under it moves", async ({
-  page,
-}) => {
+/** What the parts do to the page while a dialog or a menu is open, and what page-bar.ts notes. */
+const lock = (page) =>
+  page.evaluate(() => {
+    const { documentElement: root, body } = document;
+    root.style.setProperty("--page-bar", "15px");
+    root.style.scrollbarGutter = "stable";
+    root.toggleAttribute("data-bar-room-kept", true);
+    body.style.overflow = "hidden";
+  });
+const veil = (page) =>
+  page.evaluate(() =>
+    document.body.insertAdjacentHTML(
+      "beforeend",
+      '<div data-is="veil" data-slot="dialog-overlay" class="fixed inset-0"></div>',
+    ),
+  );
+
+test("a veil covers the room of the page's scroll bar, and a menu leaves it", async ({ page }) => {
   await draw(
     page,
     `<main style="height: 3000px">Orders</main>
     <div data-slot="toast-viewport" class="fixed right-4 bottom-4" style="width: 100px">Saved</div>`,
   );
-  // The browser of the tests draws no scroll bars, so the room is made up, as page-bar.ts notes it.
-  await page.evaluate(() => {
-    document.documentElement.setAttribute("data-page-bar", "");
-    document.documentElement.style.setProperty("--page-bar", "15px");
-  });
-  const veil = (on) =>
-    page.evaluate((on) => {
-      if (!on) return document.getElementById("veil").remove();
-      document.body.insertAdjacentHTML(
-        "beforeend",
-        '<div id="veil" data-slot="dialog-overlay" class="fixed inset-0"></div>',
-      );
-    }, on);
   const root = page.locator("html");
+  await lock(page);
+  await expect(root).toHaveCSS("scrollbar-gutter", "stable");
   await expect(root).toHaveCSS("padding-right", "0px");
-  await veil(true);
-  await expect(root).toHaveCSS("padding-right", "15px");
-  await expect(root).toHaveCSS("overflow-y", "hidden");
+  await veil(page);
   await expect(root).toHaveCSS("scrollbar-gutter", "auto");
+  await expect(root).toHaveCSS("padding-right", "15px");
   await expect(page.locator("[data-slot=toast-viewport]")).toHaveCSS("margin-right", "15px");
-  expect(await page.evaluate(() => document.getElementById("veil").offsetWidth)).toBe(900);
-  await veil(false);
-  await expect(root).toHaveCSS("padding-right", "0px");
+  await expect(page.locator("[data-is=veil]")).toHaveCSS("width", "900px");
 });
+
+for (const [name, css] of [
+  ["a plain page", ""],
+  ["a page whose body scrolls", "html, body { height: 100% } body { overflow-y: auto }"],
+  ["a page whose body cuts its sides", "body { overflow-x: hidden }"],
+])
+  test(`${name} stays where it is under a veil`, async ({ page }) => {
+    await draw(
+      page,
+      `<style>${css}</style>
+      <header style="position: sticky; top: 0">Orders</header><main style="height: 3000px"></main>`,
+    );
+    const place = () =>
+      page.evaluate(() => [
+        document.querySelector("header").getBoundingClientRect().top,
+        document.querySelector("main").getBoundingClientRect().top,
+      ]);
+    await page.evaluate(() => window.scrollTo(0, 1000));
+    const before = await place();
+    expect(before[1]).toBeLessThan(-900);
+    await lock(page);
+    await veil(page);
+    expect(await place()).toEqual(before);
+  });
