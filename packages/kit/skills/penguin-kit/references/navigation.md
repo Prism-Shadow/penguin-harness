@@ -341,7 +341,7 @@ NavigationMenu
 
 The app’s side navigation, which collapses to icons or slides off-canvas.
 
-- Exports: `Sidebar`, `SidebarColumn`, `SidebarContent`, `SidebarFooter`, `SidebarGroup`, `SidebarGroupAction`, `SidebarGroupContent`, `SidebarGroupLabel`, `SidebarHeader`, `SidebarInput`, `SidebarInset`, `SidebarMenu`, `SidebarMenuAction`, `SidebarMenuBadge`, `SidebarMenuButton`, `SidebarMenuIcon`, `SidebarMenuItem`, `SidebarMenuSkeleton`, `SidebarMenuSub`, `SidebarMenuSubButton`, `SidebarMenuSubItem`, `SidebarOpenOnly`, `SidebarProvider`, `SidebarRail`, `SidebarRailOnly`, `SidebarSeparator`, `SidebarTrigger`, `useSidebar`, `sidebarMenuButtonVariants`, `SidebarResizeHandle`
+- Exports: `Sidebar`, `SidebarColumn`, `SidebarContent`, `SidebarFooter`, `SidebarGroup`, `SidebarGroupAction`, `SidebarGroupContent`, `SidebarGroupLabel`, `SidebarHeader`, `SidebarInput`, `SidebarInset`, `SidebarMenu`, `SidebarMenuAction`, `SidebarMenuBadge`, `SidebarMenuButton`, `SidebarMenuIcon`, `SidebarMenuItem`, `SidebarMenuSkeleton`, `SidebarMenuSub`, `SidebarMenuSubButton`, `SidebarMenuSubItem`, `SidebarOpenOnly`, `SidebarProvider`, `SidebarRail`, `SidebarRailOnly`, `SidebarSearch`, `SidebarSeparator`, `SidebarSplitRow`, `SidebarTrigger`, `useSidebar`, `sidebarMenuButtonVariants`, `SidebarResizeHandle`
 - Full page, every example's source inline: `/docs/components/sidebar.md` on the kit site
 
 ### Usage
@@ -826,7 +826,7 @@ ListDetail
     └── ListDetailBack
 ```
 
-The two columns depend on the component’s own width, not the window’s. From 48rem they stand side by side, and the list stays in view while the page scrolls.
+The two columns depend on the component’s own width, not the window’s. From 32rem they stand side by side, and the list stays in view while the page scrolls.
 
 Below that, choosing a row opens it in place of the list, and `ListDetailBack` leads back. Focus moves with it: to the way back, then to the row it left from.
 

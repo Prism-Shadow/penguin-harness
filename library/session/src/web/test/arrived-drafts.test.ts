@@ -30,9 +30,7 @@ const sent = {
   skills: [],
   attachments: [],
 };
-/** The mark a build up to 0.2.23 stored; since, it dies with its page (draft-cache.ts). */
-const { sentAt, text: words } = sent;
-const posted = { sentAt, text: words, to: "session-a", key: "k" };
+const posted = sendingMark(sent, { to: "session-a", key: "k" });
 /** A user of its own for every case: the parked drafts are kept in memory by user and Project. */
 let users = 0;
 
@@ -80,7 +78,7 @@ describe("a parked draft whose message was on its way when the page was loaded a
   });
 
   it.each<[string, DraftCache, "elsewhere" | "it"]>([
-    ["was not posted yet", { text: "fix", sending: { sentAt, text: words } }, "elsewhere"],
+    ["was not posted yet", { text: "fix", sending: sendingMark(sent) }, "elsewhere"],
     ["is on screen", { text: "fix", sending: posted }, "it"],
     ["was never sent", { text: "fix" }, "elsewhere"],
   ])("is not asked after when it %s", async (_, draft, open) => {

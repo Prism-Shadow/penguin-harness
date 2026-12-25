@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:850866169440 */}
+{/* en: sha256:392299c5219a */}
 
 <ComponentPreview name="item-demo" />
 
@@ -164,6 +164,8 @@ ItemGroup
 | `interactive` | `boolean`                       | `false`     |
 | `render`  | `React.ReactElement`                |             |
 
+`data-disabled` 让这一行的文字变淡。链接或搜索结果把人带到某一行时，短暂设置 `data-highlight`，给它加一圈轮廓。
+
 ### ItemButton
 
 整行就是一个按钮的 `Item`。它接受 `Item` 的 `variant` 和 `size`，以及 `button` 的所有属性。如果这一行通向另一个页面，请把 `Item` 渲染成链接。
@@ -256,6 +258,8 @@ ItemGroup
 ### ItemActions
 
 放操作按钮或其他交互元素的容器。操作换行到文字下方时，仍然靠末端对齐。
+
+在较窄的 [Inset Group](/docs/components/inset-group) 里，控件会移到文字下方。按钮很短时设置 `beside`，让它留在行尾。
 
 ```tsx
 <ItemActions>

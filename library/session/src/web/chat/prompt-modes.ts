@@ -12,12 +12,15 @@
  * switch the Agent no longer offers is neither shown nor sent; until it is known what the Agent
  * offers, every switch turned on is sent (`modesOn`).
  *
+ * After a reload the composer starts from the modes known last time on this device, so its "+" menu
+ * is complete before the server answers; the answer then replaces them.
+ *
  * A composer mode the Agent lacks is offered too: listed greyed with an install, which goes
  * through the same path as goal mode's (hook-plugin-install.ts). Existing Agents get no sweep
  * when a mode becomes a default install, so this offer is how they find it (PRFC-0033, compat C5
  * option a, pending the user's choice: `promptModeOffers` is the one place that decides it).
  */
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type {
   AgentPluginsInstallResponse,
   IconRef,
@@ -90,31 +93,67 @@ type ModeSource = Pick<
 >;
 
 /** The library's composer-mode plugins, in library order. */
-const composerModePlugins = (library: PluginLibraryResponse): ModeSource[] =>
+export const composerModePlugins = (library: PluginLibraryResponse): ModeSource[] =>
   library.groups.flatMap((group) => group.plugins).filter((plugin) => plugin.composerMode === true);
+
+/** The storage key of the composer modes a server's library held: this server's under `-`. */
+const libraryModesKey = (machineId: string | null): string =>
+  `penguin.libraryModes.${machineId ?? "-"}`;
+
+/** Remembers a server's library, as much of it as its composer modes need. */
+function rememberLibraryModes(machineId: string | null, library: PluginLibraryResponse): void {
+  const cards = composerModePlugins(library).map((plugin) => ({
+    name: plugin.name,
+    title: plugin.title,
+    titleZh: plugin.titleZh,
+    description: plugin.description,
+    descriptionZh: plugin.descriptionZh,
+    shortDescription: plugin.shortDescription,
+    shortDescriptionZh: plugin.shortDescriptionZh,
+    composerCommand: plugin.composerCommand,
+    icon: plugin.icon,
+  }));
+  try {
+    localStorage.setItem(libraryModesKey(machineId), JSON.stringify(cards));
+  } catch {
+    /* Storage refused or full: the next page load waits for the server. */
+  }
+}
+
+/** The composer modes a server's library was last seen holding; null when none are remembered. */
+function rememberedLibraryModes(machineId: string | null): ModeSource[] | null {
+  try {
+    const parsed: unknown = JSON.parse(localStorage.getItem(libraryModesKey(machineId)) ?? "null");
+    return Array.isArray(parsed)
+      ? parsed.filter((card): card is ModeSource => typeof card?.name === "string")
+      : null;
+  } catch {
+    return null;
+  }
+}
 
 const hookNames = (installs: AgentPluginsInstallResponse): Set<string> =>
   new Set(installs.hooks.map((hook) => hook.name));
 
-/** The library's composer-mode plugins whose hook package the Agent has, in library order. */
+/** Of a library's composer modes, those whose hook package the Agent has, in library order. */
 export function promptModeSources(
-  library: PluginLibraryResponse,
+  cards: readonly ModeSource[],
   installs: AgentPluginsInstallResponse,
 ): ModeSource[] {
   const installed = hookNames(installs);
-  return composerModePlugins(library).filter((plugin) => installed.has(plugin.name));
+  return cards.filter((plugin) => installed.has(plugin.name));
 }
 
 /**
- * The library's composer-mode plugins the Agent lacks, in library order: what the "+" menu offers
+ * Of a library's composer modes, those the Agent lacks, in library order: what the "+" menu offers
  * to install. Compat C5 (a), pending the user's choice: return none here to offer nothing.
  */
 export function promptModeOffers(
-  library: PluginLibraryResponse,
+  cards: readonly ModeSource[],
   installs: AgentPluginsInstallResponse,
 ): ModeSource[] {
   const installed = hookNames(installs);
-  return composerModePlugins(library).filter((plugin) => !installed.has(plugin.name));
+  return cards.filter((plugin) => !installed.has(plugin.name));
 }
 
 /** The modes installed, or being installed, in this mount, per Agent key. */
@@ -125,8 +164,8 @@ interface Installed {
 
 /**
  * The switches the Agent offers and the modes it lacks, from the server that holds it
- * (`machineId`, null = this one): none without an Agent, or until that server said what the Agent
- * has installed and what its library offers. Every conversation of the Agent shares the first
+ * (`machineId`, null = this one): none without an Agent. Until that server said what the Agent has
+ * installed and what its library offers, they are the ones known last time on this device. Every conversation of the Agent shares the first
  * answer and every one on that server the second (`useInstalledOn`, `usePluginLibrary`); an
  * install brings the Agent's lists back, so its mode moves from the offers to the switches at
  * once. `ask` false asks nothing yet, while a conversation's messages are on their way.
@@ -139,8 +178,15 @@ export function usePromptModes(
 ): PromptModes {
   const key = projectId && agentId ? [projectId, machineId ?? "", agentId].join("\0") : "";
   const installs = useInstalledOn(projectId, agentId, machineId, ask);
-  const onAgent = installs.fresh ? installs.value : null;
+  const onAgent = installs.value;
   const library = usePluginLibrary(machineId, ask && key !== "").value;
+  useEffect(() => {
+    if (library !== null) rememberLibraryModes(machineId, library);
+  }, [machineId, library]);
+  const cards = useMemo(
+    () => (library !== null ? composerModePlugins(library) : rememberedLibraryModes(machineId)),
+    [machineId, library],
+  );
   const [installed, setInstalled] = useState<Installed>({ key, names: [] });
   const [installing, setInstalling] = useState<Installed>({ key, names: [] });
   /** The Agent the composer is on now, for an install that answers after it moved on. */
@@ -173,15 +219,15 @@ export function usePromptModes(
     [key, projectId, agentId, machineId],
   );
 
-  const settled = onAgent !== null && library !== null && !installs.stale;
+  const settled = installs.fresh && library !== null && !installs.stale;
   const agent = projectId && agentId ? installsKey(projectId, machineId, agentId) : null;
   const offering = useMemo(() => {
     const busy = installing.key === key ? installing.names : [];
     // A mode installed while this menu is up goes after the switches it already showed, so none
     // of them moves; the next mount lists them all in library order.
     const added = [...(installed.key === key ? installed.names : []), ...busy];
-    const known = key !== "" && library !== null && onAgent !== null;
-    const sources = known ? promptModeSources(library, onAgent) : [];
+    const known = key !== "" && cards !== null && onAgent !== null;
+    const sources = known ? promptModeSources(cards, onAgent) : [];
     const modes = [
       ...sources.filter((plugin) => !added.includes(plugin.name)),
       ...sources.filter((plugin) => added.includes(plugin.name)),
@@ -201,13 +247,13 @@ export function usePromptModes(
     });
     return {
       modes: modes.map(view),
-      offers: (known ? promptModeOffers(library, onAgent) : []).map((plugin) => ({
+      offers: (known ? promptModeOffers(cards, onAgent) : []).map((plugin) => ({
         ...view(plugin),
         installing: busy.includes(plugin.name),
       })),
       install,
     };
-  }, [library, onAgent, installed, installing, key, locale, install]);
+  }, [cards, onAgent, installed, installing, key, locale, install]);
   return useMemo(() => ({ ...offering, settled, agent }), [offering, settled, agent]);
 }
 

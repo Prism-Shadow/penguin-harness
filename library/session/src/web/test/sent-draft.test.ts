@@ -54,16 +54,11 @@ const slot = () => loadDraft(draftKey(USER, PROJECT), storage);
 const write = (text: string, sending = false) =>
   saveDraft(
     draftKey(USER, PROJECT),
-    { id: `${USER}-${text}`, text, ...(sending ? { sending: sendingMark(sent) } : {}) },
+    { text, ...(sending ? { sending: sendingMark(sent) } : {}) },
     storage,
   );
 const parked = () => findDraftSession(USER, PROJECT, () => true, storage);
-/** The message has gone; `held` is all that its box held by then, and went along. */
-const take = (held?: string) =>
-  takeSentFromDraft(USER, PROJECT, undefined, sent, {
-    ...(held === undefined ? {} : { held }),
-    storage,
-  });
+const take = (all = false) => takeSentFromDraft(USER, PROJECT, undefined, sent, { all, storage });
 
 beforeEach(() => {
   USER = `u${(user += 1)}`;
@@ -89,23 +84,18 @@ describe("the draft a message is leaving", () => {
   it("is none once another window has written over it", () => {
     write("fix", true);
     write("fix it from window two");
-    expect(take("fix")).toBe(false);
+    expect(take(true)).toBe(false);
     expect(slot().text).toBe("fix it from window two");
   });
 
   it("keeps what was written after the message, unless that goes along", () => {
     write("fix and more", true);
     expect(take()).toBe(true);
-    expect(slot()).toEqual({ id: expect.any(String), text: "and more" });
+    expect(slot()).toEqual({ text: "and more" });
 
     write("fix and more", true);
-    expect(take("fix and more")).toBe(true);
+    expect(take(true)).toBe(true);
     expect(slot()).toEqual({});
-
-    // Another window wrote as well, and the box has not shown it yet.
-    write("from window two\nfix and more", true);
-    expect(take("fix and more")).toBe(true);
-    expect(slot()).toEqual({ id: expect.any(String), text: "from window two" });
   });
 });
 
@@ -183,7 +173,7 @@ describe("New chat opened again while its message is on its way", () => {
     write("fix and more", true);
     const mark = slot().sending!;
     expect(isUnderWay(mark)).toBe(false);
-    const sending = sendUnderWay(sent, null);
+    const sending = sendUnderWay(sent);
     expect(isUnderWay(mark)).toBe(true);
     expect(sending.followed()).toBe(false);
     const release = followSend(mark);
@@ -205,7 +195,7 @@ describe("New chat opened again while its message is on its way", () => {
 
   it("keeps the text when the message was never created", async () => {
     const never = { ...sent, sentAt: "2026-12-22T11:00:00.000Z" };
-    const sending = sendUnderWay(never, null);
+    const sending = sendUnderWay(never);
     const where = whereArrived(sendingMark(never));
     sending.end(null);
     expect(await where).toBe("not-taken");

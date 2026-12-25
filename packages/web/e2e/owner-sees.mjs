@@ -162,6 +162,11 @@ export const OWNER_SEES = [
     minutes: 0.2,
     breaks: "An app's page keeps the layout of a narrow window in a wide one",
   },
+  {
+    spec: "page-sheet",
+    minutes: 0.3,
+    breaks: "Headings in an app's page look printed twice; on paper a message lies over its text",
+  },
   // Edges, the phone, and when something goes wrong.
   {
     spec: "resize-handles",

@@ -268,6 +268,8 @@ Reference: [references/forms.md](references/forms.md)
 - **Combobox** ([combobox](references/forms.md#combobox)): A field that filters a long list as the person types, such as models or machines.
 - **Checkbox** ([checkbox](references/forms.md#checkbox)): Turns one option on or off, or picks several from a list.
 - **Radio Group** ([radio-group](references/forms.md#radio-group)): Pick exactly one of a few options that should all stay in view.
+- **Picture Choice** ([picture-choice](references/forms.md#picture-choice)): A choice made by its picture, such as a theme, a typeface or a background.
+- **Alignment Picker** ([alignment-picker](references/forms.md#alignment-picker)): Nine points to choose where a picture stands in its box.
 - **Option List** ([option-list](references/forms.md#option-list)): Answers to pick from, one to a full-width row, in a card that asks something.
 - **Switch** ([switch](references/forms.md#switch)): Turns a setting on or off, and the change takes effect at once.
 - **Slider** ([slider](references/forms.md#slider)): Set a number in a range by dragging, such as volume or temperature.
@@ -315,6 +317,7 @@ Reference: [references/data-display.md](references/data-display.md)
 - **Image** ([image](references/data-display.md#image)): An image with a loading placeholder, a failed state and a lightbox.
 - **Clamped Text** ([clamped-text](references/data-display.md#clamped-text)): Long text cut after a few lines, with Show more to read the rest.
 - **Truncate** ([truncate](references/data-display.md#truncate)): One line cut with an ellipsis at the end or in the middle, with the full text on hover.
+- **Keep Room** ([keep-room](references/data-display.md#keep-room)): Shows a value in the room of its widest version, so nothing beside it moves.
 
 ### Feedback
 
