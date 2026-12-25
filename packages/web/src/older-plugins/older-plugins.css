@@ -6,10 +6,10 @@
  * It stands before the app's sheet in the page, so for a name both set the app's own rule wins. That
  * makes it the first to name the layers, in the order of styles.css.
  *
- * It is plain CSS: Tailwind doesn't run over it (`?url`), so its `@theme` and `@custom-variant` say
- * nothing here, and the utilities these parts are written with come from the app's sheet.
+ * Tailwind doesn't run over it (it asks for no utilities), so its `@theme` and `@custom-variant` say
+ * nothing here. The utilities these parts are written with are in older-utilities.css.
  */
-@layer properties, theme, base, components, utilities, plugin, ui-base, ui-theme, ui-accent, ui-font;
+@layer properties, theme, base, components, utilities, older-utilities, plugin, ui-base, ui-theme, ui-accent, ui-font;
 @import "@prismshadow/penguin-ui/theme.css";
 @import "@prismshadow/penguin-ui/themes/modern/recipes.css" layer(ui-base);
 @import "@prismshadow/penguin-ui/themes/geek/recipes.css" layer(ui-theme);

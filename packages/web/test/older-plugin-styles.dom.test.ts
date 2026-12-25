@@ -44,28 +44,35 @@ describe("the old library's styles", () => {
     const waits = [ensureOlderPluginStyles(), ensureOlderPluginStyles()];
     void Promise.all(waits).then(() => (ready = true));
 
-    expect(sheets()).toHaveLength(2);
-    expect(sheets()[0]!.hasAttribute(OLDER_PLUGIN_STYLES_ATTR)).toBe(true);
-    await Promise.resolve();
+    expect(sheets().map((link) => link.hasAttribute(OLDER_PLUGIN_STYLES_ATTR))).toEqual([
+      true,
+      true,
+      false,
+    ]);
+    sheets()[0]!.dispatchEvent(new Event("load"));
+    await settle();
     expect(ready).toBe(false);
 
-    sheets()[0]!.dispatchEvent(new Event("load"));
+    sheets()[1]!.dispatchEvent(new Event("load"));
     await Promise.all(waits);
     await ensureOlderPluginStyles();
-    expect(older()).toBe(1);
+    expect(older()).toBe(2);
   });
 
-  it("never keep a plugin waiting when they can't be read, and are asked for again", async () => {
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
-    const wait = ensureOlderPluginStyles();
-    sheets()[0]!.dispatchEvent(new Event("error"));
-    await wait;
-    expect(warn).toHaveBeenCalledOnce();
-    expect(older()).toBe(0);
+  it.each([0, 1])(
+    "never keep a plugin waiting when sheet %i can't be read, and are asked for again",
+    async (nth) => {
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+      const wait = ensureOlderPluginStyles();
+      sheets()[nth]!.dispatchEvent(new Event("error"));
+      await wait;
+      expect(warn).toHaveBeenCalledOnce();
+      expect(older()).toBe(0);
 
-    void ensureOlderPluginStyles();
-    expect(older()).toBe(1);
-  });
+      void ensureOlderPluginStyles();
+      expect(older()).toBe(2);
+    },
+  );
 
   it("are in the page only while a plugin that draws with the old library runs", async () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
@@ -95,7 +102,7 @@ describe("the old library's styles", () => {
     modules = [plugin("with-the-kit"), { ...plugin("older"), oldLibrary: true }];
     await mounted.rerender(h(Host, { at: "older" }));
     await settle();
-    expect(older()).toBe(1);
+    expect(older()).toBe(2);
 
     modules = [plugin("with-the-kit")];
     await mounted.rerender(h(Host, { at: "gone" }));
@@ -106,8 +113,12 @@ describe("the old library's styles", () => {
   it("name the layers in the order of the app's sheet", () => {
     const layers = (file: string) =>
       /^@layer ([^;{]+);/m.exec(fs.readFileSync(path.join(src, file), "utf8"))![1]!.split(/,\s*/);
-    expect(
-      layers("older-plugins/older-plugins.css").filter((name) => name !== "properties"),
-    ).toEqual(layers("styles.css"));
+    for (const file of ["older-plugins.css", "older-utilities.css"]) {
+      const named = layers(`older-plugins/${file}`);
+      expect(named.indexOf("older-utilities")).toBe(named.indexOf("utilities") + 1);
+      expect(named.filter((name) => name !== "properties" && name !== "older-utilities")).toEqual(
+        layers("styles.css"),
+      );
+    }
   });
 });
