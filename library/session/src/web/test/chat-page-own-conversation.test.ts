@@ -9,6 +9,7 @@
  *   conversation of another Project, which a switch of the Project leaves behind, and the page of
  *   an archived one that is deleted there. On the way it never says that there are no conversations,
  *   on the first visit or a later one, nor on the way to a new one where there is none.
+ * - What stands behind `/chat` in the address stays there on the way: it names an open dialog.
  */
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { Profiler, createElement as h } from "react";
@@ -50,13 +51,17 @@ vi.mock("@prismshadow/penguin-web/test/socket-stand-in", async (importActual) =>
 
 let store: NonNullable<ReturnType<typeof useSessionsStore>>;
 let navigate: NavigateFunction;
+/** The address with its query and hash. */
+let whole: string;
 /** Commits in which React had something to do in the chat page. */
 let commits: number;
 
 function Here() {
   store = useSessionsStore()!;
   navigate = useNavigate();
-  return h("output", null, useLocation().pathname);
+  const { pathname, search, hash } = useLocation();
+  whole = pathname + search + hash;
+  return h("output", null, pathname);
 }
 
 const address = () => document.querySelector("output")!.textContent;
@@ -158,6 +163,16 @@ it("goes on to the last conversation where its address names none", async () => 
   expect(address()).toBe("/chat/session-2");
 });
 
+it.each([
+  ["the last conversation", 2, "/chat/session-2"],
+  ["a new one where there is none", 0, "/chat/new"],
+])("keeps a dialog that the address names open on the way to %s", async (_, conversations, to) => {
+  if (conversations === 0) draftWorld();
+  await open("/chat?projectSettings=security#rules");
+  await waitFor(() => address() === to);
+  expect(whole).toBe(`${to}?projectSettings=security#rules`);
+});
+
 it("never says on the way that there are no conversations", async () => {
   // Every commit, also one that stands for a single frame.
   let said = 0;
@@ -189,9 +204,10 @@ it("goes on to the last conversation from one of another Project", async () => {
       ? Promise.resolve(json({ session: elsewhere }))
       : answer(...asked),
   );
-  await run(() => navigate("/chat/elsewhere"));
+  // What the address says about that conversation is not said about the other.
+  await run(() => navigate("/chat/elsewhere?at=4"));
   await waitFor(() => address() !== "/chat/elsewhere");
-  expect(address()).toBe("/chat/session-2");
+  expect(whole).toBe("/chat/session-2");
 });
 
 it("goes on to the last conversation from an archived one that is deleted on its page", async () => {
