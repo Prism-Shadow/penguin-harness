@@ -82,7 +82,7 @@ export function PromptButton({ action }: { action: PromptAction }) {
       disabled={action.disabled === true}
       aria-label={action.label}
       onClick={action.menu ? undefined : action.run}
-      // A quiet pill (muted until hovered); current and open read with the accent wash and ink.
+      // A quiet pill: hovered, open and current it has the fill of every ghost button, and full ink.
       className="min-w-0 max-w-full rounded-full px-3 font-normal text-muted-foreground aria-current:text-foreground aria-expanded:text-foreground"
     >
       {action.glyph}
