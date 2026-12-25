@@ -14,7 +14,7 @@
  * vocabulary both consume, so it lives here, below the domains, and the half reads it through the
  * host seam.
  */
-import type { ReportFact, ToldFailure } from "@prismshadow/penguin-ui";
+import type { ReportFact, ToldFailure } from "./report";
 
 /** The workbench whose files did not load, as the surface that shows the error has it. */
 export interface WorkbenchLoadError {

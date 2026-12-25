@@ -54,7 +54,7 @@ pnpm --filter @prismshadow/penguin-web test:e2e smoke.spec.mjs project-switch.sp
 SKIP_BUILD=1 pnpm --filter @prismshadow/penguin-web test:e2e smoke.spec.mjs project-switch.spec.mjs page-switch.spec.mjs model-picker.spec.mjs sticky-rows.spec.mjs dock.spec.mjs terminal.spec.mjs
 ```
 
-The jobs "What the owner sees" 1 and 2 of Kit Checks share the specs that `owner-sees.mjs` lists,
+The jobs "What the owner sees" 1 to 3 of Kit Checks share the specs that `owner-sees.mjs` lists,
 dealt out by the minutes each entry names: faults a person notices at once, such as something that
 jumps when another conversation is opened, a menu whose keys do nothing, or a picture that is not
 there. Each entry says in plain words what a red spec means; `owner-sees-reporter.mjs` puts those
@@ -64,7 +64,7 @@ red. Any other error of the same test does. A push to a topic branch gets the ru
 alone. Every other job, these two among them, runs only for a commit with `Final: yes` or
 `Check: yes` on a line of its message, or when Kit Checks is started by hand on the branch
 (`scripts/ci-how-much.mjs`). To run the same set here
-(`1/2` behind `owner-sees.mjs` prints the first job's half):
+(`1/3` behind `owner-sees.mjs` prints the first job's third):
 
 ```sh
 pnpm --filter @prismshadow/penguin-web test:e2e $(node packages/web/e2e/owner-sees.mjs) --reporter=list,./e2e/owner-sees-reporter.mjs

@@ -30,6 +30,12 @@ Use the default `inline` variant in a sentence; it is always underlined. Use `va
 
 <ComponentPreview name="link-standalone" />
 
+## After a Failure
+
+`tone="destructive"` is for the way on from a failure, such as "Report" after the error's words. Every other link stays ink.
+
+<ComponentPreview name="link-tone" />
+
 ## Router Links
 
 Pass your router's link as `render`.
@@ -45,5 +51,6 @@ Accepts the props of an `<a>`.
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
 | `variant` | `"inline" \| "standalone"` | `"inline"` | In a sentence, or on its own. |
+| `tone` | `"default" \| "destructive"` | `"default"` | `destructive` for the way on from a failure. |
 | `external` | `boolean` | `false` | Opens in a new tab with `rel="noopener noreferrer"`, and adds an arrow. |
 | `render` | `ReactElement \| function` | - | Render as another element, such as a router link. |

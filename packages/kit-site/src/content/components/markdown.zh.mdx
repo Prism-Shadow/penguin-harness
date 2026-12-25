@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:33437afdc164 */}
+{/* en: sha256:9240b1fbcb22 */}
 
 <ComponentPreview
   name="markdown-demo"
@@ -128,6 +128,8 @@ import { Markdown } from "@prismshadow/penguin-kit"
 | `rehypePlugins` | `PluggableList`                              | -           | Rehype 插件。 |
 | `citations`     | `{ url: string; title?: string; summary?: string }[]` | -  | `[1]`、`[2]` 等标记所指的来源。 |
 | `blockTrailer`  | `(hrefs: string[]) => React.ReactNode`       | -           | 根据段落或列表项中的链接，显示在其下方的内容。 |
+| `leftOut`       | `(blocks: [number, number][]) => MarkdownLeftOut[]` | - | 只画出流式长文本的一部分。参数是每个块的 `[start, end)`，返回要略去的各段（按顺序），以及代替它们显示的内容。 |
+| `blockRoots`    | `React.RefObject<number[]>` | - | 写入每个块有几个顶层元素，用来在页面中找到某个块。 |
 | `className`     | `string`                                     | -           | 附加的类名。 |
 
 ### MarkdownProvider
