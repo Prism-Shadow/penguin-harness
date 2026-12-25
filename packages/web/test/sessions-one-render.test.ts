@@ -446,7 +446,7 @@ describe("a list of the conversations", () => {
       starts(0);
       starts(5);
     });
-    await waitForMotion(() => last().length === 13);
+    await waitForMotion(() => renders.length > 0 && last().length === 13);
     await frame();
     expect(drawn.filter((what) => what === "list")).toHaveLength(1);
     expect(drawn).toHaveLength(11);

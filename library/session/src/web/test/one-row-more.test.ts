@@ -51,7 +51,12 @@ afterEach(async () => {
 });
 
 const chat = (sessionId: string) =>
-  ({ sessionId, agentId: "a1", title: sessionId, pendingApprovalCount: 0 }) as LaidOutSession;
+  ({
+    sessionId,
+    agentId: "a1",
+    title: sessionId,
+    pendingApprovalCount: 0,
+  }) as unknown as LaidOutSession;
 const [a, b, c, d] = [chat("a"), chat("b"), chat("c"), chat("d")];
 
 async function list(first: LaidOutSession[]) {
