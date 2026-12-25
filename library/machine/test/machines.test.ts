@@ -439,14 +439,14 @@ describe("ssh / scp invocations", () => {
     expect(
       runInstallScriptCommand("v0.2.4", { platform: "win32", scriptPath: "%TEMP%\\p.ps1" }, DEV)
         .command,
-    ).toContain(' -Version "v0.2.4" -NoModifyPath & del /q ');
+    ).toContain(' -Version "v0.2.4" -NoModifyPath && (del /q ');
     // The release profile owns the command, so its install is the installer's default.
     expect(runInstallScriptCommand("v0.2.4", { platform: "linux" }, RELEASE).command).not.toContain(
       "no-modify-path",
     );
   });
 
-  it("runs a Windows remote's copy from a path, and deletes it in the same command", () => {
+  it("runs a Windows remote's copy, deletes it, and preserves the installer exit code", () => {
     expect(
       runInstallScriptCommand(
         "v0.2.4",
@@ -458,9 +458,11 @@ describe("ssh / scp invocations", () => {
       ),
     ).toEqual({
       command:
-        'set "PENGUIN_INSTALL_DIR=%USERPROFILE%\\.penguin" & ' +
+        'set "PENGUIN_INSTALL_DIR=%USERPROFILE%\\.penguin" && ' +
         'powershell -NoProfile -ExecutionPolicy Bypass -File "%USERPROFILE%\\penguin-ab12.ps1"' +
-        ' -Version "v0.2.4" & del /q "%USERPROFILE%\\penguin-ab12.ps1"',
+        ' -Version "v0.2.4"' +
+        ' && (del /q "%USERPROFILE%\\penguin-ab12.ps1" 2>nul & exit /b 0)' +
+        ' || (del /q "%USERPROFILE%\\penguin-ab12.ps1" 2>nul & exit /b 1)',
       scriptOnStdin: false,
     });
   });
