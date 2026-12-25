@@ -1243,8 +1243,7 @@
     @apply wrap-anywhere focus:bg-accent focus:text-accent-foreground data-[variant=destructive]:text-destructive data-[variant=destructive]:focus:bg-destructive/10 dark:data-[variant=destructive]:focus:bg-destructive/15 data-[variant=destructive]:focus:text-destructive dark:data-[variant=destructive]:focus:text-destructive-ink data-[variant=destructive]:*:[svg]:text-current focus:*:[svg]:text-accent-foreground gap-1.5 rounded-md px-1.5 py-1 text-sm data-inset:pl-7 [&_svg:not([class*='size-'])]:size-4;
   }
 
-  .pk-context-menu-checkbox-item,
-  :is(.pk-context-menu-radio-item, .pk-dropdown-menu-radio-item) {
+  :is(.pk-context-menu-checkbox-item, .pk-context-menu-radio-item, .pk-dropdown-menu-checkbox-item, .pk-dropdown-menu-radio-item) {
     @apply wrap-anywhere focus:bg-accent focus:text-accent-foreground gap-1.5 rounded-md py-1 pr-8 pl-1.5 text-sm data-inset:pl-7 [&_svg:not([class*='size-'])]:size-4;
   }
 
@@ -1260,7 +1259,7 @@
     @apply shrink-0 text-muted-foreground group-focus/context-menu-item:text-accent-foreground ml-auto ps-6 text-xs tracking-widest;
   }
 
-  :is(.pk-context-menu-sub-trigger, .pk-menubar-sub-trigger) {
+  .pk-context-menu-sub-trigger {
     @apply wrap-anywhere focus:bg-accent focus:text-accent-foreground data-open:bg-accent data-open:text-accent-foreground gap-1.5 rounded-md px-1.5 py-1 text-sm data-inset:pl-7 [&_svg:not([class*='size-'])]:size-4;
   }
 
@@ -1608,7 +1607,6 @@
     @apply wrap-anywhere focus:bg-accent focus:text-accent-foreground data-[variant=destructive]:text-destructive data-[variant=destructive]:focus:bg-destructive/10 dark:data-[variant=destructive]:focus:bg-destructive/15 data-[variant=destructive]:focus:text-destructive dark:data-[variant=destructive]:focus:text-destructive-ink data-[variant=destructive]:*:[svg]:text-current not-data-[variant=destructive]:focus:**:text-accent-foreground gap-1.5 rounded-md px-1.5 py-1 text-sm data-inset:pl-7 [&_svg:not([class*='size-'])]:size-4;
   }
 
-  .pk-dropdown-menu-checkbox-item,
   /* Two selectors, not one variant on the pair: an `:is()` list before `*` is tried in full on
      every element in the page. */
   .pk-dropdown-menu-checkbox-item:focus *,
@@ -1866,6 +1864,10 @@
   /* A row that is the label of the box or the dot in it, unless that one is off. */
   label.pk-item:not(:has([data-disabled])) {
     @apply cursor-pointer hover:bg-accent active:bg-accent-pressed has-focus-visible:bg-accent;
+  }
+
+  label.pk-item [data-disabled] {
+    @apply opacity-50;
   }
 
   .pk-item:has(.pk-item-link:active) {
@@ -2300,6 +2302,10 @@
 
   .pk-menubar-shortcut {
     @apply shrink-0 text-muted-foreground group-focus/menubar-item:text-accent-foreground ps-6 text-xs tracking-widest;
+  }
+
+  .pk-menubar-sub-trigger {
+    @apply wrap-anywhere focus:bg-accent focus:text-accent-foreground data-open:bg-accent data-open:text-accent-foreground gap-1.5 rounded-md px-1.5 py-1 text-sm data-inset:pl-7 [&_svg:not([class*='size-'])]:size-4;
   }
 
   .pk-menubar-sub-content {
@@ -3534,6 +3540,7 @@
   /* MARK: Bubble */
   /* Four fifths of the line, and on a phone, where that is too little for a file's name, 18rem. */
   .pk-bubble {
+    /* ui-allow hand-size: four fifths of the column, and in a narrow one never under a readable line */
     @apply gap-1 data-[align=end]:self-end max-w-[max(80%,min(100%,18rem))] data-[variant=ghost]:max-w-full group-data-[align=end]/message:self-end;
   }
 
@@ -5076,6 +5083,7 @@
   }
 
   .pk-model-selector-item-id > span {
+    /* ui-allow hand-width: under two letters say nothing */
     @apply block truncate @max-[1.75rem]/model-id:hidden;
   }
 
@@ -5142,7 +5150,7 @@
     @apply text-sm font-medium;
   }
 
-  :is(.pk-context-figures, .pk-text-variant-muted, .pk-emoji-picker-empty) {
+  :is(.pk-context-figures, .pk-text-variant-muted, .pk-emoji-picker-loading, .pk-emoji-picker-empty) {
     @apply text-sm text-muted-foreground;
   }
 
@@ -5411,6 +5419,7 @@
 
   /* Under 22rem the row wraps, so the description can take a line of its own. */
   .pk-subagent-chip-body {
+    /* ui-allow hand-width: where its own parts no longer fit side by side, not a step of the page */
     @apply gap-x-2 gap-y-0.5 @max-[22rem]/subagent-chip:flex-wrap;
   }
 
@@ -5429,6 +5438,7 @@
   /* In a narrow chip a description beside the name would be cut to a stub ("Readi…"): it goes
      under the name instead, after the status, indented past the avatar (size-5 + gap-2). */
   .pk-subagent-chip-description {
+    /* ui-allow hand-width: where its own parts no longer fit side by side, not a step of the page */
     @apply shrink-[4] text-muted-foreground @max-[22rem]/subagent-chip:order-last @max-[22rem]/subagent-chip:basis-full @max-[22rem]/subagent-chip:ps-7;
   }
 
@@ -6984,10 +6994,12 @@
 
   /* A single reading keeps proportional figures (DESIGN.md §Typography). */
   .pk-stat-value {
+    /* ui-allow hand-width: the width that a number of eight digits needs in each size */
     @apply font-heading gap-x-1 text-2xl leading-tight font-semibold tabular-nums @max-[11rem]/stat:text-xl @max-[8rem]/stat:text-lg;
   }
 
   .pk-stat-variant-outline .pk-stat-value {
+    /* ui-allow hand-width: the width that a number of eight digits needs in each size */
     @apply text-3xl leading-9 @max-[12.5rem]/stat:text-2xl @max-[12.5rem]/stat:leading-8 @max-[9rem]/stat:text-xl;
   }
 
@@ -7915,6 +7927,7 @@
     /* The chip is an inline-block that can take the whole line, so leave room (in the chip's smaller
        font) for a mark on either side; otherwise it runs past the column and a clipping parent cuts it. */
     & > code {
+      /* ui-allow hand-size: leaves the room of the mark beside it, which is as large as the words */
       @apply max-w-[calc(100%-2.5em)] whitespace-normal;
     }
 
@@ -8355,8 +8368,6 @@
   .pk-emoji-picker-emoji {
     @apply rounded-md text-lg data-active:bg-accent in-[[data-slot=emoji-picker][data-search-focus-visible]]:data-active:ring-2 in-[[data-slot=emoji-picker][data-search-focus-visible]]:data-active:ring-ring in-[[data-slot=emoji-picker][data-search-focus-visible]]:data-active:ring-inset;
   }
-
-  .pk-emoji-picker-loading,
 
   .pk-emoji-picker-footer {
     @apply min-h-11 gap-2 border-t p-2;

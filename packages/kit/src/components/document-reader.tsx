@@ -208,7 +208,7 @@ function DocumentReader({
           aria-label={outlineLabel}
           className="relative w-56 shrink-0 overflow-y-auto border-l border-border px-2 py-3"
         >
-          <p className="px-2 pb-1.5 text-xs font-medium text-muted-foreground">{outlineLabel}</p>
+          <p className="px-2.5 pb-1.5 text-xs font-medium text-muted-foreground">{outlineLabel}</p>
           <ul className="flex flex-col gap-0.5">
             {reader.outline.map((entry, index) => {
               const isActive = index === reader.active
@@ -218,10 +218,10 @@ function DocumentReader({
                     type="button"
                     variant="ghost"
                     size="sm"
+                    align="start"
                     {...(isActive ? { "aria-current": "location" as const } : {})}
                     onClick={() => reader.goTo(index)}
                     className={cn(
-                      "w-full justify-start px-2 text-left",
                       isActive
                         ? "bg-accent font-medium text-accent-foreground"
                         : "font-normal text-muted-foreground hover:text-foreground"

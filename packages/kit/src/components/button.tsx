@@ -31,6 +31,8 @@ const buttonVariants = cva(
       shape: {
         default: "",
         pill: "pk-button-shape-pill",
+        /** Fills a cell of a grid, edge to edge: a day of a calendar. */
+        cell: "h-auto min-h-0 rounded-none p-0",
       },
       /** `start` is a row of words: as wide as its place, regular weight, and it wraps and grows. */
       align: {
