@@ -16,7 +16,7 @@ const online = Object.values(machines).filter((m) => m.online).length
 
 export function TabsDemo() {
   return (
-    <Tabs defaultValue="sessions" className="w-[400px]">
+    <Tabs defaultValue="sessions" className="w-full max-w-sm">
       <TabsList>
         <TabsTrigger value="sessions">Chats</TabsTrigger>
         <TabsTrigger value="usage">Usage</TabsTrigger>

@@ -1,94 +1,39 @@
 import {
   ContextMenu,
   ContextMenuContent,
-  ContextMenuGroup,
   ContextMenuItem,
   ContextMenuTrigger,
+  Item,
+  ItemContent,
+  ItemDescription,
+  ItemTitle,
 } from "@prismshadow/penguin-kit"
+
+const sides = [
+  { side: "top", label: "Top" },
+  { side: "right", label: "Right" },
+  { side: "bottom", label: "Bottom" },
+  { side: "left", label: "Left" },
+] as const
 
 export function ContextMenuSides() {
   return (
     <div className="grid w-full max-w-sm grid-cols-2 gap-4">
-      <ContextMenu>
-        <ContextMenuTrigger
-          tabIndex={0}
-          className="flex aspect-video w-full max-w-xs items-center justify-center rounded-xl border border-dashed text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
-        >
-          <span className="hidden pointer-fine:inline-block">
-            Right click (top)
-          </span>
-          <span className="hidden pointer-coarse:inline-block">
-            Long press (top)
-          </span>
-        </ContextMenuTrigger>
-        <ContextMenuContent side="top">
-          <ContextMenuGroup>
+      {sides.map(({ side, label }) => (
+        <ContextMenu key={side}>
+          <ContextMenuTrigger tabIndex={0} render={<Item variant="outline" />}>
+            <ItemContent>
+              <ItemTitle>{label}</ItemTitle>
+              <ItemDescription>Right click or long press</ItemDescription>
+            </ItemContent>
+          </ContextMenuTrigger>
+          <ContextMenuContent side={side}>
             <ContextMenuItem>Open</ContextMenuItem>
             <ContextMenuItem>Rename</ContextMenuItem>
             <ContextMenuItem>Pin</ContextMenuItem>
-          </ContextMenuGroup>
-        </ContextMenuContent>
-      </ContextMenu>
-      <ContextMenu>
-        <ContextMenuTrigger
-          tabIndex={0}
-          className="flex aspect-video w-full max-w-xs items-center justify-center rounded-xl border border-dashed text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
-        >
-          <span className="hidden pointer-fine:inline-block">
-            Right click (right)
-          </span>
-          <span className="hidden pointer-coarse:inline-block">
-            Long press (right)
-          </span>
-        </ContextMenuTrigger>
-        <ContextMenuContent side="right">
-          <ContextMenuGroup>
-            <ContextMenuItem>Open</ContextMenuItem>
-            <ContextMenuItem>Rename</ContextMenuItem>
-            <ContextMenuItem>Pin</ContextMenuItem>
-          </ContextMenuGroup>
-        </ContextMenuContent>
-      </ContextMenu>
-      <ContextMenu>
-        <ContextMenuTrigger
-          tabIndex={0}
-          className="flex aspect-video w-full max-w-xs items-center justify-center rounded-xl border border-dashed text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
-        >
-          <span className="hidden pointer-fine:inline-block">
-            Right click (bottom)
-          </span>
-          <span className="hidden pointer-coarse:inline-block">
-            Long press (bottom)
-          </span>
-        </ContextMenuTrigger>
-        <ContextMenuContent side="bottom">
-          <ContextMenuGroup>
-            <ContextMenuItem>Open</ContextMenuItem>
-            <ContextMenuItem>Rename</ContextMenuItem>
-            <ContextMenuItem>Pin</ContextMenuItem>
-          </ContextMenuGroup>
-        </ContextMenuContent>
-      </ContextMenu>
-      <ContextMenu>
-        <ContextMenuTrigger
-          tabIndex={0}
-          className="flex aspect-video w-full max-w-xs items-center justify-center rounded-xl border border-dashed text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
-        >
-          <span className="hidden pointer-fine:inline-block">
-            Right click (left)
-          </span>
-          <span className="hidden pointer-coarse:inline-block">
-            Long press (left)
-          </span>
-        </ContextMenuTrigger>
-        <ContextMenuContent side="left">
-          <ContextMenuGroup>
-            <ContextMenuItem>Open</ContextMenuItem>
-            <ContextMenuItem>Rename</ContextMenuItem>
-            <ContextMenuItem>Pin</ContextMenuItem>
-          </ContextMenuGroup>
-        </ContextMenuContent>
-      </ContextMenu>
+          </ContextMenuContent>
+        </ContextMenu>
+      ))}
     </div>
   )
 }

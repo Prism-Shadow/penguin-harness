@@ -18,6 +18,10 @@ export const getTaskTree = (idleLimit?: number) =>
     query: typeof idleLimit === "number" ? { idleLimit } : undefined,
   });
 
+/** Stops the reply (or the compaction) a Session is at; the conversation stays. */
+export const abortSession = (sessionId: string) =>
+  apiFetch<void>(`/api/sessions/${encodeURIComponent(sessionId)}/abort`, { method: "POST" });
+
 /** Stops every running activity in a Session and archives it. */
 export const killTaskSession = (sessionId: string) =>
   apiFetch<void>(`/api/me/tasks/sessions/${encodeURIComponent(sessionId)}/kill`, {

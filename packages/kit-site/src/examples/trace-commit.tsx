@@ -136,7 +136,7 @@ export function TraceCommit() {
                 </SheetTrigger>
                 <SheetContent>
                   <SheetHeader>
-                    <SheetTitle className="font-mono text-[0.8125rem]">
+                    <SheetTitle className="font-mono text-sm">
                       <Truncate position="middle" title={file.path}>
                         {file.path}
                       </Truncate>
