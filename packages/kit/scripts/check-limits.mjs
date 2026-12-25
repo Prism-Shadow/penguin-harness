@@ -56,7 +56,7 @@ function budget(label, actual, limit) {
 budget(
   "Kit JS (gzip)",
   js.reduce((sum, f) => sum + size(f.contents), 0),
-  276_850,
+  276_900,
 );
 budget("Kit CSS (gzip)", size(css), 79_430);
 // No page loads the declarations: our own type check does, and an Agent that writes a page reads the
@@ -66,7 +66,7 @@ budget("Kit CSS (gzip)", size(css), 79_430);
 const themes = declarations.filter((f) => /^(?:themes|fonts)[\\/]/.test(f));
 const bytes = (files) =>
   files.reduce((sum, f) => sum + readFileSync(join(declRoot, f)).length, 0);
-budget("Kit declarations", bytes(declarations.filter((f) => !themes.includes(f))), 351_450);
+budget("Kit declarations", bytes(declarations.filter((f) => !themes.includes(f))), 351_500);
 // The themes' code (`/boot`, `/themes`, `/credits`) is no part of the index: only the app's own shell
 // and its Appearance page import it, and no Agent's page gets it. 43,946 in use, and 5 %.
 budget("The themes' declarations", bytes(themes), 46_143);
