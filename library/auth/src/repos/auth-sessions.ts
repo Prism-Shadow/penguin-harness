@@ -27,9 +27,9 @@ export interface SessionRevokedEvent {
 
 const AMR_TAG_PATTERN = /^[a-z0-9][a-z0-9._-]*$/;
 
-/** Validates and normalizes a single RFC 8176 AMR identifier (no commas, whitespace, or mixed case). */
-export function assertValidAmrTag(raw: string): string {
-  if (!AMR_TAG_PATTERN.test(raw)) {
+/** Validates a single RFC 8176 AMR identifier (string; no commas, whitespace, or mixed case). */
+export function assertValidAmrTag(raw: unknown): string {
+  if (typeof raw !== "string" || !AMR_TAG_PATTERN.test(raw)) {
     throw new Error(`Invalid AMR tag: ${JSON.stringify(raw)}`);
   }
   return raw;
@@ -96,7 +96,14 @@ export class AuthSessionsRepo implements AuthSessions {
   private emitRevoked(event: SessionRevokedEvent): void {
     for (const listener of [...this.revocationListeners]) {
       try {
-        listener(event);
+        const result: unknown = listener(event);
+        if (result !== null && typeof result === "object" && "then" in result) {
+          void Promise.resolve(result).catch((err) => {
+            console.error(
+              `[auth] session revocation listener failed: ${err instanceof Error ? err.message : String(err)}`,
+            );
+          });
+        }
       } catch (err) {
         console.error(
           `[auth] session revocation listener failed: ${err instanceof Error ? err.message : String(err)}`,
@@ -191,17 +198,20 @@ export class AuthSessionsRepo implements AuthSessions {
    * Clear a user's sessions matching an exact decoded AMR tag (including legacy NULL -> "password").
    * Used to end EVERY first-login session when a password is set.
    */
-  deleteByUserAndVia(userId: string, via: SessionViaValue): void {
+  deleteByUserAndVia(userId: string, via: string): void {
+    const tag = assertValidAmrTag(via);
     const rows = this.db
       .prepare("SELECT token_hash, via FROM auth_sessions WHERE user_id = ?")
       .all(userId) as Array<{ token_hash: string; via: string | null }>;
     const matchingHashes = rows
-      .filter((r) => decodeSessionAmr(r.via).includes(via))
+      .filter((r) => decodeSessionAmr(r.via).includes(tag))
       .map((r) => r.token_hash);
-    const del = this.db.prepare("DELETE FROM auth_sessions WHERE token_hash = ?");
-    for (const hash of matchingHashes) {
-      del.run(hash);
+    if (matchingHashes.length > 0) {
+      const placeholders = matchingHashes.map(() => "?").join(", ");
+      this.db
+        .prepare(`DELETE FROM auth_sessions WHERE token_hash IN (${placeholders})`)
+        .run(...matchingHashes);
     }
-    this.emitRevoked({ principalId: userId, factor: via });
+    this.emitRevoked({ principalId: userId, factor: tag });
   }
 }

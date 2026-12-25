@@ -11,10 +11,13 @@ import type { ClassCtx, Opaque, Slot } from "@prismshadow/penguin-core/kernel";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import type { AuthSessions, SessionRevokedEvent, SessionVia, UserFinder } from "./auth.js";
 import { assertValidAmrTag, decodeSessionAmr, sessionTokenHash } from "./repos/auth-sessions.js";
+import { LOCAL_API_TOKEN_VERIFIER_ID } from "./factors/local-api-token.js";
 import type { AuthClock, AuthConfig } from "./service.js";
 
-/** Legacy host-only session tags that login factors may not mint via `authenticate()`. */
+/** Legacy host-only session tags that contributed login factors/verifiers may not mint. */
 const RESERVED_FACTOR_AMR = new Set(["setup", "desktop", "remote", "token"]);
+/** Host-only session tags that no Bearer verifier (including the local token verifier) may emit. */
+const RESERVED_BEARER_AMR = new Set(["setup", "desktop", "remote"]);
 
 /** Verified identity context attached to an authenticated request or session. */
 export interface AuthContext {
@@ -140,23 +143,27 @@ export class AuthenticatorService implements Authenticator {
 
   setup(ctx?: ClassCtx): void {
     if (ctx?.contributions) {
-      const contributedFactors = (ctx.contributions.factors ?? []).map((c) => c.code as AuthFactor);
-      const contributedVerifiers = (ctx.contributions.tokenVerifiers ?? []).map(
-        (c) => c.code as TokenVerifier,
-      );
-      if (contributedFactors.length > 0) this.factors = [...this.factors, ...contributedFactors];
-      if (contributedVerifiers.length > 0) {
-        this.tokenVerifiers = [...this.tokenVerifiers, ...contributedVerifiers];
+      for (const c of ctx.contributions.factors ?? []) {
+        this.registerFactor(c.code as AuthFactor);
+      }
+      for (const c of ctx.contributions.tokenVerifiers ?? []) {
+        this.registerTokenVerifier(c.code as TokenVerifier);
       }
     }
     this.authSessions.deleteExpired(this.clock.now().toISOString());
   }
 
   registerFactor(factor: AuthFactor): void {
+    if (this.factors.some((existing) => existing.id === factor.id)) {
+      throw new Error(`Duplicate AuthFactor id: "${factor.id}".`);
+    }
     this.factors.push(factor);
   }
 
   registerTokenVerifier(verifier: TokenVerifier): void {
+    if (this.tokenVerifiers.some((existing) => existing.id === verifier.id)) {
+      throw new Error(`Duplicate TokenVerifier id: "${verifier.id}".`);
+    }
     this.tokenVerifiers.push(verifier);
   }
 
@@ -170,13 +177,24 @@ export class AuthenticatorService implements Authenticator {
         }
         const verified = verifier.verifyBearer(credentials.bearer);
         if (verified !== null) {
-          const amr = verified.amr.map((tag) => assertValidAmrTag(tag));
+          const amr = verified.amr.map((tag) => {
+            const valid = assertValidAmrTag(tag);
+            if (
+              RESERVED_BEARER_AMR.has(valid) ||
+              (valid === "token" && verifier.id !== LOCAL_API_TOKEN_VERIFIER_ID)
+            ) {
+              throw new Error(`TokenVerifier "${verifier.id}" returned reserved AMR "${valid}".`);
+            }
+            return valid;
+          });
           return {
             principalId: verified.principalId,
             amr,
             authTime: verified.authTime,
             verifierId: verifier.id,
-            via: projectSessionVia(amr),
+            // Bearer credentials always project to "token" in the legacy SessionVia enum so a
+            // contributed verifier can never confer cookie-only privileges ("setup" / "desktop").
+            via: "token",
             renewed: false,
           };
         }
@@ -198,7 +216,8 @@ export class AuthenticatorService implements Authenticator {
   sessionIsLive(token: string): boolean {
     const session = this.authSessions.findByTokenHash(sessionTokenHash(token));
     if (!session) return false;
-    return Date.parse(session.expiresAt) > this.clock.now().getTime();
+    if (Date.parse(session.expiresAt) <= this.clock.now().getTime()) return false;
+    return this.users.findById(session.userId) !== null;
   }
 
   onSessionRevoked(listener: (event: SessionRevokedEvent) => void): () => void {
@@ -255,7 +274,14 @@ export class AuthenticatorService implements Authenticator {
   resetThrottle(principalId: string): void {
     for (const factor of this.factors) {
       try {
-        factor.resetThrottle?.(principalId);
+        const result: unknown = factor.resetThrottle?.(principalId);
+        if (result !== null && typeof result === "object" && "then" in result) {
+          void Promise.resolve(result).catch((err) => {
+            console.error(
+              `[auth] factor "${factor.id}" resetThrottle failed: ${err instanceof Error ? err.message : String(err)}`,
+            );
+          });
+        }
       } catch (err) {
         console.error(
           `[auth] factor "${factor.id}" resetThrottle failed: ${err instanceof Error ? err.message : String(err)}`,

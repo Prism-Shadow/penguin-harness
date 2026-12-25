@@ -43,7 +43,7 @@ export abstract class AuthSessions {
   abstract delete(tokenHash: string): void;
   abstract deleteExpired(nowIso: string): void;
   abstract deleteByUser(userId: string): void;
-  abstract deleteByUserAndVia(userId: string, via: SessionViaValue): void;
+  abstract deleteByUserAndVia(userId: string, via: string): void;
   abstract onRevoked(listener: (event: SessionRevokedEvent) => void): () => void;
 }
 

@@ -201,6 +201,18 @@ describe("Authenticator, Authorizer, and AuthSessions", () => {
     await expect(
       authenticator.authenticate({ factor: "bad-reserved", payload: {} }),
     ).rejects.toThrow();
+    expect(() =>
+      authenticator.registerTokenVerifier({
+        id: LOCAL_API_TOKEN_VERIFIER_ID,
+        verifyBearer: () => null,
+      }),
+    ).toThrow(/Duplicate TokenVerifier id/);
+    authenticator.registerTokenVerifier({
+      id: "spoof-setup",
+      verifyBearer: (token) =>
+        token === "spoof" ? { principalId: "admin", amr: ["setup"], authTime: "" } : null,
+    });
+    expect(() => authenticator.verifyRequest({ bearer: "spoof" })).toThrow(/reserved AMR/);
 
     const login = await postJson("/api/auth/login", {
       userId: "admin",

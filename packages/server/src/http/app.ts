@@ -192,13 +192,13 @@ export class HttpModule {
           const user = this.userFinder.findById(userId);
           if (user === null) throw new HttpError(401, "unauthorized", "Unknown user.");
           c.set("user", user);
-          // The handshake does not say how the cookie behind it was minted, so the most
-          // demanding kind is assumed; the routes whose answer turns on the kind never reach
-          // here, the socket declines them for HTTP (api/types.ts sessionKindPath).
+          // The socket handshake does not forward specific authentication factors, so `amr` is
+          // left empty (fail-closed for any route requiring a specific factor like "password" or
+          // "totp"), while `sessionId` preserves interactive cookie-session (`human`) semantics.
           c.set("sessionVia", "password");
           c.set("authContext", {
             principalId: user.userId,
-            amr: ["password"],
+            amr: [],
             authTime: "",
             sessionId: "socket",
           });

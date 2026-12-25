@@ -28,11 +28,11 @@ import type { AuthContext } from "./authenticator.js";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
 
 export function requireHuman(c: {
-  var: { sessionVia: SessionVia; authContext?: AuthContext };
+  var: { sessionVia?: SessionVia; authContext?: AuthContext };
 }): void {
   const isHuman = c.var.authContext
     ? isHumanAuthContext(c.var.authContext)
-    : c.var.sessionVia !== "token";
+    : c.var.sessionVia !== undefined && c.var.sessionVia !== "token";
   if (!isHuman) {
     throw new HttpError(
       403,
