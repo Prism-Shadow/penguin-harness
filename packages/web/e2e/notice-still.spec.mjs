@@ -286,10 +286,12 @@ for (const width of WIDTHS)
         // The icon plays its entrance.
         await page.waitForTimeout(1500);
         const { strip, icon, title, next } = await around(page);
-        expect.soft(strip[0], `${path}: under the icon`).toBeGreaterThan(icon);
-        expect.soft(strip[0], `${path}: under the title`).toBeGreaterThan(title[1]);
         // A tenth of a px is rounding.
-        expect.soft(strip[1], `${path}: over the first heading`).toBeLessThan(next[0] + 0.1);
+        expect.soft(strip[0], `${path}: under the icon`).toBeGreaterThan(icon - 0.1);
+        expect.soft(strip[0], `${path}: under the title`).toBeGreaterThan(title[1]);
+        // The strip's own line, 1 px, may lie on the empty top of the words' box, as under Account's
+        // icon, which is a little taller: the letters begin some 5 px under that.
+        expect.soft(strip[1], `${path}: over the first heading`).toBeLessThan(next[0] + 1);
         if (path === "appearance") await picture(page, `touch-${width}-${textSize}`);
       }
     });
