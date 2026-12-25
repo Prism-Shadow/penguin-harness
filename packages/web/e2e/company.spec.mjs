@@ -163,15 +163,16 @@ test("company mode: create the organization, meet the CEO, see the board and the
   expect(hired.ok(), "hire").toBeTruthy();
   await page.goto(`/org/${projectId}/${ORG}/chart`);
   // The chart fits whatever width the page has: nobody is cut off, nothing scrolls sideways.
-  const developer = page.locator(`[data-org-person="${ORG}_dev"]`);
-  const wide = page.viewportSize();
+  // In a page of its own: one that was resized no longer drags text, which this walk does later.
+  const narrow = await page.context().newPage();
+  await narrow.goto(`/org/${projectId}/${ORG}/chart`);
   for (const width of [1440, 1000, 700, 390]) {
-    await page.setViewportSize({ width, height: 800 });
-    await expect(developer).toBeVisible();
+    await narrow.setViewportSize({ width, height: 800 });
+    await expect(narrow.locator(`[data-org-person="${ORG}_dev"]`)).toBeVisible();
     await expect
       .poll(
         () =>
-          page.evaluate(() => {
+          narrow.evaluate(() => {
             const chart = document.querySelector("[data-slot=org-chart]").getBoundingClientRect();
             const people = [...document.querySelectorAll("[data-org-person]")];
             const outside = people.filter((person) => {
@@ -188,14 +189,14 @@ test("company mode: create the organization, meet the CEO, see the board and the
       )
       .toEqual([2, 0, false]);
   }
-  await page.setViewportSize(wide);
+  await narrow.close();
   // Hiring starts from the bar, and there the form asks whom the newcomer reports to.
   await page.getByRole("button", { name: "招募员工" }).click();
   await expect(page.getByRole("dialog").getByLabel("上级")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
   // A person opens with a click, and the desk is the main thing there.
-  await developer.click();
+  await page.locator(`[data-org-person="${ORG}_dev"]`).click();
   await page.getByRole("dialog").getByRole("button", { name: "打开工位会话" }).click();
   await expect(page).toHaveURL(/\/chat\/session-/);
   await expect(page.getByText("Dana Dev 的工位").first()).toBeVisible();
