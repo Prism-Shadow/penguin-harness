@@ -3,7 +3,7 @@
 - **Date:** 2026-12-24
 - **Type:** fix
 - **Scope:** `core`
-- **PR:** [#2451](https://github.com/Prism-Shadow/penguin-harness/pull/2451)
+- **PR:** [#2523](https://github.com/Prism-Shadow/penguin-harness/pull/2523), [#2451](https://github.com/Prism-Shadow/penguin-harness/pull/2451)
 
 [中文版](2026-12-24-steer-with-audio.zh.md)
 
