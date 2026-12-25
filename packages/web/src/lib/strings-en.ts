@@ -7722,9 +7722,9 @@ Example: Optimize the current app's interface so complete beginners with no tech
       unsupported: "This kind of file has no preview. Download it to read it.",
       failed: (detail: string): string => `The file did not open: ${detail}`,
     },
-    /** Spend against a budget, and the unbounded case. */
+    /** Spend against a budget, and the case without a limit. */
     spendOfBudget: (spend: string, budget: string): string => `${spend} / ${budget}`,
-    noBudget: "Unbounded",
+    noBudget: "No limit",
     budgetUnit: (symbol: string): string => `${symbol} / month`,
     budgetStoredAs: (amount: string): string => `Stored as ${amount} / month`,
     /** The 工位 group under the company sidebar's channel list: one row per employee. */
@@ -8093,7 +8093,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
       unpriced: "Some models have no price, so the real spend is higher.",
       budget: "Budget",
       editBudget: "Edit budget",
-      budgetPlaceholder: "Unbounded",
+      budgetPlaceholder: "No limit",
       clearBudget: "Clear",
       budgetSaved: "Budget updated",
       own: "Own spend",
