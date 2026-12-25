@@ -777,8 +777,8 @@ Tree
 
 Who reports to whom, as boxes joined by lines, fitted to any width.
 
-- Exports: `OrgChart`, `orgChartLayout`
-- Types: `OrgChartNode`, `OrgChartLayout`, `OrgChartPlace`
+- Exports: `OrgChart`
+- Types: `OrgChartNode`
 - Full page, every example's source inline: `/docs/components/org-chart.md` on the kit site
 
 ### Usage

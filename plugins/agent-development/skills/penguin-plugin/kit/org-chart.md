@@ -2,7 +2,7 @@
 
 Who reports to whom, as boxes joined by lines, fitted to any width.
 
-Import from `@prismshadow/penguin-kit`: `OrgChart`, `orgChartLayout`.
+Import from `@prismshadow/penguin-kit`: `OrgChart`.
 
 ## Props
 
