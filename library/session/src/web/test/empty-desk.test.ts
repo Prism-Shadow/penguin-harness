@@ -6,7 +6,8 @@
  *   first of the tickets they have open: not somebody else's, not a finished one. One of them opens.
  * - Given the tickets can't be read, then the desk still says whose it is.
  * - Given the employees aren't there yet, then nothing stands in their place; given that they can't
- *   be read, or a conversation of no organization, then the brand does.
+ *   be read, no organization is open to read them of, or a conversation of no organization, then the
+ *   brand does.
  */
 import { afterEach, expect, it, vi } from "vitest";
 import { createElement as h } from "react";
@@ -25,6 +26,9 @@ const openTicket = vi.fn();
 const company = (over: object = {}) =>
   ({
     currentOrg: { projectId: "p", orgId: "harbour", name: "Harbour" },
+    currentOrgKey: "p/harbour",
+    lastOrgKey: "p/harbour",
+    workMode: "company",
     orgChart: {
       employees: [
         {
@@ -91,6 +95,8 @@ it("waits for the employees, and shows the brand where there are none", async ()
   expect((await show(company({ orgChart: null }), DESK)).container.textContent).toBe("");
   const failed = company({ orgChart: null, orgChartError: "failed" });
   expect((await show(failed, DESK)).container.textContent).not.toBe("");
+  const none = { currentOrg: null, currentOrgKey: null, lastOrgKey: null, orgChart: null };
+  expect((await show(company(none), DESK)).container.textContent).not.toBe("");
   const own = { sessionId: "s1" } as unknown as SessionInfo;
   const { container } = await show(company({ currentOrg: null, orgChart: null }), own);
   expect(container.textContent).not.toBe("");
