@@ -235,14 +235,14 @@ describe("ShortcutsSection", () => {
     expect(html).not.toContain(S.shortcuts.desktopMenuReserved);
   });
 
-  it("says on a folded group that keys are taken twice only when a row in it says so", () => {
-    const { groupConflict } = S.shortcuts;
-    const editor = SHORTCUT_COMMANDS.filter((cmd) => cmd.group === "editor").length;
-    const terminal = SHORTCUT_COMMANDS.filter((cmd) => cmd.group === "terminal").length;
+  it("says on the fold that keys are taken twice only when a row in it says so", () => {
+    const folded = SHORTCUT_COMMANDS.filter((cmd) => cmd.group !== "general").length;
+    const { groupConflict, more } = S.shortcuts;
     // The editor keeps its Save, so the row of New chat says it.
     setBinding("chat.new", parseChord("Mod+KeyS"));
-    expect(render()).not.toContain(groupConflict(editor));
+    expect(render()).toContain(more);
+    expect(render()).not.toContain(groupConflict(folded));
     setBinding("chat.new", parseChord("Ctrl+Backquote"));
-    expect(render()).toContain(groupConflict(terminal));
+    expect(render()).toContain(groupConflict(folded));
   });
 });

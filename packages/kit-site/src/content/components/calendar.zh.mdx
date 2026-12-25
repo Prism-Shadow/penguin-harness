@@ -8,7 +8,7 @@ links:
   doc: https://react-day-picker.js.org
 ---
 
-{/* en: sha256:8a8c0df8a1d9 */}
+{/* en: sha256:5b010e1776ce */}
 
 <ComponentPreview
   name="calendar-demo"
@@ -36,7 +36,6 @@ export function CalendarDemo() {
       mode="single"
       selected={date}
       onSelect={setDate}
-      className="rounded-lg border"
     />
   )
 }
@@ -80,7 +79,7 @@ export function JalaliCalendar() {
   name="calendar-hijri"
   title="波斯历 / 回历 / 贾拉里历"
   description="波斯历日历。"
-  previewClassName="h-[400px]"
+  previewClassName="h-100"
 />
 
 ## 选中日期（带时区） \{#selected-date-with-timezone\}
@@ -113,7 +112,7 @@ export function CalendarWithTimezone() {
 
 ## 基础 \{#basic\}
 
-基础的 Calendar。这里用 `className="rounded-lg border"` 设置了样式。
+基础的 Calendar。它不带边框，放进 `Card` 或弹出层里使用。
 
 <ComponentPreview
   name="calendar-basic"
@@ -126,7 +125,7 @@ export function CalendarWithTimezone() {
 
 <ComponentPreview
   name="calendar-range"
-  previewClassName="h-[36rem] md:h-96"
+  previewClassName="h-144 md:h-96"
 />
 
 ## 年月选择 \{#month-and-year-selector\}
@@ -142,14 +141,14 @@ export function CalendarWithTimezone() {
 
 <ComponentPreview
   name="calendar-presets"
-  previewClassName="h-[650px]"
+  previewClassName="h-162.5"
 />
 
 ## 日期和时间选择 \{#date-and-time-picker\}
 
 <ComponentPreview
   name="calendar-time"
-  previewClassName="h-[600px]"
+  previewClassName="h-150"
 />
 
 ## 已预订的日期 \{#booked-dates\}
@@ -165,30 +164,10 @@ export function CalendarWithTimezone() {
   name="calendar-custom-days"
   title="自定义单元格尺寸"
   description="单元格尺寸可自定义、随屏幕响应的日历。"
-  className="**:[.preview]:h-[560px]"
+  previewClassName="h-140"
 />
 
-可以用 CSS 变量 `--cell-size` 自定义日历单元格的尺寸。也可以按断点设不同的值，让它随屏幕响应：
-
-```tsx showLineNumbers fragment
-<Calendar
-  mode="single"
-  selected={date}
-  onSelect={setDate}
-  className="rounded-lg border [--cell-size:--spacing(11)] md:[--cell-size:--spacing(12)]"
-/>
-```
-
-或者用固定值：
-
-```tsx showLineNumbers fragment
-<Calendar
-  mode="single"
-  selected={date}
-  onSelect={setDate}
-  className="rounded-lg border [--cell-size:2.75rem] md:[--cell-size:3rem]"
-/>
-```
+用 CSS 变量 `--cell-size` 改变日期格子的大小，也可以按断点设置。
 
 ## 周数 \{#week-numbers\}
 

@@ -37,7 +37,7 @@ export function DrawerDialogDemo() {
         <DialogTrigger render={<Button variant="outline" />}>
           Rename machine
         </DialogTrigger>
-        <DialogContent className="sm:max-w-[425px]">
+        <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>Rename machine</DialogTitle>
             {/* copy-ignore-next-line 41: the same form, once as a dialog and once as a drawer */}

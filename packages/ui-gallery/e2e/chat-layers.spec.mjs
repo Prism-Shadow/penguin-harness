@@ -16,7 +16,10 @@ for (const width of [390, 1440]) {
     // A phone opens the list of categories, a desktop window the first category's page.
     const settings = page.locator("[data-settings-page]");
     await expect(settings).toBeVisible();
-    await expect(settings).toHaveAttribute("data-settings-page", width < 768 ? "index" : "account");
+    await expect(settings).toHaveAttribute(
+      "data-settings-page",
+      width < 768 ? "index" : "appearance",
+    );
     // The conversation stays mounted behind the page, its composer hidden and without the caret.
     const composer = page.locator("textarea[data-slot=prompt-input-textarea]");
     await expect(composer).toBeAttached();
@@ -36,7 +39,7 @@ test("a narrow Settings deep link names its page, on the page and in the list", 
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`${chat}&open=settings.users`);
-  const title = page.getByRole("heading", { level: 1, name: "Users & organization" });
+  const title = page.getByRole("heading", { level: 1, name: "Account & users" });
   // The whole name, not only a part of it: nothing past its box or the window's edges.
   const expectWhole = (item) =>
     expect
@@ -53,7 +56,7 @@ test("a narrow Settings deep link names its page, on the page and in the list", 
   const list = page.getByRole("navigation", { name: "Settings categories" });
   const selected = list.locator('[aria-current="page"]');
   await page.getByRole("button", { name: /Toggle sidebar|^Chats/ }).click();
-  await expect(selected).toHaveText("Users & organization");
+  await expect(selected).toHaveText("Account & users");
   await expect(selected).toBeInViewport({ ratio: 1 });
   await page.keyboard.press("Escape");
   await expect(list).toBeHidden();

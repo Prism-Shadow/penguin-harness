@@ -19,7 +19,8 @@
  *   onto the drop targets;
  * - after configuring a model and sending the first message, Files can move to the bottom
  *   and enter fullscreen immediately, even when the original draft page is still mounted;
- * - the Memory tool opened from the Shortcuts menu lists the Session's memory in one request, and a listing
+ * - the Memory tool opened from the Shortcuts menu lists the Session's memory in one request; an
+ *   opened memory says its sentence once and is deleted from there; and a listing
  *   that cannot be read shows its failure and report instead of waiting forever (reopened from
  *   the start page its closed tab left);
  * - an explicit button expands the right dock across the Session, or the bottom dock up to its
@@ -616,6 +617,12 @@ test("the Memory tool opened from Shortcuts lists the Agent's memory; a listing 
           index: "- [Tea](tea.md) — prefers green tea\n",
           files: [
             { name: "tea.md", content: "---\nname: tea\ndescription: Prefers green tea\n---\n" },
+            {
+              name: "cups.md",
+              content:
+                "---\nname: cups\ndescription: Counts cups in twos\n---\n\nCounts cups in twos.\n\n" +
+                "**Why:** The tray holds pairs.\n**How to apply:** Round up.\n",
+            },
           ],
         },
       },
@@ -642,6 +649,23 @@ test("the Memory tool opened from Shortcuts lists the Agent's memory; a listing 
     socket.calls.filter((call) => call.path.includes("/memory")).map((call) => call.path),
   ).toEqual([listing]);
 
+  // Opened, a memory says its sentence once, with the reason and the use apart, and goes from here.
+  const sentence = panel.getByText("Counts cups in twos", { exact: true });
+  // A row is a button, and a button centres its words: a sentence over two lines starts at the left.
+  await expect(sentence).toHaveCSS("text-align", "start");
+  await sentence.click();
+  await expect(panel.getByRole("heading", { name: "Counts cups in twos" })).toBeVisible();
+  await expect(panel.getByText(/Counts cups in twos/)).toHaveCount(1);
+  await expect(panel.locator("dt").filter({ hasText: "Why" })).toBeVisible();
+  await expect(panel.locator("dd").filter({ hasText: "The tray holds pairs." })).toBeVisible();
+  await expect(panel.getByRole("button", { name: "Edit", exact: true })).toBeVisible();
+  await panel.getByRole("button", { name: "Delete", exact: true }).click();
+  const question = page.getByRole("alertdialog");
+  await expect(question).toContainText("Counts cups in twos");
+  await question.getByRole("button", { name: "Delete", exact: true }).click();
+  await expect(panel.getByText("Prefers green tea", { exact: true })).toBeVisible();
+  await expect(panel.getByText("Counts cups in twos", { exact: true })).toHaveCount(0);
+
   // The same tool, reopened from the start page its closed tab left while the Agent's memory
   // cannot be read: the failure and its report take the list's place, and nothing is left
   // waiting.
@@ -658,7 +682,7 @@ test("the Memory tool opened from Shortcuts lists the Agent's memory; a listing 
   await expect(panel.locator('[data-slot="skeleton"], [data-slot="spinner"]')).toHaveCount(0);
 });
 
-test("a whole dock moves to the other edge; a single tab moves by drag onto the drop target", async ({
+test("a whole dock moves to the other edge; a single tab moves by drag, onto the place drawn for it", async ({
   page,
 }) => {
   await provisionAndLogin(page.request, U, P);
@@ -684,24 +708,112 @@ test("a whole dock moves to the other edge; a single tab moves by drag onto the 
   // The shown tab (trace, active before the move) stays the shown tab after it.
   await expect(bottom.locator(traceTab)).toHaveAttribute("aria-selected", "true");
 
-  // Drag the workspace tab out of the strip: the edge overlay appears; dropping on the
-  // RIGHT target splits it back out into its own right dock.
+  // Out of the strip the tab goes with the hand, and the one place it can go to is drawn.
   const wsTab = toolTab(bottom, "workspace");
-  const wb = await wsTab.boundingBox();
-  await page.mouse.move(wb.x + wb.width / 2, wb.y + wb.height / 2);
+  const picture = page.locator(".pk-drag-picture");
+  const landing = page.getByTestId("dock-landing");
+  const layer = (el) => el.evaluate((node) => Number(getComputedStyle(node).zIndex));
+  const lift = async (from = wsTab) => {
+    const tab = await from.boundingBox();
+    await page.mouse.move(tab.x + tab.width / 2, tab.y + tab.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(tab.x + tab.width / 2 - 40, tab.y - 60, { steps: 5 });
+    await expect(landing).toBeVisible();
+    return landing.boundingBox();
+  };
+  const place = await lift();
+  await expect(landing).toHaveText("移到右侧");
+  await expect(landing).not.toHaveAttribute("data-over");
+  await expect(picture).toContainText("文件");
+  // Nothing shows through the tab in the hand, whose own ground was the pointer's.
+  const ground = await picture.evaluate((el) => getComputedStyle(el).backgroundColor);
+  expect(ground).not.toMatch(/transparent|rgba|\//);
+  // The place is drawn under the thing in the hand, not over it.
+  expect(await layer(landing)).toBeLessThan(await layer(page.locator(".pk-drag-layer")));
+  // Let go outside it, or given up with Escape over it, everything stays.
+  await page.mouse.up();
+  await expect(landing).toHaveCount(0);
+  await expect(bottom.locator('[data-testid="dock-tab"]')).toHaveCount(2);
+  await expect(picture).toHaveCount(0);
+  // By its header the whole dock goes. The place at the right lies over that header's own end: a press
+  // that slips along it moves nothing, and out of the header the place is there.
+  const header = await bottom.getByTestId("dock-header").boundingBox();
+  const at = { x: place.x + place.width / 2, y: header.y + header.height / 2 };
+  await page.mouse.move(at.x, at.y);
   await page.mouse.down();
-  await page.mouse.move(wb.x + wb.width / 2 + 10, wb.y - 120, { steps: 5 });
-  await expect(page.getByTestId("dock-layout-widget")).toBeVisible();
-  const target = page.locator('[data-testid="dock-layout-target"][data-dock-pos="right"]');
-  const tb = await target.boundingBox();
-  await page.mouse.move(tb.x + tb.width / 2, tb.y + tb.height / 2, { steps: 4 });
-  await expect(page.locator('[data-testid="dock-layout-preview"][data-pos="right"]')).toBeVisible();
+  await page.mouse.move(at.x + 12, at.y, { steps: 4 });
+  await expect(picture).toBeVisible();
+  await expect(landing).toHaveCount(0);
+  await page.mouse.up();
+  await expect(picture).toHaveCount(0);
+  await expect(dockAt(page, "right")).toHaveCount(0);
+  await page.mouse.move(at.x, at.y);
+  await page.mouse.down();
+  await page.mouse.move(at.x, at.y - 80, { steps: 4 });
+  await expect(landing).toHaveAttribute("data-over", "");
+  await page.keyboard.press("Escape");
+  await page.mouse.up();
+  await expect(landing).toHaveCount(0);
+  await expect(bottom.locator('[data-testid="dock-tab"]')).toHaveCount(2);
+  // The place's name stands still, in full ink, while the hand goes into it, over the name and out.
+  const strip = await wsTab.boundingBox();
+  await lift();
+  await expect.poll(() => landing.evaluate((el) => getComputedStyle(el).opacity)).toBe("1");
+  await landing.evaluate((el) => {
+    const name = el.querySelector("span");
+    const seen = new Set();
+    window.__name = seen;
+    const look = () => {
+      const { x, y, width, height } = name.getBoundingClientRect();
+      seen.add([x, y, width, height, name.textContent, getComputedStyle(el).opacity].join(" "));
+      if (el.isConnected) requestAnimationFrame(look);
+    };
+    look();
+  });
+  const name = await landing.locator("span").boundingBox();
+  await page.mouse.move(name.x + name.width / 2, name.y + name.height / 2, { steps: 12 });
+  await expect(landing).toHaveAttribute("data-over", "");
+  await page.mouse.move(place.x - 60, place.y + place.height / 2, { steps: 8 });
+  await expect(landing).not.toHaveAttribute("data-over");
+  await page.mouse.move(place.x + place.width / 2, place.y + place.height / 2, { steps: 8 });
+  await expect(landing).toHaveAttribute("data-over", "");
+  expect(await page.evaluate(() => [...window.__name])).toHaveLength(1);
+  // Escape: both frames go, the place it left and the place it would go to, and the tab is back.
+  await expect(page.locator("[data-lifted]")).toHaveCount(1);
+  await page.keyboard.press("Escape");
+  await expect(landing).toHaveCount(0);
+  await expect(picture).toHaveCount(0);
+  await expect(page.locator("[data-lifted]")).toHaveCount(0);
+  await page.mouse.up();
+  await expect(bottom.locator('[data-testid="dock-tab"]')).toHaveCount(2);
+  expect(await wsTab.boundingBox()).toEqual(strip);
+  // Let go over it, the panel stands exactly there.
+  await lift();
+  await page.mouse.move(place.x + 20, place.y + 40, { steps: 4 });
+  await expect(landing).toHaveAttribute("data-over", "");
   await page.mouse.up();
   await expect(toolTab(dockAt(page, "right"), "workspace")).toHaveAttribute(
     "aria-selected",
     "true",
   );
   await expect(bottom.locator(traceTab)).toBeVisible();
+  await expect
+    .poll(async () => {
+      const box = await dockAt(page, "right").boundingBox();
+      return Math.max(...["x", "y", "width", "height"].map((k) => Math.abs(box[k] - place[k])));
+    })
+    .toBeLessThanOrEqual(1);
+
+  // A dock's only tab takes its dock along: the strip it was dragged from leaves the page.
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  const beside = await lift(bottom.locator(traceTab));
+  await page.mouse.move(beside.x + 40, beside.y + 80, { steps: 4 });
+  await page.mouse.up();
+  await expect(dockAt(page, "bottom")).toHaveCount(0);
+  await expect(dockAt(page, "right").locator('[data-testid="dock-tab"]')).toHaveCount(2);
+  await expect(picture).toHaveCount(0);
+  expect(errors).toEqual([]);
 });
 
 test("sizes and the arrangement survive a reload; hidden stays hidden", async ({ page }) => {

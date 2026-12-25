@@ -5,7 +5,8 @@
  *   the sidebar folds, unfolds, or folds and is turned back halfway, then in every frame its
  *   paragraphs stand at one edge, also those that came on the way, none lies over the next, no hole
  *   opens between two, and the text ends where it ended.
- * - And none of the text is cut off at the edge of the column it is on its way to.
+ * - And turned back right after it began, no text goes past the place it came from.
+ * - And none of the text is cut off at the edge of the column it is on its way to, nor paler there.
  * - And scrolled up, the text on screen goes to its place the same way: at 1440 px, where its lines
  *   stay the same, no paragraph moves up or down at all.
  * - And with the reply finished, a reader further up has the same text at the same height again once
@@ -121,6 +122,8 @@ const WAYS = [
   { name: "folds", folded: false },
   { name: "unfolds", folded: true },
   { name: "folds and is turned back", folded: false, backAfter: 150 },
+  // The page has only just begun its way, behind the edge.
+  { name: "folds and is turned back at once", folded: false, backAfter: 70 },
   // The browser scrolls after the text when the lines over it wrap anew, but not in every frame.
   { name: "folds and is turned back, not held by the browser,", backAfter: 150, unheld: true },
 ];
@@ -154,6 +157,8 @@ for (const width of [1440, 820])
           const lefts = parts.map((part) => part.left);
           const apart = Math.max(...lefts) - Math.min(...lefts);
           if (apart > STILL) say(`${apart.toFixed()} px between the edges`);
+          const past = Math.max(...lefts) - frames[0][0].left;
+          if (backAfter && past > STILL) say(`${past.toFixed()} px past where the text began`);
           parts.slice(1).forEach((part, k) => {
             const gap = part.top - parts[k].end;
             // Five lines become three without the sidebar: what is under them closes up on the way.
@@ -186,14 +191,15 @@ for (const [name, folded] of [
     await page.addStyleTag({
       content: ":root { --duration-spring-spatial-default: 600s !important; }",
     });
-    const { x, y } = await page.evaluate(async (folded) => {
+    const { x, y, mask } = await page.evaluate(async (folded) => {
       const column = document.querySelector('[data-pane] [data-slot="markdown"][data-reveal]');
       const carried = () => column.getAnimations({ subtree: true }).some(({ id }) => id === "fold");
       document.querySelector('[data-slot="window-nav"] button').click();
       while (!carried()) await new Promise((done) => requestAnimationFrame(done));
       const { left, right } = column.getBoundingClientRect();
       const view = column.closest('[data-slot="message-scroller-viewport"]');
-      return { x: folded ? left - 60 : right + 4, y: view.getBoundingClientRect().top + 60 };
+      const { maskImage: mask } = getComputedStyle(column);
+      return { x: folded ? left - 60 : right + 4, y: view.getBoundingClientRect().top + 60, mask };
     }, folded);
     const strip = await page.screenshot({ clip: { x, y, width: 56, height: 400 } });
     await stop();
@@ -213,6 +219,8 @@ for (const [name, folded] of [
       },
       `data:image/png;base64,${strip.toString("base64")}`,
     );
+    // One without an edge would cut nothing off, but its tiles join there, in the letters.
+    expect(mask, "the veil over the fresh text, on the way").toBe("none");
     expect(ink, "dark pixels in the strip beside the column").toBeGreaterThan(200);
   });
 

@@ -21,7 +21,7 @@ it("reads the row a page says", () => {
         ],
       },
       { id: "jobs", label: "History", value: "3", choices: [{ value: "3", label: "Tides" }] },
-      { id: "rail", label: "Ask AI", icon: "panel", pressed: false },
+      { id: "rail", label: "Ask AI", icon: "panel", pressed: false, hint: "Show  Ask AI" },
       { id: "present", label: "Present", icon: "play", primary: true, disabled: true },
     ],
   });
@@ -56,6 +56,7 @@ it("reads the row a page says", () => {
         primary: false,
         icon: "panel",
         pressed: false,
+        hint: "Show Ask AI",
       },
       { id: "present", label: "Present", disabled: true, primary: true, icon: "play" },
     ],
@@ -113,12 +114,9 @@ it("leaves out what is wrong and keeps the rest", () => {
 });
 
 it("is said by the built-in apps with one and the same helper", () => {
-  const said = [
-    "use-bento-slides/workbenches/slides",
-    "multimodal-tools/workbenches/images",
-    "penguin-support/workbenches/support",
-  ].map((app) =>
-    readFileSync(new URL(`../../../plugins/${app}/ui/title-row.js`, import.meta.url), "utf8"),
+  const said = ["use-bento-slides/workbenches/slides", "multimodal-tools/workbenches/images"].map(
+    (app) =>
+      readFileSync(new URL(`../../../plugins/${app}/ui/title-row.js`, import.meta.url), "utf8"),
   );
   expect(new Set(said).size).toBe(1);
 });

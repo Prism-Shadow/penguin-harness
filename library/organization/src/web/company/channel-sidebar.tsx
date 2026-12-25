@@ -39,6 +39,8 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
   SidebarMenuSkeleton,
+  SidebarOpenOnly,
+  SidebarRailOnly,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
@@ -49,10 +51,7 @@ import { CircleAlertIcon } from "lucide-react";
 import type { KubaiIconComponent } from "kubai-icons-react";
 import {
   CornerDot,
-  OpenOnly,
-  RowFill,
   S,
-  SIDEBAR_ROW,
   api,
   orgChannelPath,
   shownCount,
@@ -193,6 +192,14 @@ function ChannelRow({
   return (
     <SidebarMenuItem>
       <SidebarMenuButton
+        icon={
+          <>
+            <SidebarGlyph icon={sidebarChannelGlyph(channel.channelId)} />
+            <SidebarRailOnly render={<span />} className="absolute inset-0">
+              <RailUnread show={unread} mention={channel.mentionsMe > 0} />
+            </SidebarRailOnly>
+          </>
+        }
         size="compact"
         isActive={active}
         render={<NavLink to={orgChannelPath(projectId, orgId, channel.channelId)} />}
@@ -204,23 +211,12 @@ function ChannelRow({
             ? { hidden: false, children: `${name} · ${channel.purpose}` }
             : name
         }
-        className={`${SIDEBAR_ROW} ${unread ? "font-medium text-sidebar-foreground" : "text-muted-foreground"}`}
+        className={unread ? "font-medium text-sidebar-foreground" : "text-muted-foreground"}
       >
-        <RowFill
-          icon={
-            <>
-              <SidebarGlyph icon={sidebarChannelGlyph(channel.channelId)} />
-              <span data-only="rail" className="absolute inset-0">
-                <RailUnread show={unread} mention={channel.mentionsMe > 0} />
-              </span>
-            </>
-          }
-        >
-          <span className="min-w-0 flex-1 truncate">{label}</span>
-          <MentionBadge show={channel.mentionsMe > 0} />
-        </RowFill>
+        <span className="min-w-0 flex-1 truncate">{label}</span>
+        <MentionBadge show={channel.mentionsMe > 0} />
       </SidebarMenuButton>
-      <OpenOnly>
+      <SidebarOpenOnly>
         <UnreadBadge show={unread && join === undefined} count={channel.unread} />
         {join !== undefined && (
           /* Shown on hover and on focus, so a keyboard reaches it; the row's label keeps its
@@ -240,7 +236,7 @@ function ChannelRow({
             <TooltipContent side="right">{S.company.channels.join}</TooltipContent>
           </Tooltip>
         )}
-      </OpenOnly>
+      </SidebarOpenOnly>
     </SidebarMenuItem>
   );
 }
@@ -307,17 +303,17 @@ export function ChannelSidebar({
   return (
     <>
       <SidebarGroup className="px-0">
-        <OpenOnly>
+        <SidebarOpenOnly>
           <SidebarGroupLabel>{S.company.channels.listTitle}</SidebarGroupLabel>
           <NewChannelButton
             projectId={projectId}
             orgId={orgId}
             {...(onNavigate ? { onNavigate } : {})}
           />
-        </OpenOnly>
+        </SidebarOpenOnly>
         <SidebarGroupContent>
           {!loaded || nothing ? (
-            <OpenOnly>
+            <SidebarOpenOnly>
               {loaded ? (
                 <p className="px-2 text-xs text-muted-foreground">
                   {S.company.channels.noChannels}
@@ -345,7 +341,7 @@ export function ChannelSidebar({
                   ))}
                 </SidebarMenu>
               )}
-            </OpenOnly>
+            </SidebarOpenOnly>
           ) : (
             <SidebarMenu compact>
               {groups.allHands !== null && row(groups.allHands)}
@@ -356,12 +352,12 @@ export function ChannelSidebar({
       </SidebarGroup>
       {groups.others.length > 0 && (
         <SidebarGroup className="px-0">
-          <OpenOnly>
+          <SidebarOpenOnly>
             <SidebarGroupLabel className="gap-1.5">
               {S.company.channels.others}
               <span className="tabular-nums">{groups.others.length}</span>
             </SidebarGroupLabel>
-          </OpenOnly>
+          </SidebarOpenOnly>
           <SidebarGroupContent>
             <SidebarMenu compact>{groups.others.map((c) => row(c, true))}</SidebarMenu>
           </SidebarGroupContent>
@@ -374,7 +370,7 @@ export function ChannelSidebar({
           className="group/collapsible"
         >
           <SidebarGroup className="px-0">
-            <OpenOnly>
+            <SidebarOpenOnly>
               <SidebarGroupLabel render={<CollapsibleTrigger />} className="w-full gap-1.5">
                 {S.company.channels.archivedGroup}
                 <span className="tabular-nums">{groups.archived.length}</span>
@@ -383,7 +379,7 @@ export function ChannelSidebar({
                   className="ml-auto motion-chevron group-data-open/collapsible:rotate-180"
                 />
               </SidebarGroupLabel>
-            </OpenOnly>
+            </SidebarOpenOnly>
             <CollapsibleContent>
               <SidebarGroupContent>
                 <SidebarMenu compact>{groups.archived.map((c) => row(c))}</SidebarMenu>

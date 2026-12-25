@@ -30,7 +30,7 @@ export function PatternAsking() {
       items={items}
       defaultItem="database"
       shortcuts="numbers"
-      className="max-w-md rounded-xl border bg-card p-4"
+      className="max-w-md"
       onSubmit={(event) => {
         event.preventDefault()
         const value = new FormData(event.currentTarget).get("database")

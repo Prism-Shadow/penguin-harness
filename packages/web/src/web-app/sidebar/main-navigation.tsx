@@ -12,6 +12,8 @@ import {
   SidebarMenuSub,
   SidebarMenuSubButton,
   SidebarMenuSubItem,
+  SidebarOpenOnly,
+  SidebarRailOnly,
   cn,
 } from "@prismshadow/penguin-kit";
 import { navChildKeysFor, navKeysFor } from "../../lib/nav-pages";
@@ -20,7 +22,7 @@ import { APP_CENTER_PATH } from "../../lib/app-center-path";
 import { isPlainClick } from "../../lib/shortcuts/plain-click";
 import { pageTitle } from "../index";
 import { isCurrentPath } from "./router-link";
-import { SIDEBAR_ROW, RowFill, useSidebarFolded } from "./fold-row";
+import { useSidebarFolded } from "./fold-row";
 import { CornerDot } from "../../components/ui/corner-mark";
 import { noteLabel } from "../../lib/nav-note";
 import { DestinationIcon, pageApp } from "./nav-icon";
@@ -67,7 +69,7 @@ function NavRow({
   return (
     <SidebarMenuButton
       size="compact"
-      className={cn(SIDEBAR_ROW, ROW_MENU_MARK, className)}
+      className={cn(ROW_MENU_MARK, className)}
       isActive={lit}
       render={<Link to={to} aria-current={lit ? "page" : undefined} />}
       tooltip={hint(folded)}
@@ -184,10 +186,13 @@ export function createMainSidebarNavigation(
     if (to === null) {
       return (
         <SidebarMenuItem key={key}>
-          <SidebarMenuButton size="compact" className={SIDEBAR_ROW} tooltip={label} disabled>
-            <RowFill icon={<DestinationIcon name={icon} />}>
-              <span>{label}</span>
-            </RowFill>
+          <SidebarMenuButton
+            icon={<DestinationIcon name={icon} />}
+            size="compact"
+            tooltip={label}
+            disabled
+          >
+            <span>{label}</span>
           </SidebarMenuButton>
         </SidebarMenuItem>
       );
@@ -218,6 +223,16 @@ export function createMainSidebarNavigation(
           pageTrigger(
             to,
             <NavRow
+              icon={
+                <>
+                  <DestinationIcon name={icon} app={app} />
+                  {note !== null && (
+                    <SidebarRailOnly render={<span />} className="absolute inset-0">
+                      <CornerDot row />
+                    </SidebarRailOnly>
+                  )}
+                </>
+              }
               to={to}
               active={current && !ownRowLit}
               activeFolded={(current && !ownRowLit) || childOpen}
@@ -230,18 +245,7 @@ export function createMainSidebarNavigation(
             />,
           ),
           undefined,
-          <RowFill
-            icon={
-              <>
-                <DestinationIcon name={icon} app={app} />
-                {note !== null && (
-                  <span data-only="rail" className="absolute inset-0">
-                    <CornerDot row />
-                  </span>
-                )}
-              </>
-            }
-          >
+          <>
             {/* One line of what wraps: a count that has no room beside the name drops off it. In the
                 row, not a `SidebarMenuBadge` over it, for which the row would keep room. */}
             <span className="flex h-[1lh] min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-2 overflow-hidden">
@@ -252,11 +256,11 @@ export function createMainSidebarNavigation(
                 </span>
               )}
             </span>
-          </RowFill>,
+          </>,
         )}
         {children !== undefined && children.length > 0 && (
           /* A child is a plain indented row under its parent, the open sidebar's alone. */
-          <SidebarMenuSub data-only="open">
+          <SidebarOpenOnly render={<SidebarMenuSub />}>
             {children.map((child) => {
               if (child.to === null)
                 return (
@@ -288,7 +292,7 @@ export function createMainSidebarNavigation(
                 </SidebarMenuSubItem>,
               );
             })}
-          </SidebarMenuSub>
+          </SidebarOpenOnly>
         )}
       </SidebarMenuItem>,
     );

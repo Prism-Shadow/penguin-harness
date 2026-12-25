@@ -51,7 +51,8 @@
  *   offers the list.
  * - A model with no key anywhere names the variable its client reads when the server reports it
  *   set, and otherwise asks for a key; the key field is never left without a placeholder.
- * - The price fields say a model left without prices is not costed.
+ * - The price fields say a model left without prices is not costed. The link to a model's price
+ *   opens its dialog with Details unfolded and the cursor in the first of them.
  * - A chat model's settings offer "Set as default model", however many jobs it could also do; a
  *   tool model's offer "Use model", which chooses it for every job it can do after a confirmation
  *   naming them, then "Stop using model". A model chosen for any job, web search included, wears
@@ -86,6 +87,7 @@ import {
   ProjectProvider,
   ThemeProvider,
 } from "@prismshadow/penguin-web/internal";
+import { modelPricePath } from "@prismshadow/penguin-library-model/web/connect-link";
 import { ModelsPage } from "@prismshadow/penguin-library-model/web/models/models-page";
 import { ADMIN_ME } from "@prismshadow/penguin-web/test-helpers/admin-settings";
 import { apiError, json, stubFetch } from "@prismshadow/penguin-web/test-helpers/fetch";
@@ -284,12 +286,11 @@ const card = (name: string) =>
     (b) => b.textContent === name,
   );
 
-async function openModelsPage(models?: ModelInfo[], listing?: Listing, bindings?: ToolBinding[]) {
-  const server = modelsServer(models, listing, bindings);
-  await mount(
+const mountModelsPage = (at = "/models") =>
+  mount(
     h(
       MemoryRouter,
-      null,
+      { initialEntries: [at] },
       h(
         LocaleProvider,
         null,
@@ -301,6 +302,10 @@ async function openModelsPage(models?: ModelInfo[], listing?: Listing, bindings?
       ),
     ),
   );
+
+async function openModelsPage(models?: ModelInfo[], listing?: Listing, bindings?: ToolBinding[]) {
+  const server = modelsServer(models, listing, bindings);
+  await mountModelsPage();
   // Searching force-opens every matching group, so the cards are on screen.
   await waitFor(
     () => document.querySelector(`input[placeholder="${en.models.searchPlaceholder}"]`) !== null,
@@ -665,6 +670,13 @@ describe("the model config dialog", () => {
     expect(promptOpen()).toBe(true);
     await click(button(en.common.keepEditing));
     expect(field(en.models.groupNameLabel).value).toBe("acme");
+  });
+
+  it("opens at the price from a link to it", async () => {
+    modelsServer();
+    await mountModelsPage(modelPricePath("custom", "atlas-1"));
+    await waitFor(() => dialogs().length === 1);
+    expect(document.activeElement).toBe(field(en.models.priceCacheRead));
   });
 
   it("says on each price field that a model without prices is not costed", async () => {

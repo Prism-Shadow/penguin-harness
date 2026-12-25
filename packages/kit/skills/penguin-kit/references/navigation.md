@@ -19,7 +19,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@prismshadow/penguin-k
 ```
 
 ```tsx
-<Tabs defaultValue="sessions" className="w-[400px]">
+<Tabs defaultValue="sessions">
   <TabsList>
     <TabsTrigger value="sessions">Sessions</TabsTrigger>
     <TabsTrigger value="usage">Usage</TabsTrigger>
@@ -48,19 +48,7 @@ Tabs
 
 Use the `variant="line"` prop on `TabsList` for a line style.
 
-**This differs from shadcn/ui.** The underline is one indicator that slides to the active tab, so `after:` classes on a trigger do nothing. Style `[data-slot=tabs-indicator]` from the list instead:
-
-```tsx
-<Tabs defaultValue="sessions">
-  <TabsList
-    variant="line"
-    className="[&_[data-slot=tabs-indicator]]:bg-primary"
-  >
-    <TabsTrigger value="sessions">Sessions</TabsTrigger>
-    <TabsTrigger value="usage">Usage</TabsTrigger>
-  </TabsList>
-</Tabs>
-```
+**This differs from shadcn/ui.** The underline is one indicator that slides to the active tab, so `after:` classes on a trigger do nothing.
 
 ## Accordion
 
@@ -353,7 +341,7 @@ NavigationMenu
 
 The app’s side navigation, which collapses to icons or slides off-canvas.
 
-- Exports: `Sidebar`, `SidebarContent`, `SidebarFooter`, `SidebarGroup`, `SidebarGroupAction`, `SidebarGroupContent`, `SidebarGroupLabel`, `SidebarHeader`, `SidebarInput`, `SidebarInset`, `SidebarMenu`, `SidebarMenuAction`, `SidebarMenuBadge`, `SidebarMenuButton`, `SidebarMenuItem`, `SidebarMenuSkeleton`, `SidebarMenuSub`, `SidebarMenuSubButton`, `SidebarMenuSubItem`, `SidebarProvider`, `SidebarRail`, `SidebarSeparator`, `SidebarTrigger`, `useSidebar`, `sidebarMenuButtonVariants`, `SidebarResizeHandle`
+- Exports: `Sidebar`, `SidebarColumn`, `SidebarContent`, `SidebarFooter`, `SidebarGroup`, `SidebarGroupAction`, `SidebarGroupContent`, `SidebarGroupLabel`, `SidebarHeader`, `SidebarInput`, `SidebarInset`, `SidebarMenu`, `SidebarMenuAction`, `SidebarMenuBadge`, `SidebarMenuButton`, `SidebarMenuIcon`, `SidebarMenuItem`, `SidebarMenuSkeleton`, `SidebarMenuSub`, `SidebarMenuSubButton`, `SidebarMenuSubItem`, `SidebarOpenOnly`, `SidebarProvider`, `SidebarRail`, `SidebarRailOnly`, `SidebarSeparator`, `SidebarTrigger`, `useSidebar`, `sidebarMenuButtonVariants`, `SidebarResizeHandle`
 - Full page, every example's source inline: `/docs/components/sidebar.md` on the kit site
 
 ### Usage
@@ -511,7 +499,7 @@ import { ScrollArea, ScrollBar } from "@prismshadow/penguin-kit"
 ```
 
 ```tsx
-<ScrollArea className="h-[200px] w-[350px] rounded-md border p-4">
+<ScrollArea className="h-48">
   Your scrollable content here.
 </ScrollArea>
 ```
@@ -755,7 +743,7 @@ Screen readers name the handle from `SortableItemLabel`, such as “Drag to reor
 
 Large cards for the places a person goes to, an app library’s grid.
 
-- Exports: `DestinationGrid`, `DestinationItem`, `DestinationCard`, `DestinationCardTitle`, `DestinationCardIcon`, `DestinationCardBadge`
+- Exports: `DestinationGrid`, `DestinationItem`, `DestinationCard`, `DestinationCardTitle`, `DestinationCardIcon`, `DestinationCardBadge`, `DestinationCardNote`, `DestinationCardSkeleton`
 - Full page, every example's source inline: `/docs/components/destination-grid.md` on the kit site
 
 ### Usage
@@ -792,6 +780,7 @@ DestinationGrid
     └── DestinationCard
         ├── DestinationCardTitle
         ├── DestinationCardIcon
+        ├── DestinationCardNote
         └── DestinationCardBadge
 ```
 

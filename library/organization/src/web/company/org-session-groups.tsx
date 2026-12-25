@@ -54,6 +54,8 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
   SidebarMenuSkeleton,
+  SidebarOpenOnly,
+  SidebarRailOnly,
   Spinner,
   Tooltip,
   TooltipContent,
@@ -69,10 +71,7 @@ import {
 import {
   CornerStatus,
   api,
-  OpenOnly,
-  RowFill,
   S,
-  SIDEBAR_ROW,
   copyAndSay,
   sessionActivityLabel,
   useAuth,
@@ -243,6 +242,7 @@ function DeskRow({
   const hint = row.jobTitle !== "" ? `${row.name} · ${row.jobTitle}` : row.name;
   const button = (
     <SidebarMenuButton
+      icon={<EmployeeAvatar id={row.agentId} size={FACE_PX.row} className="shrink-0 rounded-md" />}
       size="compact"
       isActive={active}
       aria-current={active ? "true" : undefined}
@@ -253,19 +253,17 @@ function DeskRow({
       onClick={() => {
         if (!missing) onOpen();
       }}
-      className={`${SIDEBAR_ROW} ${active ? "" : "text-muted-foreground"} ${missing ? "pointer-events-auto cursor-default opacity-60" : ""}`}
+      className={`${active ? "" : "text-muted-foreground"} ${missing ? "pointer-events-auto cursor-default opacity-60" : ""}`}
     />
   );
   const content = (
-    <RowFill
-      icon={<EmployeeAvatar id={row.agentId} size={FACE_PX.row} className="shrink-0 rounded-md" />}
-    >
+    <>
       {/* Who, then the note that tells them apart (deskRowLabel); the note yields first when
           the row runs out of room. */}
       <span className="flex min-w-0 flex-1 items-baseline gap-1">
         <span className="min-w-0 truncate">{shown.primary}</span>
         {shown.note !== "" && (
-          <span className="max-w-[45%] shrink-[9999] truncate text-xs text-muted-foreground">
+          <span className="max-w-2/5 shrink-[9999] truncate text-xs text-muted-foreground">
             {shown.note}
           </span>
         )}
@@ -279,7 +277,7 @@ function DeskRow({
         </span>
       )}
       <RunMark label={activity !== null ? sessionActivityLabel(activity) : null} />
-    </RowFill>
+    </>
   );
   // The name and title are cut in a narrow column; a messaging binding is a mark only.
   const tip =
@@ -303,7 +301,7 @@ function DeskRow({
           {withHint(<ContextMenuTrigger render={button} />)}
         </RowContextMenu>
       )}
-      <OpenOnly>
+      <SidebarOpenOnly>
         {/* A deleted Agent's row has no menu: the trailing slot carries the mark saying why it
           does not open. */}
         {missing && (
@@ -324,7 +322,7 @@ function DeskRow({
            undiscoverable. */
           <RowActionsMenu getItems={() => deskMenu(run)} className="text-muted-foreground" />
         )}
-      </OpenOnly>
+      </SidebarOpenOnly>
     </SidebarMenuItem>
   );
 }
@@ -388,30 +386,27 @@ function TempRow({
         <TooltipTrigger
           render={
             <SidebarMenuButton
+              icon={
+                <>
+                  <EmployeeAvatar id={row.agentId} size={16} className="shrink-0 rounded" />
+                  <RailRunMark running={row.activity !== null} />
+                </>
+              }
               size="compact"
               isActive={row.active}
               aria-current={row.active ? "true" : undefined}
               aria-label={label}
               onClick={onOpen}
-              className={`${SIDEBAR_ROW} ${row.active ? "" : "text-muted-foreground"}`}
+              className={row.active ? "" : "text-muted-foreground"}
             />
           }
         >
-          <RowFill
-            icon={
-              <>
-                <EmployeeAvatar id={row.agentId} size={16} className="shrink-0 rounded" />
-                <RailRunMark running={row.activity !== null} />
-              </>
-            }
-          >
-            <span className="min-w-0 flex-1 truncate">{row.title}</span>
-            <RunMark label={row.activity !== null ? sessionActivityLabel(row.activity) : null} />
-          </RowFill>
+          <span className="min-w-0 flex-1 truncate">{row.title}</span>
+          <RunMark label={row.activity !== null ? sessionActivityLabel(row.activity) : null} />
         </TooltipTrigger>
         <TooltipContent side="right">{`${row.name} · ${row.title}`}</TooltipContent>
       </Tooltip>
-      <OpenOnly>
+      <SidebarOpenOnly>
         <Tooltip>
           <TooltipTrigger
             render={
@@ -426,7 +421,7 @@ function TempRow({
           </TooltipTrigger>
           <TooltipContent side="right">{remove}</TooltipContent>
         </Tooltip>
-      </OpenOnly>
+      </SidebarOpenOnly>
     </SidebarMenuItem>
   );
 }
@@ -454,7 +449,7 @@ function FoldGroup({
   return (
     <Collapsible open={open} onOpenChange={onOpenChange} className="group/collapsible">
       <SidebarGroup className="px-0">
-        <OpenOnly>
+        <SidebarOpenOnly>
           <SidebarGroupLabel render={<CollapsibleTrigger />} className="w-full gap-1.5">
             {label}
             {count !== undefined && <span className="tabular-nums">{count}</span>}
@@ -464,7 +459,7 @@ function FoldGroup({
             />
           </SidebarGroupLabel>
           {action}
-        </OpenOnly>
+        </SidebarOpenOnly>
         <CollapsibleContent>
           <SidebarGroupContent>{children}</SidebarGroupContent>
         </CollapsibleContent>
@@ -479,9 +474,9 @@ function FoldGroup({
 function RailRunMark({ running }: { running: boolean }) {
   if (!running) return null;
   return (
-    <span data-only="rail" aria-hidden className="pointer-events-none absolute inset-0">
+    <SidebarRailOnly render={<span />} aria-hidden className="pointer-events-none absolute inset-0">
       <CornerStatus status="running" className="-end-0.5 -top-0.5 bg-sidebar" />
-    </span>
+    </SidebarRailOnly>
   );
 }
 
@@ -521,7 +516,7 @@ export function OrgSessionGroups({
         onOpenChange={setDesksOpen}
       >
         {loading ? (
-          <OpenOnly>
+          <SidebarOpenOnly>
             <SidebarMenu aria-busy="true">
               <SidebarMenuItem>
                 <SidebarMenuSkeleton showIcon />
@@ -530,9 +525,9 @@ export function OrgSessionGroups({
                 <SidebarMenuSkeleton showIcon />
               </SidebarMenuItem>
             </SidebarMenu>
-          </OpenOnly>
+          </SidebarOpenOnly>
         ) : chartFailed && desks.length === 0 ? (
-          <OpenOnly>
+          <SidebarOpenOnly>
             <Alert variant="destructive">
               <CircleAlertIcon trigger="none" />
               <AlertDescription>{company.orgChartError}</AlertDescription>
@@ -542,13 +537,13 @@ export function OrgSessionGroups({
                 </Button>
               </AlertAction>
             </Alert>
-          </OpenOnly>
+          </SidebarOpenOnly>
         ) : desks.length === 0 ? (
-          <OpenOnly>
+          <SidebarOpenOnly>
             <p className="px-2 py-1 text-xs text-muted-foreground">
               {S.company.sessionList.noEmployees}
             </p>
-          </OpenOnly>
+          </SidebarOpenOnly>
         ) : (
           <SidebarMenu compact>
             {desks.map((d) => (

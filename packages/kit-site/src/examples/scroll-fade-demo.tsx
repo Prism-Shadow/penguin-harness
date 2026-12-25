@@ -1,3 +1,5 @@
+import { Item, ItemTitle } from "@prismshadow/penguin-kit"
+
 // The newest sessions first, as in demo-data's sessionList (the Windows installer one is too long a title here).
 const sessions = [
   "Fix the flaky upload test",
@@ -16,16 +18,13 @@ const sessions = [
 
 export function ScrollFadeDemo() {
   return (
-    <div className="mx-auto w-full max-w-xs overflow-hidden rounded-2xl border">
+    <div className="mx-auto w-full max-w-xs">
       <div className="h-72 scroll-fade scrollbar-none overflow-y-auto">
-        <div className="flex flex-col gap-1.5 p-1.5">
+        <div className="flex flex-col gap-1.5">
           {sessions.map((session) => (
-            <div
-              key={session}
-              className="rounded-lg bg-muted px-3 py-2.5 text-sm"
-            >
-              {session}
-            </div>
+            <Item key={session} variant="muted" size="sm">
+              <ItemTitle>{session}</ItemTitle>
+            </Item>
           ))}
         </div>
       </div>

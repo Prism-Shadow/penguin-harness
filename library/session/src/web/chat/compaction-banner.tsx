@@ -57,9 +57,9 @@ import {
   TooltipTrigger,
 } from "@prismshadow/penguin-kit";
 import { CircleCheckIcon } from "lucide-react";
-import { toldReport } from "@prismshadow/penguin-ui";
 
 import {
+  toldReport,
   S,
   compactionDegraded,
   compactionResultVisible,

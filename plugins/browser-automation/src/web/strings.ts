@@ -238,7 +238,7 @@ export const zh = {
      */
     importAppBoundHint: (route: ImportExtensionRoute): string =>
       route === "not_paired"
-        ? "Windows 上 Chrome 的 Cookie 多数只有 Chrome 自己能读取：在「设置 › 插件 › 浏览器自动化」中连接你的 Chrome 后可经扩展导入，或直接在浏览器面板中登录。"
+        ? "Windows 上 Chrome 的 Cookie 多数只有 Chrome 自己能读取：在「设置 › Agent 权限」中连接你的 Chrome 后可经扩展导入，或直接在浏览器面板中登录。"
         : route === "disconnected"
           ? "Windows 上 Chrome 的 Cookie 多数只有 Chrome 自己能读取：让你的 Chrome 连上 PenguinHarness Browser 扩展后可经扩展导入，或直接在浏览器面板中登录。"
           : route === "connected"
@@ -249,7 +249,7 @@ export const zh = {
       route === "connected"
         ? "选择「经 Chrome 扩展」再导入一次即可取回它们，也可以直接在浏览器面板中登录。"
         : route === "not_paired"
-          ? "在「设置 › 插件 › 浏览器自动化」中连接你的 Chrome 后，可经扩展导入它们；也可以直接在浏览器面板中登录。"
+          ? "在「设置 › Agent 权限」中连接你的 Chrome 后，可经扩展导入它们；也可以直接在浏览器面板中登录。"
           : route === "disconnected"
             ? "让你的 Chrome 连上 PenguinHarness Browser 扩展后，可经扩展导入它们；也可以直接在浏览器面板中登录。"
             : "可以直接在浏览器面板中登录这些网站。",
@@ -377,7 +377,7 @@ export const zh = {
     ownTitle: "让 Agent 使用你的 Chrome？",
     ownBody: "Agent 能以你的身份使用你在 Chrome 里已登录的网站。只影响你自己的 Agent。",
     ownYes: "使用我的 Chrome",
-    /** Settings › Agent permissions: each browser, and what choosing it means. */
+    /** Settings › Agent access: each browser, and what choosing it means. */
     choice: {
       builtin: "内置浏览器",
       builtinNote: "在这个应用里，有自己的登录状态，碰不到你的 Chrome。",
@@ -610,7 +610,7 @@ export const en: BrowserStrings = {
     importWaitingChrome: "Waiting for Chrome…",
     importAppBoundHint: (route) =>
       route === "not_paired"
-        ? "On Windows, only Chrome can read most of its cookies: connect your Chrome in Settings › Plugins › Browser Automation to import them through the extension, or sign in inside the Browser panel."
+        ? "On Windows, only Chrome can read most of its cookies: connect your Chrome in Settings › Agent access to import them through the extension, or sign in inside the Browser panel."
         : route === "disconnected"
           ? "On Windows, only Chrome can read most of its cookies: once your Chrome's PenguinHarness Browser extension is connected, import them through it, or sign in inside the Browser panel."
           : route === "connected"
@@ -620,7 +620,7 @@ export const en: BrowserStrings = {
       route === "connected"
         ? "Import again through the Chrome extension to bring them over, or sign in inside the Browser panel."
         : route === "not_paired"
-          ? "Connect your Chrome in Settings › Plugins › Browser Automation to import them through the extension, or sign in inside the Browser panel."
+          ? "Connect your Chrome in Settings › Agent access to import them through the extension, or sign in inside the Browser panel."
           : route === "disconnected"
             ? "Once your Chrome's PenguinHarness Browser extension is connected, import them through it, or sign in inside the Browser panel."
             : "Sign in to those sites inside the Browser panel instead.",

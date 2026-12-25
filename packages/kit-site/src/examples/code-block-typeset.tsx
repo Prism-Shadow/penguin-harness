@@ -10,6 +10,7 @@ import {
   CodeBlockHeader,
   CodeBlockLine,
   CodeBlockTitle,
+  Typography,
   useHighlightedCode,
 } from "@prismshadow/penguin-kit"
 
@@ -24,7 +25,7 @@ export function CodeBlockTypeset() {
   const lines = useHighlightedCode(code, "ts")
 
   return (
-    <div className="w-full max-w-md text-sm leading-relaxed [&>*+*]:mt-4 [&_:not(pre)>code]:rounded-sm [&_:not(pre)>code]:bg-muted [&_:not(pre)>code]:px-1 [&_:not(pre)>code]:py-0.5 [&_:not(pre)>code]:font-mono [&_:not(pre)>code]:text-[0.9em] [&_h3]:text-base [&_h3]:font-semibold">
+    <Typography size="sm" className="w-full max-w-md">
       <h3>Ask before running commands</h3>
       <p>
         Set <code>run_command</code> to <code>ask</code> in the project config.
@@ -50,6 +51,6 @@ export function CodeBlockTypeset() {
         Every command the agent proposes now waits in the approvals list until
         you allow or deny it.
       </p>
-    </div>
+    </Typography>
   )
 }

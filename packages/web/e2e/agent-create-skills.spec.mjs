@@ -1,7 +1,7 @@
 /**
  * End-to-end test for seeding a new Agent with library plugins from the create dialog (locale
  * zh-CN):
- * - the Agents page's "手动创建" ("Create manually") dialog carries a Plugins field whose trigger
+ * - the dialog behind the Agents page's "新建 Agent" > "自己填写" ("New Agent" > "Fill it in yourself") carries a Plugins field whose trigger
  *   reads as a placeholder until something is picked, and whose panel is the shared multi-select
  *   list — a search box, one toggle row per library plugin, and a bulk row with 全选 / 全不选
  *   ("select all" / "select none") beside the running count;
@@ -14,7 +14,6 @@
  */
 import { test, expect } from "@playwright/test";
 import { provisionAndLogin } from "./auth.mjs";
-import { pageAction } from "./page-actions.mjs";
 
 const BASE = process.env.BASE_URL;
 const U = "seeduser";
@@ -34,6 +33,11 @@ const row = (page, name) =>
     name: new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\w-])`),
   });
 
+const openCreateDialog = async (page) => {
+  await page.getByRole("button", { name: "新建 Agent", exact: true }).click();
+  await page.getByRole("menuitem", { name: /^自己填写/ }).click();
+};
+
 test("agent create: pick library plugins (select all / none, filtered) -> they are installed on the new Agent", async ({
   page,
 }) => {
@@ -52,7 +56,7 @@ test("agent create: pick library plugins (select all / none, filtered) -> they a
   expect(libraryNames).not.toContain("agent-state-gix");
 
   await page.goto(`${BASE}/agents`);
-  await (await pageAction(page, "手动创建")).click();
+  await openCreateDialog(page);
 
   const idField = page.getByRole("textbox", { name: /^Agent id/ });
   await page.getByRole("button", { name: "详细", exact: true }).click();
@@ -122,7 +126,7 @@ test("agent create: pick library plugins (select all / none, filtered) -> they a
 
   // —— Creating without picking anything leaves a plain Agent ——
   await page.goto(`${BASE}/agents`);
-  await (await pageAction(page, "手动创建")).click();
+  await openCreateDialog(page);
   await page.getByRole("button", { name: "详细", exact: true }).click();
   await page.getByRole("textbox", { name: /^Agent id/ }).fill("plain_agent");
   await page.getByRole("button", { name: "创建", exact: true }).click();

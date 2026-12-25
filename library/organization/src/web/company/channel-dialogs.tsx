@@ -1,12 +1,11 @@
 /**
- * The dialogs a channel needs: creating one (display name, then the id derived from it by
- * the field's own button, then the purpose) from the channel list's header, and the two
- * one-field edits its header menu opens — rename and purpose. Failures stay inside the
- * dialog: a rejected id lands under the id field, anything else in a strip above the footer,
- * so the fields never sit disabled behind a toast that has already gone. Create and Save are
- * live once there is something valid to write (an id that breaks the rule is said under it as
- * it is typed); closing a dialog with what was typed asks first, and nothing closes one while
- * its write is in flight.
+ * The dialogs a channel needs: creating one (its name, then the purpose; the id is made from the
+ * name on Create and stands folded for whoever wants their own) from the channel list's header, and
+ * the two one-field edits its header menu opens — rename and purpose. Failures stay inside the
+ * dialog: a rejected id opens the fold and lands under its field, anything else in a strip above
+ * the footer, so the fields never sit disabled behind a toast that has already gone. Closing a
+ * dialog with what was typed asks first. An edit cannot be closed while its write is in flight; the
+ * new channel can, and a message then says how it ended.
  *
  * Plus the join prompt, which both entry points into joining raise — the channel view's
  * "you are not a member" notice and the sidebar row's own Join — so the two cannot ask

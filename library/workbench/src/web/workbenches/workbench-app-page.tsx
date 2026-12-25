@@ -22,7 +22,6 @@
  */
 import { useMemo, useRef } from "react";
 import { useLocation, useNavigate, useParams, useSearchParams } from "react-router";
-import type { PaletteAction } from "@prismshadow/penguin-ui";
 import { AlertBanner, AlertDescription } from "@prismshadow/penguin-kit";
 import { TriangleAlertIcon } from "lucide-react";
 import {
@@ -41,7 +40,9 @@ import {
   launchApp,
   shortcutOfWorkbench,
   useSafeMode,
+  useEscapeLeaves,
   usePaletteActions,
+  type PaletteAction,
   useDocumentTitle,
   useWorkbenchPaletteActions,
 } from "@prismshadow/penguin-web/internal";
@@ -63,7 +64,12 @@ export function WorkbenchAppPage() {
   const machineId = useSearchParams()[0].get("machine");
   const navigate = useNavigate();
   const location = useLocation();
-  const returnTo = (location.state as { returnTo?: string } | null)?.returnTo;
+  const cameFrom = (location.state as { returnTo?: string } | null)?.returnTo;
+  // The App Center's grid is no place of the app's own: leaving shows the app, not its tile.
+  const returnTo =
+    cameFrom !== undefined && isAppCenterPath(cameFrom) && windowOfPath(cameFrom) === null
+      ? undefined
+      : cameFrom;
   const key = locatedAppKey(agentId, workbenchId, machineId);
   /** The exit lands on the app's window: the one it was opened from, or a new one. */
   const toWindow = typeof returnTo !== "string" || windowOfPath(returnTo) === key;
@@ -103,10 +109,7 @@ export function WorkbenchAppPage() {
     () => [
       {
         id: "exit-full-page",
-        label:
-          toWindow || !isAppCenterPath(returnTo)
-            ? S.workbenches.exitToWindow
-            : S.workbenches.exitToAppCenter,
+        label: S.workbenches.exitToWindow,
         keywords: ["exit", "leave", "window", "full page", "app"],
         run: () => {
           rememberSelection(projectId, agentId);
@@ -138,6 +141,7 @@ export function WorkbenchAppPage() {
   );
 
   usePaletteActions(exit);
+  useEscapeLeaves(() => exit[0]!.run());
 
   // The status (loading, off, failed) gives way to the app's frame under a fade, not a cut.
   const bodyRef = useRef<HTMLDivElement>(null);
@@ -186,11 +190,7 @@ export function WorkbenchAppPage() {
           </WorkbenchPageStatus>
         )}
       </div>
-      <WorkbenchExitBall
-        label={S.workbenches.exitFullPageButton}
-        showLabel={S.workbenches.exitBallShow}
-        onExit={() => exit[0]!.run()}
-      />
+      <WorkbenchExitBall label={S.workbenches.exitFullPageButton} onExit={() => exit[0]!.run()} />
       {modals}
     </FullPage>
   );
