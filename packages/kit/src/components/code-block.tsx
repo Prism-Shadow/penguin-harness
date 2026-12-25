@@ -273,36 +273,47 @@ function columnsOf(line: React.ReactNode) {
   return columns
 }
 
-interface CodeGroupProps {
+interface CodeRangeProps {
   lines: readonly React.ReactNode[]
   start: number
 }
 
-const CodeGroup = React.memo(
-  function CodeGroup({ lines, start }: CodeGroupProps) {
-    const own = lines.slice(start, start + GROUP)
-    const columns = own.reduce<number>((most, line) => Math.max(most, columnsOf(line)), 0)
-    return (
-      <span
-        data-slot="code-block-group"
-        className="pk-code-block-group block [content-visibility:auto] in-data-numbered:contents in-data-wrap:contents"
-        style={{ containIntrinsicSize: `auto ${columns}ch auto ${own.length}lh` }}
-      >
-        {own.map((line, index) => (
-          <CodeGroupLine key={index}>{line}</CodeGroupLine>
-        ))}
-      </span>
-    )
-  },
-  (before, after) => {
-    const end = after.start + GROUP
-    if (Math.min(before.lines.length, end) !== Math.min(after.lines.length, end)) return false
-    for (let i = after.start; i < Math.min(after.lines.length, end); i++) {
-      if (before.lines[i] !== after.lines[i]) return false
-    }
+/** Whether the `size` lines from `start` on are the ones drawn before. */
+function isSameRange(size: number) {
+  return (before: CodeRangeProps, after: CodeRangeProps) => {
+    const end = Math.min(after.lines.length, after.start + size)
+    if (Math.min(before.lines.length, after.start + size) !== end) return false
+    for (let i = after.start; i < end; i++) if (before.lines[i] !== after.lines[i]) return false
     return true
   }
-)
+}
+
+function startsOf(from: number, to: number, size: number) {
+  return Array.from({ length: Math.ceil((to - from) / size) }, (_, index) => from + index * size)
+}
+
+const CodeGroup = React.memo(function CodeGroup({ lines, start }: CodeRangeProps) {
+  const own = lines.slice(start, start + GROUP)
+  const columns = own.reduce<number>((most, line) => Math.max(most, columnsOf(line)), 0)
+  return (
+    <span
+      data-slot="code-block-group"
+      className="pk-code-block-group block [content-visibility:auto] in-data-numbered:contents in-data-wrap:contents"
+      style={{ containIntrinsicSize: `auto ${columns}ch auto ${own.length}lh` }}
+    >
+      {own.map((line, index) => (
+        <CodeGroupLine key={index}>{line}</CodeGroupLine>
+      ))}
+    </span>
+  )
+}, isSameRange(GROUP))
+
+/** Ten groups: for each part it skips, React goes up through all that is around it. */
+const CodeGroups = React.memo(function CodeGroups({ lines, start }: CodeRangeProps) {
+  return startsOf(start, Math.min(lines.length, start + 10 * GROUP), GROUP).map((from) => (
+    <CodeGroup key={from} lines={lines} start={from} />
+  ))
+}, isSameRange(10 * GROUP))
 
 /**
  * Many lines, in groups. While a long code is written only its last group is drawn again, and the
@@ -310,8 +321,7 @@ const CodeGroup = React.memo(
  * width of its longest line, so the block scrolls as far sideways as before.
  */
 function CodeBlockLines({ lines }: { lines: readonly React.ReactNode[] }) {
-  const starts = Array.from({ length: Math.ceil(lines.length / GROUP) }, (_, index) => index * GROUP)
-  return starts.map((start) => <CodeGroup key={start} lines={lines} start={start} />)
+  return startsOf(0, lines.length, 10 * GROUP).map((start) => <CodeGroups key={start} lines={lines} start={start} />)
 }
 
 /** A line that has not changed is not drawn again while its group grows. */
