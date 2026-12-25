@@ -19,11 +19,13 @@ import { mount, unmountAll } from "@prismshadow/penguin-web/test-helpers/dom";
 
 /** A conversation as the page area holds it (packages/web/src/lib/page-slot.tsx). */
 const Page = ({ shown }: { shown: boolean }) =>
-  h(
-    LocaleProvider,
-    null,
-    h(Activity, { mode: shown ? "visible" : "hidden" }, h(BuiltinBrowserPanel, { active: true })),
-  );
+  h(LocaleProvider, {
+    children: h(
+      Activity,
+      { mode: shown ? "visible" : "hidden" },
+      h(BuiltinBrowserPanel, { active: true }),
+    ),
+  });
 
 describe("the built-in browser's page", () => {
   beforeEach(() => {
