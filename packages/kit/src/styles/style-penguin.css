@@ -1742,6 +1742,16 @@
     background-color: transparent;
   }
 
+  /* A link or a search result led here: the focus ring's colour for a moment, inset, where the
+     card's clip can't cut it. */
+  :is(.pk-item, .pk-inset-group-content, .pk-inset-group-content > *)[data-highlight] {
+    @apply ring-2 ring-ring ring-inset;
+  }
+
+  .pk-item[data-disabled] > .pk-item-content {
+    opacity: 0.5;
+  }
+
   .pk-item-variant-default {
     @apply border-transparent;
   }
@@ -1930,16 +1940,16 @@
      and never runs past the card (the tile's room is taken off its width). A switch (and the input
      it hides beside itself) stays while the text has 7rem beside it; icon buttons always do. */
   @container (width < 28rem) {
-    .pk-item-content:has(+ .pk-item-actions > .pk-switch) {
+    .pk-item-content:has(+ .pk-item-actions > .pk-switch), .pk-inset-group-content .pk-item-content:has(+ [data-beside]) {
       flex-basis: 7rem !important;
     }
 
-    .pk-inset-group-content .pk-item-actions:has(> :not(.pk-switch, .pk-segmented, [class*=size-icon], input[aria-hidden])) {
+    .pk-inset-group-content .pk-item-actions:not([data-beside]):has(> :not(.pk-switch, .pk-segmented, [class*=size-icon], input[aria-hidden])) {
       flex-basis: 100%;
       justify-content: flex-start;
     }
 
-    .pk-inset-group-content .pk-item-media ~ .pk-item-actions:has(> :not(.pk-switch, .pk-segmented, [class*=size-icon], input[aria-hidden])) {
+    .pk-inset-group-content .pk-item-media ~ .pk-item-actions:not([data-beside]):has(> :not(.pk-switch, .pk-segmented, [class*=size-icon], input[aria-hidden])) {
       margin-inline-start: calc(var(--spacing) * 11);
       max-width: calc(100% - var(--spacing) * 11);
     }
@@ -2274,7 +2284,7 @@
   }
 
   /* MARK: List Detail */
-  @container list-detail (width >= 48rem) {
+  @container list-detail (width >= 32rem) {
     .pk-list-detail-list {
       /* The window less a page's header and its edges. */
       max-height: calc(100dvh - --spacing(24));
@@ -2350,6 +2360,20 @@
 
   .pk-radio-group-indicator-icon {
     @apply bg-primary-foreground absolute top-1/2 left-1/2 size-2 -translate-x-1/2 -translate-y-1/2 rounded-full;
+  }
+
+  /* MARK: Picture Choice */
+  /* The picture says which one is chosen by its ring; under the pointer it keeps it. */
+  .pk-picture-choice-media {
+    @apply relative block overflow-hidden bg-background ring-1 ring-foreground/15 outline-ring transition-shadow duration-(--duration-state) ease-(--ease-out) group-hover/picture:ring-foreground/30 peer-focus-visible:outline-2 peer-focus-visible:outline-solid peer-focus-visible:outline-offset-6 peer-disabled:opacity-50;
+
+    .peer[data-checked] ~ & {
+      @apply ring-2 ring-primary ring-offset-2 ring-offset-card;
+    }
+  }
+
+  .pk-picture-choice-empty {
+    @apply flex items-center justify-center border border-dashed border-foreground/25 outline-ring group-hover/picture:border-foreground/40 group-aria-expanded/picture:border-foreground/40 group-focus-visible/picture:outline-2 group-focus-visible/picture:outline-solid group-focus-visible/picture:outline-offset-2;
   }
 
   /* MARK: Resizable */
@@ -2906,6 +2930,24 @@
     @apply hover:bg-muted/50 data-[state=selected]:bg-muted *:shadow-[inset_0_-1px_0_var(--border)];
   }
 
+  /* Where a dragged row would land: over the rule between two rows, so no row moves for it. */
+  .pk-table-row[data-drop=before] > * {
+    box-shadow: inset 0 2px 0 var(--primary);
+  }
+
+  .pk-table-row[data-drop=after] > * {
+    box-shadow: inset 0 -2px 0 var(--primary);
+  }
+
+  .pk-table-row[data-dragging] {
+    @apply bg-popover shadow-lg;
+  }
+
+  /* A chosen column, from its head to its last cell; the rows' own hover still shows in it. */
+  :is(.pk-table-head, .pk-table-cell)[data-state=selected] {
+    @apply bg-foreground/5;
+  }
+
   /* A header cell reads as a label, not as data: 13px in muted ink over 14px body cells, so the
      levels hold without a heavier face (a pack may ship none). */
   .pk-table-head {
@@ -3049,7 +3091,7 @@
     @apply rounded-[min(var(--radius-md),10px)];
 
     &:not([data-has-textarea], [data-has-block]) {
-      @apply h-7;
+      height: var(--bar-field, calc(var(--spacing) * 7));
     }
 
     & > .pk-input-group-input {
@@ -5559,6 +5601,11 @@
       width: auto;
     }
 
+    /* A row's own rows end inside the row: its width less the list's margins. */
+    & [data-only="open"].pk-sidebar-menu-sub {
+      width: calc(max(100%, var(--sidebar-row-width)) - var(--spacing) * 7);
+    }
+
     /* A long list has no such rows, and there can be thousands of elements: the length stops here,
        or the start and the end of a drag of the edge would restyle them all. */
     & [data-list] {
@@ -5590,6 +5637,18 @@
 
   [data-slot="sidebar-wrapper"][data-resizing] [data-slot="sidebar-column"] {
     --sidebar-row-width: 0px;
+  }
+
+  /* What stands at a row's end beside it, an action or a count, in a `SidebarOpenOnly`: on the row's
+     line. */
+  [data-icon-cell] ~ [data-only="open"] > :is(.pk-sidebar-menu-action, .pk-sidebar-menu-badge) {
+    top: calc(var(--spacing) * 0.75);
+  }
+
+  /* A row without an icon there starts its text where the others' labels do. */
+  [data-sidebar-layout="expanded"] .pk-sidebar-menu-button-size-compact:not([data-icon-cell]) {
+    gap: calc(var(--spacing) * 4.25 - 0.5rem);
+    padding-inline-start: calc(var(--spacing) * 3.25 - 0.5rem);
   }
 
   /* On a phone the sidebar is a sheet, which is never folded. */

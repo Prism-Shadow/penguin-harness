@@ -263,6 +263,11 @@
   }
 }
 
+/* MiSans, the face of Frost, ends at 500: a heavier word is drawn in Medium, never printed twice. */
+:root[data-theme-base="modern"] {
+  font-synthesis-weight: none;
+}
+
 :root[data-theme]:lang(zh) {
   --font-heading: "PK CJK Punctuation", var(--ui-font-display, var(--font-sans-latin));
 }

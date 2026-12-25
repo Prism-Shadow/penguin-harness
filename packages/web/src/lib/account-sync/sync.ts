@@ -7,16 +7,17 @@
  * writes them into the cache before the signed-in app renders (the auth provider waits for it),
  * so the theme does not flash and every composer mounts with the account's draft. The server's
  * imported theme packs are read beside them (theme-packs.ts), so a stored pack is linked in the
- * same render that adopts the account's choice of it. The wait is bounded: past
- * {@link SYNC_WAIT_MS} the app renders from the cache as it stands, and what arrives later is taken
- * in then. From then on an edit is written to the cache at once — typing never waits on the network
- * — and carried to the account a moment later, batched. Of a preference the last write wins; a
- * draft can be written on two devices, and draft-sync.ts says how they come together.
+ * same render that adopts the account's choice of it. The wait is
+ * bounded: past {@link SYNC_WAIT_MS} the app renders from the cache as it stands, and drafts that
+ * arrive later are not applied over composers already on screen (preferences still are: their
+ * providers re-read). From then on an edit is written to the cache at once — typing never waits
+ * on the network — and carried to the account a moment later, batched; the last write wins.
  *
- * AN EDIT THE ACCOUNT HAS NOT ACKNOWLEDGED IS PENDING, and pending survives a reload: a preference's
- * name is journaled in the cache (`penguin.syncPending.<user>`), so the next sign-in keeps the
- * cached value instead of overwriting it with the account's older one, and sends it again. That is
- * what makes "the account wins" safe offline and across a crash.
+ * AN EDIT THE ACCOUNT HAS NOT ACKNOWLEDGED IS PENDING, and pending survives a reload: its name is
+ * journaled in the cache (`penguin.syncPending.<user>`), so the next sign-in keeps the cached
+ * value instead of overwriting it with the account's older one, and sends it again. That is what
+ * makes "the account wins" safe offline, across a crash, and for a draft too large for the
+ * account (which stays pending, and so stays in the one browser it was typed in).
  *
  * THE ONE-TIME IMPORT. Before this, preferences and drafts lived only in the browser. The first
  * sign-in on a browser after the upgrade hands them to the account: its preferences when the
@@ -28,13 +29,13 @@
  * prefs.ts and drafts.ts, and their tests — in 0.3.0 (changelog
  * 2026-10-26-backward-compatibility).
  */
-import type { DraftsResponse, UiPrefs } from "@prismshadow/penguin-server/api";
+import type { UiPrefs } from "@prismshadow/penguin-server/api";
+import { DRAFTS_PATCH_MAX_ENTRIES, DRAFT_VALUE_MAX_CHARS } from "@prismshadow/penguin-server/api";
 import * as api from "../../api/endpoints";
-import { subscribeUserEvents } from "../amsp/user-events";
 import { ApiError } from "../../api/client";
-import { noteAccountApplied, rawGet, rawSet, subscribeCachedWrites } from "./cache";
-import { DraftSync, refusedForGood, type Leaving } from "./draft-sync";
+import { noteAccountApplied, subscribeCachedWrites } from "./cache";
 import { readThemePacks } from "./theme-packs";
+import { accountKeyOf, accountValueOf, cacheKeyOf, planDrafts } from "./drafts";
 import {
   BACKGROUND_IMAGE,
   BACKGROUND_IMAGE_ID_KEY,
@@ -63,13 +64,13 @@ export const syncPendingKey = (userId: string): string => `penguin.syncPending.$
 
 interface SyncState {
   userId: string;
-  /** Preference fields with an unacknowledged edit. */
+  /** Names with an unacknowledged edit: preference fields, and the account's draft keys. */
   prefs: Set<PendingPref>;
-  drafts: DraftSync;
-  /** Drafts with an edit from a build before 0.2.24, until they are compared with the account's. */
-  oldDrafts: string[];
+  drafts: Set<string>;
   /** Edits per name, so a send only clears what it carried (an edit during the send stays pending). */
   edits: Map<string, number>;
+  /** Whether drafts that arrive now may still be written into the cache (before the app renders). */
+  draftsOpen: boolean;
   timer: ReturnType<typeof setTimeout> | null;
   dueAt: number;
   sending: Promise<void> | null;
@@ -83,6 +84,42 @@ let state: SyncState | null = null;
  * page. Whoever signs in next made that choice, so it becomes their pending edit.
  */
 const signedOutEdits = new Set<PendingPref>();
+
+// ----------------------------------------------------------------- raw cache access
+// The account's values go into the cache through these, never through cache.ts: a value that
+// came from the account must not be reported back to it as an edit.
+
+function rawGet(key: string): string | null {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function rawSet(key: string, value: string | null): void {
+  try {
+    if (value === null) localStorage.removeItem(key);
+    else localStorage.setItem(key, value);
+  } catch {
+    // Quota or blocked site data: the cache misses this value and the next sign-in tries again.
+  }
+}
+
+/** Every cached key and its value. */
+function cachedEntries(): Map<string, string> {
+  const out = new Map<string, string>();
+  try {
+    for (let i = 0; i < localStorage.length; i += 1) {
+      const key = localStorage.key(i);
+      const value = key === null ? null : localStorage.getItem(key);
+      if (key !== null && value !== null) out.set(key, value);
+    }
+  } catch {
+    // Unreadable store: nothing cached.
+  }
+  return out;
+}
 
 // ------------------------------------------------------------------------ the journal
 
@@ -104,9 +141,12 @@ function readJournal(userId: string): { prefs: PendingPref[]; drafts: string[] }
 }
 
 function writeJournal(s: SyncState): void {
-  const isEmpty = s.prefs.size === 0 && s.oldDrafts.length === 0;
-  const journal = { prefs: [...s.prefs], drafts: s.oldDrafts };
-  rawSet(syncPendingKey(s.userId), isEmpty ? null : JSON.stringify(journal));
+  rawSet(
+    syncPendingKey(s.userId),
+    s.prefs.size === 0 && s.drafts.size === 0
+      ? null
+      : JSON.stringify({ prefs: [...s.prefs], drafts: [...s.drafts] }),
+  );
 }
 
 // ---------------------------------------------------------------------------- edits
@@ -131,7 +171,13 @@ function onCachedWrite(key: string): void {
     schedule(state, PREF_FLUSH_MS);
     return;
   }
-  if (state?.drafts.onWrite(key)) schedule(state, DRAFT_FLUSH_MS);
+  if (state === null) return;
+  const draftKey = accountKeyOf(key, state.userId);
+  if (draftKey === null) return;
+  state.drafts.add(draftKey);
+  markEdit(state, `d:${draftKey}`);
+  writeJournal(state);
+  schedule(state, DRAFT_FLUSH_MS);
 }
 
 subscribeCachedWrites(onCachedWrite);
@@ -149,11 +195,22 @@ function schedule(s: SyncState, delayMs: number): void {
 
 // ----------------------------------------------------------------------------- sending
 
+/** Whether a refusal says the request itself is wrong, so sending it again cannot help. */
+function refusedForGood(err: unknown): boolean {
+  return (
+    err instanceof ApiError &&
+    err.status >= 400 &&
+    err.status < 500 &&
+    ![401, 408, 409, 429].includes(err.status)
+  );
+}
+
 /** Clears the names a successful send carried, unless they were edited again meanwhile. */
 function settle(s: SyncState, sent: ReadonlyMap<string, number>): void {
   for (const [name, edits] of sent) {
     if ((s.edits.get(name) ?? 0) !== edits) continue;
-    s.prefs.delete(name.slice(2) as PendingPref);
+    if (name.startsWith("p:")) s.prefs.delete(name.slice(2) as PendingPref);
+    else s.drafts.delete(name.slice(2));
   }
   writeJournal(s);
 }
@@ -191,6 +248,31 @@ async function sendPrefs(s: SyncState): Promise<void> {
   }
 }
 
+async function sendDrafts(s: SyncState): Promise<void> {
+  const writes: Array<[key: string, value: unknown]> = [];
+  const sent = new Map<string, number>();
+  for (const key of s.drafts) {
+    const cacheKey = cacheKeyOf(key, s.userId);
+    const cached = cacheKey === null ? null : rawGet(cacheKey);
+    // Too large for the account: it stays pending, and so stays in this browser.
+    if (cached !== null && cached.length > DRAFT_VALUE_MAX_CHARS) continue;
+    const value = cached === null ? null : accountValueOf(cached);
+    sent.set(`d:${key}`, s.edits.get(`d:${key}`) ?? 0);
+    // Not JSON: nothing any browser could restore. Forgotten rather than sent.
+    if (value === undefined) continue;
+    writes.push([key, value]);
+  }
+  for (let at = 0; at < writes.length; at += DRAFTS_PATCH_MAX_ENTRIES) {
+    const chunk = writes.slice(at, at + DRAFTS_PATCH_MAX_ENTRIES);
+    try {
+      await api.patchDrafts({ drafts: Object.fromEntries(chunk) });
+    } catch (err) {
+      if (!refusedForGood(err)) throw err;
+    }
+  }
+  settle(s, sent);
+}
+
 /** Sends every pending edit; a failure that may pass is retried later, with backoff. */
 function send(s: SyncState): Promise<void> {
   if (s.sending !== null) {
@@ -200,7 +282,7 @@ function send(s: SyncState): Promise<void> {
   s.sending = (async () => {
     try {
       await sendPrefs(s);
-      await s.drafts.save();
+      await sendDrafts(s);
       s.failures = 0;
     } catch (err) {
       // Signed out underneath (401): the journal keeps the edits for the next sign-in.
@@ -264,41 +346,21 @@ async function fetchImage(s: SyncState): Promise<void> {
   }
 }
 
-async function applyDrafts(s: SyncState, account: DraftsResponse): Promise<void> {
-  const importing = rawGet(draftsImportedKey(s.userId)) === null;
-  await s.drafts.takeAll(account, { importing, old: new Set(s.oldDrafts) });
+function applyDrafts(s: SyncState, account: Record<string, unknown>): void {
+  const plan = planDrafts(account, cachedEntries(), {
+    userId: s.userId,
+    importing: rawGet(draftsImportedKey(s.userId)) === null,
+    pending: s.drafts,
+  });
+  for (const [key, value] of plan.cache) rawSet(key, value);
+  for (const key of plan.upload) {
+    s.drafts.add(key);
+    markEdit(s, `d:${key}`);
+  }
   rawSet(draftsImportedKey(s.userId), "1");
-  s.oldDrafts = [];
   writeJournal(s);
+  noteAccountApplied();
 }
-
-subscribeUserEvents((event) => {
-  if (event.type !== "drafts_changed" && event.type !== "resync_required") return;
-  const changed = event.type === "drafts_changed" ? event.drafts : null;
-  void state?.drafts.onChanged(changed).catch(() => {});
-});
-
-/** A message with the words `text` goes out of a cached draft (draft-sync.ts `leave`). */
-export function leaveDraft(cacheKey: string, text: string, entryId?: string): Leaving {
-  const none = { saved: Promise.resolve(""), postedTo: () => {}, end: () => {} };
-  return state?.drafts.leave(cacheKey, text, entryId) ?? none;
-}
-
-/**
- * The words of the message that went out of the draft `id`, cached under `cacheKey`, when nobody
- * knows yet whether it was accepted: its page can be gone.
- */
-export const messageOut = (cacheKey: string, id: string, entryId?: string): string | undefined =>
-  state?.drafts.messageOut(cacheKey, id, entryId);
-
-/** A conversation is deleted, and the draft cached under `cacheKey` with it (draft-sync.ts `forget`). */
-export function forgetDraft(cacheKey: string): void {
-  if (state === null) rawSet(cacheKey, null);
-  else state.drafts.forget(cacheKey);
-}
-
-/** Whether a draft is or was cached under `cacheKey`, and did not go with its conversation. */
-export const isDraftKnown = (cacheKey: string): boolean => state?.drafts.knows(cacheKey) ?? true;
 
 // ------------------------------------------------------------------------- lifecycle
 
@@ -314,11 +376,9 @@ export async function startAccountSync(userId: string): Promise<boolean> {
   const s: SyncState = {
     userId,
     prefs: new Set([...journal.prefs, ...signedOutEdits]),
-    drafts: new DraftSync(userId, (ms) => {
-      if (state === s) schedule(s, ms);
-    }),
-    oldDrafts: journal.drafts,
+    drafts: new Set(journal.drafts),
     edits: new Map(),
+    draftsOpen: true,
     timer: null,
     dueAt: 0,
     sending: null,
@@ -339,9 +399,11 @@ export async function startAccountSync(userId: string): Promise<boolean> {
     .getPrefs()
     .then((res) => (state === s ? applyPrefs(s, res.prefs) : undefined))
     .catch(failed);
-  const draftsRead = s.drafts
-    .read()
-    .then((res) => (state === s ? applyDrafts(s, res) : undefined))
+  const draftsRead = api
+    .getDrafts()
+    .then((res) => {
+      if (state === s && s.draftsOpen) applyDrafts(s, res.drafts);
+    })
     .catch(failed);
   // The server's list, not the account's: it never fails the sign-in, and a failed read leaves
   // the cached list standing.
@@ -354,11 +416,12 @@ export async function startAccountSync(userId: string): Promise<boolean> {
     }),
   ]);
   clearTimeout(timer);
+  s.draftsOpen = false;
   if (signedOut) {
     if (state === s) stopAccountSync();
     return false;
   }
-  if (state === s && (s.prefs.size > 0 || s.drafts.hasEdits)) schedule(s, 0);
+  if (state === s && (s.prefs.size > 0 || s.drafts.size > 0)) schedule(s, 0);
   return true;
 }
 
@@ -376,7 +439,6 @@ export async function flushAccountSync(): Promise<void> {
 /** Stops carrying edits (signed out). The journal stays, for this account's next sign-in here. */
 export function stopAccountSync(): void {
   if (state !== null && state.timer !== null) clearTimeout(state.timer);
-  state?.drafts.stop();
   state = null;
 }
 

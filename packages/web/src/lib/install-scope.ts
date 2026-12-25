@@ -571,24 +571,6 @@ export const KEY_RULES: readonly KeyRule[] = [
   },
   {
     kind: "family",
-    key: "penguin.draftSeen.",
-    scope: "install",
-    why: "What the account on this root held of each of one user's drafts, and the save without an answer.",
-  },
-  {
-    kind: "exact",
-    key: "penguin.sentDraft",
-    scope: "install",
-    why: "Tells the other windows which message has just left a draft: a Session id and its words, for a moment.",
-  },
-  {
-    kind: "exact",
-    key: "penguin.browser",
-    scope: "browser",
-    why: "This browser's name for the saves of its drafts; it names nothing on the server.",
-  },
-  {
-    kind: "family",
     key: "penguin.syncPending.",
     scope: "install",
     why: "One user's edits the account on this root has not acknowledged: draft keys naming Sessions and Projects of this root.",

@@ -39,8 +39,7 @@ import {
   useLocale,
   rememberProject,
 } from "@prismshadow/penguin-web/internal";
-import { FullPage, WorkbenchExitBall } from "../workbenches";
-import { AppOpening } from "../workbenches/app-opening";
+import { AppOpening, FullPage, WorkbenchExitBall } from "../workbenches";
 
 export function SystemAppPage() {
   const params = useParams();

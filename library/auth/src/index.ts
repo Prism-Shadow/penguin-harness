@@ -16,12 +16,5 @@
 export { Users, AuthSessions, Auth, Admin } from "./auth.js";
 export type { SessionVia, UserInfo } from "./auth.js";
 export { UserDraftsStore, BackgroundImageStore, UserFontsStore } from "./account-data.js";
-export type {
-  AccountDrafts,
-  DraftOwner,
-  DraftRows,
-  DraftStateRow,
-  DraftTable,
-  DraftsChanged,
-} from "./account-data.js";
+export type { DraftWrite } from "./account-data.js";
 export type { UserRow } from "./repos/users.js";

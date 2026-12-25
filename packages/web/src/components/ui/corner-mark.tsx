@@ -63,7 +63,8 @@ export function CornerDot({
 }: {
   /** `attention`: someone asks for the reader (a mention). */
   tone?: "neutral" | "attention";
-  /** In a folded sidebar row's cell: beside a coloured drawing, clear of the row's rounded corner. */
+  /** In a folded sidebar row's cell: beside a coloured drawing, clear of the row's rounded corner.
+   * Placed from the middle, since a finger's row is taller and its drawing is not. */
   row?: boolean;
   ref?: Ref<HTMLSpanElement>;
 }) {
@@ -75,7 +76,7 @@ export function CornerDot({
       className={cn(
         "pointer-events-none absolute size-[round(calc(var(--spacing)*1.5),1px)] rounded-full transition-colors duration-(--duration-spring-effects-fast) ease-(--ease-spring-effects-fast)",
         row
-          ? "end-0.5 top-0.5"
+          ? "end-0.5 top-[calc(50%-var(--spacing)*2.75)]"
           : "start-[calc(50%+var(--spacing)*0.875)] bottom-[calc(50%+var(--spacing)*0.875)]",
         tone === "attention" ? "bg-warning" : "bg-info",
       )}

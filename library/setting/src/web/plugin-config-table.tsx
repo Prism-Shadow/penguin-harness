@@ -39,7 +39,6 @@ import {
   TableRow,
   cn,
 } from "@prismshadow/penguin-kit";
-import { layer } from "@prismshadow/penguin-kit/themes";
 import { PlusIcon } from "lucide-react";
 import { S, localizedText, type Locale } from "@prismshadow/penguin-web/internal";
 import type { TableDraft } from "./plugin-config-draft";
@@ -58,12 +57,12 @@ const NAME_COLUMN = "name";
  * crushing names.
  */
 const WIDTH = {
-  enum: "w-[6.25rem]",
+  enum: "w-25",
   icon: "w-7",
-  boolean: "w-[3.25rem]",
+  boolean: "w-13",
 } as const;
 /** Name floor (7.75rem) + three choice columns + three icon columns. */
-const TABLE_MIN = "min-w-[31.75rem]";
+const TABLE_MIN = "min-w-127";
 
 const TH =
   "h-auto px-1 py-2 text-start text-xs font-medium whitespace-normal text-muted-foreground";
@@ -306,7 +305,7 @@ export function ConfigTable({
             <col key={slotKey(slot)} className={widthOf(slot)} />
           ))}
         </colgroup>
-        <TableHeader className="bg-muted/50">
+        <TableHeader>
           <TableRow className="hover:bg-transparent">
             {slots.map((slot, i) => {
               if (grouped(slot, i)) {
@@ -342,7 +341,6 @@ export function ConfigTable({
           {rows.map((row) => {
             const rowLabel = rowName(row);
             const dy = drag !== null && drag.id === row.id ? drag.dy : null;
-            const dragging = dy !== null;
             const lineAbove = dropBefore === row.id;
             const lineBelow = dropAfterLast && row.id === others[others.length - 1];
             const chosen = choice === row.id;
@@ -353,23 +351,8 @@ export function ConfigTable({
                   if (el === null) rowEls.current.delete(row.id);
                   else rowEls.current.set(row.id, el);
                 }}
-                // Lifted while dragged: it follows the pointer by transform, above the rest.
-                style={
-                  dragging
-                    ? {
-                        transform: `translateY(${dy}px)`,
-                        position: "relative",
-                        zIndex: layer("raised"),
-                      }
-                    : undefined
-                }
-                className={cn(
-                  // The lift fades in and out; the row's travel follows the pointer untimed.
-                  "transition-[background-color,box-shadow]",
-                  dragging ? "bg-popover shadow-lg hover:bg-popover" : "hover:bg-muted/50",
-                  lineAbove && "[&>td]:border-t-2 [&>td]:border-t-primary",
-                  lineBelow && "[&>td]:border-b-2 [&>td]:border-b-primary",
-                )}
+                dragBy={dy ?? undefined}
+                drop={lineAbove ? "before" : lineBelow ? "after" : undefined}
               >
                 {slots.map((slot) => {
                   if (slot.kind === "move") {

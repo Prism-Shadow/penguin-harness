@@ -10,13 +10,10 @@
  * they are — and name instead what the draft belongs to (`<kind>:<id>`), which is what lets the
  * server drop a draft with its Session or Project.
  *
- * The parked drafts of a Project are one list in the cache, and each of them is a draft of its own
- * on the account (`parked:<project>:<draft>`).
- *
- * Pure, like prefs.ts: draft-sync.ts does the I/O.
+ * Pure, like prefs.ts: sync.ts does the I/O.
  */
 import type { DraftKind } from "@prismshadow/penguin-server/api";
-import { fieldsOf, type Fields } from "./join-drafts";
+import { DRAFT_VALUE_MAX_CHARS } from "@prismshadow/penguin-server/api";
 
 interface DraftFamily {
   kind: DraftKind;
@@ -38,7 +35,7 @@ const FAMILIES: readonly DraftFamily[] = [
   { kind: "a2ui", prefix: () => "penguin.a2uiDraft." },
 ];
 
-/** The account's key for a cached value of `userId` (of parked drafts: of their list), or null when it is not one of theirs. */
+/** The account's key for a cached draft of `userId`, or null when the key is not one of theirs. */
 export function accountKeyOf(cacheKey: string, userId: string): string | null {
   for (const family of FAMILIES) {
     const prefix = family.prefix(userId);
@@ -49,87 +46,76 @@ export function accountKeyOf(cacheKey: string, userId: string): string | null {
   return null;
 }
 
-/** Where a draft of the account is cached; null for a kind this build does not know. */
-export function placeOf(
-  accountKey: string,
-  userId: string,
-): { cacheKey: string; entryId?: string } | null {
-  const [, kind, id] = /^([^:]+):(.+)$/.exec(accountKey) ?? [];
-  const family = FAMILIES.find((f) => f.kind === kind);
-  if (family === undefined) return null;
-  const prefix = family.prefix(userId);
-  if (kind !== "parked") return { cacheKey: prefix + id };
-  const [, projectId, entryId] = /^(.+):([^:]+)$/.exec(id!) ?? [];
-  return entryId === undefined ? null : { cacheKey: prefix + projectId, entryId };
+/** The cache key a draft of the account's is kept under here, or null for a kind this build does not know. */
+export function cacheKeyOf(accountKey: string, userId: string): string | null {
+  const colon = accountKey.indexOf(":");
+  if (colon <= 0) return null;
+  const family = FAMILIES.find((f) => f.kind === accountKey.slice(0, colon));
+  const id = accountKey.slice(colon + 1);
+  return family === undefined || id === "" ? null : family.prefix(userId) + id;
 }
 
-const parsed = (json: string | null): unknown => {
+/** A cached draft as the account takes it: its parsed JSON, or undefined when it is not JSON or too large. */
+export function accountValueOf(cached: string): unknown {
+  if (cached.length > DRAFT_VALUE_MAX_CHARS) return undefined;
   try {
-    return JSON.parse(json ?? "null");
+    return JSON.parse(cached) as unknown;
   } catch {
-    // Nothing any browser could restore.
-    return null;
+    return undefined;
   }
-};
-const entriesIn = (json: string | null): unknown[] => {
-  const list = parsed(json);
-  return Array.isArray(list) ? list : [];
-};
-
-/** The account's keys of the drafts a cached value holds. */
-export function draftsIn(accountKey: string, json: string | null): string[] {
-  if (!accountKey.startsWith("parked:")) return json === null ? [] : [accountKey];
-  return entriesIn(json).flatMap((entry) => {
-    const { id } = fieldsOf(entry);
-    return typeof id === "string" ? [`${accountKey}:${id}`] : [];
-  });
 }
 
-/** The mark of a message on its way out of a box, which is this browser's alone. */
-const markIn = (box: unknown): Fields | undefined => {
-  const { sending } = fieldsOf(box);
-  return fieldsOf(sending).isHere === true ? fieldsOf(sending) : undefined;
-};
-function withoutMark(box: unknown): unknown {
-  if (markIn(box) === undefined) return box;
-  const { sending: _mark, ...rest } = fieldsOf(box);
-  return Object.keys(rest).length === 0 ? null : rest;
-}
-const entryIn = (json: string | null, entryId: string): unknown =>
-  entriesIn(json).find((entry) => fieldsOf(entry).id === entryId);
-
-/** A draft as the account keeps it, out of the cached value it stands in; null for none. */
-export function draftIn(json: string | null, entryId?: string): unknown {
-  if (entryId === undefined) return withoutMark(parsed(json));
-  const entry = entryIn(json, entryId);
-  if (entry === undefined) return null;
-  const { savedAt, draft } = fieldsOf(entry);
-  return { savedAt, draft: withoutMark(draft) };
+export interface DraftsPlan {
+  /** Cache writes: key → JSON text, null removes it. */
+  cache: Array<[key: string, value: string | null]>;
+  /** Account keys whose cached draft goes up: an import, or edits the account has not acknowledged. */
+  upload: string[];
 }
 
 /**
- * The cached value with `draft` in it in the place of the one that was; null when it holds none. A
- * mark stays with its draft. `isSent`: the words of its message are out, and the mark names none
- * from now on; the page that finds it goes to the conversation, and forgets the files that went.
+ * Reconciles this browser's cached drafts of `userId` with the account's.
+ *
+ * - A draft with an edit the account has not acknowledged (`pending`) keeps the cached text and
+ *   goes up again.
+ * - Otherwise the account wins: its drafts are cached, and a cached draft it does not hold was
+ *   sent or deleted elsewhere, so it goes — unless `importing` (this browser has never handed
+ *   this account its drafts), in which case it goes up instead, once. Form answers are left out
+ *   of that: their cache keys carry no user, so on a browser two accounts share the one signing
+ *   in first would be handed the other's answers. They go like any draft the account lacks.
  */
-export function withDraft(
-  json: string | null,
-  draft: unknown,
-  { entryId, isSent = false }: { entryId?: string | undefined; isSent?: boolean } = {},
-): string | null {
-  const own = entryId === undefined ? parsed(json) : fieldsOf(entryIn(json, entryId)).draft;
-  const found = markIn(own);
-  const mark = isSent && found !== undefined ? { ...found, text: "" } : found;
-  const marked = (box: unknown): unknown =>
-    mark === undefined ? box : { ...fieldsOf(box), sending: mark };
-  if (entryId === undefined) {
-    if (draft === null) return isSent && mark !== undefined ? JSON.stringify(marked(null)) : null;
-    return JSON.stringify(marked(draft));
+export function planDrafts(
+  account: Readonly<Record<string, unknown>>,
+  cached: ReadonlyMap<string, string>,
+  options: { userId: string; importing: boolean; pending: ReadonlySet<string> },
+): DraftsPlan {
+  const plan: DraftsPlan = { cache: [], upload: [] };
+  const seen = new Set<string>();
+  for (const [cacheKey, text] of cached) {
+    const key = accountKeyOf(cacheKey, options.userId);
+    if (key === null) continue;
+    seen.add(key);
+    if (options.pending.has(key)) {
+      plan.upload.push(key);
+    } else if (Object.hasOwn(account, key)) {
+      const wanted = JSON.stringify(account[key]);
+      if (wanted !== text) plan.cache.push([cacheKey, wanted]);
+    } else if (options.importing && !key.startsWith("a2ui:")) {
+      plan.upload.push(key);
+    } else {
+      plan.cache.push([cacheKey, null]);
+    }
   }
-  const others = entriesIn(json).filter((entry) => fieldsOf(entry).id !== entryId);
-  const { savedAt, draft: box } = fieldsOf(draft);
-  const all = draft === null ? others : [...others, { id: entryId, savedAt, draft: marked(box) }];
-  const at = (entry: unknown) => String(fieldsOf(entry).savedAt ?? "");
-  all.sort((a, b) => at(b).localeCompare(at(a)));
-  return all.length === 0 ? null : JSON.stringify(all);
+  for (const [key, value] of Object.entries(account)) {
+    if (seen.has(key)) continue;
+    const cacheKey = cacheKeyOf(key, options.userId);
+    if (cacheKey !== null) plan.cache.push([cacheKey, JSON.stringify(value)]);
+  }
+  // A pending removal: the draft was deleted here and the account still has it.
+  for (const key of options.pending) {
+    if (seen.has(key)) continue;
+    const at = plan.cache.findIndex(([cacheKey]) => cacheKey === cacheKeyOf(key, options.userId));
+    if (at >= 0) plan.cache.splice(at, 1);
+    plan.upload.push(key);
+  }
+  return plan;
 }

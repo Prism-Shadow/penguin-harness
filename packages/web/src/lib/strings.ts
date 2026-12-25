@@ -3468,7 +3468,8 @@ export const zh = {
     deleteGroupConfirm: (label: string, n: number): string =>
       `确定删除 Provider「${label}」？其中 ${n} 个模型及其 API 密钥配置将一并移除。`,
     groupDeleted: (n: number): string => `已删除 Provider（${n} 个模型）`,
-    searchPlaceholder: "搜索模型或 Provider",
+    searchPlaceholder: "搜索模型",
+    searchLabel: "搜索模型或 Provider",
     noSearchResults: "没有匹配的模型",
     /** The header action that adds the catalog's presets the Project lacks — and nothing else. */
     syncNewPresets: "同步新增模型",
