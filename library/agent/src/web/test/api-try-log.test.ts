@@ -26,6 +26,8 @@
  *   its tool call's row; Allow posts the decision and the buttons go.
  * - Given two subagents that ask under one `tool_call_id`, when one row's Allow is pressed, then the
  *   answer names that row's question, and the other row still waits.
+ * - Given a subagent stopped alone while it asks, its row's buttons go and another's stay: its
+ *   Request ends, and no decision is recorded.
  * - Stop once the run has named its Session posts the Session's abort; Stop before that aborts
  *   the request and says nothing went wrong.
  * - New conversation forgets the Session and the output and keeps the input.
@@ -39,6 +41,7 @@ import { StandingApprovalButtons } from "@prismshadow/penguin-ui";
 import {
   addRecord,
   approvalDesk,
+  askOn,
   initialTryState,
   rawLines,
   reduceTry,
@@ -493,6 +496,20 @@ describe("the panel", () => {
     await running;
     expect(posted.at(-1)).toEqual({ decision: "deny", id: "q-rm" });
     expect(waiting()).toEqual([]);
+  });
+
+  it("takes the buttons off a subagent's call when that subagent is stopped alone", () => {
+    const calls = [call("call_1", "{}", ["child-1"]), call("call_1", "{}", ["child-2"])];
+    const waiting = (rows: TryRow[]) =>
+      rows.flatMap((row) => (row.kind === "item" && row.approval?.pending ? [row.origin] : []));
+    let rows = calls.reduce<TryRow[]>(addRecord, []);
+    for (const row of rows) if (row.kind === "item") rows = askOn(rows, row.approval!.key);
+    expect(waiting(rows)).toEqual(["child-1", "child-2"]);
+
+    rows = addRecord(rows, ev({ type: "request_end", status: "completed" }, ["child-2"]));
+    expect(waiting(rows)).toEqual(["child-1", "child-2"]);
+    rows = addRecord(rows, ev({ type: "request_end", status: "aborted" }, ["child-1"]));
+    expect(waiting(rows)).toEqual(["child-2"]);
   });
 
   it("stops through the Session's abort once it has one, and by closing the request before", async () => {

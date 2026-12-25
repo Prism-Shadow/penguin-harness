@@ -116,7 +116,10 @@ const END: IteratorResult<AmspRecord> = { value: undefined, done: true };
  * else by now), which its answer waits for.
  *
  * No look is opened while an answer is being decided or posted: the server still lists that call
- * until the answer lands, and the look would come back with it at once, over and over.
+ * until the answer lands, and the look would come back with it at once, over and over. The stream
+ * can end that first: with a decision, when somebody answered elsewhere, or with the end of the
+ * Request, when a subagent was stopped alone. The callback's own answer, which may never come, is
+ * then not waited for and not sent.
  */
 class ApprovalLoop {
   readonly #transport: Transport;
@@ -126,7 +129,8 @@ class ApprovalLoop {
   #sessionId: string | null = null;
   /** Completed calls seen on the stream with no decision yet: approvalKey → originKey. */
   readonly #undecided = new Map<string, string>();
-  #inFlight = 0;
+  /** The answers being decided or posted, each with its call's approvalKey. */
+  readonly #answering = new Set<{ readonly key: string }>();
   #look: AbortController | null = null;
   #open = true;
 
@@ -154,15 +158,26 @@ class ApprovalLoop {
       this.#undecided.set(approvalKey(rec.origin, p.tool_call_id ?? ""), originKey(rec.origin));
       this.#kick();
     } else if (rec.type === "event_msg" && p.type === "approval_decision") {
-      this.#undecided.delete(approvalKey(rec.origin, p.tool_call_id ?? ""));
-      if (!this.#wanted()) this.#look?.abort();
+      this.#settled(approvalKey(rec.origin, p.tool_call_id ?? ""));
+      this.#lookOrStop();
     } else if (rec.type === "event_msg" && p.type === "request_end" && p.status !== "completed") {
       // A Request that did not complete: a call of its Session still undecided was closed with
       // it (an interruption or a failure cut the call short) and is never dispatched.
       const origin = originKey(rec.origin);
-      for (const [key, from] of this.#undecided) if (from === origin) this.#undecided.delete(key);
-      if (!this.#wanted()) this.#look?.abort();
+      for (const [key, from] of this.#undecided) if (from === origin) this.#settled(key);
+      this.#lookOrStop();
     }
+  }
+
+  /** The stream says that this call waits no more: not for the server, nor for an answer here. */
+  #settled(key: string): void {
+    this.#undecided.delete(key);
+    for (const answer of this.#answering) if (answer.key === key) this.#answering.delete(answer);
+  }
+
+  #lookOrStop(): void {
+    if (this.#wanted()) this.#kick();
+    else this.#look?.abort();
   }
 
   /** The run is over: nothing more is answered. */
@@ -174,7 +189,7 @@ class ApprovalLoop {
   /** Whether a look should be open: an undecided call, and no answer underway. */
   #wanted(): boolean {
     if (!this.#open || this.#runSignal.aborted) return false;
-    if (this.#sessionId === null || this.#inFlight > 0) return false;
+    if (this.#sessionId === null || this.#answering.size > 0) return false;
     return this.#undecided.size > 0;
   }
 
@@ -219,7 +234,8 @@ class ApprovalLoop {
    * would leave the run waiting for good, so it ends the run.
    */
   async #answer(sessionId: string, approval: PendingApproval): Promise<void> {
-    this.#inFlight += 1;
+    const answering = { key: approvalKey(approval.origin, approval.tool_call.tool_call_id) };
+    this.#answering.add(answering);
     try {
       let decision: ApprovalAnswer = "deny";
       if (this.#onApproval) {
@@ -230,7 +246,7 @@ class ApprovalLoop {
           decision = "deny";
         }
       }
-      if (!this.#open) return;
+      if (!this.#open || !this.#answering.has(answering)) return;
       try {
         await this.#transport.post(
           approvalPath(sessionId, approval.tool_call.tool_call_id),
@@ -243,7 +259,7 @@ class ApprovalLoop {
         this.#fail(err);
       }
     } finally {
-      this.#inFlight -= 1;
+      this.#answering.delete(answering);
       this.#kick();
     }
   }
