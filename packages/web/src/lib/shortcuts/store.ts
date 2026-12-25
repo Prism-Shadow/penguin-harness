@@ -288,6 +288,20 @@ export function unbindCommand(id: CommandId): void {
   writeBindings(id, []);
 }
 
+/**
+ * Sets a command's binding to one chord: whatever bindings the command carried before are gone
+ * and this chord is the only one. A null chord is the explicit unbind.
+ */
+export function setBinding(id: CommandId, chord: Chord | null): void {
+  if (chord === null) {
+    unbindCommand(id);
+    return;
+  }
+  const list = bindingsOf(id);
+  for (const bound of list) removeBinding(id, bound);
+  addBinding(id, chord);
+}
+
 /** Drops the command's row entirely, so the registry default applies again. */
 export function resetBinding(id: CommandId): void {
   const platform = currentPlatform();
