@@ -4662,6 +4662,18 @@
     }
   }
 
+  /* Where a pack's cards are no lighter than its page, the box goes a step up. It stands here, not in
+     the packs: a pack may set no name of the kit's, or its export can't be imported again. */
+  .pk-prompt-input[data-variant="raised"] {
+    :root:is([data-theme="geek"], [data-theme="doodle"]):not(.dark) & {
+      --card: white;
+    }
+
+    :root.dark[data-theme="geek"] & {
+      --card: color-mix(in srgb, var(--ui-canvas) 95%, white);
+    }
+  }
+
   /* On the card the toolbar's controls are quiet ghost buttons: no edge or fill until hovered or
      open (the accent wash), regular weight, muted ink. Send stays the one filled control. */
   .pk-prompt-input[data-variant="raised"] .pk-prompt-input-footer :is(.pk-prompt-input-button, .pk-prompt-input-select-trigger, .pk-model-selector-trigger, .pk-prompt-input-speech-button, .pk-context-trigger, .pk-button:not(.pk-prompt-input-submit), .pk-select-trigger) {
