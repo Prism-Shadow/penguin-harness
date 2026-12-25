@@ -1,5 +1,5 @@
 /**
- * How it runs, told as five routes. Each is a handful of numbered steps in plain words, and says
+ * How it runs, told as three routes. Each is a handful of numbered steps in plain words, and says
  * for every step what in the drawing it marks (components/map/runs/plan.ts). What a step
  * has to add when it is opened, and the code each sentence was read from, stands in PARTS.
  */
@@ -14,28 +14,19 @@ const at = (path: string, zh: string, en: string, symbol?: string): CodeRef => (
   ...(symbol ? { symbol } : {}),
 });
 
-/** The two computers of the drawing. The same program runs on both. */
-export type Computer = "here" | "there";
-
-/** What the drawing shows besides the computers and the Agent at work on each. */
+/** What the drawing shows besides the computer and the Agent at work on it. */
 export type RunBox = "page" | "clock" | "chat" | "model";
 
 /** The three stations of the Agent's circle, in their order. */
 export const LOOP = ["think", "act", "check"] as const;
 export type Station = (typeof LOOP)[number];
 
-/** A way in or out of an Agent. The model is asked and answers on one and the same line. */
+/** A way in or out of the Agent. The model is asked and answers on one and the same line. */
 export type RunLine =
-  | `${"page" | "chat"}>${Computer}`
-  | `${Computer}>${"page" | "chat"}`
-  | "clock>here"
-  | `model=${Computer}`;
+  `${"page" | "chat" | "clock"}>agent` | `agent>${"page" | "chat"}` | "model=agent";
 
 /** Where in the drawing a step's number stands. */
 export type Spot = { box: RunBox } | { line: RunLine } | { station: Station };
-
-/** Where a step happens, in the words of the list. */
-export type Where = "phone" | "here" | "there" | "model";
 
 export interface RunStep {
   /** Unique within its route, and the name of its part. */
@@ -44,20 +35,15 @@ export interface RunStep {
   part?: keyof typeof PARTS;
   title: Text;
   line: Text;
-  where: Where;
   spot: Spot;
 }
 
 export interface RunRoute {
   id: RouteName;
   title: Text;
-  /** The computer whose Agent does the work. */
-  on: Computer;
   steps: readonly RunStep[];
   /** What to remember of it: the one sentence, and what goes with it. */
-  gist: { main: Text; rest: Text };
-  /** Lines it uses that carry no number of their own. */
-  also?: readonly RunLine[];
+  gist: { main: Text; rest?: Text };
 }
 
 interface Part {
@@ -94,8 +80,8 @@ const ACT = {
 const PARTS = {
   write: {
     more: t(
-      "同一时间，一个机器人只服务一段对话，所以消息总有唯一的去处。",
-      "A bot serves one conversation at a time, so its messages have exactly one place to go.",
+      "机器人绑在一段对话上，同一时间只服务这一段。对话在哪台电脑上，就由哪台电脑自己连着聊天软件取消息，不需要公网地址。",
+      "A bot is tied to one conversation at a time. The computer that holds the conversation stays connected to the chat app itself and fetches the messages; it needs no public address.",
     ),
     code: [
       at(
@@ -104,6 +90,13 @@ const PARTS = {
         "Which computer has this bot switched on",
         "enabledAccounts",
       ),
+      at(
+        "library/messaging/src/bridge.ts",
+        "启动时连上每个已启用的机器人",
+        "Connects every bot that is switched on",
+        "MessagingBridge",
+      ),
+      at("library/messaging/src/feishu-connector.ts", "飞书的长连接", "Feishu's long connection"),
     ],
     places: ["capabilities/world", "capabilities/world/binding"],
   },
@@ -134,62 +127,10 @@ const PARTS = {
     ],
     places: ["capabilities/chat", "entrances"],
   },
-  fetch: {
-    more: t(
-      "机器人是绑在一段对话上的，绑定存在这段对话所在的电脑上。所以由那台电脑自己连着聊天软件，不需要公网地址。",
-      "A bot is tied to a conversation, and the computer that holds the conversation keeps that tie. So that computer itself stays connected to the chat app, and needs no public address.",
-    ),
-    code: [
-      at(
-        "library/messaging/src/bridge.ts",
-        "启动时连上每个已启用的机器人",
-        "Connects every bot that is switched on",
-        "MessagingBridge",
-      ),
-      at("library/messaging/src/feishu-connector.ts", "飞书的长连接", "Feishu's long connection"),
-    ],
-    places: ["capabilities/world", "capabilities/world/inbound"],
-  },
-  forward: {
-    more: t(
-      "两台电脑之间是一条 SSH 连接，那台机器不用另开端口，运行的也是同一版本的 PenguinHarness。模型和你填的密钥、安全策略、插件表会送过去；Agent 不会，每台机器有自己的 Agent。\n\n只有管理员能使用远程机器。",
-      "An SSH connection joins the two computers. The other machine opens no further port and runs the same version of PenguinHarness. The models with the keys you entered, the security policy and the list of plugins are sent over. Agents are not: every machine has its own.\n\nRemote machines are for admins only.",
-    ),
-    code: [
-      at(
-        "library/machine/src/session-forward.ts",
-        "找到对话所在的机器并转发",
-        "Finds the machine that holds the conversation",
-        "SessionForward",
-      ),
-      at(
-        "library/machine/src/transport/connection.ts",
-        "每台机器一条 SSH 连接",
-        "One SSH connection for each machine",
-      ),
-      at("library/machine/src/models-sync.ts", "送去模型和密钥", "Sends the models and their keys"),
-    ],
-    places: ["capabilities/machines", "capabilities/machines/sessions"],
-  },
   plan: {
     more: t(
-      "每个定时任务是 `schedule/` 里的一个小文件，你可以在页面上写，也可以让 Agent 替你写。可以接着同一段对话，也可以每次新开一段。",
-      "Each one is a small file in `schedule/`. You write it on the page, or let the Agent write it for you. It can go on in one conversation or open a new one every time.",
-    ),
-    code: [
-      at(
-        "library/platform/src/scheduler.ts",
-        "读取定时任务",
-        "Reads what is scheduled",
-        "Scheduler",
-      ),
-    ],
-    places: ["capabilities/trigger", "capabilities/trigger/target"],
-  },
-  clock: {
-    more: t(
-      "Agent 在哪台电脑上，就由那台电脑看时间。对话正忙时，等它空下来再开始。",
-      "The computer the Agent lives on keeps the time. If the conversation is busy, it waits until it is free.",
+      "每个定时任务是 `schedule/` 里的一个小文件，你可以在页面上写，也可以让 Agent 替你写。可以接着同一段对话，也可以每次新开一段。对话正忙时，等它空下来再开始。",
+      "Each one is a small file in `schedule/`. You write it on the page, or let the Agent write it for you. It can go on in one conversation or open a new one every time. If the conversation is busy, it waits until it is free.",
     ),
     code: [
       at(
@@ -199,7 +140,7 @@ const PARTS = {
         "Scheduler",
       ),
     ],
-    places: ["capabilities/trigger", "capabilities/trigger/busy"],
+    places: ["capabilities/trigger", "capabilities/trigger/target", "capabilities/trigger/busy"],
   },
   think: {
     more: t(
@@ -288,49 +229,32 @@ const PARTS = {
   },
 } satisfies Record<string, Part>;
 
-const ACTS: Record<Computer | "alone", Text> = {
-  here: t(
-    "在你的电脑上运行命令、读写文件。你也可以要求它先问你。",
-    "It runs commands and works on files, on your computer. You can have it ask you first.",
-  ),
-  there: t(
-    "在远程机器上运行命令、读写文件。你自己电脑里的文件不会动。",
-    "It runs commands and changes files there. The files on your own computer stay as they are.",
-  ),
-  alone: t(
-    "在你的电脑上运行命令、读写文件。没有人在场，所以它直接做，不先问你。",
-    "It runs commands and works on files. Nobody is there, so it does the job without asking you first.",
-  ),
-};
-
-/** Round the circle: the same three steps on every route, on the computer they happen on. */
-const loop = (on: Computer, alone = false): RunStep[] => [
+/** Round the circle: the same three steps on every route. */
+const loop = (alone = false): RunStep[] => [
   {
     id: "think",
     title: t("AI 想一想", "The AI thinks"),
-    line: t(
-      "它把对话发给你选的 AI 模型，问下一步该做什么。",
-      "It sends the conversation to the AI model you chose and asks what to do next.",
-    ),
-    where: "model",
-    spot: { line: `model=${on}` },
+    line: t("问 AI 模型下一步做什么。", "It asks the AI model what to do next."),
+    spot: { line: "model=agent" },
   },
   {
     id: "act",
     title: t("AI 动手做", "The AI acts"),
-    line: ACTS[alone ? "alone" : on],
-    ...(alone ? { part: "alone" as const } : {}),
-    where: on,
+    ...(alone
+      ? {
+          part: "alone",
+          line: t(
+            "运行命令、读写文件，不会先问你。",
+            "It runs commands without asking you first.",
+          ),
+        }
+      : { line: t("运行命令、读写文件。", "It runs commands and changes files.") }),
     spot: { station: "act" },
   },
   {
     id: "check",
     title: t("AI 看结果", "The AI checks"),
-    line: t(
-      "它看做得怎么样。没做完，就回到「想」，再动手，一圈接一圈。",
-      "It looks at the result. Not finished? Then it goes back to thinking and acts once more.",
-    ),
-    where: on,
+    line: t("没做完，就回到「想」。", "Not finished? Back to thinking."),
     spot: { station: "check" },
   },
 ];
@@ -339,229 +263,72 @@ export const RUN_ROUTES: readonly RunRoute[] = [
   {
     id: "page",
     title: t("在页面上说一句话", "Write on the page"),
-    on: "here",
-    also: ["page>here"],
     steps: [
       {
         id: "send",
         title: t("你说要做什么", "You say what you want"),
-        line: t(
-          "在页面里写一句话，发出去。用桌面端也一样。",
-          "Write it on the page and send it. The desktop app works the same.",
-        ),
-        where: "here",
+        line: t("写在页面里，发出去。", "Write it on the page and send it."),
         spot: { box: "page" },
       },
-      ...loop("here"),
+      ...loop(),
       {
         id: "show",
         title: t("你看到回答", "You see the answer"),
-        line: t(
-          "每一步都实时显示在页面上，做完时给出回答。",
-          "The page shows every step as it happens, and the answer at the end.",
-        ),
-        where: "here",
-        spot: { line: "here>page" },
+        line: t("每一步都实时显示在页面上。", "The page shows every step as it happens."),
+        spot: { line: "agent>page" },
       },
     ],
     gist: {
-      main: t(
-        "页面可以关，电脑和应用要开着。",
-        "You may close the page, not the app or the computer.",
-      ),
+      main: t("页面可以关，电脑和应用要开着。", "Close the page, not the app or the computer."),
       rest: t(
-        "做事的是你电脑上的 PenguinHarness：桌面应用，或你用命令启动的程序。别退出它。",
-        "PenguinHarness does the work on your computer: the desktop app, or the program you started by command. Do not quit it.",
+        "应用：桌面应用，或用命令启动的程序。",
+        "The app: on your desktop, or started by command.",
       ),
     },
   },
   {
     id: "chat",
     title: t("从飞书发一条消息", "Write in Feishu"),
-    on: "here",
     steps: [
       {
         id: "write",
         title: t("你给机器人发消息", "You write to a bot"),
-        line: t(
-          "机器人是你事先在飞书里建好的，在手机上给它发消息就行。Telegram、QQ、微信也可以。",
-          "The bot is one you set up in Feishu for this. Write to it on your phone. Telegram, QQ and WeChat work too.",
-        ),
-        where: "phone",
+        line: t("机器人是你事先在飞书里建好的。", "A bot you set up in Feishu before."),
         spot: { box: "chat" },
       },
-      {
-        id: "fetch",
-        title: t("你的电脑收到它", "Your computer gets it"),
-        line: t(
-          "你的电脑一直连着飞书，自己把消息取回来，交给 AI。",
-          "Your computer stays connected to Feishu, fetches the message itself and hands it to the AI.",
-        ),
-        where: "here",
-        spot: { line: "chat>here" },
-      },
-      ...loop("here"),
+      ...loop(),
       {
         id: "answer",
         title: t("回答发回飞书", "The answer goes back"),
-        line: t(
-          "你在手机上读到回答，它做好的文件也会送到。",
-          "You read it on your phone, and the files it made for you arrive too.",
-        ),
-        where: "phone",
-        spot: { line: "here>chat" },
+        line: t("它做好的文件也会送到。", "The files it made for you arrive too."),
+        spot: { line: "agent>chat" },
       },
     ],
     gist: {
-      main: t(
-        "人不在电脑前也行，但电脑要开着。",
-        "You can be anywhere, but your computer has to be on.",
-      ),
-      rest: t(
-        "PenguinHarness 也要开着，只有页面可以关。",
-        "PenguinHarness has to be running too. Only its page may be closed.",
-      ),
-    },
-  },
-  {
-    id: "remote",
-    title: t("让远程机器干活", "Use a remote machine"),
-    on: "there",
-    steps: [
-      {
-        id: "send",
-        title: t("你说要做什么", "You say what you want"),
-        line: t(
-          "还是在自己的页面里，只是这段对话选了远程机器：你的另一台电脑，或一台服务器。",
-          "On your own page, in a conversation set to a remote machine: another computer of yours, or a server.",
-        ),
-        where: "here",
-        spot: { box: "page" },
-      },
-      {
-        id: "forward",
-        title: t("你的电脑转过去", "It is passed on"),
-        line: t(
-          "通过 SSH 加密连接，把这句话交给远程机器上的 AI。",
-          "Over SSH, an encrypted connection, it reaches the AI on the remote machine.",
-        ),
-        where: "here",
-        spot: { line: "page>there" },
-      },
-      ...loop("there"),
-      {
-        id: "show",
-        title: t("你看到回答", "You see the answer"),
-        line: t(
-          "每一步沿同一条连接传回来，显示在你的页面上。",
-          "Every step comes back over the same connection and shows on your page.",
-        ),
-        where: "here",
-        spot: { line: "there>page" },
-      },
-    ],
-    gist: {
-      main: t(
-        "交过去以后，你的电脑可以关。",
-        "Once it is passed on, your own computer may be off.",
-      ),
-      rest: t(
-        "远程机器要一直开着，它自己做完，文件也留在那里。要看回答，再打开你的电脑。",
-        "The remote machine has to stay on: it finishes by itself and keeps the files. Turn yours on again to see the answer.",
-      ),
-    },
-  },
-  {
-    id: "chat-remote",
-    title: t("从飞书指挥远程机器", "Feishu to remote machine"),
-    on: "there",
-    steps: [
-      {
-        id: "write",
-        title: t("你给机器人发消息", "You write to a bot"),
-        line: t(
-          "在手机上打开飞书。这个机器人接的是远程机器上的一段对话。",
-          "Open Feishu on your phone. This bot belongs to a conversation on the remote machine.",
-        ),
-        where: "phone",
-        spot: { box: "chat" },
-      },
-      {
-        id: "fetch",
-        title: t("远程机器收到它", "The machine gets it"),
-        line: t(
-          "远程机器自己连着飞书，直接把消息取回来，不经过你的电脑。",
-          "It is connected to Feishu itself and fetches the message. Your computer is not on the way.",
-        ),
-        where: "there",
-        spot: { line: "chat>there" },
-      },
-      ...loop("there"),
-      {
-        id: "answer",
-        title: t("回答发回飞书", "The answer goes back"),
-        line: t(
-          "远程机器直接发出回答，你在手机上读到。",
-          "The remote machine sends the answer itself, and you read it on your phone.",
-        ),
-        where: "phone",
-        spot: { line: "there>chat" },
-      },
-    ],
-    gist: {
-      main: t("你的电脑关着也行。", "Your own computer may be off."),
-      rest: t(
-        "但远程机器要一直开着，PenguinHarness 也要在上面运行。",
-        "But the remote machine has to stay on, with PenguinHarness running there.",
-      ),
+      main: t("人可以走开，电脑和应用要开着。", "You can leave; the app and the computer stay on."),
     },
   },
   {
     id: "clock",
     title: t("到点自动开始", "Start on a schedule"),
-    on: "here",
     steps: [
       {
         id: "plan",
-        title: t("你写下要它做什么", "You write what it should do"),
-        line: t(
-          "几点开始、让 AI 做什么，比如每天早上 8 点整理新闻。写一次就行。",
-          "And when, such as a summary of the news every morning at eight. You write it only once.",
-        ),
-        where: "here",
+        title: t("你写下几点、做什么", "You write when and what"),
+        line: t("写一次，到点它自己开始。", "Once. Then it starts by itself."),
         spot: { box: "clock" },
       },
-      {
-        id: "clock",
-        title: t("时间到了", "The time comes"),
-        line: t(
-          "电脑自己把这件事交给 AI，不用你动手。",
-          "The computer hands it to the AI by itself. There is nothing for you to do.",
-        ),
-        where: "here",
-        spot: { line: "clock>here" },
-      },
-      ...loop("here", true),
+      ...loop(true),
       {
         id: "show",
         title: t("结果等着你", "The result waits for you"),
-        line: t(
-          "结果留在对话里，你有空时打开页面看。",
-          "It stays in the conversation. Open the page when you have time.",
-        ),
-        where: "here",
-        spot: { line: "here>page" },
+        line: t("留在对话里，有空再看。", "It stays in the conversation."),
+        spot: { line: "agent>page" },
       },
     ],
     gist: {
-      main: t(
-        "没有人在也会开始，但电脑要开着。",
-        "It starts without you, but the computer has to be on.",
-      ),
-      rest: t(
-        "PenguinHarness 也要开着。到点时没开，那一次就跳过。",
-        "PenguinHarness has to be running too. If either is off at that time, that run is skipped.",
-      ),
+      main: t("电脑和应用要开着。", "Keep the app and the computer on."),
+      rest: t("到点时没开，那一次就跳过。", "If one is off at that time, that run is skipped."),
     },
   },
 ];
@@ -586,18 +353,19 @@ export const routeOf = (selected: string | null): RunRoute | undefined =>
     ? undefined
     : RUN_ROUTES.find(({ id }) => selected.startsWith(runKey(id, "")));
 
-/** The lines a route uses: those its steps name, and its Agent's to the model. */
+/** The lines a route uses: those its steps name, and the way in from where it starts. */
 export const linesOf = (route: RunRoute): ReadonlySet<RunLine> =>
-  new Set([
-    ...route.steps.flatMap(({ spot }) => ("line" in spot ? [spot.line] : [])),
-    ...(route.also ?? []),
-    `model=${route.on}` as const,
-  ]);
+  new Set(
+    route.steps.flatMap(({ spot }): RunLine[] => {
+      if ("line" in spot) return [spot.line];
+      return "box" in spot && spot.box !== "model" ? [`${spot.box}>agent`] : [];
+    }),
+  );
 
 /** The boxes a route uses: the ends of its lines. */
 export const boxesOf = (route: RunRoute): ReadonlySet<RunBox> =>
   new Set(
     [...linesOf(route)]
       .flatMap((line) => line.split(/[>=]/))
-      .filter((end): end is RunBox => end !== "here" && end !== "there"),
+      .filter((end): end is RunBox => end !== "agent"),
   );

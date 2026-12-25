@@ -31,7 +31,7 @@ describe("an address", () => {
       { ...nothing, id: "capabilities/chat", example: "first-chat", step: 2 },
       { ...nothing, tree: "code" as const },
       { ...nothing, tree: "cli" as const, mark: "session" },
-      { ...nothing, run: "chat-remote" as const },
+      { ...nothing, run: "chat" as const },
     ])
       expect(read(writeAddress(address))).toEqual(address);
   });
@@ -51,6 +51,11 @@ describe("an address", () => {
       tree: null,
       mark: null,
     });
+  });
+
+  it("leads the two routes that are gone to those that tell the same now", () => {
+    expect(read("/map/?run=remote").run).toBe("page");
+    expect(read("/map/?run=chat-remote").run).toBe("chat");
   });
 
   it("starts an example at its first step when the step makes no sense", () => {

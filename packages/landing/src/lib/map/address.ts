@@ -12,8 +12,22 @@ export const TREES = ["code", "cli", "data", "skills", "repositories"] as const;
 export type TreeName = (typeof TREES)[number];
 
 /** The routes of part 2; what they are is in runs.ts. */
-export const ROUTES = ["page", "chat", "remote", "chat-remote", "clock"] as const;
+export const ROUTES = ["page", "chat", "clock"] as const;
 export type RouteName = (typeof ROUTES)[number];
+
+/** What was told on its own once, and what tells it now. */
+const NOW_ROUTE: Readonly<Record<string, RouteName>> = { remote: "page", "chat-remote": "chat" };
+const NOW_STEP: Readonly<Record<string, string>> = {
+  forward: "send",
+  fetch: "write",
+  clock: "plan",
+};
+const atNow = (at: string): string =>
+  at.replace(
+    /^runs:([^/]+)\/(.+)$/,
+    (_, route: string, step: string) =>
+      `runs:${NOW_ROUTE[route] ?? route}/${NOW_STEP[step] ?? step}`,
+  );
 
 /** Marks what is made for no feature, where `mark` would name one. */
 export const UNSERVED = "unserved";
@@ -37,12 +51,15 @@ export function readAddress(pathname: string, search: string): Address {
   const example = query.get("example");
   const at = id === "" ? query.get("at") : null;
   const tree = id === "" && at === null ? TREES.find((name) => name === query.get("tree")) : null;
+  const asked = query.get("run") ?? "";
   const run =
-    id === "" && at === null && !tree ? ROUTES.find((name) => name === query.get("run")) : null;
+    id === "" && at === null && !tree
+      ? (NOW_ROUTE[asked] ?? ROUTES.find((name) => name === asked))
+      : null;
   const step = Number.parseInt(query.get("step") ?? "1", 10);
   return {
     id: id === "" ? null : id,
-    at,
+    at: at && atNow(at),
     example,
     step: example !== null && step > 0 ? step : example !== null ? 1 : 0,
     tree: tree ?? null,

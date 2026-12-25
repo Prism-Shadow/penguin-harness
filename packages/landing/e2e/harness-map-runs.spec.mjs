@@ -6,7 +6,6 @@ const drawing = (page) => runs(page).locator(".runs-drawing:visible");
 const told = (page) => runs(page).locator(".runs-body:not([inert])");
 const step = (page, name) => told(page).locator(".runs-steps").getByRole("button", { name });
 const route = (page, name) => runs(page).getByRole("tab", { name, exact: true });
-const agent = (page, index) => drawing(page).locator(".runs-agent").nth(index);
 
 async function open(page, { locale = "en", width = 1440, path = "/map/" } = {}) {
   await page.setViewportSize({ width, height: 900 });
@@ -80,7 +79,7 @@ for (const width of [1920, 1440, 1024, 768, 390, 360])
     }) => {
       await open(page, { locale, width });
       const tabs = runs(page).getByRole("tab");
-      for (let index = 0; index < 5; index++) {
+      for (let index = 0; index < 3; index++) {
         await tabs.nth(index).click();
         await expect(tabs.nth(index)).toHaveAttribute("aria-selected", "true");
         expect(await untidy(page)).toEqual([]);
@@ -93,7 +92,7 @@ for (const width of [1920, 1440, 1024, 768, 390, 360])
 test("one route is always chosen, and its numbers are those of its sentences", async ({ page }) => {
   await open(page);
   await expect(route(page, "Write on the page")).toHaveAttribute("aria-selected", "true");
-  for (const name of ["Write on the page", "Use a remote machine", "Start on a schedule"]) {
+  for (const name of ["Write on the page", "Write in Feishu", "Start on a schedule"]) {
     await route(page, name).click();
     await expect(route(page, name)).toHaveAttribute("aria-selected", "true");
     const listed = await told(page).locator(".runs-steps .runs-number").allTextContents();
@@ -103,17 +102,43 @@ test("one route is always chosen, and its numbers are those of its sentences", a
   }
 });
 
-test("from Feishu, the work is on the remote machine and your computer is faint", async ({
+test("there is one computer with one circle, and what a route does not use is faint", async ({
   page,
 }) => {
   await open(page);
-  await route(page, "Feishu to remote machine").click();
-  const computer = (on) => drawing(page).locator(`[data-computer="${on}"]`);
-  await expect(computer("there")).toHaveAttribute("data-state", "works");
-  await expect(computer("here")).toHaveAttribute("data-state", "off");
-  await expect(agent(page, 1).locator(".runs-number")).toHaveCount(2);
-  await expect(agent(page, 0).locator(".runs-number")).toHaveCount(0);
-  await expect(told(page).getByText("Your own computer may be off.")).toBeVisible();
+  await expect(drawing(page).locator(".runs-computer")).toHaveCount(1);
+  await expect(drawing(page).locator(".runs-agent")).toHaveCount(1);
+  await route(page, "Write in Feishu").click();
+  const box = (name) => drawing(page).locator(`[data-box="${name}"]`);
+  await expect(box("chat")).toHaveAttribute("data-state", "on");
+  await expect(box("page")).toHaveAttribute("data-state", "off");
+  await expect(box("clock")).toHaveAttribute("data-state", "off");
+});
+
+test("every route says that a remote machine is the same, and leads there", async ({ page }) => {
+  await open(page);
+  for (const tab of await runs(page).getByRole("tab").all()) {
+    await tab.click();
+    await expect(told(page).getByText("the page reaches it over SSH")).toBeVisible();
+  }
+  await told(page).getByRole("link", { name: "remote machine" }).click();
+  await expect(page).toHaveURL(/\/map\/capabilities\/machines\/$/);
+});
+
+test("the addresses of the two routes that are gone lead to the same story", async ({ page }) => {
+  await open(page, { path: "/map/?run=remote" });
+  await expect(route(page, "Write on the page")).toHaveAttribute("aria-selected", "true");
+  await page.goto("/map/?at=runs:chat-remote/fetch");
+  await expect(route(page, "Write in Feishu")).toHaveAttribute("aria-selected", "true");
+  await expect(step(page, /You write to a bot/)).toHaveAttribute("aria-expanded", "true");
+});
+
+test("the whole part fits in 480 pixels at 1440", async ({ page }) => {
+  for (const locale of ["zh", "en"]) {
+    await open(page, { locale });
+    const { height } = await page.locator("#runs").boundingBox();
+    expect(height).toBeLessThan(480);
+  }
 });
 
 test("the arrow keys go from route to route, and Enter opens a step", async ({ page }) => {
@@ -121,7 +146,6 @@ test("the arrow keys go from route to route, and Enter opens a step", async ({ p
   await route(page, "Write on the page").focus();
   await page.keyboard.press("ArrowRight");
   await expect(route(page, "Write in Feishu")).toBeFocused();
-  await expect(step(page, /Your computer gets it/)).toBeVisible();
   await page.keyboard.press("Tab");
   // Past the drawing's boxes to the first sentence.
   await step(page, /You write to a bot/).focus();
@@ -135,15 +159,15 @@ test("the arrow keys go from route to route, and Enter opens a step", async ({ p
 });
 
 test("a link to a step shows its route, also after Back and a reload", async ({ page }) => {
-  await open(page, { path: "/map/?at=runs:chat-remote/fetch" });
-  await expect(route(page, "Feishu to remote machine")).toHaveAttribute("aria-selected", "true");
-  await drawing(page).locator(".runs-number", { hasText: "6" }).click();
+  await open(page, { path: "/map/?at=runs:chat/check" });
+  await expect(route(page, "Write in Feishu")).toHaveAttribute("aria-selected", "true");
+  await drawing(page).locator(".runs-number", { hasText: "5" }).click();
   await expect(step(page, /The answer goes back/)).toHaveAttribute("aria-expanded", "true");
   await page.goBack();
-  await expect(step(page, /The machine gets it/)).toHaveAttribute("aria-expanded", "true");
+  await expect(step(page, /The AI checks/)).toHaveAttribute("aria-expanded", "true");
   await page.reload();
-  await expect(route(page, "Feishu to remote machine")).toHaveAttribute("aria-selected", "true");
-  await expect(step(page, /The machine gets it/)).toHaveAttribute("aria-expanded", "true");
+  await expect(route(page, "Write in Feishu")).toHaveAttribute("aria-selected", "true");
+  await expect(step(page, /The AI checks/)).toHaveAttribute("aria-expanded", "true");
 });
 
 test("a step opens where it stands, with its links and its code, and is marked in the drawing", async ({
@@ -171,20 +195,20 @@ test("a step opens where it stands, with its links and its code, and is marked i
 
 test("the chosen route is kept by a reload, Back and a link", async ({ page }) => {
   await open(page);
-  await route(page, "Use a remote machine").click();
+  await route(page, "Write in Feishu").click();
   await route(page, "Start on a schedule").click();
   await expect(page).toHaveURL(/\/map\/\?run=clock$/);
   await page.reload();
   await expect(route(page, "Start on a schedule")).toHaveAttribute("aria-selected", "true");
   await expect(page.locator("#runs h2")).toBeInViewport();
   await page.goBack();
-  await expect(route(page, "Use a remote machine")).toHaveAttribute("aria-selected", "true");
+  await expect(route(page, "Write in Feishu")).toHaveAttribute("aria-selected", "true");
   await page.goBack();
   await expect(route(page, "Write on the page")).toHaveAttribute("aria-selected", "true");
 });
 
 test("a feature opened from a step leaves the page where it is", async ({ page }) => {
-  await open(page, { path: "/map/?at=runs:chat-remote/fetch" });
+  await open(page, { path: "/map/?at=runs:chat/write" });
   const link = told(page).locator(".runs-steps .map-place-link").first();
   await link.scrollIntoViewIfNeeded();
   await page.waitForTimeout(1000);

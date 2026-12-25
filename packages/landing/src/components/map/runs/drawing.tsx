@@ -1,15 +1,16 @@
 /**
- * The drawing of one route: two computers, the Agent's circle on each, the page, the chat app and
- * the model. What the route does not use stays where it is and is faint.
+ * The drawing of one route: the computer with the Agent's circle, the page, the chat app, the
+ * schedule and the model. What the route does not use stays where it is and is faint.
  */
 import type { ReactNode } from "react";
 import type { IconName } from "../../../../../ui/src/components/icons/icons";
 import { headAt, pathThrough } from "../../../lib/map/lines";
 import type { Point } from "../../../lib/map/lines";
 import { LOOP, boxesOf, linesOf, runKey } from "../../../lib/map/runs";
-import type { Computer, RunBox, RunLine, RunRoute } from "../../../lib/map/runs";
+import type { RunBox, RunLine, RunRoute } from "../../../lib/map/runs";
 import { S } from "../../../lib/strings";
 import { MapIcon } from "../map-icon";
+import { RADIUS } from "./plan";
 import type { Plan, Rect } from "./plan";
 
 /** What each thing opens: a place on the map. */
@@ -19,17 +20,13 @@ const BOXES: Record<RunBox, { icon: IconName; place: string }> = {
   chat: { icon: "paperPlane", place: "capabilities/world" },
   model: { icon: "sparkles", place: "capabilities/model" },
 };
-const COMPUTERS: Record<Computer, { icon: IconName; place: string }> = {
-  here: { icon: "monitor", place: "capabilities/workspace" },
-  there: { icon: "server", place: "capabilities/machines" },
-};
-
-/** The circle the three stations stand on, as a part of the Agent's own. */
-const RING = 0.63;
+/** The circle the three stations stand on, within the Agent's own. */
+const RING = 0.63 * RADIUS;
+const MIDDLE: Point = { x: RADIUS, y: RADIUS };
 const TURN = Math.PI / 180;
-const onRing = (centre: Point, radius: number, degrees: number): Point => ({
-  x: centre.x + radius * Math.cos(degrees * TURN),
-  y: centre.y + radius * Math.sin(degrees * TURN),
+const onRing = (degrees: number): Point => ({
+  x: MIDDLE.x + RING * Math.cos(degrees * TURN),
+  y: MIDDLE.y + RING * Math.sin(degrees * TURN),
 });
 
 export interface DrawingProps {
@@ -103,75 +100,54 @@ export function Drawing({
       aria-label={words.drawing}
       style={{ width: plan.width, height: plan.height }}
     >
-      {(Object.keys(plan.computers) as Computer[]).map((on) => (
-        <div
-          key={on}
-          className="runs-computer"
-          data-computer={on}
-          data-state={route.on === on ? "works" : route.id === "remote" ? "used" : "off"}
-          style={at(plan.computers[on]!)}
-        >
-          {opens(
-            COMPUTERS[on].place,
-            words.computers[on],
-            <>
-              <MapIcon name={COMPUTERS[on].icon} />
-              {words.computers[on]}
-            </>,
-            "runs-computer-name",
-          )}
-        </div>
-      ))}
-      {(Object.keys(plan.agents) as Computer[]).map((on) => {
-        const centre = plan.agents[on]!;
-        const works = route.on === on;
-        const ring = plan.radius * RING;
-        return (
-          <div
-            key={on}
-            className="runs-agent"
-            data-state={works ? "works" : "off"}
-            style={{
-              left: centre.x - plan.radius,
-              top: centre.y - plan.radius,
-              width: 2 * plan.radius,
-              height: 2 * plan.radius,
-            }}
-          >
-            <svg aria-hidden="true">
-              <circle cx={plan.radius} cy={plan.radius} r={ring} />
-              {[-30, 90, 210].map((degrees) => {
-                const middle = { x: plan.radius, y: plan.radius };
-                return (
-                  <path
-                    key={degrees}
-                    d={headAt(onRing(middle, ring, degrees + 4), onRing(middle, ring, degrees - 4))}
-                  />
-                );
-              })}
-            </svg>
-            <p>
-              <b>Agent</b>
-              <small>{words.agent}</small>
-            </p>
-            {LOOP.map((name, index) => {
-              const { x, y } = onRing({ x: plan.radius, y: plan.radius }, ring, -90 + index * 120);
-              return (
-                <span
-                  key={name}
-                  className="runs-station"
-                  data-station={name}
-                  style={{ left: x, top: y }}
-                >
-                  {works &&
-                    number(steps.find(({ spot }) => "station" in spot && spot.station === name))}
-                  {words.stations[name]}
-                </span>
-              );
-            })}
-          </div>
-        );
-      })}
+      <div className="runs-computer" style={at(plan.computer)}>
+        {opens(
+          "capabilities/workspace",
+          words.computer.title,
+          <>
+            <MapIcon name="monitor" />
+            <span>
+              {words.computer.title}
+              <small>{words.computer.note}</small>
+            </span>
+          </>,
+          "runs-computer-name",
+        )}
+      </div>
+      <div
+        className="runs-agent"
+        style={at({
+          x: plan.agent.x - RADIUS,
+          y: plan.agent.y - RADIUS,
+          width: 2 * RADIUS,
+          height: 2 * RADIUS,
+        })}
+      >
+        <svg aria-hidden="true">
+          <circle cx={MIDDLE.x} cy={MIDDLE.y} r={RING} />
+          {[-30, 90, 210].map((degrees) => (
+            <path key={degrees} d={headAt(onRing(degrees + 4), onRing(degrees - 4))} />
+          ))}
+        </svg>
+        <p>
+          <b>Agent</b>
+          <small>{words.agent}</small>
+        </p>
+        {LOOP.map((name, index) => {
+          const { x, y } = onRing(-90 + index * 120);
+          return (
+            <span
+              key={name}
+              className="runs-station"
+              data-station={name}
+              style={{ left: x, top: y }}
+            >
+              {number(steps.find(({ spot }) => "station" in spot && spot.station === name))}
+              {words.stations[name]}
+            </span>
+          );
+        })}
+      </div>
       <svg className="runs-lines" aria-hidden="true" width={plan.width} height={plan.height}>
         {(Object.keys(plan.lines) as RunLine[])
           // What the route uses is drawn last, over the rest.
@@ -217,22 +193,9 @@ export function Drawing({
       })}
       <div className="runs-marks">
         {(Object.keys(plan.lines) as RunLine[]).map((key) => {
-          const { number: where, words: about } = plan.lines[key]!;
+          const where = plan.lines[key]!.number;
           const step = steps.find(({ spot }) => "line" in spot && spot.line === key);
-          return (
-            <span key={key}>
-              {step && number(step, where)}
-              {about && (
-                <small
-                  className="runs-link"
-                  data-state={lines.has(key) ? "on" : "off"}
-                  style={{ left: about.x, top: about.y }}
-                >
-                  {words.encrypted}
-                </small>
-              )}
-            </span>
-          );
+          return step && <span key={key}>{number(step, where)}</span>;
         })}
       </div>
     </div>

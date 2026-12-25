@@ -1,5 +1,5 @@
 /**
- * How it runs: a switch with five routes, one of them always chosen, its drawing, and its steps
+ * How it runs: a switch with three routes, one of them always chosen, its drawing, and its steps
  * in plain words under the same numbers. A step opens where it stands, a box opens its place in the
  * drawer. The route and the open step are in the address (lib/map/address.ts).
  */
@@ -13,6 +13,7 @@ import { untilMoved } from "../../../lib/map/in-sight";
 import { RUN_ITEMS, RUN_ROUTES, routeOf, runKey } from "../../../lib/map/runs";
 import type { RunRoute } from "../../../lib/map/runs";
 import { S } from "../../../lib/strings";
+import { MapIcon } from "../map-icon";
 import { About, CodeList } from "../panel";
 import { PlaceLink } from "../place-link";
 import { Switch } from "../switch";
@@ -80,7 +81,7 @@ function Told({ view: { route, step: opened }, nodes, pointed, onPoint, onStep }
   return (
     <div className="runs-told">
       <ol className="runs-steps">
-        {route.steps.map(({ id, title, line, where }, index) => {
+        {route.steps.map(({ id, title, line }, index) => {
           const key = runKey(route.id, id);
           return (
             <li key={key}>
@@ -93,10 +94,7 @@ function Told({ view: { route, step: opened }, nodes, pointed, onPoint, onStep }
                 onPointerLeave={() => onPoint?.(null)}
               >
                 <span className="runs-number">{index + 1}</span>
-                <span className="runs-title">
-                  <b>{title[locale]}</b>
-                  <small>{S.map.runs.where[where]}</small>
-                </span>
+                <b>{title[locale]}</b>
                 <span className="runs-line">{line[locale]}</span>
               </button>
               <Fold open={opened === key} bodyClassName="runs-more">
@@ -107,9 +105,24 @@ function Told({ view: { route, step: opened }, nodes, pointed, onPoint, onStep }
         })}
       </ol>
       <p className="runs-gist">
-        <b>{route.gist.main[locale]}</b> {route.gist.rest[locale]}
+        <b>{route.gist.main[locale]}</b> {route.gist.rest?.[locale]}
       </p>
     </div>
+  );
+}
+
+/** What holds for every route: the computer can be another one. */
+function Elsewhere() {
+  const { before, name, after } = S.map.runs.elsewhere;
+  return (
+    <p className="runs-elsewhere">
+      <MapIcon name="server" />
+      <span>
+        {before}
+        <PlaceLink id="capabilities/machines">{name}</PlaceLink>
+        {after}
+      </span>
+    </p>
   );
 }
 
@@ -118,8 +131,11 @@ function Room({ route, nodes }: { route: RunRoute; nodes: Nodes }) {
   const { width, height } = narrowPlan(route);
   return (
     <div className="runs-body runs-room" inert aria-hidden="true">
-      <div className="runs-wide" style={{ width: WIDE.width, height: WIDE.height }} />
-      <div className="runs-narrow" style={{ width, height }} />
+      <div className="runs-picture">
+        <div className="runs-wide" style={{ width: WIDE.width, height: WIDE.height }} />
+        <div className="runs-narrow" style={{ width, height }} />
+        <Elsewhere />
+      </div>
       <Told view={{ route, step: null }} nodes={nodes} />
     </div>
   );
@@ -204,8 +220,11 @@ export function Runs({ nodes, selected, onSelect }: RunsProps) {
         className="runs-views"
       >
         <div className="runs-body">
-          <Drawing {...drawing} plan={WIDE} className="runs-wide" />
-          <Drawing {...drawing} plan={narrow} className="runs-narrow" />
+          <div className="runs-picture">
+            <Drawing {...drawing} plan={WIDE} className="runs-wide" />
+            <Drawing {...drawing} plan={narrow} className="runs-narrow" />
+            <Elsewhere />
+          </div>
           <Told view={view} nodes={nodes} pointed={pointed} onPoint={setPointed} onStep={onStep} />
         </div>
         {RUN_ROUTES.filter((one) => one !== view.route).map((one) => (

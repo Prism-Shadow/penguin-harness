@@ -1,7 +1,8 @@
-/** The five routes of "how it runs": what each uses, and that its drawing leaves no gap. */
+/** The three routes of "how it runs": what each uses, and that its drawing leaves no gap. */
 import { describe, expect, it } from "vitest";
-import { WIDE, narrowPlan } from "../src/components/map/runs/plan";
+import { RADIUS, WIDE, narrowPlan } from "../src/components/map/runs/plan";
 import type { Plan, Rect } from "../src/components/map/runs/plan";
+import { readAddress } from "../src/lib/map/address";
 import { headAt, pathThrough } from "../src/lib/map/lines";
 import type { Point } from "../src/lib/map/lines";
 import {
@@ -13,42 +14,45 @@ import {
   routeOf,
   runKey,
 } from "../src/lib/map/runs";
-import type { Computer, RunBox } from "../src/lib/map/runs";
+import type { RunBox } from "../src/lib/map/runs";
 
 const route = (id: string) => RUN_ROUTES.find((one) => one.id === id)!;
 
 describe("a route", () => {
-  it("takes a Feishu message to a remote machine and back without your computer", () => {
-    const { on, steps } = route("chat-remote");
-    expect(on).toBe("there");
-    expect(steps.map(({ where }) => where)).not.toContain("here");
-    expect(linesOf(route("chat-remote"))).toEqual(
-      new Set(["chat>there", "there>chat", "model=there"]),
-    );
+  it("takes a Feishu message in and its answer back, and never the page", () => {
+    expect(linesOf(route("chat"))).toEqual(new Set(["chat>agent", "agent>chat", "model=agent"]));
+    expect(boxesOf(route("chat"))).toEqual(new Set(["chat", "model"]));
   });
 
-  it("starts at your page for a remote machine, and leaves the work there", () => {
-    expect(boxesOf(route("remote"))).toEqual(new Set(["page", "model"]));
-    expect(route("remote").steps.find(({ id }) => id === "act")!.where).toBe("there");
+  it("starts at the schedule and ends on the page", () => {
+    expect(boxesOf(route("clock"))).toEqual(new Set(["clock", "page", "model"]));
   });
 
-  it.each(RUN_ROUTES)("$id goes round the loop once, in order, in five to eight steps", (one) => {
+  it.each(RUN_ROUTES)("$id goes round the loop once, in order, in four or five steps", (one) => {
     const stations = one.steps.map(({ id }) => id).filter((id) => LOOP.some((name) => name === id));
     expect(stations).toEqual([...LOOP]);
-    expect(one.steps.length).toBeGreaterThanOrEqual(5);
-    expect(one.steps.length).toBeLessThanOrEqual(8);
-  });
-
-  it("thinks at the AI model, not on the computer that works", () => {
-    for (const { on, steps } of RUN_ROUTES)
-      expect(steps.find(({ id }) => id === "think")!.spot).toEqual({ line: `model=${on}` });
+    expect(one.steps.length).toBeGreaterThanOrEqual(4);
+    expect(one.steps.length).toBeLessThanOrEqual(5);
   });
 
   it("is found again by the address of one of its steps", () => {
-    expect(routeOf(runKey("chat-remote", "act"))).toBe(route("chat-remote"));
     expect(routeOf(runKey("chat", "act"))).toBe(route("chat"));
     expect(routeOf("capabilities/chat")).toBeUndefined();
     expect(RUN_ITEMS[runKey("clock", "plan")]!.places).toContain("capabilities/trigger");
+  });
+
+  it.each([
+    ["remote/send", "page/send"],
+    ["remote/forward", "page/send"],
+    ["remote/act", "page/act"],
+    ["chat-remote/fetch", "chat/write"],
+    ["chat-remote/answer", "chat/answer"],
+    ["chat/fetch", "chat/write"],
+    ["clock/clock", "clock/plan"],
+  ])("once told as %s is found as %s", (then, now) => {
+    const { at } = readAddress("/map/", `?at=runs:${then}`);
+    expect(at).toBe(`runs:${now}`);
+    expect(RUN_ITEMS).toHaveProperty([at!]);
   });
 });
 
@@ -67,9 +71,9 @@ const fromRect = ({ x, y }: Point, rect: Rect) => {
   return outside || Math.max(inside, 0);
 };
 const fromEnd = (plan: Plan, end: string, point: Point) => {
-  const agent = plan.agents[end as Computer];
-  return agent
-    ? Math.abs(Math.hypot(point.x - agent.x, point.y - agent.y) - plan.radius)
+  const { x, y } = plan.agent;
+  return end === "agent"
+    ? Math.abs(Math.hypot(point.x - x, point.y - y) - RADIUS)
     : fromRect(point, plan.boxes[end as RunBox]!);
 };
 
@@ -88,7 +92,7 @@ describe.each(plans)("%s", (_name, plan) => {
 
   it("holds everything inside its edges, and no box on another", () => {
     const boxes = Object.values(plan.boxes);
-    for (const { x, y, width, height } of [...boxes, ...Object.values(plan.computers)]) {
+    for (const { x, y, width, height } of [...boxes, plan.computer]) {
       expect(Math.min(x, y)).toBeGreaterThanOrEqual(0);
       expect(x + width).toBeLessThanOrEqual(plan.width);
       expect(y + height).toBeLessThanOrEqual(plan.height);

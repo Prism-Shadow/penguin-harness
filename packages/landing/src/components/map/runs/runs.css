@@ -19,7 +19,7 @@
 /* ---------- Drawing and steps ---------- */
 .runs-views {
   display: grid;
-  margin-top: 2rem;
+  margin-top: 1.5rem;
 }
 .runs-views > * {
   min-width: 0;
@@ -33,7 +33,10 @@
   display: grid;
   align-content: start;
   justify-items: center;
-  gap: 2rem;
+  gap: 1.5rem;
+}
+.runs-picture {
+  max-width: 100%;
 }
 /* On a phone what is below is out of sight, and the room would only be a hole. */
 @media (max-width: 767px) {
@@ -48,10 +51,10 @@
   .runs-body {
     grid-template-columns: auto minmax(0, 1fr);
     align-items: start;
-    gap: 2.5rem;
+    gap: 2rem;
   }
 }
-@container (min-width: 832px) {
+@container (min-width: 846px) {
   .runs-body {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -101,9 +104,6 @@
 .runs-lines [data-state="off"] {
   opacity: var(--runs-off-line);
 }
-.runs-agent[data-state="off"] svg {
-  opacity: 0.6;
-}
 /* Only with a mouse: on a phone the colour would stay after a tap. */
 @media (hover: hover) {
   .runs-drawing button:not(:disabled, .runs-number):hover {
@@ -112,11 +112,8 @@
 }
 
 .runs-computer {
-  border: 1px solid var(--map-line-strong);
+  border: 1px solid color-mix(in srgb, var(--runs-accent) 45%, transparent);
   border-radius: 16px;
-}
-.runs-computer[data-state="works"] {
-  border-color: color-mix(in srgb, var(--runs-accent) 45%, transparent);
   background: var(--runs-tint);
 }
 .runs-computer-name {
@@ -124,18 +121,38 @@
   top: 0.625rem;
   left: 0.875rem;
   display: flex;
-  align-items: center;
   gap: 0.375rem;
   font-size: 0.875rem;
   font-weight: 600;
-}
-.runs-wide [data-computer="there"] .runs-computer-name {
-  right: 0.875rem;
-  left: auto;
+  line-height: 1.35;
+  text-align: left;
+  white-space: nowrap;
 }
 .runs-computer-name svg {
   width: 1.125rem;
   height: 1.125rem;
+}
+.runs-computer-name small {
+  display: block;
+  margin-top: 0.125rem;
+  font-weight: 400;
+}
+/* As wide as the drawing above it, whatever its words take. */
+.runs-elsewhere {
+  display: flex;
+  width: 0;
+  min-width: 100%;
+  margin-top: 0.75rem;
+  gap: 0.375rem;
+  color: var(--map-muted);
+  font-size: 0.875rem;
+  line-height: 1.55;
+}
+.runs-elsewhere svg {
+  width: 1.125rem;
+  height: 1.125rem;
+  flex-shrink: 0;
+  margin-top: 0.125rem;
 }
 
 .runs-box {
@@ -186,9 +203,6 @@
 .runs-agent {
   border-radius: 50%;
   background: var(--map-land);
-  box-shadow: inset 0 0 0 1px var(--map-line-strong);
-}
-.runs-agent[data-state="works"] {
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--runs-accent) 35%, transparent);
 }
 .runs-agent > svg {
@@ -199,21 +213,14 @@
 }
 .runs-agent circle {
   fill: none;
-  stroke: var(--map-muted);
+  stroke: var(--runs-accent);
   stroke-width: 2.5;
 }
 .runs-agent path {
-  fill: var(--map-muted);
-  stroke: var(--map-muted);
-  stroke-linejoin: round;
-  stroke-width: 3;
-}
-.runs-agent[data-state="works"] circle {
-  stroke: var(--runs-accent);
-}
-.runs-agent[data-state="works"] path {
   fill: var(--runs-accent);
   stroke: var(--runs-accent);
+  stroke-linejoin: round;
+  stroke-width: 3;
 }
 .runs-agent p {
   position: absolute;
@@ -235,16 +242,13 @@
   align-items: center;
   gap: 0.375rem;
   padding: 0 0.75rem;
-  border: 1px solid var(--map-muted);
+  border: 1px solid var(--runs-accent);
   border-radius: 1rem;
   background: var(--map-land);
   font-size: 0.875rem;
   font-weight: 600;
   transform: translate(-50%, -50%);
   white-space: nowrap;
-}
-.runs-agent[data-state="works"] .runs-station {
-  border-color: var(--runs-accent);
 }
 .runs-station:has(.runs-number) {
   padding-left: 0.3125rem;
@@ -292,11 +296,6 @@
   box-shadow: 0 0 0 3px var(--map-land);
   transform: translate(-50%, -50%);
 }
-.runs-link {
-  position: absolute;
-  transform: translate(-50%, -50%);
-  white-space: nowrap;
-}
 
 /* ---------- The steps ---------- */
 .runs-told {
@@ -305,7 +304,7 @@
 .runs-steps button {
   display: grid;
   width: 100%;
-  padding: 0.5rem 0.625rem;
+  padding: 0.3125rem 0.625rem;
   border-radius: 8px;
   grid-template-columns: auto minmax(0, 1fr);
   column-gap: 0.75rem;
@@ -339,21 +338,10 @@
 .runs-more .map-code {
   margin-top: 0.5rem;
 }
-.runs-title {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 0.75rem;
-}
-.runs-title b {
+.runs-steps button > b {
   font-size: 1rem;
   font-weight: 600;
   line-height: 1.375rem;
-}
-.runs-title small {
-  flex-shrink: 0;
-  color: var(--map-muted);
-  font-size: 0.75rem;
 }
 .runs-line {
   grid-column: 2;
@@ -364,18 +352,18 @@
   text-wrap: pretty;
 }
 .runs-gist {
-  margin-top: 1rem;
-  padding: 0.875rem 1rem;
+  margin-top: 0.625rem;
+  padding: 0.625rem 0.75rem;
   border-radius: 10px;
   background: var(--runs-tint);
   color: var(--map-muted);
-  font-size: 0.9375rem;
-  line-height: 1.6;
+  font-size: 0.875rem;
+  line-height: 1.55;
   text-wrap: pretty;
 }
 .runs-gist b {
   display: block;
   color: var(--map-ink);
-  font-size: 1.0625rem;
+  font-size: 0.9375rem;
   font-weight: 600;
 }

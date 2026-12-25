@@ -1,11 +1,11 @@
 /**
  * Where everything in the drawing stands, in pixels: one plan for wide screens, the same for every
- * route, and for a phone a column that holds only what the route uses. Two circles, the page
- * between them, the model above and the chat app below, so that no line crosses another.
+ * route, and for a phone a column that holds only what the route uses. Left to right: where a task
+ * comes from, the computer with the Agent's circle, the model. No line crosses another.
  */
 import type { Point } from "../../../lib/map/lines";
-import { boxesOf, linesOf } from "../../../lib/map/runs";
-import type { Computer, RunBox, RunLine, RunRoute } from "../../../lib/map/runs";
+import { boxesOf } from "../../../lib/map/runs";
+import type { RunBox, RunLine, RunRoute } from "../../../lib/map/runs";
 
 export interface Rect {
   x: number;
@@ -18,171 +18,117 @@ export interface Way {
   points: readonly Point[];
   /** Where its number stands. */
   number?: Point;
-  /** Where the words about the connection stand. */
-  words?: Point;
 }
 
 export interface Plan {
   width: number;
   height: number;
-  /** The Agents' circles, by the computer they are on. */
-  agents: Partial<Record<Computer, Point>>;
-  radius: number;
-  computers: Partial<Record<Computer, Rect>>;
+  /** The middle of the Agent's circle. */
+  agent: Point;
+  computer: Rect;
   boxes: Partial<Record<RunBox, Rect>>;
   lines: Partial<Record<RunLine, Way>>;
 }
 
+/** Of the Agent's circle. */
+export const RADIUS = 104;
+
 const box = (x: number, y: number, width: number, height = 60): Rect => ({ x, y, width, height });
 
-/** Where a level line at `y` meets the circle around `centre`, on its left or right. */
-const edge = (centre: Point, radius: number, y: number, side: -1 | 1): Point => ({
-  x: centre.x + side * Math.sqrt(radius ** 2 - (y - centre.y) ** 2),
-  y,
+/** Where a level line, `off` below the middle, meets the circle on its left or right. */
+const beside = ({ x, y }: Point, off: number, side: -1 | 1): Point => ({
+  x: x + side * Math.sqrt(RADIUS ** 2 - off ** 2),
+  y: y + off,
 });
-/** The same for an upright line at `x`, above or below. */
-const pole = (centre: Point, radius: number, x: number, side: -1 | 1): Point => ({
-  x,
-  y: centre.y + side * Math.sqrt(radius ** 2 - (x - centre.x) ** 2),
+/** The same for an upright line, `off` to the right of the middle, above or below. */
+const over = ({ x, y }: Point, off: number, side: -1 | 1): Point => ({
+  x: x + off,
+  y: y + side * Math.sqrt(RADIUS ** 2 - off ** 2),
 });
 
-const WIDE_RADIUS = 114;
 export const WIDE: Plan = (() => {
-  const [here, there] = [
-    { x: 138, y: 280 },
-    { x: 684, y: 280 },
+  const agent = { x: 368, y: 160 };
+  const computer = box(252, 0, 398, 280);
+  const page = box(0, 93, 184);
+  const chat = box(0, 200, 184);
+  const clock = box(504, 196, 132);
+  const model = box(718, 90, 128);
+  /** In the gap between the computer and what stands beside it. */
+  const left = (page.width + computer.x) / 2;
+  const right = (computer.x + computer.width + model.x) / 2;
+  const level = (from: Rect, off: number, side: -1 | 1): Point[] => [
+    { x: side < 0 ? from.x + from.width : from.x, y: agent.y + off },
+    beside(agent, off, side),
   ];
-  const round = (centre: Point, y: number, side: -1 | 1) => edge(centre, WIDE_RADIUS, y, side);
-  const model = box(314, 0, 200);
-  const chat = box(314, 458, 200);
-  const page = box(308, 226, 136);
-  const clock = box(308, 316, 136);
-  /** Beside the computer's name, which stands in the outer corner. */
-  const above = (centre: Point, side: -1 | 1): Way => ({
-    points: [
-      { x: side < 0 ? model.x : model.x + model.width, y: 30 },
-      { x: centre.x - side * 24, y: 30 },
-      pole(centre, WIDE_RADIUS, centre.x - side * 24, -1),
-    ],
-    number: { x: (side < 0 ? model.x : model.x + model.width) + side * 72, y: 30 },
-  });
-  /** To and from the chat app: two lines side by side, round one corner. */
-  const below = (centre: Point, side: -1 | 1) => {
-    const start = side < 0 ? chat.x : chat.x + chat.width;
-    const corner = (y: number, x: number): Point[] => [
-      { x: start, y },
-      { x, y },
-      pole(centre, WIDE_RADIUS, x, 1),
-    ];
-    return {
-      to: { points: corner(498, centre.x + side * 14), number: { x: start + side * 88, y: 498 } },
-      from: {
-        points: corner(474, centre.x - side * 14).reverse(),
-        number: { x: start + side * 44, y: 474 },
-      },
-    };
-  };
-  const [hereChat, thereChat] = [below(here, -1), below(there, 1)];
-  const [out, back] = [244, 270];
-  const right = page.x + page.width;
   return {
-    width: 832,
-    height: 518,
-    radius: WIDE_RADIUS,
-    agents: { here, there },
-    computers: { here: box(0, 92, 460, 322), there: box(540, 92, 292, 322) },
-    boxes: { model, chat, page, clock },
+    width: 846,
+    height: 280,
+    agent,
+    computer,
+    boxes: { page, chat, clock, model },
     lines: {
-      "model=here": above(here, -1),
-      "model=there": above(there, 1),
-      "page>here": { points: [{ x: page.x, y: out }, round(here, out, 1)] },
-      "here>page": {
-        points: [round(here, back, 1), { x: page.x, y: back }],
-        number: { x: 280, y: back },
+      "page>agent": { points: level(page, -50, -1) },
+      "agent>page": {
+        points: level(page, -24, -1).reverse(),
+        number: { x: left, y: agent.y - 24 },
       },
-      "page>there": {
-        points: [{ x: right, y: out }, round(there, out, -1)],
-        number: { x: 482, y: out },
-        words: { x: 500, y: 214 },
+      "chat>agent": { points: level(chat, 58, -1) },
+      "agent>chat": {
+        points: level(chat, 82, -1).reverse(),
+        number: { x: left, y: agent.y + 82 },
       },
-      "there>page": {
-        points: [round(there, back, -1), { x: right, y: back }],
-        number: { x: 518, y: back },
-      },
-      "clock>here": {
-        points: [{ x: clock.x, y: 346 }, round(here, 346, 1)],
-        number: { x: 272, y: 346 },
-      },
-      "chat>here": hereChat.to,
-      "here>chat": hereChat.from,
-      "chat>there": thereChat.to,
-      "there>chat": thereChat.from,
+      "clock>agent": { points: level(clock, 66, 1) },
+      "model=agent": { points: level(model, -40, 1), number: { x: right, y: agent.y - 40 } },
     },
   };
 })();
 
-const NARROW_WIDTH = 328;
-const NARROW_RADIUS = 104;
-/** From above: the model, the computer that works, and below it whoever it works for. */
+/** From above: the model, the computer, and below it whoever it works for. */
 export function narrowPlan(route: RunRoute): Plan {
-  const middle = NARROW_WIDTH / 2;
-  const agent = { x: middle, y: 256 };
-  const foot = agent.y + NARROW_RADIUS;
-  const { on } = route;
+  const [width, agent] = [328, { x: 164, y: 250 }];
+  const top = 96;
+  const foot = agent.y + RADIUS;
   const uses = boxesOf(route);
-  const plan: Plan = {
-    width: NARROW_WIDTH,
-    height: 0,
-    radius: NARROW_RADIUS,
-    agents: { [on]: agent },
-    computers: {},
-    boxes: { model: box(middle - 104, 0, 208, 56) },
-    lines: {
-      [`model=${on}`]: {
-        points: [
-          { x: middle, y: 56 },
-          { x: middle, y: agent.y - NARROW_RADIUS },
-        ],
-        // Above the computer, not on its edge.
-        number: { x: middle, y: 80 },
-      },
-    },
+  const upright = (from: Rect, off: number): Point[] => [
+    { x: agent.x + off, y: from.y },
+    over(agent, off, 1),
+  ];
+  const model = box(60, 0, 208, 52);
+  // Right of the middle: the computer's name stands at the left.
+  const above: Way = {
+    points: [{ x: agent.x + 60, y: model.height }, over(agent, 60, -1)],
+    number: { x: agent.x + 60, y: (model.height + top) / 2 },
   };
-  /** A box under the circle, and how its two lines run. */
-  const under = (name: RunBox, rect: Rect, to: number, from: number) => {
-    plan.boxes[name] = rect;
-    const upright = (x: number) => [{ x, y: rect.y }, pole(agent, NARROW_RADIUS, x, 1)];
-    const middleOf = (x: number) => ({ x, y: (rect.y + upright(x)[1]!.y) / 2 });
-    const [there, back] = [`${name}>${on}` as RunLine, `${on}>${name}` as RunLine];
-    const all = linesOf(route);
-    if (all.has(there)) plan.lines[there] = { points: upright(to), number: middleOf(to) };
-    if (all.has(back))
-      plan.lines[back] = { points: upright(from).reverse(), number: middleOf(from) };
-  };
-  const inside = on === "here" && uses.has("page");
-  // On a remote machine, your own computer comes below it, with its name above the page.
-  const passed = on === "there" && uses.has("page");
-  const top = foot + (inside ? 44 : passed ? 108 : 72);
+  const clock = box(12, foot + 36, 148, 56);
+  const bottom = (uses.has("clock") ? clock.y + clock.height : foot) + 16;
+  const below = (x: number, across: number) => box(x, bottom + 48, across, 56);
+  const plan = (boxes: Plan["boxes"], lines: Plan["lines"]): Plan => ({
+    width,
+    height: bottom + 48 + 56,
+    agent,
+    computer: box(0, top, width, bottom - top),
+    boxes: { model, ...boxes },
+    lines: { "model=agent": above, ...lines },
+  });
+  const back = (from: Rect, off: number): Way => ({
+    points: upright(from, off).reverse(),
+    number: { x: agent.x + off, y: (bottom + from.y) / 2 },
+  });
   if (uses.has("clock")) {
-    under("clock", box(12, top, 148, 56), middle - 34, 0);
-    under("page", box(168, top, 148, 56), 0, middle + 34);
-  } else {
-    under(
-      uses.has("page") ? "page" : "chat",
-      box(middle - 100, top, 200, 56),
-      middle - 16,
-      middle + 16,
+    const page = below(168, 148);
+    return plan(
+      { clock, page },
+      { "clock>agent": { points: upright(clock, -34) }, "agent>page": back(page, 50) },
     );
   }
-  const bottom = top + 56;
-  plan.computers[on] = box(0, 104, NARROW_WIDTH, (inside ? bottom : foot) + 16 - 104);
-  if (passed) {
-    plan.computers.here = box(0, top - 52, NARROW_WIDTH, 124);
-    // Between the two computers.
-    for (const line of ["page>there", "there>page"] as const)
-      plan.lines[line]!.number!.y = foot + 36;
-    plan.lines["page>there"]!.words = { x: middle + 80, y: foot + 36 };
-  }
-  plan.height = uses.has("page") ? bottom + 16 : bottom;
-  return plan;
+  const from = below(agent.x - 100, 200);
+  return uses.has("page")
+    ? plan(
+        { page: from },
+        { "page>agent": { points: upright(from, -16) }, "agent>page": back(from, 16) },
+      )
+    : plan(
+        { chat: from },
+        { "chat>agent": { points: upright(from, -16) }, "agent>chat": back(from, 16) },
+      );
 }
