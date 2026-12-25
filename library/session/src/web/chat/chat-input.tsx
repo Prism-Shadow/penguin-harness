@@ -1490,7 +1490,7 @@ export function ChatInput({
       setText(fill.text);
       onTextChange?.(fill.text);
       lastFillRef.current = fill.text;
-      setCaret(0);
+      setCaret(fill.selection.start);
       if (
         steeringSkills.length > 0 ||
         fill.skills.length !== selectedSkills.length ||
@@ -1507,8 +1507,8 @@ export function ChatInput({
         if (!el) return;
         el.focus();
         // The prompt owns the box, so its first line is the top of it — a long prompt showing
-        // only its last line reads as broken.
-        el.setSelectionRange(0, 0);
+        // only its last line reads as broken. A blank in it is selected, ready to be typed over.
+        el.setSelectionRange(fill.selection.start, fill.selection.end);
         el.scrollTop = 0;
       });
     },

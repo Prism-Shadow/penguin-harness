@@ -1,6 +1,9 @@
 /**
  * Mock Anthropic Messages API (streaming SSE) for E2E.
  * Branches on request body:
+ *  - the home page's three examples (journey-*.spec): the app's own "Build New App", Evaluate and
+ *    Optimize prompts -> tool_use(exec_command) running journey-agent.mjs, then a one-line reply;
+ *    "journey held reply" -> a reply held open until GET /journey/release
  *  - title request (prompt contains "concise title") -> short text
  *  - files-card probe ("files card test") -> text with two backtick paths (one real, one missing)
  *  - "files rewrite test <cmd>" -> tool_use(exec_command) running <cmd>, then a short final text
@@ -33,6 +36,7 @@
  *  - otherwise (first user turn) -> thinking + text + tool_use(exec_command)
  */
 import http from "node:http";
+import { fileURLToPath } from "node:url";
 
 /** The run_subagent prompt; also the marker the mock uses to detect "this is the child session's own request". */
 const SUBAGENT_PROMPT = "Count the TODO items in the repository";
@@ -99,7 +103,57 @@ function block(res, index, start, deltas, extra) {
   sse(res, "content_block_stop", { type: "content_block_stop", index });
 }
 
+/** Replies a journey spec holds open: each entry finishes one of them. */
+const heldReplies = [];
+
+/**
+ * What the shell of a journey spec's Agent runs for the conversation's newest request, and what
+ * the Agent says once it has run. The three journeys are the home page's examples; their
+ * requests are the app's own prompts, so a prompt that stops saying what an Agent needs fails
+ * the spec. `cmd` is null once the request's command has run.
+ */
+function journeyTurn(messages) {
+  const textOf = (message) =>
+    typeof message.content === "string"
+      ? message.content
+      : (message.content ?? [])
+          .filter((part) => part.type === "text")
+          .map((part) => part.text)
+          .join("\n");
+  const field = (text, name) => new RegExp("- " + name + ": `([^`]+)`").exec(text)?.[1] ?? "";
+  for (let at = messages.length - 1; at >= 0; at--) {
+    if (messages[at].role !== "user") continue;
+    const text = textOf(messages[at]);
+    let args = null;
+    let reply = "";
+    if (text.includes("journey expense log")) {
+      args = ["build-app"];
+      reply = "Expense log is on the App Center.";
+    } else if (text.includes("journey monthly budget")) {
+      args = ["update-app"];
+      reply = "The monthly budget is in the open app.";
+    } else if (text.includes("evaluate the Test Agent on this frozen Benchmark")) {
+      args = ["evaluate", field(text, "BENCHMARK_DIR"), field(text, "model_id")];
+      reply = "Recorded one evaluation.";
+    } else if (text.includes("improve the Test Agent against its frozen Benchmark")) {
+      args = ["optimize", field(text, "BENCHMARK_DIR"), field(text, "model_id")];
+      reply = "Kept version 2: its score is higher.";
+    }
+    if (args === null) continue;
+    const ran = JSON.stringify(messages.slice(at)).includes("journey-agent.mjs");
+    const script = fileURLToPath(new URL("./journey-agent.mjs", import.meta.url));
+    const cmd = ["node", script, ...args].map((part) => `'${part}'`).join(" ");
+    return { cmd: ran ? null : cmd, reply };
+  }
+  return null;
+}
+
 const server = http.createServer((req, res) => {
+  if (req.method === "GET" && req.url === "/journey/release") {
+    for (const finish of heldReplies.splice(0)) finish();
+    res.writeHead(204).end();
+    return;
+  }
   if (req.method !== "POST") {
     res.writeHead(404).end();
     return;
@@ -251,6 +305,47 @@ const server = http.createServer((req, res) => {
         { type: "text_delta", text: "Served by " + json.model },
       ]);
       messageStop(res, "end_turn", 8);
+      return;
+    }
+
+    const journey = journeyTurn(messages);
+    if (journey?.cmd) {
+      const input = JSON.stringify({ cmd: journey.cmd, yield_time_ms: 60_000 });
+      block(
+        res,
+        0,
+        { type: "tool_use", id: "toolu_journey_" + msgCount, name: "exec_command", input: {} },
+        [{ type: "input_json_delta", partial_json: input }],
+      );
+      messageStop(res, "tool_use", 12);
+      return;
+    }
+    if (journey) {
+      block(res, 0, { type: "text", text: "" }, [{ type: "text_delta", text: journey.reply }]);
+      messageStop(res, "end_turn", 8);
+      return;
+    }
+
+    // Two apps at work at once (journey-many-apps.spec): the reply starts and stays open until
+    // the spec asks for GET /journey/release, so "both are running" is a state, not a race.
+    if (flat.includes("journey held reply")) {
+      sse(res, "content_block_start", {
+        type: "content_block_start",
+        index: 0,
+        content_block: { type: "text", text: "" },
+      });
+      const say = (text) =>
+        sse(res, "content_block_delta", {
+          type: "content_block_delta",
+          index: 0,
+          delta: { type: "text_delta", text },
+        });
+      say("Looking into it. ");
+      heldReplies.push(() => {
+        say("Here is the finished answer.");
+        sse(res, "content_block_stop", { type: "content_block_stop", index: 0 });
+        messageStop(res, "end_turn", 12);
+      });
       return;
     }
 

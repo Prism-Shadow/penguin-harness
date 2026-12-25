@@ -239,6 +239,7 @@
     "./web/chat/prompt-action-row": "./src/web/chat/prompt-action-row.tsx",
     "./web/chat/prompt-modes": "./src/web/chat/prompt-modes.ts",
     "./web/chat/provider-error": "./src/web/chat/provider-error.ts",
+    "./web/chat/publishable-apps": "./src/web/chat/publishable-apps.ts",
     "./web/chat/recall-draft": "./src/web/chat/recall-draft.ts",
     "./web/chat/reference-chip": "./src/web/chat/reference-chip.tsx",
     "./web/chat/refused-handoff-notice": "./src/web/chat/refused-handoff-notice.tsx",

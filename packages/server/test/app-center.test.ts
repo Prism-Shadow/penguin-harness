@@ -21,6 +21,8 @@
  * - Given a user outside the Project, the list is refused.
  * - Given a workbench a library plugin installed (its `.plugin.json` receipt), its shortcut names
  *   that plugin; one written by hand names none.
+ * - Given that plugin is linked from its author's directory, the shortcut says so; for one
+ *   downloaded into the server it does not.
  *
  * Where a build stands, with a load held inside the workbench's own create():
  * - Given a load under way, the shortcut reads building, even over a failed status file, and
@@ -759,6 +761,21 @@ describe("the App Center", { timeout: 30_000 }, () => {
     const handmade = await shortcutOf(RECEIPTS, "handmade");
     expect(handmade?.workbenchId).toBe("handmade");
     expect(handmade).not.toHaveProperty("plugin");
+  });
+
+  it("says when the plugin behind a workbench is its author's own directory, and not when it was downloaded", async () => {
+    const modules = path.join(t.root, "plugins", "node_modules");
+    const author = path.join(t.root, "authored");
+    await fs.mkdir(modules, { recursive: true });
+    await fs.mkdir(author, { recursive: true });
+    const entry = path.join(modules, "demo-plugin");
+
+    await fs.symlink(author, entry, "junction");
+    expect((await shortcutOf(RECEIPTS, "installed"))?.pluginLinked).toBe(true);
+
+    await fs.rm(entry);
+    await fs.mkdir(entry);
+    expect(await shortcutOf(RECEIPTS, "installed")).not.toHaveProperty("pluginLinked");
   });
 
   it("reads building while a load is under way, over a failed status, and ready once it ends; the start is announced once", async () => {
