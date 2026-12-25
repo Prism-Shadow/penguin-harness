@@ -37,6 +37,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
+import { createRequire } from "node:module";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { libraryParts } from "@prismshadow/penguin-core";
 
@@ -44,6 +45,7 @@ const pkgDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const { FAR_SIDE_SCRIPTS } = await import(
   pathToFileURL(path.resolve(pkgDir, "..", "..", "scripts", "far-side-scripts.mjs")).href
 );
+const { unlikeWorkbenchFiles } = createRequire(import.meta.url)("../build/workbench-files.cjs");
 const outDir = path.join(pkgDir, "out");
 const ownPkg = JSON.parse(fs.readFileSync(path.join(pkgDir, "package.json"), "utf8"));
 const version = ownPkg.version;
@@ -320,6 +322,14 @@ for (const app of dirs) {
   if (missingWorkbenchFiles.length > 0) {
     problems.push(
       `${app}: ${missingWorkbenchFiles.length} built-in workbench file(s) are missing from the packed app, e.g. plugins/${missingWorkbenchFiles.slice(0, 3).join(", plugins/")}.`,
+    );
+  }
+
+  // The same for the packages the server resolves by name, whose workbenches people open.
+  const unlike = unlikeWorkbenchFiles(app);
+  if (unlike.length > 0) {
+    problems.push(
+      `${app}: ${unlike.length} workbench file(s) are missing or changed in the packed app, e.g. ${unlike.slice(0, 3).join(", ")}.`,
     );
   }
 

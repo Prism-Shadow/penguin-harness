@@ -18,6 +18,10 @@
  *   once the run ends. A long-idle Session's scratchpad is offered, unticked.
  * - Given a temporary Workspace a Session still has — itself, or a folder inside it — it is never
  *   offered, and a removal naming it leaves it in place.
+ * - Given the program unpacked for other machines, it counts as a cache. The admin's review offers it
+ *   while no machine is installed on, by what it is; never what lies beside it, and not once this
+ *   server has installed on one: a removal naming it then leaves it in place. The updates, their
+ *   history and the docs count with the plugins.
  * - Given a member, the review never offers another Project's folder or a server cache, and a
  *   removal naming another Project's folder leaves it in place; the admin's review offers both.
  * - Given Sessions with Traces of different sizes, the list orders them by size or by age and
@@ -44,6 +48,7 @@ import {
   userText,
   workspacesDir,
 } from "@prismshadow/penguin-core";
+import { MachinesRepo } from "@prismshadow/penguin-library-machine/machine";
 import type {
   StorageCleanupResult,
   StorageCleanupReview,
@@ -551,6 +556,44 @@ describe("the Storage page", () => {
     for (const name of held)
       expect(await exists(path.join(workspaces(), name, "kept.txt"))).toBe(true);
     expect(await exists(path.join(workspaces(), orphan, "kept.txt"))).toBe(false);
+  });
+
+  it("names the program unpacked for other machines, and offers it while no machine needs it", async () => {
+    const client = await admin();
+    const before = await measured(client);
+    const images = path.join(t.root, "machines", "release-image");
+    const image = path.join(images, "0123456789abcdef");
+    await put(path.join(image, "hmr", "harness.json"), 5000);
+    await put(path.join(images, ".staging-1-0123456789abcdef", "x.bin"), 10);
+    for (const own of ["hmr", "harness-history", "docs"]) {
+      await put(path.join(t.root, own, "probe.bin"), 100);
+    }
+    const after = await measured(client);
+    const grew = (key: "caches" | "plugins" | "other") =>
+      after.server!.categories[key] - before.server!.categories[key];
+    expect([grew("caches"), grew("plugins"), grew("other")]).toEqual([5010, 300, 0]);
+    expect(after.server!.entries.find((e) => e.name === "machines")?.category).toBe("caches");
+
+    const id = "serverCache/machines%2Frelease-image/0123456789abcdef";
+    const offered = async () =>
+      (await review(client)).items.filter((item) => item.id.includes("release-image"));
+    expect(await offered()).toEqual([
+      expect.objectContaining({ id, is: "installImage", bytes: 5000, selected: true }),
+    ]);
+
+    // A machine this server installed on is brought forward at every start, out of that copy.
+    const machines = new MachinesRepo(t.deps.db);
+    machines.patch("ssh:nas", { version: "9.9.9" });
+    expect(await offered()).toEqual([]);
+    expect(await clean(client, [id])).toMatchObject({
+      removed: 0,
+      skipped: [{ id, reason: "in_use" }],
+    });
+    expect(await exists(image)).toBe(true);
+
+    machines.patch("ssh:nas", { version: null });
+    expect((await clean(client, [id])).removed).toBe(1);
+    expect(await exists(image)).toBe(false);
   });
 
   it("lets a member clean their own Projects only, and never a server cache", async () => {

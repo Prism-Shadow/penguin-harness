@@ -334,7 +334,8 @@ function useReturnFocus(
 // one step. A control with a list is what a form goes on from, as a browser's own is; a popover goes back
 // to whoever was writing (`backFromPopover`).
 //
-// What a press has given the focus to keeps it, and so does a window that an entry opened.
+// What a press has given the focus to keeps it, and so does a window that an entry opened. A row deleted from
+// here takes the control with it: then the list it stood in has the focus, as after a window.
 function useCloseFocus(popup: React.RefObject<HTMLElement | null>, goal: FocusRule) {
   const control = React.useRef<Stand | null>(null)
   const isDone = React.useRef(false)
@@ -375,8 +376,17 @@ function useCloseFocus(popup: React.RefObject<HTMLElement | null>, goal: FocusRu
     render: (props: React.ComponentProps<"div">, state: { open: boolean }) => (
       <ClosingPopup {...props} open={state.open} {...{ popup, control, isDone, giveBack, handOn }} />
     ),
-    finalFocus: ((by) =>
-      !isDone.current && !taken(popup.current?.closest(PORTAL)) && latest.current(by)) as FocusRule,
+    finalFocus: ((by) => {
+      const to = !isDone.current && !taken(popup.current?.closest(PORTAL)) && latest.current(by)
+      const from = control.current
+      // A row deleted with this popup inside it still stands here, and Base UI gives the focus to a control
+      // drawn anew in the next microtask: what has gone for good is known after both.
+      if (to === true && from && !isPageLeft())
+        queueMicrotask(() =>
+          queueMicrotask(() => !from.path[0]!.isConnected && !taken() && back({ ...from, pressed: false }))
+        )
+      return to
+    }) as FocusRule,
   }
 }
 

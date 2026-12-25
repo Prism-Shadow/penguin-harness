@@ -70,13 +70,15 @@ function readRow() {
     .map(box)
     .filter((b) => b !== null);
   const card = box(document.querySelector(".shell-card"));
+  const column = box(document.querySelector('[data-slot="sidebar-container"]'));
   return {
     css: window.innerWidth,
     placed: window.placedRow,
     first: buttons[0]?.left ?? null,
     line: buttons[0] === undefined ? null : buttons[0].top + buttons[0].height / 2,
     last: buttons.at(-1)?.right ?? null,
-    card: card === null ? null : { left: card.left, top: card.top, right: card.right },
+    card: card === null ? null : { left: card.left, right: card.right },
+    column: column?.top ?? null,
   };
 }
 
@@ -138,17 +140,25 @@ for (const folded of [false, true]) {
     for (const zoom of STEPS) {
       const at = `${folded ? "folded" : "open"} at ${Math.round(zoom * 100)} %`;
       const frames = await zoomTo(page, zoom);
-      const { first, line, last, card, placed } = frames.at(-1);
+      const { first, line, last, card, column, placed } = frames.at(-1);
       const start = LIGHTS_END + AIR * Math.max(1, zoom);
       expect(Math.abs(first * zoom - start), `the first button, ${at}`).toBeLessThan(0.5);
       expect(Math.abs(placed - line) * zoom, `the lights' line, ${at}`).toBeLessThan(0.6);
       for (const [i, frame] of frames.entries()) {
         const { placed: _, ...now } = frame;
-        expect(now, `frame ${i}, ${at}`).toEqual({ css: frame.css, first, line, last, card });
+        expect(now, `frame ${i}, ${at}`).toEqual({
+          css: frame.css,
+          first,
+          line,
+          last,
+          card,
+          column,
+        });
       }
       if (card === null) continue;
       expect(placed * zoom, `the lights' top, ${at}`).toBeGreaterThanOrEqual(LIGHTS_HALF);
-      expect(card.top * zoom, at).toBeGreaterThan(placed * zoom + LIGHTS_HALF);
+      // The page's surface goes up to the window's top; the sidebar's column starts under the lights.
+      expect(column * zoom, `the column's top, ${at}`).toBeGreaterThan(placed * zoom + LIGHTS_HALF);
       if (!folded) expect(card.left, `the card's edge, ${at}`).toBeGreaterThanOrEqual(last);
     }
   });

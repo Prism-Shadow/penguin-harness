@@ -28,8 +28,8 @@ The command waits for a measurement under way to end. The categories:
 | Agent State | the agents' configuration, Skills, history and snapshots | no |
 | Temporary Workspaces | folders made for chats started without a Workspace | the ones no chat works in |
 | Scratchpads | one folder per chat: attachments, plans, hand-off files | a deleted chat's; an idle chat's after warning the user |
-| Caches | the agents' tool environments (`shared_env/`), their apps' caches (`app/cache/`) and the server's `.cache/` | yes, they are fetched, installed or made again |
-| Logs, Plugins | the server's logs and installed plugin packages | no, they are measured only |
+| Caches | the agents' tool environments (`shared_env/`), their apps' caches (`app/cache/`), the server's `.cache/` and the copy of the app for other machines | yes, they are fetched, installed or made again |
+| Logs, App and plugins | the server's logs; the installed plugin packages, PenguinHarness's updates and docs | no, they are measured only |
 
 Answer with the few largest categories and Projects, in the units the command prints.
 
