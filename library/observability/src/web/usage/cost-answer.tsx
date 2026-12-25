@@ -66,7 +66,7 @@ export function CostAnswer({
   currency,
   children,
 }: {
-  /** The chosen range, as its picker names it. */
+  /** How long the chosen range is, in few words: the switches stand beside it. */
   range: string;
   total: UsageBucket;
   /** The span before the range, and what it is called; null while there is nothing to compare with. */

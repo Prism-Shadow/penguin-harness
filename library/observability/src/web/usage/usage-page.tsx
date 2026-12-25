@@ -607,9 +607,13 @@ function UsageOverview() {
               <SettledHeight swapKey="answer">
                 <CostAnswer
                   range={
-                    loaded.preset === "custom"
-                      ? `${loaded.from} – ${loaded.to}`
-                      : rangeItems.find((item) => item.value === loaded.preset)!.label
+                    loaded.preset === "1h"
+                      ? S.usage.spanHour
+                      : loaded.preset === "1d"
+                        ? S.usage.spanDay
+                        : (loaded.preset === "custom" ? S.usage.spanChosen : S.usage.spanDays)(
+                            rangeDays(loaded.from, loaded.to),
+                          )
                   }
                   total={data.summary.total}
                   before={
