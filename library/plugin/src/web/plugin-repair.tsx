@@ -18,8 +18,8 @@ import {
   AlertDialogHeader,
   AlertDialogMedia,
   AlertDialogTitle,
+  toast,
 } from "@prismshadow/penguin-kit";
-import { toastError } from "@prismshadow/penguin-ui";
 import { WandSparklesIcon } from "lucide-react";
 import { S, pickDefaultAgent } from "@prismshadow/penguin-web/internal";
 import { useAiBridge } from "@prismshadow/penguin-web/internal-hub";
@@ -77,7 +77,7 @@ export function usePluginRepair(
     const request = repairChatRequest(pending, machineId === null ? agents : agentsOn(machineId));
     setPending(null);
     if (request === null) {
-      toastError(S.plugins.repairNoAgent);
+      toast.error(S.plugins.repairNoAgent);
       return;
     }
     openAiChat(request);

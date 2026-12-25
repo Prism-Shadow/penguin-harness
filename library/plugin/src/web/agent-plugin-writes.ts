@@ -25,7 +25,7 @@ import type {
   PluginModuleStatus,
   PluginUninstallResponse,
 } from "@prismshadow/penguin-library-plugin/types";
-import { toastAttention, toastError, toastSuccess } from "@prismshadow/penguin-ui";
+import { toast } from "@prismshadow/penguin-kit";
 import * as api from "@prismshadow/penguin-web/internal";
 import {
   ApiError,
@@ -107,19 +107,19 @@ export function toastModuleAsked(title: string, outcome: ModuleOutcome): void {
   const words = S.agentPlugins.module.asked;
   switch (outcome.action) {
     case "enabled":
-      toastSuccess(words.enabled(title));
+      toast.success(words.enabled(title));
       return;
     case "requested":
-      toastSuccess(words.requested(title));
+      toast.success(words.requested(title));
       return;
     case "blocked":
-      toastAttention(words.blocked(title));
+      toast.warning(words.blocked(title));
       return;
     case "failed":
-      toastAttention(words.failed(title, outcome.reason));
+      toast.warning(words.failed(title, outcome.reason));
       return;
     case "install-on-machine":
-      toastAttention(words.onMachine(title));
+      toast.warning(words.onMachine(title));
       return;
   }
 }
@@ -173,7 +173,7 @@ export function isOutdatedMachine(e: unknown, machineId: string | null): boolean
 
 /** Toasts a failed write: the machine-outdated sentence for such a machine, the API error otherwise. */
 export function toastWriteError(e: unknown, machineId: string | null): void {
-  if (isOutdatedMachine(e, machineId)) toastError(S.errors.byCode.machine_outdated);
+  if (isOutdatedMachine(e, machineId)) toast.error(S.errors.byCode.machine_outdated);
   else toastApiError(e);
 }
 

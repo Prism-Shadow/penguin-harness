@@ -29,6 +29,7 @@ import {
   pluginRowButton,
 } from "./helpers/agent-plugins";
 import { button, click, dialogs, hasButton, run, unmountAll, waitFor } from "./helpers/dom";
+import { hearToasts } from "./helpers/toasts";
 
 const words = en.agentPlugins.module;
 const HYBRID: PluginItem = { ...CHARTS, modules: true };
@@ -45,12 +46,14 @@ const status = (over: Partial<PluginModuleStatus> = {}): PluginModuleStatus => (
 const waiting = { status: "pending", mine: true, requestedAt: "2026-11-19T08:00:00Z" } as const;
 
 const rowText = () => pluginRow("Charts").textContent ?? "";
-const toastTexts = () => toastStore.getState().items.map((t) => t.text);
+let heard: ReturnType<typeof hearToasts>;
+const toastTexts = () => heard.map(([, text]) => text);
 
 describe("an Agent plugin's server module", () => {
   beforeEach(() => {
     setActiveStrings(en);
     toastStore.setState({ items: [] });
+    heard = hearToasts();
   });
   afterEach(async () => {
     await unmountAll();
