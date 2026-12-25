@@ -315,6 +315,7 @@ Reference: [references/data-display.md](references/data-display.md)
 - **App Icon** ([app-icon](references/data-display.md#app-icon)): An app’s or a plugin’s full-colour icon, the same in every theme.
 - **Timeline** ([timeline](references/data-display.md#timeline)): Events in order on a rail, and spans of time laid out in lanes.
 - **Entity Card** ([entity-card](references/data-display.md#entity-card)): A card for one plugin, model or agent in a grid.
+- **Board** ([board](references/data-display.md#board)): Cards in columns, one column for each stage of a piece of work.
 - **Image** ([image](references/data-display.md#image)): An image with a loading placeholder, a failed state and a lightbox.
 - **Clamped Text** ([clamped-text](references/data-display.md#clamped-text)): Long text cut after a few lines, with Show more to read the rest.
 - **Truncate** ([truncate](references/data-display.md#truncate)): One line cut with an ellipsis at the end or in the middle, with the full text on hover.

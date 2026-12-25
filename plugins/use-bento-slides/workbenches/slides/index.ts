@@ -53,6 +53,8 @@ const VERSION_NAME = /^\d{1,16}-(?:editor|agent)$/;
 const MAX_DECK_BYTES = 40 * 1024 * 1024;
 /** How often the deck files are looked at while a page is listening. */
 const WATCH_MS = 700;
+/** A first slide written in more characters than this is listed without its picture. */
+const MAX_COVER = 24_000;
 const HEARTBEAT_MS = 15_000;
 const HISTORY_KEPT = 20;
 const EXPORT_TTL_MS = 10 * 60 * 1000;
@@ -118,6 +120,47 @@ async function filesIn(dir: string | null, pattern: RegExp): Promise<FileInfo[]>
   return files;
 }
 
+interface Summary {
+  title: string;
+  slides: number;
+  /** The first slide with what it takes its look from: the list shows each deck as this picture. */
+  cover: object | null;
+}
+
+/** The named fields of `from` that hold text or a number, each of the kind it should be. */
+function fields(from: unknown, texts: string, numbers = ""): Record<string, unknown> {
+  const has = (from ?? {}) as Record<string, unknown>;
+  const kept = (names: string, kind: string) =>
+    names.split(" ").flatMap((name) => (typeof has[name] === kind ? [[name, has[name]]] : []));
+  return Object.fromEntries([...kept(texts, "string"), ...kept(numbers, "number")]);
+}
+
+/**
+ * A deck's first slide, with only what its picture is drawn from: an Agent writes these files, and
+ * one bad value must not take the list down. Null where there is no slide, or it is too big.
+ */
+function coverOf(doc: Record<string, unknown> | null): object | null {
+  const slide = Array.isArray(doc?.["slides"]) ? (doc["slides"][0] as unknown) : null;
+  if (slide === null || typeof slide !== "object") return null;
+  const { elements } = slide as { elements?: unknown };
+  const size = fields(doc?.["size"], "", "width height");
+  const cover = {
+    ...(Number(size["width"]) > 0 && Number(size["height"]) > 0 && { size }),
+    theme: fields(doc?.["theme"], "background color accent fontFamily"),
+    slide: {
+      ...fields(slide, "id background"),
+      elements: (Array.isArray(elements) ? elements : []).map((element) =>
+        fields(
+          element,
+          "type html fill color fontFamily fontWeight align shape",
+          "x y w h opacity radius fontSize fontWeight lineHeight",
+        ),
+      ),
+    },
+  };
+  return JSON.stringify(cover).length > MAX_COVER ? null : cover;
+}
+
 /** A file's bytes, or null when it is not there. A link, a folder or a file over `limit` there is refused. */
 async function readPlain(dir: string | null, name: string, limit = MAX_DECK_BYTES) {
   if (dir === null) return null;
@@ -164,28 +207,31 @@ export default {
         const writeDeck = async (id: string, text: string) =>
           writeWhole((await decksDir(true))!, deckFile(id), text);
 
-        /** A deck's title and slide count, read once per version of its file. */
-        const summaries = new Map<string, { stamp: string; title: string; slides: number }>();
-        const summarize = async (file: FileInfo & { id: string }) => {
+        /** A deck's title, slide count and picture, read once per version of its file. */
+        const summaries = new Map<string, Summary & { stamp: string }>();
+        const summarize = async (file: FileInfo & { id: string }): Promise<Summary> => {
           const stamp = `${file.mtimeMs}:${file.size}`;
           const known = summaries.get(file.id);
           if (known?.stamp === stamp) return known;
           let title = file.id;
           let slides = 0;
+          let cover: object | null = null;
           try {
             const bytes = await readPlain(await decksDir(), file.name);
-            if (!bytes) return { stamp, title, slides };
+            if (!bytes) return { title, slides, cover };
             // A UTF-8 BOM belongs to the encoding, not the title or the JSON grammar.
-            const doc = JSON.parse(new TextDecoder().decode(bytes)) as {
-              title?: unknown;
-              slides?: unknown;
-            } | null;
-            if (typeof doc?.title === "string" && doc.title.trim() !== "") title = doc.title;
-            if (Array.isArray(doc?.slides)) slides = doc.slides.length;
+            const doc = JSON.parse(new TextDecoder().decode(bytes)) as Record<
+              string,
+              unknown
+            > | null;
+            const named = doc?.["title"];
+            if (typeof named === "string" && named.trim() !== "") title = named;
+            if (Array.isArray(doc?.["slides"])) slides = doc["slides"].length;
+            cover = coverOf(doc);
           } catch {
             // Half-written, not JSON or too large: listed by its id until the next write.
           }
-          const summary = { stamp, title, slides };
+          const summary = { stamp, title, slides, cover };
           summaries.set(file.id, summary);
           return summary;
         };
@@ -454,13 +500,14 @@ export default {
                 if (route === "/decks" && method === "GET") {
                   const decks = [];
                   for (const file of await deckFiles()) {
-                    const { title, slides } = await summarize(file);
+                    const { title, slides, cover } = await summarize(file);
                     decks.push({
                       id: file.id,
                       title,
                       slides,
                       mtimeMs: file.mtimeMs,
                       size: file.size,
+                      cover,
                     });
                   }
                   decks.sort((a, b) => b.mtimeMs - a.mtimeMs);

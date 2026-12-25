@@ -1,6 +1,6 @@
 /**
  * The full-page workbench's exit: the kit's `FloatingBall` with the exit-full-screen glyph, under
- * the window band. It rests in the bottom-right corner until the reader drags it somewhere else
+ * the window band. It rests low on the left edge until the reader drags it somewhere else
  * along either edge, and can't be put away: it is the way out. That placement is this browser's preference (exit-ball-state.ts), read
  * once on mount and written on every change the reader makes.
  */

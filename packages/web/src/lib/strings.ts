@@ -3128,7 +3128,8 @@ export const zh = {
           .filter(Boolean)
           .join("、") || (p === undefined ? "" : "还没有"),
       appsHint: (n: number): string => `${n} 个系统应用`,
-      /** The two rows in a card too narrow for the whole of it. */
+      /** The three rows in a card too narrow for the whole of it. */
+      instructionsShort: (lines: number): string => (lines === 0 ? "空的" : `${lines} 行`),
       pluginsShort: (p: number, u: number): string => `${p} 个插件${u > 0 ? `，${u} 个更新` : ""}`,
       turnsShort: (turns: number | undefined): string =>
         turns === undefined || turns < 0 ? "轮数不限" : `最多 ${turns} 轮`,
@@ -7161,8 +7162,9 @@ export const zh = {
       "文字、图片和文件都能双向传输。语音消息按微信自带的语音转文字结果进入对话，微信没能转写的语音则无法处理。",
     /** Scan-to-connect: the button, and the states it moves through. */
     scanStart: "扫码连接",
-    /** The same control once a binding exists: scanning again replaces the stored credential. */
-    scanRescan: "重新扫码",
+    /** The same control once a binding exists: scanning again replaces the stored credential and
+     *  turns the bot on, unless another channel holds the connection. */
+    scanRescan: "重新扫码连接",
     scanStarting: "生成二维码…",
     scanQrLabel: "微信机器人授权二维码",
     scanWaiting: "等待在微信中扫码…",
@@ -7598,6 +7600,12 @@ export const zh = {
     range30d: "近 30 天",
     range90d: "近 90 天",
     rangeCustom: "自定义",
+    /** Over the page's one answer: how long the range is, in few words, as the chart's switches stand on the
+     * same line. The picker above has the range's name and its dates. */
+    spanHour: "最近一小时",
+    spanDay: "最近一天",
+    spanDays: (n: number): string => `近 ${n} 天`,
+    spanChosen: (n: number): string => `共 ${n} 天`,
     /** The page's one answer, under the range's name: its other figures. */
     successRate: "成功率",
     todayCost: "今日",
@@ -8231,14 +8239,26 @@ export const zh = {
         done: "已完成",
         rejected: "已拒绝",
       } as Record<string, string>,
-      blockedOnly: "只看被阻塞",
+      show: "显示哪些工单",
+      shows: { all: "全部", blocked: "被阻塞", overdue: "已逾期", mine: "等你处理" } as Record<
+        string,
+        string
+      >,
+      noneShown: {
+        all: "没有工单",
+        blocked: "没有被阻塞的工单",
+        overdue: "没有逾期的工单",
+        mine: "没有等你处理的工单",
+      } as Record<string, string>,
+      waitsOn: (name: string): string => `等 ${name}`,
+      waitsForYou: "等你处理",
+      daysLate: (n: number): string => `逾期 ${n} 天`,
       create: "新建工单",
       createTitle: "新建工单",
       empty: "还没有工单",
-      emptyHint: "点右上角「新建工单」建一张并指定负责人，负责人的工位会话会接手处理。",
-      /** The "×" that puts the empty-board note away for good (the same sentence stays in the page's "?"). */
-      dismissHint: "知道了",
-      columnEmpty: "空",
+      emptyHint: "把一件事交给一位员工，写明做成什么样才算完成。",
+      /** The end of a long closed column: shows the rest of it. */
+      allClosed: (n: number): string => `全部 ${n} 个`,
       /** The create form's check on Create. */
       errTitle: "请填写工单标题。",
       ticketTitle: "标题",
@@ -8269,7 +8289,6 @@ export const zh = {
       blocked: "被阻塞",
       blockedReason: "阻塞原因",
       blockedBy: "等谁",
-      blockedTooltip: (reason: string, by: string): string => `被阻塞：${reason}（等 ${by}）`,
       unblock: "解除阻塞",
       unblockConfirm: (title: string): string => `解除「${title}」的阻塞？`,
       block: "标记阻塞",
@@ -8283,16 +8302,22 @@ export const zh = {
       addProgress: "追加进度",
       progressPlaceholder: "一句话记下进展…",
       children: "子工单",
-      childrenEmpty: "没有子工单",
       cost: "本单成本",
       rolledUpCost: "总成本",
       /** The card's muted parent line; the drawer names the parent in a labelled field instead. */
       parentLine: (title: string): string => `父工单：${title}`,
-      moveTitle: "移动工单",
-      moveConfirm: (title: string, column: string): string => `将「${title}」移到「${column}」？`,
+      movedTo: (title: string, column: string): string => `「${title}」已移到「${column}」`,
+      /** After an undo that came too late for somebody. */
+      undoneRunning: (title: string): string => `已撤销，但「${title}」已经有会话在处理`,
+      undoneTold: (names: string[]): string =>
+        `已撤销，但${names.join("、")}已经在巡检中看到了这次移动`,
+      rejectTitle: (title: string): string => `拒绝「${title}」？`,
+      reject: "拒绝",
+      open: "打开",
+      /** The opened ticket's column, a choice that moves it. */
+      columnLabel: "所在的列",
       rejectReason: "拒绝理由",
       rejectReasonHint: "一句话说明为什么拒绝，记入工单的结果",
-      moved: "工单已移动",
       invalid: "该工单无效：状态与所在列不符，或 id 重复",
       invalidFiles: "无法解析的工单文件",
       edit: "编辑字段",
@@ -8301,15 +8326,11 @@ export const zh = {
       detail: "工单详情",
       /** Header control of the detail dialog: back to the ticket this one was opened from (a parent, a child). */
       back: "返回",
-      dragHint: "拖到另一列即可移动",
       searchPlaceholder: "搜索标题或 id",
       /** A search or the blocked filter matching nothing on the whole board, and the way back. */
       noMatchFor: (query: string): string => `没有与「${query}」匹配的工单`,
-      noBlocked: "没有被阻塞的工单",
       clearSearch: "清除搜索",
       showAll: "显示全部工单",
-      searchNoMatch: "没有匹配的工单",
-      dropHere: "拖到这里",
       /** The board's sideways scroller, a tab stop while it overflows. */
       boardLabel: "工单看板",
       overdue: "已逾期",
@@ -8339,8 +8360,7 @@ export const zh = {
       noGoal: "还没有写目标",
       noAcceptance: "还没有写验收标准",
       noResult: "还没有结果",
-      moveTo: "移到…",
-      move: "移动",
+      moveTo: "移到",
       copyId: "复制工单 id",
       invalidTickets: "无效的工单",
     },
@@ -8817,6 +8837,7 @@ export const zh = {
       agent_employed: "该 Agent 仍是组织的员工：先在公司模式让其离任，再删除。",
       agent_folder_busy:
         "其他程序正占用该 Agent 目录中的文件，目录无法移走，未删除任何内容。关闭该程序后重试。",
+      ticket_changed: "工单在移动之后又有改动，没有撤销。",
       ticket_not_found: "该工单已不存在。",
       ticket_invalid: "该工单文件需要修复，修好前不接受改动。",
       ticket_session_failed: "无法发起工单会话。",

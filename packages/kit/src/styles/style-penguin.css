@@ -1870,8 +1870,30 @@
     @apply gap-4 has-data-[size=sm]:gap-2.5 has-data-[size=xs]:gap-2 has-[>[data-slot=item-separator]]:gap-0;
   }
 
+  /* As far out as an Item's own room at the sides, its edge included, so its words land on the edge
+     above. At the end no further than the page's gutter, which the scrollbar makes narrower. */
+  .pk-item-group[data-flush] {
+    --item-room: calc(--spacing(3) + 1px);
+    --item-room-end: min(var(--item-room), var(--gutter-end, var(--item-room)));
+    width: calc(100% + var(--item-room) + var(--item-room-end));
+    margin-inline: calc(-1 * var(--item-room)) calc(-1 * var(--item-room-end));
+  }
+
+  .pk-item-group[data-flush]:has(> [data-size="xs"], > [data-slot="item-listitem"] > [data-size="xs"]) {
+    --item-room: calc(--spacing(2.5) + 1px);
+  }
+
+  .pk-item-group[data-flush] .pk-item {
+    padding-inline-end: calc(var(--item-room-end) - 1px);
+  }
+
   .pk-item-separator {
     @apply my-2 in-data-[slot=item-group]:my-0;
+  }
+
+  .pk-item-group[data-flush] .pk-item-separator {
+    max-width: calc(100% - var(--item-room) - var(--item-room-end));
+    margin-inline: var(--item-room) var(--item-room-end);
   }
 
   /* MARK: Inset Group */
@@ -3701,6 +3723,11 @@
 
   .pk-code-block-line {
     @apply -mx-4 px-4 in-data-numbered:gap-x-3 before:min-w-6 before:text-end before:text-muted-foreground after:start-1 after:text-muted-foreground group-data-[size=sm]/code-block:-mx-2.5 group-data-[size=sm]/code-block:px-2.5;
+  }
+
+  /* As wide as its lines, which reach into the well's padding: a group clips what it draws. */
+  .pk-code-block-group {
+    @apply -mx-4 px-4 group-data-[size=sm]/code-block:-mx-2.5 group-data-[size=sm]/code-block:px-2.5;
   }
 
   /* The code-highlight step, not muted: on the light code well muted is a shade apart. */
@@ -5535,6 +5562,13 @@
     app-region: no-drag;
   }
 
+  /* What floats over such a box stays usable: a region of the page counts in the document's order,
+     whatever paints on top. A dock's header is dragged itself, to move the dock. */
+  :is([role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], [role="tooltip"], [data-slot="popover-content"], .pk-dock-header, [data-no-drag]) {
+    -webkit-app-region: no-drag;
+    app-region: no-drag;
+  }
+
   /* macOS: the system's traffic lights sit at the start. */
   .pk-title-bar[data-platform="mac"] {
     padding-inline-start: calc(env(titlebar-area-x, 4.5rem) + --spacing(2));
@@ -6527,6 +6561,21 @@
 
   .pk-stat-size-lg .pk-stat-value {
     @apply gap-x-3 text-4xl leading-10 @max-3xs/stat:text-3xl;
+  }
+
+  /* The action stands on the label's line and leaves the value the whole width, so what is under
+     that line stays where it is while the stat widens or narrows. A narrow stat (a phone) has the
+     action under everything else. */
+  .pk-stat-size-lg[data-has-action] > [data-slot=stat-label] {
+    @apply self-center @max-[31rem]/stat:col-span-full;
+  }
+
+  .pk-stat-size-lg[data-has-action] > [data-slot=stat-value] {
+    @apply col-span-full;
+  }
+
+  .pk-stat-size-lg[data-has-action] > [data-slot=stat-action] {
+    @apply row-span-1 flex-wrap gap-2 @max-[31rem]/stat:order-last @max-[31rem]/stat:col-span-full @max-[31rem]/stat:col-start-1 @max-[31rem]/stat:row-start-auto @max-[31rem]/stat:mt-3;
   }
 
   .pk-stat-unit {
