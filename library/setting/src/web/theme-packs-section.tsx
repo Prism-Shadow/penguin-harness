@@ -127,8 +127,11 @@ export function ThemePacksSection() {
   const { dark } = useTheme();
   const installed = useThemePacks().value ?? [];
   const [importing, setImporting] = useState(false);
-  /** Why the last file was refused: said in the import row, where the next one is chosen. */
-  const [refused, setRefused] = useState<string | null>(null);
+  /**
+   * Why the last file was refused: said in the import row, where the next one is chosen. Each
+   * refusal is one of its own, so the same words a second time come into view again.
+   */
+  const [refused, setRefused] = useState<{ why: string } | null>(null);
   const importRow = useId();
   // The row is the page's last, and a file dropped on the packs above it may find it out of sight.
   useLayoutEffect(() => {
@@ -167,12 +170,12 @@ export function ThemePacksSection() {
         return;
       }
       if (err instanceof ApiError && err.code === "theme_invalid" && err.details !== undefined) {
-        setRefused(
-          S.settings.themePacks.invalid(
+        setRefused({
+          why: S.settings.themePacks.invalid(
             refusalPlace(err.details),
             err.details.reason ?? err.message,
           ),
-        );
+        });
         return;
       }
       toastApiError(err);
@@ -270,7 +273,7 @@ export function ThemePacksSection() {
           aria-label={T.importTitle}
           onValueChange={onPick}
           onFileReject={(_file, reason) =>
-            setRefused(reason === "size" ? T.tooLarge : T.importHint)
+            setRefused({ why: reason === "size" ? T.tooLarge : T.importHint })
           }
           className="flex flex-col gap-3"
         >
@@ -281,7 +284,7 @@ export function ThemePacksSection() {
               icon={UploadIcon}
               label={T.importTitle}
               description={T.importHint}
-              error={refused ?? undefined}
+              error={refused?.why}
             >
               <FileUploadTrigger render={<Button size="sm" variant="outline" />}>
                 {importing && <Spinner />}
