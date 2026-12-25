@@ -811,14 +811,10 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
     title: "Harness Map",
     description:
       "PenguinHarness on one page: what it does, how it runs, what it is made of, and how to take part.",
-    lead: "PenguinHarness is an app in which an AI does work for you. See what it can do, how it runs and what it is made of.",
-    features: {
-      title: "What it does",
-      line: "Open any of them to see what you can do with it and how to begin.",
-    },
+    lead: "PenguinHarness on one page",
+    features: { title: "What it does" },
     runs: {
       title: "How it runs",
-      line: "Pick a case and see where it starts, on which computer it is done, and how the answer comes back.",
       routes: "Pick a case",
       drawing: "Where it goes",
       agent: "the AI at work",
@@ -839,7 +835,6 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
     },
     takePart: {
       title: "Take part",
-      line: "No setup by hand and no reading the code first: your AI coding tool does it.",
       steps: {
         copy: { title: "Copy this prompt", line: "It says how to set up a development copy." },
         paste: {
@@ -855,15 +850,14 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
       copied: "Copied",
       preview: "See what it says",
       tasks: "I want to …",
-      tasksLine:
-        "For each task there is a guide written for the AI, called a Skill. Say what you want, and it follows the guide.",
+      tasksLine: "A Skill is a guide written for the AI.",
       readers: "Who does it",
       similar: (name) => `What ${name} is easily taken for`,
       unlike: "Easily mixed up with",
     },
     structure: {
       title: "What it is made of",
-      line: "One tree at a time. Lines lead from a feature to what is made for it.",
+      line: "Lines join a feature and what is made for it",
       trees: "Choose a tree",
       tabs: {
         code: "Code",
@@ -932,7 +926,6 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
     },
     know: {
       title: "Good to know",
-      line: "Worth a look before you rely on it.",
       byHand: "by a person",
       defaults: {
         title: "Defaults to watch",
@@ -973,27 +966,27 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
       repository: "Repository",
     },
     first: {
-      title: "First time here",
+      title: "Start",
       steps: [
         {
           title: "Download and open",
-          line: "Install the desktop app and open it. There is nothing to sign up for.",
+          line: "A desktop app, nothing to sign up for",
           href: "/download/",
         },
         {
           title: "Connect a model",
-          line: "With TokenDance or Penguin Go, select Connect and sign in. Others need a key: a long code, like a password, which you get on their website once you sign up. Using a model usually costs money.",
+          line: "Sign in, or paste a company's key",
           href: "/map/capabilities/model/",
         },
         {
           title: "Say the first thing",
-          line: "For example: write me a plan for a weekend trip and save it as a file.",
+          line: 'Such as "Plan a weekend trip for me"',
           href: "/map/capabilities/chat/",
         },
       ],
     },
     example: {
-      menu: "Follow an example",
+      menu: "Examples",
       kind: "Example",
       close: "End",
       see: "You see:",

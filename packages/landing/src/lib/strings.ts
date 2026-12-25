@@ -818,13 +818,12 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
     title: "Harness Map",
     description: "一页看懂 PenguinHarness：它会做什么、怎样运行、由什么组成，以及怎样参与开发。",
     /** Beneath the title. */
-    lead: "PenguinHarness 是一个让 AI 替你干活的应用。这里能看到它会做什么、怎样运行、由什么组成。",
+    lead: "一页看懂 PenguinHarness",
     /** Part 1: the sixteen features. */
-    features: { title: "核心功能", line: "点开任意一个，看它能做什么、怎样开始。" },
+    features: { title: "核心功能" },
     /** Part 2: the drawing of how it runs. Its routes and steps are in lib/map/runs.ts. */
     runs: {
       title: "怎么运行",
-      line: "选一件事，看它从哪里开始、在哪台电脑上做、答案怎样回来。",
       routes: "选一件事",
       drawing: "经过哪里",
       agent: "替你干活的 AI",
@@ -845,7 +844,6 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
     /** Part 4: how to take part, and which Skill for what. */
     takePart: {
       title: "参与开发",
-      line: "不用自己装环境，也不用先读懂代码，交给你的 AI 编程工具就行。",
       steps: {
         copy: { title: "复制这段 Prompt", line: "它写明了怎样搭好开发环境。" },
         paste: {
@@ -861,7 +859,7 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
       copied: "已复制",
       preview: "看看里面写了什么",
       tasks: "我想……",
-      tasksLine: "每件事都有一份写给 AI 的说明，叫 Skill。你说出想做的事，它就照着说明做。",
+      tasksLine: "Skill 是写给 AI 的做事说明。",
       readers: "谁来做",
       similar: (name: string) => `${name} 容易和谁弄混`,
       unlike: "容易弄混的",
@@ -869,7 +867,7 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
     /** Part 3: one tree at a time, wired to the features. */
     structure: {
       title: "内部结构",
-      line: "一次看一棵树。线从功能连到为它而做的部分。",
+      line: "线连着功能和为它做的部分",
       trees: "选一棵树",
       tabs: {
         code: "代码",
@@ -940,7 +938,6 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
     },
     know: {
       title: "值得知道",
-      line: "依赖它之前看一眼。",
       byHand: "人来做",
       defaults: { title: "需要留意的默认情况", line: "会花钱的、放开权限的、会丢数据的。" },
       versions: { title: "版本号与发布", line: "一次改动怎样到用户手里，路上有哪些版本号。" },
@@ -977,17 +974,17 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
       steps: [
         {
           title: "下载并打开",
-          line: "装好桌面应用，打开就能用，不用注册。",
+          line: "桌面应用，不用注册",
           href: "/download/",
         },
         {
           title: "连接一个模型",
-          line: "TokenDance 或 Penguin Go 点「连接」登录就行。别家要填密钥：一长串字符，像密码一样，在那家网站注册后就能领到。用模型通常要付费。",
+          line: "登录，或填模型公司给的密钥",
           href: "/map/capabilities/model/",
         },
         {
           title: "说第一句话",
-          line: "比如：帮我写一份周末出行计划，存成一个文件。",
+          line: "比如「帮我写一份周末出行计划」",
           href: "/map/capabilities/chat/",
         },
       ],
