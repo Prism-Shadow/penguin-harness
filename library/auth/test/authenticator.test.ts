@@ -270,7 +270,7 @@ describe("Authenticator, Authorizer, and AuthSessions", () => {
     ]);
   });
 
-  it("treats embedded-NUL via as noncanonical and normalizes offset expirations to UTC", () => {
+  it("treats embedded-NUL via as noncanonical and normalizes offset expirations to UTC", async () => {
     // Embedded NUL byte in raw DB column must not truncate to "setup" on read or match deleteByUserAndVia.
     db.prepare(
       "INSERT INTO auth_sessions (token_hash, user_id, created_at, expires_at, via) VALUES (?, ?, ?, ?, 'setup' || char(0) || 'x')",
@@ -292,5 +292,14 @@ describe("Authenticator, Authorizer, and AuthSessions", () => {
     expect(authSessions.findByTokenHash("offset-future")).not.toBeNull();
     authSessions.deleteExpired("2026-01-01T12:00:00.000Z");
     expect(authSessions.findByTokenHash("offset-future")).toBeNull();
+
+    // A factor verifying a principal with no local user returns 401 instead of a 500 FK error.
+    authenticator.registerFactor({
+      id: "ghost-factor",
+      verify: async () => ({ principalId: "no-such-user", amr: "ghost" }),
+    });
+    await expect(
+      authenticator.authenticate({ factor: "ghost-factor", payload: {} }),
+    ).rejects.toMatchObject({ status: 401, code: "invalid_credentials" });
   });
 });

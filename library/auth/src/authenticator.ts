@@ -263,6 +263,9 @@ export class AuthenticatorService implements Authenticator {
         `Factor "${input.factor}" returned reserved AMR "${amrTag}".`,
       );
     }
+    if (this.users.findById(verified.principalId) === null) {
+      throw new HttpError(401, "invalid_credentials", "Invalid username or password.");
+    }
     const now = this.clock.now();
     this.authSessions.deleteExpired(now.toISOString());
     const amr = [amrTag];
