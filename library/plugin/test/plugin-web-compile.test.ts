@@ -558,16 +558,20 @@ export default { modules: [LinkedPetWebModule] } as const;
     const { entryFile } = writePluginFixture(tmp, "@example/o1-pet", {
       "src/web/index.ts": `
 import { Module } from "@prismshadow/penguin-core/kernel";
+import { toastSuccess } from "@prismshadow/penguin-ui";
 @Module()
-export class O1PetWebModule {}
+export class O1PetWebModule {
+  done = () => toastSuccess("Done");
+}
 export default { modules: [O1PetWebModule] } as const;
 `,
     });
     const host = new PluginHost();
     host.use({ specifier: "@example/o1-pet", file: entryFile, modules: [], replaces: [] });
     const state = await buildPluginWebState(host, { kind: "dir", dir: WEB_DIST }, cacheRoot);
+    expect(state.manifest.unsatisfied).toEqual([]);
     const mod = state.manifest.modules[0]!;
-    // It takes nothing from the old library: the page brings none of its styles.
+    // It takes a toast from the old library and draws none of its parts: no styles for it.
     expect(mod.oldLibrary).toBeUndefined();
     const resolvedJs = await resolveStaticModuleFile(
       host,

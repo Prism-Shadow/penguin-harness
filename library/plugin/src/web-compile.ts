@@ -394,14 +394,22 @@ export interface CompilePluginWebResult {
   entryJsRel: string;
 }
 
-/** Whether a compiled module takes anything but types from the old component library. */
-function takesOldLibrary(outDir: string): boolean {
+/** What one statement takes from the old component library, as the compiler writes it. */
+const FROM_OLD_LIBRARY =
+  /(?:\{([^{}]*)\}|\*[^;{}]*?)\s*from\s*["']@prismshadow\/penguin-ui["']|import\(\s*["']@prismshadow\/penguin-ui["']/g;
+
+/**
+ * Whether a compiled module draws with the old component library: it takes a component by name, or
+ * the library as a whole. A toast, a hook or a constant (`ICON_SIZE`) draws nothing of it.
+ */
+function drawsWithOldLibrary(outDir: string): boolean {
   return fs
     .readdirSync(outDir, { recursive: true, encoding: "utf8" })
-    .some(
-      (file) =>
-        file.endsWith(".js") &&
-        /["']@prismshadow\/penguin-ui["']/.test(fs.readFileSync(path.join(outDir, file), "utf8")),
+    .filter((file) => file.endsWith(".js"))
+    .some((file) =>
+      [...fs.readFileSync(path.join(outDir, file), "utf8").matchAll(FROM_OLD_LIBRARY)].some(
+        ([, names]) => names === undefined || /(?:^|,)\s*[A-Z][A-Za-z0-9]*[a-z]/.test(names),
+      ),
     );
 }
 
@@ -765,7 +773,7 @@ export async function buildPluginWebState(
         hash: compiled.hash,
         entry: `${base}/${compiled.entryJsRel}`,
         ifacesUrl: `${base}/ifaces.json`,
-        ...(takesOldLibrary(compiled.outDir) ? { oldLibrary: true as const } : {}),
+        ...(drawsWithOldLibrary(compiled.outDir) ? { oldLibrary: true as const } : {}),
         ...(read.browser !== undefined ? { browser: read.browser } : {}),
       });
     } catch (err) {
