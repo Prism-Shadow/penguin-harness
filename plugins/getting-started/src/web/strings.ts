@@ -33,8 +33,7 @@ const zh = {
     },
     // Time and cost get figures only from runs of the version that ships.
     evolve: {
-      description:
-        "考得更好才升级，否则不变。可能要半小时以上，花费是普通回答的许多倍。",
+      description: "考得更好才升级，否则不变。可能要半小时以上，花费是普通回答的许多倍。",
       action: "打开示例",
     },
     evolveRunning: {
