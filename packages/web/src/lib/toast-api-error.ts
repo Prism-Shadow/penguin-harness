@@ -18,31 +18,36 @@ import { ApiError } from "../api/client";
 import { requestDefaultModels } from "./default-models-request";
 import { requestModelSettings } from "./model-settings-request";
 import { unlessServerAway } from "./server-reach";
-import { closeWhenOver, errorToastId } from "./standing-errors";
 import { S } from "./strings";
 
 export function toastApiError(err: unknown, ctx?: FailureContext): void {
   const help = helpWith(err, ctx);
-  if (help !== null) {
-    toast.error(help.text, { id: errorToastId(help.text), action: help.action });
-    return closeWhenOver(help.text, err);
-  }
+  if (help !== null) return errorWithButton(help.text, help.label, help.press);
   const failure = failureOf(err, ctx);
-  unlessServerAway(err, () => {
-    toastFailure(failure);
-    closeWhenOver(failure.text, err);
-  });
+  unlessServerAway(err, () => toastFailure(failure));
+}
+
+/** Long enough to reach its button, ms. */
+const BUTTON_STAYS_MS = 10_000;
+
+/** An error with a button, which closes the toast as it is pressed. */
+function errorWithButton(text: string, label: string, press: () => void): void {
+  const onClick = () => {
+    press();
+    toast.close(id);
+  };
+  const id = toast.error(text, { duration: BUTTON_STAYS_MS, action: { label, onClick } });
 }
 
 /** What sets the thing the refusal was for; null for every other failure. */
 function helpWith(
   err: unknown,
   ctx: FailureContext | undefined,
-): { text: string; action: { label: string; onClick: () => void } } | null {
+): { text: string; label: string; press: () => void } | null {
   if (!(err instanceof ApiError)) return null;
   if (err.code === "no_default_model") {
     const { text, label } = S.errors.chooseDefaultModel;
-    return { text, action: { label, onClick: requestDefaultModels } };
+    return { text, label, press: requestDefaultModels };
   }
   const { provider, modelId } = ctx ?? {};
   if (err.code !== "model_credential_missing" || provider === undefined || modelId === undefined)
@@ -50,18 +55,15 @@ function helpWith(
   const { text, label } = S.errors.enterModelKey;
   return {
     text: text(modelId),
-    action: { label, onClick: () => requestModelSettings({ provider, modelId, what: "key" }) },
+    label,
+    press: () => requestModelSettings({ provider, modelId, what: "key" }),
   };
 }
 
 export function toastFailure({ text, report }: Failure): void {
-  toast.error(text, {
-    id: errorToastId(text),
-    ...(report !== null && {
-      action: {
-        label: S.report.action,
-        onClick: () => openReport(typeof report === "function" ? report() : report),
-      },
-    }),
-  });
+  if (report === null) toast.error(text);
+  else
+    errorWithButton(text, S.report.action, () =>
+      openReport(typeof report === "function" ? report() : report),
+    );
 }

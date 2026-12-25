@@ -16,8 +16,7 @@
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { createElement as h } from "react";
-import { hasUnsaved } from "@prismshadow/penguin-kit";
-import { Toaster } from "@prismshadow/penguin-ui";
+import { Toaster, hasUnsaved } from "@prismshadow/penguin-kit";
 import type {
   ModelInfo,
   AgentConfigResponse,

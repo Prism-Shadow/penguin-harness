@@ -15,7 +15,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createElement as h } from "react";
 import { hasUnsaved } from "@prismshadow/penguin-kit";
-import { toastStore } from "@prismshadow/penguin-ui";
+import { hearToasts } from "@prismshadow/penguin-web/test-helpers/toasts";
 import { setActiveStrings, zh, en } from "@prismshadow/penguin-web/internal";
 import { VaultTab } from "@prismshadow/penguin-library-agent/web/agents/vault-tab";
 import {
@@ -57,7 +57,10 @@ const save = () => button(en.common.save);
 describe("the prompt-injection controls", () => {
   beforeAll(() => setActiveStrings(en));
   afterAll(() => setActiveStrings(zh));
-  beforeEach(() => toastStore.setState({ items: [] }));
+  let heard: ReturnType<typeof hearToasts>;
+  beforeEach(() => {
+    heard = hearToasts();
+  });
   afterEach(async () => {
     await unmountAll();
   });
@@ -110,8 +113,8 @@ describe("the prompt-injection controls", () => {
     server.refuseNext(400, "invalid_config");
     await type(prompt(), "Keys: {{VAULT_KEYS}}");
     await click(save());
-    await waitFor(() => toastStore.getState().items.length > 0);
-    expect(toastStore.getState().items.map((t) => t.kind)).toEqual(["error"]);
+    await waitFor(() => heard.length > 0);
+    expect(heard.map(([kind]) => kind)).toEqual(["error"]);
     expect(prompt().value).toBe("Keys: {{VAULT_KEYS}}");
     expect(save().disabled).toBe(false);
     expect(hasUnsaved()).toBe(true);

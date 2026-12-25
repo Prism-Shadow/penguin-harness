@@ -13,7 +13,7 @@
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createElement as h } from "react";
-import { toastStore } from "@prismshadow/penguin-ui";
+import { hearToasts } from "@prismshadow/penguin-web/test-helpers/toasts";
 import { en, LocaleProvider, setActiveStrings, zh } from "@prismshadow/penguin-web/internal";
 import { AgentStateEngineCard } from "@prismshadow/penguin-library-setting/web/agent-state-engine-row";
 import {
@@ -81,7 +81,10 @@ async function pick(label: string) {
 describe("the Git that keeps Workbench versions", () => {
   beforeAll(() => setActiveStrings(en));
   afterAll(() => setActiveStrings(zh));
-  beforeEach(() => toastStore.setState({ items: [] }));
+  let heard: ReturnType<typeof hearToasts>;
+  beforeEach(() => {
+    heard = hearToasts();
+  });
   afterEach(async () => {
     await unmountAll();
   });
@@ -128,8 +131,8 @@ describe("the Git that keeps Workbench versions", () => {
     await openRow();
     await waitFor(() => says("In use"));
     await pick("System Git");
-    await waitFor(() => toastStore.getState().items.length > 0);
-    expect(toastStore.getState().items.map((t) => t.kind)).toEqual(["error"]);
+    await waitFor(() => heard.length > 0);
+    expect(heard.map(([kind]) => kind)).toEqual(["error"]);
     expect(chosen()).toContain("Auto");
     expect(says(`In use: ${GIT}.`)).toBe(true);
   });

@@ -9,7 +9,7 @@ links:
   api: https://base-ui.com/react/components/toast#api-reference
 ---
 
-{/* en: sha256:97919c2cc04e */}
+{/* en: sha256:1757b3cde636 */}
 
 
 <ComponentPreview name="toast-demo" />
@@ -70,12 +70,6 @@ const id = toast.add({
 })
 ```
 
-## 停留多久 \{#how-long-it-stays\}
-
-Toast 五秒后自动关闭。**这与 shadcn/ui 不同：** 报错，以及带操作按钮的 Toast，会一直停留到被关闭。传入 `duration` 可以改变时长，例如撤销用 `10000`。按下操作按钮会关闭 Toast，除非 `onClick` 调用 `event.preventDefault()`。
-
-同一条报错仍在屏幕上时再次出现，还是同一个 Toast。原因消除后，请自行关闭报错：保留它的 id，调用 `toast.dismiss(id)`。
-
 ## 长文字 \{#long-text\}
 
 **这里与 shadcn/ui 不同**：标题最多 3 行，描述最多 4 行。Toast 的文字要短，较长的细节放到操作后面，比如用「详情」打开一个对话框。
@@ -94,7 +88,7 @@ Toast 五秒后自动关闭。**这与 shadcn/ui 不同：** 报错，以及带�
 
 `toast.progress(title, { progress, description })` 为上传等耗时操作显示进度条，直到你结束它才消失。`progress` 从 0 到 100；不传或传 `null` 时显示加载图标。标题保持不变，变化的数字放在描述里：屏幕阅读器会播报标题。
 
-用返回的 `id` 再次调用即可更新。用 `toast.success(title, { id })` 或 `toast.error(title, { id })` 结束它，此后报错会停留到被关闭。
+用返回的 `id` 再次调用即可更新。用 `toast.success(title, { id })` 或 `toast.error(title, { id })` 结束它。
 
 <ComponentPreview name="toast-progress" />
 

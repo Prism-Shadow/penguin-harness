@@ -6,15 +6,13 @@
  *
  * The kit's Toaster stacks from the same corner (long operations' progress included, through
  * `startProgress`). The two share it rather than overlap: the toasts stand above the download
- * window while it is shown, and above the composer or a dialog's buttons whenever the column is
- * lifted clear of them, so a toast never covers the window's rows, the send button or a Save. The
- * end of a page is scrolled out from under a toast that stays (lib/toast-room.ts).
+ * window while it is shown, and above the composer whenever the column is lifted clear of it, so a
+ * toast never covers the window's rows or the send button.
  */
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { DownloadsPanel, useDownloadsPanelShown } from "../components/downloads/downloads-panel";
-import { followCornerPlace, lookAgain, type CornerPlace } from "../lib/corner-clearance";
-import { keepToastRoom } from "../lib/toast-room";
+import { followCornerPlace, type CornerPlace } from "../lib/corner-clearance";
 
 /** The space between the download window and the toasts above it. */
 const GAP_REM = 0.5;
@@ -29,7 +27,7 @@ const TOAST_VIEWPORT = '[data-slot="toast-viewport"]';
 function keepCorner(column: HTMLElement | null, shown: boolean) {
   let place: CornerPlace | null = null;
   let height = 0;
-  const viewports = new Map<HTMLElement, () => void>();
+  const viewports = new Set<HTMLElement>();
   const write = (viewport: HTMLElement) => {
     const base = place === null ? "1rem" : `${place.bottom}px`;
     const above = shown ? `calc(${base} + ${height}px + ${GAP_REM}rem)` : base;
@@ -37,13 +35,9 @@ function keepCorner(column: HTMLElement | null, shown: boolean) {
     viewport.style.bottom = own || !viewport.dataset.position?.startsWith("bottom") ? "" : above;
   };
   const apply = () => {
-    for (const [viewport, endRoom] of viewports) {
-      if (viewport.isConnected) {
-        write(viewport);
-        continue;
-      }
-      endRoom();
-      viewports.delete(viewport);
+    for (const viewport of viewports) {
+      if (viewport.isConnected) write(viewport);
+      else viewports.delete(viewport);
     }
     if (column === null) return;
     column.style.bottom = place === null ? "" : `${place.bottom}px`;
@@ -58,7 +52,7 @@ function keepCorner(column: HTMLElement | null, shown: boolean) {
     if (root instanceof HTMLElement && root.matches(TOAST_VIEWPORT)) found.push(root);
     for (const viewport of found) {
       if (viewports.has(viewport)) continue;
-      viewports.set(viewport, keepToastRoom(viewport));
+      viewports.add(viewport);
       turned.observe(viewport, { attributes: true, attributeFilter: ["data-position"] });
       write(viewport);
     }
@@ -66,8 +60,6 @@ function keepCorner(column: HTMLElement | null, shown: boolean) {
   };
   // Toasts mount in a portal of their own, whose content may follow just after it.
   const arrived = new MutationObserver((records) => {
-    // A dialog comes and goes in one too, and its buttons are to stay free.
-    lookAgain();
     for (const { addedNodes } of records)
       for (const node of addedNodes)
         if (node instanceof HTMLElement && !find(node)) queueMicrotask(() => find(node));
@@ -94,10 +86,7 @@ function keepCorner(column: HTMLElement | null, shown: boolean) {
       rows?.disconnect();
       arrived.disconnect();
       turned.disconnect();
-      for (const [viewport, endRoom] of viewports) {
-        endRoom();
-        viewport.style.bottom = "";
-      }
+      for (const viewport of viewports) viewport.style.bottom = "";
     },
   };
 }

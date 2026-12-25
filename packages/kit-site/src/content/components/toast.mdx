@@ -67,12 +67,6 @@ const id = toast.add({
 })
 ```
 
-## How Long It Stays
-
-A toast closes after five seconds. **This differs from shadcn/ui:** an error, and a toast with an action, stays until it is closed. Pass `duration` to change that, such as `10000` for Undo. Pressing the action closes the toast, unless `onClick` calls `event.preventDefault()`.
-
-The same error raised again while it is on screen stays one toast. Close an error yourself once its cause is over: keep the id and call `toast.dismiss(id)`.
-
 ## Long Text
 
 **This differs from shadcn/ui.** A title stops at 3 lines and a description at 4. Keep toast text short and put long detail behind an action, such as "Details" opening a dialog.
@@ -91,7 +85,7 @@ Use `toast.promise` to move one toast through loading, success and error. A stri
 
 `toast.progress(title, { progress, description })` shows a bar for long work, such as an upload, and stays until you end it. `progress` runs from 0 to 100; leave it out or pass `null` for a spinner. Keep the title fixed and put changing figures in the description: screen readers announce the title.
 
-Call it again with the returned `id` to update it. End it with `toast.success(title, { id })` or `toast.error(title, { id })`. The error then stays until it is closed.
+Call it again with the returned `id` to update it. End it with `toast.success(title, { id })` or `toast.error(title, { id })`.
 
 <ComponentPreview name="toast-progress" />
 

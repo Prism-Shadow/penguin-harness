@@ -1,17 +1,25 @@
 /**
  * The notices of plugins built against `@prismshadow/penguin-ui`: `toastSuccess`, `toastError` and
  * the others land in that library's own store, where no toaster listens any more.
- * `OlderPluginToasts` forwards each to the kit's `toast()` with the same kind, and the kit decides
- * how long it stays. One that carries a report or an action gets the kit toast's action, which does
+ * `OlderPluginToasts` forwards each to the kit's `toast()` with the same kind, for as long as that
+ * library shows it. One that carries a report or an action gets the kit toast's action, which does
  * it and closes the toast; one that is taken back (`withdrawToast`) closes there too.
  */
 import { useEffect } from "react";
 import { toast } from "@prismshadow/penguin-kit";
 import { toastStore } from "@prismshadow/penguin-ui";
 import type { ToastItem } from "@prismshadow/penguin-ui";
-import { errorToastId } from "../lib/standing-errors";
 import { openReport } from "../lib/report";
 import { S } from "../lib/strings";
+
+/** How long each kind stays there, ms, and one with a report or an action. */
+const STAYS: Readonly<Record<ToastItem["kind"], number>> = {
+  success: 2500,
+  info: 4000,
+  attention: 6000,
+  error: 6000,
+};
+const ACTION_STAYS = 10_000;
 
 const KIT_TYPE: Readonly<Record<ToastItem["kind"], "success" | "info" | "warning" | "error">> = {
   success: "success",
@@ -40,7 +48,7 @@ export function OlderPluginToasts() {
         const id = toast.add({
           title: item.text,
           type: KIT_TYPE[item.kind],
-          ...(item.kind === "error" && { id: errorToastId(item.text) }),
+          timeout: action === undefined ? STAYS[item.kind] : ACTION_STAYS,
           ...(action !== undefined && {
             actionProps: {
               children: action.label,

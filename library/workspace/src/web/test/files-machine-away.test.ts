@@ -29,7 +29,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createElement as h, type ReactElement } from "react";
 import { MemoryRouter } from "react-router";
-import { toastStore } from "@prismshadow/penguin-ui";
 import type { MachineInfo, MachinesResponse } from "@prismshadow/penguin-library-machine/contract";
 import {
   AuthProvider,
@@ -203,17 +202,13 @@ const cover = () =>
   document.querySelector('[data-slot="covered-pane"] > [data-slot="cover"]')?.textContent ?? "";
 /** Anything that says the read failed, in the panel or as a toast. */
 const failureSaid = () => (document.body.textContent ?? "").includes(S.errors.byCode.not_connected);
-/** The kinds of the toasts so far: the kit's, and the failures `toastApiError` says. */
+/** The kinds of the toasts so far. */
 let heard: ReturnType<typeof hearToasts>;
-const toasts = () => [
-  ...heard.map(([kind]) => kind),
-  ...toastStore.getState().items.map((item) => item.kind),
-];
+const toasts = () => heard.map(([kind]) => kind);
 const editor = () => document.querySelector<HTMLTextAreaElement>("textarea[aria-label]");
 
 beforeEach(async () => {
   heard = hearToasts();
-  toastStore.setState({ items: [] });
   await setDown(false);
 });
 

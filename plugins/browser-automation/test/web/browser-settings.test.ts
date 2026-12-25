@@ -29,16 +29,8 @@ import { S as B } from "../../src/web/strings";
 import { apiError, json, stubFetch } from "@prismshadow/penguin-web/test-helpers/fetch";
 import { hearToasts } from "@prismshadow/penguin-web/test-helpers/toasts";
 
-/** What is said in a toast during a test: the kit's, and the failures `toastApiError` says. */
+/** What is said in a toast during a test. */
 let toasts: ReturnType<typeof hearToasts>;
-
-vi.mock("@prismshadow/penguin-ui", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@prismshadow/penguin-ui")>();
-  return {
-    ...actual,
-    toastError: (text: string) => toasts.push(["error", text]),
-  };
-});
 
 const MAC: BrowserExtensionRecord = {
   id: "ext-mac",

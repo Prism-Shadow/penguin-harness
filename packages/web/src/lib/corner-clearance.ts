@@ -84,13 +84,6 @@ const notify = () => {
   if (notifyFrame === 0) notifyFrame = requestAnimationFrame(flushNotify);
 };
 
-/** Asks for the place again: something that is not registered came or went (a dialog). */
-export const lookAgain = notify;
-
-/** The row of buttons that ends a dialog or a sheet: what its toast is most likely about. */
-const DIALOG_BUTTONS =
-  '[role="dialog"] :is([data-slot="dialog-footer"], [data-slot="sheet-footer"], [data-slot="paged-dialog-actions"])';
-
 /** Keeps the corner column off `ref`'s element for as long as the caller is mounted. */
 export function useKeepCornerClear(ref: RefObject<HTMLElement | null>): void {
   useEffect(() => {
@@ -115,8 +108,7 @@ export function useKeepCornerClear(ref: RefObject<HTMLElement | null>): void {
 }
 
 function measure(): CornerPlace | null {
-  const buttons = document.querySelectorAll(DIALOG_BUTTONS);
-  if (surfaces.size === 0 && buttons.length === 0) return null;
+  if (surfaces.size === 0) return null;
   const root = document.documentElement;
   const style = getComputedStyle(root);
   const rem = Number.parseFloat(style.fontSize) || 16;
@@ -125,7 +117,7 @@ function measure(): CornerPlace | null {
   // is would lay the whole page out again.
   const seen = [...surfaces].filter((element) => !element.closest("[data-workspace-page][inert]"));
   return cornerPlaceClearOf(
-    [...seen, ...buttons].map((element) => element.getBoundingClientRect()),
+    seen.map((element) => element.getBoundingClientRect()),
     { width: window.innerWidth, height: window.innerHeight, rem, top: band + TOP_CHROME_REM * rem },
   );
 }

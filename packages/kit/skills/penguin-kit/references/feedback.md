@@ -189,12 +189,6 @@ toast.add({
 })
 ```
 
-### How Long It Stays
-
-A toast closes after five seconds. **This differs from shadcn/ui:** an error, and a toast with an action, stays until it is closed. Pass `duration` to change that, such as `10000` for Undo. Pressing the action closes the toast, unless `onClick` calls `event.preventDefault()`.
-
-The same error raised again while it is on screen stays one toast. Close an error yourself once its cause is over: keep the id and call `toast.dismiss(id)`.
-
 ### Long Text
 
 **This differs from shadcn/ui.** A title stops at 3 lines and a description at 4. Keep toast text short and put long detail behind an action, such as “Details” opening a dialog.

@@ -136,8 +136,9 @@ describe("a new conversation's first send", () => {
     const router = await draftReady("Look at the build");
     world.hold("task");
     await click(send());
-    // The server announced the new Session: the list has the row while the task is pending.
-    await waitFor(() => listedRows().includes("session-1"), 40);
+    // The server announced the new Session: the list has the row while the task is pending, once the
+    // changes it gathers for LISTING_CHANGE_DELAY_MS are in. A round takes about a millisecond.
+    await waitFor(() => listedRows().includes("session-1"), 10 * LISTING_CHANGE_DELAY_MS);
 
     world.refuseNext("task", { status: 400, code: "invalid_request" });
     // The list applies the server's deletion after its short batching window: the clock is

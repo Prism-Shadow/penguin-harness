@@ -52,18 +52,6 @@ type ProgressToastData = { [PROGRESS]?: number | null; [OPERATION]?: boolean }
 /** Marks the error state of a `toast.promise` called without `error`; ToastList shows a generic message. */
 const GENERIC_ERROR = Symbol.for("penguin-kit.toast.generic-error")
 
-/**
- * How long a toast stays when its call says nothing: an error, and one with an action, until it is
- * closed; the others the Toaster's time (`undefined`), also when the toast stood before as an error.
- */
-const lifetime = (stays: boolean) => ({ timeout: stays ? 0 : undefined })
-
-/** An error said again while it still stands is the same toast, not a second one. */
-const sameError = ({ type, title, description }: ToastOptions) =>
-  type === "error" && typeof title === "string" && (description === undefined || typeof description === "string")
-    ? `pk-error-${title}\n${description ?? ""}`
-    : undefined
-
 function toBaseOptions({ duration, action, ...options }: ToastCallOptions = {}): Omit<ToastOptions, "title"> {
   return {
     ...options,
@@ -84,34 +72,21 @@ function toBaseState<Value>(state: ToastPromiseState<Value>) {
   return typeof state === "function" ? (value: Value) => one(state(value)) : one(state)
 }
 
-let callCount = 0
+/** An error said again while it still stands is the same toast, whose time starts anew. */
+const sameError = ({ type, title, description }: ToastOptions) =>
+  type === "error" && typeof title === "string" && (description === undefined || typeof description === "string")
+    ? `pk-error-${title}\n${description ?? ""}`
+    : undefined
 
-function add(options: ToastOptions) {
-  return toastManager.add({
-    ...lifetime(options.type === "error" || options.actionProps !== undefined),
-    ...options,
-    id: options.id ?? sameError(options),
-  })
-}
+const add = (options: ToastOptions) => toastManager.add({ ...options, id: options.id ?? sameError(options) })
 
-/** A Sonner-style call. Its action closes the toast, unless the click handler prevents the default. */
-function show(title: ToastMessage, { action, ...options }: ToastCallOptions = {}) {
-  const id = options.id ?? sameError({ ...options, title }) ?? `pk-toast-${++callCount}`
-  const onClick = (event: React.MouseEvent<HTMLButtonElement>) => {
-    action?.onClick(event)
-    if (!event.defaultPrevented) toastManager.close(id)
-  }
-  return add({ ...toBaseOptions({ ...options, action: action && { ...action, onClick } }), id, title })
+function show(title: ToastMessage, options?: ToastCallOptions) {
+  return add({ ...toBaseOptions(options), title })
 }
 
 function typed(type: string) {
-  return (title: ToastMessage, options?: Omit<ToastCallOptions, "type">) => show(title, { ...options, type })
-}
-
-/** The same state, staying until it is closed unless it says for how long. */
-function standing<Value>(state: ToastOptions | ((value: Value) => ToastOptions)) {
-  const one = (options: ToastOptions): ToastOptions => ({ ...lifetime(true), ...options })
-  return typeof state === "function" ? (value: Value) => one(state(value)) : one(state)
+  return (title: ToastMessage, options?: Omit<ToastCallOptions, "type">) =>
+    add({ ...toBaseOptions(options), title, type })
 }
 
 let customCount = 0
@@ -120,10 +95,7 @@ let customCount = 0
  * The toast manager. Call it Sonner-style (`toast("Saved")`, `toast.success("Saved", { description,
  * duration, action: { label, onClick } })`, `toast.promise(p, { loading, success, error? })`,
  * `toast.message`, `toast.custom`, `toast.dismiss`) or use the Base UI manager methods
- * (`toast.add`, `toast.update`, `toast.close`) directly.
- *
- * Without a `duration`, an error and a toast with an action stay until they are closed, the others
- * go after the Toaster's time. The same error said twice is one toast.
+ * (`toast.add`, `toast.update`, `toast.close`) directly. The same error said twice is one toast.
  */
 const toast = Object.assign(show, toastManager, {
   add,
@@ -152,8 +124,8 @@ const toast = Object.assign(show, toastManager, {
       success: toBaseState(success),
       error:
         error === undefined
-          ? { ...lifetime(true), title: undefined, description: undefined, data: { [GENERIC_ERROR]: true } }
-          : standing(toBaseState(error)),
+          ? { title: undefined, description: undefined, data: { [GENERIC_ERROR]: true } }
+          : toBaseState(error),
     })
     // Sonner callers ignore the return value; the toast already reports the failure, so a
     // rejection nobody awaits must not surface as an unhandled error. Awaiting it still rejects.
@@ -164,8 +136,8 @@ const toast = Object.assign(show, toastManager, {
    * A toast for work that takes a while: a bar under the title, filled to `progress` (0–100;
    * leave it out or pass `null` for a spinner while there is no amount yet). It stays until the
    * work ends. Call it again with the returned `id` to move the bar or change the words, and end
-   * it with `toast.success(title, { id })`, which then closes on the usual timer, or
-   * `toast.error(title, { id })`, which stays. Returns the id.
+   * it with `toast.success(title, { id })` or `toast.error(title, { id })`, which then close on
+   * the usual timer. Returns the id.
    */
   progress: (
     title: ToastMessage,
@@ -254,7 +226,7 @@ function ToastTitle({ className, ...props }: ToastPrimitive.Title.Props) {
   return (
     <ToastPrimitive.Title
       data-slot="toast-title"
-      className={cn("text-sm font-medium text-pretty wrap-break-word", className)}
+      className={cn("text-sm font-medium wrap-break-word", className)}
       {...props}
     />
   )

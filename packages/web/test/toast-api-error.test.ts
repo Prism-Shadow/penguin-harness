@@ -29,7 +29,11 @@ import { onModelSettingsRequest } from "../src/lib/model-settings-request";
 import { S } from "../src/lib/strings";
 import { toastApiError, toastFailure } from "../src/lib/toast-api-error";
 
-type Raised = { text: string; action?: { label: unknown; onClick: (event: never) => void } };
+type Raised = {
+  text: string;
+  duration?: number;
+  action?: { label: unknown; onClick: (event: never) => void };
+};
 let raised: Raised[];
 const shown = () => raised;
 /** Presses the one action of a toast. */
@@ -45,8 +49,8 @@ const sharedReport = () => {
 
 beforeEach(() => {
   raised = [];
-  vi.spyOn(toast, "error").mockImplementation((text, { action } = {}) => {
-    raised.push({ text: String(text), ...(action !== undefined && { action }) });
+  vi.spyOn(toast, "error").mockImplementation((text, { action, duration } = {}) => {
+    raised.push({ text: String(text), ...(action !== undefined && { action, duration }) });
     return "";
   });
   setReportRoute(() => "/models");
@@ -70,6 +74,7 @@ describe("a failure in a toast", () => {
   ])("offers a report for %s, naming the page it happened on", (_, err) => {
     toastApiError(err);
     expect(shown()[0]?.text).toBe(apiErrorText(err));
+    expect(shown()[0]?.duration).toBe(10_000);
     expect(sharedReport()).toContain("- Page: /models");
   });
 
