@@ -51,13 +51,7 @@ import {
 import { ChevronDownIcon, HashIcon, LogInIcon, PlusIcon, UsersIcon } from "kubai-icons-react/line";
 import { CircleAlertIcon } from "lucide-react";
 import type { KubaiIconComponent } from "kubai-icons-react";
-import {
-  S,
-  api,
-  orgChannelPath,
-  toastApiError,
-  useAuth,
-} from "@prismshadow/penguin-web/internal";
+import { S, api, orgChannelPath, toastApiError, useAuth } from "@prismshadow/penguin-web/internal";
 
 import { usePresence } from "@prismshadow/penguin-library-workspace/web/motion";
 import { useCompany } from "./company-state";

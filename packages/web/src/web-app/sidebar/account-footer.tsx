@@ -159,7 +159,12 @@ function footButtons(rail: boolean, waiting: number) {
     <CornerDot on="row" tone="attention" />
   ) : (
     // Clear of the update's row above it, and of the icon as far as Settings beside it allows.
-    <CornerCount count={waiting} max={9} tone="attention" className="start-auto -end-1.5 -top-0.5" />
+    <CornerCount
+      count={waiting}
+      max={9}
+      tone="attention"
+      className="start-auto -end-1.5 -top-0.5"
+    />
   );
   return [
     <HelpMenu key="help" rail={rail} />,
