@@ -1,9 +1,11 @@
 /**
  * The homepage plays a single evolution round when its frame comes into view: the request is
  * sent, then the default Agent's Self-Evolution Workbench (the pinned package's page, in a frame
- * of its own inside the app) opens the round's Benchmark, and the conversation ends beside its
- * score curve. Stopping restores a new chat, and reduced motion waits for Play. Setup prompts
- * stay out of the walkthrough. The AMSP player has independent pause and resume controls.
+ * of its own inside the app) opens the round's Benchmark, and the app is dragged from the sidebar
+ * onto the conversation's right dock, so that both end side by side. A phone, which has no right
+ * dock, ends on the curve. At its end the app stays as it is and the button offers Play again,
+ * also when a step of the walkthrough is no longer there. Stopping restores a new chat, and
+ * reduced motion waits for Play. Setup prompts stay out of the walkthrough. The AMSP player has independent pause and resume controls.
  */
 import { test, expect } from "@playwright/test";
 
@@ -41,12 +43,30 @@ async function openHero(page, lang = "zh", useVirtualClock = true) {
   return { iframe, frame };
 }
 
-for (const [lang, play, stop] of [
-  ["en", "Play demo", "Stop demo"],
-  ["zh", "播放演示", "停止演示"],
+/** Runs the page's clock on until `done`, in steps the walkthrough's own timers keep up with. */
+async function playUntil(page, done, step = 1500, limit = 80) {
+  for (let count = 0; count < limit && !(await done()); count++) await page.clock.runFor(step);
+}
+
+const LANGUAGES = {
+  en: { play: "Play demo", stop: "Stop demo", benchmark: "Docs QA v1" },
+  zh: { play: "播放演示", stop: "停止演示", benchmark: "文档问答 v1" },
+};
+
+for (const [lang, device] of [
+  ["en", "desktop"],
+  ["zh", "desktop"],
+  ["en", "phone"],
+  ["zh", "phone"],
 ]) {
-  test(`plays, stops and restarts a single evolution round (${lang})`, async ({ page }) => {
-    if (lang === "zh") await page.setViewportSize({ width: 390, height: 844 });
+  test(`plays a single evolution round to its end, and again (${lang}, ${device})`, async ({
+    page,
+  }) => {
+    test.setTimeout(120_000);
+    if (device === "phone") await page.setViewportSize({ width: 390, height: 844 });
+    const words = LANGUAGES[lang];
+    const play = page.getByRole("button", { name: words.play, exact: true });
+    const stop = page.getByRole("button", { name: words.stop, exact: true });
     const { frame } = await openHero(page, lang);
     const guide = frame.getByRole("dialog", {
       name: lang === "en" ? "Connect a model provider first" : "先连接一个模型供应商",
@@ -55,36 +75,55 @@ for (const [lang, play, stop] of [
       lang === "en" ? /this account is using its initial password/i : /当前账号正在使用初始密码/,
     );
     await expect(frame.locator(composer)).not.toHaveValue("");
+    await expect(stop).toBeVisible();
     await expect(guide).toHaveCount(0);
     await expect(passwordNotice).toHaveCount(0);
-    const chart = workbenchPage(frame).locator("svg.ui-chart:visible").first();
-    const evaluation = workbenchPage(frame).getByRole("heading", {
-      name: lang === "en" ? "Docs QA v1" : "文档问答 v1",
-      exact: true,
-    });
-    for (let step = 0; step < 65 && !(await evaluation.isVisible()); step++) {
-      await page.clock.runFor(1500);
-    }
-    await expect(evaluation).toBeVisible();
-    await page.clock.runFor(600);
-    await page.clock.fastForward(15_000);
-    if (lang === "en") {
-      await expect(frame.locator('[data-pane="left"] [data-slot="composer"]')).toBeVisible();
-      await expect(
-        workbenchPage(frame.locator('[data-pane="right"]')).locator("svg.ui-chart").first(),
-      ).toBeVisible();
-    } else {
-      await expect(
-        frame.locator('[data-pane="left"]:visible, [data-pane="right"]:visible'),
-      ).toHaveCount(0);
-    }
-    await expect(chart).toBeVisible();
-    await page.getByRole("button", { name: stop, exact: true }).click();
+
+    await playUntil(page, () => play.isVisible());
+    await expect(play).toBeVisible();
+    const last = device === "phone" ? frame : frame.locator('[data-pane="right"]');
+    await expect(
+      workbenchPage(last).getByRole("heading", { name: words.benchmark, exact: true }),
+    ).toBeVisible();
+    await expect(workbenchPage(last).locator("svg.ui-chart:visible").first()).toBeVisible();
+    await expect(frame.locator('[data-pane="left"] [data-slot="composer"]')).toHaveCount(
+      device === "phone" ? 0 : 1,
+    );
+    await expect(frame.getByTestId("session-app-drop-preview")).toHaveCount(0);
+
+    await play.click();
+    await expect(stop).toBeVisible();
+    await expect(frame.locator('[data-pane="right"]')).toHaveCount(0);
+    await expect(frame.locator(composer)).not.toHaveValue("");
+    await stop.click();
+    await expect(play).toBeVisible();
     await expect(frame.locator(composer)).toHaveValue("");
     await expect(guide).toHaveCount(0);
     await expect(passwordNotice).toHaveCount(0);
-    await page.getByRole("button", { name: play, exact: true }).click();
-    await expect(frame.locator(composer)).not.toHaveValue("");
+  });
+}
+
+// What the walkthrough reaches for, taken away: an app without it must not leave the demo running.
+for (const [step, missing] of [
+  ["the App Center's workbench", 'li[data-app="default_agent/benchmark"]'],
+  ["the workbench's page", WORKBENCH],
+  ["the running app's sidebar row", '[data-app-row="default_agent/benchmark"]'],
+  ["the conversation's dock", "[data-dock-row]"],
+]) {
+  test(`ends and offers Play again without ${step}`, async ({ page }) => {
+    test.setTimeout(120_000);
+    const { frame } = await openHero(page, "en");
+    await frame.locator("head").evaluate((head, selector) => {
+      const style = document.createElement("style");
+      style.textContent = `${selector} { display: none !important; }`;
+      head.append(style);
+    }, missing);
+    const play = page.getByRole("button", { name: "Play demo", exact: true });
+    await expect(play).toHaveCount(0);
+    await playUntil(page, () => play.isVisible());
+    await expect(play).toBeVisible();
+    await expect(frame.locator('[data-pane="right"]')).toHaveCount(0);
+    await expect(frame.getByTestId("session-app-drop-preview")).toHaveCount(0);
   });
 }
 
@@ -271,7 +310,7 @@ test("a keyboard-activated navigation link keeps its destination while the scrip
   await expect(frame.locator(WORKBENCH)).toHaveCount(0);
 });
 
-test("taking over the split preview releases the scripted drag", async ({ page }) => {
+test("taking over the dock preview releases the scripted drag", async ({ page }) => {
   const { frame } = await openHero(page, "en");
   await page.clock.pauseAt(await page.evaluate(() => new Date(Date.now() + 250).toISOString()));
   const results = frame.locator('[data-workspace-page^="chat:"][data-pane] table:visible').first();
@@ -279,11 +318,10 @@ test("taking over the split preview releases the scripted drag", async ({ page }
     await page.clock.runFor(450);
   await expect(results).toBeVisible();
   const tile = frame.locator('li[data-app="default_agent/benchmark"] > button:visible');
-  for (let step = 0; step < 150 && !(await tile.isVisible()); step++) await page.clock.runFor(30);
+  await playUntil(page, () => tile.isVisible(), 30, 150);
   await expect(tile).toBeVisible();
-  const preview = frame.locator("[data-pane=full] .z-drag-preview");
-  for (let step = 0; step < 150 && !(await preview.isVisible()); step++)
-    await page.clock.runFor(30);
+  const preview = frame.getByTestId("session-app-drop-preview");
+  await playUntil(page, () => preview.isVisible(), 60, 200);
   await expect(preview).toBeVisible();
   const apps = frame.locator('a[href="/apps"]:visible').first();
   await apps.click();
@@ -291,7 +329,7 @@ test("taking over the split preview releases the scripted drag", async ({ page }
   await page.clock.fastForward(1500);
   await expect(tile).toBeVisible();
   await expect(frame.locator("[data-page-viewport]")).not.toHaveClass(/pointer-events-none/);
-  await expect(frame.locator(".z-drag-preview")).toHaveCount(0);
+  await expect(preview).toHaveCount(0);
 });
 
 test.describe("starting the demo on a touchscreen", () => {

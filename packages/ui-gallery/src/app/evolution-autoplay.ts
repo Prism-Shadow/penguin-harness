@@ -3,6 +3,11 @@
  * Workbench from the App Center, open the round's Benchmark in its page and show the score curve,
  * then start a fresh round. The workbench is the pinned package's page in a frame of its own, so
  * the walkthrough reads and clicks inside that frame's document, by the page's own words.
+ *
+ * Played once (the homepage), it ends instead with the round's conversation and the workbench side
+ * by side, the way a user puts them there: open the conversation, then drag the running app from
+ * the sidebar onto its right dock. A phone has no right dock, so there it ends on the curve. It
+ * always ends: a step the app no longer offers ends it where it stands.
  */
 import { S } from "../../../web/src/lib/strings";
 import type { Lang } from "./mock/types";
@@ -31,16 +36,43 @@ const PAGE_WORDS: Record<Lang, { backToList: string; scoreChart: string }> = {
 /** The workbench's page frame, in the App Center's window or a pane beside a conversation. */
 const WORKBENCH_FRAME = 'iframe[src*="/workbenches/benchmark/ui/"]';
 
+/** The default Agent's Self-Evolution Workbench: its App Center tile and its sidebar row. */
+const WORKBENCH_APP = "default_agent/benchmark";
+
 /** How often the walkthrough looks into the frame, whose changes the app's observer never sees. */
 const FRAME_POLL_MS = 200;
+
+/** How long the curve stands alone, and the dock's outline before the drop, in a single play. */
+const CURVE_MS = 2500;
+const DOCK_OUTLINE_MS = 700;
+
+/**
+ * How long one step may take before the walkthrough gives up. The first covers the whole round;
+ * the others only wait for a page of the app. Time off screen does not count.
+ */
+const ROUND_LIMIT_MS = 90_000;
+const STEP_LIMIT_MS = 15_000;
+
+type Step =
+  | "result"
+  | "center"
+  | "window"
+  | "chart"
+  | "conversation"
+  | "dock"
+  | "comparison"
+  | "replay"
+  | "restart";
 
 export function installEvolutionAutoplay(
   win: Window & typeof globalThis,
   scene: EvolutionScene,
   playback: EvolutionClock,
   clearPreviousRound: () => void,
-  playOnce = false,
+  /** Play a single round, and say when it has ended by itself. Without it the rounds repeat. */
+  onEnd?: () => void,
 ): () => void {
+  const playOnce = onEnd !== undefined;
   if (!playOnce && win.matchMedia("(prefers-reduced-motion: reduce)").matches)
     return () => undefined;
   const doc = win.document;
@@ -77,12 +109,12 @@ export function installEvolutionAutoplay(
   let stopped = false;
   let sent = false;
   let resultSessionId: string | undefined;
-  let destination: "result" | "center" | "window" | "chart" | "comparison" | "replay" | "restart" =
-    "result";
+  let destination: Step = "result";
   /** The workbench documents a reader's input there also takes the walkthrough over in. */
   const watched = new Set<Document>();
   let index = 0;
   let timer: (() => void) | undefined;
+  let deadline: (() => void) | undefined;
 
   const cancelTimer = () => {
     timer?.();
@@ -91,6 +123,7 @@ export function installEvolutionAutoplay(
   const stop = () => {
     stopped = true;
     cancelTimer();
+    deadline?.();
     visibility.disconnect();
     changes.disconnect();
     doc.removeEventListener("visibilitychange", sync);
@@ -102,6 +135,17 @@ export function installEvolutionAutoplay(
     watched.clear();
     win.removeEventListener("pagehide", stop);
     playback.setPaused(false);
+  };
+  /** The walkthrough's own end, as opposed to a person taking over or the page going away. */
+  const end = () => {
+    if (stopped) return;
+    stop();
+    onEnd?.();
+  };
+  const goTo = (step: Step) => {
+    destination = step;
+    deadline?.();
+    deadline = playback.schedule(end, step === "result" ? ROUND_LIMIT_MS : STEP_LIMIT_MS);
   };
   const takeOver = (event: Event) => {
     if (event.isTrusted) stop();
@@ -120,7 +164,7 @@ export function installEvolutionAutoplay(
     const input = shown<HTMLTextAreaElement>('[data-slot="composer"] textarea');
     if (!input || input.disabled) return;
     if (input.value !== letters.slice(0, index).join("")) {
-      stop();
+      end();
       return;
     }
     if (index < letters.length) {
@@ -168,6 +212,43 @@ export function installEvolutionAutoplay(
     const root = page.scrollingElement;
     if (root && root.scrollHeight > root.clientHeight) bring(root, 0, view.innerHeight);
   };
+  const workbenchRow = () => shown<HTMLElement>(`[data-app-row="${WORKBENCH_APP}"]`);
+  /** Drags the running app from its sidebar row onto the conversation's right dock. */
+  const dragToDock = (row: HTMLElement, area: HTMLElement) => {
+    const box = area.getBoundingClientRect();
+    const dataTransfer = new win.DataTransfer();
+    const drag = (target: Element, type: string) =>
+      target.dispatchEvent(
+        new win.DragEvent(type, {
+          bubbles: true,
+          cancelable: true,
+          dataTransfer,
+          clientX: box.right - 24,
+          clientY: box.top + box.height / 2,
+        }),
+      );
+    /** Waits with the app in hand; a person taking over meanwhile lets go of it. */
+    const hold = (next: () => void, delay: number) => {
+      const cancel = playback.schedule(() => {
+        timer = undefined;
+        next();
+      }, delay);
+      timer = () => {
+        cancel();
+        drag(row, "dragend");
+      };
+    };
+    drag(row, "dragstart");
+    hold(() => {
+      drag(area, "dragover");
+      hold(() => {
+        goTo("comparison");
+        drag(area, "drop");
+        drag(row, "dragend");
+        queue();
+      }, DOCK_OUTLINE_MS);
+    }, 100);
+  };
   const advance = () => {
     timer = undefined;
     if (stopped || !visible || doc.hidden) return;
@@ -179,20 +260,20 @@ export function installEvolutionAutoplay(
       if (!running && shown("main table")) {
         // The app opens its Agents panel during parallel evaluation; return the space to the result.
         shown<HTMLButtonElement>('[data-testid="dock-tab-close"]')?.click();
-        destination = "center";
+        goTo("center");
         timer = playback.schedule(advance, 1300);
       }
     } else if (destination === "center") {
       // Open the default Agent's Self-Evolution Workbench from its App Center tile.
-      const tile = shown<HTMLButtonElement>('li[data-app="default_agent/benchmark"] > button');
+      const tile = shown<HTMLButtonElement>(`li[data-app="${WORKBENCH_APP}"] > button`);
       const appCenter = shown<HTMLAnchorElement>('a[href="/apps"]');
       if (tile) {
-        destination = "window";
+        goTo("window");
         tile.click();
         timer = playback.schedule(advance, 700);
       } else if (appCenter) {
         // Closing the Agents dock returns focus to the conversation. Remember its row
-        // immediately before navigating away, so the final comparison uses that Session.
+        // immediately before navigating away, to come back to that Session.
         resultSessionId = shown<HTMLElement>('[data-session-id][aria-current="page"]')?.dataset
           .sessionId;
         appCenter.click();
@@ -212,7 +293,7 @@ export function installEvolutionAutoplay(
         );
       if (shownPage && card) {
         watchPage(shownPage.page);
-        destination = "chart";
+        goTo("chart");
         card.click();
       }
       timer = playback.schedule(advance, FRAME_POLL_MS);
@@ -225,55 +306,41 @@ export function installEvolutionAutoplay(
       }
       revealChart(chart);
       if (playOnce) {
-        // Drag this round's conversation from its workspace group beside its chart.
-        const session = shown<HTMLElement>(
-          "[data-session-id]",
-          (row) => row.dataset.sessionId === resultSessionId,
-        )?.closest<HTMLElement>('[draggable="true"]');
-        const pane = shownPage.frame.closest<HTMLElement>(
-          '[data-workspace-page][data-pane="full"]',
-        );
-        if (
-          pane &&
-          session?.getBoundingClientRect().width &&
-          typeof win.DataTransfer === "function"
-        ) {
-          const dataTransfer = new win.DataTransfer();
-          const drag = (type: string) =>
-            new win.DragEvent(type, {
-              bubbles: true,
-              cancelable: true,
-              dataTransfer,
-              clientX: pane.getBoundingClientRect().left + 1,
-            });
-          session.dispatchEvent(drag("dragstart"));
-          pane.dispatchEvent(drag("dragover"));
-          const cancelDrop = playback.schedule(() => {
-            timer = undefined;
-            destination = "comparison";
-            pane.dispatchEvent(drag("drop"));
-            session.dispatchEvent(drag("dragend"));
-            queue();
-          }, 100);
-          timer = () => {
-            cancelDrop();
-            pane.dispatchEvent(drag("dragleave"));
-            session.dispatchEvent(drag("dragend"));
-          };
-        } else {
-          stop();
-        }
+        goTo("conversation");
+        timer = playback.schedule(advance, CURVE_MS);
         return;
       }
-      destination = "replay";
+      goTo("replay");
       timer = playback.schedule(advance, 4000);
+    } else if (destination === "conversation") {
+      // The sidebar offers the conversation and the running app; a phone shows neither.
+      const session = shown<HTMLElement>(
+        "[data-session-id]",
+        (row) => row.dataset.sessionId === resultSessionId,
+      );
+      if (!session || !workbenchRow()) {
+        end();
+        return;
+      }
+      goTo("dock");
+      session.click();
+      timer = playback.schedule(advance, 700);
+    } else if (destination === "dock") {
+      const row = workbenchRow();
+      const page = shown<HTMLElement>('[data-workspace-page^="chat:"][data-pane="full"]');
+      const area = page?.querySelector<HTMLElement>("[data-dock-row]");
+      if (!row || !area) {
+        timer = playback.schedule(advance, FRAME_POLL_MS);
+        return;
+      }
+      dragToDock(row, area);
     } else if (destination === "comparison") {
       // The narrower dock lays the chart out in a different scrolling viewport.
       const shownPage = workbenchPage(`[data-pane="right"] ${WORKBENCH_FRAME}`);
       const chart = shownPage && shownIn(shownPage.page, scoreChart);
       if (chart) {
         revealChart(chart, true);
-        stop();
+        end();
       } else {
         timer = playback.schedule(advance, FRAME_POLL_MS);
       }
@@ -301,7 +368,7 @@ export function installEvolutionAutoplay(
             candidate.getAttribute("aria-label")?.startsWith(S.chat.newSessionMenu)),
       );
       if (button) {
-        destination = "restart";
+        goTo("restart");
         button.click();
         timer = playback.schedule(advance, 200);
       } else {
@@ -312,13 +379,13 @@ export function installEvolutionAutoplay(
       const input = shown<HTMLTextAreaElement>('[data-slot="composer"] textarea');
       if (!input || input.disabled) return;
       if (input.value !== "") {
-        stop();
+        end();
         return;
       }
       clearPreviousRound();
       index = 0;
       sent = false;
-      destination = "result";
+      goTo("result");
       queue();
     }
   };
@@ -345,6 +412,7 @@ export function installEvolutionAutoplay(
     { threshold: [0, 0.25] },
   );
   playback.setPaused(true);
+  goTo("result");
   visibility.observe(doc.documentElement);
   doc.addEventListener("visibilitychange", sync);
   // The homepage handles real control activation separately, including after its final scene.
