@@ -74,9 +74,13 @@ const rank = ({ kind, found, beside }: Hand) =>
 export function pageHints(files: readonly ScanFile[], library: LibraryParts): string[] {
   const pages = ofKit(files, library);
   if (pages.length === 0) return [];
-  const hands = kitUse(pages, library, "product").hands.filter(
+  const all = kitUse(pages, library, "product").hands.filter(
     (hand) => hand.reason === undefined && hand.beside !== undefined && TOLD.includes(hand.kind),
   );
+  // A button made by hand is a box by its look too: it is told once, with the part that replaces it.
+  const place = (hand: Hand) => `${hand.path}:${hand.line}`;
+  const controls = new Set(all.filter((hand) => hand.kind !== "box").map(place));
+  const hands = all.filter((hand) => hand.kind !== "box" || !controls.has(place(hand)));
   const same = grouped(hands, (h) => `${h.kind} ${h.kind === "box" ? "" : h.found} ${h.beside}`);
   const worst = [...same.values()].sort((a, b) => rank(a[0]!) - rank(b[0]!) || b.length - a.length);
   if (worst.length === 0) return [];
