@@ -9,7 +9,7 @@
  * A list whose every row changes says so (`data-fold-form`, on the box its rows go by). It turns into
  * its other form as one: a fade for each cell of a long list would cost every frame of the slide.
  */
-import { copyOf, EARLY, LATE, WHOLE, type Fade, type Place, type Seen } from "./fold-copy";
+import { COPY, copyOf, EARLY, LATE, WHOLE, type Fade, type Place, type Seen } from "./fold-copy";
 
 /** Drawn or not as the page's script finds the room, like the outline beside a document. */
 const FITS = "[data-fits]";
@@ -44,6 +44,14 @@ interface Form {
   /** Its neighbour on screen, the next one if it has one. */
   beside: HTMLElement | undefined;
 }
+/** One in a list that goes as one: its copy is the list's. */
+const IN_WHOLE: Form = {
+  opacity: 1,
+  display: "",
+  valign: "",
+  inherited: {},
+  beside: undefined,
+};
 /** Null for one that was not drawn. One out of the window is left out. */
 export type Forms = ReadonlyMap<HTMLElement, Form | null>;
 
@@ -53,27 +61,38 @@ const drawn = (el: Element) => el.getClientRects().length > 0;
  * A copy of the rows of `box` that were on screen, in the form they had: the classes in it go by the
  * width it is given, the old one. A column is as wide as all the rows made it, not only these.
  */
-function formOf(box: HTMLElement, before: ReadonlyMap<HTMLElement, Place>, origin: Place) {
+function formOf(
+  box: HTMLElement,
+  before: ReadonlyMap<HTMLElement, Place>,
+  /** How far the page has gone: the copy goes with it. */
+  along: number,
+) {
   const at = before.get(box)!;
-  const rows = [...box.querySelectorAll("tr")];
-  const shown = rows.filter((row) => before.has(row));
+  const holder = box.offsetParent as HTMLElement;
+  const { left, top } = holder.getBoundingClientRect();
+  const shown = [...box.querySelectorAll("tr")].filter((row) => before.has(row));
   if (shown.length === 0) return null;
   const [first, last] = [before.get(shown[0]!)!, before.get(shown.at(-1)!)!];
-  // What was scrolled past the top of its scroller stays hidden: the copy lies over the bar there.
-  let scroller = box.parentElement;
-  while (scroller !== null && getComputedStyle(scroller).overflowY === "visible")
-    scroller = scroller.parentElement;
-  const past = (before.get(scroller!)?.y ?? 0) - first.y;
   const place = { ...at, y: first.y, height: last.y + last.height - first.y, text: null };
+  // Only what was seen: every element of the copy costs the first frame its style.
+  const cloneOf = (node: Element): Element => {
+    const copy = node.cloneNode(false) as Element;
+    for (const child of node.childNodes)
+      if (!(child instanceof HTMLElement)) copy.append(child.cloneNode(true));
+      else if (before.has(child)) copy.append(cloneOf(child));
+    return copy;
+  };
   const copy = copyOf(
-    box,
+    cloneOf(box),
     { of: box, comes: true },
     {
-      left: `${at.x - origin.x}px`,
-      top: `${first.y - origin.y}px`,
+      left: `${at.x + along - left - holder.clientLeft}px`,
+      top: `${first.y - top - holder.clientTop}px`,
       width: `${at.width}px`,
+      height: `${place.height}px`,
       margin: "0",
-      ...(past > 0 && { clipPath: `inset(${past}px 0 0)` }),
+      // Nothing of the page goes by it.
+      contain: "strict",
     },
   );
   const cells = shown
@@ -88,17 +107,18 @@ function formOf(box: HTMLElement, before: ReadonlyMap<HTMLElement, Place>, origi
   const table = copy.querySelector("table")!;
   table.prepend(columns);
   table.style.tableLayout = "fixed";
-  copy.querySelectorAll("tr").forEach((row, i) => {
-    if (!before.has(rows[i]!)) row.remove();
-  });
   return { copy, place };
 }
 
 export function readForms(pages: HTMLElement[], places: ReadonlyMap<HTMLElement, Place>): Forms {
   const forms = new Map<HTMLElement, Form | null>();
-  for (const page of pages)
+  for (const page of pages) {
+    const inWhole = new Set(page.querySelectorAll(`${WHOLE_FORM} *`));
     for (const el of page.querySelectorAll<HTMLElement>(`${FORMS}, ${FITS}`)) {
-      if (places.has(el)) {
+      // What a list's copy holds goes with the copy, which a fold turned back lets go of.
+      if (el.closest(`${WHOLE_FORM}[${COPY}]`) !== null) continue;
+      if (places.has(el) && inWhole.has(el)) forms.set(el, IN_WHOLE);
+      else if (places.has(el)) {
         const style = getComputedStyle(el);
         const beside = [el.nextElementSibling, el.previousElementSibling] as (HTMLElement | null)[];
         forms.set(el, {
@@ -110,6 +130,7 @@ export function readForms(pages: HTMLElement[], places: ReadonlyMap<HTMLElement,
         });
       } else if (!drawn(el)) forms.set(el, null);
     }
+  }
   return forms;
 }
 
@@ -127,17 +148,18 @@ export function reform(
 ): { copies: HTMLElement[]; fades: Fade[]; tables: Element[] } {
   const origin = before.get(root)!;
   const fades: Fade[] = [];
-  const whole: HTMLElement[] = [];
+  const whole: [HTMLElement, HTMLElement][] = [];
   const boxes = [...root.querySelectorAll<HTMLElement>(WHOLE_FORM)].filter(
     (box) =>
+      !box.hasAttribute(COPY) &&
       before.has(box) &&
       [...forms].some(([el, was]) => box.contains(el) && drawn(el) === (was === null)),
   );
   for (const box of boxes) {
     const shown = seen.get(box) ?? WHOLE;
-    const form = formOf(box, before, origin);
+    const form = formOf(box, before, placeOf(root).x - origin.x);
     if (form === null) continue;
-    whole.push(form.copy);
+    whole.push([box, form.copy]);
     // It comes in at the height where it ends up, and is carried along the edge as one: scrolled
     // deep into it, its rows of another height would have it slide by hundreds of px.
     for (const el of box.querySelectorAll<HTMLElement>("*")) before.delete(el);
@@ -148,8 +170,11 @@ export function reform(
       { el: box, from: shown.copy, to: 1, begin: EARLY, end: LATE },
     );
   }
-  root.append(...whole);
-  const none = { copies: whole, fades, tables: [] };
+  // Before its box, where no part gets another first or last beside it: at the page's end the browser
+  // would look up the style of every cell, button and icon in the page again. The scroller cuts it.
+  for (const [box, copy] of whole) box.before(copy);
+  const wholes = whole.map(([, copy]) => copy);
+  const none = { copies: wholes, fades, tables: [] };
   const inWhole = (el: Element) => boxes.some((box) => box.contains(el));
   const here = (el: Element) => root.contains(el) && drawn(el);
   const own = [
@@ -223,5 +248,5 @@ export function reform(
   });
   root.append(...copies);
   const tables = [...coming, ...going].flatMap(([el]) => el.closest("table") ?? []);
-  return { copies: [...whole, ...copies], fades, tables };
+  return { copies: [...wholes, ...copies], fades, tables };
 }
