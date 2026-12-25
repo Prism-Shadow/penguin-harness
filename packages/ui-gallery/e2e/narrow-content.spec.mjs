@@ -416,3 +416,30 @@ test("tabs that someone has moved stay there when one gets wider", async ({ page
   expect(moved).toBeGreaterThan(0);
   expect(after).toBe(moved);
 });
+
+// Beside the columns of figures it was cut to "Write…" while the name of the app stood whole.
+for (const { width, size, lang } of [
+  { width: 1440, size: "m", lang: "en" },
+  { width: 1440, size: "m", lang: "zh" },
+  { width: 1280, size: "m", lang: "en" },
+  { width: 1280, size: "xl", lang: "en" },
+  { width: 1024, size: "m", lang: "en" },
+  { width: 900, size: "m", lang: "zh" },
+  { width: 390, size: "m", lang: "en" },
+]) {
+  test(`what a task is doing is whole at ${width}px, size ${size}, in ${lang}`, async ({
+    page,
+  }) => {
+    await open(page, "/tasks", width, size, lang);
+    const doing = page.getByTestId("task-doing");
+    await expect(doing).toHaveCount(4);
+    expect(await cutOff(doing)).toEqual([]);
+    // And nothing stands over the column beside it.
+    const facts = page.getByTestId("task-facts");
+    expect(
+      await facts.evaluateAll((els) =>
+        els.filter((el) => el.scrollWidth > el.clientWidth + 1).map((el) => el.textContent),
+      ),
+    ).toEqual([]);
+  });
+}
