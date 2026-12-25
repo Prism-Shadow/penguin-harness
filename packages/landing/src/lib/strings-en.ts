@@ -811,8 +811,12 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
     title: "Harness Map",
     description:
       "PenguinHarness on one page: which features its commands, code, data and Skills are made for, how it runs, and where the repositories are.",
-    lead: "Four trees of the product, its features between them. Follow a line to see what an entry is made for.",
+    lead: "What PenguinHarness does, how it runs, and what it is made of.",
     parts: {
+      features: {
+        title: "What it does",
+        line: "Open any of them to see what you can do with it and how to begin.",
+      },
       runs: {
         title: "How it runs",
         line: "From the ways in to the loop, with remote machines and chat apps.",
@@ -949,6 +953,10 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
     panel: {
       label: "Details",
       close: "Close",
+      can: "What you can do",
+      begin: "How to begin",
+      developers: "For developers",
+      reference: "Code reference",
       facts: "Numbers",
       made: "Made for it",
       serves: "Made for",
@@ -965,7 +973,7 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
       less: "Show less",
     },
     search: {
-      button: "Find",
+      button: "Find a feature, command, file...",
       label: "Find a place on the map",
       placeholder: "A feature, library, command, file, Skill...",
       start: "Type a name to open it",

@@ -51,7 +51,7 @@ const SESSION_ART: AppArt = {
 const PROJECT_ART: AppArt = {
   tile: "white",
   hue: "orange",
-  glyph: ICONS.folder,
+  glyph: ICONS.users,
   layers: [
     { d: ring(24, 13.5, 8, 3.4), fill: deep("orange") },
     { d: rect(4.5, 13, 39, 28, 5.5), fill: lit("orange") },

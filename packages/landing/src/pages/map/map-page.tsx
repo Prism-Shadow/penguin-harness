@@ -4,10 +4,11 @@
  * is the state (lib/map/address.ts); this component reads it, loads what it needs, and turns what
  * the reader does into addresses.
  */
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { MouseEvent, ReactNode } from "react";
 import { useLocation, useNavigate } from "react-router";
 import {
+  SiteSearchButton,
   SiteSearchDialog,
   currentSearchShortcutLabel,
   useSearchHotkey,
@@ -16,21 +17,20 @@ import {
 import type { SiteSearchResult } from "@prismshadow/penguin-ui/site";
 import type { AtlasIndex } from "../../../../docs/map/src/types";
 import { CopyButton } from "../../components/map/copy-button";
+import { Drawer } from "../../components/map/drawer";
 import { ExamplePanel } from "../../components/map/example-panel";
+import { Features } from "../../components/map/features/features";
 import { Know } from "../../components/map/know";
-import { MapIcon } from "../../components/map/map-icon";
 import { DetailPanel, ItemPanel } from "../../components/map/panel";
 import { Repositories } from "../../components/map/repositories";
 import { Runs } from "../../components/map/runs";
 import { SkillGuide } from "../../components/map/skill-guide";
 import { MapStateContext } from "../../components/map/state";
 import type { MapState } from "../../components/map/state";
-import { Trees, TreesLegend } from "../../components/map/trees/trees";
 import { useDocumentMeta } from "../../lib/document-meta";
 import { readAddress, writeAddress } from "../../lib/map/address";
 import { loadIndex, world } from "../../lib/map/data";
 import { MAP_ITEMS } from "../../lib/map/items";
-import { roomFor } from "../../lib/map/room";
 import { findPlaces, matchRanges } from "../../lib/map/search";
 import { threadOf } from "../../lib/map/thread";
 import { S } from "../../lib/strings";
@@ -54,41 +54,6 @@ function Part({ name, children }: { name: keyof typeof S.map.parts; children: Re
       {children}
     </section>
   );
-}
-
-/** The panel's width: as wide as the column it lies over where it can, so no names are cut. */
-const NARROW = 352;
-const WIDE = 456;
-
-/** Lays the panel where it hides nothing that belongs to the choice, below the title line. */
-function placePanel(root: HTMLElement, panel: HTMLElement) {
-  const marked = [
-    ...root.querySelectorAll<HTMLElement>(
-      '[data-state="on"], [data-state="near"], [aria-pressed="true"]',
-    ),
-  ]
-    .filter((one) => !one.closest("svg") && !panel.contains(one))
-    .map((one) => one.getBoundingClientRect())
-    .filter(({ width }) => width > 0);
-  const page = root.getBoundingClientRect();
-  const origin = panel.parentElement!.getBoundingClientRect().top;
-  const title = root.querySelector(".map-top")!.getBoundingClientRect().bottom;
-  const { side, top, height } = roomFor(
-    marked,
-    {
-      left: page.left,
-      right: page.right,
-      top: Math.max(origin + 8, title),
-      bottom: window.innerHeight - 16,
-    },
-    WIDE,
-  );
-  const columns = [...root.querySelectorAll(".wt-column")];
-  const column = columns.at(side === "left" ? 0 : -1)!.getBoundingClientRect().width + 8;
-  root.dataset.panel = side;
-  panel.style.setProperty("--panel-width", `${Math.min(WIDE, Math.max(NARROW, column))}px`);
-  panel.style.setProperty("--panel-top", `${top - origin}px`);
-  panel.style.setProperty("--panel-room", `${height}px`);
 }
 
 export function MapPage() {
@@ -158,35 +123,22 @@ export function MapPage() {
 
   // ---- keeping the choice in sight ---------------------------------------------------------
   const root = useRef<HTMLDivElement>(null);
-  const panel = useRef<HTMLElement>(null);
-  useLayoutEffect(() => {
-    if (selected !== null) placePanel(root.current!, panel.current!);
-  }, [selected, atlas]);
   useEffect(() => {
     if (selected === null) return;
-    const place = () => placePanel(root.current!, panel.current!);
     const reveal = () => {
       const boxes = [
         ...root.current!.querySelectorAll<HTMLElement>('[aria-pressed="true"]'),
       ].filter((box) => box.getClientRects().length > 0);
-      const sheet = window.innerWidth < 768;
-      const floor = sheet ? panel.current!.getBoundingClientRect().top : window.innerHeight;
       const seen = boxes.some((box) => {
         const { top, bottom } = box.getBoundingClientRect();
-        return top >= 64 && bottom <= floor;
+        return top >= 64 && bottom <= window.innerHeight;
       });
-      if (!seen)
-        boxes[0]?.scrollIntoView({ block: sheet ? "start" : "center", behavior: "smooth" });
-      place();
+      if (!seen) boxes[0]?.scrollIntoView({ block: "center", behavior: "smooth" });
     };
     // What a part loads later may push the box away again, until the reader moves the page.
     const observer = new ResizeObserver(reveal);
     observer.observe(root.current!);
-    const stop = () => {
-      observer.disconnect();
-      window.removeEventListener("scrollend", place);
-    };
-    window.addEventListener("scrollend", place);
+    const stop = () => observer.disconnect();
     const moves = ["wheel", "touchmove", "pointerdown", "keydown"] as const;
     for (const move of moves) window.addEventListener(move, stop, { passive: true });
     return () => {
@@ -226,90 +178,37 @@ export function MapPage() {
     node ? node.line[locale] : S.map.description,
   );
 
-  useEffect(() => {
-    if (selected === null || searching) return;
-    const onKeyDown = (event: globalThis.KeyboardEvent) => {
-      if (event.key === "Escape" && !event.defaultPrevented) clear();
-    };
-    document.addEventListener("keydown", onKeyDown);
-    return () => document.removeEventListener("keydown", onKeyDown);
-  }, [selected, searching, clear]);
   const onClick = (event: MouseEvent) => {
     const on = event.target as Element;
-    if (selected !== null && !on.closest("a, button, input, label, summary, code, pre, aside"))
+    if (
+      selected !== null &&
+      !on.closest("a, button, input, label, summary, code, pre, aside, [role=dialog]")
+    )
       clear();
   };
 
   return (
     <MapStateContext.Provider value={state}>
       <div ref={root} className="map site-ui" onClick={onClick}>
-        {selected !== null && (
-          <div className="map-side">
-            <aside ref={panel} className="map-panel" aria-label={S.map.panel.label}>
-              {journey ? (
-                <ExamplePanel
-                  journey={journey}
-                  step={step}
-                  nodes={nodes}
-                  locale={locale}
-                  onStep={(next) => toStep(journey.id, next)}
-                  onClose={clear}
-                />
-              ) : node ? (
-                <DetailPanel
-                  key={node.id}
-                  node={node}
-                  nodes={nodes}
-                  thread={thread}
-                  locale={locale}
-                  onClose={clear}
-                />
-              ) : (
-                <ItemPanel
-                  key={selected}
-                  item={item!}
-                  kind={S.map.item[selected.split(":")[0] as keyof typeof S.map.item]}
-                  nodes={nodes}
-                  locale={locale}
-                  onClose={clear}
-                />
-              )}
-            </aside>
-          </div>
-        )}
         <header className="map-top">
           <h1>{S.map.title}</h1>
           <p>{S.map.lead}</p>
-          <TreesLegend />
-          <button type="button" className="map-search" onClick={openSearch}>
-            <MapIcon name="search" />
-            <span>{S.map.search.button}</span>
-            <kbd>{currentSearchShortcutLabel()}</kbd>
-          </button>
-          <CopyButton
-            className="map-copy"
-            label={S.map.setup}
-            text={atlas?.repositories?.setupPrompt[locale] ?? null}
-          />
+          <div>
+            <SiteSearchButton
+              label={S.map.search.button}
+              shortcut={currentSearchShortcutLabel()}
+              onOpen={openSearch}
+            />
+            <CopyButton
+              className="map-copy"
+              label={S.map.setup}
+              text={atlas?.repositories?.setupPrompt[locale] ?? null}
+            />
+          </div>
         </header>
-        <Trees />
-        <footer className="map-foot">
-          {atlas && atlas.journeys.length > 0 && (
-            <p>
-              {S.map.example.menu}
-              {atlas.journeys.map((one) => (
-                <button
-                  key={one.id}
-                  type="button"
-                  title={one.line[locale]}
-                  onClick={() => toStep(one.id, 1)}
-                >
-                  {one.title[locale]}
-                </button>
-              ))}
-            </p>
-          )}
-        </footer>
+        <Part name="features">
+          <Features journeys={atlas?.journeys ?? []} onExample={(id) => toStep(id, 1)} />
+        </Part>
         <Part name="runs">
           <Runs nodes={nodes} selected={selected} onSelect={choose} />
         </Part>
@@ -326,6 +225,38 @@ export function MapPage() {
         <Part name="know">
           <Know />
         </Part>
+        {selected !== null && (
+          <Drawer escape={!searching} onClose={clear}>
+            {journey ? (
+              <ExamplePanel
+                journey={journey}
+                step={step}
+                nodes={nodes}
+                locale={locale}
+                onStep={(next) => toStep(journey.id, next)}
+                onClose={clear}
+              />
+            ) : node ? (
+              <DetailPanel
+                key={node.id}
+                node={node}
+                nodes={nodes}
+                thread={thread}
+                locale={locale}
+                onClose={clear}
+              />
+            ) : (
+              <ItemPanel
+                key={selected}
+                item={item!}
+                kind={S.map.item[selected.split(":")[0] as keyof typeof S.map.item]}
+                nodes={nodes}
+                locale={locale}
+                onClose={clear}
+              />
+            )}
+          </Drawer>
+        )}
         <SiteSearchDialog<PlaceResult>
           open={searching}
           onClose={() => setSearching(false)}

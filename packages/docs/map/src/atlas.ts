@@ -62,6 +62,8 @@ export interface AtlasResult {
 const LINE_LIMIT = { zh: 30, en: 80 } as const;
 /** In columns of a tree; a Chinese character takes two. */
 const NOTE_LIMIT = { wide: 36, other: 24 } as const;
+/** In columns too: a word on a tile. */
+const SHORT_LIMIT = { zh: 12, en: 16 } as const;
 const columns = (text: string) => [...text].length + (text.match(/[\u2e80-\uffef]/g)?.length ?? 0);
 /** Code pages one place links to; its other files stay a path beside their role. */
 const MAX_CODE_LINKS = 8;
@@ -482,6 +484,11 @@ function checkShape(
       if (length === 0 || length > LINE_LIMIT[language])
         errors.push(
           `${id}: the ${language} line has ${length} characters, not 1 to ${LINE_LIMIT[language]}`,
+        );
+      const short = columns(node.short?.[language] ?? "");
+      if (short > SHORT_LIMIT[language])
+        errors.push(
+          `${id}: the ${language} \`short\` takes ${short} columns, and a tile has room for ${SHORT_LIMIT[language]}`,
         );
     }
     for (const { href } of node.links ?? []) {

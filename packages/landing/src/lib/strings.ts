@@ -818,10 +818,11 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
     title: "Harness Map",
     description:
       "一页看懂 PenguinHarness：命令、代码、数据和 Skill 各为哪些功能而做，它怎样运行，有哪些仓库。",
-    /** Beside the title. */
-    lead: "左右是产品的四棵树，中间是功能。沿着线看，每一项是为哪个功能做的。",
+    /** Beneath the title. */
+    lead: "PenguinHarness 能做什么、怎样运行、由哪些部分组成。",
     /** The heads of the page's parts. */
     parts: {
+      features: { title: "核心功能", line: "点开任意一个，看它能做什么、怎样开始。" },
       runs: { title: "怎么运行", line: "从入口到循环，远程机器和聊天软件接在哪里。" },
       repos: { title: "仓库", line: "代码放在哪里，每个仓库收什么，怎样到用户手里。" },
       skills: { title: "什么事用哪个 Skill", line: "按读者和任务分，容易混淆的写明区别。" },
@@ -936,6 +937,10 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
     panel: {
       label: "详情",
       close: "关闭",
+      can: "你可以用它做",
+      begin: "怎样开始",
+      developers: "给开发者看",
+      reference: "代码参考",
       facts: "数字",
       made: "为它做的",
       serves: "为哪些功能做的",
@@ -952,7 +957,7 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
       less: "收起",
     },
     search: {
-      button: "查找",
+      button: "查找功能、命令、文件……",
       label: "在地图上查找",
       placeholder: "功能、库、命令、文件、Skill……",
       start: "输入名字，直接打开它",

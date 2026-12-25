@@ -127,7 +127,7 @@ export function SiteGitHubLink({
       className="site-ui-github-link"
     >
       <GitHubIcon className="h-[18px] w-[18px]" />
-      <span className="hidden min-w-8 tabular-nums min-[360px]:inline">{count ?? "-"}</span>
+      {count && <span className="hidden tabular-nums min-[360px]:inline">{count}</span>}
     </a>
   );
 }
