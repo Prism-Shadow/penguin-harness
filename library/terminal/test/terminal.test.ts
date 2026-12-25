@@ -16,7 +16,7 @@ import os from "node:os";
 import path from "node:path";
 import xterm from "@xterm/headless";
 import { TerminalManager, MAX_TERMINALS_PER_USER } from "../src/manager.js";
-import { expandHomePath } from "../src/session.js";
+import { buildTerminalEnv, expandHomePath, killPtyProcess } from "../src/session.js";
 import { repairSpawnHelpers } from "../src/spawn-helper.js";
 import { TerminalInputModeTracker } from "../src/input-mode.js";
 import { TerminalOutputCoalescer } from "../src/output-coalescer.js";
@@ -460,13 +460,50 @@ describe("key tokens", () => {
 });
 
 describe("home path expansion", () => {
-  it("expands ~ and ~/ but leaves other paths alone", () => {
+  it("expands ~, ~/, and Windows ~\\ but leaves other paths alone", () => {
     expect(expandHomePath("~")).toBe(os.homedir());
     expect(expandHomePath("~/sub/dir")).toBe(path.join(os.homedir(), "sub/dir"));
+    expect(expandHomePath("~\\sub\\dir", "win32")).toBe(path.win32.join(os.homedir(), "sub\\dir"));
+    expect(expandHomePath("~\\sub\\dir", "linux")).toBe("~\\sub\\dir");
     expect(expandHomePath("/absolute/path")).toBe("/absolute/path");
     // `~user` expansion is deliberately not supported; it must pass through (and then be
     // rejected as non-absolute) rather than being misread as the caller's home.
     expect(expandHomePath("~otheruser/dir")).toBe("~otheruser/dir");
+  });
+});
+
+describe("Windows terminal env and PTY kill", () => {
+  it("deduplicates case-variant Windows env keys and strips any casing of NODE_OPTIONS", () => {
+    const env = buildTerminalEnv(
+      { PATH: "C:\\Tools", term: "vt100" },
+      "C:\\ws",
+      false,
+      { Path: "C:\\Windows", node_options: "--max-old-space-size=4096", USER: "alice" },
+      "win32",
+    );
+    expect(env.PATH).toBe("C:\\Tools");
+    expect(env.Path).toBeUndefined();
+    expect(env.TERM).toBe("xterm-256color");
+    expect(env.term).toBeUndefined();
+    expect(env.node_options).toBeUndefined();
+    expect(env.NODE_OPTIONS).toBeUndefined();
+    expect(env.USER).toBe("alice");
+  });
+
+  it("drops POSIX signal arguments when killing a Windows node-pty process", () => {
+    const winCalls: Array<string | undefined> = [];
+    const winPty = {
+      kill(signal?: string) {
+        if (signal) throw new Error("Windows does not support signals");
+        winCalls.push(signal);
+      },
+    };
+    killPtyProcess(winPty, "SIGKILL", "win32");
+    expect(winCalls).toEqual([undefined]);
+
+    const posixCalls: Array<string | undefined> = [];
+    killPtyProcess({ kill: (sig) => posixCalls.push(sig) }, "SIGKILL", "linux");
+    expect(posixCalls).toEqual(["SIGKILL"]);
   });
 });
 
