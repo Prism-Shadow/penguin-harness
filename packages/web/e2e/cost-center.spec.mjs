@@ -186,6 +186,8 @@ function heights(until) {
       '[data-slot="chart"], [data-slot="chart-key"], [data-slot="section-title"], th',
   )) {
     if (!el.checkVisibility() || end.compareDocumentPosition(el) !== 2) continue;
+    // The picture that covers a chart while it is drawn anew.
+    if (el.closest("[inert]") !== null) continue;
     // A column the list has room for in one of the two states only.
     if (el.tagName === "TH" && el !== el.parentElement.firstElementChild) continue;
     const name = `${el.dataset.slot ?? el.tagName} "${el.textContent.slice(0, 24)}"`;
