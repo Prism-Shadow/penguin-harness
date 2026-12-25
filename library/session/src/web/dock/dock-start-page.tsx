@@ -106,6 +106,7 @@ export function DockStartPage({
                 <Button
                   variant="ghost"
                   align="start"
+                  touch
                   data-launch-key={choice.key}
                   data-testid={`dock-pick-${choice.key}`}
                   onClick={choice.onLaunch}
