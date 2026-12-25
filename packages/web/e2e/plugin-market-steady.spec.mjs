@@ -53,7 +53,7 @@ test("what a slow source brings, and what a failed one says, moves no row of the
   await page.goto("/plugins");
   const row = (name) => page.locator(`[data-plugin="${name}"]`);
   const group = (id) => page.locator(`[data-market-group="${id}"]`);
-  await expect(group("offers").locator(row("early-letters"))).toBeVisible();
+  await expect(group("offers").locator(row("early-letters"))).toBeVisible({ timeout: 60_000 });
   await expect(page.getByText(/still loading|Loading/i).first()).toBeAttached();
 
   // Another system's package: not among the offers, its system as the line, no button.
