@@ -14,7 +14,15 @@ export function regionOf(id: string): string {
 }
 
 function summary(node: MapNode): NodeSummary {
-  const { more: _more, facts: _facts, code: _code, links: _links, ...rest } = node;
+  const {
+    more: _more,
+    caution: _caution,
+    begin: _begin,
+    facts: _facts,
+    code: _code,
+    links: _links,
+    ...rest
+  } = node;
   return rest;
 }
 

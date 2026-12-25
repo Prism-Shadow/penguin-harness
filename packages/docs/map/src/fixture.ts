@@ -456,6 +456,14 @@ chat.more = t(
   "发出一条消息，Agent 会读文件、运行命令、调用工具，直到事情做完。每一步都能看到，也都能打断。\n\n需要它改主意时，不必停下来重来。",
   "Send a message and the Agent reads files, runs commands and calls tools until the work is done. You see every step and can interrupt any of them.\n\nChanging its mind does not mean starting over.",
 );
+chat.caution = t(
+  "它会直接动手，不会先问你；可以改成先问。",
+  "It acts without asking you first. You can change that.",
+);
+chat.begin = [
+  t("点「新建对话」，选好文件夹和模型。", "Select New chat, then pick a folder and a model."),
+  t("写下想做的事，按发送。", "Write what you want done and send it."),
+];
 chat.facts = [count(12, "HTTP 接口", "HTTP endpoints")];
 chat.code = [
   {

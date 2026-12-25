@@ -24,7 +24,12 @@ describe("splitting an atlas for the page", () => {
   });
 
   it("keeps the detail texts out of the first screen", () => {
-    expect(world.nodes.some((node) => "more" in node || "code" in node)).toBe(false);
+    const details = ["more", "caution", "begin", "code"];
+    expect(world.nodes.filter((node) => details.some((name) => name in node))).toEqual([]);
+    expect(regions.capabilities.find(({ id }) => id === "capabilities/chat")).toMatchObject({
+      caution: expect.anything(),
+      begin: [expect.anything(), expect.anything()],
+    });
   });
 
   it("finds every place in full in the chunk its own address names", () => {
