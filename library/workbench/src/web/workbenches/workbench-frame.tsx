@@ -73,7 +73,8 @@ export function WorkbenchFrame({
   ...location
 }: FrameProps) {
   const frameRef = useRef<HTMLIFrameElement | null>(null);
-  useFrameUnsaved(frameRef, projectId, guard ?? null);
+  const frameKey = `${tab.tabId}@${tab.uiRev}`;
+  useFrameUnsaved(frameRef, frameKey, projectId, guard ?? null);
   const {
     dark,
     appliedTheme,
@@ -125,7 +126,6 @@ export function WorkbenchFrame({
   // unstyled markup: it stays invisible over the app's background until the theme is on it, and
   // fades in. The timer is for a page that never fires `load` (a hung subresource): it is shown
   // anyway rather than hidden forever.
-  const frameKey = `${tab.tabId}@${tab.uiRev}`;
   const [shownKey, setShownKey] = useState<string | null>(null);
   const [loads, setLoads] = useState(0);
   const detachKeys = useRef<() => void>(() => undefined);

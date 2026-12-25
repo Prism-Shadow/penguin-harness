@@ -22,14 +22,15 @@ import { button, click, dialogs, mount, run, settle, unmountAll } from "./helper
 const ORIGIN = window.location.origin;
 const GUARD = ":app:quotes";
 
-function Page({ guard }: { guard: string | null }) {
+function Page({ guard, page }: { guard: string | null; page: string }) {
   const frame = useRef<HTMLIFrameElement | null>(null);
-  const unsaved = useFrameUnsaved(frame, "one", guard);
-  return h("iframe", { ref: frame, "data-unsaved": String(unsaved) });
+  const unsaved = useFrameUnsaved(frame, page, "one", guard);
+  return h("iframe", { key: page, ref: frame, "data-unsaved": String(unsaved) });
 }
 
-const open = (guard: string | null = GUARD) =>
-  mount(h(Fragment, null, h(Page, { guard }), h(UnsavedPrompt)));
+const view = (guard: string | null, page = "first") =>
+  h(Fragment, null, h(Page, { guard, page }), h(UnsavedPrompt));
+const open = (guard: string | null = GUARD) => mount(view(guard));
 const frame = () => document.querySelector("iframe")!;
 const say = (data: unknown, from: { source?: Window | null; origin?: string } = {}) =>
   run(() =>
@@ -129,6 +130,17 @@ describe("a running app", () => {
     expect(holds("/org/two/tickets")).toBe(true);
     expect(holds("/org/one/tickets")).toBe(false);
     expect(holds("/chat/new")).toBe(false);
+  });
+
+  it("has said nothing once another version of its page is in the frame", async () => {
+    const app = await open();
+    await say(unsaved(true));
+    await app.rerender(view(GUARD, "second"));
+    expect(hasUnsavedPages()).toBe(false);
+    expect(leaveAsks()).toBe(false);
+    // The new page speaks for itself.
+    await say(unsaved(true));
+    expect(hasUnsavedPages()).toBe(true);
   });
 
   it("leaves nothing behind once it is gone", async () => {

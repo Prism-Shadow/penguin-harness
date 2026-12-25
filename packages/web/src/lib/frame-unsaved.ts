@@ -13,7 +13,7 @@
  * nothing. What ends it asks: its × and its Reload (dock-close-guard.ts), another Project
  * ({@link leaveRunningPages}), the window's close or reload and a quit.
  */
-import { useEffect, useState, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { confirmDiscard, useUnsavedChanges } from "@prismshadow/penguin-kit";
 import { setCloseGuard } from "./dock-close-guard";
 import { useAskBeforeLeaving } from "./use-ask-before-leaving";
@@ -50,18 +50,24 @@ export async function leaveRunningPages(step: () => void, projectId?: string): P
 /**
  * Hears whether the page in `frame` has edits, and has the app ask before it ends it. `guard` is the
  * running app's tab key; without one the frame is a full page, which a change of address ends.
- * Answers whether it has.
+ * `page` names the document in the frame: another one has said nothing yet. Answers whether it has.
  */
 export function useFrameUnsaved(
   frame: RefObject<HTMLIFrameElement | null>,
+  page: string,
   projectId: string,
   guard: string | null,
 ): boolean {
-  const [unsaved, setUnsaved] = useState(false);
+  const [holder, setHolder] = useState<string | null>(null);
+  const unsaved = holder === page;
+  const shown = useRef(page);
+  useLayoutEffect(() => {
+    shown.current = page;
+  }, [page]);
   useEffect(() => {
     const onMessage = (event: MessageEvent) => {
       const said = unsavedReportOf(event, frame.current?.contentWindow, window.location.origin);
-      if (said !== null) setUnsaved(said);
+      if (said !== null) setHolder(said ? shown.current : null);
     };
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
