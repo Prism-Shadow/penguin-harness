@@ -322,7 +322,6 @@ function ModelSelectorLogo({
       className={cn(
         "pk-model-selector-logo flex shrink-0 items-center justify-center overflow-hidden",
         variant === "tile" && [BRAND_GROUND, "size-4.5 [&_svg]:size-3 [&>img]:object-cover"],
-        // ui-allow hand-size: it grows with the words beside it
         variant === "ink" && "size-[1.15em] rounded-none bg-transparent text-current [&_svg]:size-full",
         className
       )}
