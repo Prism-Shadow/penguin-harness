@@ -319,7 +319,7 @@ describe("session subagent routes and liveness", () => {
     registry.denyMain();
     expect(await main).toBe("deny");
     expect(registry.size).toBe(1);
-    expect(registry.decide("c1", "allow")).toBe(true);
+    expect(registry.decide("c1", "allow", ["session-child"])).toBe(true);
     expect(await child).toBe("allow");
   });
 

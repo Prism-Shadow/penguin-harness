@@ -300,9 +300,12 @@ export function registerRunCommand(run: Command, t: Messages): void {
           t,
           ...(renderer ? { renderer } : {}),
           ...(asker ? { asker } : {}),
-          // Nobody would see the question: the call is denied, as it is when the input has ended.
-          approvalPrompt: async () =>
-            asking === null ? "deny" : promptApproval({ t, output: asking.stream }),
+          approvalPrompt: async (_toolCall, asked) => {
+            if (asking !== null) return promptApproval({ t, output: asking.stream, ...asked });
+            // Nobody would see the question: the call is denied, as it is when the input has ended.
+            asked.show();
+            return "deny";
+          },
           ...(goalBudget !== null && !json ? { goal: { out } } : {}),
           ...(goalBudget !== null && json ? { goal: { out: new NullSink() } } : {}),
           onAssistantText: (text) => {

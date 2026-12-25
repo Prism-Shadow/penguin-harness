@@ -710,6 +710,7 @@ function stripApprovalOrigin(
   return {
     childSessionId,
     pending: {
+      id: pending.id,
       toolCall,
       ...(restOrigin.length > 0 ? { origin: restOrigin } : {}),
       ...(pending.reason !== undefined ? { reason: pending.reason } : {}),
@@ -864,16 +865,7 @@ export class SessionManager {
   pendingApprovals(sessionId: string): PendingApproval[] {
     const direct = this.entries.get(sessionId)?.approvals.list() ?? [];
     if (direct.length > 0) return direct;
-    const hosted: PendingApproval[] = [];
-    for (const entry of this.entries.values()) {
-      for (const pending of entry.approvals.list()) {
-        if (pending.origin?.[0] === sessionId) {
-          const stripped = stripApprovalOrigin(pending);
-          if (stripped) hosted.push(stripped.pending);
-        }
-      }
-    }
-    return hosted;
+    return this.questionsOf(sessionId).map(({ pending }) => pending);
   }
 
   pendingModel(sessionId: string): ModelRefDto | undefined {
@@ -1086,7 +1078,6 @@ export class SessionManager {
       entry &&
       this.childOwner(entry, childSessionId)?.abortBackgroundSubagentRun?.(childSessionId)
     ) {
-      this.denyChildApprovals(entry, childSessionId);
       return true;
     }
     if (this.entryStatusOf(childSessionId) === "idle") return false;
@@ -1099,14 +1090,6 @@ export class SessionManager {
     )
       return false;
     return this.abortTask(childSessionId);
-  }
-
-  private denyChildApprovals(entry: RuntimeEntry, childSessionId: string): void {
-    for (const pending of entry.approvals.list()) {
-      if (pending.origin?.[0] === childSessionId) {
-        entry.approvals.decide(pending.toolCall.payload.tool_call_id, "deny");
-      }
-    }
   }
 
   /** Queued follow-up tasks awaiting auto-start, as their display/recall info (id + content summary). */
@@ -1222,7 +1205,10 @@ export class SessionManager {
       modelId: row.modelId,
       session,
       status: "idle",
-      approvals: new ApprovalRegistry(() => this.publishApprovals(entry)),
+      approvals: new ApprovalRegistry(
+        () => this.publishApprovals(entry),
+        (question) => this.publishQuestion(entry, "approval_closed", question),
+      ),
       abort: null,
       running: null,
       generation: this.generationOf(row.projectId, row.agentId),
@@ -1503,35 +1489,46 @@ export class SessionManager {
       registry: entry.approvals,
       unattended: () => this.deps.sessions.findById(entry.sessionId)?.client === "org",
       workspace: () => this.deps.sessions.findById(entry.sessionId)?.workspace,
-      publishRequest: (pending) => {
-        this.publishEvent(entry, {
-          type: "approval_request",
-          toolCall: pending.toolCall,
-          ...(pending.origin !== undefined ? { origin: pending.origin } : {}),
-          ...(pending.reason !== undefined ? { reason: pending.reason } : {}),
-          ...(pending.outside !== undefined ? { outside: pending.outside } : {}),
-        });
-        const childApproval = stripApprovalOrigin(pending);
-        if (childApproval) {
-          this.deps.channels.get(childApproval.childSessionId).publish(
-            {
-              type: "approval_request",
-              toolCall: childApproval.pending.toolCall,
-              ...(childApproval.pending.origin !== undefined
-                ? { origin: childApproval.pending.origin }
-                : {}),
-              ...(childApproval.pending.reason !== undefined
-                ? { reason: childApproval.pending.reason }
-                : {}),
-              ...(childApproval.pending.outside !== undefined
-                ? { outside: childApproval.pending.outside }
-                : {}),
-            },
-            "server_event",
-          );
-        }
-      },
+      publishRequest: (pending) => this.publishQuestion(entry, "approval_request", pending),
     });
+  }
+
+  /**
+   * Tells the Session's pages that a call waits for a person, or that a question ended without
+   * an answer. A subagent's goes to its own page too, where it is the Session's own call.
+   */
+  private publishQuestion(
+    entry: RuntimeEntry,
+    type: "approval_request" | "approval_closed",
+    question: PendingApproval,
+  ): void {
+    const event = ({
+      id,
+      toolCall,
+      origin,
+      reason,
+      outside,
+    }: PendingApproval): SessionServerEvent =>
+      type === "approval_request"
+        ? {
+            type,
+            id,
+            toolCall,
+            ...(origin !== undefined ? { origin } : {}),
+            ...(reason !== undefined ? { reason } : {}),
+            ...(outside !== undefined ? { outside } : {}),
+          }
+        : {
+            type,
+            id,
+            toolCallId: toolCall.payload.tool_call_id,
+            ...(origin !== undefined ? { origin } : {}),
+          };
+    this.publishEvent(entry, event(question));
+    const child = stripApprovalOrigin(question);
+    if (child) {
+      this.deps.channels.get(child.childSessionId).publish(event(child.pending), "server_event");
+    }
   }
 
   /** Publishes one live background-subagent message and records its usage (fire-and-forget; the child's own Trace is the durable record). */
@@ -2368,19 +2365,68 @@ export class SessionManager {
     }
   }
 
-  /** Submit an approval decision; returns false if the pending approval doesn't exist (already decided/unknown). */
-  decideApproval(sessionId: string, toolCallId: string, decision: "allow" | "deny"): boolean {
-    const entry = this.entries.get(sessionId);
-    if (entry?.approvals.decide(toolCallId, decision)) return true;
-    for (const parent of this.entries.values()) {
-      const pending = parent.approvals
-        .list()
-        .find((p) => p.toolCall.payload.tool_call_id === toolCallId && p.origin?.[0] === sessionId);
-      if (pending) {
-        return parent.approvals.decide(toolCallId, decision);
+  /**
+   * Submit an approval decision; returns false if the pending approval doesn't exist (already
+   * decided/unknown). `id` names the question. An answer without it is taken only while one single
+   * question was ever asked under this `tool_call_id`, else refused (409): its giver may have
+   * seen the other question, and an answer must not run a call that nobody allowed.
+   */
+  decideApproval(
+    sessionId: string,
+    toolCallId: string,
+    decision: "allow" | "deny",
+    id?: string,
+  ): boolean {
+    const open = this.questionsOf(sessionId).filter(
+      ({ pending }) => pending.toolCall.payload.tool_call_id === toolCallId,
+    );
+    if (open.length === 0) return false;
+    if (id === undefined && this.timesAsked(sessionId, toolCallId) > 1) {
+      throw new HttpError(
+        409,
+        "approval_ambiguous",
+        `Nothing was decided, and the question stays open: there was more than one question under "${toolCallId}", and this answer does not say which one it means. Reload the page, or update penguin, and answer again. A program sends the question's \`id\`, as the approvals list gives it.`,
+      );
+    }
+    const question = open.find(({ pending }) => id === undefined || pending.id === id);
+    return question?.registry.decide(toolCallId, decision, question.origin) ?? false;
+  }
+
+  /** How many questions one Session's page has seen under this `tool_call_id`, the ones that ended included. */
+  private timesAsked(sessionId: string, toolCallId: string): number {
+    return [...this.entries.values()].flatMap((entry) =>
+      entry.approvals
+        .askedUnder(toolCallId)
+        .filter((origin) => entry.sessionId === sessionId || origin[0] === sessionId),
+    ).length;
+  }
+
+  /**
+   * The open questions of one Session, as its own page sees them (`pending`), each with where it
+   * waits: its own runtime's registry, or its parent's when it runs as a subagent there.
+   */
+  private questionsOf(
+    sessionId: string,
+  ): { pending: PendingApproval; registry: Approvals; origin: string[] | undefined }[] {
+    const own = this.entries.get(sessionId)?.approvals;
+    const questions = (own?.list() ?? []).map((pending) => ({
+      pending,
+      registry: own!,
+      origin: pending.origin,
+    }));
+    for (const { approvals } of this.entries.values()) {
+      for (const pending of approvals.list()) {
+        if (pending.origin?.[0] !== sessionId) continue;
+        const stripped = stripApprovalOrigin(pending);
+        if (stripped)
+          questions.push({
+            pending: stripped.pending,
+            registry: approvals,
+            origin: pending.origin,
+          });
       }
     }
-    return false;
+    return questions;
   }
 
   /**
@@ -2577,10 +2623,7 @@ export class SessionManager {
       entry.abort.abort();
       return;
     }
-    const hostedOwner = this.runningChildOwner(entry.sessionId);
-    if (hostedOwner && hostedOwner.runtime.abortBackgroundSubagentRun?.(entry.sessionId)) {
-      this.denyChildApprovals(hostedOwner.entry, entry.sessionId);
-    }
+    this.runningChildOwner(entry.sessionId)?.runtime.abortBackgroundSubagentRun?.(entry.sessionId);
   }
 
   /**
@@ -2623,17 +2666,14 @@ export class SessionManager {
     const entry = this.entries.get(sessionId);
     if (entry?.abort) {
       // Deny only the MAIN session's pending approvals: an approval blocks the run the user is
-      // stopping. A subagent child survives the parent's stop, and so does its question.
+      // stopping. A subagent in the background survives the parent's stop, and so does its
+      // question; one the run waits for is stopped with it and withdraws its own.
       entry.approvals.denyMain();
       entry.abort.abort();
       return true;
     }
     const hostedOwner = this.runningChildOwner(sessionId);
-    if (hostedOwner && hostedOwner.runtime.abortBackgroundSubagentRun?.(sessionId)) {
-      this.denyChildApprovals(hostedOwner.entry, sessionId);
-      return true;
-    }
-    return false;
+    return hostedOwner?.runtime.abortBackgroundSubagentRun?.(sessionId) ?? false;
   }
 
   /**
@@ -3251,7 +3291,10 @@ export class SessionManager {
       modelId: row.modelId,
       session,
       status: "idle",
-      approvals: new ApprovalRegistry(() => this.publishApprovals(entry)),
+      approvals: new ApprovalRegistry(
+        () => this.publishApprovals(entry),
+        (question) => this.publishQuestion(entry, "approval_closed", question),
+      ),
       abort: null,
       running: null,
       generation,
@@ -4304,11 +4347,16 @@ export abstract class Sessions {
    * model is its desk Session's.
    */
   abstract onModelChanged(listener: (sessionId: string, model: ModelRefDto) => void): () => void;
-  /** Submit an approval decision; returns false if the pending approval doesn't exist (already decided/unknown). */
+  /**
+   * Submit an approval decision; returns false if the pending approval doesn't exist (already
+   * decided/unknown). `id` names the question; left out where more than one was asked under this
+   * `tool_call_id`, the answer is refused (409 `approval_ambiguous`).
+   */
   abstract decideApproval(
     sessionId: string,
     toolCallId: string,
     decision: "allow" | "deny",
+    id?: string,
   ): boolean;
   /**
    * Mid-run steering: forward the message to the running Session (core delivers it between

@@ -103,6 +103,20 @@ export interface SessionRuntimeText {
   approvePrompt(bareEnter?: BareEnter): string;
   /** A line that was neither yes nor no: the question follows again. */
   approveUnclear(): string;
+  /** A yes that came before anybody can have read the question: it follows again. */
+  approveTooSoon(): string;
+  /** The open question was answered on another surface; the decision follows where it is known. */
+  approveElsewhere(): string;
+  /** The open question went with the run that asked it. */
+  approveStopped(): string;
+  /** The run is over, and a subagent it left in the background waits on: this terminal no longer asks. */
+  approveStays(): string;
+  /** The answer found no open question. */
+  approveLate(): string;
+  /** The server did not take the answer. */
+  approveNotTaken(reason: string): string;
+  /** No reply came, or a gateway's error: the answer may have reached the server. */
+  approveUnconfirmed(reason: string): string;
   /** Under a path of the call that waits: it leads outside the Session's workspace, and where to. */
   approveOutside(path: string): string;
   /** The same for a path that has come to lead there since the person allowed the call. */
@@ -171,6 +185,17 @@ export const sessionruntimeEn: SessionRuntimeText = {
   approvePrompt: (bareEnter = BARE_ENTER) => `? Approve this tool call? ${answerKeys(bareEnter)} `,
   approveUnclear: () =>
     "That is neither yes nor no, so nothing has run. Type y to approve or n to deny.",
+  approveTooSoon: () =>
+    "That came before you could read the question, so nothing has run. Type y to approve or n to deny.",
+  approveElsewhere: () => "Answered elsewhere.",
+  approveStopped: () => "The run that asked was stopped. There is nothing left to answer.",
+  approveStays: () =>
+    "A subagent in the background still waits for approval. Answer it in the Web App.",
+  approveLate: () => "This answer came too late and decided nothing: the question was closed.",
+  approveNotTaken: (reason) =>
+    `This answer decided nothing, and the question stays open: ${reason}`,
+  approveUnconfirmed: (reason) =>
+    `The server did not confirm this answer, so it may not have counted: ${reason}`,
   approveOutside: (path) => `Outside the workspace: ${path}`,
   approveMoved: (path) => `Asked again: this path now leads outside the workspace, to ${path}`,
   approveRepeated: (names) => `Unusual: given more than once, only the last counts: ${names}`,
@@ -233,6 +258,14 @@ export const sessionruntimeZh: SessionRuntimeText = {
   approvePrompt: (bareEnter = BARE_ENTER) => `? 批准此工具调用？${answerKeys(bareEnter)} `,
   approveUnclear: () =>
     "这既不是“是”也不是“否”，因此尚未执行。输入 y 或“是”批准，输入 n 或“否”拒绝。",
+  approveTooSoon: () =>
+    "问题刚刚出现，你还来不及看清，因此尚未执行。输入 y 或“是”批准，输入 n 或“否”拒绝。",
+  approveElsewhere: () => "已在别处回答。",
+  approveStopped: () => "提出此问题的运行已停止，无需再回答。",
+  approveStays: () => "后台的子 Agent 仍在等待审批，请在 Web App 中回答。",
+  approveLate: () => "这个回答来得太晚，没有生效：该问题已经关闭。",
+  approveNotTaken: (reason) => `这个回答没有生效，问题仍在等待回答：${reason}`,
+  approveUnconfirmed: (reason) => `服务器没有确认这个回答，它可能没有生效：${reason}`,
   approveOutside: (path) => `在工作区之外：${path}`,
   approveMoved: (path) => `再次询问：这个路径现在指向工作区之外：${path}`,
   approveRepeated: (names) => `异常：重复给出，只有最后一个生效：${names}`,

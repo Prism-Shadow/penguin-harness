@@ -154,17 +154,20 @@ export function useMainChatComposer(scope: ReturnType<typeof useMainChatSends>) 
   );
 
   const onApprove = useCallback(
-    async (toolCallId: string, decision: "allow" | "deny", origin: string[]) => {
+    async (toolCallId: string, decision: "allow" | "deny", origin: string[], id?: string) => {
       if (!selected) return;
       const key = approvalKey(origin, toolCallId);
       // A decision clicked locally is marked "manual"; removed from the pending table keyed by the origin composite key.
       stream.markLocalDecision(toolCallId);
-      const answered = stream.pendingApprovals.get(key);
       try {
-        await api.postApproval(selected.sessionId, toolCallId, { decision });
-        stream.resolveApproval(key, answered);
+        await api.postApproval(selected.sessionId, toolCallId, {
+          decision,
+          ...(id !== undefined ? { id } : {}),
+        });
+        stream.resolveApproval(key, id);
       } catch (e) {
-        if (e instanceof ApiError && e.status === 404) stream.resolveApproval(key, answered);
+        if (e instanceof ApiError && e.status === 404) stream.resolveApproval(key, id);
+        else toastApiError(e);
       }
     },
     [selected, stream],

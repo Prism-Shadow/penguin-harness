@@ -92,7 +92,7 @@ export interface ApiTryViewProps {
   onNewSession: () => void;
   onView: (view: TryView) => void;
   /** Answers an approval; its buttons stay disabled until the answer settles. */
-  onApprove: (toolCallId: string, decision: "allow" | "deny") => Promise<void>;
+  onApprove: (key: string, decision: "allow" | "deny") => Promise<void>;
 }
 
 /** One labelled value of the outcome strip: the label muted, the value bold. */
@@ -242,9 +242,9 @@ function itemContent(row: TryItemRow, live: boolean, onApprove: ApiTryViewProps[
           {approval?.pending === true && (
             <div className="mt-2">
               <StandingApprovalButtons
-                asked={approval.toolCallId}
+                asked={approval}
                 labels={{ allow: S.chat.approve, deny: S.chat.deny }}
-                onDecide={(decision) => onApprove(approval.toolCallId, decision)}
+                onDecide={(decision) => onApprove(approval.key, decision)}
               />
             </div>
           )}
@@ -560,8 +560,8 @@ export function ApiTryPanel({
       }}
       onNewSession={() => dispatch({ type: "reset" })}
       onView={(view) => dispatch({ type: "view", view })}
-      onApprove={async (toolCallId, decision) => {
-        desk.current?.answer(toolCallId, decision);
+      onApprove={async (key, decision) => {
+        desk.current?.answer(key, decision);
       }}
     />
   );

@@ -5,7 +5,8 @@
  * - Given `penguin chat`, when a local command is typed, the chat answers it, and `/exit` then
  *   ends it with status 0.
  * - Given `penguin run --approve always-ask` and a tool call waiting for approval, when `y` is
- *   typed at the prompt, the server is told `allow` and the run ends with status 0.
+ *   typed at the prompt before anybody can have read it, nothing is allowed and it comes again; the
+ *   next `y` tells the server `allow`, and the run ends with status 0.
  * - Given a run that asks three times, when a yes is typed before each question is there, then it
  *   answers nothing; a paste with a blank line and a `y` in it is asked for again, and `n` denies.
  * - Given `--json`, which renders nothing, when a call waits, then it stands whole before the
@@ -30,7 +31,7 @@ import { fileURLToPath } from "node:url";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { IPty } from "node-pty";
 import { toolCall } from "@prismshadow/penguin-core";
-import { getMessages } from "@prismshadow/penguin-server/cli";
+import { getMessages, SETTLE_MS } from "@prismshadow/penguin-server/cli";
 import { FakeServer } from "./fake-server.js";
 
 const resolveHere = createRequire(import.meta.url);
@@ -253,6 +254,7 @@ describe("the CLI's prompts in a terminal", () => {
       asked += 1;
       server.emitServerEvent(sessionId, {
         type: "approval_request",
+        id: `question-${asked}`,
         toolCall: toolCall({
           name: "exec_command",
           arguments: '{"cmd":"ls"}',
@@ -299,8 +301,75 @@ describe("the CLI's prompts in a terminal", () => {
       const run = start(launch, asking());
       await run.shows(t.approvePrompt());
       run.type("y\r");
+      await run.shows(t.approveTooSoon());
+      await run.shows(t.approvePrompt("ask"));
+      expect(answers()).toEqual([]);
+      await delay(SETTLE_MS);
+      run.type("y\r");
       expect(await run.exited).toBe(0);
-      expect(answers()).toEqual([{ decision: "allow" }]);
+      expect(answers()).toEqual([{ decision: "allow", id: "question-1" }]);
+    },
+    PROCESS_TIMEOUT,
+  );
+
+  it.each(promptLaunches)(
+    "run, started through $name, hands no key of a question that is gone to the next one",
+    async (launch) => {
+      // Two subagents ask under one id; the first is stopped with a no typed and not yet entered.
+      server.hangTasks = true;
+      let say = (_event: Record<string, unknown>): void => {};
+      server.onTask = (session) => {
+        say = (event) => server.emitServerEvent(session.sessionId, event);
+        for (const origin of [["first"], ["second"]])
+          say({
+            type: "approval_request",
+            id: `of ${origin[0]}`,
+            toolCall: toolCall({
+              name: "exec_command",
+              arguments: '{"cmd":"ls"}',
+              toolCallId: "c1",
+            }),
+            origin,
+          });
+        return [];
+      };
+      server.onApproval = (session) => server.finishRun(session.sessionId);
+      const run = start(launch, ["run", "--approve", "always-ask", "-m", "go", "--server", url]);
+      await run.shows(t.approvePrompt());
+      run.type("n");
+      await run.shows(`${t.approvePrompt()}n`);
+      say({ type: "approval_closed", toolCallId: "c1", origin: ["first"] });
+      await run.shows(t.approveStopped());
+      run.type("\r");
+      await run.shows(t.approvePrompt("ask"));
+      run.type("\r");
+      await run.shows(t.approveUnclear());
+      await run.shows(t.approvePrompt("ask"), 2);
+      expect(answers()).toEqual([]);
+      run.type("n\r");
+      expect(await run.exited).toBe(0);
+      expect(answers()).toEqual([{ decision: "deny", id: "of second" }]);
+    },
+    PROCESS_TIMEOUT,
+  );
+
+  it.each(promptLaunches)(
+    "run, started through $name, ends when its server is gone, though a question is open",
+    async (launch) => {
+      server.hangTasks = true;
+      server.onTask = (session) => {
+        server.emitServerEvent(session.sessionId, {
+          type: "approval_request",
+          toolCall: toolCall({ name: "exec_command", arguments: "{}", toolCallId: "c1" }),
+        });
+        return [];
+      };
+      const run = start(launch, ["run", "--approve", "always-ask", "-m", "go", "--server", url]);
+      await run.shows(t.approvePrompt());
+      await closeServer();
+      closeServer = async () => {};
+      expect(await run.exited).toBe(1);
+      expect(run.screen()).toContain(t.client.streamLost("").trimEnd());
     },
     PROCESS_TIMEOUT,
   );
@@ -394,7 +463,7 @@ describe("the CLI's prompts in a terminal", () => {
         await run.shows(t.approvePrompt("ask"), question);
         expect(answers()).toEqual(denied);
         run.type("n\r");
-        denied.push({ decision: "deny" });
+        denied.push({ decision: "deny", id: `question-${question}` });
         await vi.waitFor(() => expect(answers()).toEqual(denied));
       }
       await run.exited;

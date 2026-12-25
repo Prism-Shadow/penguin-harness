@@ -6,7 +6,7 @@
  *   Transform strips that pair of markers, withholds the pasted content in between (not
  *   forwarded to readline, so internal newlines aren't split into multiple submissions), and
  *   emits it as a whole via a `paste` event. All other keystrokes are forwarded to readline
- *   unchanged, preserving line editing and Ctrl-C.
+ *   unchanged, preserving line editing and Ctrl-C. `settle` drops them for a moment.
  * - `LineComposer`: assembles "line-by-line input + paste blocks" into one complete message.
  *   A single trailing backslash `\` means line continuation; a paste block goes into the
  *   pending buffer as a whole and is sent on Enter.
@@ -44,6 +44,39 @@ export class PasteFilter extends Transform {
    * paste marker split across chunks, and it can only work on already-intact characters.
    */
   private decoder = new StringDecoder("utf8");
+  /** Set while what is typed goes nowhere (see `settle`). */
+  private settling: { done: Promise<void>; end: () => void } | null = null;
+
+  /**
+   * Drops keys and pastes for `ms`: they were meant for a question that is gone. Ctrl-C goes
+   * through and ends it.
+   */
+  settle(ms: number): Promise<void> {
+    this.settling?.end();
+    let resolve = (): void => {};
+    const done = new Promise<void>((r) => (resolve = r));
+    const end = (): void => {
+      clearTimeout(timer);
+      this.settling = null;
+      resolve();
+    };
+    const timer = setTimeout(end, ms);
+    this.settling = { done, end };
+    return done;
+  }
+
+  /** Settles once keys count again. */
+  get settled(): Promise<void> {
+    return this.settling?.done ?? Promise.resolve();
+  }
+
+  private forward(keys: string): void {
+    if (this.settling !== null && keys.includes("\x03")) {
+      this.settling.end();
+      keys = "\x03";
+    }
+    if (this.settling === null) this.push(keys);
+  }
 
   override _transform(chunk: Buffer | string, _enc: BufferEncoding, cb: TransformCallback): void {
     // stdin always delivers Buffers here (Writable decodes strings before _transform), but the
@@ -56,11 +89,11 @@ export class PasteFilter extends Transform {
         const i = data.indexOf(PASTE_START);
         if (i === -1) {
           const { emit, hold } = splitTrailingPartial(data, PASTE_START);
-          if (emit) this.push(emit);
+          if (emit) this.forward(emit);
           this.leftover = hold;
           data = "";
         } else {
-          if (i > 0) this.push(data.slice(0, i));
+          if (i > 0) this.forward(data.slice(0, i));
           data = data.slice(i + PASTE_START.length);
           this.inPaste = true;
           this.pasteBuf = "";
@@ -78,7 +111,7 @@ export class PasteFilter extends Transform {
           this.inPaste = false;
           const text = this.pasteBuf;
           this.pasteBuf = "";
-          this.emit("paste", text);
+          if (this.settling === null) this.emit("paste", text);
         }
       }
     }

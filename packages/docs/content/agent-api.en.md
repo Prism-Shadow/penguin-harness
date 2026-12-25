@@ -136,10 +136,10 @@ All paths are relative to the Base URL. A path under it that matches no route is
 | GET | `/sessions/:sessionId/stream` | The conversation's records as they are written, across runs; see [The Session stream](/amsp#the-session-stream) |
 | GET | `/sessions/:sessionId/messages` | The history, whole or a window of Tasks; see [History](/amsp#history) |
 | GET | `/sessions/:sessionId/trace-image` | An image a history read or a stream frame references |
-| GET | `/sessions/:sessionId/approvals` | `{approvals: [{tool_call, origin?}]}`, the calls waiting for an answer; `?wait=<1–60>` holds the answer until one waits. See [Approvals](/amsp#approvals) |
+| GET | `/sessions/:sessionId/approvals` | `{approvals: [{id, tool_call, origin?}]}`, the calls waiting for an answer; `?wait=<1–60>` holds the answer until one waits. See [Approvals](/amsp#approvals) |
 | POST | `/sessions/:sessionId/tasks` | `{input}` → `202` `{session_id}`: a run that does not hold the connection |
 | POST | `/sessions/:sessionId/abort` | `202` when a run was interrupted (a Task stopped, or a run's wait for background reports ended), `204` when none was running |
-| POST | `/sessions/:sessionId/approvals/:toolCallId` | `{decision: "allow" \| "deny"}`; `204`, or `404` `approval_not_found` when it was already answered |
+| POST | `/sessions/:sessionId/approvals/:toolCallId` | `{decision: "allow" \| "deny", id?}`; `204`, or `404` `approval_not_found` when it was already answered. `id` is the approval's own, as the list gives it |
 
 Every `/sessions/:sessionId` route answers only for an API conversation of the agent the key belongs to; any other id is `404` `session_not_found`.
 
@@ -196,6 +196,7 @@ A request refused before the stream starts gets an HTTP status and one envelope,
 | 404 | `agent_not_found` | No such agent, its API is off, or the key belongs to another agent |
 | 404 | `session_not_found` | No such Session, it is not an API conversation, or it belongs to another agent |
 | 404 | `approval_not_found` | The approval was already answered, or never existed |
+| 409 | `approval_ambiguous` | There was more than one approval under this `tool_call_id`, and the answer has no `id`; send that of the one you mean |
 | 404 | `not_found` | No route at this path |
 | 409 | `task_in_progress`, `compacting` | The conversation is busy |
 | 409 | `resync_required` | A Session stream's `Last-Event-ID` (or `lastEventId`) is no longer in the server's buffer; read the history and subscribe without it |
@@ -250,7 +251,7 @@ console.log(second.text, second.usage.total);
 
 ### Approvals
 
-When the approval mode makes a call wait, the client answers it for you, whether you iterate or only await the result. While a completed `tool_call` on the stream has no `approval_decision` yet, the client keeps one request open on `GET …/sessions/:sessionId/approvals?wait=30`, hands each call it returns to `onApproval` once, and posts the answer. Without a callback, or when the callback throws, it answers `deny`. It stops once every call has its decision or the run ends.
+When the approval mode makes a call wait, the client answers it for you, whether you iterate or only await the result. While a completed `tool_call` on the stream has no `approval_decision` yet, the client keeps one request open on `GET …/sessions/:sessionId/approvals?wait=30`, hands each call it returns to `onApproval`, and posts the answer. A call can be asked about again after its answer, when one of its paths leads outside the workspace by then. Without a callback, or when the callback throws, it answers `deny`. It stops once every call has its decision or the run ends.
 
 ```ts
 import { parseArguments } from "@prismshadow/amsp";
@@ -267,7 +268,7 @@ const result = await client.run({
 - `onApproval(toolCall, origin, { sessionId })` receives the `tool_call` record's payload, the child Session chain for a subagent's call (`undefined` for the main conversation's), and the run's Session id.
 - `parseArguments` turns a tool call's arguments, which a record carries as a JSON string, into an object: `{}` for none, `null` when they do not parse to an object.
 - An approval someone already answered in the Web App is not an error. An answer the server refuses otherwise, such as with a key deleted mid-run, ends the run with that `AmspHttpError`, closing the connection so the server aborts the run rather than wait for good.
-- `client.approvals(sessionId, wait?)` and `client.approve(sessionId, toolCallId, decision)` list and answer by hand, for a program that reads a stream itself.
+- `client.approvals(sessionId, wait?)` and `client.approve(sessionId, toolCallId, decision, id)` list and answer by hand, for a program that reads a stream itself.
 
 ### Aborting
 
@@ -358,7 +359,12 @@ class AgentClient {
   messages(sessionId: string, page?: { tailLimit: number } | { before: string; limit?: number }): Promise<MessagesResponse>;
   approvals(sessionId: string, wait?: number): Promise<PendingApproval[]>;
   abort(sessionId: string): Promise<boolean>;
-  approve(sessionId: string, toolCallId: string, decision: "allow" | "deny"): Promise<void>;
+  approve(
+    sessionId: string,
+    toolCallId: string,
+    decision: "allow" | "deny",
+    id?: string,
+  ): Promise<void>;
 }
 
 interface RunOptions {

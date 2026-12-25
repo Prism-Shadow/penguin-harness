@@ -345,6 +345,12 @@ export interface RecalledMessageResponse {
 
 export interface ApprovalDecisionRequest {
   decision: "allow" | "deny";
+  /**
+   * The question that is answered: the `id` of its `approval_request`. A `tool_call_id` can repeat,
+   * so without it the answer is taken only while one single question was ever asked under this
+   * one, else 409 `approval_ambiguous`.
+   */
+  id?: string;
 }
 
 /**

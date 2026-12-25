@@ -7,7 +7,9 @@
  * - Given a subagent's call of that kind, then its own stream is told, too.
  * - Given a call whose paths stay inside, then the request says nothing about them.
  * - Given a path that comes to lead outside while the question stands, when the call is allowed,
- *   then it does not run and is asked again, saying so; allowed once more, it runs.
+ *   then it does not run and is asked again, saying so; allowed once more, it runs. So does a call
+ *   whose question was put twice while it stood (a subagent's that moves to the background): each
+ *   of the two takes the second look, and the person is asked once.
  */
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -27,7 +29,7 @@ describe("a waiting call that names a path outside the workspace", () => {
   let root: string;
   let workspace: string;
   let sid: string;
-  let decision: string | null;
+  let decisions: string[] | null;
 
   beforeAll(async () => {
     t = await createTestApp();
@@ -41,11 +43,14 @@ describe("a waiting call that names a path outside the workspace", () => {
   });
   beforeEach(() => {
     sid = uniqueSessionId();
-    decision = null;
+    decisions = null;
   });
 
-  /** Runs a Task whose one call writes `file_path`, as `origin`'s own when given, and waits for the question. */
-  async function askToWrite(file_path: string, origin?: string[]): Promise<void> {
+  /**
+   * Runs a Task whose one call writes `file_path`, as `origin`'s own when given, and waits for the
+   * question. It is put `times` times.
+   */
+  async function askToWrite(file_path: string, origin?: string[], times = 1): Promise<void> {
     const call = toolCall({
       name: "write_file",
       arguments: JSON.stringify({ file_path, content: "x" }),
@@ -54,7 +59,8 @@ describe("a waiting call that names a path outside the workspace", () => {
     const session = fakeSession(sid, {
       async *run(_input: AmspRecord[], opts: RunOpts) {
         yield call;
-        decision = await opts.approve(origin === undefined ? call : { ...call, origin });
+        const asked = origin === undefined ? call : { ...call, origin };
+        decisions = await Promise.all(Array.from({ length: times }, () => opts.approve(asked)));
       },
     });
     adoptSession(t.deps, session, {
@@ -110,26 +116,30 @@ describe("a waiting call that names a path outside the workspace", () => {
     await settle();
   });
 
-  it("asks again when the path has come to lead outside since", async () => {
+  it.each([
+    ["the path", 1, undefined],
+    ["the path of a question put twice", 2, [CHILD]],
+  ])("asks again when %s has come to lead outside since", async (_what, times, origin) => {
     const seen = requestsOn(sid);
-    await askToWrite("later/notes.md");
+    const folder = `later-${times}`;
+    await askToWrite(`${folder}/notes.md`, origin, times);
     expect(seen[0]).not.toHaveProperty("outside");
-    const elsewhere = path.join(root, "elsewhere");
+    const elsewhere = path.join(root, `elsewhere-${times}`);
     await fs.mkdir(elsewhere);
     await fs.mkdir(workspace, { recursive: true });
-    await fs.symlink(elsewhere, path.join(workspace, "later"));
+    await fs.symlink(elsewhere, path.join(workspace, folder));
 
-    expect(t.deps.manager.decideApproval(sid, "tc-write", "allow")).toBe(true);
+    expect(t.deps.manager.decideApproval(sid, "tc-write", "allow", seen[0]!.id)).toBe(true);
     await waitFor(() => seen.length === 2);
-    expect(decision).toBeNull();
+    expect(decisions).toBeNull();
     const leads = path.join(await fs.realpath(elsewhere), "notes.md");
     expect(seen[1]!.outside).toEqual([{ argument: "file_path", path: leads, moved: true }]);
     expect(t.deps.manager.pendingApprovalCount(sid)).toBe(1);
 
     // Told where it leads, the person can still allow it.
-    expect(t.deps.manager.decideApproval(sid, "tc-write", "allow")).toBe(true);
+    expect(t.deps.manager.decideApproval(sid, "tc-write", "allow", seen[1]!.id)).toBe(true);
     await waitFor(() => t.deps.manager.statusOf(sid) === "idle");
-    expect(decision).toBe("allow");
+    expect(decisions).toEqual(Array.from({ length: times }, () => "allow"));
     expect(seen).toHaveLength(2);
   });
 });

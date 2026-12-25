@@ -48,12 +48,7 @@
 import { clearLine, createInterface, cursorTo, type Interface, type Key } from "node:readline";
 import { setTimeout as delay } from "node:timers/promises";
 import type { Command } from "commander";
-import type {
-  ApprovalDecision,
-  AmspRecord,
-  ThinkingLevelName,
-  ToolCallPayload,
-} from "@prismshadow/penguin-core";
+import type { ApprovalDecision, ThinkingLevelName } from "@prismshadow/penguin-core";
 import { buildInfo } from "@prismshadow/penguin-core";
 
 import type { BareEnter, SessionInfo, Messages } from "@prismshadow/penguin-server/cli";
@@ -62,6 +57,7 @@ import {
   BARE_ENTER,
   bareEnterOn,
   confirmed,
+  SETTLE_MS,
   TYPE_AHEAD_MS,
   resolveApprovalMode,
   ApiError,
@@ -104,6 +100,7 @@ import {
 } from "../server-session.js";
 import { modelReadiness, modelReadinessNotice } from "../model-readiness.js";
 import { SessionView, type SessionViewOptions } from "../session-view.js";
+import type { ApprovalPrompt } from "../server-task.js";
 import { Bind, Component } from "@prismshadow/penguin-core/kernel";
 import type { CliCommandCode, CliCommandProgram } from "@prismshadow/penguin-core/cli";
 
@@ -143,6 +140,8 @@ export function decideSigint(state: ChatState, hasBufferedInput: boolean): Sigin
 interface RlInternals {
   line: string;
   cursor: number;
+  /** The rows of the prompt above the cursor's, which the next refresh goes up. */
+  prevRows?: number;
   _refreshLine?: () => void;
 }
 
@@ -358,7 +357,7 @@ export function registerChatCommand(chat: Command, t: Messages): void {
         sessionId,
         t,
         renderer: () => renderer,
-        approvalPrompt: (tc) => interactivePrompt(tc),
+        approvalPrompt: (tc, asked) => interactivePrompt(tc, asked),
         out,
         onBusy: () => onBusy(),
       });
@@ -432,6 +431,8 @@ export function registerChatCommand(chat: Command, t: Messages): void {
       let lastKeyAt = 0;
       /** At a question over a message being typed: the keys since are still that message's. */
       let typesOn = false;
+      /** Whoever sits here has looked up from that message: they were answering the question that went. */
+      let lookedUp = false;
       /** That message, out of the input line until the question is answered. */
       let aside = { line: "", cursor: 0 };
       /** Puts what was typed at the question into that message, where its cursor stood. */
@@ -511,9 +512,11 @@ export function registerChatCommand(chat: Command, t: Messages): void {
       /** Set while a run is followed; SIGINT posts /abort through it exactly once per run. */
       let abortTurn: (() => void) | null = null;
       let pendingLine: ((line: string | null | typeof BUSY) => void) | null = null;
-      let pendingApproval: ((decision: ApprovalDecision) => void) | null = null;
+      let pendingApproval: ((decision: ApprovalDecision | null) => void) | null = null;
       /** What Enter alone does at the open approval question. */
       let bareEnter: BareEnter = BARE_ENTER;
+      /** When that question went on the screen, the last time it was asked. */
+      let askedAt = 0;
       /** Settles when readline closes: `/exit` typed while a run is followed leaves it running. */
       let markClosed: () => void = () => {};
       const closing = new Promise<void>((resolve) => {
@@ -695,10 +698,13 @@ export function registerChatCommand(chat: Command, t: Messages): void {
           // Somebody writing "why" when the question comes has typed `y` and Enter after it.
           if (typesOn) typedOn(line);
           const decision = typesOn ? null : answerFrom(stdin, line, bareEnter);
-          if (decision === null) {
-            // Neither yes nor no: the call goes on waiting, and the question comes again. Its
-            // Enter alone answers nothing: the line may be the first of several.
-            out.write(`${t.approveUnclear()}\n`);
+          // A yes that comes before anybody can have read the question was not for it.
+          const unread = isTTY && decision === "allow" && Date.now() - askedAt < SETTLE_MS;
+          if (decision === null || unread) {
+            // The call goes on waiting, and the question comes again. Its Enter alone answers
+            // nothing: the line may be the first of several.
+            out.write(`${unread ? t.approveTooSoon() : t.approveUnclear()}\n`);
+            askedAt = Date.now();
             bareEnter = "ask";
             rl.setPrompt(t.approvePrompt(bareEnter));
             rl.prompt();
@@ -831,37 +837,55 @@ export function registerChatCommand(chat: Command, t: Messages): void {
       // for, and that line steps aside whole and comes back once the question is answered. Its
       // writer may not have looked up yet: until they pause, what they type goes on with it. The
       // Enter meant to send it may be the next key, so over a waiting message Enter alone answers
-      // nothing.
-      const interactivePrompt = async (
-        _tc: AmspRecord<ToolCallPayload>,
-      ): Promise<ApprovalDecision> => {
-        if (isTTY) await delay(TYPE_AHEAD_MS);
+      // nothing. A question that is open no longer goes, and the keys of whoever was answering it
+      // with it: they neither answer the next one, which then takes a typed yes only, nor send the
+      // message that comes back.
+      const interactivePrompt: ApprovalPrompt = async (_tc, { signal, swapped, show }) => {
+        if (swapped) {
+          const gone = new Promise((resolve) => signal.addEventListener("abort", resolve));
+          await Promise.race([pasteFilter?.settled, gone]);
+        } else if (isTTY) await delay(TYPE_AHEAD_MS);
+        if (signal.aborted) return null;
         if (closed) return "deny";
+        show();
         return new Promise((resolve) => {
-          hideSteeringPrompt();
           aside = { line: rli.line, cursor: rli.cursor };
           rli.line = "";
           rli.cursor = 0;
           state = "approving";
-          typesOn = isTTY && (aside.line.length > 0 || composer.hasPending());
-          lastKeyAt = Date.now();
+          const waits = aside.line.length > 0 || composer.hasPending();
+          typesOn = isTTY && waits && !(swapped && lookedUp);
+          askedAt = lastKeyAt = Date.now();
           // Written to a file, the question may be seen by nobody: Enter alone is no answer to it.
           const seen = out.isTTY === true;
-          bareEnter = isTTY && (typesOn || !seen) ? "ask" : bareEnterOn(stdin);
+          bareEnter = isTTY && (typesOn || swapped || !seen) ? "ask" : bareEnterOn(stdin);
+          const gone = (): void => {
+            // Whoever is still writing their message never saw the question: their keys count.
+            lookedUp = !typesOn || Date.now() - lastKeyAt >= TYPING_PAUSE_MS;
+            if (lookedUp) void pasteFilter?.settle(SETTLE_MS);
+            const close = pendingApproval;
+            pendingApproval = null;
+            close?.(null);
+          };
+          signal.addEventListener("abort", gone);
           pendingApproval = (decision) => {
+            signal.removeEventListener("abort", gone);
             state = "running";
             // Ctrl-C answers in the middle of the message: what was typed on is part of it.
             if (typesOn) typedOn(rli.line);
             typesOn = false;
             rli.line = aside.line;
             rli.cursor = aside.cursor;
+            // The rows of the question are done with, also where no Enter told readline so.
+            rli.prevRows = 0;
             // A paste still waiting for Enter holds output again before the screen unlocks
             // and drains what queued during the question.
             syncInputHold();
             resolve(decision);
-            if (!closed && (aside.line.length > 0 || composer.hasPending())) {
-              queueMicrotask(showSteeringPrompt);
-            }
+            if (closed || (aside.line.length === 0 && !composer.hasPending())) return;
+            // Behind what is said about a question that was taken back.
+            if (decision === null) setImmediate(showSteeringPrompt);
+            else queueMicrotask(showSteeringPrompt);
           };
           rl.setPrompt(t.approvePrompt(bareEnter));
           rl.prompt();

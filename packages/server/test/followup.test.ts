@@ -20,7 +20,7 @@ import { approvalDecision, assistantText, toolCall, userText } from "@prismshado
 import type { ApproveFn, AmspRecord } from "@prismshadow/penguin-core";
 import type { TaskCreateResponse } from "../src/api/types.js";
 import type { RecallStore } from "@prismshadow/penguin-library-platform/session-manager";
-import { adoptSession, fakeSession, uniqueSessionId } from "./fixtures/session.js";
+import { adoptSession, allowWaiting, fakeSession, uniqueSessionId } from "./fixtures/session.js";
 import { apiClient, createTestApp, provisionUser, waitFor } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 
@@ -82,12 +82,12 @@ describe("follow-up queue route", () => {
     ).toBe(409);
 
     // Finish run 1: the follow-up auto-starts as an ordinary task, in order.
-    t.deps.manager.decideApproval(SID, "tc-fu", "allow");
+    allowWaiting(t.deps.manager, SID);
     await waitFor(() => runs.length === 2);
     expect(runs[1]).toEqual(["follow-up"]);
     expect(t.deps.manager.pendingFollowUpCount(SID)).toBe(0);
     await waitFor(() => t.deps.manager.pendingApprovalCount(SID) === 1);
-    t.deps.manager.decideApproval(SID, "tc-fu", "allow");
+    allowWaiting(t.deps.manager, SID);
     await waitFor(() => t.deps.manager.statusOf(SID) === "idle");
   });
 
@@ -127,7 +127,7 @@ describe("follow-up queue route", () => {
     expect(t.deps.manager.pendingFollowUpCount(SID)).toBe(1);
 
     // Recalled means never started: only the remaining follow-up auto-starts.
-    t.deps.manager.decideApproval(SID, "tc-fu", "allow");
+    allowWaiting(t.deps.manager, SID);
     await waitFor(() => runs.length === 2);
     expect(runs[1]).toEqual(["follow-up 2"]);
 
@@ -140,7 +140,7 @@ describe("follow-up queue route", () => {
     );
 
     await waitFor(() => t.deps.manager.pendingApprovalCount(SID) === 1);
-    t.deps.manager.decideApproval(SID, "tc-fu", "allow");
+    allowWaiting(t.deps.manager, SID);
     await waitFor(() => t.deps.manager.statusOf(SID) === "idle");
   });
 
@@ -168,10 +168,10 @@ describe("follow-up queue route", () => {
     expect(seen).toContain('"pendingFollowUps"');
     expect(seen).toContain("queued for later");
 
-    t.deps.manager.decideApproval(SID, "tc-fu", "allow");
+    allowWaiting(t.deps.manager, SID);
     await waitFor(() => runs.length === 2);
     await waitFor(() => t.deps.manager.pendingApprovalCount(SID) === 1);
-    t.deps.manager.decideApproval(SID, "tc-fu", "allow");
+    allowWaiting(t.deps.manager, SID);
     await waitFor(() => t.deps.manager.statusOf(SID) === "idle");
   });
 
@@ -212,7 +212,7 @@ describe("follow-up queue route", () => {
 
     // Finish run 1: drive flips to idle (its broadcast queues the recall) and schedules the
     // auto-start behind it; then give the scheduled drain time to reach its revalidation.
-    t.deps.manager.decideApproval(SID, "tc-fu", "allow");
+    allowWaiting(t.deps.manager, SID);
     await waitFor(() => fired && t.deps.manager.statusOf(SID) === "idle");
     await new Promise((resolve) => setTimeout(resolve, 25));
     unsubscribe();
@@ -243,7 +243,7 @@ describe("follow-up queue route", () => {
     expect(t.deps.manager.pendingFollowUpCount(SID)).toBe(1);
 
     // Run 1 completes: the follow-up becomes run 2 and the queue empties.
-    t.deps.manager.decideApproval(SID, "tc-fu", "allow");
+    allowWaiting(t.deps.manager, SID);
     await waitFor(() => runs.length === 2);
     expect(t.deps.manager.pendingFollowUpCount(SID)).toBe(0);
 
@@ -265,7 +265,7 @@ describe("follow-up queue route", () => {
 
     // Settle the last run so teardown does not race it.
     await waitFor(() => t.deps.manager.pendingApprovalCount(SID) === 1);
-    t.deps.manager.decideApproval(SID, "tc-fu", "allow");
+    allowWaiting(t.deps.manager, SID);
     await waitFor(() => t.deps.manager.statusOf(SID) === "idle");
   });
 
@@ -294,7 +294,7 @@ describe("follow-up queue route", () => {
     expect(t.deps.manager.pendingFollowUpCount(SID)).toBe(0);
 
     // Recalled means never started: run 1 stays the only run.
-    t.deps.manager.decideApproval(SID, "tc-fu", "allow");
+    allowWaiting(t.deps.manager, SID);
     await waitFor(() => t.deps.manager.statusOf(SID) === "idle");
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(runs).toEqual([["task 1"]]);

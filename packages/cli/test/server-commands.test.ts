@@ -13,9 +13,11 @@
  * - Given session log --timeout without -f, it is refused before any request, naming -f/--follow.
  */
 import path from "node:path";
+import { PassThrough } from "node:stream";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   abortEvent,
+  approvalDecision,
   assistantText,
   buildModelSwitchMessage,
   compactionBegin,
@@ -26,6 +28,7 @@ import {
   requestEnd,
   taskBegin,
   taskEnd,
+  toolCall,
   userText,
   type AmspRecord,
 } from "@prismshadow/penguin-core";
@@ -876,6 +879,178 @@ describe("penguin schedule ls", () => {
     expect(out()).toContain("missed");
     expect(out()).toContain("invalid");
     expect(out()).toContain("broken");
+  });
+});
+
+describe("an approval on this command's input", () => {
+  /** Runs `argv` over an input that is no terminal: a pipe holding `piped`, left open. */
+  async function runPiped(argv: string[], piped = ""): Promise<number> {
+    const stdin = new PassThrough();
+    stdin.write(piped);
+    const realStdin = process.stdin;
+    Object.defineProperty(process, "stdin", { value: stdin, configurable: true });
+    try {
+      return await cli(argv);
+    } finally {
+      Object.defineProperty(process, "stdin", { value: realStdin, configurable: true });
+    }
+  }
+  const run = ["run", "-m", "clean up"];
+  /** The decisions the server was sent. */
+  let decisions: unknown[];
+  beforeEach(() => {
+    decisions = [];
+    server.hangTasks = true;
+    server.onTask = (session) => {
+      server.emitServerEvent(session.sessionId, {
+        type: "approval_request",
+        toolCall: toolCall({ name: "exec_command", arguments: '{"cmd":"rm x"}', toolCallId: "c1" }),
+      });
+      return [];
+    };
+    server.onApproval = (session, _callId, body) => {
+      decisions.push(body?.decision);
+      server.finishRun(session.sessionId);
+    };
+  });
+
+  it("answers the question by its own id: another may wait under the same tool call id", async () => {
+    const answers: unknown[] = [];
+    server.onTask = (session) => {
+      server.emitServerEvent(session.sessionId, {
+        type: "approval_request",
+        id: "question-1",
+        toolCall: toolCall({ name: "exec_command", arguments: "{}", toolCallId: "c1" }),
+        origin: ["session-child"],
+      });
+      return [];
+    };
+    server.onApproval = (session, _callId, body) => {
+      answers.push(body);
+      server.finishRun(session.sessionId);
+    };
+    expect(await runPiped(run, "y\n")).toBe(0);
+    expect(answers).toEqual([{ decision: "allow", id: "question-1" }]);
+  });
+
+  it("takes a question back when the subagent that asked is stopped, and answers nothing", async () => {
+    let whileRunning = "";
+    server.onTask = (session) => {
+      const say = (event: Record<string, unknown>) =>
+        server.emitServerEvent(session.sessionId, event);
+      const origin = ["session-child"];
+      say({
+        type: "approval_request",
+        toolCall: toolCall({ name: "exec_command", arguments: "{}", toolCallId: "c1" }),
+        origin,
+      });
+      void (async () => {
+        await vi.waitFor(() => expect(out()).toContain("[y/N]"));
+        say({ type: "approval_closed", toolCallId: "c1", origin });
+        await vi.waitFor(() => expect(out()).toMatch(/\[y\/N\] \n/)).catch(() => {});
+        whileRunning = out();
+        server.finishRun(session.sessionId);
+      })();
+      return [];
+    };
+    expect(await runPiped(run)).toBe(0);
+    expect(whileRunning).toMatch(/\[y\/N\] \n/);
+    expect(out()).toContain(t.approveStopped());
+    expect(decisions).toEqual([]);
+    expect(out()).not.toMatch(/denied/i);
+  });
+
+  it("takes a question back when it is answered elsewhere, and shows what was decided there", async () => {
+    const asks = server.onTask;
+    server.onTask = (session, body) => {
+      void (async () => {
+        await vi.waitFor(() => expect(out()).toContain("[y/N]"));
+        server.emit(session.sessionId, approvalDecision("deny", "c1"));
+        await vi.waitFor(() => expect(out()).toContain(t.approvalDecision("deny"))).catch(() => {});
+        server.finishRun(session.sessionId);
+      })();
+      return asks(session, body);
+    };
+    expect(await runPiped(run)).toBe(0);
+    expect(out()).toContain(`${t.approveElsewhere()}\n${t.approvalDecision("deny")}\n`);
+    expect(out().split(t.approvalDecision("deny"))).toHaveLength(2);
+    expect(decisions).toEqual([]);
+  });
+
+  it("says that a question was answered elsewhere when its call is asked about again", async () => {
+    server.onTask = (session) => {
+      const ask = (id: string) =>
+        server.emitServerEvent(session.sessionId, {
+          type: "approval_request",
+          id,
+          toolCall: toolCall({ name: "exec_command", arguments: "{}", toolCallId: "c1" }),
+        });
+      ask("question-1");
+      void (async () => {
+        await vi.waitFor(() => expect(out()).toContain("[y/N]"));
+        ask("question-2");
+        await vi.waitFor(() => expect(out().split("[y/N]")).toHaveLength(3)).catch(() => {});
+        server.finishRun(session.sessionId);
+      })();
+      return [];
+    };
+    expect(await runPiped(run)).toBe(0);
+    expect(out()).toMatch(/\[y\/N\] \n.*Answered elsewhere\.[^]*\[y\/N\]/);
+    expect(out()).not.toContain(t.approveStopped());
+    expect(out()).not.toContain(t.approvalDecision("allow"));
+    expect(decisions).toEqual([]);
+  });
+
+  it("asks once though a reconnect tells it of the question again", async () => {
+    const asks = server.onTask;
+    server.onTask = (session, body) => {
+      asks(session, body);
+      return asks(session, body);
+    };
+    expect(await runPiped(run, "y\ny\n")).toBe(0);
+    expect(decisions).toEqual(["allow"]);
+    expect(out()).not.toContain(t.approveLate());
+  });
+
+  it.each([
+    ["came too late", 404, () => t.approveLate()],
+    ["was not taken", 409, () => t.approveNotTaken("Server error 409 (refused): say which one")],
+    [
+      "was not confirmed",
+      502,
+      () => t.approveUnconfirmed("Server error 502 (refused): say which one"),
+    ],
+  ])("shows no decision when the answer %s", async (_, status, said) => {
+    server.onApproval = (session) => {
+      server.finishRun(session.sessionId);
+      return { status, code: "refused", message: "say which one" };
+    };
+    expect(await runPiped(run, "y\n")).toBe(0);
+    expect(out()).toContain(said());
+    expect(out()).not.toContain(t.approvalDecision("allow"));
+  });
+
+  it("asks on stderr under --json, so that stdout holds the object alone", async () => {
+    expect(await runPiped([...run, "--json"], "y\n")).toBe(0);
+    expect(err()).toContain(t.approvePrompt("deny"));
+    expect(JSON.parse(out())).toMatchObject({ status: "completed" });
+  });
+
+  it("leaves at --timeout though its question has no answer, the call undecided", async () => {
+    expect(await runPiped([...run, "--timeout", "1", "--json"])).toBe(0);
+    expect(decisions).toEqual([]);
+    expect([...server.sessions.values()][0]!.aborts).toBe(0);
+    expect(JSON.parse(out())).toMatchObject({ status: "running" });
+  });
+
+  it("ends with the run when somebody else answers its question", async () => {
+    const asks = server.onTask;
+    server.onTask = (session, body) => {
+      setTimeout(() => server.finishRun(session.sessionId), 50);
+      return asks(session, body);
+    };
+    expect(await runPiped(run)).toBe(0);
+    expect(decisions).toEqual([]);
   });
 });
 

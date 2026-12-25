@@ -25,10 +25,10 @@ Relative to the Agent API's base URL, such as `http://localhost:7364/api/amsp/v1
 | `GET /sessions/:id/stream` | The Session stream: records and `ping`, across runs; resumes from `Last-Event-ID` or `?lastEventId=`, or answers `409` `resync_required` when the id has left the buffer |
 | `GET /sessions/:id/messages` | The history: whole, `?tailLimit=n`, or `?before=<cursor>&limit=n`; `live {cursor, fragments}` while it runs |
 | `GET /sessions/:id/trace-image` | An image a history read or a stream frame references (no `penguin-file:` reference leaves the API) |
-| `GET /sessions/:id/approvals[?wait=1–60]` | The calls waiting for a decision, `{approvals: [{tool_call, origin?}]}`; `wait` holds the answer until one waits |
+| `GET /sessions/:id/approvals[?wait=1–60]` | The calls waiting for a decision, `{approvals: [{id, tool_call, origin?}]}`; `wait` holds the answer until one waits |
 | `POST /sessions/:id/tasks` | `{input}` → `202`: a run that holds no connection, read on the Session stream; `409` when busy, never queued |
 | `POST /sessions/:id/abort` | `202` interrupted, `204` nothing running; a run stream still ends with `[DONE]` |
-| `POST /sessions/:id/approvals/:toolCallId` | `{decision: "allow" \| "deny"}` → `204`, or `404` `approval_not_found` |
+| `POST /sessions/:id/approvals/:toolCallId` | `{decision: "allow" \| "deny", id?}` → `204`, `404` `approval_not_found`, or `409` `approval_ambiguous`: send the `id` the list gives |
 
 A page signed in to the PenguinHarness server reads the same Session stream at `GET /api/sessions/:id/amsp` and the same approvals at `GET /api/sessions/:id/approvals`.
 
@@ -61,11 +61,11 @@ console.log(second.text, second.usage.total);
 - `stream()` starts the run and returns it: iterate it once for the records, await `session` for the Session id (the `sessionId` you passed, once the stream opens, or a new Session's, at its `session_meta`), `result()` for the outcome, and call `abort()` to have the server abort it. `run()` returns the result alone.
 - `RunResult` is `{status, error?, sessionId, text, usage, sessionUsage, requests}`, read from the main Session's records. `status` is decided in order: the last `task_begin` unclosed, or no Task began, is `fatal` with code `internal`; an `abort` record is `aborted` (the turn cap's carries `max_turns`); a `request_end` or `compaction_end` that is not `completed`, carries no `retry_in_ms` and no later request followed gives its status and error (a response the retries never got past its output cap is `retryable` with code `output_truncated`); anything else is `completed`. `text` joins the main Session's assistant texts of the Requests that completed with a blank line, compaction summaries left out; `usage` sums every `token_usage.request`, subagents included; `sessionUsage` is the last main `token_usage.session`; `requests` counts the main `request_begin` records.
 - `result()` resolves for every run whose stream reached `[DONE]`. A refusal before the stream rejects with `AmspHttpError` (`status`, `code`, `message`); a stream that ends or breaks before `[DONE]` rejects with `AmspStreamError`; aborting the `signal` rejects with its reason.
-- `agent()`, `session(id)`, `messages(id, page?)`, `approvals(id, wait?)`, `abort(id)` and `approve(id, toolCallId, decision)` call the other routes; `parseArguments(toolCall)` reads a tool call's JSON arguments.
+- `agent()`, `session(id)`, `messages(id, page?)`, `approvals(id, wait?)`, `abort(id)` and `approve(id, toolCallId, decision, approvalId?)` call the other routes; `parseArguments(toolCall)` reads a tool call's JSON arguments.
 
 ## Approvals
 
-When the agent's approval mode makes a call wait, the client answers for you. While a completed `tool_call` on the stream has no `approval_decision`, it long-polls `GET …/sessions/:id/approvals?wait=30`, hands each returned call to `onApproval(toolCall, origin, { sessionId })` once, and posts the answer. No callback, or one that throws, answers `deny`. The loop stops when every call has its decision or the run ends; the engine records a decision for every call, the automatic ones included.
+When the agent's approval mode makes a call wait, the client answers for you. While a completed `tool_call` on the stream has no `approval_decision`, it long-polls `GET …/sessions/:id/approvals?wait=30`, hands each returned call to `onApproval(toolCall, origin, { sessionId })`, and posts the answer. A call can be asked about again after its answer, when one of its paths leads outside the workspace by then. No callback, or one that throws, answers `deny`. The loop stops when every call has its decision or the run ends; the engine records a decision for every call, the automatic ones included.
 
 ## Follow a conversation
 

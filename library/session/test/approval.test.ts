@@ -3,7 +3,8 @@
  * modes that decide whether it is asked.
  *
  * - Given a line that clearly says yes or no, in English or Chinese, then that is the decision;
- *   Enter alone does what the prompt's capital says.
+ *   Enter alone does what the prompt's capital says. Before there was time to read the question a
+ *   yes, typed or by Enter alone, allows nothing and the question comes again; a no counts.
  * - Given any other line, then nothing is decided: the person is told so and asked again, and the
  *   input ending there denies.
  * - Given an input that is no terminal, then each line answers one question and any but a clear yes
@@ -14,14 +15,24 @@
  *   the question counts.
  * - Given several lines that come at once, then none of them answers, whatever they say, and none
  *   is left over for the question that follows; there, Enter alone answers nothing.
+ * - Given a question that is taken back while it stands there (another surface answered it, or its
+ *   run was stopped), then it answers null, also behind a pipe, whose next line stays for the next
+ *   question; what its reader was typing answers neither it nor the one that follows, which takes a
+ *   typed yes only.
  * - Given a value for what Enter alone does, then the keys the prompt offers and the reading of an
  *   empty line follow it.
  */
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PassThrough, Readable, Writable, type WritableOptions } from "node:stream";
+import { setTimeout as delay } from "node:timers/promises";
 import { toolCall } from "@prismshadow/penguin-core";
 import type { AmspRecord, ToolCallPayload } from "@prismshadow/penguin-core";
-import { makeApprove, promptApproval, resolveApprovalMode } from "../src/cli/approval.js";
+import {
+  makeApprove,
+  promptApproval,
+  resolveApprovalMode,
+  SETTLE_MS,
+} from "../src/cli/approval.js";
 import type { ApprovalMessages } from "../src/cli/approval.js";
 import { approvalAnswer, confirmed, type BareEnter } from "../src/cli/approval-answer.js";
 import { sessionruntimeEn } from "../src/cli/session-runtime.messages.js";
@@ -55,24 +66,45 @@ const perms: Record<string, "r" | "rw"> = {
 };
 const toolPermission = (name: string): "r" | "rw" | undefined => perms[name];
 
+/** How far the clock is ahead: the time to read a question is a gap on it, and no test waits for one. */
+let ahead = 0;
+/** The person has looked at what is on the screen. */
+const look = (): void => {
+  ahead += SETTLE_MS;
+};
+
+beforeEach(() => {
+  ahead = 0;
+  const now = Date.now;
+  vi.spyOn(Date, "now").mockImplementation(() => now() + ahead);
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
 /** A terminal that already holds `held`: the keys pressed while nothing was reading. */
 function terminal(held = "") {
   const input = Object.assign(new PassThrough(), {
     isTTY: true,
     isRaw: false,
-    setRawMode: () => input,
+    setRawMode(raw: boolean) {
+      input.isRaw = raw;
+      return input;
+    },
   });
   if (held !== "") input.write(held);
   return input;
 }
 
-/** Asks on a terminal where each question gets the next of `lines`, once it is on screen. */
+/** Asks on a terminal where each question gets the next of `lines`, once it was read there. */
 async function answered(lines: string[], { stream, text } = collector()) {
   const input = terminal();
   const questions = () => text().split("? Approve this tool call?").length - 1;
   const decision = promptApproval({ input, output: stream, t });
   for (const [at, line] of lines.entries()) {
     await vi.waitFor(() => expect(questions()).toBe(at + 1));
+    look();
     input.write(line);
   }
   return { decision: await decision, text: text() };
@@ -227,6 +259,7 @@ describe("promptApproval on a terminal", () => {
     setImmediate(() => input.write("\ny\n"));
     await vi.waitFor(() => expect(text()).toContain(t.approvePrompt("ask")));
     expect(text().split(t.approveUnclear())).toHaveLength(2);
+    look();
     input.write("y\n");
     expect(await decision).toBe("allow");
   });
@@ -235,6 +268,110 @@ describe("promptApproval on a terminal", () => {
     const { stream, text } = collector();
     expect(await promptApproval({ input: terminal("\x03"), output: stream, t })).toBe("deny");
     expect(text()).toBe("");
+  });
+});
+
+describe("a question on a terminal nobody has read yet", () => {
+  it.each(["\r", "y\r", "批准\r"])("is not allowed by %j, and comes again", async (yes) => {
+    const input = terminal();
+    const { stream, text } = collector();
+    const decision = promptApproval({ input, output: stream, t });
+    await vi.waitFor(() => expect(text()).toContain(t.approvePrompt()));
+    input.write(yes);
+    await vi.waitFor(() => expect(text()).toContain(t.approvePrompt("ask")));
+    expect(text()).toContain(t.approveTooSoon());
+    // Neither has anybody read it there yet.
+    input.write("y\r");
+    await vi.waitFor(() => expect(text().split(t.approvePrompt("ask"))).toHaveLength(3));
+    look();
+    input.write("y\r");
+    expect(await decision).toBe("allow");
+  });
+
+  it("takes a no at once", async () => {
+    const input = terminal();
+    const { stream, text } = collector();
+    const decision = promptApproval({ input, output: stream, t });
+    await vi.waitFor(() => expect(text()).toContain(t.approvePrompt()));
+    input.write("n\r");
+    expect(await decision).toBe("deny");
+  });
+});
+
+describe("a question that is taken back", () => {
+  /** A terminal and the questions on it. */
+  const open = () => {
+    const keys = terminal();
+    const { stream, text } = collector();
+    const ask = (over: { signal?: AbortSignal; swapped?: boolean } = {}) =>
+      promptApproval({ input: keys, output: stream, t, ...over });
+    const asks = (n: number, keysShown: string) =>
+      vi.waitFor(() => expect(text().split(keysShown).length - 1).toBe(n), 5_000);
+    return { keys, text, ask, asks };
+  };
+
+  it("answers null and leaves the terminal as it was", async () => {
+    const { keys, text, ask, asks } = open();
+    const gone = new AbortController();
+    const question = ask({ signal: gone.signal });
+    await asks(1, "[Y/n]");
+    keys.write("y");
+    gone.abort();
+    expect(await question).toBeNull();
+    expect(keys.isRaw).toBe(false);
+    const before = text();
+    expect(await ask({ signal: gone.signal })).toBeNull();
+    expect(text()).toBe(before);
+  });
+
+  it("answers null when it goes behind its line, while the rest of a paste is waited for", async () => {
+    const { keys, ask, asks } = open();
+    const gone = new AbortController();
+    const question = ask({ signal: gone.signal });
+    await asks(1, "[Y/n]");
+    keys.write("y\r");
+    gone.abort();
+    expect(await question).toBeNull();
+  });
+
+  it("hands none of its keys to the next one, which Enter alone does not allow", async () => {
+    const { keys, text, ask, asks } = open();
+    const next = ask({ swapped: true });
+    keys.write("y\r");
+    await delay(SETTLE_MS / 2);
+    keys.write("y\r");
+    expect(text()).toBe("");
+    await asks(1, "[y/n]");
+    look();
+    keys.write("\r");
+    await asks(2, "[y/n]");
+    expect(text()).toContain(t.approveUnclear());
+    look();
+    keys.write("y\r");
+    expect(await next).toBe("allow");
+  });
+
+  it("takes a no and Ctrl-C at the next one for a no", async () => {
+    const { keys, ask, asks } = open();
+    const next = ask({ swapped: true });
+    await asks(1, "[y/n]");
+    keys.write("n\r");
+    expect(await next).toBe("deny");
+    const third = ask({ swapped: true });
+    keys.write("\x03");
+    expect(await third).toBe("deny");
+  });
+
+  it("goes behind a pipe too, and leaves the pipe's next line to the next question", async () => {
+    const pipe = new PassThrough();
+    const { stream, text } = collector();
+    const gone = new AbortController();
+    const question = promptApproval({ input: pipe, output: stream, t, signal: gone.signal });
+    await vi.waitFor(() => expect(text()).toContain("[y/N]"));
+    gone.abort();
+    expect(await question).toBeNull();
+    pipe.write("y\n");
+    expect(await promptApproval({ input: pipe, output: stream, t, swapped: true })).toBe("allow");
   });
 });
 
