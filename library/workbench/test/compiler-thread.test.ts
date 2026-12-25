@@ -411,6 +411,30 @@ else process.send(up);
     expect(order).toEqual(["hangs", "b", "c"]);
   });
 
+  it("still gets the compiler ready after looking for hints", async () => {
+    const file = path.join(dir, "orders.mjs");
+    const seen = path.join(dir, "orders");
+    await fs.writeFile(
+      file,
+      `import { appendFileSync } from "node:fs";
+import { parentPort } from "node:worker_threads";
+const answer = (message) => (parentPort ? parentPort.postMessage(message) : process.send(message));
+answer({ ready: true });
+(parentPort ?? process).on("message", (order) => {
+  if ("nodeTypes" in order) appendFileSync(${JSON.stringify(seen)}, "ready ");
+  if ("hints" in order) answer({ id: order.id, output: [] });
+});
+`,
+    );
+    const thread = new CompilerThread(file, () => ({}) as never, { apart });
+    threads.push(thread);
+    expect(await thread.hints({ pages: [], components: [] })).toEqual([]);
+    thread.warm(null);
+    await expect
+      .poll(() => fs.readFile(seen, "utf8").catch(() => ""), { timeout: 30_000 })
+      .toBe("ready ");
+  });
+
   it("gives up looking for hints in words of its own", async () => {
     const file = path.join(dir, "silent.mjs");
     await fs.writeFile(
