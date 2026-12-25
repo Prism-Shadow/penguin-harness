@@ -1818,15 +1818,21 @@
     @apply gap-4 has-data-[size=sm]:gap-2.5 has-data-[size=xs]:gap-2 has-[>[data-slot=item-separator]]:gap-0;
   }
 
-  /* As far out as an Item's own room at the sides, so its words land on the edge above. */
+  /* As far out as an Item's own room at the sides, its edge included, so its words land on the edge
+     above. At the end no further than the page's gutter, which the scrollbar makes narrower. */
   .pk-item-group[data-flush] {
-    --item-room: --spacing(3);
-    width: calc(100% + 2 * var(--item-room));
-    margin-inline: calc(-1 * var(--item-room));
+    --item-room: calc(--spacing(3) + 1px);
+    --item-room-end: min(var(--item-room), var(--gutter-end, var(--item-room)));
+    width: calc(100% + var(--item-room) + var(--item-room-end));
+    margin-inline: calc(-1 * var(--item-room)) calc(-1 * var(--item-room-end));
   }
 
   .pk-item-group[data-flush]:has(> [data-size="xs"], > [data-slot="item-listitem"] > [data-size="xs"]) {
-    --item-room: --spacing(2.5);
+    --item-room: calc(--spacing(2.5) + 1px);
+  }
+
+  .pk-item-group[data-flush] .pk-item {
+    padding-inline-end: calc(var(--item-room-end) - 1px);
   }
 
   .pk-item-separator {
@@ -1834,8 +1840,8 @@
   }
 
   .pk-item-group[data-flush] .pk-item-separator {
-    max-width: calc(100% - 2 * var(--item-room));
-    margin-inline: var(--item-room);
+    max-width: calc(100% - var(--item-room) - var(--item-room-end));
+    margin-inline: var(--item-room) var(--item-room-end);
   }
 
   /* MARK: Inset Group */
