@@ -14,6 +14,9 @@
  * - And somebody who has scrolled up in a conversation, a little or more, stays on the line they
  *   read, in every frame; where its lines wrap anew, a word goes a line up or down at the most.
  * - And in a conversation the message box keeps to the messages' edge in every frame.
+ * - And beside a panel in full screen, on the right or at the bottom, its body and its tabs go with
+ *   the sidebar's edge all the way: no jump at the end, nothing over the sidebar's lists, and at
+ *   once with reduced motion.
  * - And while a reply is being written, what comes during the slide goes along with the rest.
  * - And where a grid takes another number of columns its cards keep to their cells, none across
  *   another, and in a grid of a few cards no place ever shows two names.
@@ -708,6 +711,301 @@ test("a panel that has just made room for the sidebar comes back from the edge",
     await page.waitForTimeout(400);
   }
 });
+
+/**
+ * Presses the sidebar's button beside a panel in full screen, and again after `turnAt` ms or, "at once",
+ * when the page has just turned and the edge has not left yet, with the machine `busy` for as many
+ * ms in the frame that answers each. Tells of every frame, as it was
+ * painted, where the card's edge stood, the panel's first tab and what its body shows first, whether
+ * the tab is seen there, and where the panel and the last button of its header ended.
+ *
+ * These are the page's own places. What the compositor moves by itself can be a frame ahead of them
+ * on the screen, and no place read in the page tells of that: `filmBesideGrown` does.
+ */
+const foldBesideGrown = (page, side, turnAt, busy = 0) =>
+  page.evaluate(
+    async ({ side, turnAt, busy }) => {
+      const dock = document.querySelector(`.pk-dock[data-side="${side}"]`);
+      const shown = (el) => el.getClientRects().length > 0;
+      const app = document.querySelector('[data-pane="right"] h1');
+      const [card, tab, body, box, last] = [
+        document.querySelector(".shell-card"),
+        dock.querySelector('[data-testid="dock-tab"]'),
+        app ?? [...dock.querySelectorAll("[data-dock-body] button")].find(shown),
+        dock.querySelector("[data-dock-content]"),
+        [...dock.querySelectorAll('[data-slot="dock-header"] button')].findLast(shown),
+      ];
+      const press = () => {
+        // Once the shell has turned: the page has its place in the frame after the next one.
+        const shell = new MutationObserver(() => {
+          shell.disconnect();
+          requestAnimationFrame(() => {
+            const until = performance.now() + busy;
+            while (performance.now() < until);
+          });
+        });
+        shell.observe(document.querySelector(".ui-shell"), { attributeFilter: ["data-sidebar"] });
+        // Between two frames, as a hand does: what a press starts has run on by the next one.
+        setTimeout(() => document.querySelector('[data-slot="window-nav"] button').click(), 4);
+      };
+      const frames = [];
+      // An observer tells the places of the frame itself: by the time it is read the app may have
+      // put right what that frame still showed.
+      const read = () => {
+        const painted = new IntersectionObserver((entries) => {
+          painted.disconnect();
+          const at = (el) => entries.find(({ target }) => target === el).boundingClientRect;
+          const { x, y, width, height } = tab.getBoundingClientRect();
+          const top = document.elementFromPoint(x + width / 2, y + height / 2);
+          frames.push({
+            card: at(card).x,
+            tab: at(tab).x,
+            body: at(body).x,
+            // Told only of a tab that still stands where it was painted: a press may have come since.
+            seen: tab.contains(top) || Math.abs(x - at(tab).x) > 1,
+            boxEnd: at(box).right,
+            lastEnd: at(last).right,
+          });
+        });
+        for (const el of [card, tab, body, box, last]) painted.observe(el);
+      };
+      read();
+      await new Promise(requestAnimationFrame);
+      const start = performance.now();
+      press();
+      let turned = turnAt === undefined || turnAt === "at once";
+      if (turnAt === "at once") {
+        const page = new MutationObserver(() => {
+          page.disconnect();
+          setTimeout(() => document.querySelector('[data-slot="window-nav"] button').click());
+        });
+        page.observe(document.querySelector(".ui-shell"), {
+          attributeFilter: ["data-page-folding"],
+        });
+      }
+      while (performance.now() - start < 1200) {
+        await new Promise(requestAnimationFrame);
+        read();
+        if (!turned && performance.now() - start >= turnAt) {
+          turned = true;
+          press();
+        }
+      }
+      return frames;
+    },
+    { side, turnAt, busy },
+  );
+
+/**
+ * Films a press of the sidebar's button beside a panel in full screen, and reads from the pictures
+ * where the card's edge was and where what the body shows first ended. Both are painted over for it:
+ * a red line at the window's bottom is as long as the edge is far, and the body's first thing is blue.
+ */
+async function filmBesideGrown(page, side) {
+  const levels = await page.evaluate((side) => {
+    const dock = document.querySelector(`.pk-dock[data-side="${side}"]`);
+    const shown = (el) => el.getClientRects().length > 0;
+    const body =
+      document.querySelector('[data-pane="right"] h1') ??
+      [...dock.querySelectorAll("[data-dock-body] button")].find(shown);
+    // At once: a button's colour fades, and the first picture has to have it.
+    body.style.transition = "none";
+    body.style.background = "#00f";
+    if (window.__edge === undefined) {
+      const line = (window.__edge = document.createElement("div"));
+      line.style.cssText = "position:fixed;left:0;bottom:0;height:6px;background:#f00;z-index:9999";
+      document.body.append(line);
+      const card = document.querySelector(".shell-card");
+      const follow = () => {
+        line.style.width = `${card.getBoundingClientRect().x}px`;
+        requestAnimationFrame(follow);
+      };
+      follow();
+    }
+    const { y, height } = body.getBoundingClientRect();
+    return { edge: innerHeight - 3, body: y + height - 3 };
+  }, side);
+  const film = await page.context().newCDPSession(page);
+  const pictures = [];
+  film.on("Page.screencastFrame", ({ data, sessionId }) => {
+    pictures.push(data);
+    film.send("Page.screencastFrameAck", { sessionId }).catch(() => {});
+  });
+  await film.send("Page.startScreencast", { format: "png", everyNthFrame: 1 });
+  await page.waitForTimeout(200);
+  await page.evaluate(() => document.querySelector('[data-slot="window-nav"] button').click());
+  await page.waitForTimeout(1000);
+  await film.send("Page.stopScreencast");
+  await film.detach();
+  // In the page itself, whose film is over: another page opened for it changes the size of the next.
+  const read = await page.evaluate(
+    async ({ pictures, levels, width }) => {
+      const frames = [];
+      for (const data of pictures) {
+        const picture = new Image();
+        picture.src = `data:image/png;base64,${data}`;
+        await picture.decode();
+        const canvas = new OffscreenCanvas(picture.width, picture.height);
+        const context = canvas.getContext("2d");
+        context.drawImage(picture, 0, 0);
+        const scale = picture.width / width;
+        // The end of what is red, or blue, on one line of the picture.
+        const end = (y, isIt) => {
+          const { data: line } = context.getImageData(0, Math.round(y), picture.width, 1);
+          for (let x = picture.width - 1; x >= 0; x--)
+            if (isIt(...line.subarray(4 * x, 4 * x + 3))) return (x + 1) / scale;
+          return null;
+        };
+        frames.push({
+          card: end(levels.edge * scale, (r, g, b) => r > 200 && g < 60 && b < 60),
+          bodyEnd: end(levels.body * scale, (r, g, b) => b > 200 && r < 60 && g < 60),
+        });
+      }
+      return frames;
+    },
+    { pictures, levels, width: 1440 },
+  );
+  // The first picture can be one from before the marks.
+  return read.slice(read.findIndex(({ card, bodyEnd }) => card !== null && bodyEnd !== null));
+}
+
+for (const [name, side, pick] of [
+  ["files beside the conversation", "right", "dock-pick-workspace"],
+  ["an app beside the conversation", "right", "应用中心"],
+  ["files under the conversation", "bottom", "dock-pick-workspace"],
+]) {
+  test(`a panel in full screen goes with the sidebar's edge: ${name}`, async ({ page }) => {
+    test.setTimeout(300_000);
+    await page.setViewportSize({ width: 1440, height: 860 });
+    await page.addInitScript(standInBridge, "darwin");
+    const pages = await shellPages(page, "still_grown", "password123");
+    await openShellPage(
+      page,
+      pages.find((entry) => entry.name === `${side} dock`),
+    );
+    const dock = page.locator(`.pk-dock[data-side="${side}"]`);
+    await (
+      pick.startsWith("dock-") ? dock.getByTestId(pick) : dock.getByRole("button", { name: pick })
+    )
+      .first()
+      .click();
+    await expect(dock.getByTestId("dock-tab").first()).toBeVisible();
+    await dock.getByTestId("dock-fullscreen").click();
+    await expect(dock).toHaveAttribute("data-fullscreen", "full");
+    await page.waitForTimeout(1000);
+    // Where all stands at rest, beside the open sidebar and the folded one.
+    const open = (await foldBesideGrown(page, side))[0];
+    await expect(page.locator(".ui-shell[data-folding]")).toHaveCount(0);
+    const folded = (await foldBesideGrown(page, side))[0];
+    expect(open.card - folded.card, "the edge's way").toBeGreaterThan(150);
+    // Between the two it stands by how far the edge has gone: what is centred goes half as far.
+    const bodyAt = ({ card }) =>
+      folded.body + ((open.body - folded.body) * (card - folded.card)) / (open.card - folded.card);
+    const tabAt = ({ card }) => Math.max(folded.tab, card + open.tab - open.card);
+
+    for (const [way, isFolded, turnAt, busy] of [
+      ["folding", false],
+      ["unfolding", true],
+      ["folding, turned back", false, 100],
+      ["unfolding, turned back", true, 100],
+      ["folding, turned back at once", false, "at once"],
+      ["unfolding, turned back at once", true, "at once"],
+      ["folding on a busy machine", false, undefined, 70],
+      ["unfolding on a busy machine", true, undefined, 70],
+      ["folding, turned back on a busy machine", false, 100, 70],
+      ["unfolding, turned back on a busy machine", true, 100, 70],
+    ]) {
+      await foldSidebar(page, isFolded);
+      await page.waitForTimeout(600);
+      const frames = await foldBesideGrown(page, side, turnAt, busy);
+      const rest = (turnAt === undefined) === isFolded ? open : folded;
+      expect.soft(frames.length, `${way}: frames`).toBeGreaterThan(10);
+      expect.soft(frames.at(-1), `${way}: the end`).toEqual({
+        card: expect.closeTo(rest.card, 0),
+        tab: expect.closeTo(rest.tab, 0),
+        body: expect.closeTo(rest.body, 0),
+        seen: true,
+        boxEnd: expect.closeTo(1440, 0),
+        lastEnd: expect.closeTo(rest.lastEnd, 0),
+      });
+      // From the first frame to the last: no strip of nothing between them, nothing over the sidebar.
+      const off = frames.map((frame) => frame.body - bodyAt(frame));
+      expect
+        .soft(
+          off.filter((px) => Math.abs(px) > 1),
+          `${way}: the body is off the edge, in px`,
+        )
+        .toEqual([]);
+      // Its far side is the window's: nothing of the page under it shows there.
+      expect
+        .soft(
+          frames.filter(
+            ({ boxEnd, lastEnd }) =>
+              Math.abs(boxEnd - 1440) > 1 || Math.abs(lastEnd - open.lastEnd) > 1,
+          ),
+          `${way}: the panel ends short of the window's end`,
+        )
+        .toEqual([]);
+      // The tab is the window's top row: it goes with the edge itself, to the end of the buttons.
+      if (side === "right")
+        expect
+          .soft(
+            frames.filter((frame) => Math.abs(frame.tab - tabAt(frame)) > STILL),
+            `${way}: the tab is off the edge`,
+          )
+          .toEqual([]);
+      expect
+        .soft(
+          frames.filter(({ seen }) => !seen),
+          `${way}: the tab is cut or covered`,
+        )
+        .toEqual([]);
+    }
+
+    // And on the screen, whoever moves it.
+    for (const [way, isFolded] of [
+      ["folding", false],
+      ["unfolding", true],
+    ]) {
+      const off = [];
+      for (let take = 0; take < 4; take++) {
+        await foldSidebar(page, isFolded);
+        await page.waitForTimeout(600);
+        const frames = await filmBesideGrown(page, side);
+        const [from, to] = [frames[0], frames.at(-1)];
+        for (const { card, bodyEnd } of [from, to])
+          expect([card, bodyEnd], `${way}, filmed: edge and body at rest`).not.toContain(null);
+        expect(Math.abs(to.card - from.card), `${way}, filmed: the edge's way`).toBeGreaterThan(
+          150,
+        );
+        for (const { card, bodyEnd } of frames) {
+          if ([from, to].some((rest) => Math.abs(card - rest.card) < 2)) continue;
+          const gone = (card - from.card) / (to.card - from.card);
+          off.push(bodyEnd - from.bodyEnd - gone * (to.bodyEnd - from.bodyEnd));
+        }
+      }
+      expect(off.length, `${way}, filmed: pictures of the way`).toBeGreaterThan(5);
+      expect
+        .soft(
+          off.filter((px) => Math.abs(px) > 2),
+          `${way}, filmed: the body is off the edge, in px`,
+        )
+        .toEqual([]);
+    }
+
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    for (const isFolded of [false, true]) {
+      await foldSidebar(page, isFolded);
+      await page.waitForTimeout(600);
+      const frames = await foldBesideGrown(page, side);
+      const between = frames.filter(({ body }) =>
+        [open.body, folded.body].every((x) => Math.abs(body - x) > STILL),
+      );
+      expect.soft(between, "reduced motion: nothing on its way").toEqual([]);
+      expect.soft(frames.at(-1).body).toBeCloseTo((isFolded ? open : folded).body, 0);
+    }
+  });
+}
 
 test("what a conversation shows goes to its place once, with no way back", async ({ page }) => {
   test.setTimeout(600_000);

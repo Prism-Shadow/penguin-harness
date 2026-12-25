@@ -215,25 +215,22 @@ body {
     --pane-header-height: var(--shell-row);
     border-block-end-width: 0;
   }
-  /* A right dock's header has the clock too: it has more than one thing to follow. */
-  /* ui-allow hand-css: the dock's header has the fold's clock, to keep clear of the window's buttons as they are passed */
-  .ui-shell .pk-dock-header,
-  .ui-shell .pk-dock-header::before {
+  /* The card has the clock. A right dock's header has only its value, for where it rests in full
+     screen. */
+  /* ui-allow hand-css: how far the dock's header keeps clear of this window's buttons in full screen */
+  .ui-shell .pk-dock-header {
     --fold: 1;
     --fold-x: calc(
       var(--sidebar-width-icon) + (var(--sidebar-width) - var(--sidebar-width-icon)) * var(--fold)
     );
-    transition: --fold var(--duration-spring-spatial-default) var(--ease-spring-spatial-default);
   }
-  /* ui-allow hand-css: the dock's header has the fold's clock, to keep clear of the window's buttons as they are passed */
-  .ui-shell[data-sidebar="collapsed"] .pk-dock-header,
-  .ui-shell[data-sidebar="collapsed"] .pk-dock-header::before {
+  /* ui-allow hand-css: how far the dock's header keeps clear of this window's buttons in full screen */
+  .ui-shell[data-sidebar="collapsed"] .pk-dock-header {
     --fold: 0;
   }
   /* The sidebar came back with a page that has no dock beside it: nothing moves (app-layout.tsx). */
   /* ui-allow hand-css: this app's switch between two columns moves nothing */
-  .ui-shell[data-column-at-once] :is(.shell-card, .pk-dock-header),
-  .ui-shell[data-column-at-once] .pk-dock-header::before {
+  .ui-shell[data-column-at-once] :is(.shell-card, .pk-dock-header) {
     transition: none;
   }
 
@@ -266,7 +263,8 @@ body {
   }
   /* A dock grown over the page is what the card holds: the right one's header is then the top row,
      its tabs clear of the window's buttons as a title is, and what it covers is not drawn, so it
-     needs no fill where the card or the chrome shows. */
+     needs no fill where the card or the chrome shows. Where it rests; its way with the sidebar's edge
+     is a part of the fold (web-app/fold-parts.ts). */
   /* ui-allow hand-css: a dock grown over the page (dock-frame.tsx), whose phases app code sets */
   .ui-shell .pk-dock[data-side="right"] [data-fullscreen] [data-slot="dock-header"] {
     padding-inline-start: calc(
@@ -280,16 +278,12 @@ body {
   .ui-shell .pk-dock[data-side="right"] .pk-dock-header {
     --cut: calc(var(--controls-room, 0px) + var(--switches) + var(--switches-edge));
     clip-path: inset(-100vh var(--cut) -100vh -100vw);
-    transition:
-      --fold var(--duration-spring-spatial-default) var(--ease-spring-spatial-default),
-      clip-path var(--duration-spring-spatial-default) var(--ease-spring-spatial-default);
+    transition: clip-path var(--duration-spring-spatial-default) var(--ease-spring-spatial-default);
   }
   /* ui-allow hand-css: the dock's header comes out from under this window's switches as the dock opens and closes */
   .ui-shell .pk-dock[data-side="right"][data-state="closed"] .pk-dock-header {
     clip-path: inset(-100vh calc(100% + var(--cut)) -100vh -100vw);
-    transition:
-      --fold var(--duration-spring-spatial-default) var(--ease-spring-spatial-default),
-      clip-path var(--duration-spring-spatial-fast) var(--ease-spring-spatial-fast);
+    transition: clip-path var(--duration-spring-spatial-fast) var(--ease-spring-spatial-fast);
   }
   /* Put on the page as it opens (the Dock's `appear`). */
   @starting-style {
@@ -298,9 +292,9 @@ body {
       clip-path: inset(-100vh calc(100% + var(--cut)) -100vh -100vw);
     }
   }
-  /* ui-allow hand-css: a dock that opens without motion still has the fold's clock */
+  /* ui-allow hand-css: a dock that opens without motion */
   .ui-shell .pk-dock[data-side="right"].transition-none .pk-dock-header {
-    transition-property: --fold;
+    transition: none;
   }
   /* ui-allow hand-css: this app's switch between two columns moves nothing */
   .ui-shell[data-column-at-once] .pk-dock[data-side="right"] .pk-dock-header {
