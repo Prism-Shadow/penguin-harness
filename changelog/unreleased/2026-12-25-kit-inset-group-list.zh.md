@@ -1,8 +1,8 @@
 # 一张卡片里的行可以是列表
 
-- **日期：** 2026-12-25
-- **类型：** feat
-- **范围：** `kit`
+- **Date:** 2026-12-25
+- **Type:** feat
+- **Scope:** `kit`
 
 [English](2026-12-25-kit-inset-group-list.md)
 
