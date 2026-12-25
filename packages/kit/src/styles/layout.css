@@ -95,9 +95,9 @@
 @source inline("[&>a:hover]:text-primary");
 @source inline("[&>a]:underline");
 @source inline("[&>a]:underline-offset-4");
+@source inline("[&>button:last-child]:rounded-full");
+@source inline("[&>button:last-child]:size-5");
 @source inline("[&>button]:hidden");
-@source inline("[&>button]:rounded-full");
-@source inline("[&>button]:size-5");
 @source inline("[&>img]:object-cover");
 @source inline("[&>input]:flex-1");
 @source inline("[&>span:last-child]:truncate");
@@ -636,7 +636,7 @@
 @source inline("has-[:focus-visible]:[--menu-item-focused:1]");
 @source inline("has-[>[data-slot=select-group]]:p-0");
 @source inline("has-[>a,>button]:hover:bg-muted/50");
-@source inline("has-[>button]:pe-0.5");
+@source inline("has-[>button:last-child]:pe-0.5");
 @source inline("has-[[aria-haspopup=menu][aria-expanded=true]]:bg-muted/50");
 @source inline("has-[select:disabled]:opacity-50");
 @source inline("has-aria-expanded:bg-muted/50");
