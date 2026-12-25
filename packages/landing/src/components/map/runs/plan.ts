@@ -57,11 +57,12 @@ export const WIDE: Plan = (() => {
   const chat = box(314, 458, 200);
   const page = box(308, 226, 136);
   const clock = box(308, 316, 136);
-  const above = (centre: Point, side: "left" | "right"): Way => ({
+  /** Beside the computer's name, which stands in the outer corner. */
+  const above = (centre: Point, side: -1 | 1): Way => ({
     points: [
-      { x: side === "left" ? model.x : model.x + model.width, y: 30 },
-      { x: centre.x, y: 30 },
-      pole(centre, WIDE_RADIUS, centre.x, -1),
+      { x: side < 0 ? model.x : model.x + model.width, y: 30 },
+      { x: centre.x - side * 24, y: 30 },
+      pole(centre, WIDE_RADIUS, centre.x - side * 24, -1),
     ],
   });
   /** To and from the chat app: two lines side by side, round one corner. */
@@ -91,8 +92,8 @@ export const WIDE: Plan = (() => {
     computers: { here: box(0, 92, 460, 322), there: box(540, 92, 292, 322) },
     boxes: { model, chat, page, clock },
     lines: {
-      "model=here": above(here, "left"),
-      "model=there": above(there, "right"),
+      "model=here": above(here, -1),
+      "model=there": above(there, 1),
       "page>here": { points: [{ x: page.x, y: out }, round(here, out, 1)] },
       "here>page": {
         points: [round(here, back, 1), { x: page.x, y: back }],
@@ -156,21 +157,29 @@ export function narrowPlan(route: RunRoute): Plan {
       plan.lines[back] = { points: upright(from).reverse(), number: middleOf(from) };
   };
   const inside = on === "here" && uses.has("page");
-  const top = foot + (inside ? 44 : 72);
+  // On a remote machine, your own computer comes below it, with its name above the page.
+  const passed = on === "there" && uses.has("page");
+  const top = foot + (inside ? 44 : passed ? 108 : 72);
   if (uses.has("clock")) {
     under("clock", box(12, top, 148, 56), middle - 34, 0);
     under("page", box(168, top, 148, 56), 0, middle + 34);
   } else {
-    const name = uses.has("page") ? "page" : "chat";
-    under(name, box(middle - 100, top, 200, 56), middle - 22, middle + 22);
+    under(
+      uses.has("page") ? "page" : "chat",
+      box(middle - 100, top, 200, 56),
+      middle - 16,
+      middle + 16,
+    );
   }
   const bottom = top + 56;
   plan.computers[on] = box(0, 84, NARROW_WIDTH, (inside ? bottom : foot) + 16 - 84);
-  if (route.id === "remote") {
-    // Your own computer below, with the page on it.
-    plan.computers.here = box(0, top - 16, NARROW_WIDTH, 116);
-    plan.lines["page>there"]!.words = { x: middle + 88, y: foot + 36 };
+  if (passed) {
+    plan.computers.here = box(0, top - 52, NARROW_WIDTH, 124);
+    // Between the two computers.
+    for (const line of ["page>there", "there>page"] as const)
+      plan.lines[line]!.number!.y = foot + 36;
+    plan.lines["page>there"]!.words = { x: middle + 80, y: foot + 36 };
   }
-  plan.height = route.id === "remote" ? top + 100 : inside ? bottom + 16 : bottom;
+  plan.height = uses.has("page") ? bottom + 16 : bottom;
   return plan;
 }

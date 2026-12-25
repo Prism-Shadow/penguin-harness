@@ -23,10 +23,10 @@ import { Features } from "../../components/map/features/features";
 import { Know } from "../../components/map/know";
 import { DetailPanel, ItemPanel } from "../../components/map/panel";
 import { Repositories } from "../../components/map/repositories";
-import { Runs } from "../../components/map/runs";
-import { SkillGuide } from "../../components/map/skill-guide";
+import { Runs } from "../../components/map/runs/runs";
 import { MapStateContext } from "../../components/map/state";
 import type { MapState } from "../../components/map/state";
+import { TakePart } from "../../components/map/take-part/take-part";
 import { useDocumentMeta } from "../../lib/document-meta";
 import { readAddress, writeAddress } from "../../lib/map/address";
 import { loadIndex, world } from "../../lib/map/data";
@@ -219,7 +219,10 @@ export function MapPage() {
         )}
         {atlas && atlas.guide.length > 0 && (
           <Part name="skills">
-            <SkillGuide guide={atlas.guide} />
+            <TakePart
+              guide={atlas.guide}
+              prompt={atlas.repositories?.setupPrompt[locale] ?? null}
+            />
           </Part>
         )}
         <Part name="know">
