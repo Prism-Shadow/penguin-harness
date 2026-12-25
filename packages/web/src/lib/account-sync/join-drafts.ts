@@ -10,12 +10,7 @@
  * Two kinds are not joined, and this side's stays: the create-organization form and a reply's form
  * answers. Their fields are values, and two halves of a value make none.
  */
-import {
-  behindMessage,
-  joinText,
-  joinUnknown,
-  type JoinedText,
-} from "@prismshadow/penguin-server/api";
+import { joinText, joinUnknown, type JoinedText } from "@prismshadow/penguin-server/api";
 import { randomHex } from "../random-id";
 
 export type Fields = Record<string, unknown>;
@@ -62,16 +57,6 @@ const isAnother = (was: Fields, mine: Fields): boolean =>
 /** The words of a box, by what both sides did since `was`. */
 function joinWords(was: Fields | undefined, theirs: Fields, mine: Fields): JoinedText {
   if (was === undefined) return joinUnknown(textOf(theirs), textOf(mine));
-  // Its message has gone since: what was typed right behind that is no part of its last word.
-  const message = textOf(was.sending);
-  // What is left has a name of its own, and can say the message's words again by chance.
-  const isOut = theirs.id !== was.id || !textOf(theirs).includes(message);
-  if (message !== "" && isOut) {
-    const apart = (box: Fields) => ({ ...box, text: behindMessage(textOf(box), message) });
-    const { text, place } = joinWords({ ...apart(was), sending: null }, theirs, apart(mine));
-    const isMoved = textOf(mine).startsWith(message);
-    return { text, place: (at) => place(isMoved && at > message.length ? at + 1 : at) };
-  }
   if (!isAnother(was, mine)) return joinText(textOf(was), textOf(theirs), textOf(mine));
   const added = joinText(textOf(was), textOf(theirs), "").text.trim();
   return theirs.id === mine.id

@@ -238,13 +238,6 @@ export function joinUnknown(theirs: string, mine: string): JoinedText {
   return joinText(isShared ? shared : "", theirs, mine);
 }
 
-/**
- * `text` with a space behind the message it begins with. Whoever types on after Enter often does so
- * right behind its last word, and the two are no one word: the message takes only its own along.
- */
-export const behindMessage = (text: string, message: string): string =>
-  text.startsWith(message) ? `${message} ${text.slice(message.length)}` : text;
-
 export function joinText(was: string, theirs: string, mine: string): JoinedText {
   if (theirs === was || theirs === mine) return { text: mine, place: (at) => at };
   const there = editsOf(was, theirs);

@@ -1329,11 +1329,7 @@ export type {
   DraftsPatchResponse,
   DraftsResponse,
 } from "@prismshadow/penguin-library-workspace/drafts";
-export {
-  behindMessage,
-  joinText,
-  joinUnknown,
-} from "@prismshadow/penguin-library-workspace/join-text";
+export { joinText, joinUnknown } from "@prismshadow/penguin-library-workspace/join-text";
 export type { JoinedText, Place } from "@prismshadow/penguin-library-workspace/join-text";
 export {
   DRAFTS_PATCH_MAX_ENTRIES,

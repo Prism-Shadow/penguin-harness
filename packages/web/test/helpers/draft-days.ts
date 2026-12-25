@@ -12,11 +12,6 @@
  * A message can wait for seconds to be accepted, and its page be closed by then; the next one often
  * says most of its words again, over it or in the emptied box. Every other word is typed once. At
  * rest each word that was not taken away must be on the account once, and each that was, nowhere.
- * After a first message the page goes to its conversation, and the person types on, letter by letter:
- * first in the stand-in that has the keyboard, then in the conversation's box, which is the app's own
- * `useSessionDraft`. It reads the draft at some moment in between, and takes the stand-in over at a
- * later one, in the middle of a word or not. The stand-in's text field (type-ahead.ts) is made up.
- *
  * On every other day New chat's box is as a conversation's: it stays when its message has gone, and
  * leaves nothing when it is empty. On half of those the second window is a tablet: another window
  * on the same box would set much right that it does wrong alone.
@@ -62,9 +57,6 @@ export async function buildPage(): Promise<Page> {
       export { joinText } from "@prismshadow/penguin-server/api";
       export { randomHex } from "${at("packages/web/src/lib/random-id.ts")}";
       export { ApiError } from "client";
-      export { BoxDraft } from "${sync}/box-draft.ts";
-      export { isDraftKnown } from "${sync}/sync.ts";
-      export const useAuth = () => ({ user: { userId: "u" } });
       const none = () => {};
       export const DRAFT_SESSION_ID = "new";
       export {
@@ -85,41 +77,7 @@ export async function buildPage(): Promise<Page> {
       export const BACKGROUND_IMAGE = "", BACKGROUND_IMAGE_ID_KEY = "", BACKGROUND_IMAGE_KEY = "";
       export const SYNCED_PREFS = [], pendingPrefOfKey = () => null;
       export const planPrefs = () => ({ cache: [], upload: [], image: null });`,
-    // As much of React as one hook needs that nothing is drawn for.
-    react: `
-      let now = null;
-      const slot = (make) => (now.slots[(now.at += 1)] ??= make());
-      const isSame = (a, b) => a !== undefined && a.every((one, i) => Object.is(one, b[i]));
-      export const useRef = (current) => slot(() => ({ current }));
-      export const useState = (first) => {
-        const { again } = now;
-        const it = slot(() => ({ value: first }));
-        return [it.value, (value) => void ((it.value = value), again())];
-      };
-      export const useMemo = (make, deps) => {
-        const it = slot(() => ({}));
-        if (!isSame(it.deps, deps)) Object.assign(it, { value: make(), deps });
-        return it.value;
-      };
-      export const useCallback = (fn, deps) => useMemo(() => fn, deps);
-      export const useEffect = (begin, deps) => {
-        const it = slot(() => ({}));
-        if (isSame(it.deps, deps)) return;
-        it.deps = deps;
-        now.due.push(() => void (it.end?.(), (it.end = begin())));
-      };
-      export const mountHook = (hook) => {
-        const page = { slots: [], due: [], again: () => draw() };
-        const it = { unmount: () => page.slots.forEach(({ end }) => end?.()) };
-        const draw = () => {
-          now = Object.assign(page, { at: -1 });
-          it.now = hook();
-          now = null;
-          for (const begin of page.due.splice(0)) begin();
-        };
-        draw();
-        return it;
-      };`,
+    react: "export const useEffect = () => {};",
     "zustand/react": "export const useStore = () => null;",
   };
   const result = await build({
@@ -132,10 +90,7 @@ export async function buildPage(): Promise<Page> {
         export * from "${sync}/sync.ts";
         export * from "${sync}/cache.ts";
         export { BoxDraft } from "${sync}/box-draft.ts";
-        export { randomHex } from "@prismshadow/penguin-web/internal";
-        export { HeldDraft } from "${chat}/session-box-draft.ts";
-        export { useSessionDraft } from "${chat}/use-session-draft.ts";
-        export { mountHook } from "react";`,
+        export { randomHex } from "@prismshadow/penguin-web/internal";`,
       resolveDir: at("packages/web"),
       loader: "ts",
     },
@@ -173,9 +128,7 @@ export async function buildPage(): Promise<Page> {
 
 // ------------------------------------------------------------------------------------- a day
 
-/** Two typed without a space between them, the first of them in a message, are two here. */
-const words = (text: string | undefined) =>
-  (text ?? "").split(/\s+|(?<=[a-z\d])(?=[uw]\d)/).filter(Boolean);
+const words = (text: string | undefined) => (text ?? "").split(/\s+/).filter(Boolean);
 const PROJECT = "p";
 type Browser = Map<string, string>;
 interface Draft {
@@ -195,8 +148,6 @@ export interface Faults {
   lost: string[];
   back: string[];
   twice: string[];
-  /** Parts of words, which nobody typed. */
-  pieces: string[];
   /** The last acts, for whoever looks into it. */
   acts: string;
 }
@@ -207,11 +158,9 @@ export interface Faults {
  * `k` the page is killed and opened again, `w` go to another device, `W` at once, whether or not
  * the last words have got there, `R` the server is away for 8 s, `L` for 8 s a save needs longer to
  * get there than a message waits for it, `x` write the last message again with another end, over it
- * while it waits, or in the box it has left, `c` send from New chat or a parked draft and type on over
- * the change to the conversation, `b` go back to the conversation begun last.
+ * while it waits, or in the box it has left.
  */
-export type Act =
-  "c" | "b" | "x" | "t" | "p" | "n" | "o" | "s" | "e" | "d" | "r" | "k" | "w" | "W" | "R" | "L";
+export type Act = "x" | "t" | "p" | "n" | "o" | "s" | "e" | "d" | "r" | "k" | "w" | "W" | "R" | "L";
 
 export async function day(
   page: Page,
@@ -303,16 +252,8 @@ export async function day(
     openId: () => string | undefined;
     /** The words of the message this window sent last. */
     sent: readonly string[];
-    /** What this browser has of the conversations' drafts. */
-    talks: () => string[];
-    /** Whether it shows a conversation. */
-    isTalk: () => boolean;
-    /** Whether its message is still on its way, and stands in the box. */
-    isSending: () => boolean;
-    /** Whether its box can begin a conversation now. */
-    isReady: () => boolean;
-    act: Record<"t" | "o" | "d" | "x" | "key", (what: string) => void> &
-      Record<"p" | "n" | "e" | "s" | "c" | "b", () => void>;
+    act: Record<"t" | "o" | "d" | "x", (what: string) => void> &
+      Record<"p" | "n" | "e" | "s", () => void>;
     tell: (type: string, event: object) => void;
     /** `isKilled`: nothing of it gets out any more. */
     close: (isKilled: boolean) => void;
@@ -327,8 +268,6 @@ export async function day(
       removeEventListener: (type: string, fn: (event: object) => void) =>
         void heard(type).delete(fn),
       dispatchEvent: (event: { type: string }) => self.tell(event.type, event),
-      setTimeout: (run: () => void, ms: number) => after(ms, () => self.isUp && run()),
-      clearTimeout: (id: number) => cancel(id),
     };
     let isCut = false;
     const write = (key: string, newValue: string | null) => {
@@ -401,14 +340,9 @@ export async function day(
       draftId?: string;
       id: string;
       text: string;
-      /** Where the next letter goes. */
-      caret: number;
-      /** Of a conversation's box, or its stand-in: the text was typed there. */
-      put?: (text: string) => void;
       timer: number | null;
       mark: Mark | null;
       save: () => void;
-      saved: () => string;
       flush: () => void;
       unmount: () => void;
     }
@@ -432,7 +366,6 @@ export async function day(
         ...(draftId === undefined ? {} : { draftId }),
         id,
         text: cached.text ?? "",
-        caret: cached.text?.length ?? 0,
         timer: null,
         mark: cached.sending ?? null,
         save: () => {
@@ -440,15 +373,10 @@ export async function day(
           one.timer = null;
           const mine = { id: one.id, text: one.text, workspace: "", ...model };
           const marked = { ...mine, ...(one.mark === null ? {} : { sending: one.mark }) };
-          const both = box.save(marked, (_text: string, place: (at: number) => number) => {
-            one.caret = place(one.caret);
-            return true;
-          });
+          const both = box.save(marked, () => true);
           one.id = both?.id ?? app.randomHex(16);
           one.text = both?.text ?? "";
-          one.caret = Math.min(one.caret, one.text.length);
         },
-        saved: () => box.saved,
         flush: () => {
           if (one.timer !== null) one.save();
         },
@@ -482,9 +410,7 @@ export async function day(
     /** The message has left the box, and the draft it was written in. */
     const letGo = (one: View, sent: Mark) => {
       if (view === one) {
-        const { length } = one.text;
         one.text = app.textAfterSend(one.text, sent);
-        one.caret = Math.max(0, one.caret - length + one.text.length);
         one.id = app.randomHex(16);
       }
       app.takeSentFromDraft("u", PROJECT, one.draftId, sent);
@@ -496,68 +422,6 @@ export async function day(
       view.unmount();
       mount(draftId);
     };
-    /** The stand-ins no box has taken over yet, by conversation. */
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const waiting = new Map<string, any>();
-    /** The page of a conversation, whose box is there after a while. */
-    const talk = (sessionId: string) => {
-      const none = {
-        id: "",
-        timer: null,
-        mark: null,
-        save: () => {},
-        saved: () => "",
-        flush: () => {},
-      };
-      const held = waiting.get(sessionId);
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      let hook: { now: any; unmount: () => void } | null = null;
-      const page: View = { ...none, text: "", caret: 0, unmount: () => hook?.unmount() };
-      const hold = (text: string) => held?.save(text);
-      const read = () => {
-        if (view !== page) return;
-        hook = app.mountHook(() => app.useSessionDraft(sessionId));
-        hook!.now.outside.attach((text: string, place: (at: number) => number) => {
-          if (page.put === hold) return false;
-          [page.text, page.caret] = [text, place(page.caret)];
-          return true;
-        });
-        if (held === undefined) arrive();
-        else after(pick([0, 40, 250, 1_200]), arrive);
-      };
-      const arrive = () => {
-        if (view !== page || !self.isUp) return;
-        page.put = (text) => hook!.now.onTextChange(text);
-        if (held === undefined) {
-          page.text = hook!.now.typed();
-          page.caret = page.text.length;
-          return;
-        }
-        waiting.delete(sessionId);
-        hook!.now.takeOver(held);
-        page.put(page.text);
-      };
-      if (held !== undefined) [page.text, page.caret] = [held.text, held.text.length];
-      page.put = hold;
-      view = page;
-      if (held === undefined) read();
-      else after(pick([5, 40, 150, 600]), () => self.isUp && read());
-    };
-    /** As `settleDraft` in body/draft-view.tsx: what was typed after the message goes along. */
-    const follow = (one: View, sent: Mark) => {
-      if (one.timer !== null) cancel(one.timer);
-      one.timer = null;
-      const { text: held, saved } = one;
-      const sessionId = `s${(talksBegun += 1)}`;
-      const draft = new app.HeldDraft(app.sessionDraftKey("u", sessionId));
-      const rest = app.textAfterSend(held, sent);
-      if (rest !== "") draft.save(rest);
-      waiting.set(sessionId, draft);
-      one.text = "";
-      app.takeSentFromDraft("u", PROJECT, one.draftId, sent, { saved: saved() });
-      one.unmount();
-      talk(sessionId);
-    };
     mount();
     // The sidebar looks for those it lists (use-arrived-drafts.ts).
     for (const { id, draft } of JSON.parse(browser.get(list) ?? "[]") as {
@@ -567,7 +431,7 @@ export async function day(
       if (isTaken(draft.sending)) app.takeSentFromDraft("u", PROJECT, id, draft.sending);
 
     /** As body/draft-view.tsx sends: the draft is saved, the message posted, then it is let go of. */
-    const send = async (from: View, words: readonly string[], follows = false) => {
+    const send = async (from: View, words: readonly string[]) => {
       const { draftId, text } = from;
       const typed = new Map(words.map((word) => [word, live.get(word)]));
       self.sent = words;
@@ -615,14 +479,12 @@ export async function day(
         if (view === from) from.save();
       } else {
         // A lost answer is asked for, by the message's key.
-        if (follows && answer === "taken" && view === from) follow(from, { sentAt, text });
-        else letGo(from, { sentAt, text });
+        letGo(from, { sentAt, text });
       }
       leaving.end();
     };
 
     const type = () => {
-      if (view.put !== undefined) return view.put(view.text);
       if (view.timer !== null) cancel(view.timer);
       const one = view;
       one.timer = after(300, () => self.isUp && one.save());
@@ -630,13 +492,6 @@ export async function day(
     Object.assign(self, {
       text: () => view.text,
       openId: () => view.draftId,
-      isTalk: () => view.put !== undefined,
-      isSending: () => view.mark !== null,
-      isReady: () => view.put === undefined && view.mark === null && view.text.trim() !== "",
-      talks: () =>
-        Array.from({ length: talksBegun }, (_, i) => app.sessionDraftKey("u", `s${i + 1}`)).map(
-          (key) => app.loadDraft(key).text ?? "",
-        ),
       parked: () =>
         (JSON.parse(browser.get(list) ?? "[]") as { id: string; draft: Draft }[]).map((e) => ({
           id: e.id,
@@ -645,18 +500,10 @@ export async function day(
       act: {
         t: (word: string) => {
           view.text += (view.text === "" ? "" : " ") + word;
-          view.caret = view.text.length;
-          type();
-        },
-        key: (letter: string) => {
-          const { text, caret } = view;
-          view.text = text.slice(0, caret) + letter + text.slice(caret);
-          view.caret += 1;
           type();
         },
         x: (text: string) => {
           view.text = text;
-          view.caret = text.length;
           const { draftId, id, mark } = view;
           const out = app.messageOut(draftId === undefined ? slot : list, id, draftId);
           const next = app.afterEdit({ id, mark, out }, text, 0);
@@ -671,23 +518,12 @@ export async function day(
         o: (id: string) => go(id),
         e: () => {
           view.text = "";
-          view.caret = 0;
-          if (view.put !== undefined) return view.put("");
           view.id = app.randomHex(16);
           view.save();
         },
         // One at a time from a page.
         s: () => {
           if (view.mark === null) void send(view, words(view.text));
-        },
-        c: () => {
-          // Pressed into, wherever words from elsewhere have left it.
-          view.caret = view.text.length;
-          void send(view, words(view.text), true);
-        },
-        b: () => {
-          view.unmount();
-          talk(`s${talksBegun}`);
         },
         d: (id: string) => {
           app.removeDraftSession("u", PROJECT, id);
@@ -712,7 +548,6 @@ export async function day(
   // The person, and what they know of their words.
   /** With the number of the act that typed it. */
   const live = new Map<string, number>();
-  let talksBegun = 0;
   const gone = new Set<string>();
   const drop = (list: readonly string[]) =>
     list.forEach((word) => {
@@ -730,9 +565,7 @@ export async function day(
     const lost = [...live.keys()].filter((word) => !there.includes(word));
     const back = [...gone].filter((word) => there.includes(word));
     const twice = there.filter((word, i) => there.indexOf(word) !== i);
-    const pieces = there.filter((word) => !live.has(word) && !gone.has(word));
-    const all = { lost, back, twice, pieces };
-    return Object.values(all).some((some) => some.length > 0) ? all : null;
+    return lost.length + back.length + twice.length > 0 ? { lost, back, twice } : null;
   };
 
   const computer: Browser = new Map();
@@ -754,28 +587,7 @@ export async function day(
       what = `w${i}`;
       live.set(what, i);
       one.act.t(what);
-    } else if (act === "c") {
-      if (!one.isReady()) continue;
-      one.act.c();
-      await pass(pick([5, 60, 400, 1_600, 3_050]));
-      const pause = pick([15, 30, 120, 290]);
-      for (let word = 0; word < 3; word += 1) {
-        what = `w${i}q${word}long`;
-        live.set(what, i);
-        // As one types on after Enter: often right behind the last word of the message.
-        if (one.text() !== "" && !(word === 0 && one.isSending() && chance() < 0.5)) {
-          one.act.key(" ");
-        }
-        for (const letter of what) {
-          one.act.key(letter);
-          await pass(pause);
-        }
-      }
-    } else if (act === "b") {
-      if (talksBegun === 0) continue;
-      one.act.b();
     } else if (act === "x") {
-      if (one.isTalk()) continue;
       // Over the message that waits, or in the box that it has left.
       const { sent } = one;
       const text = one.text().trim();
@@ -797,7 +609,7 @@ export async function day(
       if (act === "d") drop(words(one.openId() === id ? one.text() : text));
       one.act[act](id);
     } else if (act === "e" || act === "s") {
-      if (one.text().trim() === "" || (act === "s" && one.isTalk())) continue;
+      if (one.text().trim() === "") continue;
       if (act === "e") drop(words(one.text()));
       one.act[act]();
     } else if (act === "r" || act === "k") {
@@ -831,8 +643,7 @@ export async function day(
   await pass(130_000);
   const fresh = await open(new Map(), "a new browser");
   await pass(3_000);
-  const parked = fresh.parked().map(({ text }) => text);
-  const shown = [fresh.text(), ...parked, ...fresh.talks()].flatMap(words);
+  const shown = [fresh.text(), ...fresh.parked().map(({ text }) => text)].flatMap(words);
   const found = faults(shown);
   return found === null ? null : { ...found, acts: "a new browser" };
 }

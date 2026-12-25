@@ -897,7 +897,7 @@ export function DraftView({
     (sent: SentDraft, sessionId: string, follows: boolean) => {
       // The pending save would write the message back.
       cancelPendingSave();
-      const saved = box?.saved ?? "";
+      const held = textRef.current;
       markRef.current = null;
       idRef.current = randomHex(16);
       // A sent prefill has done its job; the unmount that follows has nothing left to drop.
@@ -921,12 +921,12 @@ export function DraftView({
       // From the draft that holds it by now: the page may have been left and its draft parked, and
       // the new-chat slot may hold what was written since, here or in another window. A sent
       // parked draft disappears from the list.
-      const taken = takeSentFromDraft(userId, projectId, draftId, sent, follows ? { saved } : {});
+      const taken = takeSentFromDraft(userId, projectId, draftId, sent, follows ? { held } : {});
       if (!openRef.current || follows || !taken) return;
       const attached = uploads !== undefined && !uploads.tray.isEmpty;
       if (rest.text !== "" || rest.skills.length > 0 || attached) persistRef.current();
     },
-    [cancelPendingSave, box, userId, projectId, draftId, uploads, workspaceMachine, uiScopeKey],
+    [cancelPendingSave, userId, projectId, draftId, uploads, workspaceMachine, uiScopeKey],
   );
 
   const selectAgent = (a: AgentSummary) => {

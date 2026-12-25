@@ -39,11 +39,6 @@ export class BoxDraft<T extends { id?: string; text?: string }> {
     private was: T,
   ) {}
 
-  /** The box's text as its last save left it: what is cached and differs came from elsewhere. */
-  get saved(): string {
-    return textOf(this.was as Fields);
-  }
-
   /**
    * Caches `mine`, the box's draft as it is now, together with what was written elsewhere, and
    * gives the box those words. Returns the draft the page holds then, and null while the box can't
