@@ -489,7 +489,6 @@ export function PluginsTab({
         >
           {lists?.installed.skills.map(skillRows.row)}
         </PartList>
-        {!system && skillsSwitch.promptSection}
       </>
     ),
     hooks: () => (
@@ -590,6 +589,7 @@ export function PluginsTab({
                 : S.agent.systemInventoryHint
               : S.agentPlugins.desc[subPage]}
           </InsetGroupFootnote>
+          {subPage === "skills" && !system && skillsSwitch.promptSection}
         </>
       )}
 
