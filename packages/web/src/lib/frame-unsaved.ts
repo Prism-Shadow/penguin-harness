@@ -15,7 +15,7 @@
  * doesn't end it: the new version waits (library/workbench/src/web/workbenches/workbench-frame.tsx).
  */
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
-import { confirmDiscard, useUnsavedChanges } from "@prismshadow/penguin-kit";
+import { confirmDiscard, hasUnsaved, useUnsavedChanges } from "@prismshadow/penguin-kit";
 import { setCloseGuard } from "./dock-close-guard";
 import { useAskBeforeLeaving } from "./use-ask-before-leaving";
 import "./unsaved/join-forms";
@@ -42,6 +42,9 @@ const running = new Map<object, string>();
 export function hasUnsavedPages(projectId?: string): boolean {
   return [...running.values()].some((project) => project !== projectId);
 }
+
+/** Whether anything here has edits: a form of the app's own or an app's page. Signing out ends both. */
+export const holdsUnsaved = (): boolean => hasUnsaved() || hasUnsavedPages();
 
 /** Takes a step that ends the running apps: at once, or after the person has discarded the edits. */
 export async function leaveRunningPages(step: () => void, projectId?: string): Promise<void> {

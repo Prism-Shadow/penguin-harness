@@ -2337,8 +2337,8 @@ export const en: Strings = {
     logout: "Sign out",
     /** The sign-out confirmation: dialog name and body. */
     logoutConfirmTitle: "Sign out?",
-    logoutConfirmBody:
-      "This ends your session here and returns to the login page. Running conversations keep going on the server.",
+    logoutConfirmBody: (unsaved: boolean): string =>
+      `This ends your session here and returns to the login page. Running conversations keep going on the server.${unsaved ? " Some changes aren't saved and will be lost." : ""}`,
     admin: "Admin",
     /** Login footer: the offline rescue for a forgotten admin password (other users ask the admin instead); the command follows on a line of its own. */
     forgotAdminNote: "Forgot the admin password? Stop the server, then run:",
