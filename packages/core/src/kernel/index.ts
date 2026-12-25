@@ -52,6 +52,7 @@ export {
   moduleMetaOf,
   ModuleBootError,
   Provide,
+  resolvedWiring,
   Use,
   wire,
 } from "./module.js";

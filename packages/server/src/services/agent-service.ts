@@ -12,6 +12,8 @@ import type { LibraryPlugin } from "@prismshadow/penguin-core";
 import type { ClassCtx } from "@prismshadow/penguin-core/kernel";
 import type { Paths } from "../hmr/capabilities.js";
 import type { DocsSync } from "./docs-sync.js";
+import type { StartupHooks } from "@prismshadow/penguin-library-platform/startup-hooks";
+import type { Errors } from "@prismshadow/penguin-library-observability";
 import type { AgentIndex } from "@prismshadow/penguin-library-project";
 import type { PluginLibrary } from "@prismshadow/penguin-library-plugin/library-module";
 import type { PluginModules } from "@prismshadow/penguin-library-plugin/mechanisms";
@@ -52,6 +54,9 @@ export class AgentServiceProvider {
   @Use() private readonly pluginModules!: PluginModules;
   @Use() private readonly engines!: AgentStateEngines;
   @Use() private readonly docsSync!: DocsSync;
+  /** The App's startup slot: the deletion sweep is registered there (see setup). */
+  @Use() private readonly startupHooks!: StartupHooks;
+  @Use() private readonly errors!: Errors;
   @Provide() AgentLifecycle!: AgentLifecycle;
   @Provide() AgentService!: AgentService;
 
@@ -126,5 +131,18 @@ export class AgentServiceProvider {
     // The service's own setup ran on its node before the move; its dispose effect (ending the
     // generation's removals) rides this node's context now.
     await this.AgentService.setup(ctx);
+    // Deleted Agents whose files a stopped process had not finished removing: removed now, in
+    // the background, the way the delete itself removes them — over the App's startup slot
+    // (the boot runs it once the whole tree is up), fire-and-forget.
+    const agentService = this.AgentService;
+    this.startupHooks.onStart(
+      "agents.resume-deletions",
+      () => {
+        void agentService.resumeDeletions().catch((err: unknown) => {
+          this.errors.record({ source: "process", err, code: "agent_purge_failed" });
+        });
+      },
+      { priority: 500 },
+    );
   }
 }

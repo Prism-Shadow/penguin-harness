@@ -11,11 +11,11 @@ import type {
   Channels,
   Clock,
   Config,
-  Db,
   Hmr,
   Log,
   ReassemblyChange,
 } from "../hmr/capabilities.js";
+import type { PluginMachineId } from "@prismshadow/penguin-library-plugin/ports";
 import { userChannelKey } from "../http/user-channel.js";
 import { assemblePluginModulesService } from "@prismshadow/penguin-library-plugin/plugin-modules-service";
 import type { PluginLibrary } from "@prismshadow/penguin-library-plugin/library-module";
@@ -41,7 +41,7 @@ export class PluginModulesServiceProvider {
   @Use() private readonly config!: Config;
   @Use() private readonly hmr!: Hmr;
   @Use() private readonly projectConfig!: ProjectConfigStore;
-  @Use() private readonly db!: Db;
+  @Use() private readonly machineId!: PluginMachineId;
   @Use() private readonly library!: PluginLibrary;
   @Use() private readonly ledger!: PluginModuleRequests;
   @Use() private readonly preinstalls!: PluginModulePreinstalls;
@@ -55,12 +55,18 @@ export class PluginModulesServiceProvider {
 
   setup() {
     const channels = this.channels;
+    const machineId = this.machineId;
     this.pluginModules = assemblePluginModulesService({
       config: this.config,
       hmr: this.hmr,
       apply: this.#apply,
       projectConfig: this.projectConfig,
-      db: this.db,
+      // This server's machine id, over the machines domain (which owns the repo and the
+      // mint-on-first-boot): the plugin service reads it through the port, it never
+      // touches the database itself.
+      machineIdSource: {
+        ownId: () => machineId.ownId(),
+      },
       library: this.library,
       ledger: this.ledger,
       preinstalls: this.preinstalls,

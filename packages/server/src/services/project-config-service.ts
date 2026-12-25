@@ -7,6 +7,8 @@
  */
 import { Module, Provide, Use } from "@prismshadow/penguin-core/kernel";
 import type { Paths } from "../hmr/capabilities.js";
+import type { StartupHooks } from "@prismshadow/penguin-library-platform/startup-hooks";
+import type { Errors } from "@prismshadow/penguin-library-observability";
 import type {
   ModelOffPeakSchedules,
   ModelPromotions,
@@ -26,6 +28,9 @@ export class ProjectConfigServiceProvider {
   @Use() private readonly offPeakSchedules?: ModelOffPeakSchedules;
   @Use() private readonly providerAuthTokens?: ModelProviderAuthTokens;
   @Use() private readonly dataMigrations?: ProjectDataMigrations;
+  /** The App's startup slot: the stored-config migration is registered there (see setup). */
+  @Use() private readonly startupHooks!: StartupHooks;
+  @Use() private readonly errors!: Errors;
   @Provide() ProjectConfigStore!: ProjectConfigStore;
   @Provide() ProjectConfigService!: ProjectConfigService;
 
@@ -38,5 +43,24 @@ export class ProjectConfigServiceProvider {
       dataMigrations: this.dataMigrations,
     });
     this.ProjectConfigStore = this.ProjectConfigService;
+    // Startup: every Project's config through the server's read path once, before anything
+    // opens one — its one-time migrations (core's, and the server's own that need the
+    // catalog) write back there, and a Session the schedulers resume reads its file with
+    // core's loader, which runs only core's. Blocking: the boot waits for it, and the hooks
+    // after it run only once it has settled. A failure must not block the boot — it is
+    // recorded here; each file is read again, and written back, at its next read through the
+    // server. Goes with the migrations at 0.3.0.
+    const service = this.ProjectConfigService;
+    this.startupHooks.onStart(
+      "projects.config-migration",
+      // The caught promise IS the hook's start: `blocking` makes the boot wait for the
+      // migration to settle, and a failure is recorded here, never thrown — each file is
+      // read again, and written back, at its next read through the server.
+      () =>
+        service.migrateStoredConfigs().catch((err: unknown) => {
+          this.errors.record({ source: "process", err, code: "config_migration_failed" });
+        }),
+      { priority: 100, blocking: true },
+    );
   }
 }
