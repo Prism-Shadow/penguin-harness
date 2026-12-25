@@ -29,9 +29,7 @@ import type {
   WeChatBindingInfo,
   WeChatScanPollResponse,
 } from "@prismshadow/penguin-library-messaging/vocabulary";
-import { Button, Field, FieldError, FieldLabel, Input } from "@prismshadow/penguin-kit";
-// The app's toasts still render through the UI package's toaster (p4.md).
-import { toastError, toastInfo, toastSuccess } from "@prismshadow/penguin-ui";
+import { Button, Field, FieldError, FieldLabel, Input, toast } from "@prismshadow/penguin-kit";
 import * as api from "@prismshadow/penguin-web/internal";
 import { apiErrorText, S, toastApiError } from "@prismshadow/penguin-web/internal";
 import { ScanCard, ScanStartButton } from "./qq-scan-connect";
@@ -251,16 +249,16 @@ export function WeChatScanConnect({
         }
         setPhase({ kind: "idle" });
         if (step.kind === "bound") {
-          toastSuccess(S.wechat.scanDone(step.botId));
+          toast.success(S.wechat.scanDone(step.botId));
           if (step.binding !== undefined) onBound(step.binding);
           return;
         }
         // A run of failed polls says nothing about the server, so the task may well still be
         // live: it is released here the way cancel and unmount release one.
         if (step.releaseTask) void api.cancelWeChatScan(sessionId, taskId).catch(() => {});
-        if (step.tone === "info") toastInfo(step.notice);
+        if (step.tone === "info") toast.info(step.notice);
         else if ("error" in step) toastApiError(step.error, { text: step.notice });
-        else toastError(step.notice);
+        else toast.error(step.notice);
       })();
     }, pollMs);
     return () => {
