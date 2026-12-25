@@ -90,10 +90,28 @@ test("a provider added by its address joins the list", async ({ page }) => {
   await form.getByRole("button", { name: "Import 1 model" }).click();
   await expect(form).toBeHidden();
   await entry(page, "test-import").click();
-  await expect(pane(page, "test-import").locator("[data-model]")).toHaveCount(1);
+  const imported = pane(page, "test-import");
+  await expect(imported.locator("[data-model]")).toHaveCount(1);
+  // Deleted while it is open on a narrow page, it leaves the list, not a provider nobody opened.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(imported).toBeVisible();
+  await imported.getByRole("button", { name: /^More/ }).click();
+  await page.getByRole("menuitem", { name: "Delete provider" }).click();
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: /^Delete/ })
+    .click();
+  for (const again of [false, true]) {
+    if (again) await page.reload();
+    await expect(entry(page, "deepseek")).toBeVisible();
+    await expect(entry(page, "test-import")).toHaveCount(0);
+    await expect(page.locator("section[data-provider]")).toBeHidden();
+  }
 });
 
-test("what is open stays when the page gets narrow, with the words typed in it", async ({ page }) => {
+test("what is open stays when the page gets narrow, with the words typed in it", async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await provisionAndLogin(page.request, "modelstays", "password123");
   await setAccountPrefs(page.request, { lang: "en", initialPasswordBannerDismissed: true });
@@ -133,6 +151,21 @@ test("a narrow page has the list, then the provider with the way back", async ({
   await expect(back).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(entry(page, "deepseek")).toBeFocused();
+  // Who went back to the list finds the list again after a chat: the page stays in memory.
+  await page.goto("/chat/new");
+  await page.evaluate(() => {
+    history.pushState(null, "", "/models");
+    dispatchEvent(new PopStateEvent("popstate"));
+  });
+  await entry(page, "deepseek").click();
+  await expect(pane(page, "deepseek")).toBeVisible();
+  await back.click();
+  await expect(entry(page, "deepseek")).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL(/\/chat/);
+  await page.goForward();
+  await expect(entry(page, "deepseek")).toBeVisible();
+  await expect(page.locator("section[data-provider]")).toBeHidden();
   // Nothing is wider than the page.
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth),

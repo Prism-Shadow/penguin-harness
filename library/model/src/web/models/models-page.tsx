@@ -1055,7 +1055,11 @@ export function ModelsPage() {
   const filter = useDeferredValue(query);
   /** The entry of the list last chosen, per Project in this browser (chosen-provider.ts). */
   const [chosen, setChosen] = useState<string | null>(() => loadChosenProvider(projectId));
+  // Back on the page, what was on screen stands: the list too, for who went back to it.
+  const chosenFor = useRef(projectId);
   useEffect(() => {
+    if (chosenFor.current === projectId) return;
+    chosenFor.current = projectId;
     const last = loadChosenProvider(projectId);
     setChosen(last);
     setDetail(last !== null);
@@ -1963,7 +1967,7 @@ export function ModelsPage() {
       {rows === null ? (
         // A failed load says so above, with nothing below pretending to load.
         loadError === null && (
-          <ListDetail aria-busy="true">
+          <ListDetail open={detail} aria-busy="true">
             <ListDetailList aria-label={S.models.title}>
               <div className="flex flex-col gap-3">
                 {Array.from({ length: 8 }, (_, i) => (
@@ -1991,7 +1995,8 @@ export function ModelsPage() {
           </EmptyContent>
         </Empty>
       ) : (
-        <ListDetail open={detail} onOpenChange={setDetail}>
+        // One that was opened and is gone since leaves the list, not a provider nobody opened.
+        <ListDetail open={detail && (searching || shown === chosen)} onOpenChange={setDetail}>
           <ListDetailList aria-label={S.models.title}>
             <ProviderList
               sections={sections}
