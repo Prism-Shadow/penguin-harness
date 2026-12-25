@@ -195,6 +195,7 @@
     "@prismshadow/penguin-library-cli": "workspace:*",
     "@prismshadow/penguin-library-http": "workspace:*",
     "@prismshadow/penguin-library-session": "workspace:*",
+    "@prismshadow/penguin-library-setting": "workspace:*",
     "@prismshadow/penguin-library-trace": "workspace:*",
     "@prismshadow/penguin-library-workspace": "workspace:*",
     "@prismshadow/penguin-ui": "workspace:*",

@@ -60,7 +60,11 @@ export function createTypeProjector(
     if (cached !== undefined) return cached;
     let resolved: string;
     try {
-      resolved = fs.realpathSync(fileName);
+      const real = fs.realpathSync(fileName);
+      const stat = fs.statSync(real);
+      // pnpm `injectWorkspacePackages` hardlinks workspace dist files into `.pnpm/*@file+...`;
+      // unify hardlinks to the same physical file by device + inode so identical declarations do not collide.
+      resolved = stat.ino > 0 ? `ino:${stat.dev}:${stat.ino}` : real;
     } catch {
       resolved = path.resolve(fileName);
     }

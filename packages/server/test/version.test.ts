@@ -40,6 +40,7 @@ import { fakeFetch } from "./fixtures/fetch.js";
 import type { FetchScript } from "./fixtures/fetch.js";
 import { apiClient, createTestApp, loginAdmin, provisionUser } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
+import type { ConfigStore } from "@prismshadow/penguin-library-setting/config-service";
 import { wire } from "@prismshadow/penguin-core/kernel";
 
 function releaseResponse(tag: string): Response {
@@ -59,13 +60,16 @@ function releaseResponse(tag: string): Response {
  */
 function updateCheck(
   script: FetchScript,
-  env: Record<string, string> = {},
+  opts: { enabled?: boolean } = {},
   now: () => Date = () => new Date(),
 ) {
   const releases = fakeFetch(script);
+  const configStore = {
+    getUpdateCheckEnabled: () => opts.enabled ?? true,
+  } as unknown as ConfigStore;
   const service = wire(UpdateCheckService, {
     http: { fetch: releases.fetch },
-    env,
+    configStore,
     clock: { now },
   });
   return { service, calls: () => releases.calls.length, requests: releases.calls };
@@ -224,8 +228,8 @@ describe("UpdateCheckService", () => {
     expect(result.updateAvailable).toBe(false);
   });
 
-  it("never dials out under PENGUIN_UPDATE_CHECK=off, forced or not", async () => {
-    const check = updateCheck(() => releaseResponse("v99.0.0"), { PENGUIN_UPDATE_CHECK: "off" });
+  it("never dials out when update_check_enabled is false, forced or not", async () => {
+    const check = updateCheck(() => releaseResponse("v99.0.0"), { enabled: false });
     for (const force of [false, true]) {
       const result = await check.service.check(force);
       expect(result.disabled).toBe(true);

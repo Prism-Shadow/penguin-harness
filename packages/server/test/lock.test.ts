@@ -49,19 +49,20 @@ function runServer(
   children: ChildHandle[],
 ): Promise<ServerOutcome & { pid: number | undefined }> {
   const portFile = path.join(root, name);
-  const child = spawn(process.execPath, ["--import", "tsx", "src/index.ts"], {
-    cwd: SERVER_DIR,
-    env: {
-      ...process.env,
-      PENGUIN_HOME: root,
-      PENGUIN_WEB_DB: path.join(root, "web.db"),
-      HOST: host,
-      PORT: "0",
-      PENGUIN_PORT_FILE: portFile,
-      PENGUIN_SEED_ADMIN_PASSWORD: "lock-test-password-1234",
+  const child = spawn(
+    process.execPath,
+    ["--import", "tsx", "src/index.ts", "--host", host, "--port", "0"],
+    {
+      cwd: SERVER_DIR,
+      env: {
+        ...process.env,
+        PENGUIN_HOME: root,
+        PENGUIN_PORT_FILE: portFile,
+        PENGUIN_SEED_ADMIN_PASSWORD: "lock-test-password-1234",
+      },
+      stdio: ["ignore", "ignore", "pipe"],
     },
-    stdio: ["ignore", "ignore", "pipe"],
-  });
+  );
   let stderr = "";
   child.stderr.on("data", (c: Buffer) => (stderr += c.toString()));
   const closed = new Promise<number | null>((r) => child.once("close", r));

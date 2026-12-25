@@ -126,7 +126,7 @@ function failureOf(
       detail:
         `There is no web.db in ${root}, so that data root holds no account to sign in ` +
         `as. The server this window is talking to keeps its data elsewhere — PENGUIN_HOME ` +
-        `or PENGUIN_WEB_DB points it somewhere this app is not looking.`,
+        `points it somewhere this app is not looking.`,
     };
   }
   // The minter's own explanation: a database owned by another OS account, or one an older

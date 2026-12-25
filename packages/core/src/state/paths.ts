@@ -260,13 +260,20 @@ export function serverAppDir(root: string): string {
   return path.join(root, "app");
 }
 
+let machineAppDirOverride: string | null = null;
+
+/** Test-only override for {@link machineAppDir}, replacing the removed `PENGUIN_MACHINE_HOME` env var. */
+export function setMachineAppDirOverride(dir: string | null): void {
+  machineAppDirOverride = dir;
+}
+
 /**
  * The machine level of a workbench's folders: shared by every data root of this OS user on this
- * computer (the installed app, a dev instance, the CLI's own root), `~/.penguin/machine` unless
- * `PENGUIN_MACHINE_HOME` names another. Never shared between OS users.
+ * computer (the installed app, a dev instance, the CLI's own root), `~/.penguin/machine` by
+ * default. Never shared between OS users.
  */
 export function machineAppDir(): string {
-  return process.env.PENGUIN_MACHINE_HOME ?? path.join(os.homedir(), ".penguin", "machine");
+  return machineAppDirOverride ?? path.join(os.homedir(), ".penguin", "machine");
 }
 
 /**

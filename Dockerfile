@@ -248,10 +248,7 @@ RUN set -eux; \
 # replaces the process's ids without rewriting its environment: without this the server
 # would run as `penguin` while still pointed at root's home.
 ENV HOME=/home/penguin \
-    PENGUIN_HOME=/data \
-    PENGUIN_WEB_DIST=/opt/penguin/web \
-    HOST=0.0.0.0 \
-    PORT=7364
+    PENGUIN_HOME=/data
 
 WORKDIR /home/penguin
 
@@ -267,7 +264,7 @@ COPY --chmod=0755 docker/entrypoint.sh /usr/local/bin/penguin-entrypoint
 # GET /api/install is public and needs no session, which is why it and not a page is the
 # probe. It reads one small file per request, so it also fails when the data root is gone.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
-  CMD curl -fsS "http://127.0.0.1:${PORT}/api/install" || exit 1
+  CMD curl -fsS "http://127.0.0.1:7364/api/install" || exit 1
 
 ENTRYPOINT ["/usr/bin/tini", "--", "/usr/local/bin/penguin-entrypoint"]
-CMD ["penguin", "server"]
+CMD ["penguin", "server", "--host", "0.0.0.0", "--port", "7364", "--web-dist", "/opt/penguin/web"]

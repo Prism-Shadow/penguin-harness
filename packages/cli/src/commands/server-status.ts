@@ -23,9 +23,7 @@ const node = (command: CliCommandProgram): Command => command as Command;
 export function registerStatusCommand(status: Command, t: Messages): void {
   status.option("--root <dir>", t.common.root).action(async (opts: { root?: string }) => {
     const root = resolveRootOption(opts.root);
-    // PENGUIN_WEB_DB honored as everywhere else, or this reads an identity out of a
-    // database the live server never writes to.
-    const dbPath = process.env.PENGUIN_WEB_DB ?? path.join(root, "web.db");
+    const dbPath = path.join(root, "web.db");
     process.stdout.write(JSON.stringify(await readMachineStatus(root, dbPath)) + "\n");
   });
 }

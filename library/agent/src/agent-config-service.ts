@@ -8,8 +8,9 @@
  * plaintext values only ever hit disk, and are always masked in responses.
  */
 import fs from "node:fs/promises";
-import { isMap, isScalar, parseDocument, parse as parseYaml } from "yaml";
+import { isMap, isScalar, parse as parseYaml } from "yaml";
 import type { Document } from "yaml";
+import { sharedConfigFileCoordinator } from "@prismshadow/penguin-library-setting/config-file-coordinator";
 import {
   AGENT_AUTHORS,
   agentAuthorOf,
@@ -44,7 +45,6 @@ import {
   loadAgentVault,
   resetSystemConfigToDefaults,
   resolveMCPServer,
-  saveAgentVault,
   systemConfigPath,
   THINKING_LEVEL_NAMES,
 } from "@prismshadow/penguin-core";
@@ -375,19 +375,17 @@ export class AgentConfigService implements AgentConfig {
     agentId: string,
     author: AgentAuthor,
   ): Promise<boolean> {
-    const yamlPath = systemConfigPath(this.root, projectId, agentId);
-    let raw: string;
-    try {
-      raw = await fs.readFile(yamlPath, "utf8");
-    } catch (err) {
-      if ((err as NodeJS.ErrnoException).code === "ENOENT") return false;
-      throw err;
-    }
-    const doc = parseDocument(raw);
-    if (doc.errors.length > 0 || !isMap(doc.contents) || doc.contents.has("author")) return false;
-    setAuthor(doc, author);
-    await atomicWriteFile(yamlPath, doc.toString(), { followSymlinks: true });
-    return true;
+    return sharedConfigFileCoordinator(this.root).updateYamlDocument(
+      { kind: "agent", projectId, agentId },
+      (doc) => {
+        if (doc === null || !isMap(doc.contents) || doc.contents.has("author")) {
+          return { result: false, changed: false };
+        }
+        setAuthor(doc, author);
+        return { result: true, changed: true };
+      },
+      { allowCorruptNoop: true },
+    );
   }
 
   /**
@@ -420,10 +418,16 @@ export class AgentConfigService implements AgentConfig {
     agentId: string,
     config: NonNullable<AgentConfigUpdateRequest["config"]>,
   ): Promise<void> {
-    const yamlPath = systemConfigPath(this.root, projectId, agentId);
-    const doc = parseDocument(await fs.readFile(yamlPath, "utf8"));
-    AgentConfigService.applyConfigFields(doc, config);
-    await atomicWriteFile(yamlPath, doc.toString(), { followSymlinks: true });
+    await sharedConfigFileCoordinator(this.root).updateYamlDocument(
+      { kind: "agent", projectId, agentId },
+      (doc) => {
+        if (doc === null) {
+          throw new HttpError(404, "agent_not_found", `Agent ${agentId} does not exist.`);
+        }
+        AgentConfigService.applyConfigFields(doc, config);
+        return { result: undefined, changed: true };
+      },
+    );
   }
 
   /** A config write's checks and edits on `doc`: each provided key is checked (400) and set. */
@@ -605,7 +609,15 @@ export class AgentConfigService implements AgentConfig {
       }
     }
 
-    await saveAgentVault(this.root, projectId, agentId, nextVault);
+    await sharedConfigFileCoordinator(this.root).updateTable(
+      { kind: "agent-vault", projectId, agentId },
+      () => ({
+        table: nextVault,
+        result: undefined,
+        changed: true,
+        deleteFile: Object.keys(nextVault).length === 0,
+      }),
+    );
     return this.getVault(projectId, agentId);
   }
 }

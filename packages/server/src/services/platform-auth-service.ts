@@ -9,7 +9,7 @@
 import { Module, Provide, Use } from "@prismshadow/penguin-core/kernel";
 import { PENGUIN_GO_PROVIDER_ID } from "@prismshadow/penguin-library-model/model-catalog/catalog";
 import { normalizePenguinGoOrigin } from "../config.js";
-import { Config } from "../hmr/capabilities.js";
+import type { ConfigStore } from "@prismshadow/penguin-library-setting";
 import type { ProjectConfigStore } from "@prismshadow/penguin-library-project";
 import {
   PlatformAuth,
@@ -26,14 +26,13 @@ export type { PlatformAuthStatusResult } from "@prismshadow/penguin-library-mode
 /** Keep in-flight flows on the current platform App, like ModelOAuthService. */
 @Module()
 export class PlatformAuthProvider {
-  @Use() private readonly config!: Config;
+  @Use() private readonly configStore!: ConfigStore;
   @Use() private readonly projectConfig!: ProjectConfigStore;
   @Provide() auth!: PlatformAuth;
 
   setup() {
     this.auth = new PlatformAuthService({
-      // A runtime older than the field publishes none; the default is the production origin.
-      origin: this.config.penguinGoOrigin ?? normalizePenguinGoOrigin(undefined),
+      origin: this.configStore.getPenguinGoOrigin() ?? normalizePenguinGoOrigin(undefined),
       getKey: (projectId) => this.projectConfig.getGroupApiKey(projectId, PENGUIN_GO_PROVIDER_ID),
       applyCatalog: (projectId, catalog, apiKey, applyKeyToExisting) =>
         this.projectConfig.mergePlatformModels(

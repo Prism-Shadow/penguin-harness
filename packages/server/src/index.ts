@@ -10,6 +10,12 @@
  */
 import { config as loadDotenv } from "dotenv";
 import { nodeFloorRefusal } from "@prismshadow/penguin-core/runtime-env";
+import {
+  RemovedServerEnvError,
+  getServerCliOptions,
+  parseServerCliArgs,
+  setServerCliOptions,
+} from "@prismshadow/penguin-library-setting/server-env";
 import { resolveListenOptions } from "./hmr/listen-options.js";
 import { bindServer, RootInUse, type BoundServer } from "./hmr/listener.js";
 import { startProgress, type StartProgress } from "./start-progress.js";
@@ -106,7 +112,21 @@ async function main(): Promise<void> {
   enforceNodeFloor();
   loadDotenv({ quiet: true });
 
-  const listen = resolveListenOptions();
+  let listen: ReturnType<typeof resolveListenOptions>;
+  try {
+    const mergedCli = {
+      ...parseServerCliArgs(process.argv.slice(2)),
+      ...getServerCliOptions(),
+    };
+    setServerCliOptions(mergedCli);
+    listen = resolveListenOptions(process.env, mergedCli);
+  } catch (err) {
+    if (err instanceof RemovedServerEnvError) {
+      console.error(err.message);
+      process.exit(1);
+    }
+    throw err;
+  }
   const progress = startProgress({ enabled: Boolean(process.env.PENGUIN_PORT_FILE?.trim()) });
   const server = await bindOrExit(listen, progress);
   const signals = installSignalShutdown(server, progress);

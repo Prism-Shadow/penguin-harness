@@ -267,10 +267,13 @@ export class BuiltinBrowserRoutes {
     // Only a server the shell spawned hosts the built-in browser: a desktop window attached to a
     // separately running server has no port into that server.
     const port = this.desktop.current() !== null ? this.port.current() : null;
-    // A server another one started as its machine (the machines module's start command sets
-    // PENGUIN_MACHINE=1): a Session here uses the person's own browser on that server, and this
-    // one pairs no Chrome of its own (an extension cannot reach a server bound to its loopback).
-    const machine = port === null && process.env.PENGUIN_MACHINE === "1";
+    // A server another one started as its machine (`--machine` CLI flag, published under
+    // Symbol.for("penguin.server.cliOptions")): a Session here uses the person's own browser on
+    // that server, and this one pairs no Chrome of its own.
+    const cliOpts = (globalThis as Record<symbol, { machine?: boolean } | undefined>)[
+      Symbol.for("penguin.server.cliOptions")
+    ];
+    const machine = port === null && cliOpts?.machine === true;
     const store = new BrowserExtensionsRepo(this.db as unknown as DatabaseSync);
     const prefs = backendPrefs(this.prefs);
     const manager = this.manager;

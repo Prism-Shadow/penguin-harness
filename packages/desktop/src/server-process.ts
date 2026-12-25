@@ -120,7 +120,16 @@ export async function startEmbeddedServer(opts: {
 }): Promise<EmbeddedServer> {
   fs.rmSync(opts.portFile, { force: true });
   const requestedPort = await choosePort(readPreferredPort(opts.preferredPortFile));
-  const child = utilityProcess.fork(serverEntryPath(), [], {
+  const serverArgs = [
+    "--host",
+    "127.0.0.1",
+    "--port",
+    String(requestedPort),
+    "--profile",
+    opts.profile,
+    ...(opts.webDist !== null ? ["--web-dist", opts.webDist] : []),
+  ];
+  const child = utilityProcess.fork(serverEntryPath(), serverArgs, {
     serviceName: "penguin-server",
     stdio: "pipe",
     env: {
@@ -131,24 +140,11 @@ export async function startEmbeddedServer(opts: {
       // The server's "use system HTTP proxy" switch then governs whether they are used.
       ...(await osProxyEnv()),
       PENGUIN_HOME: opts.dataRoot,
-      PENGUIN_PROFILE: opts.profile,
-      ...(opts.webDist !== null ? { PENGUIN_WEB_DIST: opts.webDist } : {}),
       ...(opts.cliEntry !== null ? { PENGUIN_CLI_ENTRY: opts.cliEntry } : {}),
-      HOST: "127.0.0.1",
       // Reached from outside only through a relay (Penguin Remote), whose last hop sets the
       // forwarded headers: trusting them is how the server knows the browser's https origin.
-      // Loopback does not keep every web page off the port: a DNS-rebinding page and a preview
-      // page on the loopback preview host reach it and may set any header on their own
-      // same-origin requests. Neither holds the App's cookie, and the guards that keep the
-      // preview host off the API read the raw Host, never a forwarded one. A page on another
-      // origin can set none of these headers on a cross-origin request (it would need a
-      // preflight the server never grants) or on a WebSocket handshake.
       PENGUIN_TRUST_PROXY: "1",
-      // Penguin Remote's transition (05-ARCHITECTURE): a relay of the 0.2 line forwards the
-      // browser's Origin unchanged, which is the relay's host rather than this one; the server
-      // takes the request's own origin too while this is set. Goes with the transition at 0.3.0.
-      PENGUIN_ACCEPT_OWN_ORIGIN: "1",
-      PORT: String(requestedPort),
+      // TODO(env-cleanup): migrate PENGUIN_PORT_FILE to an internal `--port-file` CLI flag.
       PENGUIN_PORT_FILE: opts.portFile,
     },
   });

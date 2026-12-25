@@ -57,6 +57,7 @@ import {
   embeddedMarketDocument,
   marketSource,
   parseMarketDocument,
+  resolvePluginMarketUrl,
 } from "@prismshadow/penguin-library-plugin/market";
 import type { MarketSnapshot } from "@prismshadow/penguin-library-plugin/market";
 import {
@@ -318,15 +319,16 @@ describe("the plugin market", () => {
       expect(remote.calls).toHaveLength(0);
     });
 
-    it("reads PENGUIN_PLUGIN_MARKET: unset or blank is the community document, off is none, a URL replaces it", () => {
-      const at = (value: string | undefined) =>
-        resolveServerConfig(value === undefined ? {} : { PENGUIN_PLUGIN_MARKET: value })
-          .pluginMarketUrl;
-      expect(at(undefined)).toBe(MARKET_DOCUMENT_URL);
-      expect(at("  ")).toBe(MARKET_DOCUMENT_URL);
-      expect(at("off")).toBeNull();
-      expect(at("OFF")).toBeNull();
-      expect(at(DOC_URL)).toBe(DOC_URL);
+    it("resolves plugin market URL values: unset or blank is the community document, off is none, a URL replaces it", () => {
+      expect(resolveServerConfig({}, {}).pluginMarketUrl).toBe(MARKET_DOCUMENT_URL);
+      expect(resolvePluginMarketUrl(undefined)).toBe(MARKET_DOCUMENT_URL);
+      expect(resolvePluginMarketUrl("  ")).toBe(MARKET_DOCUMENT_URL);
+      expect(resolvePluginMarketUrl("off")).toBeNull();
+      expect(resolvePluginMarketUrl("OFF")).toBeNull();
+      expect(resolvePluginMarketUrl(DOC_URL)).toBe(DOC_URL);
+      expect(() => resolveServerConfig({ PENGUIN_PLUGIN_MARKET: "off" }, {})).toThrow(
+        /PENGUIN_PLUGIN_MARKET/,
+      );
     });
 
     // Placeholder install counts, in the shape a real install-count API will publish as "live".

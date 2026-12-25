@@ -7,6 +7,7 @@
  */
 import { Module } from "@prismshadow/penguin-core/kernel";
 import type { Plugin } from "@prismshadow/penguin-core/plugin";
+import { ConfigService } from "./config-service.js";
 import { InstallRoutes } from "./install-routes.js";
 import { LanguageRoutes } from "./languages-routes.js";
 import { LanguagesModule } from "./languages-service.js";
@@ -19,7 +20,7 @@ import { UiPrefsRepo } from "./repos/ui-prefs.js";
 import { Settings, UiPrefsStore } from "./setting.js";
 import { StartPageModule } from "./start-page.js";
 
-/** Server-wide settings and per-user UI preferences repositories. */
+/** Server-wide settings and per-user UI preferences. */
 @Module({
   children: [ServerSettingsRepo, UiPrefsRepo],
   exports: [Settings, UiPrefsStore],
@@ -29,6 +30,7 @@ export class SettingsModule {}
 export default {
   modules: [
     SettingsModule,
+    ConfigService,
     PluginModuleRequestsRepo,
     PluginModulePreinstallsRepo,
     ProjectDataMigrationsRepo,

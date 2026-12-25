@@ -155,7 +155,7 @@ export function remotePenguin(
 ): string {
   if (platform === "win32") {
     const dir = layout.programDir.win;
-    return `set "PENGUIN_HOME=${layout.dataRoot.win}" & set "PENGUIN_PROFILE=${layout.profile}" & "${dir}\\node\\node.exe" "${dir}\\lib\\dist\\penguin-hmr.js"`;
+    return `set "PENGUIN_HOME=${layout.dataRoot.win}" & "${dir}\\node\\node.exe" "${dir}\\lib\\dist\\penguin-hmr.js"`;
   }
   const dir = layout.programDir.posix;
   // `env`, not a bare `VAR=value` prefix: startServerCommand puts `nohup` in front of this,
@@ -164,7 +164,7 @@ export function remotePenguin(
   const extra = Object.entries(extraEnv)
     .map(([name, value]) => ` ${name}=${value}`)
     .join("");
-  return `env PENGUIN_HOME="${layout.dataRoot.posix}" PENGUIN_PROFILE=${layout.profile}${extra} "${dir}/node/bin/node" "${dir}/lib/dist/penguin-hmr.js"`;
+  return `env PENGUIN_HOME="${layout.dataRoot.posix}"${extra} "${dir}/node/bin/node" "${dir}/lib/dist/penguin-hmr.js"`;
 }
 
 /** `ssh <options> -- <alias> <remote command>`. */
@@ -282,14 +282,10 @@ export function unpackStoreCommand(
 export function startServerCommand(port: number, layout: RemoteLayout): string {
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error(`bad port ${port}`);
   const root = layout.dataRoot.posix;
-  // --host is PINNED, not defaulted: the CLI falls back to the HOST environment variable when
-  // it is omitted, so a login shell carrying HOST=0.0.0.0 would put that machine's server on
-  // every interface. This side only ever reaches it as a channel inside the ssh session, at
-  // loopback on the far end, so binding wider is exposure with nothing asking for it.
-  // PENGUIN_MACHINE=1 tells that server it runs as this one's machine: a Session there has no
-  // browser of its own and uses the person's, through this server (the browser plugin's hub link).
-  const penguin = remotePenguin("linux", layout, { PENGUIN_MACHINE: "1" });
-  return `mkdir -p "${root}" && nohup ${penguin} server --host 127.0.0.1 --port ${port} >> "${root}/server.log" 2>&1 < /dev/null & echo $!`;
+  // --host is PINNED to loopback: this side only ever reaches it as a channel inside the ssh
+  // session. `--profile` and `--machine` pass the instance profile and machine role explicitly.
+  const penguin = remotePenguin("linux", layout);
+  return `mkdir -p "${root}" && nohup ${penguin} server --host 127.0.0.1 --port ${port} --profile ${layout.profile} --machine >> "${root}/server.log" 2>&1 < /dev/null & echo $!`;
 }
 
 /** The pid startServerCommand printed; null when the output holds none. */

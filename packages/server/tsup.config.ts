@@ -21,7 +21,7 @@ const FORBIDDEN_STARTUP_IMPORTS = [
   /^fs-native-extensions$/,
   /^@prismshadow\/(?:amsp|mmsp)$/,
   /(?:^|\/)packages\/hmr\//,
-  /(?:^|\/)library\/(?!cli\/)/,
+  /(?:^|\/)library\/(?!cli\/|setting\/(?:src|dist)\/server-env\.(?:ts|js)$)/,
   /(?:^|\/)src\/(?:boot|app|config|platform)\.ts$/,
 ];
 

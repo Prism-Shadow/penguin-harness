@@ -22,12 +22,12 @@ function isTable(value: unknown): value is Record<string, unknown> {
  * 0.3.0 release preparation (see migratePenguinGoRoutes). The server's trusted Go origin
  * (`PENGUIN_GO_ORIGIN`) counts as Go's too.
  */
-export function isPenguinGoEndpoint(value: unknown): value is string {
+export function isPenguinGoEndpoint(value: unknown, extraOrigin?: string | null): value is string {
   if (typeof value !== "string") return false;
   try {
     const url = new URL(value);
     const origins = ["https://go.penguin.ooo", "https://token.penguin.ooo"];
-    if (process.env.PENGUIN_GO_ORIGIN) origins.push(new URL(process.env.PENGUIN_GO_ORIGIN).origin);
+    if (extraOrigin) origins.push(new URL(extraOrigin).origin);
     return (
       origins.includes(url.origin) &&
       !url.username &&

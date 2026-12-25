@@ -8,7 +8,6 @@ rem PATH, and client Windows defaults to the Restricted execution policy, which 
 rem then break the plain `penguin` command. Batch files are exempt from that policy.
 setlocal
 set "DIR=%~dp0.."
-if not defined PENGUIN_WEB_DIST set "PENGUIN_WEB_DIST=%DIR%\web"
 if exist "%DIR%\git\usr\bin\sh.exe" set "PENGUIN_BUNDLED_SHELL=%DIR%\git\usr\bin\sh.exe"
 if exist "%DIR%\node\node.exe" (
   "%DIR%\node\node.exe" "%DIR%\lib\dist\penguin.js" %*

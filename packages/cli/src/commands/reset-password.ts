@@ -21,7 +21,7 @@ import type { Messages } from "@prismshadow/penguin-server/cli";
 export function registerResetPasswordCommand(reset: Command, t: Messages): void {
   reset.action(async () => {
     const root = resolveRoot();
-    const dbPath = process.env.PENGUIN_WEB_DB ?? path.join(root, "web.db");
+    const dbPath = path.join(root, "web.db");
     const result = await resetAdminPassword(root, dbPath);
     switch (result.outcome) {
       case "server_running":

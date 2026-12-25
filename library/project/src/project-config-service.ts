@@ -76,7 +76,6 @@ import { sameOffPeakSchedule } from "@prismshadow/penguin-library-model";
 import fs from "node:fs/promises";
 import path from "node:path";
 import {
-  atomicWriteFile,
   DEFAULT_CHAT_THINKING_LEVELS,
   DEFAULT_COMMAND_POLICY_RULES,
   commandPolicyPatternError,
@@ -103,7 +102,6 @@ import {
   projectConfigFromTable,
   projectConfigPath,
   providerConnectionShape,
-  renderProjectConfigToml,
   resolveEntryCredential,
   userText,
   withholdsThinking,
@@ -173,6 +171,7 @@ import { migrateSeededPricesOnce } from "./seeded-price-migration.js";
 import { migrateImageInputFlagsOnce } from "./image-input-migration.js";
 import { platformStatesModalityPrices, withLocalModalityTables } from "./platform-price-guard.js";
 import type { ProjectDataMigrations } from "@prismshadow/penguin-library-setting";
+import { sharedConfigFileCoordinator } from "@prismshadow/penguin-library-setting/config-file-coordinator";
 import { presetProjectConfig } from "./project-config-seed.js";
 import { AUDIO_PROBE_PROMPT, AUDIO_PROBE_WAV, classifyAudioProbe } from "./audio-detect.js";
 import {
@@ -1110,20 +1109,14 @@ export class ProjectConfigService implements ProjectConfigStore {
   }
 
   /**
-   * Writes the whole object to disk: the file inlines secrets like api_key, always
-   * written with mode 0600, and replaced atomically so a crash mid-write cannot
-   * truncate it — matching core's saveProjectConfig behavior.
+   * Writes the whole object to disk through the shared {@link ConfigFileCoordinator}:
+   * serialized per canonical file, mode 0600, and atomically replaced with CAS conflict guard.
    */
   async writeRaw(projectId: string, data: RawTable): Promise<void> {
-    const file = this.filePath(projectId);
-    await fs.mkdir(path.dirname(file), { recursive: true });
-    // Rendering goes through core's single writer: paired references become inline
-    // tables, models is placed last — matching the CLI's output format exactly
-    // (the same file should never have two formats).
-    await atomicWriteFile(file, renderProjectConfigToml(data), {
-      mode: 0o600,
-      followSymlinks: true,
-    });
+    await sharedConfigFileCoordinator(this.root).updateTable(
+      { kind: "project", projectId },
+      () => ({ table: data, result: undefined, changed: true }),
+    );
     // Every service write funnels through here: invalidate synchronously so the next
     // read re-parses (external writers are caught by readTable's stat instead).
     this.cache.delete(projectId);

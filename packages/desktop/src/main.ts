@@ -1363,7 +1363,7 @@ async function startOwnServer(dataRoot: string): Promise<void> {
   if (webDist !== null && !fs.existsSync(webDistEntry(webDist))) {
     throw new Error(
       `The Web App is missing: ${webDistEntry(webDist)} does not exist. ` +
-        `This build was packed without the web assets, or PENGUIN_WEB_DIST points elsewhere.`,
+        `This build was packed without the web assets.`,
     );
   }
   // A launch, with nothing on screen yet: the start window stands in until the main window

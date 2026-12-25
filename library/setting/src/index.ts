@@ -27,6 +27,47 @@
  * - `./repos` (and per-file) — the storing components, wired by the server's platform.
  */
 export { Settings, UiPrefsStore } from "./setting.js";
+export {
+  ConfigService,
+  ConfigStore,
+  DEFAULT_AUTH_SESSION_TTL_MS,
+  DEFAULT_AUTH_SESSION_RENEW_MS,
+  PREVIEW_ORIGIN_KEY,
+  PENGUIN_GO_ORIGIN_KEY,
+  MODELSCOPE_BRIDGE_URL_KEY,
+  PLUGIN_MARKET_URL_KEY,
+  UPDATE_CHECK_ENABLED_KEY,
+  AUTH_SESSION_TTL_MS_KEY,
+  AUTH_SESSION_RENEW_MS_KEY,
+  type AuthConfigView,
+  type RuntimeBootstrapView,
+} from "./config-service.js";
+export {
+  ConfigFileCoordinator,
+  ConfigCorruptError,
+  ConfigConflictError,
+  ConfigValidationError,
+  sharedConfigFileCoordinator,
+  type ConfigFileScope,
+  type ConfigFileWatcher,
+  type TableUpdateOutcome,
+  type SectionUpdateOutcome,
+  type YamlUpdateOutcome,
+} from "./config-file-coordinator.js";
+export {
+  ALLOWED_SERVER_ENV_KEYS,
+  REMOVED_SERVER_ENV_HINTS,
+  RemovedServerEnvError,
+  SERVER_CLI_OPTIONS_GLOBAL,
+  assertNoRemovedServerEnv,
+  findRemovedServerEnv,
+  getServerCliOptions,
+  parseServerCliArgs,
+  setServerCliOptions,
+  type RemovedEnvEntry,
+  type ServerCliOptions,
+  type ServerProfile,
+} from "./server-env.js";
 export { PluginModuleRequests } from "./plugin-module-requests.js";
 export type { PluginModuleRequestRow, PluginModuleVia } from "./plugin-module-requests.js";
 export { PluginModulePreinstalls } from "./plugin-module-preinstalls.js";

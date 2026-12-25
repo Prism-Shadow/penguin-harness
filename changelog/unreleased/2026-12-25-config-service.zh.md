@@ -1,0 +1,29 @@
+# 统一 ConfigService 与服务端环境变量清理
+
+- **Date:** 2026-12-25
+- **Type:** refactor
+- **Scope:** `library/setting`, `server`, `cli`, `desktop`, `library/project`
+- **Breaking:** yes — 移除了旧版服务端配置环境变量；启动时检测到任何已移除的 `PENGUIN_*` 或 `MODELSCOPE_BRIDGE_URL` 环境变量将报错退出。
+
+[English](2026-12-25-config-service.md)
+
+在 `@prismshadow/penguin-library-setting` 中新增了统一的 `ConfigService`（`ConfigStore`）与 `ConfigFileCoordinator`，将各作用域规范配置文件的写入收口至单一按文件串行化协调器，并将服务端环境变量收敛至核心引导集合。
+
+## 细节
+
+- 新增 `ConfigFileCoordinator`（`@prismshadow/penguin-library-setting/config-file-coordinator`），按规范化路径串行化进程内读-改-写操作，使用同目录原子临时文件替换与内容哈希 CAS 重试保障跨进程写入安全，在 TOML/YAML 损坏时 fail-closed，保留未知配置段与 YAML 注释，为含密钥文件（`.project_config.toml` 与 `.vault.toml`）强制设置 `0600` 权限，并隔离提交后的 watcher 回调异常。
+- 将 `library/project`、`library/plugin` 与 `library/agent` 中对 `.project_config.toml`、`system_config.yaml` 和 `.vault.toml` 的更新统一接入 `sharedConfigFileCoordinator(root)`。
+- 在 `@prismshadow/penguin-library-setting` 中以独立模块提供 `ConfigStore` 与 `ConfigService`（`@prismshadow/penguin-library-setting/config-service`），并将 `AuthServiceProvider`、`UpdateCheckService`、`PluginMarketRoutes`、`PlatformAuthProvider`、`ModelScopeAuthProvider`、`MeRoutes`、`SessionApiRoutes` 及 `app.ts` 迁移为经由 `ConfigStore` 读取服务端配置。
+- 在 `packages/server`、`packages/cli`、`packages/desktop`、`library/machine`、`Dockerfile`、`docker/compose.yaml` 以及独立发行启动脚本（`scripts/launchers/penguin` 与 `scripts/launchers/penguin.cmd`）中接入启动期旧环境变量校验（`assertNoRemovedServerEnv`）与 CLI 参数解析（`--host`、`--port`、`--web-dist`、`--dev-app-port`、`--profile`、`--machine`）。
+- 保留 4 个核心服务端环境变量（`PENGUIN_HOME`、`PENGUIN_TRUST_PROXY`、`PENGUIN_SEED_ADMIN_PASSWORD`、`PENGUIN_CLI_ENTRY`）以及 3 个暂缓清理并标记 `TODO(env-cleanup)` 的内部进程通信变量（`PENGUIN_PORT_FILE`、`PENGUIN_SUPERVISED`、`PENGUIN_SERVE_CHILD`）。
+- 更新 `library/toolchain/src/gen-ifaces/type-projector.ts`，按设备号与 inode 对 pnpm 硬链接的工作区声明文件去重。
+
+## 兼容性
+
+设置任何已移除的服务端配置环境变量（`PENGUIN_WEB_DB`、`PENGUIN_WEB_DIST`、`PENGUIN_DEV_APP_PORT`、`PENGUIN_PREVIEW_ORIGIN`、`PENGUIN_GO_ORIGIN`、`MODELSCOPE_BRIDGE_URL`、`PENGUIN_ACCEPT_OWN_ORIGIN`、`PENGUIN_PLUGIN_MARKET`、`PENGUIN_UPDATE_CHECK`、`PENGUIN_PROFILE`、`PENGUIN_MACHINE_HOME`、`PENGUIN_ALLOW_CORE_BOOT` 或 `PENGUIN_MACHINE`）时，服务端会在绑定端口前打印指向替代方案的错误提示并以退出码 `1` 退出。通用环境变量 `HOST` 与 `PORT` 不再被服务端或 CLI 读取，且不会触发报错。
+
+迁移步骤：
+
+- 将 `HOST`、`PORT`、`PENGUIN_WEB_DIST`、`PENGUIN_DEV_APP_PORT`、`PENGUIN_PROFILE` 与 `PENGUIN_MACHINE` 改为对应的 CLI 参数（`--host`、`--port`、`--web-dist`、`--dev-app-port`、`--profile`、`--machine`）。
+- 将 `PENGUIN_PREVIEW_ORIGIN`、`PENGUIN_GO_ORIGIN`、`MODELSCOPE_BRIDGE_URL`、`PENGUIN_PLUGIN_MARKET` 与 `PENGUIN_UPDATE_CHECK` 改为对应的 `server_settings` 配置项（`preview_origin`、`penguin_go_origin`、`modelscope_bridge_url`、`plugin_market_url`、`update_check_enabled`）。
+- 移除 `PENGUIN_WEB_DB`（数据库路径固定为 `<PENGUIN_HOME>/web.db`）、`PENGUIN_MACHINE_HOME`（固定为 `~/.penguin/machine`）、`PENGUIN_ACCEPT_OWN_ORIGIN`（反向代理部署使用 `PENGUIN_TRUST_PROXY=1`）以及 `PENGUIN_ALLOW_CORE_BOOT`。

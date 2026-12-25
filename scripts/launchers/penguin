@@ -16,7 +16,6 @@ while [ -h "$SOURCE" ]; do
 done
 DIR=$(dirname "$(cd -P "$(dirname "$SOURCE")" >/dev/null 2>&1 && pwd)")
 
-export PENGUIN_WEB_DIST="${PENGUIN_WEB_DIST:-$DIR/web}"
 if [ -x "$DIR/node/bin/node" ]; then
   exec "$DIR/node/bin/node" "$DIR/lib/dist/penguin.js" "$@"
 fi

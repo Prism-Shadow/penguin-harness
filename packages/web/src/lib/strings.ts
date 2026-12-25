@@ -1608,7 +1608,7 @@ export const zh = {
     unlinked: "桌面应用尚未连上服务端",
     upToDate: "已是最新版本",
     checkFailed: "检查更新失败，请稍后重试",
-    checkDisabled: "更新检查已关闭（PENGUIN_UPDATE_CHECK=off）",
+    checkDisabled: "更新检查已关闭",
     releaseNotes: "更新说明",
     openReleases: "打开 Releases 页面",
     /** What "download and update" does, per backend. */
@@ -6278,7 +6278,7 @@ export const zh = {
     uploadHere: "上传到此文件夹",
     openInNewTab: "新页面打开",
     previewNotIsolatedHint:
-      "当前访问地址无法提供独立预览源，页面将以沙箱模式打开：localStorage、Cookie 与第三方 embed 不可用。经 127.0.0.1 或 localhost 访问，或配置 PENGUIN_PREVIEW_ORIGIN 即可解除。",
+      "当前访问地址无法提供独立预览源，页面将以沙箱模式打开：localStorage、Cookie 与第三方 embed 不可用。经 127.0.0.1 或 localhost 访问，或在服务端设置中配置 preview_origin 即可解除。",
     refresh: "刷新",
     /** The Workspace root, as the breadcrumbs and the drop overlay name it. "." is what a
      *  shell calls the working directory, so it needs no translation. */

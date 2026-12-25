@@ -1497,7 +1497,7 @@ export const en: Strings = {
     unlinked: "The desktop app is not connected to the server yet",
     upToDate: "You're on the latest version",
     checkFailed: "Update check failed — try again later",
-    checkDisabled: "Update checks are disabled (PENGUIN_UPDATE_CHECK=off)",
+    checkDisabled: "Update checks are disabled",
     releaseNotes: "Release notes",
     openReleases: "Open the Releases page",
     /** What "download and update" does, per backend. */
@@ -5991,7 +5991,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     uploadHere: "Upload here",
     openInNewTab: "Open in new tab",
     previewNotIsolatedHint:
-      "This address has no separate preview origin, so the page opens sandboxed: localStorage, cookies and third-party embeds will not work. Reach the app over 127.0.0.1 or localhost, or set PENGUIN_PREVIEW_ORIGIN.",
+      "This address has no separate preview origin, so the page opens sandboxed: localStorage, cookies and third-party embeds will not work. Reach the app over 127.0.0.1 or localhost, or configure preview_origin in server settings.",
     refresh: "Refresh",
     /** The Workspace root, as the breadcrumbs and the drop overlay name it. "." is what a
      *  shell calls the working directory, so it needs no translation. */

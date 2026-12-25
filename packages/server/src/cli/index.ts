@@ -86,6 +86,11 @@ export {
   upsertBlock,
 } from "@prismshadow/penguin-library-setting/cli/lang-config";
 export type { ShellKind, ShellRc } from "@prismshadow/penguin-library-setting/cli/lang-config";
+export {
+  setServerCliOptions,
+  type ServerCliOptions,
+  type ServerProfile,
+} from "@prismshadow/penguin-library-setting/server-env";
 export * from "@prismshadow/penguin-library-observability/cli/cost";
 export * from "@prismshadow/penguin-library-observability/cli/cost.messages";
 export * from "@prismshadow/penguin-library-project/cli";

@@ -20,6 +20,8 @@
     "src/app-data.ts",
     "src/cli",
     "src/command-routes.ts",
+    "src/config-file-coordinator.ts",
+    "src/config-service.ts",
     "src/desktop-routes.ts",
     "src/install-id.ts",
     "src/install-routes.ts",
@@ -27,6 +29,7 @@
     "src/languages-service.ts",
     "src/remote-routes.ts",
     "src/resource-limits.ts",
+    "src/server-env.ts",
     "src/setting.ts",
     "src/start-page.ts",
     "src/themes-routes.ts",
@@ -60,6 +63,14 @@
     "./command-routes": {
       "types": "./dist/command-routes.d.ts",
       "import": "./dist/command-routes.js"
+    },
+    "./config-file-coordinator": {
+      "types": "./dist/config-file-coordinator.d.ts",
+      "import": "./dist/config-file-coordinator.js"
+    },
+    "./config-service": {
+      "types": "./dist/config-service.d.ts",
+      "import": "./dist/config-service.js"
     },
     "./desktop-routes": {
       "types": "./dist/desktop-routes.d.ts",
@@ -145,6 +156,10 @@
       "types": "./dist/resource-limits.d.ts",
       "import": "./dist/resource-limits.js"
     },
+    "./server-env": {
+      "types": "./dist/server-env.d.ts",
+      "import": "./dist/server-env.js"
+    },
     "./setting": {
       "types": "./dist/setting.d.ts",
       "import": "./dist/setting.js"
@@ -219,7 +234,9 @@
     "@prismshadow/penguin-library-db": "workspace:*",
     "@prismshadow/penguin-library-http": "workspace:*",
     "@prismshadow/penguin-theme-pack": "workspace:*",
-    "hono": "4.13.24"
+    "hono": "4.13.24",
+    "smol-toml": "^1.9.1",
+    "yaml": "^2.5.0"
   },
   "devDependencies": {
     "@prismshadow/penguin-ui": "workspace:*",

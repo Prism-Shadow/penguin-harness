@@ -677,15 +677,11 @@ describe("asking `penguin server status` in the machine's own dialect", () => {
     );
   });
 
-  it("carries the profile to the far side, so a server started there reaches on in the same one", () => {
-    // That server has a machines service of its own, and it reads its layout from
-    // PENGUIN_PROFILE. Without the variable a dev-profile server would reach the NEXT
-    // machine's release installation — the profile would hold for exactly one hop.
-    expect(readServerStateCommand("linux", DEV)).toContain(" PENGUIN_PROFILE=dev ");
-    expect(readServerStateCommand("win32", DEV)).toContain('set "PENGUIN_PROFILE=dev" & ');
-    // Named for release too: an account exporting the variable cannot flip a release server.
-    expect(readServerStateCommand("linux", RELEASE)).toContain(" PENGUIN_PROFILE=release ");
-    expect(startServerCommand(7371, DEV)).toContain(" PENGUIN_PROFILE=dev ");
+  it("carries the profile via CLI flag when starting a remote server, without env overrides", () => {
+    expect(readServerStateCommand("linux", DEV)).not.toContain("PENGUIN_PROFILE");
+    expect(readServerStateCommand("win32", DEV)).not.toContain("PENGUIN_PROFILE");
+    expect(startServerCommand(7371, DEV)).toContain("--profile dev");
+    expect(startServerCommand(7371, RELEASE)).toContain("--profile release");
   });
 
   it("a machine whose platform is on record is asked once, in that dialect", async () => {
@@ -809,12 +805,11 @@ describe("startServerCommand", () => {
     expect(command).toContain('"$HOME/.penguin-dev/data/server.log"');
   });
 
-  it("starts the server knowing it is a machine, and only the server", () => {
-    // The flag rides in the same `env` as the data root, so nohup still runs the program.
+  it("starts the server knowing it is a machine via CLI flag, and only the server", () => {
     expect(startServerCommand(7371, DEV)).toMatch(
-      /nohup env PENGUIN_HOME="[^"]+" PENGUIN_PROFILE=dev PENGUIN_MACHINE=1 "/,
+      /nohup env PENGUIN_HOME="[^"]+" "[^"]+" "[^"]+" server --host 127\.0\.0\.1 --port 7371 --profile dev --machine/,
     );
-    expect(remotePenguin("linux", DEV)).not.toContain("PENGUIN_MACHINE");
+    expect(remotePenguin("linux", DEV)).not.toContain("--machine");
   });
 
   it("prints the launched pid, and nothing else reads as one", () => {
@@ -1006,11 +1001,24 @@ describe("startRemoteServer", () => {
 });
 
 describe("remote layout", () => {
-  it("is the release installation unless PENGUIN_PROFILE says dev", () => {
-    expect(profileFromEnv({})).toBe("release");
-    expect(profileFromEnv({ PENGUIN_PROFILE: "release" })).toBe("release");
-    expect(profileFromEnv({ PENGUIN_PROFILE: "dev" })).toBe("dev");
-    expect(profileFromEnv({ PENGUIN_PROFILE: "anything-else" })).toBe("release");
+  it("is the release installation unless the server CLI options specify dev", () => {
+    const cliOptionsKey = Symbol.for("penguin.server.cliOptions");
+    const store = globalThis as Record<symbol, { profile?: string } | undefined>;
+    const prev = store[cliOptionsKey];
+    try {
+      delete store[cliOptionsKey];
+      expect(profileFromEnv({})).toBe("release");
+      expect(profileFromEnv({ PENGUIN_PROFILE: "dev" })).toBe("release");
+      store[cliOptionsKey] = { profile: "release" };
+      expect(profileFromEnv({})).toBe("release");
+      store[cliOptionsKey] = { profile: "dev" };
+      expect(profileFromEnv({})).toBe("dev");
+      store[cliOptionsKey] = { profile: "anything-else" };
+      expect(profileFromEnv({})).toBe("release");
+    } finally {
+      if (prev === undefined) delete store[cliOptionsKey];
+      else store[cliOptionsKey] = prev;
+    }
   });
 
   it("keeps the two profiles apart on every axis: program, data root, port", () => {

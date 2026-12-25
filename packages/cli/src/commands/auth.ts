@@ -247,7 +247,6 @@ export function registerAuthCommand(auth: Command, t: Messages): void {
       // would be minted into a file the live server never reads.
       const result = await mintApiTokenOnceSeeded(root, {
         userId: opts.userId,
-        ...(process.env.PENGUIN_WEB_DB ? { dbPath: process.env.PENGUIN_WEB_DB } : {}),
         ...(ttl === undefined ? {} : { ttlMs: ttl * 1000 }),
       });
       if (result.outcome === "no_server") {

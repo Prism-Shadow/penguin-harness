@@ -113,6 +113,7 @@ import {
 } from "@prismshadow/penguin-library-session/runtime/title-generator";
 import { AdminService } from "@prismshadow/penguin-library-auth/admin-service";
 import { DesktopService } from "@prismshadow/penguin-library-setting/desktop-service";
+import type { ConfigStore } from "@prismshadow/penguin-library-setting/config-service";
 import { DesktopLink, publishDesktopLink } from "@prismshadow/penguin-library-setting/desktop-link";
 import { wireShellUpdatePort } from "@prismshadow/penguin-library-setting/desktop-update-port";
 import { AgentService } from "./services/agent-service.js";
@@ -515,6 +516,7 @@ export function createApp(boot: ServerBoot): Hono<AppEnv> {
   const errors = current(() => boot.tree.api<Errors>("ObservabilityModule", "Errors"));
   const log = platformLog(boot.hmr);
   const settings = current(() => boot.tree.api<Settings>("SettingsModule", "Settings"));
+  const configStore = current(() => boot.tree.api<ConfigStore>("ConfigService", "ConfigStore"));
   const access = current(() => boot.tree.api<Access>("ProjectsModule", "Access"));
   const authService = current(() => boot.tree.api<Auth>("IdentityModule", "Auth"));
   const http = current(() => boot.tree.api<Partial<Pick<Http, "ownOrigin">>>("ApiModule", "Http"));
@@ -580,20 +582,24 @@ export function createApp(boot: ServerBoot): Hono<AppEnv> {
   // cookie had ever been set on that host — act as the user. So the preview host serves ONLY
   // /preview/*: /api answers 401 (it never sets or honors a cookie there, closing both the
   // login and the stale-cookie paths), and everything else 302s to the canonical App host.
-  // Off when PENGUIN_PREVIEW_ORIGIN is set: previews then
+  // Off when `preview_origin` is configured: previews then
   // use that origin rather than the loopback counterpart, so 127.0.0.1 is an ordinary App
   // access point and must not be locked down — deployments enforce the equivalent at the
   // reverse proxy (route only /preview/* to the App on the preview origin).
-  const previewRoles = deps.config.previewOrigin ? null : loopbackHostRoles(deps.config.host);
-  if (previewRoles) {
+  const loopbackRoles = loopbackHostRoles(deps.config.host);
+  if (loopbackRoles) {
     app.use("*", async (c, next) => {
+      if (configStore().getPreviewOrigin()) {
+        await next();
+        return;
+      }
       const host = hostOnly(requestAuthority(c.req.url, c.req.header("host"))).toLowerCase();
-      if (host === previewRoles.preview && !c.req.path.startsWith("/preview/")) {
+      if (host === loopbackRoles.preview && !c.req.path.startsWith("/preview/")) {
         if (c.req.path.startsWith("/api/")) {
           throw new HttpError(401, "unauthorized", "The API is not served on the preview host.");
         }
         const url = new URL(c.req.url);
-        url.hostname = previewRoles.app;
+        url.hostname = loopbackRoles.app;
         return c.redirect(url.toString(), 302);
       }
       await next();

@@ -1,6 +1,6 @@
 /**
- * Which profile this instance runs as — release, or the dev instance beside it — as the desktop
- * shell hands it to its server (`PENGUIN_PROFILE`; layout.ts says what a profile decides).
+ * Which profile this instance runs as — release, or the dev instance beside it — passed
+ * via `--profile <release|dev>` and published under `Symbol.for("penguin.server.cliOptions")`.
  *
  * Its own module, importing nothing: the plugin face exports `profileFromEnv`, and a code plugin
  * bundles what it imports from the face, so this rule must not bring core's barrel (layout.ts's
@@ -8,7 +8,12 @@
  */
 export type Profile = "release" | "dev";
 
-/** `PENGUIN_PROFILE=dev` selects the dev profile; anything else is release. */
-export function profileFromEnv(env: NodeJS.ProcessEnv): Profile {
-  return env.PENGUIN_PROFILE?.trim() === "dev" ? "dev" : "release";
+const CLI_OPTIONS_SYMBOL = Symbol.for("penguin.server.cliOptions");
+
+/** Reads the active server profile (`--profile dev` selects dev; anything else is release). */
+export function profileFromEnv(_env?: NodeJS.ProcessEnv): Profile {
+  const stored = (globalThis as Record<symbol, { profile?: unknown } | undefined>)[
+    CLI_OPTIONS_SYMBOL
+  ];
+  return stored?.profile === "dev" ? "dev" : "release";
 }

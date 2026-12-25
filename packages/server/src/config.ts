@@ -13,9 +13,16 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { resolveListenOptions } from "./hmr/listen-options.js";
-import { PENGUIN_GO_BASE_URL } from "@prismshadow/penguin-library-model/model-catalog/catalog";
 import { offeredCli, type CliLaunch } from "./services/cli-shim.js";
 import { resolvePluginMarketUrl } from "@prismshadow/penguin-library-plugin/market";
+import {
+  DEFAULT_AUTH_SESSION_RENEW_MS,
+  DEFAULT_AUTH_SESSION_TTL_MS,
+} from "@prismshadow/penguin-library-setting/config-service";
+import {
+  getServerCliOptions,
+  type ServerCliOptions,
+} from "@prismshadow/penguin-library-setting/server-env";
 
 export interface ServerConfig {
   /** Local data root directory (shared with the SDK/CLI). */
@@ -159,12 +166,11 @@ export interface ServerConfig {
   cliLaunch?: Omit<CliLaunch, "entry">;
 }
 
-const DAY_MS = 24 * 60 * 60 * 1000;
-
 /**
  * Default frontend build output directory, first match wins:
  * - `<this package>/web-dist`: npm package layout — the release workflow copies the built
  *   web assets into the published package, so an `npm install` gets the Web UI too;
+ * - `<install root>/web`: standalone release bundle layout (`lib/dist/penguin.js` beside `web/index.html`);
  * - `<this package>/../web/dist`: monorepo layout (resolves the same whether running
  *   from src or dist), also the fallback when neither exists.
  */
@@ -172,6 +178,8 @@ function defaultWebDist(): string {
   const here = path.dirname(fileURLToPath(import.meta.url));
   const bundled = path.resolve(here, "..", "web-dist");
   if (fs.existsSync(bundled)) return bundled;
+  const installed = path.resolve(here, "..", "..", "web");
+  if (fs.existsSync(path.join(installed, "index.html"))) return installed;
   return path.resolve(here, "..", "..", "web", "dist");
 }
 
@@ -192,25 +200,6 @@ function cliLaunchFor(env: NodeJS.ProcessEnv): CliLaunch {
 }
 
 /**
- * Validates PENGUIN_PREVIEW_ORIGIN into a bare origin, or throws. An unparseable value
- * is a hard failure rather than a silent fallback: falling back would quietly serve
- * previews same-origin, which is the configuration this variable exists to avoid.
- */
-function normalizePreviewOrigin(raw: string | undefined): string | null {
-  if (!raw || raw.trim() === "") return null;
-  let url: URL;
-  try {
-    url = new URL(raw.trim());
-  } catch {
-    throw new Error(`Invalid PENGUIN_PREVIEW_ORIGIN=${raw} (expected an absolute origin)`);
-  }
-  if (url.protocol !== "http:" && url.protocol !== "https:") {
-    throw new Error(`Invalid PENGUIN_PREVIEW_ORIGIN=${raw} (only http/https are supported)`);
-  }
-  return url.origin;
-}
-
-/**
  * PENGUIN_GO_ORIGIN and MODELSCOPE_BRIDGE_URL validators — the flow origins' vocabulary moved
  * to the model domain package (services+http+cli restack S1); re-exported here for the server's
  * own import paths (the routes read the default off them too).
@@ -224,16 +213,28 @@ import {
   normalizePenguinGoOrigin,
 } from "@prismshadow/penguin-library-model/origins";
 
-/** Parses server config from environment variables (PORT / PENGUIN_DEV_APP_PORT / HOST / PENGUIN_HOME / PENGUIN_WEB_DIST / PENGUIN_WEB_DB / PENGUIN_PREVIEW_ORIGIN / PENGUIN_GO_ORIGIN / MODELSCOPE_BRIDGE_URL / PENGUIN_SEED_ADMIN_PASSWORD / PENGUIN_DESKTOP_TOKEN / PENGUIN_PORT_FILE / PENGUIN_TRUST_PROXY / PENGUIN_CLI_ENTRY). */
-export function resolveServerConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
-  const { root, host, port } = resolveListenOptions(env);
-  // Same reading as PORT, except that 0 means nothing here: a link needs a real port.
-  const devAppPort = env.PENGUIN_DEV_APP_PORT ? Number(env.PENGUIN_DEV_APP_PORT) : undefined;
+/**
+ * Resolves the process-scoped runtime bootstrap config (`ServerConfig`) from the
+ * 4 retained core env vars (`PENGUIN_HOME`, `PENGUIN_TRUST_PROXY`,
+ * `PENGUIN_SEED_ADMIN_PASSWORD`, `PENGUIN_CLI_ENTRY`), deferred `PENGUIN_PORT_FILE`,
+ * and explicit CLI startup options (`--host`, `--port`, `--web-dist`, `--dev-app-port`).
+ *
+ * Legacy fields (`previewOrigin`, `penguinGoOrigin`, `modelscopeBridgeUrl`,
+ * `desktopToken`, `acceptOwnOrigin`, `pluginMarketUrl`) stay populated with their
+ * defaults for HMR Option B handshake compatibility (`HMR_INTERFACES.config`);
+ * runtime overrides live in `server_settings` via `ConfigStore`.
+ */
+export function resolveServerConfig(
+  env: NodeJS.ProcessEnv = process.env,
+  cliOpts: ServerCliOptions = getServerCliOptions(),
+): ServerConfig {
+  const { root, host, port } = resolveListenOptions(env, cliOpts);
+  const devAppPort = cliOpts.devAppPort;
   if (
     devAppPort !== undefined &&
     (!Number.isInteger(devAppPort) || devAppPort < 1 || devAppPort > 65535)
   ) {
-    throw new Error(`Invalid port configuration PENGUIN_DEV_APP_PORT=${env.PENGUIN_DEV_APP_PORT}`);
+    throw new Error(`Invalid port configuration --dev-app-port=${String(devAppPort)}`);
   }
   const cli = cliLaunchFor(env);
   return {
@@ -241,20 +242,21 @@ export function resolveServerConfig(env: NodeJS.ProcessEnv = process.env): Serve
     host,
     port,
     ...(devAppPort !== undefined ? { devAppPort } : {}),
-    dbPath: env.PENGUIN_WEB_DB ?? path.join(root, "web.db"),
-    webDist: env.PENGUIN_WEB_DIST ?? defaultWebDist(),
-    previewOrigin: normalizePreviewOrigin(env.PENGUIN_PREVIEW_ORIGIN),
-    penguinGoOrigin: normalizePenguinGoOrigin(env.PENGUIN_GO_ORIGIN),
-    modelscopeBridgeUrl: normalizeModelScopeBridgeUrl(env.MODELSCOPE_BRIDGE_URL),
+    dbPath: path.join(root, "web.db"),
+    webDist: cliOpts.webDist ?? defaultWebDist(),
+    previewOrigin: null,
+    penguinGoOrigin: normalizePenguinGoOrigin(undefined),
+    modelscopeBridgeUrl: normalizeModelScopeBridgeUrl(undefined),
     // An empty/whitespace value is treated as unset, which leaves the seed to generate one.
     seedAdminPassword: env.PENGUIN_SEED_ADMIN_PASSWORD?.trim() || null,
-    authSessionTtlMs: 30 * DAY_MS,
-    authSessionRenewMs: 29 * DAY_MS,
+    authSessionTtlMs: DEFAULT_AUTH_SESSION_TTL_MS,
+    authSessionRenewMs: DEFAULT_AUTH_SESSION_RENEW_MS,
     desktopToken: null,
-    acceptOwnOrigin: env.PENGUIN_ACCEPT_OWN_ORIGIN === "1",
+    acceptOwnOrigin: false,
+    // TODO(env-cleanup): migrate PENGUIN_PORT_FILE to an internal `--port-file` CLI flag.
     portFile: env.PENGUIN_PORT_FILE?.trim() || null,
     trustProxy: env.PENGUIN_TRUST_PROXY === "1",
-    pluginMarketUrl: resolvePluginMarketUrl(env.PENGUIN_PLUGIN_MARKET),
+    pluginMarketUrl: resolvePluginMarketUrl(undefined),
     cliEntry: cli.entry,
     cliLaunch: {
       execArgs: cli.execArgs,

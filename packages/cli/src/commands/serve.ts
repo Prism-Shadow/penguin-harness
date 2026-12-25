@@ -34,6 +34,11 @@ import {
   resolveRoot,
 } from "@prismshadow/penguin-core/runtime-env";
 import { liveServerLock } from "@prismshadow/penguin-server/lock";
+import {
+  setServerCliOptions,
+  type ServerCliOptions,
+  type ServerProfile,
+} from "@prismshadow/penguin-server/cli";
 import type { Command } from "commander";
 import type { CliMessages, WebProbeFailureKind } from "../messages/index.js";
 import { Bind, Component } from "@prismshadow/penguin-core/kernel";
@@ -58,12 +63,11 @@ export const DEFAULT_PORT = DEFAULT_SERVER_PORT;
 export const DEFAULT_HOST = "127.0.0.1";
 
 /**
- * Resolves the listen port: command-line option takes priority, then the PORT
- * environment variable, defaulting to 7364; throws if not an integer or out of the
- * 0-65535 range. Exported for unit tests.
+ * Resolves the listen port from the `--port` CLI option, defaulting to 7364.
+ * Throws if not an integer or out of the 0-65535 range. Exported for unit tests.
  */
-export function resolvePort(option: string | undefined, env: string | undefined): number {
-  const raw = option ?? env;
+export function resolvePort(option: string | undefined, _env?: string | undefined): number {
+  const raw = option;
   if (raw === undefined || raw === "") return DEFAULT_PORT;
   const port = Number(raw);
   if (!Number.isInteger(port) || port < 0 || port > 65535) {
@@ -137,7 +141,10 @@ async function existingInstanceUrl(): Promise<string | null> {
   return lock === null ? null : `http://localhost:${lock.port}/`;
 }
 
-/** Marks the service child a supervising `penguin server|web` spawned: it runs the server in-process. */
+/**
+ * Marks the service child a supervising `penguin server|web` spawned: it runs the server in-process.
+ * TODO(env-cleanup): merge PENGUIN_SERVE_CHILD + PENGUIN_SUPERVISED into an internal `--supervised` flag.
+ */
 export const SERVE_CHILD_ENV = "PENGUIN_SERVE_CHILD";
 
 /** What the supervisor does when its child exits (pure; exported for unit tests). */
@@ -157,12 +164,24 @@ export function supervisorDecision(
  * requests. Returns once the first child is spawned; the process then lives as long as
  * the child does (the handle keeps the event loop alive) and takes its exit code.
  */
-function supervise(cliEntry: string, host: string, port: number, t: CliMessages): void {
+function supervise(
+  cliEntry: string,
+  host: string,
+  port: number,
+  cliOpts: ServerCliOptions,
+  t: CliMessages,
+): void {
   let stopping = false;
   let child: ChildProcess | null = null;
+  const args = [cliEntry, "server", "--port", String(port), "--host", host];
+  if (cliOpts.webDist !== undefined) args.push("--web-dist", cliOpts.webDist);
+  if (cliOpts.devAppPort !== undefined) args.push("--dev-app-port", String(cliOpts.devAppPort));
+  if (cliOpts.profile !== undefined) args.push("--profile", cliOpts.profile);
+  if (cliOpts.machine) args.push("--machine");
   const spawnChild = (): void => {
-    child = spawn(process.execPath, [cliEntry, "server", "--port", String(port), "--host", host], {
+    child = spawn(process.execPath, args, {
       stdio: "inherit",
+      // TODO(env-cleanup): replace with internal `--supervised` CLI flag.
       env: { ...process.env, [SERVE_CHILD_ENV]: "1", PENGUIN_SUPERVISED: "1" },
     });
     child.on("exit", (code, signal) => {
@@ -190,14 +209,45 @@ function supervise(cliEntry: string, host: string, port: number, t: CliMessages)
   spawnChild();
 }
 
+interface ServeOptions {
+  port?: string;
+  host?: string;
+  webDist?: string;
+  devAppPort?: string;
+  profile?: string;
+  machine?: boolean;
+}
+
 async function startServer(
-  opts: { port?: string; host?: string },
+  opts: ServeOptions,
   t: CliMessages,
 ): Promise<{ host: string; port: number }> {
-  const port = resolvePort(opts.port, process.env.PORT);
-  const host = opts.host ?? process.env.HOST ?? DEFAULT_HOST;
-  process.env.PORT = String(port);
-  process.env.HOST = host;
+  const port = resolvePort(opts.port);
+  const host = opts.host ?? DEFAULT_HOST;
+  let devAppPort: number | undefined;
+  if (opts.devAppPort !== undefined && opts.devAppPort !== "") {
+    devAppPort = Number(opts.devAppPort);
+    if (!Number.isInteger(devAppPort) || devAppPort < 1 || devAppPort > 65535) {
+      throw new Error(
+        `Invalid --dev-app-port "${opts.devAppPort}". Use an integer between 1 and 65535.`,
+      );
+    }
+  }
+  let profile: ServerProfile | undefined;
+  if (opts.profile !== undefined && opts.profile !== "") {
+    if (opts.profile !== "release" && opts.profile !== "dev") {
+      throw new Error(`Invalid --profile "${opts.profile}". Expected "release" or "dev".`);
+    }
+    profile = opts.profile;
+  }
+  const serverCliOpts: ServerCliOptions = {
+    host,
+    port,
+    ...(opts.webDist ? { webDist: opts.webDist } : {}),
+    ...(devAppPort !== undefined ? { devAppPort } : {}),
+    ...(profile !== undefined ? { profile } : {}),
+    ...(opts.machine ? { machine: true } : {}),
+  };
   // Tell the server which CLI entry script launched it: the admin self-update endpoint
   // (POST /api/version/update) re-runs `node <entry> update --yes`. Set before the import
   // so it is visible however the server captures its environment; when the server was not
@@ -210,9 +260,10 @@ async function startServer(
   // The same re-runnable entry is what makes supervision possible: the child is exactly
   // this command again, marked as the child so it does not supervise in turn.
   if (cliEntry !== null && process.env[SERVE_CHILD_ENV] !== "1") {
-    supervise(cliEntry, host, port, t);
+    supervise(cliEntry, host, port, serverCliOpts, t);
     return { host, port };
   }
+  setServerCliOptions(serverCliOpts);
   await import("@prismshadow/penguin-server");
   return { host, port };
 }
@@ -358,7 +409,11 @@ export function registerServerCommand(server: Command, t: CliMessages): void {
   server
     .option("--port <port>", t.serve.port)
     .option("--host <host>", t.serve.host)
-    .action(async (opts: { port?: string; host?: string }) => {
+    .option("--web-dist <dir>", "Front-end build directory to serve statically")
+    .option("--dev-app-port <port>", "Development Web App port for first-login links")
+    .option("--profile <profile>", "Runtime profile (release or dev)")
+    .option("--machine", "Run as a remote machine node")
+    .action(async (opts: ServeOptions) => {
       const existing = await existingInstanceUrl();
       if (existing !== null) {
         process.stderr.write(t.serverAlreadyRunning(existing) + "\n");

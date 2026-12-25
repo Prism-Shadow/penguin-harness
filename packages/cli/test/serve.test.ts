@@ -17,23 +17,20 @@ import {
 } from "../src/commands/serve.js";
 import { getMessages } from "../src/messages/index.js";
 
-describe("resolvePort (option > env var > default)", () => {
-  it("uses the default port when neither is given", () => {
+describe("resolvePort (CLI option > default; ignores removed PORT env)", () => {
+  it("uses the default port when no CLI option is given", () => {
     expect(resolvePort(undefined, undefined)).toBe(DEFAULT_PORT);
-    expect(resolvePort(undefined, "")).toBe(DEFAULT_PORT); // an empty string counts as unset
+    expect(resolvePort(undefined, "")).toBe(DEFAULT_PORT);
+    expect(resolvePort(undefined, "8080")).toBe(DEFAULT_PORT);
   });
-  it("takes the env var when only the env var is set", () => {
-    expect(resolvePort(undefined, "8080")).toBe(8080);
-  });
-  it("the option beats the env var", () => {
+  it("takes an explicit CLI option", () => {
     expect(resolvePort("9000", "8080")).toBe(9000);
   });
-  it("throws on invalid values (non-integer / out of range)", () => {
+  it("throws on invalid CLI values (non-integer / out of range)", () => {
     expect(() => resolvePort("abc", undefined)).toThrow(/abc/);
     expect(() => resolvePort("3.14", undefined)).toThrow();
     expect(() => resolvePort("-1", undefined)).toThrow();
     expect(() => resolvePort("65536", undefined)).toThrow();
-    expect(() => resolvePort(undefined, "not-a-port")).toThrow(/not-a-port/);
   });
 });
 
@@ -73,7 +70,14 @@ describe("registerServerCommand / registerWebCommand (command registration)", ()
     registerServerCommand(server, t);
     const web = program.command("web");
     registerWebCommand(web, t);
-    expect(server.options.map((o) => o.long)).toEqual(["--port", "--host"]);
+    expect(server.options.map((o) => o.long)).toEqual([
+      "--port",
+      "--host",
+      "--web-dist",
+      "--dev-app-port",
+      "--profile",
+      "--machine",
+    ]);
     expect(web.options.map((o) => o.long)).toContain("--no-open");
     expect(web.opts().open).toBe(true);
   });

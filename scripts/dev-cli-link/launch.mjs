@@ -12,12 +12,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 /** The root `penguin` script's run-with-env assignments; dev-entry-isolation.test.ts pins them. */
-const DEV_CLI_ENV = [
-  "--unset=PENGUIN_CLI_ENTRY",
-  "PENGUIN_HOME=~/.penguin/dev-data-cli",
-  "PENGUIN_PROFILE=dev",
-  "PORT=7369",
-];
+const DEV_CLI_ENV = ["--unset=PENGUIN_CLI_ENTRY", "PENGUIN_HOME=~/.penguin/dev-data-cli"];
 
 const checkout = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 

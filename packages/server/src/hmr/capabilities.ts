@@ -115,6 +115,10 @@ export const HMR_INTERFACES: HmrInterfaces = {
   // runtime — only a reinstall can. Such a member is optional on ServerConfig and its
   // consumer defaults it when the runtime does not publish it: cliEntry, penguinGoOrigin,
   // modelscopeBridgeUrl.
+  //
+  // Compatibility bridge (remove at 1.0): business domains now read configuration through
+  // `ConfigStore`, but the runtime keeps publishing this 12-field `platform.config` shape
+  // so cross-generation HMR pushes and rollbacks continue to pass the handshake.
   config: [
     "root",
     "host",

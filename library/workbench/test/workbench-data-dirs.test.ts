@@ -21,6 +21,7 @@ import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { setMachineAppDirOverride } from "@prismshadow/penguin-core";
 import {
   ensureDir,
   levelFolders,
@@ -159,14 +160,11 @@ describe("a workbench's levels", () => {
     workbenchId: "voice",
     plugin,
   });
-  let machineBefore: string | undefined;
   beforeEach(() => {
-    machineBefore = process.env.PENGUIN_MACHINE_HOME;
-    process.env.PENGUIN_MACHINE_HOME = path.join(base, "machine");
+    setMachineAppDirOverride(path.join(base, "machine"));
   });
   afterEach(() => {
-    if (machineBefore === undefined) delete process.env.PENGUIN_MACHINE_HOME;
-    else process.env.PENGUIN_MACHINE_HOME = machineBefore;
+    setMachineAppDirOverride(null);
   });
 
   it("answer the agent level when none is named, and each level its own folders and base", () => {

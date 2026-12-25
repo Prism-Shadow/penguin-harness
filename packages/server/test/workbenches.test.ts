@@ -84,6 +84,7 @@ import {
   createAgent,
   runDir,
   serverAppDir,
+  setMachineAppDirOverride,
   sharedWorkbenchDirs,
   workbenchStateDir,
   type PluginTables,
@@ -1401,8 +1402,7 @@ describe("editing a workbench", { timeout: 30_000 }, () => {
 
   it("keeps its files at the agent level by default; installed from a plugin it also has a server and a machine level, which every copy shares and no removal takes", async () => {
     const machineHome = path.join(t.root, "machine-home");
-    const before = process.env.PENGUIN_MACHINE_HOME;
-    process.env.PENGUIN_MACHINE_HOME = machineHome;
+    setMachineAppDirOverride(machineHome);
     try {
       // Two Agents with the same plugin's workbench, installed before their first load.
       const receipt = JSON.stringify({
@@ -1474,8 +1474,7 @@ describe("editing a workbench", { timeout: 30_000 }, () => {
       expect(await fs.readFile(path.join(mine.machine.dataDir!, "server.bin"), "utf8")).toBe("m");
       expect((await fs.stat(mine.server.stateDir!)).isDirectory()).toBe(true);
     } finally {
-      if (before === undefined) delete process.env.PENGUIN_MACHINE_HOME;
-      else process.env.PENGUIN_MACHINE_HOME = before;
+      setMachineAppDirOverride(null);
     }
   });
 

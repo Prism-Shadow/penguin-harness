@@ -90,11 +90,19 @@ function expandHome(value: string): string {
   return path.normalize(expanded);
 }
 
+/** Extracts `--port <n>` from a package.json script line, or undefined when absent. */
+function cliFlagPort(script: string | undefined): number | undefined {
+  if (script === undefined) return undefined;
+  const m = script.match(/--port(?:=|\s+)(\d+)/);
+  return m === null ? undefined : Number(m[1]);
+}
+
 const rootScripts = readScripts(path.join(repoRoot, "package.json"));
 const serverScripts = readScripts(path.join(repoRoot, "packages", "server", "package.json"));
 const cliScripts = readScripts(path.join(cliDir, "package.json"));
 
 const devServer = runWithEnvDefaults(serverScripts["dev"]);
+const devServerPort = cliFlagPort(serverScripts["dev"]);
 const devCli = runWithEnvDefaults(rootScripts["penguin"]);
 const devDesktop = runWithEnvDefaults(rootScripts["desktop"]);
 
@@ -102,24 +110,24 @@ const devDesktop = runWithEnvDefaults(rootScripts["desktop"]);
 const installedRoot = path.join(os.homedir(), ".penguin", "data");
 
 describe("dev entry point isolation (ports and data roots)", () => {
-  it("dev:server and the dev CLI each declare a port and a data root", () => {
+  it("dev:server and the dev CLI each declare a data root, and dev:server pins a CLI port", () => {
     for (const [name, defaults] of [
       ["dev:server", devServer],
       ["penguin", devCli],
     ] as const) {
       expect(defaults, `${name} must set its defaults through run-with-env`).not.toBeNull();
-      expect(defaults!.PORT, `${name} must pin a port`).toMatch(/^\d+$/);
       expect(defaults!.PENGUIN_HOME, `${name} must pin a data root`).toBeDefined();
+      expect(defaults!.PORT, `${name} must not set removed PORT env`).toBeUndefined();
+      expect(
+        defaults!.PENGUIN_PROFILE,
+        `${name} must not set removed PENGUIN_PROFILE env`,
+      ).toBeUndefined();
     }
+    expect(devServerPort).toBeDefined();
   });
 
-  it("no two simultaneously runnable server entries share a port", () => {
-    const ports = [
-      Number(devServer!.PORT),
-      Number(devCli!.PORT),
-      DEFAULT_SERVER_PORT, // the installed server both dev entries must coexist with
-    ];
-    expect(new Set(ports).size).toBe(ports.length);
+  it("dev:server does not collide with the installed default server port", () => {
+    expect(devServerPort).not.toBe(DEFAULT_SERVER_PORT);
   });
 
   it("no two simultaneously runnable server entries share a data root", () => {

@@ -176,7 +176,7 @@ class PenguinProduct {
     if (!fs.existsSync(path.join(this.config.webDist, "index.html"))) {
       console.warn(
         `[server] Web dist has no index.html; the Web App answers 404 unless a pushed web ` +
-          `version is restored. Build packages/web or point PENGUIN_WEB_DIST at a build.`,
+          `version is restored. Build packages/web or pass --web-dist <dir>.`,
       );
     }
   }
