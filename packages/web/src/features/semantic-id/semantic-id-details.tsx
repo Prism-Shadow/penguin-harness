@@ -26,31 +26,38 @@ export function DetailsFold({ needed, children }: { needed: boolean; children: R
   );
 }
 
-export function SemanticIdDetails({
-  value,
-  made,
-  restored = false,
-  onChange,
-  ...field
-}: Omit<ComponentProps<typeof SemanticIdField>, "onBlur"> & {
+type MadeIdFieldProps = Omit<ComponentProps<typeof SemanticIdField>, "onBlur"> & {
   /** The id made from the name, shown while nothing is typed (`value` is what was typed). */
   made: string;
-  /** The typed id came back with a draft: the fold starts open, so it can't go out unseen. */
-  restored?: boolean;
-}) {
+};
+
+/** The id field that follows the name until another id is typed, for a fold that holds more than it. */
+export function MadeIdField({ value, made, onChange, ...field }: MadeIdFieldProps) {
   /** The box is being typed in: emptied, it stays empty until it is left. */
   const [typing, setTyping] = useState(false);
   return (
+    <SemanticIdField
+      {...field}
+      value={typing || value !== "" ? value : made}
+      onChange={(next) => {
+        setTyping(true);
+        onChange(next);
+      }}
+      onBlur={() => setTyping(false)}
+    />
+  );
+}
+
+export function SemanticIdDetails({
+  restored = false,
+  ...field
+}: MadeIdFieldProps & {
+  /** The typed id came back with a draft: the fold starts open, so it can't go out unseen. */
+  restored?: boolean;
+}) {
+  return (
     <DetailsFold needed={field.error !== undefined || restored}>
-      <SemanticIdField
-        {...field}
-        value={typing || value !== "" ? value : made}
-        onChange={(next) => {
-          setTyping(true);
-          onChange(next);
-        }}
-        onBlur={() => setTyping(false)}
-      />
+      <MadeIdField {...field} />
     </DetailsFold>
   );
 }
