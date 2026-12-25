@@ -3,6 +3,7 @@
 - **Date:** 2026-12-25
 - **Type:** fix
 - **Scope:** `auth`, `workspace`, `web`
+- **PR:** [#2497](https://github.com/Prism-Shadow/penguin-harness/pull/2497)
 
 [中文版](2026-12-25-new-chat-draft-two-devices.zh.md)
 
