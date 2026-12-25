@@ -271,7 +271,7 @@ export interface HistoryRouteDeps {
 
 export function historyRoutes(deps: HistoryRouteDeps): Hono<AppEnv> {
   const app = new Hono<AppEnv>();
-  const windows = deps.windows ?? new HeldWindows(deps.clock);
+  const windows = deps.windows ?? new HeldWindows();
   app.get("/:sessionId/history", (c) => {
     const revocation = deps.revocation?.(c, c.var.user);
     const { out, response } = openHistoryOut(

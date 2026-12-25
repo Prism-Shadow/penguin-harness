@@ -119,20 +119,15 @@ export interface SyncClock extends Clock {
   clearTimeout(handle: unknown): void;
 }
 
-/** Real timers backed by `clock` for wall-clock readings. */
-export function realSyncClock(clock: Clock = systemClock): SyncClock {
-  return {
-    now: () => clock.now(),
-    setTimeout: (fn, ms) => {
-      const timer = setTimeout(fn, ms);
-      timer.unref?.();
-      return timer;
-    },
-    clearTimeout: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
-  };
-}
-
-const realClock: SyncClock = realSyncClock();
+const realClock: SyncClock = {
+  now: () => systemClock.now(),
+  setTimeout: (fn, ms) => {
+    const timer = setTimeout(fn, ms);
+    timer.unref?.();
+    return timer;
+  },
+  clearTimeout: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
+};
 
 export interface HistorySyncDeps {
   cache: TraceCache;

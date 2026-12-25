@@ -524,7 +524,7 @@ export class MachinesService {
    * When bytes last came in from each machine, on any connection #dial hands out
    * (link-activity.ts): the link's liveness, which the history streams' watchdog reads.
    */
-  readonly links: LinkActivity;
+  readonly links = new LinkActivity();
   readonly #statuses = new Map<string, MachineServerStatus>();
   /**
    * The probe round in flight per Project. Concurrent askers — every open tab schedules its
@@ -672,7 +672,6 @@ export class MachinesService {
       answers: null,
       ...effects,
     };
-    this.links = new LinkActivity(this.#effects.clock);
     this.#passwords = new SshPasswords(path.join(dataRoot, "machines"));
     // A held connection that drops is a machine to bring back; one that comes up is news.
     this.#unwatch = this.#effects.watchSessions((address, up) => {

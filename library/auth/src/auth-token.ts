@@ -8,7 +8,7 @@ import path from "node:path";
 import fs from "node:fs";
 import type { DatabaseSync } from "node:sqlite";
 import { openExistingDatabase } from "@prismshadow/penguin-library-db";
-import { systemClock, type Clock } from "@prismshadow/penguin-library-sys";
+import { systemClock } from "@prismshadow/penguin-library-sys";
 import { AuthSessionsRepo } from "./repos/auth-sessions.js";
 import type { SessionViaValue } from "./repos/auth-sessions.js";
 import { UsersRepo } from "./repos/users.js";
@@ -93,12 +93,13 @@ const SEED_WAIT_MS = 20_000;
 const SEED_POLL_MS = 250;
 
 /** The clock the wait runs on, a parameter so a test can make twenty seconds cost nothing. */
-export interface SeedWait extends Clock {
+export interface SeedWait {
+  now(): number;
   sleep(ms: number): Promise<void>;
 }
 
 const REAL_WAIT: SeedWait = {
-  now: () => systemClock.now(),
+  now: () => systemClock.now().getTime(),
   sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
 };
 
@@ -121,13 +122,13 @@ export async function mintApiTokenOnceSeeded(
   opts: MintTokenOptions = {},
   wait: SeedWait = REAL_WAIT,
 ): Promise<MintTokenResult> {
-  const deadline = wait.now().getTime() + SEED_WAIT_MS;
+  const deadline = wait.now() + SEED_WAIT_MS;
   for (;;) {
     const tried = attemptMint(root, opts);
     if (!tried.beforeSeed) return tried.result;
     // Asked again on every round: a server that dies while booting ends the wait there.
     if ((await liveServerLock(root)) === null) return tried.result;
-    if (wait.now().getTime() >= deadline) return stillStarting(tried.result);
+    if (wait.now() >= deadline) return stillStarting(tried.result);
     await wait.sleep(SEED_POLL_MS);
   }
 }

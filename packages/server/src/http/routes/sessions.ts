@@ -28,6 +28,7 @@ import type {
 } from "@prismshadow/penguin-library-project";
 import type { UserDraftsStore, Auth } from "@prismshadow/penguin-library-auth";
 import { containedFile } from "@prismshadow/penguin-library-http/contained-file";
+import { systemClock } from "@prismshadow/penguin-library-sys";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { Hono } from "hono";
@@ -1035,7 +1036,7 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
     if (archived !== undefined) {
       // Archiving clears the keep mark and unarchiving writes it: a background Session the user
       // unarchived stays in the sidebar through every later run.
-      const at = new Date().toISOString();
+      const at = (deps.clock ?? systemClock).now().toISOString();
       deps.sessionsRepo.setListing([row.sessionId], archived ? "archived" : "kept", at);
       updated = {
         ...updated,

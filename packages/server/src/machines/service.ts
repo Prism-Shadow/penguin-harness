@@ -21,7 +21,6 @@ import { MachinesRepo } from "@prismshadow/penguin-library-machine/machine";
 import { MachineAnswers } from "@prismshadow/penguin-library-machine/answer-cache";
 import { MachineEventHub } from "@prismshadow/penguin-library-machine/event-hub";
 import { machineHistory } from "@prismshadow/penguin-library-machine/history-routes";
-import { realSyncClock } from "@prismshadow/penguin-library-machine/history-sync";
 import { MachineSockets } from "@prismshadow/penguin-library-machine/machine-sockets";
 import {
   MachinesService,
@@ -39,7 +38,7 @@ import {
 import { deployPacker, findCheckout } from "@prismshadow/penguin-library-machine/checkout-image";
 import { shippedImage } from "@prismshadow/penguin-library-machine/install-server";
 import { readPushedBuild, writePushedBuild } from "../hmr/pushed-build.js";
-import type { Channels, Clock, Db, Hmr, Paths, ResourceGroups } from "../hmr/capabilities.js";
+import type { Channels, Db, Hmr, Paths, ResourceGroups } from "../hmr/capabilities.js";
 import type { LiveStreams } from "@prismshadow/penguin-library-auth/live-streams";
 import { streamRevocation } from "../http/sse.js";
 import { userChannelKey } from "@prismshadow/penguin-library-http/user-channel";
@@ -70,7 +69,6 @@ export class MachinesModule {
   @Use() private readonly hmr!: Hmr;
   @Use() private readonly access!: Access;
   @Use() private readonly channels!: Channels;
-  @Use() private readonly clock!: Clock;
   @Use() private readonly users!: Users;
   @Use() private readonly resourceGroups!: ResourceGroups;
   @Use() private readonly liveStreams!: LiveStreams;
@@ -142,7 +140,6 @@ export class MachinesModule {
         ...(checkout === null ? {} : { packCheckout: deployPacker(checkout) }),
         // An installed release installs the image its build shipped, unless it was pushed to.
         shippedImage: shippedImage(),
-        clock: this.clock,
         readBuild: readPushedBuild,
         writeBuild: writePushedBuild,
         socketFact: (machineId) => sockets.fact(machineId),
@@ -157,7 +154,6 @@ export class MachinesModule {
     const { history, sync } = machineHistory({
       cache: historyCache,
       sockets,
-      tuning: { clock: realSyncClock(this.clock) },
       target: (machineId) => machines.proxyTarget(machineId),
       known: (machineId) => machines.knows(machineId),
       accessible: (userId, projectId, machineId) =>

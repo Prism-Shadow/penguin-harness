@@ -254,7 +254,7 @@ export async function placePackage(
       // the second after the first had recorded its package.
       await inWords(`the plugin prefix ${prefix} could not be prepared`, () => ensurePrefix(root));
       const manifest = await readManifest(prefix);
-      await sweep(prefix, ops.clock);
+      await sweep(prefix);
       await inWords(`${name} could not be written into the plugin prefix`, async () => {
         await fs.mkdir(staged, { recursive: true });
         if (typeof files === "function") {
@@ -332,7 +332,7 @@ export async function removePackage(
   if (!(await exists(path.join(prefix, "package.json")))) return;
   await serialized(prefix, async () => {
     const manifest = await readManifest(prefix);
-    await sweep(prefix, ops.clock);
+    await sweep(prefix);
     const target = installedPackageDir(prefix, name);
     if (await exists(target)) {
       const work = path.join(prefix, STAGING_DIR, randomUUID());

@@ -8,9 +8,9 @@ L1 system primitives package declaring the injectable wall-clock contract {@link
 
 Timekeeping is factored out into a leaf L1 package with no domain dependencies so authentication, scheduling, observability, messaging, trace history, machine sync, model flows, and plugin assemblies inject one shared {@link Clock} contract instead of declaring per-domain clock ports or ad-hoc `now` callbacks.
 
-{@link Clock} is the single DI interface every domain node reads wall time through. {@link SystemClock} provides the live wall-clock implementation, {@link systemClock} offers a shared stateless default for non-DI helpers, and {@link SysModule} packages {@link SystemClock} behind {@link Clock} for standalone module composition while host assemblies may also mount {@link SystemClock} directly and replace it with a frozen double in tests.
+{@link Clock} is the single DI interface every domain node reads wall time through. {@link SystemClock} provides the live wall-clock implementation, {@link systemClock} offers a shared stateless default for non-DI helpers, and {@link SysModule} packages {@link SystemClock} behind {@link Clock} for module composition in host assemblies whose generated interface table (`gen-ifaces`) includes this package; hosts may also mount {@link SystemClock} directly and replace it with a frozen double in tests.
 
-**Non-goals:** No process logging (owned by `@prismshadow/penguin-library-log`), no timer scheduling or cron persistence (owned by `@prismshadow/penguin-library-session` and `@prismshadow/penguin-library-platform`), no HTTP or host capability ports (owned by `@prismshadow/penguin-library-http`), and no process-global mutable clock overrides.
+**Non-goals:** No process logging or HTTP/host capability ports (owned by `@prismshadow/penguin-library-http`), no timer scheduling or cron persistence (owned by `@prismshadow/penguin-library-session` and `@prismshadow/penguin-library-platform`), and no process-global mutable clock overrides.
 
 ## Invariants
 
