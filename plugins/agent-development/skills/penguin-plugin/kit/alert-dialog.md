@@ -10,6 +10,7 @@ Import from `@prismshadow/penguin-kit`: `AlertDialog`, `AlertDialogAction`, `Ale
 - **AlertDialogAction** `focusableWhenDisabled?: boolean`, `variant?: "default" | "destructive" | "field" | "ghost" | "link" | "outline" | "secondary"`, `size?: "default" | "icon" | "icon-lg" | "icon-sm" | "icon-xs" | "lg" | "sm" | "xs"`, `shape?: "default" | "pill"`, `unchanged?: boolean`
 - **AlertDialogCancel** `variant?: "default" | "destructive" | "field" | "ghost" | "link" | "outline" | "secondary"`, `size?: "default" | "icon" | "icon-lg" | "icon-sm" | "icon-xs" | "lg" | "sm" | "xs"`
 - **AlertDialogContent** `initialFocus?`, `finalFocus?`, `size?: "default" | "sm"`
+- **AlertDialogMedia** `variant?: "default" | "destructive"`
 - **AlertDialogOverlay** `forceRender?: boolean`
 - **AlertDialogPortal** `keepMounted?: boolean`, `container?: HTMLElement | RefObject<HTMLElement | ShadowRoot | null> | ShadowRoot`
 - **AlertDialogTrigger** `id?: string`, `payload?: unknown`
