@@ -943,7 +943,8 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
       versions: { title: "版本号与发布", line: "一次改动怎样到用户手里，路上有哪些版本号。" },
       docs: { title: "三种文档", line: "分别写给使用者、贡献者和运行中的 Agent。" },
     },
-    setup: "复制开发安装 Prompt",
+    download: "下载",
+    setup: "开发者：复制安装 Prompt",
     copied: "已复制",
     item: "发布中的一步",
     status: { shipped: "已发布", experimental: "实验性", planned: "规划中" },
@@ -966,6 +967,27 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
       stage: "步骤",
       doc: "文档",
       repository: "仓库",
+    },
+    /** Under the features: the first three steps of a new user. */
+    first: {
+      title: "第一次用",
+      steps: [
+        {
+          title: "下载并打开",
+          line: "装好桌面应用，打开就能用，不用注册。",
+          href: "/download/",
+        },
+        {
+          title: "连接一个模型",
+          line: "它会请你连接一家模型公司：点「连接」，或填入在那家网站上领的密钥。用模型通常要付费。",
+          href: "/map/capabilities/model/",
+        },
+        {
+          title: "说第一句话",
+          line: "比如：帮我写一份周末出行计划，存成一个文件。",
+          href: "/map/capabilities/chat/",
+        },
+      ],
     },
     example: {
       menu: "跟着例子走",

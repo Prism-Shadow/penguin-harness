@@ -130,6 +130,16 @@ interface NodeBase {
   icon?: string;
   /** Markdown, a few short paragraphs at most; the detail panel only. */
   more?: Text;
+  /**
+   * What a person must know before relying on it, in one plain sentence: zh at most 45 characters,
+   * en at most 120. The detail panel only.
+   */
+  caution?: Text;
+  /**
+   * How to begin, as two or three steps in their order, each one plain sentence naming what to
+   * press: zh at most 45 characters, en at most 120. The detail panel only, before `links`.
+   */
+  begin?: Text[];
   links?: MapLink[];
   /**
    * In a tree: shared by every capability, or needed to make the product at all, so it gets no
@@ -316,7 +326,7 @@ export interface Atlas {
 }
 
 /** A node without what only the detail panel shows. */
-export type NodeSummary = Omit<MapNode, "more" | "facts" | "code" | "links">;
+export type NodeSummary = Omit<MapNode, "more" | "caution" | "begin" | "facts" | "code" | "links">;
 
 /**
  * In the page's own chunk: the trees and their wires, every region, the nodes named on it, and the

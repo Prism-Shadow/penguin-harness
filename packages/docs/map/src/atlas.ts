@@ -64,6 +64,9 @@ const LINE_LIMIT = { zh: 30, en: 80 } as const;
 const NOTE_LIMIT = { wide: 36, other: 24 } as const;
 /** In columns too: a word on a tile. */
 const SHORT_LIMIT = { zh: 12, en: 16 } as const;
+/** In characters: a caution or a step of `begin`, one sentence in the detail panel. */
+const SENTENCE_LIMIT = { zh: 45, en: 120 } as const;
+const MOST_STEPS = 3;
 const columns = (text: string) => [...text].length + (text.match(/[\u2e80-\uffef]/g)?.length ?? 0);
 /** Code pages one place links to; its other files stay a path beside their role. */
 const MAX_CODE_LINKS = 8;
@@ -490,7 +493,20 @@ function checkShape(
         errors.push(
           `${id}: the ${language} \`short\` takes ${short} columns, and a tile has room for ${SHORT_LIMIT[language]}`,
         );
+      const sentences = [
+        ...(node.caution ? [["caution", node.caution] as const] : []),
+        ...(node.begin ?? []).map((step, i) => [`step ${i + 1} of begin`, step] as const),
+      ];
+      for (const [name, text] of sentences) {
+        const size = [...text[language]].length;
+        if (size === 0 || size > SENTENCE_LIMIT[language])
+          errors.push(
+            `${id}: the ${language} ${name} has ${size} characters, not 1 to ${SENTENCE_LIMIT[language]}`,
+          );
+      }
     }
+    if (node.begin && (node.begin.length < 2 || node.begin.length > MOST_STEPS))
+      errors.push(`${id}: begin has ${node.begin.length} steps, not 2 or ${MOST_STEPS}`);
     for (const { href } of node.links ?? []) {
       const page = href.replace(/[#?].*$/, "");
       const doc = /^\/docs\/([^/]+)\/$/.exec(page)?.[1];

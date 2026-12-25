@@ -1,6 +1,6 @@
 /** What it does: a row to a group, its name at the head, its four features beside each other. */
 .ft-group,
-.ft-examples {
+.ft-row {
   display: grid;
   padding: 1.125rem 0;
   border-top: 1px solid var(--map-line);
@@ -10,7 +10,7 @@
   padding: 0.75rem 1.5rem 0 0;
 }
 .ft-group h3,
-.ft-examples h3 {
+.ft-row h3 {
   font-size: 1.125rem;
   font-weight: 600;
   line-height: 1.5rem;
@@ -84,8 +84,7 @@
   white-space: nowrap;
 }
 .ft-name small {
-  color: var(--map-muted);
-  font-size: 0.8125rem;
+  font-size: 0.875rem;
 }
 .ft-line {
   display: block;
@@ -119,19 +118,22 @@
   content: "";
 }
 
-/* ---------- The examples ---------- */
-.ft-examples {
+/* ---------- The first steps, the examples ---------- */
+.ft-row {
   align-items: start;
 }
-.ft-examples h3 {
+.ft-row h3 {
   padding: 0.75rem 1.5rem 0 0;
 }
-.ft-examples ul {
+.ft-row :is(ol, ul) {
   display: grid;
   gap: 0.5rem;
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
-.map .ft-examples button {
+.ft-row ol > li {
+  padding: 0.75rem;
+}
+.map .ft-row button {
   display: flex;
   flex-direction: column;
   width: 100%;
@@ -141,41 +143,57 @@
   text-align: left;
   cursor: pointer;
 }
-.ft-examples button:hover {
+.ft-row button:hover {
   background: var(--map-tile);
 }
-.ft-examples strong {
+.ft-row strong {
   display: flex;
   align-items: center;
   gap: 0.25rem;
   font-size: 0.9375rem;
   font-weight: 500;
 }
-.ft-examples svg {
+.ft-row svg {
   width: 1rem;
   height: 1rem;
   color: var(--map-muted);
 }
-.ft-examples span {
+.ft-row li > span,
+.ft-row button > span {
   display: block;
   margin-top: 0.25rem;
   color: var(--map-muted);
 }
+.ft-row .map-number {
+  margin-right: 0.375rem;
+}
+.ft-row ol > li > span {
+  text-wrap: pretty;
+  padding-left: 2rem;
+}
+.ft-row a {
+  text-decoration: underline;
+  text-decoration-color: var(--map-line-strong);
+  text-underline-offset: 0.25em;
+}
+.ft-row a:hover {
+  color: var(--map-lit-ink);
+}
 
 @media (max-width: 1100px) {
   .ft-group,
-  .ft-examples {
+  .ft-row {
     grid-template-columns: minmax(0, 1fr);
   }
   .ft-group > header,
-  .ft-examples h3 {
+  .ft-row h3 {
     padding: 0 0 0.5rem;
   }
   .ft-group > header p {
     margin-top: 0.125rem;
   }
   .ft-group > ul,
-  .ft-examples ul {
+  .ft-row :is(ol, ul) {
     margin: 0 -0.75rem;
   }
 }
@@ -186,7 +204,7 @@
 }
 @media (max-width: 767px) {
   .ft-group > ul,
-  .ft-examples ul {
+  .ft-row :is(ol, ul) {
     grid-template-columns: minmax(0, 1fr);
   }
 }
