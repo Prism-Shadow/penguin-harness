@@ -3,14 +3,22 @@
  * clicking "New chat" again parks the text as a draft row in the sidebar list; opening
  * the row resumes the full draft at /chat/draft-…; sending it creates the real session
  * and removes the row; deleting from the row's hover action discards it after a confirm.
+ *
+ * Given goal mode with a budget, a Skill and a picture in New chat and nothing typed, when a
+ * conversation is opened and Back pressed, or the page loaded again, then all of them are there.
  */
 import { test, expect } from "@playwright/test";
+import { setAccountPrefs } from "./account-prefs.mjs";
 import { provisionAndLogin, userFor } from "./auth.mjs";
 
 const BASE = process.env.BASE_URL;
 const MOCK = process.env.MOCK_URL;
 const U = "parkuser";
 const P = "password123";
+const PNG = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
+  "base64",
+);
 
 test("new-chat click parks typed text as a sendable draft conversation", async ({ page }) => {
   await provisionAndLogin(page.request, userFor(U), P);
@@ -78,10 +86,11 @@ test("new-chat click parks typed text as a sendable draft conversation", async (
 
   // Park another one and delete it from the row (confirm dialog).
   await page.getByRole("button", { name: "新建对话" }).first().click();
-  await page
-    .getByPlaceholder(/输入消息/)
-    .filter({ visible: true })
-    .fill("second parked draft");
+  // New chat is there, and the conversation before it has faded out.
+  await expect(page.getByRole("button", { name: "构建新应用" }).last()).toBeVisible();
+  const emptyBox = page.getByPlaceholder(/输入消息/).filter({ visible: true });
+  await expect(emptyBox).toHaveCount(1);
+  await emptyBox.fill("second parked draft");
   await page.getByRole("button", { name: "新建对话" }).first().click();
   const row2 = page.getByText("second parked draft").first();
   await expect(row2).toBeVisible();
@@ -89,4 +98,52 @@ test("new-chat click parks typed text as a sendable draft conversation", async (
   await page.getByRole("button", { name: "删除草稿" }).first().click();
   await page.getByRole("alertdialog").getByRole("button", { name: "删除", exact: true }).click();
   await expect(page.getByText("second parked draft")).toHaveCount(0);
+});
+
+test("what is set in New chat stays over a visit to a conversation", async ({ page }) => {
+  await provisionAndLogin(page.request, userFor("draftkeeps"), P);
+  await setAccountPrefs(page.request, { initialPasswordBannerDismissed: true, lang: "en" });
+  const project = (await (await page.request.get(`${BASE}/api/projects`)).json()).projects[0];
+  const model = { provider: "custom", modelId: "claude-4-8" };
+  const api = `${BASE}/api/projects/${project.projectId}`;
+  const put = await page.request.put(`${api}/models`, {
+    data: {
+      defaultModel: model,
+      models: [{ ...model, apiKey: "sk-mock", baseUrl: MOCK, contextWindow: 200000 }],
+    },
+  });
+  expect(put.ok(), "put models").toBeTruthy();
+  const made = await page.request.post(`${api}/agents/default_agent/sessions`, { data: model });
+  const { sessionId } = (await made.json()).session;
+
+  await page.goto(`${BASE}/chat/new`);
+  const pane = page.locator("[data-workspace-page][data-pane]:visible");
+  const box = pane.locator('[data-slot="composer"]');
+  await box.getByRole("button", { name: "More input options" }).click();
+  await page.getByRole("menuitemcheckbox", { name: /Goal mode/ }).click();
+  await box.getByRole("button", { name: "Budget unlimited" }).click();
+  await page.getByRole("textbox", { name: "Token budget" }).fill("500k");
+  await page.getByRole("textbox", { name: "Token budget" }).press("Enter");
+  await box.locator("textarea").fill("/agent-initialization");
+  await page.getByRole("option", { name: /^\/agent-initialization/ }).click();
+  await expect(box.locator("textarea")).toHaveValue("");
+  // The input behind "Add images", which stands beside the box.
+  await pane
+    .locator('input[type="file"][accept="image/*"]:not([data-slot="composer"] *)')
+    .setInputFiles({ name: "chart.png", mimeType: "image/png", buffer: PNG });
+
+  const allThere = async () => {
+    await expect(box.getByRole("button", { name: "Budget 500k" })).toBeVisible();
+    await expect(box.getByText("agent-initialization", { exact: true })).toBeVisible();
+    await expect(box.locator('[data-slot="attachment-media"] img')).toBeVisible();
+    await expect(box.locator("textarea")).toHaveValue("");
+  };
+  await allThere();
+  await page.locator(`[data-session-id="${sessionId}"]`).first().click();
+  await expect(page).toHaveURL(new RegExp(sessionId));
+  await page.goBack();
+  await expect(page).toHaveURL(/\/chat\/new$/);
+  await allThere();
+  await page.reload();
+  await allThere();
 });

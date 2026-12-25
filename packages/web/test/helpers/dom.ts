@@ -221,6 +221,40 @@ export async function pasteOver(
 }
 
 /**
+ * Composes `steps` in `box` at `at` as Chromium says it: from the second letter on, what is composed
+ * so far is selected as the edit begins, and the end comes after the last letter. `after` runs
+ * behind each step. With `isOpen` the last one is never confirmed.
+ */
+export async function compose(
+  box: HTMLTextAreaElement,
+  at: number,
+  steps: readonly string[],
+  {
+    after = async () => {},
+    isOpen = false,
+  }: { after?: () => Promise<unknown>; isOpen?: boolean } = {},
+): Promise<void> {
+  const [front, behind] = [box.value.slice(0, at), box.value.slice(at)];
+  const say = (event: Event) => run(() => void box.dispatchEvent(event));
+  const { set } = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!;
+  box.setSelectionRange(at, at);
+  await say(new CompositionEvent("compositionstart", { bubbles: true }));
+  let length = 0;
+  for (const step of steps) {
+    box.setSelectionRange(at, at + length);
+    await say(new InputEvent("beforeinput", { bubbles: true, isComposing: true }));
+    await run(() => {
+      set!.call(box, front + step + behind);
+      ({ length } = step);
+      box.setSelectionRange(at + length, at + length);
+      box.dispatchEvent(new InputEvent("input", { bubbles: true, isComposing: true }));
+    });
+    await after();
+  }
+  if (!isOpen) await say(new CompositionEvent("compositionend", { bubbles: true }));
+}
+
+/**
  * Picks `file` in a file input the way the browser's chooser hands it over: the input's `files`
  * hold it, then the `change` event its `onChange` listens to fires.
  */
