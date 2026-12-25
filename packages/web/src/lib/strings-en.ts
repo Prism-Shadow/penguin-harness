@@ -2931,6 +2931,9 @@ export const en: Strings = {
         "The template the model gets; placeholders are filled when a conversation starts",
       systemPromptHolds: "The template and its placeholders",
       placeholders: "Placeholders",
+      promptHolds: "What the model is told",
+      showAll: (n: number): string => `Show all ${n}`,
+      showFewer: "Show fewer",
       reset: "Restore the default configuration",
       resetHint:
         "Prompts, tools, runtime and MCP servers go back to the defaults. This can’t be undone",
@@ -3774,6 +3777,12 @@ export const en: Strings = {
     value: "Value",
     valueMasked: "Value (masked)",
     add: "Add",
+    create: {
+      own: "Enter it myself",
+      ownHint: "The name and value stay here",
+      ai: "Have AI prepare it",
+      aiHint: "It creates the names, you enter the values",
+    },
     addTitle: "Add variable",
     remove: "Remove",
     deleteTitle: "Delete variable",

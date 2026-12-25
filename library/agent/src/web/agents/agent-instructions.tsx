@@ -6,18 +6,13 @@ import type {
   AgentConfigResponse,
   AgentConfigUpdateRequest,
 } from "@prismshadow/penguin-library-agent/types";
-import {
-  DescriptionList,
-  DescriptionListDetails,
-  DescriptionListItem,
-  DescriptionListTerm,
-} from "@prismshadow/penguin-kit";
 import { S } from "@prismshadow/penguin-web/internal";
 import { SettingsBlock, SettingsCard } from "@prismshadow/penguin-library-setting/web/settings-kit";
 import { SettingsFold } from "@prismshadow/penguin-library-setting/web/pages/fold";
 import type { SaveConfig } from "./agent-runtime";
 import { CardFormFooter, useCardForm } from "./agent-forms";
 import { PromptArea } from "./prompt-area";
+import { PlaceholdersCard } from "./prompt-fold";
 
 /** One text and its Save. It compares exactly: whitespace is part of a prompt. */
 function TextCard({
@@ -92,18 +87,7 @@ export function AgentInstructions({
           update={(systemPrompt) => ({ config: { systemPrompt } })}
           onSave={onSave}
         />
-        <SettingsCard title={T.placeholders}>
-          <SettingsBlock>
-            <DescriptionList size="sm">
-              {S.agent.placeholders.map(([token, meaning]) => (
-                <DescriptionListItem key={token}>
-                  <DescriptionListTerm>{token}</DescriptionListTerm>
-                  <DescriptionListDetails>{meaning}</DescriptionListDetails>
-                </DescriptionListItem>
-              ))}
-            </DescriptionList>
-          </SettingsBlock>
-        </SettingsCard>
+        <PlaceholdersCard placeholders={S.agent.placeholders} />
       </SettingsFold>
     </div>
   );

@@ -3156,6 +3156,10 @@ export const zh = {
       systemPromptLabel: "发给模型的模板，占位符在开始对话时填入",
       systemPromptHolds: "模板和占位符",
       placeholders: "占位符",
+      promptHolds: "发给模型的说明",
+      /** The add button at the foot of a card of rows. */
+      showAll: (n: number): string => `显示全部 ${n} 条`,
+      showFewer: "收起",
       reset: "还原为默认配置",
       resetHint: "提示词、工具、运行参数和 MCP Server 全部恢复默认，不能撤销",
       resetAction: "还原…",
@@ -4046,6 +4050,13 @@ export const zh = {
     value: "值",
     valueMasked: "值（掩码）",
     add: "添加",
+    /** The two ways to add a key, in the menu of the add button. */
+    create: {
+      own: "手动填写",
+      ownHint: "键名和值只保存在这里",
+      ai: "让 AI 准备",
+      aiHint: "先建好键名，值由你填写",
+    },
     addTitle: "添加环境变量",
     remove: "删除",
     deleteTitle: "删除环境变量",
