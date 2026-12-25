@@ -13,14 +13,14 @@ const zh = {
   titles: {
     model: "设置模型",
     message: "发出第一条消息",
-    evolve: "运行第一次自进化",
+    evolve: "跑一次 RSI Loop（自进化）",
     app: "安装第一个小应用",
     customise: "修改第一个插件",
     messaging: "连接远程消息应用",
   },
   states: { todo: "未完成", running: "进行中", done: "已完成", skipped: "已跳过" },
   // The report's own words for how a run ended.
-  outcomes: { improved: "已升级", kept: "未改动", rolled_back: "已退回" },
+  outcomes: { improved: "已升级", kept: "无需改进", rolled_back: "未升级" },
 
   steps: {
     model: {
@@ -31,10 +31,10 @@ const zh = {
       description: "示例已经写好，也可以换成你的问题。",
       action: "打开新对话",
     },
-    // The figures are the refund-bot runs recorded for the self-evolution plugin; run it again to change them.
+    // Time and cost get figures only from runs of the version that ships.
     evolve: {
       description:
-        "得分更高才升级，否则不变。DeepSeek flash 实测 3–20 分钟、高峰价 0.12–1.09 美元，换模型会变。",
+        "考得更好才升级，否则不变。可能要半小时以上，花费是普通回答的许多倍。",
       action: "打开示例",
     },
     evolveRunning: {
@@ -42,7 +42,7 @@ const zh = {
       action: "查看进展",
     },
     evolveInstall: {
-      description: "先给 Agent 装上自进化插件，再用它自带的示例开始。",
+      description: "先给 Agent 装上 RSI Loop 插件，再用它自带的示例开始。",
       action: "查看插件",
     },
     app: {
@@ -83,13 +83,13 @@ const en: typeof zh = {
   titles: {
     model: "Set up a model",
     message: "Send your first message",
-    evolve: "Run one self-evolution",
+    evolve: "Run one RSI Loop",
     app: "Install your first app",
     customise: "Change your first plugin",
     messaging: "Connect a messaging app",
   },
   states: { todo: "To do", running: "Running", done: "Done", skipped: "Skipped" },
-  outcomes: { improved: "Upgraded", kept: "Unchanged", rolled_back: "Rolled back" },
+  outcomes: { improved: "Upgraded", kept: "Nothing to improve", rolled_back: "No upgrade" },
 
   steps: {
     model: {
@@ -102,7 +102,7 @@ const en: typeof zh = {
     },
     evolve: {
       description:
-        "Upgrades only on a higher score. DeepSeek flash took 3–20 min, $0.12–1.09 at peak; others differ.",
+        "Upgrades only on a higher score. May take over half an hour, at many times the cost of a normal answer.",
       action: "Open the example",
     },
     evolveRunning: {
@@ -111,7 +111,7 @@ const en: typeof zh = {
       action: "See progress",
     },
     evolveInstall: {
-      description: "Add the self-evolution plugin to your agent first.",
+      description: "Add the RSI Loop plugin to your agent first.",
       action: "See the plugin",
     },
     app: {

@@ -7,13 +7,13 @@
 
 [中文版](2026-12-22-new-user-guide.zh.md)
 
-A small panel in the page's bottom-right corner takes a new account through six first steps: set up a model, send a message, run a self-evolution, install an app, change a plugin, connect a messaging app. It is the preinstalled plugin `getting-started`.
+A small panel in the page's bottom-right corner takes a new account through six first steps: set up a model, send a message, run an RSI Loop, install an app, change a plugin, connect a messaging app. It is the preinstalled plugin `getting-started`.
 
 ## What a user sees
 
 - One step is open at a time: its name, one line on what it gives, a button and Skip. The button opens the place where the step is done, with the message written or the panel open; nothing is sent, installed or paid for until the user does it there.
 - A step is ticked when the server can see it was done, inside the guide or not. Pressing a button ticks nothing.
-- A self-evolution runs in the background: its step says so and leads to the conversation, the next steps can be taken meanwhile, and once it ends the step names the outcome (upgraded, unchanged, rolled back). Without the `evolve` plugin the step is not there.
+- RSI Loop runs in the background: its step says so and leads to the conversation, the next steps can be taken meanwhile, and once it ends the step names the outcome (upgraded, nothing to improve, no upgrade). Without the `evolve` plugin the step is not there.
 - The panel folds into a pill with the progress, such as "2/6", and closes in one click; both are kept with the account. It stands clear of the composer, approvals, progress cards and downloads, and folds where it has no room. All six steps are listed where they fit; short of that, the list ends at a whole step and a line under it says how many more there are and leads to them. Opened by hand in a conversation without room for it, the conversation leaves its height free at the end, so the last message still ends above it.
 - A prompt written for the user (by the guide or a "Create with AI" button) opens at its first line. On a phone a long one used to open at its end, its beginning out of sight.
 - Settings › Get started lists the steps and shows the guide again. Once every step is done or skipped the guide says one closing line and does not come back by itself.
