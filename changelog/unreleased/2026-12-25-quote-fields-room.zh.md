@@ -1,8 +1,8 @@
 # 报价单的数量和单价有足够的输入空间
 
-- **日期：** 2026-12-25
-- **类型：** fix
-- **范围：** `plugins`
+- **Date:** 2026-12-25
+- **Type:** fix
+- **Scope:** `plugins`
 
 [English](2026-12-25-quote-fields-room.md)
 
