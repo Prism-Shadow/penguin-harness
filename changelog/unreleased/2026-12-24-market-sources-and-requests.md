@@ -12,4 +12,4 @@ Administrators managed plugin sources and server module requests in Settings, aw
 
 - The More menu shows how many requests wait for a decision. The notice above the plugins still says it as well.
 - The addresses are `/plugins?view=sources` and `/plugins?view=requests`. For a member they open the market.
-- Adding a source asks and warns as before. Settings still has both pages.
+- Adding a source asks and warns as before. Settings no longer has the two pages.

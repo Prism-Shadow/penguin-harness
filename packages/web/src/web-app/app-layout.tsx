@@ -507,7 +507,7 @@ function ShellLayout({ renderRoute }: LayoutProps) {
         </SidebarInset>
       </AppShellBody>
       {/* The update flow's owner (its polling and toasts; the account menu's App info row and
-            the update button open Settings › About) and the one-time notice after an update. */}
+            the update button open Settings › General) and the one-time notice after an update. */}
       <UpdateFlowOwner />
       <UpdateNotice />
       <ChangePasswordDialog

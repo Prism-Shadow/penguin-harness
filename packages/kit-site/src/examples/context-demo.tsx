@@ -28,7 +28,7 @@ const used = context.input + context.output + context.reasoning + context.cached
 export function ContextDemo() {
   return (
     // Where it usually sits: in a composer's footer, beside the model.
-    <div className="flex w-full max-w-md items-center gap-2 rounded-xl border bg-card px-3 py-2 text-sm">
+    <div className="flex w-full max-w-md items-center gap-2 text-sm">
       <span className="text-muted-foreground min-w-0 flex-1 truncate">Claude Sonnet 5.5 · This machine</span>
       <Context usedTokens={used} maxTokens={contextWindowK * 1000} usage={usage}>
         <ContextTrigger />

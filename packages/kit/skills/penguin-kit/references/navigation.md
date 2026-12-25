@@ -19,7 +19,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@prismshadow/penguin-k
 ```
 
 ```tsx
-<Tabs defaultValue="sessions" className="w-[400px]">
+<Tabs defaultValue="sessions">
   <TabsList>
     <TabsTrigger value="sessions">Sessions</TabsTrigger>
     <TabsTrigger value="usage">Usage</TabsTrigger>
@@ -48,19 +48,7 @@ Tabs
 
 Use the `variant="line"` prop on `TabsList` for a line style.
 
-**This differs from shadcn/ui.** The underline is one indicator that slides to the active tab, so `after:` classes on a trigger do nothing. Style `[data-slot=tabs-indicator]` from the list instead:
-
-```tsx
-<Tabs defaultValue="sessions">
-  <TabsList
-    variant="line"
-    className="[&_[data-slot=tabs-indicator]]:bg-primary"
-  >
-    <TabsTrigger value="sessions">Sessions</TabsTrigger>
-    <TabsTrigger value="usage">Usage</TabsTrigger>
-  </TabsList>
-</Tabs>
-```
+**This differs from shadcn/ui.** The underline is one indicator that slides to the active tab, so `after:` classes on a trigger do nothing.
 
 ## Accordion
 
@@ -511,7 +499,7 @@ import { ScrollArea, ScrollBar } from "@prismshadow/penguin-kit"
 ```
 
 ```tsx
-<ScrollArea className="h-[200px] w-[350px] rounded-md border p-4">
+<ScrollArea className="h-48">
   Your scrollable content here.
 </ScrollArea>
 ```
@@ -558,7 +546,7 @@ import { AspectRatio } from "@prismshadow/penguin-kit"
 
 ```tsx
 <AspectRatio ratio={16 / 9}>
-  <img src="/photo.jpg" alt="Photo" className="size-full rounded-md object-cover" />
+  <img src="/harbour.jpg" alt="The harbour at low tide" className="size-full rounded-md object-cover" />
 </AspectRatio>
 ```
 

@@ -165,7 +165,7 @@ export const PAGE_ICONS: Readonly<Record<string, PageIcon>> = {
   shortcuts: page(KeyboardIcon, Line.KeyboardIcon, "#6366F1"),
   archived: page(ArchiveIcon, Line.ArchiveIcon, "#F59E0B"),
   "theme-packs": page(PackageIcon, Line.PackageIcon, "#EC4899"),
-  account: page(UserIcon, Line.UserIcon, "#0EA5E9"),
+  account: page(UserIcon, Line.UserIcon, "#F59E0B"),
   // Settings: server
   proxy: page(GlobeIcon, Line.GlobeIcon, "#14B8A6"),
   uploads: page(CloudUploadIcon, Line.CloudUploadIcon, "#3B82F6"),

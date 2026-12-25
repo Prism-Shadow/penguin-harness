@@ -14,6 +14,7 @@ import {
   CodeBlockHeader,
   CodeBlockLine,
   CodeBlockTitle,
+  InlineCode,
   Message,
   MessageContent,
   useHighlightedCode,
@@ -70,15 +71,10 @@ function parse(markdown: string): Block[] {
   return blocks
 }
 
-function InlineMarkdown({ text }: { text: string }) {
+function Line({ text }: { text: string }) {
   return text.split(/(`[^`]+`)/).map((piece, index) =>
     piece.startsWith("`") && piece.endsWith("`") && piece.length > 1 ? (
-      <code
-        key={index}
-        className="rounded-sm bg-muted px-1 py-0.5 font-mono text-[0.9em]"
-      >
-        {piece.slice(1, -1)}
-      </code>
+      <InlineCode key={index}>{piece.slice(1, -1)}</InlineCode>
     ) : (
       piece
     )
@@ -155,7 +151,7 @@ export function CodeBlockMarkdown() {
               />
             ) : (
               <p key={index}>
-                <InlineMarkdown text={block.text} />
+                <Line text={block.text} />
               </p>
             )
           )}

@@ -23,6 +23,8 @@
  *   found; what a contributed page says it holds is found at its row, or at its sub-page.
  * - Given a plugin's name in either language, its page is found; given an option of a plugin, an
  *   admin finds it on that plugin's page, which the result names, and a member does not.
+ * - Given the sandbox, it is listed once, though its page had its name; while it is off, what its
+ *   switch hides ("屏蔽路径") leads to the switch.
  * - No two results read the same, in either language.
  */
 import { afterEach, describe, expect, it } from "vitest";
@@ -34,7 +36,7 @@ import {
 } from "@prismshadow/penguin-library-setting/web/settings-search";
 import { setActiveStrings, zh } from "../src/lib/strings";
 import { en } from "../src/lib/strings-en";
-import { BROWSER, COMPUTER, rowsFor, viewer } from "./helpers/settings-search-rows";
+import { BROWSER, COMPUTER, SANDBOX_OFF, rowsFor, viewer } from "./helpers/settings-search-rows";
 
 const labelOf = (row: SearchRow) =>
   typeof row.label === "function" ? row.label(zh) : row.label.zh;
@@ -55,7 +57,7 @@ describe("settings search", () => {
   it("finds a row by its English name in the Chinese interface, named in Chinese", () => {
     const [first] = searchSettings("proxy address", admin);
     expect(first?.label).toBe(zh.settings.proxyAddress);
-    expect(first?.where).toBe(zh.settingsPage.categories.network.title);
+    expect(first?.where).toBe("服务端");
   });
 
   it("finds the sidebar's transparency only where its row is, and never as the picture's", () => {
@@ -77,10 +79,8 @@ describe("settings search", () => {
     for (const query of ["logout", "log out", "log-out", "signout", "退出", "退出登录"])
       expect(ids(query)[0], query).toBe("logout");
     for (const query of ["permission", "permissions", "权限", "权限设置"])
-      expect(ids(query).slice(0, 2), query).toEqual([
-        "notification-permission",
-        "project-settings",
-      ]);
+      expect(ids(query)[0], query).toMatch(/access/);
+    expect(ids("系统权限")[0]).toBe("notifications");
     expect(ids("外观设置")[0]).toBe("category-appearance");
     // Initials are not looked for across two English words: "archiveD Chats".
     expect(ids("dc")[0]).toBe("logout");
@@ -108,13 +108,13 @@ describe("settings search", () => {
     ["调成大字号", "text-size"],
     ["设成大字号", "text-size"],
     ["换头像", "avatar"],
-    ["关闭通知", "category-notifications"],
+    ["关闭通知", "notifications"],
     ["设置代理", "proxy-address"],
     ["http proxy", "proxy-address"],
     ["删除账号", "profile"],
-    ["delete account", "category-account"],
+    ["delete account", "profile"],
     ["删除用户", "users"],
-    ["delete user", "category-users"],
+    ["delete user", "users"],
     ["添加用户", "users"],
     ["新建用户", "users"],
     ["删除插件", "category-plugins"],
@@ -170,7 +170,7 @@ describe("settings search", () => {
     ["pasword", "password"],
     ["langauge", "language"],
     ["shorcut", "category-keyboard"],
-    ["notifcation", "category-notifications"],
+    ["notifcation", "category-chat"],
     ["快捷健", "category-keyboard"],
     ["通之", "category-notifications"],
   ])("finds for %s first %s", (query, id) => {
@@ -234,8 +234,8 @@ describe("settings search", () => {
 
   it("opens a category, a row by its anchor, or a sub-page", () => {
     expect(searchSettings("外观", admin)[0]?.to).toBe("/settings/appearance");
-    expect(searchSettings("币种", admin)[0]?.to).toBe("/settings/usage#currency");
-    expect(searchSettings("npm", admin)[0]?.to).toBe("/settings/plugins/sources");
+    expect(searchSettings("币种", admin)[0]?.to).toBe("/usage#currency");
+    expect(searchSettings("npm", admin)[0]?.to).toBe("/plugins?view=sources");
   });
 
   it("finds nothing for an empty query", () => {
@@ -244,19 +244,19 @@ describe("settings search", () => {
 
   it.each([
     ["用户名", "/settings/account#profile"],
-    ["系统权限", "/settings/notifications#notification-permission"],
-    ["终端数", "/settings/network#limit-terminals"],
-    ["附件合计", "/settings/network#upload-total"],
-    ["导入到 Agent", "/settings/conversations#import-trace"],
-    ["GitHub", "/settings/about#links"],
-    ["新增用户", "/settings/users#users"],
-    ["release notes", "/settings/about#release-notes"],
-    ["插件镜像", "/settings/plugins/sources#field:plugin-mirrors.mirrors"],
-    ["主页", "/settings/about#links"],
-    ["清理临时文件", "/settings/conversations/storage/temporary-files"],
-    ["存储空间", "/settings/conversations#storage"],
-    ["浏览器自动化", `/settings/plugins/${encodeURIComponent(BROWSER)}`],
-    ["Chrome 扩展", `/settings/plugins/${encodeURIComponent(BROWSER)}#chrome-extension`],
+    ["系统权限", "/settings/chat#notifications"],
+    ["终端数", "/settings/server#limit-terminals"],
+    ["附件合计", "/settings/server#upload-total"],
+    ["导入到 Agent", "/settings/storage#import-trace"],
+    ["GitHub", "/settings/general#links"],
+    ["新增用户", "/settings/account#users"],
+    ["release notes", "/settings/general#release-notes"],
+    ["插件镜像", "/plugins?view=sources#field:plugin-mirrors.mirrors"],
+    ["主页", "/settings/general#links"],
+    ["清理临时文件", "/settings/storage/storage/temporary-files"],
+    ["存储空间", "/settings/storage#storage"],
+    ["浏览器自动化", "/settings/access#browser"],
+    ["Chrome 扩展", "/settings/access#chrome-extension"],
     ["采集", `/settings/plugins/${encodeURIComponent(COMPUTER)}#field:computer-use.capture`],
     ["导入", "/settings/appearance#customize"],
     ["自定义", "/settings/appearance#customize"],
@@ -269,13 +269,15 @@ describe("settings search", () => {
 
   it("names the plugin whose page a result is on, and finds it by that name", () => {
     const capture = find("采集")[0];
-    expect(capture?.where).toBe("插件 › 电脑操作");
+    expect(capture?.where).toBe("插件市场 › 电脑操作");
     // Each of a plugin's results wears that plugin's icon.
     expect(find("computer use").map((r) => r.row.plugin?.package)).toEqual(Array(3).fill(COMPUTER));
-    expect(find("插件镜像")[0]?.where).toBe("插件 › 插件源");
+    expect(find("插件镜像")[0]?.where).toBe(zh.settingsPage.opensElsewhere);
     // A category's own row has no second line, which would only say its name again.
-    expect(find("网络与限制")[0]).toMatchObject({ label: "网络与限制", to: "/settings/network" });
-    expect(find("网络与限制")[0]?.where).toBeUndefined();
+    expect(find("服务端")[0]).toMatchObject({ label: "服务端", to: "/settings/server" });
+    expect(find("服务端")[0]?.where).toBeUndefined();
+    // An old page's name still finds what was on it, and says where that is now.
+    expect(find("网络与限制")[0]).toMatchObject({ to: "/settings/server", where: "服务端" });
     expect(find("computer use").map((r) => r.label)).toEqual(["电脑操作", "启用", "采集方式"]);
     setActiveStrings(en);
     expect(find("电脑操作")[0]?.label).toBe("Computer use");
@@ -288,6 +290,20 @@ describe("settings search", () => {
     );
     expect(find("备份", member)).toEqual([]);
     expect(find("备份").length).toBeGreaterThan(0);
+  });
+
+  it("lists the sandbox once, and finds its switch by what it hides while it is off", () => {
+    const search = (query: string) =>
+      searchSettings(query, admin, rowsFor(admin, [SANDBOX_OFF])).map((r) => r.to);
+    const switchRow = "/settings/access#field:sandbox.enabled";
+    for (const query of ["沙箱", "Agent 沙箱", "sandbox"]) {
+      const found = searchSettings(query, admin, rowsFor(admin, [SANDBOX_OFF]));
+      const read = found.map((r) => `${r.label} — ${r.where}`);
+      expect(new Set(read).size, query).toBe(read.length);
+      expect(search(query)).toContain(switchRow);
+    }
+    expect(search("屏蔽路径")[0]).toBe(switchRow);
+    expect(search("masked paths")[0]).toBe(switchRow);
   });
 
   it.each([zh, en])("has no two results that read the same (%#)", (dictionary) => {

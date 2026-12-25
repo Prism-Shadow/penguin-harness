@@ -120,7 +120,9 @@ import {
 import { migrateWorkbenches, serializeAgentWorkbenches } from "./migrate.js";
 import { WorkbenchSubscriptions } from "./subscribe.js";
 import { BUILD_DIR, pruneBuilds, readLoadStatus, writeLoadStatus } from "./compile.js";
-import { WorkbenchBuilds, type Build } from "./builds.js";
+import { PAGE_CLASSES_FILE, PAGE_LINKS_FILE, type PageLinks } from "./compile-ui.js";
+import { partSpecifiers } from "./page-imports.js";
+import { WorkbenchBuilds, packingFromEnv, type Build } from "./builds.js";
 import { normalizeLegacyWorkbenchManifest } from "./workbench-compat.js";
 import { containedFile } from "@prismshadow/penguin-library-http/contained-file";
 import { ifaceQuestions } from "@prismshadow/penguin-library-http/iface-check";
@@ -412,6 +414,7 @@ export class WorkbenchService implements Workbenches {
     web: () => this.webFiles(),
     now: () => this.clock.now(),
     log: (line) => this.log.line(line),
+    packing: packingFromEnv(process.env),
   });
   private resources: ClassCtx["resources"] | null = null;
   private disposed = false;
@@ -737,10 +740,12 @@ export class WorkbenchService implements Workbenches {
       // Only a page needs to know whether it is compiled; every other file is served as it is.
       if (!/\.html?$/i.test(rel)) return { path: onDisk, compiled: null };
       const build = await this.uiBuild(projectId, agentId, id);
-      return { path: onDisk, compiled: build === null ? null : this.runtimeLinks() };
+      if (build === null) return { path: onDisk, compiled: null };
+      const links = await containedFile(dir, `${BUILD_DIR}/${build}/${UI_DIR}/${PAGE_LINKS_FILE}`);
+      return { path: onDisk, compiled: await this.runtimeLinks(links) };
     }
     // What a TSX page compiled to, from the instance that is serving.
-    if (!rel.endsWith(".js")) return null;
+    if (!rel.endsWith(".js") && rel !== PAGE_CLASSES_FILE) return null;
     const build = await this.uiBuild(projectId, agentId, id);
     if (build === null) return null;
     const emitted = await containedFile(dir, `${BUILD_DIR}/${build}/${UI_DIR}/${rel}`);
@@ -1000,14 +1005,29 @@ export class WorkbenchService implements Workbenches {
 
   /** What the first of these to be opened would wait for, started while the viewer looks at them. */
   expectOpening(projectId: string, apps: readonly AppCenterShortcut[]): void {
-    // This server has loaded one already, so what it takes is built or known not to build.
-    if (apps.some((app) => this.loaded.has(key(projectId, app.agentId, app.workbenchId)))) return;
+    // This server has loaded one already that did not come with the app, so what it takes is built
+    // or known not to build.
+    const loaded = apps.flatMap(
+      (app) => this.loaded.get(key(projectId, app.agentId, app.workbenchId)) ?? [],
+    );
+    if (loaded.some((app) => !this.builds.cameWithTheApp(app.folder.revision))) return;
     void this.builds.warm(
       apps.map((app) => ({
         agentDir: agentDir(this.paths.root, projectId, app.agentId),
         id: app.workbenchId,
+        dir: path.join(workbenchesDir(this.paths.root, projectId, app.agentId), app.workbenchId),
       })),
     );
+  }
+
+  /** After an app that needed no compiler: the next one opened may. */
+  private async expectAnother(projectId: string): Promise<void> {
+    try {
+      const apps = await this.appCenter(projectId);
+      if (!this.disposed) this.expectOpening(projectId, apps);
+    } catch {
+      // Opening it starts the compiler.
+    }
   }
 
   async appCenterIcon(
@@ -1252,12 +1272,24 @@ export class WorkbenchService implements Workbenches {
     }
   }
 
-  /** What a compiled page's import map names; null leaves the page as written. */
-  private runtimeLinks(): WorkbenchUiRuntime | null {
+  /**
+   * What a compiled page's import map names, and its stylesheets; null leaves the page as written.
+   * `links` is the build's {@link PAGE_LINKS_FILE}, which pages that use the kit have.
+   */
+  private async runtimeLinks(links: string | null): Promise<WorkbenchUiRuntime | null> {
     const manifest = this.runtime()?.manifest;
-    return manifest === undefined
-      ? null
-      : { imports: manifest.imports, stylesheet: manifest.stylesheet };
+    if (manifest === undefined) return null;
+    const { imports, stylesheet, kit } = manifest;
+    if (links === null || kit === undefined) {
+      return { imports, stylesheets: [stylesheet], classes: null, preload: [] };
+    }
+    const { ui, files } = JSON.parse(await fs.promises.readFile(links, "utf8")) as PageLinks;
+    return {
+      imports: { ...imports, ...kit.imports, ...partSpecifiers(kit) },
+      stylesheets: ui ? [stylesheet, kit.stylesheet] : [kit.stylesheet],
+      classes: PAGE_CLASSES_FILE,
+      preload: [...new Set(files.flatMap((file) => [file, ...(kit.needs[file] ?? [])]))],
+    };
   }
 
   /**
@@ -1698,6 +1730,7 @@ export class WorkbenchService implements Workbenches {
       hints: hintsOf(next),
     });
     pruneBuilds(folder.dir, folder.revision);
+    if (this.builds.cameWithTheApp(folder.revision)) void this.expectAnother(projectId);
     if (folder.refused.length > 0) {
       this.log.line(
         `[workbenches] ${k}@${folder.revision}: not in its versions, git refuses the name: ${folder.refused.join(", ")}`,

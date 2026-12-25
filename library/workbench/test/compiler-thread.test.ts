@@ -141,6 +141,7 @@ await import("./${COMPILE_WORKER_FILE}");
     const again = new WorkbenchBuilds(hostFor(first.root, { thread: () => file }));
     await again.warm(it);
     // One never opened, or not since an update, beside one that was is not waited for.
+    const record = path.join(buildRecordsDir(first.root), "desk.json");
     const old = path.join(buildRecordsDir(first.root), "old.json");
     await fs.writeFile(old, JSON.stringify({ key: "", code: "older", pages: false, files: {} }));
     await fs.utimes(old, new Date(0), new Date(0));
@@ -150,13 +151,48 @@ await import("./${COMPILE_WORKER_FILE}");
     await new Promise((resolve) => setTimeout(resolve, 1_000));
     expect(await started()).toBe("s");
 
-    // An update: the same workbench, built by other code.
-    const updated = new WorkbenchBuilds(
-      hostFor(first.root, { thread: () => file, codeFile: file }),
+    // Nor for one the app came with that nobody has opened yet; one from before the update counts.
+    const { revision } = (await readFolderSource(first.dir, "desk"))!.folder;
+    const packedDir = path.join(shipped, "workbench-builds");
+    await fs.mkdir(packedDir);
+    await fs.writeFile(path.join(packedDir, "one.json"), JSON.stringify({ revision }));
+    const installed = new WorkbenchBuilds(
+      hostFor(first.root, { thread: () => file, codeFile: path.join(shipped, "server.js") }),
     );
-    open.push(updated);
-    await updated.warm(it);
+    await installed.warm([{ agentDir: first.root, id: "never", dir: first.dir }]);
+    await new Promise((resolve) => setTimeout(resolve, 1_000));
+    expect(await started()).toBe("s");
+
+    // What came with the app, though just taken, leaves the others' compiler to be readied.
+    const came = path.join(buildRecordsDir(first.root), "came.json");
+    const { code } = JSON.parse(await fs.readFile(record, "utf8")) as { code: string };
+    await fs.writeFile(
+      came,
+      JSON.stringify({ key: "", code, packed: true, pages: false, files: {} }),
+    );
+    const packed = [{ agentDir: first.root, id: "came" }];
+    await again.warm(packed);
+    await new Promise((resolve) => setTimeout(resolve, 1_000));
+    expect(await started()).toBe("s");
+    open.push(again);
+    await again.warm([...packed, { agentDir: first.root, id: "old" }]);
     await vi.waitFor(async () => expect(await started()).toBe("ss"), 30_000);
+
+    // Another server with the same compile thread: nothing to do. With another one: ready again.
+    const codeFile = path.join(shipped, "server.js");
+    await fs.writeFile(codeFile, "v2");
+    const updated = (thread: string) => {
+      const builds = new WorkbenchBuilds(hostFor(first.root, { thread: () => thread, codeFile }));
+      open.push(builds);
+      return builds.warm(it);
+    };
+    await updated(file);
+    await new Promise((resolve) => setTimeout(resolve, 1_000));
+    expect(await started()).toBe("ss");
+    const other = path.join(shipped, "says-too.mjs");
+    await fs.writeFile(other, `${await fs.readFile(file, "utf8")}// v2\n`);
+    await updated(other);
+    await vi.waitFor(async () => expect(await started()).toBe("sss"), 30_000);
   });
 
   it.runIf(process.platform === "darwin")("takes a thread where no process starts", async () => {

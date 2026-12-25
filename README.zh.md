@@ -72,7 +72,7 @@ PenguinHarness 是一个 Harness OS：你的 Agent 应用跑在同一个底座�
 | 记忆 | Agent 跨对话保留学到的内容，你可以查看、编辑、导出和导入。 | [记忆](https://penguin.ooo/docs/agents#记忆标签页) |
 | 密钥保险柜 | API Key 等变量传给 Agent 的命令，模型只看得到变量名。 | [密钥保险柜](https://penguin.ooo/docs/agents#密钥保险柜标签页) |
 | 工具与 MCP | 刻意精简的内置工具集、审批模式与 MCP Server。 | [工具与审批](https://penguin.ooo/docs/tools) |
-| Agent 沙盒 | 按文件与网络策略约束 Agent 的命令、钩子、MCP Server 和文件工具。 | [沙盒](https://penguin.ooo/docs/settings#沙盒) |
+| Agent 沙箱 | 按文件与网络策略约束 Agent 的命令、钩子、MCP Server 和文件工具。 | [沙箱](https://penguin.ooo/docs/settings#沙箱) |
 | 定时任务 | 在设定的时间给 Agent 发送提示词，单次或按周期重复。 | [定时任务](https://penguin.ooo/docs/schedules) |
 | 聊天应用机器人 | 把一个对话连接到飞书、Telegram、QQ 或微信上的机器人。 | [远程控制](https://penguin.ooo/docs/remote-control) |
 | 模型 | 通过内置的服务商目录和自定义 OpenAI 协议端点接入 1000+ 个模型，每个对话自选。 | [模型与供应商](https://penguin.ooo/docs/models) |

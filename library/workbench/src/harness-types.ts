@@ -118,11 +118,16 @@ file under \`ui/\`. The renderer is always \`iframe\`: a tab naming any other fa
 
 A page may be TSX: \`ui/app.tsx\`, loaded by the HTML as \`<script type="module" src="app.js">\`.
 When \`ui/\` holds a \`.tsx\`, every load type-checks each \`.ts\`/\`.tsx\` under it and serves the
-\`.js\` it compiled to. A page imports \`react\`, \`react-dom\`, \`react-dom/client\`,
-\`@prismshadow/penguin-ui\` (the app's own components) and files under \`ui/\` (\`./x.js\`), nothing
-else; this server provides them, nothing to install. Their types are in \`.harness/ui/\`: the
-props of every component are in \`.harness/ui/node_modules/@prismshadow/penguin-ui/index.d.ts\`.
-Style your own markup with CSS that reads the \`--ui-*\` variables, linked from the HTML, never
+\`.js\` it compiled to. A page imports \`react\`, \`react-dom/client\`,
+\`@prismshadow/penguin-kit\` (the components the app itself is made of), \`lucide-react\` (icons),
+\`recharts\` (inside the kit's charts) and files under \`ui/\` (\`./x.js\`), nothing else; this server
+provides them, nothing to install. The props of every component are in
+\`.harness/ui/node_modules/@prismshadow/penguin-kit/index.d.ts\`, once a page imports it.
+\`createRoot(element).render(<App />)\` is the whole setup: theme, language (\`<html lang>\`),
+tooltips and \`toast()\` are there. Lay your own markup out with Tailwind classes, which are compiled
+from your files with the kit's tokens (\`grid gap-4 md:grid-cols-2 text-muted-foreground\`); write
+each class out whole. A page that already imports \`@prismshadow/penguin-ui\` keeps working, with
+the \`--ui-*\` variables for its own CSS. A stylesheet is linked from the HTML, never
 imported from code. Keep no \`ui/x.js\` beside a \`ui/x.tsx\`. The page SDK stays outside the
 check: \`const sdk = "../sdk/workbench.js"; await import(sdk)\`.
 
@@ -234,6 +239,20 @@ export function harnessTypesFile(dir: string): string {
   return path.join(dir, HARNESS_DIR, TYPES_FILE);
 }
 
+/** The two files of {@link harnessIdentity} as this harness writes them. */
+function harnessFiles(
+  platform: IfaceTable,
+  keys: readonly string[],
+): [types: string, table: string] {
+  const { text, slice } = renderDts(platform, keys);
+  return [`${text}\n${PACKAGE_TYPES}`, `${JSON.stringify(slice, null, 1)}\n`];
+}
+
+/** {@link harnessIdentity} of a workbench that takes its types from this harness. */
+export function ownHarnessIdentity(platform: IfaceTable, keys: readonly string[]): string {
+  return harnessFiles(platform, keys).map(digest).join(":");
+}
+
 /** Writes this harness's types into the workbench folder, unless it already holds some. */
 export function installHarnessTypes(
   dir: string,
@@ -246,13 +265,13 @@ export function installHarnessTypes(
     writeReadme(target);
     return;
   }
-  const { text, slice } = renderDts(platform, keys);
+  const [types, table] = harnessFiles(platform, keys);
   // Built aside and moved into place: a half-written directory must never read as installed.
   const staging = `${target}.${process.pid}.tmp`;
   fs.rmSync(staging, { recursive: true, force: true });
   fs.mkdirSync(staging, { recursive: true });
-  fs.writeFileSync(path.join(staging, TYPES_FILE), `${text}\n${PACKAGE_TYPES}`);
-  fs.writeFileSync(path.join(staging, TABLE_FILE), `${JSON.stringify(slice, null, 1)}\n`);
+  fs.writeFileSync(path.join(staging, TYPES_FILE), types);
+  fs.writeFileSync(path.join(staging, TABLE_FILE), table);
   fs.writeFileSync(
     path.join(staging, "harness.json"),
     `${JSON.stringify({ ifaces: platform.hash ?? null, installedAt: now.toISOString() }, null, 1)}\n`,
