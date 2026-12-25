@@ -470,13 +470,14 @@ function FoldGroup({
 }
 
 /**
- * The open row's running mark, on a folded row's corner; the row's name says it in words.
+ * The open row's running mark, inside a folded row's corner, whose rounding cuts what stands
+ * further out; the row's name says it in words.
  */
 function RailRunMark({ running }: { running: boolean }) {
   if (!running) return null;
   return (
     <SidebarRailOnly render={<span />} aria-hidden className="pointer-events-none absolute inset-0">
-      <CornerMark className="-end-0.5 -top-0.5 bg-sidebar">
+      <CornerMark className="end-0.5 top-0.5">
         <StatusIcon status="running" />
       </CornerMark>
     </SidebarRailOnly>
