@@ -24,7 +24,7 @@ PenguinHarness 是开发者运行、观察和引导 AI Agent 的地方：一连�
 6. **这套 UI 由 Agent 编写。** 优先选择显而易见的组合方式，而非巧妙的那种。如果一个按 shadcn/ui 训练的 Agent 会换一种方式构建，就以 Agent 的方式为准，除非它违反了这里的某条规则。
 
 ## 颜色
-<!-- en: "Color" sha256:79b4c23af8cf -->
+<!-- en: "Color" sha256:a788d7723cbe -->
 
 每个中性色都是无彩色的（chroma 0）。各个平面（窗口框架、主面板、凹陷区、浮起的表面）遵循 Fluent 2 的分层（见「层级」）；其余中性色阶沿用 shadcn/ui。颜色只留给状态、品牌标志和 PenguinHarness 侧边栏里各个去处的强调色。
 

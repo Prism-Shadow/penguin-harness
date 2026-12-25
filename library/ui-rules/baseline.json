@@ -1,20 +1,8 @@
 {
   "findings": {},
   "allowed": {
-    "library/model/src/web/model-picker/model-picker-panel.tsx raw-control": {
-      "see the tablist it is in.": ["role=\"tab\""],
-      "the kit's Tabs own their panels; these choose what one list shows.": ["role=\"tablist\""]
-    },
-    "library/organization/src/web/company/path-capsule.tsx raw-control": {
-      "a capsule inside running text, at the sentence's size and on its baseline; no kit control sits inline in prose": [
-        "<button"
-      ]
-    },
     "library/session/src/web/chat/context-gauge.tsx clickable-box": {
       "a shortcut for the mouse; the legend's row below is the button": ["<span"]
-    },
-    "library/session/src/web/chat/conversation-outline.tsx raw-control": {
-      "a rail tick is a hit target around a 2px bar, not a kit Button": ["<button"]
     },
     "library/setting/src/web/settings-kit.tsx fixed-color": {
       "each page's own accent, which tells it from its neighbours in any theme": [

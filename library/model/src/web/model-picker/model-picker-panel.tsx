@@ -373,7 +373,7 @@ function Rail({
       <PopupSide className="grid min-h-0 min-w-0">
         <div
           ref={scroller}
-          // ui-allow raw-control: Enter, a letter or the arrow to the side goes from these into the search field; the kit's Tabs know no such way
+          // ui-allow raw-control: the kit's tab is one line, while a provider's name wraps here, and its keys have no way into the search field
           role="tablist"
           aria-label={S.modelPicker.providers}
           aria-orientation={sheet ? "horizontal" : "vertical"}

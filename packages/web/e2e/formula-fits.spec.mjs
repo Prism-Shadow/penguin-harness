@@ -85,10 +85,11 @@ async function copies(scope, count) {
 test("a formula stands there once, wherever Markdown is drawn", async ({ page }) => {
   const id = await conversation(page, "formulaonce");
   const text = "The tide $f(x)$ rises.\n\n$$\nh = \\frac{1}{n}\n$$\n";
-  const file = await page.request.put(`${BASE}/api/sessions/${id}/files/content?path=tide.md`, {
-    data: { dataBase64: Buffer.from(text).toString("base64") },
+  const file = `# Tide\n\n${text}\nIt is $h_{\\text{最高}}$ and $\\frac{1}{$.\n`;
+  const sent = await page.request.put(`${BASE}/api/sessions/${id}/files/content?path=tide.md`, {
+    data: { dataBase64: Buffer.from(file).toString("base64") },
   });
-  expect(file.ok()).toBeTruthy();
+  expect(sent.ok()).toBeTruthy();
   await askForFormulas(page, id);
   await expect(page.locator(".pk-markdown .katex-display")).toBeVisible();
   expect(await copies(page.locator(".pk-markdown"), 8), "a reply").toEqual(Array(8).fill("1x1"));
@@ -97,7 +98,11 @@ test("a formula stands there once, wherever Markdown is drawn", async ({ page })
   await page.getByTestId("dock-pick-workspace").first().click();
   await page.locator('[data-tree-path="tide.md"]').click();
   const panel = page.locator("[data-dock-panel]");
-  expect(await copies(panel, 2), "a Markdown file").toEqual(["1x1", "1x1"]);
+  expect(await copies(panel, 3), "a Markdown file").toEqual(["1x1", "1x1", "1x1"]);
+  // Chinese in a formula is in the text's face, and a formula that can't be read says so.
+  const face = (scope) => scope.first().evaluate((e) => getComputedStyle(e).fontFamily);
+  expect(await face(panel.locator(".cjk_fallback"))).toBe(await face(panel.locator("h1")));
+  await expect(panel.locator(".katex-error")).toHaveCSS("text-decoration-line", "underline");
 
   // Without a WebSocket every call is a fetch, so the spec can answer for the plugin's README.
   await page.addInitScript(() =>

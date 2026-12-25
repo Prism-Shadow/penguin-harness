@@ -1,6 +1,6 @@
 {
   "library/agent": {
-    "excused-box": 1
+    "excused-box": 2
   },
   "library/model": {
     "excused-role": 2
@@ -19,7 +19,7 @@
   "library/setting": {
     "excused-box": 17,
     "excused-color": 1,
-    "excused-frame": 3,
+    "excused-frame": 2,
     "excused-size": 13,
     "excused-width": 5
   },
@@ -88,7 +88,7 @@
   },
   "packages/web": {
     "excused-box": 1,
-    "excused-css": 56,
+    "excused-css": 55,
     "excused-forced": 4,
     "excused-frame": 1,
     "excused-raw-control": 1,
