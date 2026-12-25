@@ -47,7 +47,7 @@ The host takes either message only from its own frame and origin; take one only 
 
 ## Words that aren't saved
 
-The app asks before it ends a page with unsaved edits: on ×, on a reload, on a change of Project, when the window closes and on quitting. A form that uses `useFormDraft` or `useUnsavedChanges` ([their page](../kit/unsaved-changes.md)) needs nothing more: the page says it by itself. A page without the kit posts `{ type: "penguin:unsaved", unsaved: true }` to `window.parent` when the first edit is made and `unsaved: false` once all is saved or taken back. The question is in the app's words, and "Discard changes" always ends the page. Going to another place in the app asks nothing: the page keeps running with what was typed. Never ask yourself with `confirm()` or `beforeunload`.
+The app asks before it ends a page with unsaved edits: on ×, on a reload, on a change of Project, when the window closes and on quitting. A form that uses `useFormDraft` or `useUnsavedChanges` ([their page](../kit/unsaved-changes.md)) needs nothing more: the page says it by itself. A page without the kit posts `{ type: "penguin:unsaved", unsaved: true }` to `window.parent` when the first edit is made and `unsaved: false` once all is saved or taken back, and before it goes to another document. The question is in the app's words, and "Discard changes" always ends the page. Going to another place in the app asks nothing: the page keeps running with what was typed. Never ask yourself with `confirm()` or `beforeunload`.
 
 ## Filling the app
 
