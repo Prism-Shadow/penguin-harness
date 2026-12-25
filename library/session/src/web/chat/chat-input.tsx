@@ -263,7 +263,6 @@ import type {
   WaitingFollowUp,
 } from "@prismshadow/penguin-web/internal";
 
-import { useCoverFocus } from "./cover-focus";
 import { useClipRecording } from "./voice/clip-recording";
 import { useDictation } from "./voice/dictation";
 import { isAudioFileName, splitAudioClips } from "./audio-clips";

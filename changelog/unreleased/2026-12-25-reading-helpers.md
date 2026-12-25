@@ -6,7 +6,7 @@
 
 [中文版](2026-12-25-reading-helpers.zh.md)
 
-The code behind search in a page, code colours, the outline of a document, a reply's Markdown and hover hints no longer comes from `@prismshadow/penguin-ui`. What a person sees stays as it was.
+The code behind search in a page, code colours, the outline of a document, a reply's Markdown and hover hints no longer comes from `@prismshadow/penguin-ui`. One thing looks different: search marks its hits in the same blue in every theme, a little paler than before, with the current hit still the stronger one.
 
 ## Details
 

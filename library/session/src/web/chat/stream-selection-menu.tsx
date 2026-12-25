@@ -37,7 +37,7 @@ import {
   type ReactNode,
 } from "react";
 
-import { DropdownMenu, DropdownMenuContent, cn } from "@prismshadow/penguin-kit";
+import { DropdownMenu, DropdownMenuContent } from "@prismshadow/penguin-kit";
 import {
   ROW_MENU_WIDTH,
   RowMenuItems,
