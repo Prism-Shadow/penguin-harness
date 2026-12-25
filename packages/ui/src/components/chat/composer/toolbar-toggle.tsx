@@ -6,7 +6,8 @@
  * never change with the state, so nothing beside it moves; assistive technology hears the state
  * from `aria-pressed`. While the card holding the toolbar is narrower than its `@2xl` width (a side
  * panel open, a phone) the words hide and the mark stays, at the size of the icon triggers. They
- * go earlier than a picker's: those are a value, these the name the tooltip gives as well.
+ * go earlier than a picker's: those are a value, these a name. The tooltip says what the switch
+ * does at every width, and starts with its name while the words are hidden.
  */
 import type { ReactNode } from "react";
 
@@ -36,10 +37,11 @@ export function ToolbarToggle({
       aria-label={label}
       aria-pressed={on}
       data-tooltip={tooltip}
+      data-tooltip-extra
       data-tooltip-content="text"
       disabled={disabled}
       onClick={onToggle}
-      className={`flex h-8 min-w-8 shrink-0 items-center justify-center gap-1.5 rounded-md px-2 text-xs @max-xs:min-w-7 @max-xs:px-1.5 transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-50 ${
+      className={`relative flex h-8 min-w-8 shrink-0 items-center justify-center gap-1.5 rounded-md px-2 text-xs @max-xs:min-w-7 @max-xs:px-1.5 transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-50 ${
         on
           ? "bg-accent-muted text-fg ring-1 ring-accent/30 ring-inset"
           : "text-fg-muted hover:bg-surface-muted hover:text-fg"
@@ -47,6 +49,12 @@ export function ToolbarToggle({
     >
       {glyph}
       <span className="hidden whitespace-nowrap @2xl:block">{label}</span>
+      <span
+        aria-hidden
+        data-tooltip={`${label}\n${tooltip}`}
+        data-tooltip-content="text"
+        className="absolute inset-0 @2xl:hidden"
+      />
     </button>
   );
 }
