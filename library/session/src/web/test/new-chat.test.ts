@@ -7,6 +7,8 @@
  * - Preparing the draft parks typed text with its selections, then leaves only the model
  *   carry-over and staged skills in the active slot: a text-less draft's other selections are
  *   released, a slot holding nothing it keeps is emptied, and an empty slot is left alone.
+ * - Files that wait there without words stay for the new chat, except for one that brings its own:
+ *   then they are parked as a draft of their own.
  */
 import { describe, expect, it } from "vitest";
 import type { AgentSummary } from "@prismshadow/penguin-server/api";
@@ -20,6 +22,7 @@ import {
   newChatAgentId,
   prepareNewChatDraft,
 } from "@prismshadow/penguin-library-session/web/chat/new-chat";
+import { AttachmentTray, adoptDraftUploads, draftUploads } from "@prismshadow/penguin-web/internal";
 import { memoryStorage } from "@prismshadow/penguin-web/test-helpers/storage";
 
 const agent = (agentId: string) => ({ agentId }) as AgentSummary;
@@ -114,6 +117,22 @@ describe("prepareNewChatDraft", () => {
       workspace: "/srv/repo",
       approvalMode: "read-only",
     });
+  });
+
+  it("parks files without words only for a new chat that brings its own", () => {
+    const s = memoryStorage();
+    const tray = new AttachmentTray();
+    tray.restore({
+      images: [],
+      files: [{ fileName: "plan.txt", dataUrl: "data:text/plain;base64,Ym9keQ==" }],
+    });
+    adoptDraftUploads("u-files", "proj", { tray });
+    expect(prepareNewChatDraft("u-files", "proj", s)).toBeNull();
+    expect(draftUploads("u-files", "proj").tray).toBe(tray);
+    const id = prepareNewChatDraft("u-files", "proj", s, { files: true });
+    expect(getDraftSession("u-files", "proj", id!, s)).not.toBeNull();
+    expect(draftUploads("u-files", "proj", id!).tray).toBe(tray);
+    expect(draftUploads("u-files", "proj").tray.isEmpty).toBe(true);
   });
 
   it("is a no-op on an empty slot", () => {

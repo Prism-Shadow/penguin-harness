@@ -211,6 +211,7 @@ export type { DockPanelBodyProps, DockPanelDefinition, PanelId } from "./lib/doc
 export {
   draftUploads,
   forgetDraftUploads,
+  adoptDraftUploads,
   hasDraftUploads,
   parkDraftUploads,
 } from "./lib/draft-uploads";

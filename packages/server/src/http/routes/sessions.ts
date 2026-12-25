@@ -1927,7 +1927,11 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
       );
     }
     const existing = await deps.workspaceFiles.statExisting(row.workspace, paths as string[]);
-    return c.json({ existing } satisfies FilesStatResponse);
+    const trouble = existing.length > 0 ? null : await deps.workspaceFiles.trouble(row.workspace);
+    return c.json({
+      existing,
+      ...(trouble !== null ? { workspaceTrouble: trouble } : {}),
+    } satisfies FilesStatResponse);
   });
 
   /**
