@@ -4,6 +4,7 @@
  */
 import { useMemo } from "react";
 import { forgetKeptFiles, sessionFilesDraft } from "@prismshadow/penguin-web/internal";
+import { clearDraft, sessionDraftKey } from "./draft-cache";
 import {
   DRAFT_SESSION_ID,
   draftSessionTitle,
@@ -27,8 +28,7 @@ export const chatDrafts: ChatDrafts = {
   },
   removeParked: (userId, projectId, id) => removeDraftSession(userId, projectId, id),
   forgetSession: (userId, sessionId) => {
-    // The account lets go of the draft with its conversation, and this browser when it next reads
-    // the account's: deleted here, it would leave the box of another window as well.
+    clearDraft(sessionDraftKey(userId, sessionId));
     forgetKeptFiles(sessionFilesDraft(userId, sessionId));
   },
   prepareNewChat: (userId, projectId) => {

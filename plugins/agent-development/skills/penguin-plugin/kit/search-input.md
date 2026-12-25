@@ -6,7 +6,7 @@ Import from `@prismshadow/penguin-kit`: `SearchInput`.
 
 ## Props
 
-- **SearchInput** `value?: string`, `defaultValue?: string`, `onValueChange?: (value: string) => void`, `onClear?: () => void`, `size?: "default" | "sm"`
+- **SearchInput** `value?: string`, `defaultValue?: string`, `onValueChange?: (value: string) => void`, `onClear?: () => void`, `size?: "default" | "sm"`, `icon?`
 
 ## Usage
 

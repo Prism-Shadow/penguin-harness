@@ -9,12 +9,6 @@ import { Fold, FoldContent, FoldTrigger, InsetGroupContent } from "@prismshadow/
 import { useKeptFold } from "./lib/kept-fold";
 import { SettingsRow, type RowIcon } from "./settings-kit";
 
-/** Its one short button stays at the row's end in a narrow card too, where a wide control goes below. */
-const BUTTON_BESIDE = [
-  "@max-md:*:data-[slot=item-content]:basis-28!",
-  "@max-md:*:data-[slot=item-actions]:ms-auto! @max-md:*:data-[slot=item-actions]:basis-auto!",
-].join(" ");
-
 export function SettingsOpenRow({
   id,
   anchor,
@@ -53,7 +47,7 @@ export function SettingsOpenRow({
         label={label}
         description={now}
         status={status}
-        className={BUTTON_BESIDE}
+        beside
       >
         {sample !== undefined && (
           <span aria-hidden className="@max-md:hidden">
@@ -62,6 +56,7 @@ export function SettingsOpenRow({
         )}
         <FoldTrigger aria-label={openLabel}>{open}</FoldTrigger>
       </SettingsRow>
+      {/* ui-allow hand-frame: the line the card draws between its rows, over the ones that open */}
       <FoldContent
         hiddenUntilFound
         keepMounted

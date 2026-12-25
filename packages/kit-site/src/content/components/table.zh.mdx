@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:c8e15efed8cc */}
+{/* en: sha256:ac7298c252e8 */}
 
 
 <ComponentPreview
@@ -112,6 +112,14 @@ Table
 可以用 `<Table />` 组件搭建更复杂的数据表格。配合 [@tanstack/react-table](https://tanstack.com/table/latest)，就能做出带排序、筛选和分页的表格。
 
 更多内容见 [Data Table](/docs/components/data-table) 文档。
+
+### 拖动行 \{#row-dragging\}
+
+拖动一行时，在它将落到其旁边的 `TableRow` 上设置 `drop="before"` 或 `drop="after"`。提示线画在两行之间的分隔线上，各行不会移动。给正在拖动的那一行设置 `dragBy`，值是它跟随指针移动的像素距离，它会浮在其他行上方。
+
+### 选中的列 \{#chosen-column\}
+
+在某一列的 `TableHead` 和各个 `TableCell` 上设置 `data-state="selected"`，给选中的列加上底色。
 
 ### 滚动区域名称 \{#scroll-labels\}
 

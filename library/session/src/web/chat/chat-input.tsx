@@ -202,7 +202,6 @@ import {
   AttachmentTray,
   COARSE_POINTER_QUERY,
   S,
-  useOutsideWords,
   agentDisplayName,
   buildSkillsMessage,
   currentPlatform,
@@ -256,7 +255,6 @@ import type {
   DraftUploads,
   IntakeContext,
   IntakeRefusal,
-  OutsideWords,
   PermissionPick,
   TrayFile,
   TrayImage,
@@ -301,8 +299,8 @@ import { isStopAction, midRunAction } from "./composer-send";
 import { composerNotice } from "./composer-notice";
 import { focusAfterSend, useComposerAutoFocus } from "./composer-autofocus";
 import { useTypeAhead } from "./type-ahead";
-import type { HeldDraft } from "./session-box-draft";
 import { RefusedHandoffDetails, RefusedHandoffNotice } from "./refused-handoff-notice";
+import { useImagesRead } from "../images-read";
 import { FileDropZone } from "./drop-zone";
 import { Presence, FadeSwap } from "./presence";
 import { ContextGauge } from "./context-gauge";
@@ -652,6 +650,13 @@ function PlusMenu({
 }) {
   // The entry picked: closed without one, the menu gives the keyboard back to its button.
   const pickedRef = useRef<PlusMenuItem | null>(null);
+  // The modes it opened with keep their rows while it is open, since a row that comes or goes moves
+  // the others from under the pointer: one that is known later is there the next time, and one that
+  // is gone meanwhile can't be picked any more.
+  const [openedWith, setOpenedWith] = useState(modes);
+  const shownModes = openedWith.map(
+    (was) => modes.find((mode) => mode.key === was.key) ?? { ...was, disabled: true },
+  );
   // A pick closes the menu as it acts: an upload entry opens the file dialog, which must happen
   // inside the click.
   const row = (item: PlusMenuItem) => {
@@ -695,7 +700,9 @@ function PlusMenu({
   return (
     <PromptInputActionMenu
       onOpenChange={(open) => {
-        if (open) pickedRef.current = null;
+        if (!open) return;
+        pickedRef.current = null;
+        setOpenedWith(modes);
       }}
     >
       <ToolbarTip label={S.chat.plusMenu}>
@@ -712,7 +719,7 @@ function PlusMenu({
       >
         {items.map(row)}
         <DropdownMenuSeparator />
-        {modes.map(row)}
+        {shownModes.map(row)}
       </PromptInputActionMenuContent>
     </PromptInputActionMenu>
   );
@@ -1077,8 +1084,6 @@ export function ChatInput({
   onSkillsChange,
   onHandoff,
   initialText,
-  outsideWords,
-  onTakeOver,
   alreadySent = null,
   onAlreadySent,
   onTextChange,
@@ -1362,15 +1367,8 @@ export function ChatInput({
   switches?: ComposerSwitches;
   /** Callback when selected skills change (check/prune; the clear after a successful send does not call back, same as onTextChange). */
   onSkillsChange?: (names: string[], steering?: string[]) => void;
-  /**
-   * Draft's initial text (restored on mount; paired with onTextChange for draft auto-caching).
-   * Undefined when the draft is not stored: the box's own text of before counts then.
-   */
-  initialText?: string | undefined;
-  /** What other devices and windows write into the same draft. */
-  outsideWords?: OutsideWords;
-  /** The box goes on with the draft of a stand-in, whose text it is given next (type-ahead.ts). */
-  onTakeOver?: (held: HeldDraft) => void;
+  /** Draft's initial text (restored on mount; paired with onTextChange for draft auto-caching). */
+  initialText?: string;
   /**
    * A message still in the box that the conversation turned out to have (sent-draft.ts,
    * `arrivedHere`): it leaves, and `onAlreadySent` drops the host's stored copy.
@@ -1466,7 +1464,7 @@ export function ChatInput({
   const savedComposer = persistUi
     ? readSessionUiSnapshot(persistUi.scopeKey, persistUi.sessionId)?.composer
     : undefined;
-  const [text, setText] = useState(() => initialText ?? savedComposer?.text ?? "");
+  const [text, setText] = useState(() => savedComposer?.text ?? initialText ?? "");
   /** Live text mirror for slash-command run() closures (the commands memo deliberately doesn't depend on text). */
   const textRef = useRef(text);
   textRef.current = text;
@@ -1582,7 +1580,7 @@ export function ChatInput({
   useComposerAutoFocus(textareaRef, autoFocus === true);
   // What was typed for this conversation before its composer was on screen.
   const pageSession = usePageSession();
-  const draftRef = useRef({ isEmpty: true, send: async () => {}, takeOver: onTakeOver });
+  const draftRef = useRef({ isEmpty: true, send: async () => {} });
   useTypeAhead(
     textareaRef,
     rootRef,
@@ -1661,6 +1659,12 @@ export function ChatInput({
     return () => window.removeEventListener("pointerdown", hold, true);
   }, [goalBudgetOpen, goalBudgetSummary]);
   const goalGate = useGoalPluginGate(goalPlugin, goalOn);
+  // Read as soon as the modes are known, so the "+" menu opens with every icon in its place.
+  useImagesRead(
+    [...(switches?.modes ?? []), ...(switches?.offers ?? [])].flatMap(
+      ({ icon }) => icon?.url ?? [],
+    ),
+  );
   /** The switches on, as their chips show them; none while a goal is engaged, which takes none. */
   const switchesOn =
     switches === undefined || goalOn
@@ -2106,7 +2110,6 @@ export function ChatInput({
   }, []);
   const leavingRef = useRef(leaving);
   leavingRef.current = leaving;
-  const outside = useOutsideWords(outsideWords, textareaRef, { leaving, show: setText });
   const askLater = (id: string, ms = ASK_AGAIN_MS) =>
     window.setTimeout(() => {
       if (!mounted.current || doneIds.current.has(id)) return;
@@ -2984,7 +2987,7 @@ export function ChatInput({
     }
     await sendNormal();
   };
-  draftRef.current = { isEmpty: !draftHasContent, send, takeOver: onTakeOver };
+  draftRef.current = { isEmpty: !draftHasContent, send };
 
   /**
    * Applies a history step: the recalled text goes through the normal draft path
@@ -4103,7 +4106,7 @@ export function ChatInput({
                   })),
                   ...(switches?.install !== undefined ? (switches.offers ?? []) : []).map(
                     (mode) => ({
-                      key: `offer:${mode.name}`,
+                      key: `switch:${mode.name}`,
                       icon: modeIcon(mode.icon, 16),
                       label: mode.title,
                       desc: mode.description,
@@ -4486,7 +4489,6 @@ export function ChatInput({
                     if (textRef.current.includes("/"))
                       setCaret(e.currentTarget.selectionStart ?? 0);
                   }}
-                  {...outside.composition}
                   onKeyDown={onKeyDown}
                   sends={sends}
                   onPaste={onPaste}

@@ -2,16 +2,18 @@ const overflowOf = (el: Element) => getComputedStyle(el).overflowY
 
 /**
  * The scroller an element stands in: the nearest box with more in it than it shows, or the page
- * where the page scrolls. A box that only scrolls sideways computes to `auto` here too, so the
- * style alone doesn't tell.
+ * where the page has more. A box that only scrolls sideways computes to `auto` here too, so the
+ * style alone doesn't tell. Null while nothing has more in it, and in a fixed box (a dialog), which
+ * no page moves.
  */
 function scrollerOf(el: Element): Element | null {
   const page = document.scrollingElement
   for (let at = el.parentElement; at && at !== page && at !== document.body; at = at.parentElement) {
     if (at.scrollHeight > at.clientHeight && /auto|scroll/.test(overflowOf(at))) return at
+    if (getComputedStyle(at).position === "fixed") return null
   }
   const held = [document.documentElement, document.body].some((el) => /hidden|clip/.test(overflowOf(el)))
-  return held ? null : page
+  return page && page.scrollHeight > page.clientHeight && !held ? page : null
 }
 
 /** Longer than any opening takes. */

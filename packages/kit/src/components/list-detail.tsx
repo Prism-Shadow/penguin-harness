@@ -12,8 +12,9 @@ const ListDetailContext = React.createContext<() => void>(() => {})
 
 /**
  * A page of two columns: a list of places at the start and the one chosen beside it. It asks its own
- * width, not the window's: under 48rem one of the two shows at a time, the list, or with `open` the
- * detail, whose ListDetailBack leads to the list again. Side by side `open` changes nothing.
+ * width, not the window's: under 32rem one of the two shows at a time, the list, or with `open` the
+ * detail, whose ListDetailBack leads to the list again. Side by side `open` changes nothing to see:
+ * it holds what the person opened, so a page that gets narrow keeps it on screen.
  */
 function ListDetail({
   open = false,
@@ -52,15 +53,16 @@ function ListDetail({
         className={cn("group/list-detail @container/list-detail w-full min-w-0", className)}
         {...props}
       >
-        <div className="flex items-start gap-6">{children}</div>
+        <div className="flex items-start gap-4 @[40rem]/list-detail:gap-6">{children}</div>
       </div>
     </ListDetailContext>
   )
 }
 
 /**
- * The list: 13rem beside the detail, where it stays in view while the page scrolls, and scrolls by
- * itself when it is taller than the window. Its rows are a SidebarMenu's.
+ * The list: 13rem beside the detail, or 10rem where the two have less than 40rem. It stays in view
+ * while the page scrolls, and scrolls by itself when it is taller than the window. Its rows are a
+ * SidebarMenu's.
  */
 function ListDetailList({ className, ref, ...props }: React.ComponentProps<"nav">) {
   const setRef = useComposedRefs(useScrollFade<HTMLElement>("y"), ref)
@@ -69,7 +71,7 @@ function ListDetailList({ className, ref, ...props }: React.ComponentProps<"nav"
       ref={setRef}
       data-slot="list-detail-list"
       className={cn(
-        "pk-list-detail-list w-full shrink-0 @max-3xl/list-detail:group-data-open/list-detail:hidden @3xl/list-detail:sticky @3xl/list-detail:top-0 @3xl/list-detail:-m-0.5 @3xl/list-detail:w-53 @3xl/list-detail:p-0.5 @3xl/list-detail:scroll-fade-y @3xl/list-detail:overflow-y-auto",
+        "pk-list-detail-list w-full shrink-0 @max-lg/list-detail:group-data-open/list-detail:hidden @lg/list-detail:sticky @lg/list-detail:top-0 @lg/list-detail:-m-0.5 @lg/list-detail:w-40 @[40rem]/list-detail:w-53 @lg/list-detail:p-0.5 @lg/list-detail:scroll-fade-y @lg/list-detail:overflow-y-auto",
         className,
       )}
       {...props}
@@ -77,11 +79,11 @@ function ListDetailList({ className, ref, ...props }: React.ComponentProps<"nav"
   )
 }
 
-/** The chosen one: what is left of the width, or all of it. */
+/** The chosen one: what is left of the width, or all of it. Hidden it stays, with what was typed. */
 const ListDetailContent = part(
   "div",
   "pk-list-detail-content",
-  "hidden min-w-0 flex-1 group-data-open/list-detail:block @3xl/list-detail:block",
+  "min-w-0 flex-1 @max-lg/list-detail:group-not-data-open/list-detail:hidden",
 )
 
 /** The way back to the list, there only while the detail stands alone. Its words name the list. */
@@ -92,7 +94,7 @@ function ListDetailBack({ className, onClick, children, ...props }: React.Compon
       data-slot="list-detail-back"
       variant="ghost"
       size="sm"
-      className={cn("-ms-2 mb-2 text-muted-foreground @3xl/list-detail:hidden", className)}
+      className={cn("-ms-2 mb-2 text-muted-foreground @lg/list-detail:hidden", className)}
       onClick={(event) => {
         onClick?.(event)
         if (!event.defaultPrevented) back()
