@@ -44,14 +44,7 @@ import { LineIcon } from "./group-list";
 
 /** One thing a Session row can do to its Session. */
 export type SessionRowAction =
-  | "separate"
-  | "pin"
-  | "rename"
-  | "messaging"
-  | "fork"
-  | "copy"
-  | "archive"
-  | "delete";
+  "separate" | "pin" | "rename" | "messaging" | "fork" | "copy" | "archive" | "delete";
 
 /**
  * What the entries read off the row. A row the sidebar draws is never archived — an archived
