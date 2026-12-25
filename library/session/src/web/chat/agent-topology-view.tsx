@@ -158,7 +158,6 @@ export function AgentTopologyView({
         key={node.sessionId}
         value={node.sessionId}
         status={treeStatus(node, waiting)}
-        branch={false}
         // Its own name only, without those of the subagents under it.
         aria-label={[title, byTask && label, state, node.depth > 0 && node.sessionId]
           .filter(Boolean)
@@ -176,7 +175,7 @@ export function AgentTopologyView({
             <Elapsed node={node} />
           </SubagentTreeMeta>
         </SubagentTreeRow>
-        {below.length > 0 && <TreeGroup open>{below.map(item)}</TreeGroup>}
+        {below.length > 0 && <TreeGroup>{below.map(item)}</TreeGroup>}
       </SubagentTreeItem>
     );
   };
@@ -205,6 +204,7 @@ export function AgentTopologyView({
               className={cn("max-h-48 overflow-y-auto overscroll-contain p-1.5", HIDDEN_WHEN_LOW)}
             >
               <SubagentTree
+                foldable={false}
                 aria-label={S.subagentPanel.topologyLabel}
                 value={selectedId}
                 onValueChange={(id) => {

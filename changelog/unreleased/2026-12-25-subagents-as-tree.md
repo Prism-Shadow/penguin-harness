@@ -14,3 +14,4 @@ The Agents panel shows who started whom as a list of rows at normal text size, i
 - The list scrolls when it is long, and the arrow keys move through it. Enter opens the one you are on.
 - The zoom buttons are gone, since nothing shrinks any more.
 - The kit's `SubagentTreeRow` takes a `SubagentChipDescription`, which is cut before the name is.
+- The kit's `Tree` takes `foldable={false}` for a tree that is always open, and typing a letter moves through a `SubagentTree`.

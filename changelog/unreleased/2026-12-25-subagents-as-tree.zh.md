@@ -14,3 +14,4 @@ Agent 面板现在用正常字号的列表显示谁启动了谁，不再是一�
 - 列表较长时可以滚动，也可以用方向键移动，按 Enter 打开当前这一个。
 - 图不再缩小，缩放按钮随之移除。
 - 组件库的 `SubagentTreeRow` 可以放 `SubagentChipDescription`，放不下时先截断它，再截断名字。
+- 组件库的 `Tree` 可以传 `foldable={false}`，让树始终展开；在 `SubagentTree` 里输入字母可以跳到对应的一行。
