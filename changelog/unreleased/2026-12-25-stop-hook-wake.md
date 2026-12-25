@@ -3,7 +3,7 @@
 - **Date:** 2026-12-25
 - **Type:** feature
 - **Scope:** `core`, `library/platform`, `library/session`, `server`, `docs`
-- **PR:** [#PRNUM](https://github.com/Prism-Shadow/penguin-harness/pull/PRNUM)
+- **PR:** [#2540](https://github.com/Prism-Shadow/penguin-harness/pull/2540)
 
 [中文版](2026-12-25-stop-hook-wake.zh.md)
 
