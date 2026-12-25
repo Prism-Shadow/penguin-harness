@@ -617,8 +617,9 @@
 
   .pk-breadcrumb-link {
     /* The ring sits on a 4px pad (cancelled by a negative margin, so the trail does not move)
-       instead of an offset: on bare text an offset ring paints over the neighbouring glyphs. */
-    @apply hover:text-foreground -mx-1 rounded-sm px-1 outline-none focus-visible:ring-2 focus-visible:ring-ring;
+       instead of an offset: on bare text an offset ring paints over the neighbouring glyphs. The
+       2px over and under the line make the link 24px tall to the pointer. */
+    @apply hover:text-foreground -mx-1 -my-0.5 rounded-sm px-1 py-0.5 outline-none focus-visible:ring-2 focus-visible:ring-ring;
   }
 
   .pk-breadcrumb-page {
@@ -1712,7 +1713,7 @@
   /* MARK: Item */
   /* A link row changes fill, not elevation (Fluent): the hover wash, the pressed wash under it. */
   .pk-item {
-    @apply [a]:hover:bg-accent [a]:active:bg-accent-pressed rounded-lg border text-sm;
+    @apply [a]:hover:bg-accent [a]:active:bg-accent-pressed [button]:hover:bg-accent [button]:active:bg-accent-pressed rounded-lg border text-sm;
   }
 
   /* MARK: Glide Highlight */
@@ -2487,6 +2488,11 @@
   }
 
   /* MARK: Sidebar */
+  /* A panel's drawing has its column at the start, whichever set it comes from. */
+  .pk-sidebar-trigger > svg {
+    @apply rtl:-scale-x-100;
+  }
+
   /* Collapsing to icons animates the gap's and the container's width (the page beside the
      sidebar has to move), on the default spatial spring; offcanvas slides the container with
      translate on the same spring. The inner clips, and its sections keep their expanded width, so
@@ -2601,7 +2607,7 @@
     /* One fill, three strengths: the current row is --sidebar-accent, darker than the ground in light
        and lighter in dark, pressed 75% of it and hover half. See-through, so they read on every pack
        and on the window material (DESIGN.md §Focus and state). */
-    @apply relative ring-sidebar-ring not-data-active:hover:bg-sidebar-accent/50 hover:text-sidebar-accent-foreground active:bg-sidebar-accent/75 active:text-sidebar-accent-foreground data-active:bg-sidebar-accent data-active:text-sidebar-accent-foreground gap-2 rounded-md p-2 text-left text-sm group-data-[has-action]/menu-item:pr-8 pointer-coarse:group-data-[has-action]/menu-item:pr-10 group-data-[has-badge]/menu-item:pr-[max(--spacing(8),calc(var(--sidebar-menu-badge-width,0px)+--spacing(2)))] sidebar-icon:size-8! sidebar-icon:p-2! focus-visible:ring-2;
+    @apply relative ring-sidebar-ring not-data-active:hover:bg-sidebar-accent/50 hover:text-sidebar-accent-foreground active:bg-sidebar-accent/75 active:text-sidebar-accent-foreground data-active:bg-sidebar-accent data-active:text-sidebar-accent-foreground data-popup-open:bg-sidebar-accent data-popup-open:text-sidebar-accent-foreground gap-2 rounded-md p-2 text-left text-sm group-data-[has-action]/menu-item:pr-8 pointer-coarse:group-data-[has-action]/menu-item:pr-10 group-data-[has-badge]/menu-item:pr-[max(--spacing(8),calc(var(--sidebar-menu-badge-width,0px)+--spacing(2)))] sidebar-icon:size-8! sidebar-icon:p-2! focus-visible:ring-2;
   }
 
   .pk-sidebar-menu-button-variant-outline {
@@ -3097,6 +3103,11 @@
 
   .pk-bubble-variant-muted {
     @apply *:data-[slot=bubble-content]:bg-muted [&>[data-slot=bubble-content]:is(button,a):hover]:bg-[color-mix(in_oklab,var(--muted),var(--foreground)_5%)];
+  }
+
+  /* A chip of code is muted everywhere else; on a muted bubble only its padding would show. */
+  .pk-bubble-variant-muted :not(pre) > code:not([data-slot]) {
+    @apply bg-foreground/10;
   }
 
   .pk-bubble-variant-tinted {
@@ -5307,7 +5318,7 @@
     @apply border-t;
   }
 
-  .pk-app-shell[data-has-title-bar] > .pk-app-shell-body > [data-slot="sidebar"]:is([data-variant="inset"], [data-variant="floating"]) ~ [data-slot="sidebar-inset"] {
+  .pk-app-shell[data-has-title-bar] > .pk-app-shell-body > [data-slot="sidebar"]:is([data-variant="inset"], [data-variant="floating"]) ~ .pk-sidebar-inset {
     @apply border-t-0;
   }
 
@@ -5328,7 +5339,7 @@
     @apply bg-background md:m-2 md:rounded-xl md:border-t-0 md:shadow-sheet md:ring-1 md:ring-edge-soft;
   }
 
-  .pk-app-shell[data-variant="sheet"] > .pk-app-shell-body > [data-slot="sidebar"] ~ [data-slot="sidebar-inset"] {
+  .pk-app-shell[data-variant="sheet"] > .pk-app-shell-body > [data-slot="sidebar"] ~ .pk-sidebar-inset {
     @apply md:ms-0;
   }
 
@@ -6084,6 +6095,10 @@
     @apply text-3xl leading-9 @max-[12.5rem]/stat:text-2xl @max-[12.5rem]/stat:leading-8 @max-[9rem]/stat:text-xl;
   }
 
+  .pk-stat-size-lg .pk-stat-value {
+    @apply gap-x-3 text-4xl leading-10 @max-3xs/stat:text-3xl;
+  }
+
   .pk-stat-unit {
     @apply text-muted-foreground font-sans text-sm font-normal;
   }
@@ -6389,7 +6404,7 @@
 
   /* MARK: Image */
   .pk-image {
-    @apply rounded-lg;
+    @apply rounded-lg object-cover;
   }
 
   .pk-image-variant-default {
@@ -6400,8 +6415,9 @@
     @apply bg-muted border;
   }
 
+  /* The fit is said on the frame: `object-contain` there shows the picture whole. */
   .pk-image-img {
-    @apply object-cover;
+    object-fit: inherit;
   }
 
   .pk-image[data-state='loading'] {

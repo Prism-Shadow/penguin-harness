@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:667e3ab1ecdf */}
+{/* en: sha256:2ab0d6241b37 */}
 
 <ComponentPreview name="item-demo" />
 
@@ -123,7 +123,7 @@ ItemGroup
 
 ## 链接 \{#link\}
 
-用 `render` 属性把条目渲染成链接，悬停和焦点状态会作用在链接元素上。
+用 `render` 属性把条目渲染成链接；在原处打开内容时渲染成 `<button>`。悬停、按下和焦点状态都是自带的，不用自己再加 `hover:bg-…`。
 
 <ComponentPreview name="item-link" />
 
@@ -217,6 +217,10 @@ ItemGroup
 ```tsx
 <ItemTitle>Item Title</ItemTitle>
 ```
+
+| 属性 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `lines` | `1 \| 2` | `1` | 标题最多显示几行，超出后截断。标题是一句话时用 `2`。 |
 
 ### ItemDescription
 

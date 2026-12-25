@@ -82,6 +82,7 @@ import {
   fillUpToPixel,
   followToBottom,
   holdPlace,
+  metricsOf,
   placeOf,
   scrollToFraction,
   scrolledPlace,
@@ -97,6 +98,7 @@ import {
   type ReadingLine,
 } from "./reading-line";
 import { useFarText } from "./use-far-text";
+import { useOpenAtQuestion } from "./open-at-question";
 import { useOwnSend } from "./own-send";
 import { movedSince, readingPlace, type ReadingPlace } from "./reading-place";
 import type { Edges, Place, StreamFollow } from "./stream-follow";
@@ -108,7 +110,7 @@ import { createFlag, useFlag, type Flag } from "./flag-store";
 import { useOlderArriving } from "./arrival";
 import { TranscriptRows, noteTranscriptViewport, type TranscriptRow } from "./transcript-rows";
 import { usePresence } from "./presence";
-import { TranscriptPaintedContext } from "./reply-markdown";
+import { TranscriptFollowingContext, TranscriptPaintedContext } from "./reply-markdown";
 import { ReplyTableRule } from "./reply-table-box";
 import {
   ensureSessionUiSnapshot,
@@ -806,6 +808,7 @@ export const MessageStream = memo(function MessageStream({
   older,
   onAddExcerpt,
   findRegion = "conversation",
+  questionVisit = null,
 }: {
   items: ChatItem[];
   /** View-model version number (a repaint signal for in-place updates that also drives auto-scroll). */
@@ -823,6 +826,8 @@ export const MessageStream = memo(function MessageStream({
   older?: OlderHistoryControls;
   /** Stages a selection in the composer. Read-only transcripts offer Copy alone. */
   onAddExcerpt?: (reference: ComposerReference) => void;
+  /** The visit that asks to see the approval that waits (open-at-question.ts). */
+  questionVisit?: string | null;
   /**
    * The find-in-page region this transcript is (`data-find-region`). The main conversation and
    * the subagent panel are two of them, and the bar tells them apart by this value alone
@@ -959,6 +964,16 @@ export const MessageStream = memo(function MessageStream({
   const isFollowing = useCallback(
     () => followRef.current?.snaps === true && !returningRef.current,
     [],
+  );
+  const following = useMemo(
+    () => ({
+      isFollowing,
+      isHeld: () => followRef.current?.held === true,
+      placed: () => {
+        if (scrollRef.current) followRef.current?.placed(metricsOf(scrollRef.current));
+      },
+    }),
+    [isFollowing],
   );
   const wayToEnd = useCallback(() => {
     const el = scrollRef.current;
@@ -1897,6 +1912,16 @@ export const MessageStream = memo(function MessageStream({
     },
   });
 
+  useOpenAtQuestion({
+    visit: questionVisit,
+    waits: ctx.pendingApprovals.size > 0,
+    scrollRef,
+    resting: () => !returningRef.current,
+    toLatest: () => {
+      if (!follow.stick) jumpToLatest();
+    },
+  });
+
   // A read behind the transcript says so in the row (an older window loading, or the sync behind
   // the first paint); a failure keeps the row's retry. The row itself stands only where there
   // is history above, so a conversation that fits one window never gains or loses it.
@@ -2042,17 +2067,19 @@ export const MessageStream = memo(function MessageStream({
             <FindRevealContext.Provider value={revealedForFind}>
               <ElidedBodiesContext.Provider value={ctx.bodies ?? null}>
                 <TranscriptPaintedContext.Provider value={paintedRef}>
-                  <EnterRefContext.Provider value={enterContextValue}>
-                    <VirtualScrollContext.Provider value={virtualScrollValue}>
-                      <ReplyTableRule>
-                        <WayToEndContext.Provider value={wayToEnd}>
-                          <MessageItems items={items} ctx={ctx} />
-                        </WayToEndContext.Provider>
-                      </ReplyTableRule>
-                      {awaited !== null && <WaitingRow key={awaited.id} awaited={awaited} />}
-                      <AnswerRoom viewport={scrollRef} waiting={awaited !== null} />
-                    </VirtualScrollContext.Provider>
-                  </EnterRefContext.Provider>
+                  <TranscriptFollowingContext.Provider value={following}>
+                    <EnterRefContext.Provider value={enterContextValue}>
+                      <VirtualScrollContext.Provider value={virtualScrollValue}>
+                        <ReplyTableRule>
+                          <WayToEndContext.Provider value={wayToEnd}>
+                            <MessageItems items={items} ctx={ctx} />
+                          </WayToEndContext.Provider>
+                        </ReplyTableRule>
+                        {awaited !== null && <WaitingRow key={awaited.id} awaited={awaited} />}
+                        <AnswerRoom viewport={scrollRef} waiting={awaited !== null} />
+                      </VirtualScrollContext.Provider>
+                    </EnterRefContext.Provider>
+                  </TranscriptFollowingContext.Provider>
                 </TranscriptPaintedContext.Provider>
               </ElidedBodiesContext.Provider>
             </FindRevealContext.Provider>

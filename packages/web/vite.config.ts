@@ -303,6 +303,22 @@ export function patchBaseUiPerf(): Plugin {
     name: "penguin:patch-base-ui-perf",
     enforce: "pre",
     transform(code, id) {
+      if (id.endsWith("/unist-util-visit-parents/lib/index.js")) {
+        ensureVersion(id, "unist-util-visit-parents", "6.0.2");
+        // Every Markdown block is walked by it, and each node's function is given a name of its own,
+        // which only a stack trace shows. That was most of the walk: 15 µs a node, and 0.5 without.
+        const next = replaceExact(
+          code,
+          `      Object.defineProperty(visit, 'name', {
+        value:
+          'node (' + color(node.type + (name ? '<' + name + '>' : '')) + ')'
+      })
+`,
+          "",
+          "unist-util-visit-parents",
+        );
+        return { code: next, map: null };
+      }
       if (id.includes("@base-ui/react") && id.endsWith("/utils/InternalBackdrop.mjs")) {
         ensureVersion(id, "@base-ui/react", "1.9.0");
         const needle = `export const InternalBackdrop = /*#__PURE__*/React.forwardRef(function InternalBackdrop(props, ref) {`;

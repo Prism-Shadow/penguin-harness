@@ -29,6 +29,7 @@ pnpm --filter @prismshadow/penguin-kit lint:styles
 pnpm --filter @prismshadow/penguin-kit check:limits
 pnpm --filter @prismshadow/penguin-kit typecheck
 pnpm --filter @prismshadow/penguin-kit test
+pnpm --filter @prismshadow/penguin-outer-pages gen            # the pages outside the app take the new look
 pnpm --filter @prismshadow/penguin-kit-site gen:skill        # regenerate the skill
 pnpm --filter @prismshadow/penguin-kit-site check:skill      # fails when the skill is stale
 pnpm --filter @prismshadow/penguin-kit-site check:snippets   # typechecks every snippet, the skill's included

@@ -7,12 +7,10 @@ import {
   Bubble,
   BubbleContent,
   Button,
-  Card,
-  CardAction,
-  CardContent,
-  CardFooter,
-  CardHeader,
-  CardTitle,
+  ChatHeader,
+  ChatHeaderActions,
+  ChatHeaderContent,
+  ChatHeaderTitle,
   Markdown,
   Marker,
   MarkerContent,
@@ -84,67 +82,65 @@ export function MessageScrollerLoadHistory() {
 
   return (
     <MessageScrollerProvider>
-      <div className="relative flex w-full flex-col gap-4">
-        <Card className="mx-auto h-140 w-full max-w-sm gap-0 rounded-3xl shadow-sm ring-foreground/5 [--card-spacing:--spacing(5)]">
-          <CardHeader className="gap-1 border-b">
-            <CardTitle>Load history</CardTitle>
-            <CardAction>
-              <Tooltip>
-                <TooltipTrigger
-                  render={
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="icon"
-                      aria-label="Reset loaded messages"
-                      disabled={visibleCount === INITIAL_VISIBLE_COUNT}
-                      onClick={() => {
-                        setVisibleCount(INITIAL_VISIBLE_COUNT)
-                        setDemoKey((key) => key + 1)
-                      }}
-                    />
-                  }
-                >
-                  <RotateCwIcon />
-                </TooltipTrigger>
-                <TooltipContent>Reset</TooltipContent>
-              </Tooltip>
-            </CardAction>
-          </CardHeader>
-          <CardContent className="min-h-0 flex-1 overflow-hidden p-0">
-            <MessageScroller key={demoKey}>
-              <MessageScrollerViewport aria-label="Messages, load history example">
-                <MessageScrollerContent className="gap-4 p-(--card-spacing)">
-                  {visibleMessages.map((message) => (
-                    <ChatRow key={message.id} message={message} />
-                  ))}
-                  <MessageScrollerItem scrollAnchor={false}>
-                    <Marker variant="separator">
-                      <MarkerContent>Latest message</MarkerContent>
-                    </Marker>
-                  </MessageScrollerItem>
-                </MessageScrollerContent>
-              </MessageScrollerViewport>
-              <MessageScrollerButton />
-            </MessageScroller>
-          </CardContent>
-          <CardFooter className="flex flex-col items-center gap-2 border-t">
-            <Button
-              type="button"
-              variant="secondary"
-              className="w-full"
-              disabled={!canLoadHistory}
-              onClick={() => {
-                setVisibleCount(history.length)
-                toast("History loaded", {
-                  description: "Scroll up to see earlier messages.",
-                })
-              }}
+      <ChatHeader>
+        <ChatHeaderContent>
+          <ChatHeaderTitle>Load history</ChatHeaderTitle>
+        </ChatHeaderContent>
+        <ChatHeaderActions>
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label="Reset loaded messages"
+                  disabled={visibleCount === INITIAL_VISIBLE_COUNT}
+                  onClick={() => {
+                    setVisibleCount(INITIAL_VISIBLE_COUNT)
+                    setDemoKey((key) => key + 1)
+                  }}
+                />
+              }
             >
-              {canLoadHistory ? "Load history" : "History loaded"}
-            </Button>
-          </CardFooter>
-        </Card>
+              <RotateCwIcon />
+            </TooltipTrigger>
+            <TooltipContent>Reset</TooltipContent>
+          </Tooltip>
+        </ChatHeaderActions>
+      </ChatHeader>
+      <div className="min-h-0 flex-1">
+        <MessageScroller key={demoKey}>
+          <MessageScrollerViewport aria-label="Messages, load history example">
+            <MessageScrollerContent className="gap-4 p-4">
+              {visibleMessages.map((message) => (
+                <ChatRow key={message.id} message={message} />
+              ))}
+              <MessageScrollerItem scrollAnchor={false}>
+                <Marker variant="separator">
+                  <MarkerContent>Latest message</MarkerContent>
+                </Marker>
+              </MessageScrollerItem>
+            </MessageScrollerContent>
+          </MessageScrollerViewport>
+          <MessageScrollerButton />
+        </MessageScroller>
+      </div>
+      <div className="p-4">
+        <Button
+          type="button"
+          variant="secondary"
+          className="w-full"
+          disabled={!canLoadHistory}
+          onClick={() => {
+            setVisibleCount(history.length)
+            toast("History loaded", {
+              description: "Scroll up to see earlier messages.",
+            })
+          }}
+        >
+          {canLoadHistory ? "Load history" : "History loaded"}
+        </Button>
       </div>
     </MessageScrollerProvider>
   )
