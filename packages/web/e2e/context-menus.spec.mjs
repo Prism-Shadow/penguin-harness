@@ -13,6 +13,8 @@
  *   Rename takes the whole old name. A row that leaves hands the focus to the next one.
  * - Archiving over a slow link moves nobody who has opened another conversation by then, and neither
  *   does undoing it; a refused archive says so. ⌘Z in a message box emptied since is the box's own.
+ * - A letter pressed right after a conversation was opened and right-clicked is the menu's, also when
+ *   the conversation comes on screen before the menu has the focus; the message box has it afterwards.
  * - Archiving stops no work: a conversation that waits for an approval says so in that line, and
  *   deleting its folder names it before the press. After a reload too, the Archived chats button
  *   counts it, folded with a dot and the count in its name, and the start page and the top of the
@@ -614,6 +616,51 @@ test("a letter pressed as soon as a menu is there is the menu's, on a busy machi
   }
   await expect(message).toHaveValue("Compare");
   await expect(message).toBeFocused();
+});
+
+test("a letter is the menu's when its conversation comes on screen as the menu opens", async ({
+  page,
+}) => {
+  const socket = await watchSocket(page);
+  let arrive;
+  const history = new Promise((resolve) => (arrive = resolve));
+  socket.slowDown((call) =>
+    call.path.startsWith(`/api/sessions/${ids[QUIET]}/history`) ? history.then(() => 0) : 0,
+  );
+  // The page's frames, one of which gives the menu the focus, wait as on a busy machine.
+  await page.addInitScript(() => {
+    const frame = window.requestAnimationFrame.bind(window);
+    const late = [];
+    window.__frames = {
+      wait: false,
+      go() {
+        this.wait = false;
+        for (const run of late.splice(0)) frame(run);
+      },
+    };
+    window.requestAnimationFrame = (run) =>
+      window.__frames.wait ? late.push(run) + 1e9 : frame(run);
+  });
+  await openApp(page);
+  await page.goto(`${BASE}/chat/${ids[REPLIED]}`);
+  await expect(page.getByRole("textbox", { name: "Message" })).toBeFocused();
+  const { x, y } = await chat(page, QUIET).boundingBox();
+  await chat(page, QUIET).click();
+  await expect(page).toHaveURL(new RegExp(`/chat/${ids[QUIET]}`));
+  await expect(page.locator("textarea[data-next-message]")).toBeFocused();
+  await page.evaluate(() => (window.__frames.wait = true));
+  await page.mouse.click(x + 60, y + 12, { button: "right" });
+  await expect(openMenu(page)).toHaveCount(1);
+  arrive();
+  const box = page.locator('[data-pane] [data-slot="composer"] textarea');
+  await expect(box).toBeVisible();
+  await page.waitForTimeout(500);
+  await page.keyboard.press("a");
+  await page.evaluate(() => window.__frames.go());
+  await expect(chat(page, QUIET)).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Undo" })).toBeVisible();
+  // The conversation that was left for a new chat kept no letter.
+  await expect(box).toHaveValue("");
 });
 
 test("words typed at once after New chat in a folder's menu are in the new chat", async ({
