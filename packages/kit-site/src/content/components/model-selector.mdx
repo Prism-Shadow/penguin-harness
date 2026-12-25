@@ -100,7 +100,7 @@ For a few models and no search, use a [Dropdown Menu](/docs/components/dropdown-
 
 ## Logos
 
-The kit ships no brand logos. Pass one as `src` or as children of `ModelSelectorLogo`; without one it draws a generic provider glyph (a box), the same for every provider, never a letter.
+The kit ships no brand logos. Pass one to `ModelSelectorLogo` as `src`, as `mark` (the path of a one-colour logo) or as children; without one it draws a generic provider glyph (a box), the same for every provider, never a letter.
 
 On a model, show the mark of its maker, whichever provider serves it. For a model from several providers, use `ModelSelectorLogoGroup`.
 
@@ -155,6 +155,7 @@ A `CommandItem`. `value` is required and is passed to `onValueChange`. Add `keyw
 | --- | --- | --- | --- |
 | `provider` | `string` | - | The provider's name, set as `data-provider`. It is never drawn. |
 | `src` | `string` | - | An image URL for the logo. |
+| `mark` | `{ path: string; color?: string \| null }` | - | A one-path logo in a 24 by 24 box, as Simple Icons draws them. Without `color` it takes the text’s. |
 
 ### ModelSelectorLogoGroup
 

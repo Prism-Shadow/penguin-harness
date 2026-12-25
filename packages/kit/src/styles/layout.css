@@ -563,7 +563,6 @@
 @source inline("has-disabled:opacity-50");
 @source inline("has-disabled:pointer-events-none");
 @source inline("hidden");
-@source inline("hover:bg-muted");
 @source inline("hover:group-data-[collapsible=offcanvas]:bg-sidebar");
 @source inline("hover:text-foreground");
 @source inline("in-[a]:cursor-pointer");
@@ -692,6 +691,7 @@
 @source inline("my-1");
 @source inline("my-auto");
 @source inline("no-scrollbar");
+@source inline("not-aria-pressed:hover:bg-muted");
 @source inline("nth-last-2:-mt-1");
 @source inline("object-contain");
 @source inline("object-cover");
