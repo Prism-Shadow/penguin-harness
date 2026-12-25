@@ -93,6 +93,7 @@ export { ReadFailed, useFocusAround } from "./components/ui/read-failed";
 export * from "./lib/protocol-client-types";
 export * from "./lib/read-store";
 export * from "./lib/running-apps";
+export * from "./lib/pinyin";
 export * from "./lib/semantic-id";
 export * from "./lib/sidebar-contributions";
 export * from "./lib/skill-use";
