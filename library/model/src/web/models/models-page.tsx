@@ -2774,7 +2774,7 @@ function AddGroupDialog({
                   {/* The base URL with the protocol as the field's end and Detect after it — the model dialog's idiom, so the two flows read as one. */}
                   <Field data-invalid={baseUrlError !== null || undefined}>
                     <FieldLabel htmlFor={urlId}>{S.models.baseUrl}</FieldLabel>
-                    <div className="flex items-center gap-2 max-md:items-end">
+                    <div className="flex items-center gap-2 max-md:flex-col max-md:items-start">
                       <InputGroup>
                         <InputGroupInput
                           id={urlId}
@@ -4118,7 +4118,7 @@ function ModelDialog({
         <FieldLabel htmlFor={idFor("url")} info={S.models.baseUrlSuffixTitle}>
           {S.models.baseUrl}
         </FieldLabel>
-        <div className="flex items-center gap-2 max-md:items-end">
+        <div className="flex items-center gap-2 max-md:flex-col max-md:items-start">
           <InputGroup>
             <InputGroupInput
               id={idFor("url")}
