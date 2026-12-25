@@ -7,13 +7,16 @@
   !include "windows-data-directory.nsh"
 !endif
 
-; The Windows language ID for Simplified Chinese (zh-CN).
+; Windows language IDs for Simplified Chinese (zh-CN) and Traditional Chinese (zh-TW).
 !define PH_LANG_ZH_CN 2052
+!define PH_LANG_ZH_TW 1028
 Var PHPathErrorText
 !macro PHPathError
   StrCpy $PHPathErrorText "Setup stopped because a program directory is invalid or points to a drive or network share root. The installation was left in place."
   StrCmp $LANGUAGE ${PH_LANG_ZH_CN} 0 +2
   StrCpy $PHPathErrorText "程序目录无效或位于磁盘或网络共享的根目录。安装已停止，原文件已保留。"
+  StrCmp $LANGUAGE ${PH_LANG_ZH_TW} 0 +2
+  StrCpy $PHPathErrorText "程式目錄無效或位於磁碟或網路共用的根目錄。安裝已停止，原檔案已保留。"
   MessageBox MB_OK|MB_ICONSTOP "$PHPathErrorText" /SD IDOK
   SetErrorLevel 2
   Quit
@@ -87,6 +90,8 @@ Var PHPathErrorText
         StrCpy $PHPathErrorText "Setup kept the old program folder at $0. Its uninstaller could remove other files. Close PenguinHarness, rename the old folder to keep it as a backup, then run Setup again and choose an empty program folder."
         StrCmp $LANGUAGE ${PH_LANG_ZH_CN} 0 +2
         StrCpy $PHPathErrorText "旧程序文件夹 $0 已保留。旧卸载器可能删除其中的其他文件。请关闭 PenguinHarness，将旧文件夹改名留作备份，再次运行安装程序并选择空的程序文件夹。"
+        StrCmp $LANGUAGE ${PH_LANG_ZH_TW} 0 +2
+        StrCpy $PHPathErrorText "舊程式資料夾 $0 已保留。舊解除安裝程式可能刪除其中的其他檔案。請關閉 PenguinHarness，將舊資料夾更名留作備份，再重新執行安裝程式並選擇空的程式資料夾。"
         MessageBox MB_OK|MB_ICONSTOP "$PHPathErrorText" /SD IDOK
         SetErrorLevel 2
         Quit
@@ -126,6 +131,13 @@ Var PHPathErrorText
       StrCpy $3 "浏览…"
       StrCpy $4 "最终安装路径"
       StrCpy $PHInvalidText "请输入磁盘或网络共享上的绝对路径。"
+    ${ElseIf} $LANGUAGE == ${PH_LANG_ZH_TW}
+      StrCpy $0 "程式檔案"
+      StrCpy $1 "選擇安裝 PenguinHarness 的位置。"
+      StrCpy $2 "程式資料夾"
+      StrCpy $3 "瀏覽…"
+      StrCpy $4 "最終安裝路徑"
+      StrCpy $PHInvalidText "請輸入磁碟或網路共用上的絕對路徑。"
     ${EndIf}
     !insertmacro MUI_HEADER_TEXT "$0" "$1"
     nsDialogs::Create 1018
@@ -243,6 +255,8 @@ Var PHPathErrorText
         StrCpy $0 "This folder already contains files. Choose an empty program folder."
         StrCmp $LANGUAGE ${PH_LANG_ZH_CN} 0 +2
         StrCpy $0 "这个文件夹已有文件，请选择一个空的程序文件夹。"
+        StrCmp $LANGUAGE ${PH_LANG_ZH_TW} 0 +2
+        StrCpy $0 "這個資料夾已有檔案，請選擇一個空的程式資料夾。"
         MessageBox MB_OK|MB_ICONEXCLAMATION "$0" /SD IDOK
         Pop $2
         Pop $1
