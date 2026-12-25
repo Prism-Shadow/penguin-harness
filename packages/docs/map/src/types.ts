@@ -176,7 +176,8 @@ export type Reader = "person" | "agent" | "developer";
  * A page of `packages/docs/content` (by its slug), a `SKILL.md` or another file of the repository.
  * It counts only if the whole of it, or the section named after `#`, is about the capability; both
  * are checked to exist. A section is named by its English heading, or by the anchor that makes:
- * `chat#steer-queue-or-interrupt`.
+ * `chat#steer-queue-or-interrupt`. A Skill that ships from another repository is
+ * `skill:<plugin>/<name>`.
  */
 export type DocumentRef = string;
 

@@ -200,6 +200,23 @@ describe("what a capability consists of", () => {
     );
   });
 
+  it("opens a Skill of a plugin from another repository where its place links to", () => {
+    write(
+      "packages/server/node_modules/@penguinharness/kit/skills/draw/SKILL.md",
+      "---\nname: draw\n---\nDraw.\n",
+    );
+    const documents = { ...nothing, agent: ["skill:kit/draw", "skill:kit/gone"] };
+    const links = [{ label: text("Source"), href: "https://example.com/draw" }];
+    const { chat, errors } = build(
+      { chat: { documents } },
+      { nodes: [place("extensions/skills/kit/draw", "skill", { links })] },
+    );
+    expect(chat.documents.agent).toEqual([
+      { title: text("draw"), href: text("https://example.com/draw"), size: "Draw.\n".length },
+    ]);
+    expect(errors).toEqual([expect.stringContaining("skill:kit/gone is not in plugins/")]);
+  });
+
   it("refuses a document or a section that is gone, and a way of use that is missing or long", () => {
     write("packages/docs/content/chat.en.md", "## Start\n");
     write("packages/docs/content/chat.zh.md", "## 开始\n");
