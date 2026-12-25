@@ -100,6 +100,8 @@ async function importMemories(page, file) {
 }
 
 test("memories come in from a file, and an export brings back a deleted one", async ({ page }) => {
+  // Without the picker of Chromium the file comes as a download, which a test can take.
+  await page.addInitScript(() => delete window.showSaveFilePicker);
   await page.goto(part("memory"));
   const group = card(page, "用户记忆");
   await expect(group).toContainText("还没有用户记忆");
