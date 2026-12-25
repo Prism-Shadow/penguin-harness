@@ -39,6 +39,8 @@
 @source inline("-translate-x-full");
 @source inline("-translate-x-px");
 @source inline("-translate-y-1/2");
+@source inline("@[40rem]/list-detail:gap-6");
+@source inline("@[40rem]/list-detail:w-53");
 @source inline("@container-[size]");
 @source inline("@container/card-header");
 @source inline("@container/entity-card");
@@ -53,7 +55,7 @@
 @source inline("@lg/list-detail:scroll-fade-y");
 @source inline("@lg/list-detail:sticky");
 @source inline("@lg/list-detail:top-0");
-@source inline("@lg/list-detail:w-53");
+@source inline("@lg/list-detail:w-40");
 @source inline("@max-[20rem]/toast:basis-[calc(100%-5rem)]");
 @source inline("@max-[20rem]/toast:max-w-full");
 @source inline("@max-[20rem]/toast:order-last");
@@ -439,7 +441,6 @@
 @source inline("gap-2");
 @source inline("gap-3");
 @source inline("gap-4");
-@source inline("gap-6");
 @source inline("gap-[--spacing(var(--gap))]");
 @source inline("gap-[inherit]");
 @source inline("gap-x-2");

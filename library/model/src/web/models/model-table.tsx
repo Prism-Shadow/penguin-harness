@@ -58,6 +58,7 @@ import { ModelMark, oneMark } from "../brand-mark";
 import { cardPrice, cardPriceNote, cardPriceText } from "./card-price";
 import { inheritedConnection, rowKey } from "./connection";
 import { canUse, modelLabelOf, unroutableFix, type RowState } from "./models-page";
+import { tagRoom } from "./tag-room";
 import { formatLatency, tpsTone, ttftTone, type SpeedResult, type SpeedTone } from "./speed-test";
 
 export type SpeedReading = SpeedResult | "pending";
@@ -82,16 +83,20 @@ const TONE: Record<SpeedTone, string> = {
   red: "text-destructive",
 };
 
+/** The tags that say what a model is used for: they stand as words at every width. */
+const USED_FOR = ["default", "inUse", "visionModel"];
+
 /** Where a column leaves (see the header); a head and its cells share the word. */
 const AT = {
-  abilities: "@max-md/models:hidden",
+  /** First, as a name needs its line more. */
+  abilities: "@max-xl/models:hidden",
   context: "@max-lg/models:hidden",
   used: "@max-2xl/models:hidden",
-  /** A price's unit: the narrowest table has no room for it in two heads. */
-  unit: "@max-xs/models:hidden",
-  /** What stands after a name, and in its place how much it is: a row keeps its height. */
-  tags: "@max-md/models:hidden",
-  count: "@md/models:hidden",
+  /** A price's unit, and its short form where two heads have no room for it. */
+  unit: "@max-sm/models:hidden",
+  shortUnit: "@sm/models:hidden",
+  /** There the prices stand closer, for the name's sake. */
+  close: "@max-sm/models:ps-1",
 } as const;
 
 export function ModelTable({
@@ -131,7 +136,21 @@ export function ModelTable({
       ),
     [rows],
   );
-  const unit = <span className={cn("block text-xs", AT.unit)}>{S.models.perMillion}</span>;
+  // Only a tool model's abilities arrive after the table.
+  const tools = rows.some((r) => r.chatEligible === false);
+  /** What the columns after the name take in a table of `rem`, by the widths of AT. */
+  const taken = (rem: number) =>
+    (rem >= 36 ? (tools ? 8.5 : 5) : 0) +
+    (rem >= 32 ? 3.6 : 0) +
+    (used && rem >= 42 ? 5 : 0) +
+    (speed ? 7 : 0) +
+    11.8;
+  const unit = (
+    <>
+      <span className={cn("block text-xs", AT.unit)}>{S.models.perMillion}</span>
+      <span className={cn("block text-xs", AT.shortUnit)}>{S.models.priceUnitShort}</span>
+    </>
+  );
   return (
     <InsetGroupContent>
       <div className="@container/models">
@@ -140,7 +159,7 @@ export function ModelTable({
             <TableRow>
               <TableHead>{S.models.columns.model}</TableHead>
               {/* What a tool model is for arrives after the table: its room is there from the start. */}
-              <TableHead className={cn("@lg/models:min-w-30", AT.abilities)}>
+              <TableHead className={cn(tools && "@xl/models:min-w-30", AT.abilities)}>
                 {S.models.columns.abilities}
               </TableHead>
               <TableHead className={cn("text-end", AT.context)}>
@@ -150,11 +169,11 @@ export function ModelTable({
                 <TableHead className={cn("text-end", AT.used)}>{S.models.columns.used}</TableHead>
               )}
               {speed && <TableHead className="text-end">{S.models.columns.speed}</TableHead>}
-              <TableHead className="text-end">
+              <TableHead className={cn("text-end", AT.close)}>
                 {S.models.columns.input}
                 {unit}
               </TableHead>
-              <TableHead className="text-end">
+              <TableHead className={cn("text-end", AT.close)}>
                 {S.models.bucketOutput}
                 {unit}
               </TableHead>
@@ -169,6 +188,7 @@ export function ModelTable({
                 answered={answered}
                 facts={facts[i]!}
                 columns={5 + Number(used) + Number(speed)}
+                taken={taken}
                 used={used}
                 speed={speed}
                 mark={marks}
@@ -191,6 +211,7 @@ function ModelTableRow({
   answered,
   facts,
   columns,
+  taken,
   used,
   speed,
   mark,
@@ -204,6 +225,8 @@ function ModelTableRow({
   answered: boolean;
   facts: ModelRowFacts;
   columns: number;
+  /** The room they take beside the name (tag-room.ts). */
+  taken: (rem: number) => number;
   used: boolean;
   speed: boolean;
   mark: boolean;
@@ -280,7 +303,7 @@ function ModelTableRow({
       <TooltipContent className="whitespace-pre-line">{text}</TooltipContent>
     </Tooltip>
   );
-  const badge = (id: string, label: string, title?: string, filled = false) => {
+  const badge = (id: string, label: ReactNode, title?: string, filled = false) => {
     const variant = filled ? ("secondary" as const) : ("outline" as const);
     return title === undefined ? (
       <Badge key={id} variant={variant}>
@@ -295,7 +318,7 @@ function ModelTableRow({
       </Tooltip>
     );
   };
-  /** What stands after its name. */
+  /** What stands after its name: which model is used for what, then the smaller things. */
   const after: { id: string; label: string; title?: string | undefined; filled?: boolean }[] =
     standing.map((t) => ({
       id: t.key,
@@ -303,9 +326,15 @@ function ModelTableRow({
       title: t.title,
       filled: t.tone === "info",
     }));
-  if (key.source === "model")
-    after.push({ id: "key", label: S.models.ownKey, title: key.masked });
+  if (key.source === "model") after.push({ id: "key", label: S.models.ownKey, title: key.masked });
   else if (!usable && group?.apiKeyMasked) after.push({ id: "key", label: S.models.noKey });
+  const jobs = after.filter((t) => USED_FOR.includes(t.id));
+  const small = after.filter((t) => !USED_FOR.includes(t.id));
+  const smallWords = small.map((t) => t.label);
+  const room = tagRoom(name, [...jobs.map((t) => t.label), ...smallWords], {
+    columns: taken,
+    mark,
+  });
   const priceNote = `${S.models.cardPriceTitle(price("cacheRead"), price("cacheWrite"), price("output"))}${
     modalityNote === undefined ? "" : `\n${modalityNote}`
   }`;
@@ -337,7 +366,7 @@ function ModelTableRow({
         <TableCell className="w-full max-w-0 min-w-36 whitespace-normal">
           <div className="flex items-center gap-2">
             {mark && <ModelMark provider={row.provider} modelId={row.modelId} name={name} />}
-            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1 @max-md/models:flex-nowrap">
+            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
               <TableRowButton
                 ref={button}
                 onClick={() => onOpen(row)}
@@ -345,13 +374,21 @@ function ModelTableRow({
               >
                 {name}
               </TableRowButton>
-              {after.length > 0 && (
+              {jobs.map((t) => badge(t.id, t.label, t.title, t.filled))}
+              {small.length > 0 && (
                 <>
-                  <span className={cn("flex flex-wrap items-center gap-x-2 gap-y-1", AT.tags)}>
-                    {after.map((t) => badge(t.id, t.label, t.title, t.filled))}
+                  <span className={cn("flex items-center gap-2", room.words)}>
+                    {small.map((t) => badge(t.id, t.label, t.title, t.filled))}
                   </span>
-                  <span className={AT.count}>
-                    {badge("count", `+${after.length}`, after.map((t) => t.label).join("\n"))}
+                  <span className={room.count}>
+                    {badge(
+                      "count",
+                      <>
+                        +{small.length}
+                        <span className="sr-only">: {smallWords.join(", ")}</span>
+                      </>,
+                      smallWords.join("\n"),
+                    )}
                   </span>
                 </>
               )}
@@ -385,10 +422,10 @@ function ModelTableRow({
             <Speed row={row} speed={facts.speed} note={note} />
           </TableCell>
         )}
-        <TableCell className="text-end tabular-nums">
+        <TableCell className={cn("text-end tabular-nums", AT.close)}>
           {!free && priced && note(priceNote, cells.input)}
         </TableCell>
-        <TableCell className="text-end tabular-nums">
+        <TableCell className={cn("text-end tabular-nums", AT.close)}>
           {free ? (
             S.models.freeBadge
           ) : priced ? (

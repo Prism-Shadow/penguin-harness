@@ -53,15 +53,16 @@ function ListDetail({
         className={cn("group/list-detail @container/list-detail w-full min-w-0", className)}
         {...props}
       >
-        <div className="flex items-start gap-6">{children}</div>
+        <div className="flex items-start gap-4 @[40rem]/list-detail:gap-6">{children}</div>
       </div>
     </ListDetailContext>
   )
 }
 
 /**
- * The list: 13rem beside the detail, where it stays in view while the page scrolls, and scrolls by
- * itself when it is taller than the window. Its rows are a SidebarMenu's.
+ * The list: 13rem beside the detail, or 10rem where the two have less than 40rem. It stays in view
+ * while the page scrolls, and scrolls by itself when it is taller than the window. Its rows are a
+ * SidebarMenu's.
  */
 function ListDetailList({ className, ref, ...props }: React.ComponentProps<"nav">) {
   const setRef = useComposedRefs(useScrollFade<HTMLElement>("y"), ref)
@@ -70,7 +71,7 @@ function ListDetailList({ className, ref, ...props }: React.ComponentProps<"nav"
       ref={setRef}
       data-slot="list-detail-list"
       className={cn(
-        "pk-list-detail-list w-full shrink-0 @max-lg/list-detail:group-data-open/list-detail:hidden @lg/list-detail:sticky @lg/list-detail:top-0 @lg/list-detail:-m-0.5 @lg/list-detail:w-53 @lg/list-detail:p-0.5 @lg/list-detail:scroll-fade-y @lg/list-detail:overflow-y-auto",
+        "pk-list-detail-list w-full shrink-0 @max-lg/list-detail:group-data-open/list-detail:hidden @lg/list-detail:sticky @lg/list-detail:top-0 @lg/list-detail:-m-0.5 @lg/list-detail:w-40 @[40rem]/list-detail:w-53 @lg/list-detail:p-0.5 @lg/list-detail:scroll-fade-y @lg/list-detail:overflow-y-auto",
         className,
       )}
       {...props}

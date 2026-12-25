@@ -157,7 +157,6 @@ test("a narrow page has the list, then the provider with the way back", async ({
     history.pushState(null, "", "/models");
     dispatchEvent(new PopStateEvent("popstate"));
   });
-  await entry(page, "deepseek").click();
   await expect(pane(page, "deepseek")).toBeVisible();
   await back.click();
   await expect(entry(page, "deepseek")).toBeVisible();
