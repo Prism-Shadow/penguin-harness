@@ -8384,16 +8384,16 @@
     /* Held at a small clip's own size (`w-fit`), it keeps the room its controls need. */
     @apply min-w-[min(100%,--spacing(60))] rounded-xl border bg-media-surface bg-clip-padding text-media-ink;
 
-    /* Its line tells a white picture from a white page; the whole screen needs none. */
+    /* Its line tells a white picture from a white page. On the whole screen there is none, and the picture stands in the middle. */
     &:fullscreen {
-      @apply rounded-none border-0;
+      @apply justify-center rounded-none border-0;
     }
   }
 
   /* The shade is whole behind the bar, then fades: over a white picture the text and the marks keep
      4.5:1, the track 3:1, against the shade and against the part already played. */
   .pk-video-controls {
-    @apply gap-1 bg-linear-to-t from-media-surface/80 from-65% to-transparent px-2 pt-8 pb-1.5 text-xs text-media-ink opacity-0 transition-opacity group-hover/video:opacity-100 group-focus-within/video:opacity-100 group-data-paused/video:opacity-100 pointer-coarse:opacity-100 group-data-[status=error]/video:hidden;
+    @apply gap-1 bg-linear-to-t from-media-surface/80 from-65% to-transparent px-2 pt-8 pb-1.5 text-xs text-media-ink opacity-0 transition-opacity group-hover/video:opacity-100 has-focus-visible:opacity-100 group-data-paused/video:opacity-100 pointer-coarse:opacity-100 group-data-[status=error]/video:hidden;
   }
 
   .pk-video-button {
