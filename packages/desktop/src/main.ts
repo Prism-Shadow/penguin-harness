@@ -310,13 +310,14 @@ function fatal(context: string, err: unknown): void {
  */
 function hideMenuBar(target: BrowserWindow): void {
   if (process.platform === "darwin") return;
+  target.setAutoHideMenuBar(false);
   target.setMenuBarVisibility(false);
   target.webContents.on("before-input-event", (event, input) => {
     if (isMenuBarKey(input)) {
       target.setMenuBarVisibility(!target.isMenuBarVisible());
       event.preventDefault();
     } else if (isDevToolsKey(input)) {
-      toggleDevTools();
+      toggleDevTools(target);
       event.preventDefault();
     }
   });
@@ -371,10 +372,10 @@ function openDevTools(): void {
   else contents.openDevTools({ mode: "detach" });
 }
 
-function toggleDevTools(): void {
-  if (win === null) return;
-  if (win.webContents.isDevToolsOpened()) win.webContents.closeDevTools();
-  else win.webContents.openDevTools({ mode: "detach" });
+function toggleDevTools(target: BrowserWindow | null = win): void {
+  if (target === null || target.isDestroyed()) return;
+  if (target.webContents.isDevToolsOpened()) target.webContents.closeDevTools();
+  else target.webContents.openDevTools({ mode: "detach" });
 }
 
 /** Keeps the main window's place in the data root, for the next time it opens. */
@@ -402,7 +403,7 @@ function createWindow(url: string): void {
     minWidth: APP_MIN_SIZE.width,
     minHeight: APP_MIN_SIZE.height,
     show: false,
-    autoHideMenuBar: true,
+    autoHideMenuBar: false,
     // No system title bar: the Web App's top band takes its place (see title-bar.ts).
     ...titleBarWindowOptions(process.platform),
     ...(iconPath !== null ? { icon: iconPath } : {}),

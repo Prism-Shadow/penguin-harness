@@ -252,6 +252,7 @@ describe("APP_WINDOW_OPTIONS", () => {
       focusable: true,
       hiddenInMissionControl: false,
       enableLargerThanScreen: false,
+      autoHideMenuBar: false,
     });
   });
 

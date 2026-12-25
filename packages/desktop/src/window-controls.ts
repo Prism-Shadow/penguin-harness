@@ -24,11 +24,16 @@ export interface ControlledWindow {
   readonly webContents: { send(channel: string, ...args: unknown[]): void };
   isDestroyed(): boolean;
   isMaximized(): boolean;
+  isFullScreen?(): boolean;
   minimize(): void;
   maximize(): void;
   unmaximize(): void;
+  setFullScreen?(flag: boolean): void;
   close(): void;
-  on(event: "maximize" | "unmaximize", listener: () => void): unknown;
+  on(
+    event: "maximize" | "unmaximize" | "enter-full-screen" | "leave-full-screen",
+    listener: () => void,
+  ): unknown;
 }
 
 /** An IPC message's event, as far as the bridge reads it. */
@@ -40,6 +45,10 @@ export interface WindowControlEvent {
 export interface WindowControlIpc {
   on(channel: string, listener: (event: WindowControlEvent) => void): unknown;
   handle(channel: string, listener: (event: WindowControlEvent) => unknown): unknown;
+}
+
+function isExpanded(target: ControlledWindow): boolean {
+  return target.isMaximized() || (target.isFullScreen?.() ?? false);
 }
 
 /**
@@ -63,7 +72,11 @@ export function installWindowControls(
   };
   const actions: Record<WindowControlAction, (target: ControlledWindow) => void> = {
     minimize: (target) => target.minimize(),
-    toggleMaximize: (target) => (target.isMaximized() ? target.unmaximize() : target.maximize()),
+    toggleMaximize: (target) => {
+      if (target.isFullScreen?.()) target.setFullScreen?.(false);
+      else if (target.isMaximized()) target.unmaximize();
+      else target.maximize();
+    },
     close: (target) => target.close(),
   };
   for (const action of Object.keys(actions) as WindowControlAction[]) {
@@ -72,18 +85,21 @@ export function installWindowControls(
       if (target !== null) actions[action](target);
     });
   }
-  ipc.handle(
-    WINDOW_CONTROL_CHANNEL.isMaximized,
-    (event) => ownWindow(event)?.isMaximized() ?? false,
-  );
+  ipc.handle(WINDOW_CONTROL_CHANNEL.isMaximized, (event) => {
+    const target = ownWindow(event);
+    return target !== null && isExpanded(target);
+  });
 }
 
-/** Tells the window's page each time it is maximized or restored, so its button can follow. */
+/** Tells the window's page each time it is maximized, full-screened, or restored, so its button follows. */
 export function reportMaximized(target: ControlledWindow): void {
-  const report = (maximized: boolean) => () => {
-    if (!target.isDestroyed())
-      target.webContents.send(WINDOW_CONTROL_CHANNEL.maximizedChanged, maximized);
+  const send = (expanded: boolean) => {
+    if (!target.isDestroyed()) {
+      target.webContents.send(WINDOW_CONTROL_CHANNEL.maximizedChanged, expanded);
+    }
   };
-  target.on("maximize", report(true));
-  target.on("unmaximize", report(false));
+  target.on("maximize", () => send(true));
+  target.on("unmaximize", () => send(target.isFullScreen?.() ?? false));
+  target.on("enter-full-screen", () => send(true));
+  target.on("leave-full-screen", () => send(target.isMaximized()));
 }
