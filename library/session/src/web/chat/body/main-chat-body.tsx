@@ -1,6 +1,6 @@
 import { Activity, type ReactNode } from "react";
 import { WallpaperSurface, Button, EmptyState, Skeleton } from "@prismshadow/penguin-ui";
-import { S } from "@prismshadow/penguin-web/internal";
+import { ListFailedState, S, apiErrorText } from "@prismshadow/penguin-web/internal";
 import { MessageStream } from "../message-stream";
 import { ChatDropRegion } from "../drop-zone";
 import { ConversationOutline } from "../conversation-outline";
@@ -45,6 +45,8 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
     company,
     projectId,
     sessionsLoading,
+    listFailure,
+    probeUnanswered,
     machineLabels,
     removeSession,
     replace,
@@ -333,7 +335,7 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                       disconnected={scope.disconnectedMachineIds}
                       labels={machineLabels}
                     />
-                  ) : !sessionsLoading && routeOutcome === "notFound" ? (
+                  ) : (!sessionsLoading || listFailure !== null) && routeOutcome === "notFound" ? (
                     // A dead link: said in place, with the one way on that fits the mode —
                     // a new conversation, or back to the organization in company mode.
                     <EmptyState
@@ -349,6 +351,17 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                         )
                       }
                     />
+                  ) : listFailure !== null && probeUnanswered !== null && scope.routeSessionId ? (
+                    <HistoryLoadFailed
+                      projectId={projectId}
+                      sessionId={scope.routeSessionId}
+                      error={apiErrorText(probeUnanswered.cause)}
+                      cause={probeUnanswered.cause}
+                      onRetry={() => void listFailure.retry()}
+                    />
+                  ) : listFailure !== null && !scope.routeSessionId ? (
+                    // No conversation is named, and which one was last isn't known.
+                    <ListFailedState failure={listFailure} />
                   ) : sessionsLoading || routeSessionPending ? (
                     <div className="space-y-3 p-6">
                       <Skeleton className="h-5 w-1/2" />

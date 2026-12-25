@@ -15,6 +15,7 @@ export function AgentSelect({
   selected,
   onSelect,
   empty,
+  failed = false,
   machineId = null,
 }: {
   agents: AgentSummary[];
@@ -22,6 +23,8 @@ export function AgentSelect({
   onSelect: (agent: AgentSummary) => void;
   /** Said when there are no Agents: why, with 「[报告问题]」 when they could not be read. */
   empty: ReactNode;
+  /** The Agents could not be read: none is on its way. */
+  failed?: boolean;
   /** The machine `agents` lives on, for their pictures; null for this server. */
   machineId?: string | null;
 }) {
@@ -56,7 +59,7 @@ export function AgentSelect({
           />
         )}
         <span className="min-w-0 truncate">
-          {selected ? agentDisplayName(selected) : S.common.loading}
+          {selected ? agentDisplayName(selected) : failed ? S.chat.chooseAgent : S.common.loading}
         </span>
       </button>
       <PickerDialog

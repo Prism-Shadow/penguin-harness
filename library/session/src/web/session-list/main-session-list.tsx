@@ -1,5 +1,5 @@
 import { Fold } from "@prismshadow/penguin-ui";
-import { S } from "@prismshadow/penguin-web/internal";
+import { ListFailedLine, S } from "@prismshadow/penguin-web/internal";
 
 import type { MainSidebarState } from "./main-sidebar-controller";
 import { renderMainListHeader } from "./main-list-header";
@@ -64,7 +64,11 @@ export function renderMainSessionList(scope: MainSidebarState) {
     openRenameWorkspace,
     renderGroupBody,
     onNavigate,
+    listFailure,
   } = scope;
+  // The list could not be read: that is said in its place, never that there are no chats. What is
+  // known all the same (the conversation in front) stays under it.
+  const rowsKnown = listFailure === null || (sessions.length > 0 && groupMode !== "agent");
   return (
     <>
       {/* The list's header: its label and the controls (icon + tooltip family) — search, list
@@ -83,9 +87,10 @@ export function renderMainSessionList(scope: MainSidebarState) {
         {/* The grouped list, one piece per grouping: a switch of the grouping remounts it, and
               the regrouped list surfaces as a whole under the theme's reveal. */}
         <div key={groupMode} {...(regrouped ? { "data-reveal": true } : {})}>
-          {renderMainGroupByAgent(scope)}
+          {listFailure !== null && <ListFailedLine failure={listFailure} />}
+          {rowsKnown && renderMainGroupByAgent(scope)}
           {groupMode === "agent" ? groupPagerRow() : null}
-          {renderMainGroupByWorkspace(scope)}
+          {rowsKnown && renderMainGroupByWorkspace(scope)}
           {groupMode === "workspace" ? groupPagerRow() : null}
 
           {/* Time mode: last day / last month / earlier, bucketed on each conversation's last
@@ -95,7 +100,7 @@ export function renderMainSessionList(scope: MainSidebarState) {
           The buckets span every Agent and every Workspace: a bucket's "More" only reveals
           further rows already shown in it, while fetching the next page happens once for the
           whole Project, below. */}
-          {renderMainGroupByTime(scope)}
+          {rowsKnown && renderMainGroupByTime(scope)}
         </div>
 
         {/* Quiet no-match line: the search is live and nothing — drafts included — hit. */}

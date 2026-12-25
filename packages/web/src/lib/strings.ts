@@ -1842,6 +1842,12 @@ export const zh = {
     done: "完成",
   },
 
+  /** A list the page cannot do without could not be read: said in its place, with Retry. */
+  listFailed: {
+    projects: "无法加载 Project 列表",
+    agents: "无法加载 Agent 列表",
+    chats: "无法加载对话列表",
+  },
   common: {
     save: "保存",
     cancel: "取消",

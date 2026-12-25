@@ -1715,6 +1715,12 @@ export const en: Strings = {
     done: "Done",
   },
 
+  /** A list the page cannot do without could not be read: said in its place, with Retry. */
+  listFailed: {
+    projects: "Couldn’t load your Projects",
+    agents: "Couldn’t load the Agents",
+    chats: "Couldn’t load the chats",
+  },
   common: {
     save: "Save",
     cancel: "Cancel",
