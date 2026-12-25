@@ -96,6 +96,7 @@ export function useMainChatTranscript(scope: ReturnType<typeof useMainChatRoutin
     typed,
     boxText,
     outside: outsideWords,
+    takeOver,
     keep,
     ...takingBack
     // A conversation that has gone keeps its draft: its page offers what was typed in it.
@@ -331,6 +332,7 @@ export function useMainChatTranscript(scope: ReturnType<typeof useMainChatRoutin
     markDraftSending,
     storedDraftKey,
     outsideWords,
+    takeOver,
     boxText,
     refuseDraft,
     loseDraftAnswer,
