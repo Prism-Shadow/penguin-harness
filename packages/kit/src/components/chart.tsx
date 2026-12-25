@@ -425,7 +425,7 @@ function ChartTooltipContent({
   return (
     <div
       data-slot="chart-tooltip"
-      className={cn("pk-chart-tooltip grid w-max max-w-[min(20rem,90vw)] min-w-32 items-start", className)}
+      className={cn("pk-chart-tooltip grid w-max max-w-[min(var(--container-xs),90vw)] min-w-32 items-start", className)}
     >
       {!nestLabel ? tooltipLabel : null}
       <div className="grid gap-1.5">
@@ -459,10 +459,11 @@ function ChartTooltipContent({
                       !hideIndicator && (
                         <div
                           className={cn(
-                            "shrink-0 rounded-[2px] border-(--color-border) bg-(--color-bg)",
+                            "shrink-0 rounded-[calc(var(--radius-xs)/2)] border-(--color-border) bg-(--color-bg)",
                             {
                               "h-2.5 w-2.5": indicator === "dot",
                               "w-1": indicator === "line",
+                              // ui-allow hand-size: two borders side by side, as strong as the line in the chart
                               "w-0 border-[1.5px] border-dashed bg-transparent":
                                 indicator === "dashed",
                               "my-0.5": nestLabel && indicator === "dashed",
@@ -531,7 +532,7 @@ function ChartSwatch({
       data-shape={shape}
       className={cn(
         "inline-flex shrink-0",
-        shape === "dash" ? "items-center gap-1" : "h-2 w-2 rounded-[2px] bg-current",
+        shape === "dash" ? "items-center gap-1" : "h-2 w-2 rounded-[calc(var(--radius-xs)/2)] bg-current",
         className
       )}
       style={{ color, ...style }}

@@ -306,6 +306,75 @@ describe("a popover", () => {
     expect(document.activeElement).toBe(by("opens"))
   })
 
+  it.each([
+    ["each row has its own", true],
+    ["the page has one for all rows", false],
+  ])("that deletes the row of its button leaves the focus on the list (%s)", async (_, isInRow) => {
+    function Page() {
+      const [rows, setRows] = React.useState(["Bergen", "Oslo"])
+      const [isOpen, setOpen] = React.useState(false)
+      const content = (
+        <PopoverContent>
+          <button
+            id="delete"
+            onClick={() => {
+              setOpen(false)
+              setRows(["Bergen"])
+            }}
+          >
+            Delete
+          </button>
+        </PopoverContent>
+      )
+      const button = <PopoverTrigger id="opens">More</PopoverTrigger>
+      const list = (
+        <ul id="list">
+          {rows.map((row) => (
+            <li key={row}>
+              {row !== "Oslo" ? (
+                <button>More</button>
+              ) : isInRow ? (
+                <Popover open={isOpen} onOpenChange={setOpen}>
+                  {button}
+                  {content}
+                </Popover>
+              ) : (
+                button
+              )}
+            </li>
+          ))}
+        </ul>
+      )
+      return (
+        <>
+          <button id="older">Older</button>
+          {isInRow ? (
+            list
+          ) : (
+            <Popover open={isOpen} onOpenChange={setOpen}>
+              {list}
+              {content}
+            </Popover>
+          )}
+        </>
+      )
+    }
+    await React.act(async () => root.render(<Page />))
+    await React.act(async () => by("older").focus())
+    await keyboard(by("opens"))
+    await vi.waitFor(async () => {
+      await settle()
+      expect(isInside()).toBe(true)
+    }, 4000)
+    await keyboard(by("delete"))
+    await vi.waitFor(async () => {
+      await settle()
+      expect(popup()).toBeNull()
+    }, 4000)
+    await settle()
+    expect(document.activeElement).toBe(by("list"))
+  })
+
   it("leaves the focus where the page itself has put it, on its own button too", async () => {
     function Page() {
       const [isOpen, setOpen] = React.useState(false)

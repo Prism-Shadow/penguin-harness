@@ -7,6 +7,7 @@
  *   switch, and is told nothing about the server's.
  * - General & updates: the language and the app's version, update, links, notes and licences, for
  *   everybody; the menu bar icon only in the desktop app's own window.
+ * - Signing out says that words which aren't saved will be lost, where there are any.
  * - The names the rows had before still find them.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -22,7 +23,17 @@ import { visibleSettingsGroups } from "../src/lib/settings-categories";
 import { setActiveStrings, zh } from "../src/lib/strings";
 import { en } from "../src/lib/strings-en";
 import { ADMIN_ME, adminSettingsServer } from "./helpers/admin-settings";
-import { mount, run, settle, unmountAll, waitFor } from "./helpers/dom";
+import {
+  button,
+  click,
+  dialogs,
+  mount,
+  run,
+  settle,
+  type,
+  unmountAll,
+  waitFor,
+} from "./helpers/dom";
 import { apiError, json, stubFetch } from "./helpers/fetch";
 import { settingsTree, stubMatchMedia } from "./helpers/settings-tree";
 
@@ -82,6 +93,19 @@ describe("Account & users", () => {
     expect(rows()).not.toContain("users");
     expect(rows()).not.toContain("company");
     expect(document.body.textContent).not.toContain("Open to everyone");
+  });
+
+  it("says in the sign-out's own question that unsaved words will be lost, and only then", async () => {
+    await open("/settings/account", MEMBER_ME);
+    const ask = async () => {
+      await click(button(en.auth.logout));
+      return dialogs().at(-1)!.textContent;
+    };
+    expect(await ask()).toContain(en.auth.logoutConfirmBody(false));
+    expect(dialogs().at(-1)!.textContent).not.toContain("will be lost");
+    await click(button(en.common.cancel));
+    await type(document.querySelector("#account-nickname")!, "Skipper");
+    expect(await ask()).toContain(en.auth.logoutConfirmBody(true));
   });
 });
 

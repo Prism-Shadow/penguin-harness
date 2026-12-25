@@ -222,30 +222,40 @@ function ItemMedia({
 
 const ItemContent = part("div", "pk-item-content", "flex min-w-0 flex-1 flex-col [&+[data-slot=item-content]]:flex-none")
 
+/**
+ * The name, on one line with its full text as a title when cut. Render it as the row's link or
+ * button (`render={<button type="button" />}`): it then covers the whole row, which answers the
+ * pointer as one target, while `ItemActions` stay pressable above it.
+ */
 function ItemTitle({
   className,
+  render,
   children,
   lines = 1,
   ...props
-}: React.ComponentProps<"div"> & {
+}: useRender.ComponentProps<"div"> & {
   /** `2` for a title that is a sentence: it wraps once before it is cut. */
   lines?: 1 | 2
 }) {
-  return (
-    <div
-      data-slot="item-title"
-      className={cn(
-        "pk-item-title flex w-fit max-w-full min-w-0 items-center",
-        className
-      )}
-      {...props}
-    >
-      {truncateText(children, lines === 2 ? "line-clamp-2 min-w-0 text-start" : undefined, {
-        titled: props.title == null,
-        lines: lines === 2,
-      })}
-    </div>
-  )
+  return useRender({
+    defaultTagName: "div",
+    render,
+    props: mergeProps<"div">(
+      {
+        className: cn(
+          "pk-item-title flex w-fit max-w-full min-w-0 items-center",
+          render && "pk-item-link text-start outline-none after:absolute after:inset-0 after:content-['']",
+          className
+        ),
+        children: truncateText(children, lines === 2 ? "line-clamp-2 min-w-0 text-start" : undefined, {
+          titled: props.title == null,
+          lines: lines === 2,
+        }),
+      },
+      props
+    ),
+    state: { slot: "item-title" },
+  })
 }
 
 function ItemDescription({ className, ref, ...props }: React.ComponentProps<"p">) {

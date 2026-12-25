@@ -714,6 +714,11 @@ describe("the model config dialog", () => {
     expect(dialogs()).toHaveLength(1);
     await type(field(en.models.groupNameLabel), "custom");
     expect(document.body.textContent).toContain(en.models.groupNameExists);
+    // Any words do: the field says what the provider will be called, a number behind a taken one.
+    await type(field(en.models.groupNameLabel), "Night Shift 网关");
+    expect(document.body.textContent).toContain(en.models.groupNameShown("night_shift_wg"));
+    await type(field(en.models.groupNameLabel), "Custom");
+    expect(document.body.textContent).toContain(en.models.groupNameShown("custom_2"));
     await type(field(en.models.groupNameLabel), "acme");
     expect(document.body.textContent).not.toContain(en.models.groupNameExists);
 

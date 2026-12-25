@@ -1774,6 +1774,8 @@ export const zh = {
     searchAgents: "搜索 Agent",
 
     reload: "重新加载",
+    /** An Agent changed the page while it holds words that aren't saved. */
+    newPageVersion: "页面有新版本",
     /**
      * 「用 AI 修复」's prompt for a workbench whose files do not load, written into the new chat's
      * composer; the user reads and sends it. `machine` is null on this server, else the machine
@@ -2516,7 +2518,8 @@ export const zh = {
     logout: "登出",
     /** The sign-out confirmation: dialog name and body. */
     logoutConfirmTitle: "登出？",
-    logoutConfirmBody: "将退出当前账户并回到登录页；进行中的对话会在服务端继续运行。",
+    logoutConfirmBody: (unsaved: boolean): string =>
+      `将退出当前账户并回到登录页；进行中的对话会在服务端继续运行。${unsaved ? "有内容还没保存，登出后将丢失。" : ""}`,
     admin: "管理员",
     /** Login footer: the offline rescue for a forgotten admin password (other users ask the admin instead); the command follows on a line of its own. */
     forgotAdminNote: "忘记管理员密码？停止服务后执行：",
@@ -3457,8 +3460,9 @@ export const zh = {
     groupManualTestOk: (modelId: string, ms: number): string => `${modelId}：连通正常（${ms} ms）`,
     groupManualTestFailed: (modelId: string, msg: string): string => `${modelId}：连通失败：${msg}`,
     groupNameLabel: "名称",
-    groupNameHint: "小写字母 / 数字开头，可含 - 与 _",
-    groupNameInvalid: "名称只能用小写字母、数字、- 与 _（首字符为字母或数字），长度不超过 32",
+    /** Under the name: what the provider will be called in the lists, as its id is its name. */
+    groupNameShown: (id: string): string =>
+      id === "" ? "显示为 id，例如 my-gateway" : `显示为 ${id}`,
     groupNameExists: "这个名称已被占用",
     /** Under an empty group name, after Confirm or Fetch: what to put there. */
     groupNameRequired: "请填写名称，例如 my-gateway。",
@@ -3600,7 +3604,7 @@ export const zh = {
     } satisfies Record<ProtocolClientType, string> as Record<string, string | undefined>,
     /** Hover title on the in-field protocol picker (the base URL field's right-edge suffix). */
     protocolTriggerTitle: (name: string): string => `接口协议：${name}。点击可更换。`,
-    /** Suffix placeholder while no protocol is selected — 不显示任何协议名，避免看起来已选好。 */
+    /** The picker's word in every form while no protocol is chosen: what one can do, never a protocol's name. */
     protocolUnset: "选择协议",
     /** Detect button at the base URL field's top-right. */
     detectProtocol: "检测协议",
@@ -3787,12 +3791,14 @@ export const zh = {
     clearGroupKey: "清除 Provider 密钥",
     /** The base URL placeholder where no group setting fills a blank field and none is required; it names no URL. */
     baseUrlDefault: "留空使用默认 base URL",
+    /** The same in a built-in provider's settings while no protocol is chosen: its own address brings one. */
+    baseUrlAndProtocolDefault: "留空使用默认 base URL 和协议",
     /** The base URL placeholder where the field is required and empty: an example of the form, since a blank one cannot be saved. */
     baseUrlExample: "https://api.example.com/v1",
     /** The group settings' Detect while neither the field nor the group holds a base URL. */
     detectNeedsBaseUrl: "先填写 base URL",
-    /** The protocol menu's first row in the group settings: the group sets none. */
-    protocolNone: "未设置",
+    /** The protocol menu's first row in the group settings, checked while the group sets none. */
+    protocolNone: "由模型决定",
     /** Its second line on a built-in group: a model with no protocol of its own is routed by its id. */
     protocolRoutedById: "按模型 id 路由",
     /** Its second line on custom and user-defined groups, where each model keeps its own. */
@@ -4399,9 +4405,6 @@ export const zh = {
   plugins: {
     /** A name with the machine it lives on, in a sentence or a control's name (never bracket syntax). */
     onMachine: (name: string, machine: string) => `${name}（${machine}）`,
-    /** The page banner over installed plugins that are behind, and its action. */
-    changesUpdatable: (updated: number): string => `检测到变更：${updated} 个可更新`,
-    updateNow: "现在更新",
     builtin: "内置",
     builtinHint: "随本次构建自带，安装不需要下载。移除时会保留内置文件。",
     installedRestart: "待重启",
@@ -4412,8 +4415,6 @@ export const zh = {
     runsPartly: (reason: string) => cjk`此构建上有一部分未生效：${reason}`,
     /** The admin's notice while members' requests to run a plugin's server module wait. */
     moduleRequestsNotice: (n: number) => cjk`${n} 个服务端模块等待启用`,
-    /** That notice's action: opens the Settings dialog's module requests page, where they are decided. */
-    moduleRequestsView: "查看",
     /**
      * What an install did about the plugin's server module, after the install's own sentence
      * (`said`): enabled, asked of the admin, stopped by the admin, failed to start, or — on a
@@ -4425,17 +4426,30 @@ export const zh = {
      */
     /** The market's list (2026-12-08): one action per row, the rest behind the header's overflow menu. */
     market: {
+      /** The page's groups, in their order. */
+      groups: {
+        updates: "有更新",
+        featured: "精选",
+        offers: "可以安装",
+        installed: "已安装",
+        elsewhere: "不能在本机使用",
+        later: "刚加入的",
+      },
+      updateAll: "全部更新",
+      /** Where the group also has an update this button doesn't take: a server package's, a machine's. */
+      updateAgents: (n: number) => cjk`更新 Agent 上的 ${n} 个`,
+      /** In place of a plugin's line, on a machine it can't run on: `on` names the systems. */
+      onlyOn: (on: string) => cjk`只能在 ${on} 上使用`,
+      /** Under the detail's buttons: up to three names of `count` Agents. */
+      installedOn: (names: string, count: number) =>
+        count > 3 ? cjk`已安装到 ${names} 等 ${count} 个 Agent` : cjk`已安装到 ${names}`,
+      installOnAnother: "安装到其他 Agent",
       showFrom: "显示插件来自",
       showIncompatible: (n: number) => `显示不兼容的插件（${n}）`,
       hideIncompatible: "隐藏不兼容的插件",
       installed: "已安装",
-      updatable: "可更新",
       /** A row whose server module this build cannot fully run; the reason is in its detail. */
       cannotRunHere: "当前版本无法完整运行",
-      /** The one notice line under the header: its parts, joined by " · ". */
-      noticeUpgradable: (n: number) => `${n} 个可升级`,
-      noticeUnsatisfied: (n: number) => `${n} 个无法在当前版本运行`,
-      noticeUpgrade: "升级",
       installNamed: (title: string) => `安装 ${title}`,
       openNamed: (title: string) => `打开 ${title}`,
       /** Open's marked hint: which Agent opens it, and how. */
@@ -4697,6 +4711,10 @@ export const zh = {
         reasonUpdate: (from: string, to: string) => cjk`更新 ${from} → ${to}`,
         selectMode: "批量下载",
         exitSelectMode: "退出批量",
+        /** On a row: a choice, off and on. */
+        select: "选择",
+        selected: "已选",
+        selectNamed: (title: string) => cjk`选择 ${title}`,
         selectedCount: (count: number) => cjk`已选 ${count} 个插件`,
         selectAllDownloadable: (count: number) => cjk`全选可下载 (${count})`,
         clearSelection: "清空选择",
@@ -4783,6 +4801,8 @@ export const zh = {
       cjk`已取消更新 ${name}，仍是 ${version}。`,
     packageUpdated: (name: string, version: string) =>
       cjk`已将插件库中的 ${name} 更新到 v${version}`,
+    moreFor: (title: string) => cjk`${title} 的更多操作`,
+    updateVersions: (from: string, to: string) => `v${from} → v${to}`,
     updatePackageTo: (version: string) => cjk`更新到 v${version}`,
     applyConfirmInstall: (name: string) => cjk`安装 ${name}`,
     applyConfirmRemove: (name: string) => cjk`从当前 Project 移除 ${name}`,
@@ -4811,8 +4831,6 @@ export const zh = {
     waitingFor: (machine: string) => cjk`等待 ${machine} 答复`,
     /** A sub-page's way back (plugin sources, module requests). */
     backToMarket: "回到插件市场",
-    /** A card's menu: its name, and its entries (the detail, the plugin's own options). */
-    cardMenu: (title: string) => cjk`${title} 的操作`,
     details: "详情",
     options: "选项",
     pageDesc:
@@ -4867,15 +4885,14 @@ export const zh = {
       lastSeenOn: (n: number) => cjk`（含 ${n} 个在不可达机器上的 Agent，按上次看到）`,
     },
     noMatch: "没有匹配的插件。",
+    /** Nothing found while a source of plugins could not be read: the likely reason. */
+    noMatchUnread: (count: number) =>
+      cjk`没有匹配的插件。有 ${count} 个插件来源没能读取，要找的可能在那里。`,
     /** The search matched nothing in the tab on show, but matches plugins in other tabs. */
     noMatchHere: (n: number) => cjk`当前标签下没有匹配的插件，全部插件中有 ${n} 个匹配。`,
     showAllResults: "在全部中查看",
     /** A plugin the market's curation selects: the carousel's eyebrow and a card's tag. */
     selected: "精选",
-    /** The cards / list switch: its name, and each icon button's name and hover words. */
-    layoutLabel: "插件布局",
-    cardsLayout: "卡片视图",
-    listLayout: "列表视图",
     /** The first tab of the market: every plugin, whatever the grouping. */
     tabAll: "全部",
     /** The sort select: its accessible name and its options. */
@@ -4954,8 +4971,7 @@ export const zh = {
     /** The detail line naming the directory a link points at. */
     linkedDirectory: "链接目录",
     /** The detail dialog's export (any member) and delete (admin, a package installed on the server). */
-    exportPlugin: "导出",
-    exportPluginHint: "下载插件包的 zip，可在另一台服务端的「导入插件」中原样导入",
+    exportPlugin: "导出为 zip",
     deletePlugin: "删除",
     deleteConfirmTitle: (name: string) => cjk`从服务端删除 ${name}`,
     deleteConfirmBody: (name: string) =>
@@ -5050,12 +5066,6 @@ export const zh = {
     replaceBody: (name: string, installed: string, incoming: string) =>
       cjk`服务端已安装 ${name} ${installed}，导入的包是 ${incoming}。替换后，所有 Project 改用导入的版本。`,
     replaceAction: "替换",
-    /** Usage count in the card metadata (shows "unused" instead of a bare 0). */
-    usedByAgents: (n: number): string => (n === 0 ? "未被使用" : cjk`${n} 个 Agent 在用`),
-    marketAgentInstalls: (n: number): string => cjk`${n} 个 Agent 已装`,
-    marketServerInstalled: "服务端已装",
-    /** The install action of a plugin installed somewhere: it opens the install flow to change where. */
-    manageInstall: "管理安装",
     /** The Files tab of a plugin whose listing came back empty. */
     detailFilesEmpty: "这个插件没有可查看的文件",
     /** The preview of a listed file whose text did not come back. */
@@ -5075,8 +5085,6 @@ export const zh = {
     noQuickAction: "这个插件没有快速开始示例。",
     packageUpdateBody: (name: string, from: string, to: string) =>
       cjk`将插件库中的 ${name} 从 v${from} 更新到 v${to}。完成后，可将新版本应用到使用它的 Agent。`,
-    /** The market explains quick start using the selected Agent’s installation. */
-    quickStartHint: "在当前 Agent 的新对话中打开示例草稿。",
     quickStartInstallTitle: (plugin: string, agent: string) =>
       cjk`先把 ${plugin} 安装到 ${agent} 再快速开始？`,
     quickStartAfterInstall: "请先安装此插件，再快速开始。",
@@ -5360,8 +5368,8 @@ export const zh = {
      */
     sourceUnavailable: (count: number): string =>
       count === 1
-        ? "有 1 个插件来源读取失败，下面的列表可能不完整。"
-        : cjk`有 ${count} 个插件来源读取失败，下面的列表可能不完整。`,
+        ? "有 1 个插件来源读取失败，列表可能不完整。"
+        : cjk`有 ${count} 个插件来源读取失败，列表可能不完整。`,
     /** The text action after that line that shows each failed source and the server's reason. */
     sourceDetails: "详情",
     /** The accessible name of that list. */
@@ -8255,20 +8263,14 @@ export const zh = {
       createTitle: "新建日程",
       editTitle: (title: string): string => `编辑日程「${title}」`,
       employee: "员工",
-      name: "文件名",
-      nameHint: "即文件名（不含 .toml），创建后不可改",
-      prompt: "提示词",
+      name: "文件",
+      titlePlaceholder: "例如：早潮核对",
+      prompt: "要做什么",
       enabled: "启用",
-      startAt: "开始时间",
-      endAt: "结束时间",
-      period: "周期",
-      periodHint: "30m / 12h / 7d，留空为一次性；最短 5m",
       /** The editor's checks on Save, each with its fix (the kit's Forms pattern). */
       errEmployee: "请选择日程所属的员工。",
-      errName: "请使用字母、数字、_ 或 -，以字母或数字开头（最多 64 位）。",
+      errTitle: "请填写日程名称。",
       errPrompt: "请填写员工到点要做的事。",
-      errStart: "请选择开始时间。",
-      errPeriod: "请写数字加 m、h 或 d，最短 5m，如 30m、12h、7d。",
       delete: "删除日程",
       deleteConfirm: (name: string): string => `确认删除日程「${name}」？`,
       outcome: "结果",
@@ -8279,8 +8281,7 @@ export const zh = {
       disabledNote: "已停用",
       invalidFiles: "解析失败的日程文件",
       empty: "还没有日程",
-      emptyHint:
-        "日程驱动员工的工位会话按时巡检看板、推进工单，点右上角「新建日程」为某位员工安排一条。",
+      emptyHint: "到了日程的时间，员工会自己开始工作，例如每天早上检查看板。",
       moreEvents: (n: number): string => `还有 ${n} 项`,
       /** The month cell's "+N more" is a button: its accessible name, and the day panel it opens. */
       moreEventsExpand: (n: number): string => `还有 ${n} 项，展开`,
@@ -8290,30 +8291,11 @@ export const zh = {
       openDay: "查看当天",
       weekdays: ["周一", "周二", "周三", "周四", "周五", "周六", "周日"] as readonly string[],
       allDay: "全天",
-      promptHint: "写下你希望员工在这一刻做的巡检，例如：检查看板、推进自己的工单、在频道汇报",
+      promptHint: "例如：检查看板，推进自己的工单，在频道里汇报",
       monthTitle: (year: number, month: number): string => `${year} 年 ${month} 月`,
-      /** How an event recurs, for the legend: the period read as a cadence with the time of day. */
-      cadence: {
-        once: "一次性",
-        minutes: (n: number): string => `每 ${n} 分钟`,
-        hours: (n: number): string => `每 ${n} 小时`,
-        daily: (time: string): string => `每天 ${time}`,
-        days: (n: number, time: string): string => `每 ${n} 天 ${time}`,
-        weekly: (time: string): string => `每周 ${time}`,
-        weeks: (n: number, time: string): string => `每 ${n} 周 ${time}`,
-        invalid: "周期无效",
-      },
-      /** A legend entry: the event and its schedule, and what parts two entries. */
-      legendEntry: (title: string, cadence: string): string => `${title}（${cadence}）`,
-      legendSeparator: "、",
-      legendEmpty: "还没有日程",
-      legendFilter: (name: string): string => `只看 ${name} 的日程`,
       createAt: (label: string): string => `在 ${label} 新建日程`,
       /** The "×" that puts the empty-calendar note away for good (the same sentence stays in the page's "?"). */
       dismissHint: "知道了",
-      /** Behind the start time's "?": why two employees should not share one minute. */
-      staggerHint:
-        "错峰安排：给每位员工各自的时刻，不要让多位员工在同一分钟触发，避免争抢预算与工单。",
       /** Heads the advisory lines a calendar write answers with (the lines themselves come from the server, in English). */
       warningsPrefix: "排班提醒",
     },

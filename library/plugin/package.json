@@ -253,7 +253,6 @@
     "./web/lib/link-segments": "./src/web/lib/link-segments.ts",
     "./web/lib/plugin-source-assist": "./src/web/lib/plugin-source-assist.ts",
     "./web/market-action": "./src/web/market-action.ts",
-    "./web/market-notice": "./src/web/market-notice.tsx",
     "./web/market-rows": "./src/web/market-rows.ts",
     "./web/plugin-card": "./src/web/plugin-card.tsx",
     "./web/plugin-detail": "./src/web/plugin-detail.tsx",

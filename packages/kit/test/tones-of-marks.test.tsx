@@ -5,7 +5,7 @@ import { AlertDialogMedia } from "../src/components/alert-dialog"
 import { Avatar, AvatarBadge } from "../src/components/avatar"
 
 it("an avatar's badge is green for somebody who is online, and only then", () => {
-  const badge = (variant?: "success") =>
+  const badge = (variant?: "success" | "plain") =>
     renderToStaticMarkup(
       <Avatar>
         <AvatarBadge variant={variant} />
@@ -13,6 +13,12 @@ it("an avatar's badge is green for somebody who is online, and only then", () =>
     )
   expect(badge("success")).toMatch(/data-variant="success"[^>]*\bbg-success\b/)
   expect(badge()).not.toContain("bg-success")
+})
+
+it("an avatar's plain badge reaches out of the picture and has no ring over it", () => {
+  const plain = renderToStaticMarkup(<AvatarBadge variant="plain" />)
+  expect(plain).toMatch(/-right-0\.5 -bottom-1 ring-0/)
+  expect(plain).not.toContain("ring-2")
 })
 
 it("the icon over a delete is red, and only there", () => {
