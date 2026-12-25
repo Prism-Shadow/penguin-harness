@@ -484,8 +484,11 @@ test("previous and next turns retain the original child through another send and
   const identity = dock.getByRole("button", { name: /^复制会话 ID · session-/ });
   const childId = async () => (await identity.getAttribute("aria-label")).split(" · ")[1];
   async function send(value, count) {
-    await parent.locator('[data-slot="composer"] textarea').first().fill(value);
-    await parent.getByRole("button", { name: "发送", exact: true }).first().click();
+    // The panel's composer stands in the same page: while the turn before still ends, its button is
+    // the only one of this name. The words and the press belong to the conversation's own composer.
+    const composer = parent.locator('[data-slot="composer"]').first();
+    await composer.locator("textarea").fill(value);
+    await composer.getByRole("button", { name: "发送", exact: true }).click();
     await expect(
       parent.getByText("Command finished; the result looks as expected.", { exact: true }),
     ).toHaveCount(count);
