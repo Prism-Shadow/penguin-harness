@@ -169,8 +169,8 @@ import {
   storedThinkingOverride,
 } from "@prismshadow/penguin-library-model/model-thinking-levels";
 import { migratePenguinGoRoutes } from "./project-config-migrations.js";
-import { migrateSeededPricesOnce } from "./seeded-price-migration.js";
-import { migrateImageInputFlagsOnce } from "./image-input-migration.js";
+import { migrateSeededPrices, SEEDED_PRICES_MIGRATION } from "./seeded-price-migration.js";
+import { IMAGE_INPUT_MIGRATION, migrateImageInputFlags } from "./image-input-migration.js";
 import { platformStatesModalityPrices, withLocalModalityTables } from "./platform-price-guard.js";
 import type { ProjectDataMigrations } from "@prismshadow/penguin-library-setting";
 import {
@@ -217,8 +217,8 @@ import {
 import { Component, Use } from "@prismshadow/penguin-core/kernel";
 import type { ProjectPaths } from "./ports.js";
 import {
-  migrateMaxOutputTokensOnce,
-  type MaxOutputTokensMigrationDeps,
+  MAX_OUTPUT_TOKENS_MIGRATION,
+  migrateMaxOutputTokens,
 } from "./max-output-tokens-migration.js";
 import { migratePenguinGoOffPeakOnce } from "./penguin-go-off-peak-migration.js";
 
@@ -931,7 +931,10 @@ export class ProjectConfigService implements ProjectConfigStore {
    * parses; a mismatch (external edit) or a service write (writeRaw deletes the
    * entry) falls back to a full read.
    */
-  private readonly cache = new Map<string, { mtimeMs: number; table: RawTable }>();
+  private readonly cache = new Map<
+    string,
+    { mtimeMs: number; trustedOrigin: string | null; table: RawTable }
+  >();
   private readonly providerCredentialLocks = new Map<string, Promise<unknown>>();
   private connectBindings?: ConnectToolBindings;
   private modelApiKeyResolver:
@@ -1038,26 +1041,26 @@ export class ProjectConfigService implements ProjectConfigStore {
    */
   async migrateStoredConfigs(): Promise<void> {
     const schedules = this.offPeakSchedules;
-    const migrations: {
-      log: string;
-      what: string;
-      run: (deps: MaxOutputTokensMigrationDeps) => Promise<void> | void;
-    }[] = [
-      { log: "seeded-prices", what: "prices", run: migrateSeededPricesOnce },
-      { log: "image-input", what: "image-input flags", run: migrateImageInputFlagsOnce },
-      { log: "max-output-tokens", what: "output limits", run: migrateMaxOutputTokensOnce },
-      // The schedules live in web.db, so the file is read and never written.
-      ...(schedules === undefined
-        ? []
-        : [
-            {
-              log: "penguin-go-off-peak",
-              what: "off-peak schedules",
-              run: ({ ledger, projectId, table, now }: MaxOutputTokensMigrationDeps) =>
-                migratePenguinGoOffPeakOnce({ ledger, schedules, projectId, table, now }),
-            },
-          ]),
-    ];
+    const fileMigrations = [
+      {
+        log: "seeded-prices",
+        what: "prices",
+        key: SEEDED_PRICES_MIGRATION,
+        apply: migrateSeededPrices,
+      },
+      {
+        log: "image-input",
+        what: "image-input flags",
+        key: IMAGE_INPUT_MIGRATION,
+        apply: migrateImageInputFlags,
+      },
+      {
+        log: "max-output-tokens",
+        what: "output limits",
+        key: MAX_OUTPUT_TOKENS_MIGRATION,
+        apply: migrateMaxOutputTokens,
+      },
+    ] as const;
     for (const { id } of await listProjectDirs(this.root)) {
       try {
         await this.readTable(id);
@@ -1066,19 +1069,41 @@ export class ProjectConfigService implements ProjectConfigStore {
         continue;
       }
       if (this.dataMigrations === undefined) continue;
-      for (const { log, what, run } of migrations) {
+      for (const { log, what, key, apply } of fileMigrations) {
         try {
-          await run({
+          const progress = this.dataMigrations.get(key, id);
+          if (progress !== null && progress.finishedAt !== null) continue;
+          const written = await projectConfigFile(
+            this.root,
+            id,
+            this.trustedPenguinGoOrigin?.(),
+          ).updateTable((current) => {
+            if (current === null) return { table: {}, result: false, changed: false };
+            const next = structuredClone(current);
+            if (apply(next) === 0) return { table: current, result: false, changed: false };
+            this.dataMigrations!.begin(key, id, new Date().toISOString());
+            return { table: next, result: true, changed: true };
+          });
+          if (written) this.cache.delete(id);
+          this.dataMigrations.finish(key, id, new Date().toISOString());
+        } catch (err) {
+          console.error(
+            `[${log}] ${id}: ${what} not migrated yet, the next start tries again: ${err instanceof Error ? err.message : String(err)}`,
+          );
+        }
+      }
+      if (schedules !== undefined) {
+        try {
+          migratePenguinGoOffPeakOnce({
             ledger: this.dataMigrations,
+            schedules,
             projectId: id,
-            // Read again: the migration before this one may have rewritten the file.
             table: await this.readTable(id),
-            write: (next) => this.writeRaw(id, next),
             now: () => new Date().toISOString(),
           });
         } catch (err) {
           console.error(
-            `[${log}] ${id}: ${what} not migrated yet, the next start tries again: ${err instanceof Error ? err.message : String(err)}`,
+            `[penguin-go-off-peak] ${id}: off-peak schedules not migrated yet, the next start tries again: ${err instanceof Error ? err.message : String(err)}`,
           );
         }
       }
@@ -1101,8 +1126,11 @@ export class ProjectConfigService implements ProjectConfigStore {
       this.cache.delete(projectId); // Config deleted (or the whole Project): drop the stale entry.
       return null;
     }
+    const trustedOrigin = this.trustedPenguinGoOrigin?.() ?? null;
     const cached = this.cache.get(projectId);
-    if (cached && cached.mtimeMs === mtimeMs) return cached.table;
+    if (cached && cached.mtimeMs === mtimeMs && cached.trustedOrigin === trustedOrigin) {
+      return cached.table;
+    }
     let raw: string;
     try {
       raw = await fs.readFile(file, "utf8");
@@ -1117,7 +1145,7 @@ export class ProjectConfigService implements ProjectConfigStore {
     // then the server's, which needs the catalog (project-config-migrations.ts): Penguin Go's
     // pre-MMSP routes.
     const migrated = migrateProjectConfigTable(table);
-    const routed = migratePenguinGoRoutes(table, undefined, this.trustedPenguinGoOrigin?.()) > 0;
+    const routed = migratePenguinGoRoutes(table, undefined, trustedOrigin) > 0;
     if (migrated || routed) {
       // A file from before MMSP 0.5.0 or before group-level connections, or one with pre-MMSP
       // Penguin Go routes: rewritten once under the OS lock against the fresh on-disk table
@@ -1130,7 +1158,7 @@ export class ProjectConfigService implements ProjectConfigStore {
         changed: Object.keys(current).length > 0,
       }));
     }
-    this.cache.set(projectId, { mtimeMs: cacheable(mtimeMs), table });
+    this.cache.set(projectId, { mtimeMs: cacheable(mtimeMs), trustedOrigin, table });
     return table;
   }
 

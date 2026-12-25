@@ -65,6 +65,8 @@ export const DEFAULT_DEV_CLI_PORT = 7369;
 /** Default service listen host. */
 export const DEFAULT_HOST = "127.0.0.1";
 
+const DEV_CLI_CHECKOUT_SYMBOL = Symbol.for("penguin.cli.devCheckout");
+
 /** Returns the checkout dev CLI data root (`~/.penguin/dev-data-cli`). */
 export function devCliDataRoot(): string {
   return path.join(os.homedir(), ".penguin", "dev-data-cli");
@@ -75,14 +77,34 @@ export function isDevCliRoot(root: string = resolveRoot()): boolean {
   return path.resolve(root) === path.resolve(devCliDataRoot());
 }
 
-/** Default listen port for `root`: 7369 on the checkout dev CLI root, otherwise 7364. */
-export function defaultServePort(root: string = resolveRoot()): number {
-  return isDevCliRoot(root) ? DEFAULT_DEV_CLI_PORT : DEFAULT_PORT;
+/**
+ * True when launched from a source checkout (`pnpm penguin` via tsx, the globally linked
+ * `scripts/dev-cli-link/launch.mjs`, or targeting `~/.penguin/dev-data-cli`), so dev port/profile
+ * defaults stay isolated even when the user overrides `PENGUIN_HOME`.
+ */
+export function isDevCliCheckout(
+  root: string = resolveRoot(),
+  argv1: string | undefined = process.argv[1],
+): boolean {
+  if (isDevCliRoot(root)) return true;
+  if ((globalThis as Record<symbol, unknown>)[DEV_CLI_CHECKOUT_SYMBOL] === true) return true;
+  return typeof argv1 === "string" && /\.[cm]?tsx?$/i.test(argv1);
 }
 
-/** Default server profile for `root`: `"dev"` on the checkout dev CLI root, otherwise release. */
-export function defaultServeProfile(root: string = resolveRoot()): ServerProfile | undefined {
-  return isDevCliRoot(root) ? "dev" : undefined;
+/** Default listen port for `root`: 7369 in a checkout dev CLI, otherwise 7364. */
+export function defaultServePort(
+  root: string = resolveRoot(),
+  argv1: string | undefined = process.argv[1],
+): number {
+  return isDevCliCheckout(root, argv1) ? DEFAULT_DEV_CLI_PORT : DEFAULT_PORT;
+}
+
+/** Default server profile for `root`: `"dev"` in a checkout dev CLI, otherwise release. */
+export function defaultServeProfile(
+  root: string = resolveRoot(),
+  argv1: string | undefined = process.argv[1],
+): ServerProfile | undefined {
+  return isDevCliCheckout(root, argv1) ? "dev" : undefined;
 }
 
 /**

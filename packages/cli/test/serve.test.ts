@@ -36,14 +36,26 @@ describe("resolvePort (CLI option > default; ignores removed PORT env)", () => {
     expect(() => resolvePort("-1", undefined)).toThrow();
     expect(() => resolvePort("65536", undefined)).toThrow();
   });
-  it("uses the dev CLI default port (7369) and dev profile on ~/.penguin/dev-data-cli, overridable by explicit flags", () => {
+  it("uses the dev CLI default port (7369) and dev profile on checkout invocations, overridable by explicit flags", () => {
     const devRoot = devCliDataRoot();
-    expect(defaultServePort(devRoot)).toBe(DEFAULT_DEV_CLI_PORT);
-    expect(defaultServeProfile(devRoot)).toBe("dev");
+    expect(defaultServePort(devRoot, "/opt/penguin/lib/dist/penguin.js")).toBe(
+      DEFAULT_DEV_CLI_PORT,
+    );
+    expect(defaultServeProfile(devRoot, "/opt/penguin/lib/dist/penguin.js")).toBe("dev");
+    expect(defaultServePort("/tmp/custom-root", "/repo/packages/cli/src/penguin.ts")).toBe(
+      DEFAULT_DEV_CLI_PORT,
+    );
+    expect(defaultServeProfile("/tmp/custom-root", "/repo/packages/cli/src/penguin.ts")).toBe(
+      "dev",
+    );
     expect(resolvePort(undefined, undefined, defaultServePort(devRoot))).toBe(DEFAULT_DEV_CLI_PORT);
     expect(resolvePort("9000", undefined, defaultServePort(devRoot))).toBe(9000);
-    expect(defaultServePort("/tmp/other-root")).toBe(DEFAULT_PORT);
-    expect(defaultServeProfile("/tmp/other-root")).toBeUndefined();
+    expect(defaultServePort("/tmp/other-root", "/opt/penguin/lib/dist/penguin.js")).toBe(
+      DEFAULT_PORT,
+    );
+    expect(
+      defaultServeProfile("/tmp/other-root", "/opt/penguin/lib/dist/penguin.js"),
+    ).toBeUndefined();
   });
 });
 

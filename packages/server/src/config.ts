@@ -180,6 +180,22 @@ function defaultWebDist(): string {
   if (fs.existsSync(bundled)) return bundled;
   const installed = path.resolve(here, "..", "..", "web");
   if (fs.existsSync(path.join(installed, "index.html"))) return installed;
+  // Standalone release archive where `@prismshadow/penguin-server` lives under
+  // `<install>/lib/node_modules/@prismshadow/penguin-server/dist` beside `<install>/web`.
+  const hoistedInstalled = path.resolve(here, "..", "..", "..", "..", "..", "web");
+  if (fs.existsSync(path.join(hoistedInstalled, "index.html"))) return hoistedInstalled;
+  // Fallback via the CLI entry (`<install>/lib/dist/penguin.js` beside `<install>/web`).
+  const cliEntry = process.env.PENGUIN_CLI_ENTRY || process.argv[1];
+  if (cliEntry) {
+    let resolvedEntry = path.resolve(cliEntry);
+    try {
+      resolvedEntry = fs.realpathSync(resolvedEntry);
+    } catch {
+      // Keep unresolved path if realpath fails.
+    }
+    const besideEntry = path.resolve(path.dirname(resolvedEntry), "..", "..", "web");
+    if (fs.existsSync(path.join(besideEntry, "index.html"))) return besideEntry;
+  }
   return path.resolve(here, "..", "..", "web", "dist");
 }
 

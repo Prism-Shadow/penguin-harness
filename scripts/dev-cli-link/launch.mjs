@@ -33,6 +33,9 @@ export async function launch(entry) {
     }
   }
   const file = path.join(checkout, "packages", "cli", "dist", entry);
+  // Mark this process as launched from a source checkout so `penguin server|web` retains
+  // its dev port/profile defaults even when PENGUIN_HOME is overridden.
+  globalThis[Symbol.for("penguin.cli.devCheckout")] = true;
   // argv[1] is how the CLI finds itself: the entry `penguin server|web` re-runs and names to
   // the server, and the place the server resolves plugin packages from.
   process.argv[1] = file;

@@ -815,6 +815,7 @@ describe("startServerCommand", () => {
   it("prints the launched pid, and nothing else reads as one", () => {
     const command = startServerCommand(7371, DEV);
     expect(command).toContain("server --help");
+    expect(command).toContain("unset PENGUIN_PROFILE PENGUIN_MACHINE;");
     expect(command).toContain("& echo $!; else ");
     expect(command.endsWith("& echo $!; fi")).toBe(true);
     expect(command).toContain("PENGUIN_PROFILE=dev PENGUIN_MACHINE=1");

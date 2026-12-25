@@ -49,8 +49,16 @@ function loadNativeLock(): NativeLockModule {
     () => require("fs-native-extensions") as NativeLockModule,
   ];
   if (typeof process.argv[1] === "string" && process.argv[1].length > 0) {
-    const entryPath = path.resolve(process.argv[1]);
-    loaders.push(() => createRequire(entryPath)("fs-native-extensions") as NativeLockModule);
+    const resolvedEntry = path.resolve(process.argv[1]);
+    try {
+      const realEntry = fsSync.realpathSync(resolvedEntry);
+      if (realEntry !== resolvedEntry) {
+        loaders.push(() => createRequire(realEntry)("fs-native-extensions") as NativeLockModule);
+      }
+    } catch {
+      // Fall through to the unresolved entry path if realpath fails.
+    }
+    loaders.push(() => createRequire(resolvedEntry)("fs-native-extensions") as NativeLockModule);
   }
   let lastErr: unknown;
   for (const load of loaders) {

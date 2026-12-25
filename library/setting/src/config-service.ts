@@ -152,10 +152,16 @@ function readBootstrapFallback(runtime: BootstrapConfig, key: string): unknown {
       return runtime.cliEntry ?? null;
     case "port_file":
       return runtime.portFile;
-    case "profile":
-      return getServerCliOptions().profile ?? "release";
-    case "machine":
-      return getServerCliOptions().machine === true;
+    case "profile": {
+      const hasCliOptions = Symbol.for("penguin.server.cliOptions") in globalThis;
+      if (hasCliOptions) return getServerCliOptions().profile ?? "release";
+      return process.env.PENGUIN_PROFILE === "dev" ? "dev" : "release";
+    }
+    case "machine": {
+      const hasCliOptions = Symbol.for("penguin.server.cliOptions") in globalThis;
+      if (hasCliOptions) return getServerCliOptions().machine === true;
+      return process.env.PENGUIN_MACHINE === "1";
+    }
     // HMR runtime fallbacks when `server_settings` has no explicit override yet:
     case "preview_origin":
       return runtime.previewOrigin ?? null;

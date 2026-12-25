@@ -15,6 +15,11 @@ function isTable(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
+const BUILTIN_PENGUIN_GO_ORIGINS: readonly string[] = [
+  "https://go.penguin.ooo",
+  "https://token.penguin.ooo",
+];
+
 /**
  * Go-owned connection URLs, including stored routes from before the MMSP switch. The
  * `token.penguin.ooo` origin and the `/api`, `/api/v1beta` and `/api/anthropic` paths are those
@@ -26,7 +31,7 @@ export function isPenguinGoEndpoint(value: unknown, extraOrigin?: string | null)
   if (typeof value !== "string") return false;
   try {
     const url = new URL(value);
-    const origins = ["https://go.penguin.ooo", "https://token.penguin.ooo"];
+    const origins = [...BUILTIN_PENGUIN_GO_ORIGINS];
     if (extraOrigin) origins.push(new URL(extraOrigin).origin);
     return (
       origins.includes(url.origin) &&
@@ -74,13 +79,25 @@ export function migratePenguinGoRoutes(
   const group = isTable(groupValue) ? groupValue : {};
   const nextRoute = (base: unknown, client: unknown): string | undefined => {
     if (!isPenguinGoEndpoint(base, trustedOrigin)) return undefined;
+    const parsed = new URL(base);
     if (
       endpoint === undefined &&
       client === "mmsp" &&
-      new URL(base).pathname.replace(/\/+$/, "") === "/api/v1"
+      parsed.pathname.replace(/\/+$/, "") === "/api/v1"
     )
       return undefined;
-    return endpoint ?? PENGUIN_GO_BASE_URL;
+    if (endpoint !== undefined) return endpoint;
+    // Preserve a custom trusted Penguin Go origin (e.g. staging or loopback relay) when
+    // upgrading its legacy path; built-in production origins (including legacy token.penguin.ooo)
+    // map to PENGUIN_GO_BASE_URL.
+    if (
+      trustedOrigin &&
+      parsed.origin === trustedOrigin &&
+      !BUILTIN_PENGUIN_GO_ORIGINS.includes(trustedOrigin)
+    ) {
+      return `${trustedOrigin}/api/v1`;
+    }
+    return PENGUIN_GO_BASE_URL;
   };
   const groupRoute = nextRoute(group.base_url, group.client_type);
   let updated = 0;

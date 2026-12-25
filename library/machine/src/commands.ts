@@ -286,7 +286,7 @@ export function startServerCommand(port: number, layout: RemoteLayout): string {
   // session. Detect whether the installed remote CLI supports `--machine`/`--profile` before
   // starting so restarting an older remote server never strands the machine.
   const penguin = remotePenguin("linux", layout);
-  const modern = `nohup ${penguin} server --host 127.0.0.1 --port ${port} --profile ${layout.profile} --machine >> "${root}/server.log" 2>&1 < /dev/null & echo $!`;
+  const modern = `unset PENGUIN_PROFILE PENGUIN_MACHINE; nohup ${penguin} server --host 127.0.0.1 --port ${port} --profile ${layout.profile} --machine >> "${root}/server.log" 2>&1 < /dev/null & echo $!`;
   const legacy = `nohup env PENGUIN_PROFILE=${layout.profile} PENGUIN_MACHINE=1 ${penguin.replace(/^env /, "")} server --host 127.0.0.1 --port ${port} >> "${root}/server.log" 2>&1 < /dev/null & echo $!`;
   return `mkdir -p "${root}" && if ${penguin} server --help 2>&1 | grep -q -- --machine; then ${modern}; else ${legacy}; fi`;
 }

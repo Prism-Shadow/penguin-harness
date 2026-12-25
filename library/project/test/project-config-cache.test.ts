@@ -104,4 +104,38 @@ describe("project-config read cache", () => {
     expect(await svc.readRaw(P)).toEqual({});
     expect(await svc.loadConfig(P)).toEqual(defaultProjectConfig());
   });
+
+  it("preserves custom trustedPenguinGoOrigin during legacy route migration and invalidates cache when origin changes", async () => {
+    let origin: string | null = null;
+    svc.trustedPenguinGoOrigin = () => origin;
+    await fs.writeFile(
+      file,
+      [
+        "[providers.penguin-go]",
+        'base_url = "https://go-staging.example/api"',
+        'client_type = "openai-chat-completions"',
+        'api_key = "staging-key"',
+        "",
+        "[[models]]",
+        'provider = "penguin-go"',
+        'model_id = "deepseek-chat"',
+        'base_url = "https://go-staging.example/api"',
+        'client_type = "openai-chat-completions"',
+        "",
+      ].join("\n"),
+      "utf8",
+    );
+    // Before custom origin is trusted, route stays unchanged and is cached.
+    const before = await svc.readRaw(P);
+    expect((before.models as Record<string, unknown>[])[0]?.base_url).toBe(
+      "https://go-staging.example/api",
+    );
+    // Enabling the custom trusted origin invalidates the cache and upgrades the path on the SAME origin.
+    origin = "https://go-staging.example";
+    const after = await svc.readRaw(P);
+    expect((after.models as Record<string, unknown>[])[0]).toMatchObject({
+      client_type: "mmsp",
+      base_url: "https://go-staging.example/api/v1",
+    });
+  });
 });
