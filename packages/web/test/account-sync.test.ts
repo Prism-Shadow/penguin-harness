@@ -20,15 +20,20 @@
  * - Signed in: an edit is cached at once and reaches the account after the debounce; one whose
  *   send failed stays pending across a reload and wins over the account's older value at the next
  *   sign-in.
+ * - New chat is one draft for every device. Words typed there on two devices, in either order, both
+ *   stay when one of them sends: the account keeps the other's, and the sender's never go up over
+ *   them but wait in its browser, across a reload, until those are gone. A sent message is taken out of the account, also
+ *   when an answer was lost or the page was reloaded before it.
  * - At sign-in the server's imported theme packs are cached beside the preferences, so the
  *   account's choice of one reads as that pack; a read that fails leaves the last list cached.
  */
 import { INITIAL_THEME_ID } from "@prismshadow/penguin-ui";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { writeCached } from "../src/lib/account-sync/cache";
+import { syncedStorage, writeCached } from "../src/lib/account-sync/cache";
 import { accountKeyOf, cacheKeyOf, planDrafts } from "../src/lib/account-sync/drafts";
 import { BACKGROUND_IMAGE_ID_KEY, planPrefs } from "../src/lib/account-sync/prefs";
 import {
+  KEPT_RETRY_MS,
   PREF_FLUSH_MS,
   PREFS_IMPORTED_KEY,
   flushAccountSync,
@@ -231,6 +236,142 @@ describe("carrying edits to the account", () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(prefs.themeId).toBe("geek");
     expect(store.getItem(syncPendingKey("ann"))).toBeNull();
+  });
+});
+
+describe("New chat's draft on two devices", () => {
+  afterEach(() => {
+    stopAccountSync();
+    vi.useRealTimers();
+  });
+
+  const KEY = "chat:home";
+  const CACHED = "penguin.chatDraft.ann.home";
+  const MODEL = { modelRef: { provider: "a", modelId: "m" } };
+  let held: Record<string, { text?: string }>;
+  /** What the next PATCH meets: a request that never arrives, or an answer that never does. */
+  let fault: "request" | "answer" | null;
+  /** A server from before `over`. */
+  let isOlder: boolean;
+  let store: Storage;
+
+  /** The account as the server keeps it (library/auth's user-drafts repo), and this device signed in. */
+  const signIn = async (account: typeof held = {}) => {
+    held = account;
+    fault = null;
+    isOlder = false;
+    store = stubLocalStorage(memoryStorage({ [PREFS_IMPORTED_KEY]: "1" }));
+    stubFetch((req) => {
+      if (req.path === "/api/me/prefs") return json({ prefs: {} });
+      if (req.path !== "/api/me/drafts") return apiError(404, "not_found");
+      if (req.method === "GET") return json({ drafts: held });
+      if (fault === "request") return apiError(503, "unavailable");
+      const { drafts, over = {} } = req.body as {
+        drafts: typeof held;
+        over?: Record<string, string[]>;
+      };
+      if (isOlder) {
+        held = { ...held, ...drafts };
+        return new Response(null, { status: 204 });
+      }
+      const kept: string[] = [];
+      for (const [key, value] of Object.entries(drafts)) {
+        const text = held[key]?.text ?? "";
+        if (over[key] !== undefined && text !== "" && !over[key].includes(text)) kept.push(key);
+        else held = { ...held, [key]: value };
+      }
+      return fault === "answer" ? apiError(503, "unavailable") : json({ kept });
+    });
+    await startAccountSync("ann");
+  };
+  const type = async (text: string) => {
+    syncedStorage.setItem(CACHED, JSON.stringify({ text, ...MODEL }));
+    await flushAccountSync();
+  };
+  /** What New chat leaves behind when its message is sent. */
+  const send = async () => {
+    syncedStorage.setItem(CACHED, JSON.stringify(MODEL));
+    await flushAccountSync();
+  };
+  const elsewhere = (text: string) => (held = { ...held, [KEY]: { text } });
+  const reload = async () => {
+    stopAccountSync();
+    await startAccountSync("ann");
+    await flushAccountSync();
+  };
+
+  it("keeps the other device's words when they were saved last", async () => {
+    await signIn();
+    await type("first asks the pilot");
+    elsewhere("other counts the ropes");
+    await send();
+    expect(held[KEY]).toEqual({ text: "other counts the ropes" });
+    await reload();
+    expect(JSON.parse(store.getItem(CACHED)!)).toEqual({ text: "other counts the ropes" });
+  });
+
+  it("keeps the other device's words when they were saved first, and this one's in its browser", async () => {
+    await signIn();
+    elsewhere("other counts the ropes");
+    await type("first asks the pilot");
+    expect(held[KEY]).toEqual({ text: "other counts the ropes" });
+    await reload();
+    expect(JSON.parse(store.getItem(CACHED)!)).toEqual({ text: "first asks the pilot", ...MODEL });
+    await send();
+    expect(held[KEY]).toEqual({ text: "other counts the ropes" });
+  });
+
+  it("brings the words that waited to the account once the other device's are gone", async () => {
+    vi.useFakeTimers();
+    await signIn();
+    elsewhere("other counts the ropes");
+    await type("first asks the pilot");
+    held = {};
+    await vi.advanceTimersByTimeAsync(KEPT_RETRY_MS);
+    expect(held[KEY]?.text).toBe("first asks the pilot");
+    expect(store.getItem(syncPendingKey("ann"))).toBeNull();
+  });
+
+  it("goes on with words that were not yet on their way when the page was reloaded", async () => {
+    await signIn();
+    await type("half");
+    syncedStorage.setItem(CACHED, JSON.stringify({ text: "half a sentence", ...MODEL }));
+    await reload();
+    expect(held[KEY]?.text).toBe("half a sentence");
+  });
+
+  it("may write over the other device's words once a load has shown them here", async () => {
+    await signIn({ [KEY]: { text: "left on the laptop" } });
+    expect(JSON.parse(store.getItem(CACHED)!)).toEqual({ text: "left on the laptop" });
+    await type("typed here instead");
+    expect(held[KEY]?.text).toBe("typed here instead");
+    await send();
+    expect(held[KEY]).toEqual(MODEL);
+  });
+
+  it("works as before with an older server, which writes every draft and answers without a body", async () => {
+    await signIn();
+    isOlder = true;
+    elsewhere("other counts the ropes");
+    await type("first asks the pilot");
+    expect(held[KEY]?.text).toBe("first asks the pilot");
+    await send();
+    expect(held[KEY]).toEqual(MODEL);
+    expect(store.getItem(syncPendingKey("ann"))).toBeNull();
+  });
+
+  it("takes a sent message out of the account whatever the network did", async () => {
+    await signIn({ [KEY]: { text: "asks" } });
+    await type("asks the");
+    fault = "answer";
+    await type("asks the pilot");
+    fault = "request";
+    await type("asks the pilot today");
+    await send();
+    expect(held[KEY]?.text).toBe("asks the pilot");
+    fault = null;
+    await reload();
+    expect(held[KEY]).toEqual(MODEL);
   });
 });
 

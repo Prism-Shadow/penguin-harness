@@ -19,6 +19,11 @@
  * makes "the account wins" safe offline, across a crash, and for a draft too large for the
  * account (which stays pending, and so stays in the one browser it was typed in).
  *
+ * NEW CHAT IS ONE DRAFT FOR EVERY DEVICE, and another device's unsent words in it are never written
+ * over: each write names the texts it may go over ({@link SyncState.own}). While the account holds
+ * others, words typed here stay pending, in this browser, and are offered again every
+ * {@link KEPT_RETRY_MS}; sending them empties only this browser's copy.
+ *
  * THE ONE-TIME IMPORT. Before this, preferences and drafts lived only in the browser. The first
  * sign-in on a browser after the upgrade hands them to the account: its preferences when the
  * account holds none yet (marker `penguin.prefsImported`, one per browser, so a second account
@@ -30,12 +35,16 @@
  * 2026-10-26-backward-compatibility).
  */
 import type { UiPrefs } from "@prismshadow/penguin-server/api";
-import { DRAFTS_PATCH_MAX_ENTRIES, DRAFT_VALUE_MAX_CHARS } from "@prismshadow/penguin-server/api";
+import {
+  DRAFTS_PATCH_MAX_ENTRIES,
+  DRAFT_OVER_MAX_TEXTS,
+  DRAFT_VALUE_MAX_CHARS,
+} from "@prismshadow/penguin-server/api";
 import * as api from "../../api/endpoints";
 import { ApiError } from "../../api/client";
 import { noteAccountApplied, subscribeCachedWrites } from "./cache";
 import { readThemePacks } from "./theme-packs";
-import { accountKeyOf, accountValueOf, cacheKeyOf, planDrafts } from "./drafts";
+import { accountKeyOf, accountValueOf, cacheKeyOf, newChatText, planDrafts } from "./drafts";
 import {
   BACKGROUND_IMAGE,
   BACKGROUND_IMAGE_ID_KEY,
@@ -54,6 +63,8 @@ export const PREF_FLUSH_MS = 400;
 export const DRAFT_FLUSH_MS = 1000;
 /** Retry delays after a send that did not reach the account, longest last and then repeated. */
 const RETRY_MS = [5000, 30000, 120000] as const;
+/** How long words typed here wait before the account is asked again whether another device's are gone. */
+export const KEPT_RETRY_MS = 30000;
 
 /** This browser has handed its preferences to an account on this data root. */
 export const PREFS_IMPORTED_KEY = "penguin.prefsImported";
@@ -67,6 +78,11 @@ interface SyncState {
   /** Names with an unacknowledged edit: preference fields, and the account's draft keys. */
   prefs: Set<PendingPref>;
   drafts: Set<string>;
+  /**
+   * By New chat draft, the words of this browser the account can hold: those it last acknowledged
+   * or was read with, then those sent since without an answer.
+   */
+  own: Map<string, string[]>;
   /** Edits per name, so a send only clears what it carried (an edit during the send stays pending). */
   edits: Map<string, number>;
   /** Whether drafts that arrive now may still be written into the cache (before the app renders). */
@@ -123,30 +139,54 @@ function cachedEntries(): Map<string, string> {
 
 // ------------------------------------------------------------------------ the journal
 
-function readJournal(userId: string): { prefs: PendingPref[]; drafts: string[] } {
+interface Journal {
+  prefs: PendingPref[];
+  drafts: string[];
+  /** {@link SyncState.own} of the pending drafts: a reload must still know its own words. */
+  own: Array<[key: string, texts: string[]]>;
+}
+
+function readJournal(userId: string): Journal {
   try {
     const parsed = JSON.parse(rawGet(syncPendingKey(userId)) ?? "null") as unknown;
-    if (typeof parsed !== "object" || parsed === null) return { prefs: [], drafts: [] };
-    const { prefs, drafts } = parsed as { prefs?: unknown; drafts?: unknown };
+    if (typeof parsed !== "object" || parsed === null) return { prefs: [], drafts: [], own: [] };
+    const { prefs, drafts, own } = parsed as { prefs?: unknown; drafts?: unknown; own?: unknown };
     const strings = (v: unknown): string[] =>
       Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
     const known = new Set<string>([BACKGROUND_IMAGE, ...SYNCED_PREFS.map((p) => p.field)]);
     return {
       prefs: strings(prefs).filter((p): p is PendingPref => known.has(p)),
       drafts: strings(drafts),
+      own: Object.entries(own ?? {}).map(([key, texts]) => [key, strings(texts)]),
     };
   } catch {
-    return { prefs: [], drafts: [] };
+    return { prefs: [], drafts: [], own: [] };
   }
 }
 
 function writeJournal(s: SyncState): void {
+  const own = [...s.own].filter(([key]) => s.drafts.has(key));
   rawSet(
     syncPendingKey(s.userId),
     s.prefs.size === 0 && s.drafts.size === 0
       ? null
-      : JSON.stringify({ prefs: [...s.prefs], drafts: [...s.drafts] }),
+      : JSON.stringify({
+          prefs: [...s.prefs],
+          drafts: [...s.drafts],
+          ...(own.length > 0 ? { own: Object.fromEntries(own) } : {}),
+        }),
   );
+}
+
+/** Notes that the account can hold these words as this browser's. */
+function noteOwn(s: SyncState, key: string, value: unknown): void {
+  const text = newChatText(key, value);
+  const [first, ...rest] = s.own.get(key) ?? [];
+  if (!text || text === first || rest.includes(text)) return;
+  // The first is what the account last acknowledged, so it is not the one to forget.
+  const texts =
+    first === undefined ? [text] : [first, ...rest.slice(2 - DRAFT_OVER_MAX_TEXTS), text];
+  s.own.set(key, texts);
 }
 
 // ---------------------------------------------------------------------------- edits
@@ -261,11 +301,29 @@ async function sendDrafts(s: SyncState): Promise<void> {
     // Not JSON: nothing any browser could restore. Forgotten rather than sent.
     if (value === undefined) continue;
     writes.push([key, value]);
+    noteOwn(s, key, value);
   }
   for (let at = 0; at < writes.length; at += DRAFTS_PATCH_MAX_ENTRIES) {
     const chunk = writes.slice(at, at + DRAFTS_PATCH_MAX_ENTRIES);
     try {
-      await api.patchDrafts({ drafts: Object.fromEntries(chunk) });
+      const answer = await api.patchDrafts({
+        drafts: Object.fromEntries(chunk),
+        over: Object.fromEntries(
+          chunk
+            .filter(([key]) => newChatText(key, null) !== null)
+            .map(([key]) => [key, s.own.get(key) ?? []]),
+        ),
+      });
+      // An older server writes every draft and answers without a body.
+      const kept = answer?.kept ?? [];
+      for (const [key, value] of chunk) {
+        s.own.delete(key);
+        if (!kept.includes(key)) noteOwn(s, key, value);
+        else if (newChatText(key, value) !== "") {
+          sent.delete(`d:${key}`);
+          schedule(s, KEPT_RETRY_MS);
+        }
+      }
     } catch (err) {
       if (!refusedForGood(err)) throw err;
     }
@@ -353,6 +411,8 @@ function applyDrafts(s: SyncState, account: Record<string, unknown>): void {
     pending: s.drafts,
   });
   for (const [key, value] of plan.cache) rawSet(key, value);
+  for (const [key, value] of Object.entries(account))
+    if (!s.drafts.has(key)) noteOwn(s, key, value);
   for (const key of plan.upload) {
     s.drafts.add(key);
     markEdit(s, `d:${key}`);
@@ -377,6 +437,7 @@ export async function startAccountSync(userId: string): Promise<boolean> {
     userId,
     prefs: new Set([...journal.prefs, ...signedOutEdits]),
     drafts: new Set(journal.drafts),
+    own: new Map(journal.own),
     edits: new Map(),
     draftsOpen: true,
     timer: null,
@@ -387,6 +448,10 @@ export async function startAccountSync(userId: string): Promise<boolean> {
   };
   signedOutEdits.clear();
   state = s;
+  for (const [cacheKey, cached] of cachedEntries()) {
+    const key = accountKeyOf(cacheKey, userId);
+    if (key !== null) noteOwn(s, key, accountValueOf(cached));
+  }
   writeJournal(s);
 
   // A read that fails, or answers with something malformed, leaves the cache as it is: the app
