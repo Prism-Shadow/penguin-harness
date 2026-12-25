@@ -3,7 +3,7 @@
 - **Date:** 2026-12-25
 - **Type:** feature
 - **Scope:** `plugins`, `docs`
-- **PR:** [#PR](https://github.com/Prism-Shadow/penguin-harness/pull/PR)
+- **PR:** [#2514](https://github.com/Prism-Shadow/penguin-harness/pull/2514)
 
 [English](2026-12-25-rsi-loop-words.md)
 
