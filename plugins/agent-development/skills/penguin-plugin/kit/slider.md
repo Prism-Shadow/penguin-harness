@@ -6,7 +6,7 @@ Import from `@prismshadow/penguin-kit`: `Slider`.
 
 ## Props
 
-- **Slider** `defaultValue?: number | readonly number[]`, `disabled?: boolean`, `format?: NumberFormatOptions`, `locale?: Locale | readonly (string | Locale)[] | string`, `max?: number`, `min?: number`, `minStepsBetweenValues?: number`, `name?: string`, `form?: string`, `orientation?: "horizontal" | "vertical"`, `step?: number`, `largeStep?: number`, `thumbAlignment?: "center" | "edge" | "edge-client-only"`, `thumbCollisionBehavior?: "none" | "push" | "swap"`, `value?: number | readonly number[]`, `onValueChange?: (value: number | readonly number[]) => void`, `onValueCommitted?: (value: number | readonly number[]) => void`, `aria-valuetext?: string`, `getAriaLabel?: (index: number) => string`, `getAriaValueText?: (formattedValue: string, value: number, index: number) => string`
+- **Slider** `defaultValue?: number | readonly number[]`, `disabled?: boolean`, `format?: NumberFormatOptions`, `locale?: Locale | readonly (string | Locale)[] | string`, `max?: number`, `min?: number`, `minStepsBetweenValues?: number`, `name?: string`, `form?: string`, `orientation?: "horizontal" | "vertical"`, `step?: number`, `largeStep?: number`, `thumbAlignment?: "center" | "edge" | "edge-client-only"`, `thumbCollisionBehavior?: "none" | "push" | "swap"`, `value?: number | readonly number[]`, `onValueChange?: (value: number | readonly number[]) => void`, `onValueCommitted?: (value: number | readonly number[]) => void`, `aria-valuetext?: string`, `getAriaLabel?: (index: number) => string`, `getAriaValueText?: (formattedValue: string, value: number, index: number) => string`, `scrollsPage?: boolean`
 
 ## Usage
 

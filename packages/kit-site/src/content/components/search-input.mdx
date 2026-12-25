@@ -45,3 +45,4 @@ Accepts the props of an `<input>` (other than `type` and `size`); they reach the
 | `onValueChange` | `(value: string) => void` | - | Called on every change, and with `""` on clear. |
 | `onClear` | `() => void` | - | Called when the clear button or Escape empties the box. |
 | `size` | `"sm" \| "default"` | `"default"` | The size of its `InputGroup`. `"sm"` is the 28px toolbar size. |
+| `icon` | `React.ReactNode` | the magnifier | The icon in front of the text. `null` leaves it out, for a row that draws its own magnifier; the text then starts at `--search-input-start`. |

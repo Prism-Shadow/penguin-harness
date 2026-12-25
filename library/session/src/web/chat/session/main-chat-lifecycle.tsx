@@ -24,6 +24,7 @@ import { handOverSession } from "../session-handover";
 import { moveSessionUiSnapshot } from "../session-ui-state";
 import { readSessionUsage } from "./session-usage-read";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useLocation } from "react-router";
 import type { SessionInfo, SessionStatus } from "@prismshadow/penguin-server/api";
 
 import { latestTaskHasSubagent, taskStartCount } from "../agent-topology";
@@ -451,6 +452,10 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
   // opened by a program, so neither is auto-opened. If there is none, fall back to draft state
   // (instead of auto-creating one). A route that names a conversation is never answered with
   // another one, gone or not: whoever was typing in it would go on typing over there.
+  // From the plain `/chat` only the path is replaced: a dialog the address names (Project settings,
+  // a new Project) may have been opened while the list was still on its way.
+  const { search, hash } = useLocation();
+  const rest = routeSessionId ? "" : search + hash;
   useEffect(() => {
     if (sessionsLoading || draft) return;
     if (!scope.paneFocused || routeOutcome !== "redirect") return;
@@ -458,8 +463,8 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
     // would put the user inside a conversation the scheduler drives, and company mode's own
     // groups are where it is reached.
     const last = latestConversation(withoutOrgSessions(allConversations()));
-    navigate(last ? `/chat/${last.sessionId}` : `/chat/${DRAFT_SESSION_ID}`, { replace: true });
-  }, [scope.paneFocused, sessionsLoading, draft, routeOutcome, allConversations, navigate]);
+    navigate(`/chat/${last ? last.sessionId : DRAFT_SESSION_ID}${rest}`, { replace: true });
+  }, [scope.paneFocused, sessionsLoading, draft, routeOutcome, rest, allConversations, navigate]);
 
   // Sync task_state to the sidebar list badge.
   //

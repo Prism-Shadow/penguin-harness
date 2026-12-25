@@ -43,13 +43,13 @@ import {
   TabsTrigger,
 } from "@prismshadow/penguin-kit";
 import { UploadIcon } from "lucide-react";
+import type { Failure } from "@prismshadow/penguin-web/internal";
 import {
   discardUnsaved,
   toastSuccess,
   useFormDraft,
   useGuardedClose,
   useSaving,
-  type Failure,
 } from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
 import { AiExamples, PromptFold, useAiBridge } from "@prismshadow/penguin-web/internal-hub";

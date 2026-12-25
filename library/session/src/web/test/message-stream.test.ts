@@ -73,12 +73,12 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter, useLocation } from "react-router";
 import { MessageStream } from "@prismshadow/penguin-library-session/web/chat/message-stream";
 import type {
-  A2uiActions,
   OlderHistoryControls,
   StreamRenderContext,
 } from "@prismshadow/penguin-library-session/web/chat/message-stream";
 
 import {
+  type A2uiActions,
   type ChatItem,
   type LinkBehavior,
   PagesContext,
@@ -939,6 +939,8 @@ describe("MessageStream answered A2UI blocks", () => {
     (html.match(new RegExp(`<${name}\\b[^>]*>`, "g")) ?? []).filter((tag) =>
       attrs.every((attr) => tag.includes(attr)),
     );
+  /** The number a person sees; the field keeps a hidden input beside it for the form. */
+  const NUMBER = 'inputMode="numeric"';
   const transcript = (first: number): ChatItem[] => [
     { kind: "user_text", id: first, text: "Deploy the billing service" },
     { kind: "assistant_text", id: first + 1, text: question, streaming: false },
@@ -948,25 +950,25 @@ describe("MessageStream answered A2UI blocks", () => {
   it("the open question takes input and starts at its defaults", () => {
     const html = stream(transcript(1).slice(0, 2));
     expect(tags(html, "button", 'type="submit"')).toHaveLength(1);
-    expect(tags(html, "input", 'value="2"')).toHaveLength(1);
-    expect(tags(html, "button", 'role="switch"', 'aria-checked="true"')).toHaveLength(1);
+    expect(tags(html, "input", NUMBER, 'value="2"')).toHaveLength(1);
+    expect(tags(html, "span", 'role="switch"', 'aria-checked="true"')).toHaveLength(1);
   });
 
   it("once answered, the form is read-only and shows the answers that were sent", () => {
     const html = stream(transcript(1));
     expect(tags(html, "button", 'type="submit"')).toHaveLength(0);
     expect(tags(html, "input", 'value="billing-api"', 'disabled=""')).toHaveLength(1);
-    expect(tags(html, "input", 'value="5"')).toHaveLength(1);
+    expect(tags(html, "input", NUMBER, 'value="5"')).toHaveLength(1);
     expect(tags(html, "input", 'value="2"')).toHaveLength(0);
-    expect(tags(html, "button", 'role="switch"', 'aria-checked="false"')).toHaveLength(1);
+    expect(tags(html, "span", 'role="switch"', 'aria-checked="false"')).toHaveLength(1);
   });
 
   it("after a reload, read back from history under the other language, shows the same answers", () => {
     // History windows arrive as new items with their own ids; the interface is in Chinese now.
     const html = stream(transcript(-40), "zh");
     expect(tags(html, "input", 'value="billing-api"', 'disabled=""')).toHaveLength(1);
-    expect(tags(html, "input", 'value="5"')).toHaveLength(1);
-    expect(tags(html, "button", 'role="switch"', 'aria-checked="false"')).toHaveLength(1);
+    expect(tags(html, "input", NUMBER, 'value="5"')).toHaveLength(1);
+    expect(tags(html, "span", 'role="switch"', 'aria-checked="false"')).toHaveLength(1);
   });
 });
 

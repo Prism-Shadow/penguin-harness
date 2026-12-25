@@ -1,5 +1,4 @@
 import type { DragEvent as ReactDragEvent } from "react";
-import { ICONS } from "@prismshadow/penguin-ui";
 
 export const SESSION_DRAG_MIME = "application/x-penguin-session-id";
 
@@ -58,5 +57,3 @@ export function saveGroupSet(
 }
 
 export const DRAFTS_GROUP_KEY = "\0drafts";
-
-export const NEW_CHAT_ICON = ICONS.penLine;

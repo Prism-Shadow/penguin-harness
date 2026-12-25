@@ -27,7 +27,14 @@ import {
   Button,
   ColorSwatch,
   ColorSwatches,
+  FieldError,
   InsetGroupLabel,
+  PictureChoice,
+  PictureChoiceAdd,
+  PictureChoiceLabel,
+  PictureChoiceMedia,
+  PictureChoiceNote,
+  PictureChoices,
   Slider,
   cn,
   useColorMode,
@@ -90,7 +97,6 @@ import { useHoldInPlace } from "./lib/hold-in-place";
 import { useLetGo } from "./lib/let-go";
 import { T } from "./pages/appearance/strings";
 import { SettingsFold } from "./pages/fold";
-import { PictureChoice, PictureChoices, PlusTile } from "./picture-choice";
 import {
   SettingsBlock,
   SettingsCard,
@@ -112,7 +118,7 @@ export const THEME_PACKS_PAGE = "theme-packs";
 const NO_PACKS: NonNullable<ReturnType<typeof useThemePackList>["value"]> = [];
 
 /** Three small pictures beside a row's name, or across the card under it. */
-const SMALL_PICTURES = "grid-cols-[repeat(3,minmax(0,6rem))] @max-[14rem]:gap-x-2";
+const SMALL_PICTURES = "grid-cols-[repeat(3,minmax(0,6rem))] @max-3xs:gap-x-2";
 
 /**
  * A font select's choices: the theme's own face first — it is the default, and the named faces
@@ -222,36 +228,40 @@ function FaceRow<T extends string>({
       <div className="grid grid-cols-[repeat(auto-fill,minmax(min(6rem,40%),1fr))] gap-3 px-4 pt-1 pb-4">
         <PictureChoices
           value={value}
-          onChange={onChange}
-          labelledBy={id}
-          describedBy={rowDescribedBy(id, { description })}
+          onValueChange={onChange}
+          aria-labelledby={id}
+          aria-describedby={rowDescribedBy(id, { description })}
           className="contents"
         >
           {options.map((option) => (
-            <PictureChoice
-              key={option.value}
-              value={option.value}
-              name={option.label}
-              {...(option.value === FONT_FOLLOWS_THEME ? { note: faceName(themeFont) } : {})}
-              className="h-14 bg-background"
-            >
-              {written(faceOf(option.value, themeFont))}
+            <PictureChoice key={option.value} value={option.value}>
+              <PictureChoiceMedia className="h-14">
+                {written(faceOf(option.value, themeFont))}
+              </PictureChoiceMedia>
+              <PictureChoiceLabel>
+                {option.label}
+                {option.value === FONT_FOLLOWS_THEME && (
+                  <PictureChoiceNote>{faceName(themeFont)}</PictureChoiceNote>
+                )}
+              </PictureChoiceLabel>
             </PictureChoice>
           ))}
           {ownFont !== undefined && (
-            <PictureChoice
-              value={OWN_FONT}
-              name={ownFont.name}
-              {...(missing ? { note: S.settings.ownFont.missing } : {})}
-              className="h-14 bg-background"
-            >
-              {written(ownFace(kind, themeFont))}
+            <PictureChoice value={OWN_FONT}>
+              <PictureChoiceMedia className="h-14">
+                {written(ownFace(kind, themeFont))}
+              </PictureChoiceMedia>
+              <PictureChoiceLabel>
+                {ownFont.name}
+                {missing && <PictureChoiceNote>{S.settings.ownFont.missing}</PictureChoiceNote>}
+              </PictureChoiceLabel>
             </PictureChoice>
           )}
         </PictureChoices>
-        <PlusTile picture="h-14" aria-haspopup="dialog" onClick={() => onBring(kind)}>
+        <PictureChoiceAdd aria-haspopup="dialog" onClick={() => onBring(kind)}>
+          <PictureChoiceMedia className="h-14" />
           {S.settings.ownFont.choose}
-        </PlusTile>
+        </PictureChoiceAdd>
       </div>
     </div>
   );
@@ -294,12 +304,14 @@ const TextSizeRow = memo(function TextSizeRow({
       label={S.settings.fontSize}
       labelId="appearance-size"
       // A line of its own before the room kept for the name would shorten it.
-      className="@max-[630px]:*:data-[slot=item-actions]:max-w-[calc(100%-var(--spacing)*11)]! @max-[630px]:*:data-[slot=item-actions]:basis-full"
+      // ui-allow hand-width: by the window, which no text size changes: the slider stays under the hand
+      actionsClassName="@max-[630px]:max-w-[calc(100%-var(--spacing)*11)] @max-[630px]:basis-full"
     >
       {/* At the row's end and as long at every text size: letting go moves the knob, and with it
           the page, as little as can be. So the length goes by the window, whose width no text
           size changes, and is what the largest text leaves: at 390 px and at 800 px, with the
           sidebar beside it, 180 px. The two letters stand where there is room for both. */}
+      {/* ui-allow hand-width: turns with the row above, at the same width */}
       <div
         ref={box}
         className="flex max-w-full min-w-0 items-center justify-end gap-3 @max-[630px]:w-full"
@@ -307,13 +319,14 @@ const TextSizeRow = memo(function TextSizeRow({
         <span aria-hidden className="text-xs max-xl:hidden">
           A
         </span>
+        {/* ui-allow hand-size: as long at every text size, which this slider sets */}
         <div
           className="w-[min(180px,100vw-210px)] min-w-0 md:w-[min(180px,100vw-620px)] xl:w-[234px]"
           {...holding}
         >
           <Slider
-            // A finger may begin to scroll the page on it.
-            className="*:touch-pan-y!"
+            // A page this long is scrolled by a finger anywhere; useLetGo gives the press up.
+            scrollsPage
             min={0}
             max={TEXT_SIZES.length - 1}
             step={1}
@@ -342,6 +355,7 @@ const TextSizeRow = memo(function TextSizeRow({
         </span>
         {/* Written in the size it names, held or not: the preview may be out of view by here. In
             pixels, so letting go, when the page takes the size over, changes nothing in it. */}
+        {/* ui-allow hand-size: in pixels, as the size it names */}
         <span
           aria-hidden
           data-slot="size-sample"
@@ -392,34 +406,34 @@ const ThemeChoices = memo(function ThemeChoices({
   return (
     <PictureChoices
       value={value}
-      onChange={onChange}
-      labelledBy="appearance-theme"
+      onValueChange={onChange}
+      aria-labelledby="appearance-theme"
       className="contents"
     >
       {entries.map((entry) => (
-        <PictureChoice
-          key={entry.id}
-          value={entry.id}
-          name={themeName(entry, locale)}
-          className={THEME_PICTURE}
-        >
-          <WindowPicture theme={entry} dark={dark} accent={effectiveAccent(entry, accent)} />
+        <PictureChoice key={entry.id} value={entry.id}>
+          <PictureChoiceMedia className={THEME_PICTURE}>
+            <WindowPicture theme={entry} dark={dark} accent={effectiveAccent(entry, accent)} />
+          </PictureChoiceMedia>
+          <PictureChoiceLabel>{themeName(entry, locale)}</PictureChoiceLabel>
         </PictureChoice>
       ))}
       {owns.map(({ own, base, paint }) => (
-        <PictureChoice
-          key={own.id}
-          value={`${OWN}${own.id}`}
-          name={own.name}
-          note={S.settings.customize.mine(themeName(base, locale))}
-          className={THEME_PICTURE}
-        >
-          <WindowPicture
-            theme={base}
-            dark={dark}
-            accent={effectiveAccent(base, accent)}
-            own={paint}
-          />
+        <PictureChoice key={own.id} value={`${OWN}${own.id}`}>
+          <PictureChoiceMedia className={THEME_PICTURE}>
+            <WindowPicture
+              theme={base}
+              dark={dark}
+              accent={effectiveAccent(base, accent)}
+              own={paint}
+            />
+          </PictureChoiceMedia>
+          <PictureChoiceLabel>
+            {own.name}
+            <PictureChoiceNote>
+              {S.settings.customize.mine(themeName(base, locale))}
+            </PictureChoiceNote>
+          </PictureChoiceLabel>
         </PictureChoice>
       ))}
     </PictureChoices>
@@ -453,18 +467,16 @@ const ModeRow = memo(function ModeRow({
     >
       <PictureChoices
         value={value}
-        onChange={onChange}
-        labelledBy="appearance-mode"
+        onValueChange={onChange}
+        aria-labelledby="appearance-mode"
         className={SMALL_PICTURES}
       >
         {modes.map((option) => (
-          <PictureChoice
-            key={option.value}
-            value={option.value}
-            name={option.label}
-            className="h-15"
-          >
-            <ModePicture mode={option.value} theme={theme} accent={accent} own={own} />
+          <PictureChoice key={option.value} value={option.value}>
+            <PictureChoiceMedia className="h-15">
+              <ModePicture mode={option.value} theme={theme} accent={accent} own={own} />
+            </PictureChoiceMedia>
+            <PictureChoiceLabel>{option.label}</PictureChoiceLabel>
           </PictureChoice>
         ))}
       </PictureChoices>
@@ -549,19 +561,17 @@ const TerminalRow = memo(function TerminalRow({
       {(describedBy) => (
         <PictureChoices
           value={value}
-          onChange={onChange}
-          labelledBy="appearance-terminal"
-          describedBy={describedBy}
+          onValueChange={onChange}
+          aria-labelledby="appearance-terminal"
+          aria-describedby={describedBy}
           className={SMALL_PICTURES}
         >
           {terminals.map((option) => (
-            <PictureChoice
-              key={option.value}
-              value={option.value}
-              name={option.label}
-              className="h-15"
-            >
-              <TerminalPicture appDark={dark} dark={option.dark} />
+            <PictureChoice key={option.value} value={option.value}>
+              <PictureChoiceMedia className="h-15">
+                <TerminalPicture appDark={dark} dark={option.dark} />
+              </PictureChoiceMedia>
+              <PictureChoiceLabel>{option.label}</PictureChoiceLabel>
             </PictureChoice>
           ))}
         </PictureChoices>
@@ -722,12 +732,12 @@ export function AppearancePage() {
   // While the chosen pack's stylesheet is not in, the row says what shows instead.
   const failedHint =
     themePackFailed === null ? undefined : (
-      <p role="alert" className="pt-3 text-sm text-destructive">
+      <FieldError className="pt-3">
         {S.settings.themePackFailed(themeName(chosen, locale), themeName(theme, locale))}{" "}
         <Button variant="link" size="xs" className="align-baseline" onClick={retryThemePack}>
           {S.common.retry}
         </Button>
-      </p>
+      </FieldError>
     );
 
   return (
@@ -764,7 +774,7 @@ export function AppearancePage() {
       />
       <SettingsCard title={<span id="appearance-theme">{S.settings.theme}</span>}>
         <SettingsBlock anchor="theme" className="py-4">
-          <div className="grid grid-cols-2 gap-3 @[18rem]:grid-cols-3 @[34rem]:grid-cols-5">
+          <div className="grid grid-cols-2 gap-3 @2xs:grid-cols-3 @xl:grid-cols-5">
             <ThemeChoices
               entries={offered}
               owns={owns}
@@ -782,11 +792,7 @@ export function AppearancePage() {
               className={THEME_PICTURE}
             />
           </div>
-          {refused !== null && (
-            <p role="alert" className="pt-3 text-sm text-destructive">
-              {refused}
-            </p>
-          )}
+          <FieldError className="pt-3">{refused}</FieldError>
           {failedHint}
         </SettingsBlock>
         <ModeRow

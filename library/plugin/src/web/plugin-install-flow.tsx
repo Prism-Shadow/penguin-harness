@@ -9,8 +9,7 @@ import { useRef, type ReactNode } from "react";
 
 import { Button, StatusIcon, cn } from "@prismshadow/penguin-kit";
 import { TriangleAlertIcon } from "lucide-react";
-import type { Failure } from "@prismshadow/penguin-ui";
-import type { InstallStage } from "@prismshadow/penguin-web/internal";
+import type { Failure, InstallStage } from "@prismshadow/penguin-web/internal";
 import { S, failureWords } from "@prismshadow/penguin-web/internal";
 import { usePresence, useSwapFade } from "@prismshadow/penguin-library-workspace/web/motion";
 import type { DownloadProgress } from "./install-progress";

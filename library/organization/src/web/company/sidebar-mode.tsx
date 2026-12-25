@@ -1,10 +1,10 @@
+import { SidebarOpenOnly } from "@prismshadow/penguin-kit";
 import { useOrgPages } from "./use-org-pages";
 import {
   useConversationId,
   useLocale,
   S,
   COMPANY_NAV_KEYS,
-  OpenOnly,
   isOrgRoute,
   orgPagePath,
   parseOrgKey,
@@ -110,9 +110,9 @@ function Channels({ onNavigate }: { onNavigate?: () => void }) {
   // No organization to list: the create block, not an empty channel list.
   if (navOrg === null)
     return (
-      <OpenOnly>
+      <SidebarOpenOnly>
         <NoOrganizationsSidebar {...(onNavigate ? { onNavigate } : {})} />
-      </OpenOnly>
+      </SidebarOpenOnly>
     );
   return (
     <ChannelSidebar

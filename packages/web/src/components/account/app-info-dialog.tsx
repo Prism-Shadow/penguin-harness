@@ -49,8 +49,7 @@ import {
   StatusLabel,
   type RunStatus,
 } from "@prismshadow/penguin-kit";
-import { PenguinLogo } from "@prismshadow/penguin-ui";
-import { PENGUIN_LOGO_URL } from "../../lib/brand-logo";
+import { PenguinLogo } from "../../lib/brand-logo-image";
 import { S } from "../../lib/strings";
 import { stripAnsi } from "../../lib/strip-ansi";
 import type { UpdateFlow, UpdateMode } from "../../lib/update-flow";
@@ -127,10 +126,6 @@ export interface AppInfoBodyProps {
   licensesPanelId: string;
 }
 
-/** A row that an address names is ringed for a moment, inside the card. */
-const LIT_ROW =
-  "scroll-mt-6 data-highlight:ring-2 data-highlight:ring-ring data-highlight:ring-inset";
-
 /** A row's icon in its soft tile. */
 function RowIcon({ icon }: { icon: KubaiIconComponent }) {
   return (
@@ -152,9 +147,9 @@ export function AppInfoBody(props: AppInfoBodyProps) {
       <InsetGroup>
         <InsetGroupLabel>{S.update.title}</InsetGroupLabel>
         <InsetGroupContent data-settings-anchor="version">
-          <Item size="sm" data-settings-anchor="updates" className={LIT_ROW}>
+          <Item size="sm" data-settings-anchor="updates" className="scroll-mt-6">
             <ItemMedia>
-              <PenguinLogo src={PENGUIN_LOGO_URL} className="size-8 rounded-lg" />
+              <PenguinLogo className="size-8 rounded-lg" />
             </ItemMedia>
             <ItemContent className="gap-1.5">
               <div className="flex flex-col gap-1">

@@ -7,7 +7,7 @@
  *   flipped, never the rule list being edited — an applied but unsaved rule stays in the list,
  *   still waiting for Save.
  * - A refused write puts the switch back as it was.
- * - The rule list's Save waits until the list differs from what is stored.
+ * - The rule list's Save stands there only while the list differs from what is stored.
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { createElement as h } from "react";
@@ -69,7 +69,7 @@ describe("the command policy's master switch", () => {
 
   it("writes the stored rules with the flag flipped, and leaves an unsaved rule in the list", async () => {
     const server = await openSecurityPage();
-    expect(button(en.common.save).disabled).toBe(true);
+    expect(hasButton(en.common.save)).toBe(false);
     await click(button(en.project.commandPolicyAddRule));
     await type(field(en.project.commandPolicyRuleName), "no-curl");
     await type(field(en.project.commandPolicyRulePattern), "curl ");

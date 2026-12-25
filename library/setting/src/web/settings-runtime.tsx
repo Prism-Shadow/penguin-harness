@@ -9,8 +9,9 @@
  * - it remembers the last category opened in this visit, which a request naming no page opens.
  */
 import { useEffect, useSyncExternalStore } from "react";
-import { useLocation, useNavigate, useNavigationType } from "react-router";
+import { useLocation, useNavigate, useNavigationType, type NavigateFunction } from "react-router";
 import {
+  fullScreenEntry,
   isSettingsPath,
   onCommand,
   onSettingsRequest,
@@ -39,6 +40,12 @@ export function pageEntry(pathname: string, key: string): string {
 /** Where leaving Settings goes: the last address outside it. */
 export function settingsReturnPath(): string {
   return settingsVisit.returnPath();
+}
+
+/** Leaves Settings for exactly what stood there: an app in full screen is so again. */
+export function leaveSettings(navigate: NavigateFunction): void {
+  const full = settingsVisit.returnFullScreen();
+  void navigate(settingsVisit.returnPath(), full ?? {});
 }
 
 /** The last category opened in this visit, if any. */
@@ -76,6 +83,7 @@ export function SettingsRuntime() {
     settingsVisit.arrive({
       path: here,
       outside: !isSettingsPath(location.pathname),
+      fullScreen: fullScreenEntry(location),
       entry: location.key,
       index: historyIndex(),
       push: action === "PUSH",
