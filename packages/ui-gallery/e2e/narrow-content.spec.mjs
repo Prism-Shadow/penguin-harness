@@ -319,7 +319,7 @@ test("an employee's card holds its last line at the largest text size", async ({
   await open(page, "/org/demo/docs-team/chart&company=1", 1280, "xl");
   const cards = page.locator("[data-org-person]");
   await expect(cards.first()).toBeVisible();
-  // One of them has a ticket under its name and title: the tallest kind of card at rest.
+  // One of them has a ticket under its name and title.
   await expect(cards.locator('[data-slot="meta-line"]').first()).toBeVisible();
   const below = await cards.evaluateAll((els) =>
     els.map((el) => {
