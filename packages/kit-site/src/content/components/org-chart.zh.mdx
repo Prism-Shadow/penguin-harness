@@ -1,0 +1,62 @@
+---
+title: Org Chart
+description: Who reports to whom, as boxes joined by lines, fitted to any width.
+descriptionZh: "谁向谁汇报：用连线相接的方框表示，自动适应宽度。"
+base: base
+component: true
+---
+
+{/* en: sha256:19cb1371f455 */}
+
+<ComponentPreview name="org-chart-demo" previewClassName="h-auto" />
+
+每个方框都位于其下属的正中上方。组织图始终适应现有宽度：并排放不下的一层会在上级下方排成列表，从最深的一层开始。页面只会上下滚动，不会左右滚动，因此不需要平移或缩放。
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含该组件。接入组件库见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx showLineNumbers
+import { Item, ItemContent, ItemTitle, OrgChart } from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<OrgChart
+  aria-label="Team"
+  nodes={[{ id: "lead", children: [{ id: "design" }, { id: "docs" }] }]}
+>
+  {(person) => (
+    <Item variant="outline" size="xs">
+      <ItemContent>
+        <ItemTitle>{person.id}</ItemTitle>
+      </ItemContent>
+    </Item>
+  )}
+</OrgChart>
+```
+
+方框需要的数据直接放在节点上：函数会收到整个节点。方框里只放名字和职位，其余内容点开再看，例如放进[弹出框](/docs/components/popover)。
+
+## 多个顶层 \{#several-tops\}
+
+多个顶层并排显示，之间没有连线。适合上级已离开的人员。
+
+<ComponentPreview name="org-chart-tops" previewClassName="h-auto" />
+
+## 其他树 \{#other-trees\}
+
+文件夹等可以展开和收起的嵌套列表，使用[树](/docs/components/tree)。一次运行里的各个 Agent，使用[子 Agent 树](/docs/components/subagent-tree)。
+
+## API 参考 \{#api-reference\}
+
+### OrgChart
+
+组织图本身。渲染一个 `<div>`，内部是嵌套列表，屏幕阅读器能读出层级。请提供 `aria-label`。
+
+| 属性        | 类型                                                 | 默认值  | 说明                                                      |
+| ----------- | ---------------------------------------------------- | ------- | --------------------------------------------------------- |
+| `nodes`     | `{ id: string; children?: OrgChartNode[] }[]`        | -       | 顶层节点，各自带有其下属。                    |
+| `children`  | `(node) => ReactNode`                                | -       | 绘制一个方框，通常是 `Item`，宽度由组织图决定。 |
+| `className` | `string`                                             | -       | 应用于组织图的附加类名。                 |

@@ -144,6 +144,7 @@ export function AgentHome({
 
   const thinking = config.model?.thinkingLevel;
   const instructions = data.agentsMd.trim();
+  const instructionLines = instructions === "" ? 0 : instructions.split("\n").length;
   /** Holds the room of a value of the Agents' list until that is read: then it comes, and no row moves. */
   const coming = <Skeleton className="w-14">0</Skeleton>;
   const parts =
@@ -214,7 +215,10 @@ export function AgentHome({
           "prompt",
           FileTextIcon,
           S.agent.tabPrompt,
-          T.instructionsHint(instructions === "" ? 0 : instructions.split("\n").length),
+          <ByRoom
+            whole={T.instructionsHint(instructionLines)}
+            short={T.instructionsShort(instructionLines)}
+          />,
         )}
         {row(
           "tools",

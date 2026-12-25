@@ -294,7 +294,7 @@ A head stays stuck from the moment it reaches its line until it has fully left i
 
 A row closed from its pinned head folds up under it, and the head stays where it was pressed.
 
-Set `--message-scroller-sticky-top` to the height of anything laid over the top of the scroller, such as a title bar. Pass `sticky={false}` to a row to keep its head from sticking.
+Set `--message-scroller-sticky-top` to the height of anything laid over the top of the scroller, such as a title bar. Pass `sticky={false}` to a row to keep its head from sticking, or set `--message-scroller-head-position: static` on a low pane for all of them.
 
 <ComponentPreview name="message-scroller-sticky" frame="phone" />
 
@@ -392,3 +392,5 @@ See the [@shadcn/react Message Scroller](https://ui.shadcn.com/docs/react/messag
 Use `MessageScrollerFrame` when the host already follows a stream and anchors older messages. The frame leaves the scroll position to the host. While the host keeps it at its end, set `data-following` on the frame: a `PromptInputDock` under it then takes the end along as its box grows.
 
 Its `ref`, `className`, label and native events go to the viewport. Set `contentClassName` on the inner log and pass a jump button or outline as `overlay` to keep it outside the scrolling content. For the jump button, use `MessageScrollerFloatingButton`: the look and place of `MessageScrollerButton`, without its scroll behaviour, so you wire `onClick` to your own scroll.
+
+`MessageScrollerNotice` is one line over the head of the transcript, with its press: “The newest messages could not be loaded” and Retry. Pass it as `overlay`. No row moves when it comes or goes.

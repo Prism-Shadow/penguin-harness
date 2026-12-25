@@ -25,6 +25,7 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import type { FileHandle } from "node:fs/promises";
 import path from "node:path";
+import { stampOf } from "@prismshadow/penguin-library-http/declaration-files";
 import { HARNESS_DIR } from "./compile.js";
 import { etagOf } from "./page-sdk.js";
 import { isSafeRelPath } from "./source-host.js";
@@ -77,6 +78,8 @@ export interface UiRuntime {
   file(rel: string): Promise<{ body: Uint8Array; etag: string } | null>;
   /** The declarations, by their path under `types/`; the kit's with them for a page that uses it. */
   types(kit: boolean): Map<string, Uint8Array>;
+  /** The directories they lie in; null for those of a push, which are in memory. */
+  typesOnDisk(kit: boolean): string[] | null;
   /** A text of the kit's `classes` directory. */
   classSource(name: string): string;
 }
@@ -266,6 +269,7 @@ function memRuntime(files: Map<string, Buffer>, manifest: UiRuntimeManifest): Ui
       }
       return out;
     },
+    typesOnDisk: () => null,
     classSource(name) {
       const body = files.get(`${prefix}${manifest.kit?.classes}/${name}`);
       if (body === undefined)
@@ -320,10 +324,34 @@ function dirRuntime(root: string, manifest: UiRuntimeManifest): UiRuntime {
       }
       return out;
     },
+    typesOnDisk: (kit) => typeDirs(manifest, kit).map((rel) => path.join(root, ...rel.split("/"))),
     classSource(name) {
       return fs.readFileSync(path.join(root, manifest.kit?.classes ?? "", name), "utf8");
     },
   };
+}
+
+/**
+ * The files under `dirs` by their metadata: equal stamps, the same files byte for byte (`stampOf`).
+ * Null where that can't be told, as when one was written a moment ago.
+ */
+function stampOfTrees(dirs: readonly string[]): string | null {
+  const said: string[] = [];
+  try {
+    for (const dir of dirs) {
+      said.push(dir);
+      for (const entry of fs.readdirSync(dir, { recursive: true, withFileTypes: true })) {
+        if (!entry.isFile()) continue;
+        const file = path.join(entry.parentPath, entry.name);
+        const stamp = stampOf(file);
+        if (stamp === null || !stamp.settled) return null;
+        said.push(`${file}\0${stamp.stamp}`);
+      }
+    }
+  } catch {
+    return null;
+  }
+  return said.join("\n");
 }
 
 /** Whether `dir` holds exactly `files`, byte for byte. */
@@ -343,26 +371,66 @@ function holds(dir: string, files: Map<string, Uint8Array>): boolean {
   }
 }
 
+type Lookup = import("typescript").ResolvedModuleWithFailedLookupLocations;
+
+/** The declarations a workbench's pages are checked against, as they lie in its folder. */
+export interface PageTypes {
+  dir: string;
+  /**
+   * Where the imports between these declarations lead, as compiles found out so far. Finding the
+   * hundreds of them was the longest part of a compile, and only other declarations change them.
+   */
+  lookups: Map<string, Lookup>;
+}
+
+interface Laid {
+  /** Both copies by {@link stampOfTrees}; null when the next compile has to compare the bytes. */
+  stamp: string | null;
+  content: string;
+  lookups: PageTypes["lookups"];
+}
+
+/** What this process laid out or found in place, by directory. */
+const laid = new Map<string, Laid>();
+
+const contentOf = (files: Map<string, Uint8Array>): string => {
+  const hash = createHash("sha256");
+  for (const [rel, bytes] of files) hash.update(`${rel}\0${bytes.byteLength}\0`).update(bytes);
+  return hash.digest("hex");
+};
+
 /**
  * Copies the runtime's declarations into `<workbench>/.harness/ui/` unless it already holds
- * exactly them, and returns that directory. Unlike the handler's types, which stay what the
+ * exactly them, and answers with that directory. Unlike the handler's types, which stay what the
  * workbench was written against, these follow the server: a page runs on this server's
  * runtime, so it is checked against this server's types. Built aside and moved into place,
  * so the compiler never reads a half-written tree.
  */
-export function installUiTypes(dir: string, runtime: UiRuntime, kit: boolean): string {
+export function installUiTypes(dir: string, runtime: UiRuntime, kit: boolean): PageTypes {
   const target = path.join(dir, ...UI_TYPES_DIR.split("/"));
-  const files = runtime.types(kit);
-  if (holds(target, files)) return target;
-  const staging = `${target}.${process.pid}.tmp`;
-  fs.rmSync(staging, { recursive: true, force: true });
-  fs.mkdirSync(staging, { recursive: true });
-  for (const [rel, bytes] of files) {
-    const file = path.join(staging, ...rel.split("/"));
-    fs.mkdirSync(path.dirname(file), { recursive: true });
-    fs.writeFileSync(file, bytes);
+  const last = laid.get(target);
+  // Taken before the files are read: one that changes from here on makes the next stamp differ.
+  const from = runtime.typesOnDisk(kit);
+  const stamp = from === null ? null : stampOfTrees([target, ...from]);
+  if (last !== undefined && stamp !== null && last.stamp === stamp) {
+    return { dir: target, lookups: last.lookups };
   }
-  fs.rmSync(target, { recursive: true, force: true });
-  fs.renameSync(staging, target);
-  return target;
+  const files = runtime.types(kit);
+  const inPlace = holds(target, files);
+  if (!inPlace) {
+    const staging = `${target}.${process.pid}.tmp`;
+    fs.rmSync(staging, { recursive: true, force: true });
+    fs.mkdirSync(staging, { recursive: true });
+    for (const [rel, bytes] of files) {
+      const file = path.join(staging, ...rel.split("/"));
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, bytes);
+    }
+    fs.rmSync(target, { recursive: true, force: true });
+    fs.renameSync(staging, target);
+  }
+  const content = contentOf(files);
+  const lookups: PageTypes["lookups"] = last?.content === content ? last.lookups : new Map();
+  laid.set(target, { stamp: inPlace ? stamp : null, content, lookups });
+  return { dir: target, lookups };
 }

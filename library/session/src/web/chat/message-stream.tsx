@@ -1992,7 +1992,7 @@ export const MessageStream = memo(function MessageStream({
       className={fromFoot ? `content-end-safe ${TRANSCRIPT_SIDES}` : TRANSCRIPT_SIDES}
       // At the end the last line stands clear above the composer, whose foot lies over the
       // scrollport's last 3 units (ComposerFooter).
-      contentClassName={`${TRANSCRIPT_COLUMN} pb-7`}
+      contentClassName={`${TRANSCRIPT_COLUMN} pb-(--transcript-end,--spacing(7))`}
       // A selection inside the stream answers a secondary click with the app's own menu;
       // everything else keeps the browser's (see stream-selection-menu.tsx).
       onPointerDown={selectionMenu.hostProps.onPointerDown}

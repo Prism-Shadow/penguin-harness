@@ -261,6 +261,8 @@ export interface OrgTicketItem {
   blockedBy?: string;
   /** Contributing session ids, in the order they were attached. */
   sessions: string[];
+  /** When it was last moved to `done` or `rejected`; only on a ticket that stands there. */
+  closedAt?: string;
   /** Any contributing session has a Task in progress. */
   running: boolean;
   /** Period cost of the contributing sessions (a session attached to n tickets counts 1/n here). */
@@ -489,7 +491,7 @@ export interface OrganizationDetail extends OrganizationSummary {
 export interface OrgInbox {
   mentions: OrgChannelMessage[];
   blockedTickets: OrgTicketItem[];
-  doneTickets: Array<OrgTicketItem & { closedAt?: string }>;
+  doneTickets: OrgTicketItem[];
 }
 
 export interface OrganizationCreateRequest {
@@ -674,6 +676,20 @@ export interface OrgTicketMoveRequest {
   status: OrgTicketStatus;
   /** Required when moving into rejected; recorded under Result. */
   reason?: string;
+}
+
+/** Takes one move back, while it is the last thing written into the ticket. */
+export interface OrgTicketMoveUndoRequest {
+  /** The column it was moved from. */
+  status: OrgTicketStatus;
+  /** Which move: the `at` of its history entry. */
+  movedAt: string;
+}
+
+export interface OrgTicketMoveUndone {
+  ticket: OrgTicketDetail;
+  /** Employees who had already been told of the move: their sweep ran in between. */
+  told: string[];
 }
 
 export interface OrgTicketBlockRequest {

@@ -14,19 +14,29 @@
  * proceeds, so nothing asks twice; on "keep editing" the address stays where it was.
  */
 import { useEffect } from "react";
-import { useBlocker, type BlockerFunction } from "react-router";
+import { matchPath, useBlocker, type BlockerFunction } from "react-router";
 
 import { confirmDiscard, discardUnsaved, hasUnsaved } from "@prismshadow/penguin-kit";
+import { hasUnsavedPages } from "../frame-unsaved";
 import "./join-forms";
 
 /** Whether this navigation leaves the page while a form holds unsaved edits. */
-export const leavesUnsavedForm: BlockerFunction = ({ currentLocation, nextLocation }) =>
+const leavesUnsavedForm: BlockerFunction = ({ currentLocation, nextLocation }) =>
   hasUnsaved() &&
   (currentLocation.pathname !== nextLocation.pathname ||
     currentLocation.search !== nextLocation.search);
 
+/** Whether it goes to a company of another Project, which ends this one's running apps. */
+const endsUnsavedApp: BlockerFunction = ({ nextLocation }) => {
+  const project = matchPath("/org/:projectId/*", nextLocation.pathname)?.params.projectId;
+  return project !== undefined && hasUnsavedPages(project);
+};
+
+export const leavesUnsaved: BlockerFunction = (move) =>
+  leavesUnsavedForm(move) || endsUnsavedApp(move);
+
 export function NavigationGuard() {
-  const blocker = useBlocker(leavesUnsavedForm);
+  const blocker = useBlocker(leavesUnsaved);
   useEffect(() => {
     if (blocker.state !== "blocked") return;
     let live = true;

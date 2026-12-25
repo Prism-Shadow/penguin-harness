@@ -358,6 +358,12 @@
     height: 58% !important;
   }
 
+  /* A mark that wraps its drawing in a box of its own. */
+  .pk-app-icon > :not(img) svg {
+    width: 100% !important;
+    height: 100% !important;
+  }
+
   /* MARK: Drag (lib/drag.ts). The layer covers the page, so nothing under it answers the pointer. */
   .pk-drag-layer {
     position: fixed;
@@ -671,7 +677,7 @@
   }
 
   .pk-button-variant-ghost {
-    @apply hover:bg-muted hover:text-foreground dark:hover:bg-muted/50 aria-expanded:bg-muted aria-expanded:text-foreground;
+    @apply hover:bg-muted hover:text-foreground dark:hover:bg-muted/50 aria-expanded:bg-muted aria-expanded:text-foreground aria-current:bg-accent aria-current:text-foreground;
   }
 
   /* The open fill marks a menu or popover trigger whose popup is showing (`data-popup-open`). A
@@ -693,38 +699,74 @@
   }
 
   .pk-button-size-xs {
-    @apply min-h-6 py-0.5 gap-1 rounded-[min(var(--radius-md),10px)] px-2 text-xs in-data-[slot=button-group]:rounded-lg has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 [&_svg:not([class*='size-'])]:size-3;
+    @apply gap-1 rounded-[min(var(--radius-md),10px)] px-2 text-xs in-data-[slot=button-group]:rounded-lg has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 [&_svg:not([class*='size-'])]:size-3;
+    height: var(--bar-field, auto);
+    min-height: var(--bar-inset, calc(var(--spacing) * 6));
+    padding-block: var(--bar-inset, calc(var(--spacing) * 0.5));
   }
 
   /* The sm size is one contract across controls: 28px at the stock unit, radius
      min(radius-md, 10px), 13px text. Button, SelectTrigger, NativeSelect, InputGroup, Input and
      Segmented share it, so a toolbar of sm controls sits on one height and one text size. */
   .pk-button-size-sm {
-    @apply min-h-7 py-0.5 gap-1 rounded-[min(var(--radius-md),10px)] px-2.5 text-[0.8125rem] in-data-[slot=button-group]:rounded-lg has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 [&_svg:not([class*='size-'])]:size-3.5;
+    @apply gap-1 rounded-[min(var(--radius-md),10px)] px-2.5 text-[0.8125rem] in-data-[slot=button-group]:rounded-lg has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 [&_svg:not([class*='size-'])]:size-3.5;
+    height: var(--bar-field, auto);
+    min-height: var(--bar-inset, calc(var(--spacing) * 7));
+    padding-block: var(--bar-inset, calc(var(--spacing) * 0.5));
   }
 
   .pk-button-size-default {
-    @apply min-h-8 py-1 gap-1.5 px-2.5 has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2;
+    @apply gap-1.5 px-2.5 has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2;
+    height: var(--bar-field, auto);
+    min-height: var(--bar-inset, calc(var(--spacing) * 8));
+    padding-block: var(--bar-inset, calc(var(--spacing) * 1));
   }
 
   .pk-button-size-lg {
-    @apply min-h-9 py-1.5 gap-1.5 px-2.5 has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2;
+    @apply gap-1.5 px-2.5 has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2;
+    height: var(--bar-field, auto);
+    min-height: var(--bar-inset, calc(var(--spacing) * 9));
+    padding-block: var(--bar-inset, calc(var(--spacing) * 1.5));
   }
 
   .pk-button-size-icon-xs {
-    @apply size-6 rounded-[min(var(--radius-md),10px)] in-data-[slot=button-group]:rounded-lg [&_svg:not([class*='size-'])]:size-3;
+    @apply rounded-[min(var(--radius-md),10px)] in-data-[slot=button-group]:rounded-lg [&_svg:not([class*='size-'])]:size-3;
+    width: var(--bar-icon, calc(var(--spacing) * 6));
+    height: var(--bar-icon, calc(var(--spacing) * 6));
   }
 
   .pk-button-size-icon-sm {
-    @apply size-7 rounded-[min(var(--radius-md),10px)] in-data-[slot=button-group]:rounded-lg;
+    @apply rounded-[min(var(--radius-md),10px)] in-data-[slot=button-group]:rounded-lg;
+    width: var(--bar-icon, calc(var(--spacing) * 7));
+    height: var(--bar-icon, calc(var(--spacing) * 7));
   }
 
   .pk-button-size-icon {
-    @apply size-8;
+    width: var(--bar-icon, calc(var(--spacing) * 8));
+    height: var(--bar-icon, calc(var(--spacing) * 8));
   }
 
   .pk-button-size-icon-lg {
-    @apply size-9;
+    width: var(--bar-icon, calc(var(--spacing) * 9));
+    height: var(--bar-icon, calc(var(--spacing) * 9));
+  }
+
+  /* A bar thinner than the controls' own sizes names theirs (docs: app-shell, "A thin bar"):
+     --bar-control for a button that is only an icon, --bar-field for what has a fill or an edge, and
+     --bar-inset: 0px for the padding and least height they have elsewhere. What stands inside a
+     control has its own size there too. */
+  .pk-button {
+    --bar-icon: var(--bar-field);
+  }
+
+  .pk-button-variant-ghost {
+    --bar-icon: var(--bar-control);
+  }
+
+  .pk-input-group > :not(.pk-input-group-addon), .pk-input-group-addon > *, .pk-segmented > * {
+    --bar-control: initial;
+    --bar-field: initial;
+    --bar-inset: initial;
   }
 
   /* MARK: Button Group */
@@ -1679,7 +1721,9 @@
 
   /* MARK: Input */
    .pk-input {
-    @apply dark:bg-input-fill/30 border-input aria-invalid:border-destructive disabled:bg-input-fill/50 dark:disabled:bg-input-fill/80 h-8 rounded-lg border bg-transparent px-2.5 py-1 text-base file:h-6 file:text-sm file:font-medium md:text-sm focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30 focus-visible:ring-offset-1 focus-visible:ring-offset-ring focus-visible:aria-invalid:border-destructive focus-visible:aria-invalid:ring-destructive/30 focus-visible:aria-invalid:ring-offset-destructive;
+    @apply dark:bg-input-fill/30 border-input aria-invalid:border-destructive disabled:bg-input-fill/50 dark:disabled:bg-input-fill/80 rounded-lg border bg-transparent px-2.5 text-base file:h-6 file:text-sm file:font-medium md:text-sm focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30 focus-visible:ring-offset-1 focus-visible:ring-offset-ring focus-visible:aria-invalid:border-destructive focus-visible:aria-invalid:ring-destructive/30 focus-visible:aria-invalid:ring-offset-destructive;
+    height: var(--bar-field, calc(var(--spacing) * 8));
+    padding-block: var(--bar-inset, calc(var(--spacing) * 1));
   }
 
   /* A placeholder is a hint in the UI's voice: it keeps the UI face even when the value is set in
@@ -1712,7 +1756,7 @@
   /* MARK: Item */
   /* A link row changes fill, not elevation (Fluent): the hover wash, the pressed wash under it. */
   .pk-item {
-    @apply [a]:hover:bg-accent [a]:active:bg-accent-pressed [button]:hover:bg-accent [button]:active:bg-accent-pressed rounded-lg border text-sm;
+    @apply [a,button:not([data-interactive])]:hover:bg-accent [a,button:not([data-interactive])]:active:bg-accent-pressed [button]:text-start rounded-lg border text-sm;
   }
 
   /* MARK: Glide Highlight */
@@ -1781,7 +1825,7 @@
   }
 
   .pk-item-media {
-    @apply gap-2 group-data-[has-description]/item:translate-y-0.5 group-data-[has-description]/item:self-start;
+    @apply gap-2 group-data-[has-description]/item:not-data-[align=center]:translate-y-0.5 group-data-[has-description]/item:not-data-[align=center]:self-start;
   }
 
   .pk-item-media-variant-default {
@@ -1837,8 +1881,30 @@
     @apply gap-4 has-data-[size=sm]:gap-2.5 has-data-[size=xs]:gap-2 has-[>[data-slot=item-separator]]:gap-0;
   }
 
+  /* As far out as an Item's own room at the sides, its edge included, so its words land on the edge
+     above. At the end no further than the page's gutter, which the scrollbar makes narrower. */
+  .pk-item-group[data-flush] {
+    --item-room: calc(--spacing(3) + 1px);
+    --item-room-end: min(var(--item-room), var(--gutter-end, var(--item-room)));
+    width: calc(100% + var(--item-room) + var(--item-room-end));
+    margin-inline: calc(-1 * var(--item-room)) calc(-1 * var(--item-room-end));
+  }
+
+  .pk-item-group[data-flush]:has(> [data-size="xs"], > [data-slot="item-listitem"] > [data-size="xs"]) {
+    --item-room: calc(--spacing(2.5) + 1px);
+  }
+
+  .pk-item-group[data-flush] .pk-item {
+    padding-inline-end: calc(var(--item-room-end) - 1px);
+  }
+
   .pk-item-separator {
     @apply my-2 in-data-[slot=item-group]:my-0;
+  }
+
+  .pk-item-group[data-flush] .pk-item-separator {
+    max-width: calc(100% - var(--item-room) - var(--item-room-end));
+    margin-inline: var(--item-room) var(--item-room-end);
   }
 
   /* MARK: Inset Group */
@@ -2005,7 +2071,9 @@
   /* data-size="sm" (InputGroup's `size="sm"` sets it on the group and styles its control): the
      sm contract above. Below md the text stays 16px, so iOS does not zoom the page on focus. */
   .pk-input[data-size="sm"] {
-    @apply h-7 rounded-[min(var(--radius-md),10px)] px-2 py-0.5 md:text-[0.8125rem];
+    @apply rounded-[min(var(--radius-md),10px)] px-2 md:text-[0.8125rem];
+    height: var(--bar-field, calc(var(--spacing) * 7));
+    padding-block: var(--bar-inset, calc(var(--spacing) * 0.5));
   }
 
   /* MARK: Menubar */
@@ -2150,7 +2218,14 @@
 
   /* MARK: Native Select */
   .pk-native-select {
-    @apply border-input placeholder:text-muted-foreground selection:bg-primary selection:text-primary-foreground dark:bg-input-fill/30 dark:hover:bg-input-fill/50 focus-visible:ring-ring focus-visible:aria-invalid:ring-destructive aria-invalid:border-destructive h-8 w-full min-w-0 appearance-none rounded-lg border bg-transparent py-1 pr-8 pl-2.5 text-sm transition-colors select-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-background data-[size=sm]:h-7 data-[size=sm]:rounded-[min(var(--radius-md),10px)] data-[size=sm]:py-0.5 data-[size=sm]:text-[0.8125rem];
+    @apply border-input placeholder:text-muted-foreground selection:bg-primary selection:text-primary-foreground dark:bg-input-fill/30 dark:hover:bg-input-fill/50 focus-visible:ring-ring focus-visible:aria-invalid:ring-destructive aria-invalid:border-destructive w-full min-w-0 appearance-none rounded-lg border bg-transparent pr-8 pl-2.5 text-sm transition-colors select-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-background data-[size=sm]:rounded-[min(var(--radius-md),10px)] data-[size=sm]:text-[0.8125rem];
+    height: var(--bar-field, calc(var(--spacing) * 8));
+    padding-block: var(--bar-inset, calc(var(--spacing) * 1));
+
+    &[data-size="sm"] {
+      height: var(--bar-field, calc(var(--spacing) * 7));
+      padding-block: var(--bar-inset, calc(var(--spacing) * 0.5));
+    }
   }
 
   .pk-native-select-icon {
@@ -2407,7 +2482,16 @@
      default size is a form field and reads as an Input does: 14px regular, 16px under md (the
      Input's size there, which keeps iOS from zooming on focus), so a form row has one type size. */
    .pk-select-trigger {
-    @apply border-input data-placeholder:text-muted-foreground dark:bg-input-fill/30 dark:hover:bg-input-fill/50 focus-visible:ring-ring focus-visible:aria-invalid:ring-destructive aria-invalid:border-destructive gap-1.5 rounded-lg border bg-transparent py-2 pr-2 pl-2.5 text-sm select-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-background data-[size=default]:h-8 data-[size=default]:text-base data-[size=default]:md:text-sm data-[size=sm]:h-7 data-[size=sm]:rounded-[min(var(--radius-md),10px)] data-[size=sm]:text-[0.8125rem] data-[size=sm]:font-medium [&_svg:not([class*='size-'])]:size-4;
+    @apply border-input data-placeholder:text-muted-foreground dark:bg-input-fill/30 dark:hover:bg-input-fill/50 focus-visible:ring-ring focus-visible:aria-invalid:ring-destructive aria-invalid:border-destructive gap-1.5 rounded-lg border bg-transparent pr-2 pl-2.5 text-sm select-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-background data-[size=default]:text-base data-[size=default]:md:text-sm data-[size=sm]:rounded-[min(var(--radius-md),10px)] data-[size=sm]:text-[0.8125rem] data-[size=sm]:font-medium [&_svg:not([class*='size-'])]:size-4;
+    padding-block: var(--bar-inset, calc(var(--spacing) * 2));
+
+    &[data-size="default"] {
+      height: var(--bar-field, calc(var(--spacing) * 8));
+    }
+
+    &[data-size="sm"] {
+      height: var(--bar-field, calc(var(--spacing) * 7));
+    }
   }
 
   /* One line ending in an ellipsis (with a title while cut); an icon in the value sits inline. */
@@ -2659,7 +2743,7 @@
   }
 
   .pk-sidebar-group-label {
-    @apply in-[[data-sidebar=group][data-has-action]]:pr-8 text-sidebar-foreground/70 ring-sidebar-ring h-8 rounded-md px-2 text-xs font-medium sidebar-icon:-mt-8 sidebar-icon:opacity-0 focus-visible:ring-2 [&>svg]:size-4;
+    @apply in-[[data-sidebar=group][data-has-action]]:pr-8 text-sidebar-foreground/70 ring-sidebar-ring [button]:hover:bg-sidebar-accent/50 [button]:hover:text-sidebar-accent-foreground h-8 rounded-md px-2 text-xs font-medium sidebar-icon:-mt-8 sidebar-icon:opacity-0 focus-visible:ring-2 [&>svg]:size-4;
   }
 
   .pk-sidebar-group-action {
@@ -2703,6 +2787,11 @@
 
   .pk-sidebar-menu-button-size-lg {
     @apply h-12 sidebar-icon:p-0!;
+  }
+
+  /* What a list keeps pinned over its top: a row that the keyboard goes up to scrolls clear of it. */
+  :is(.pk-sidebar-menu-button, .pk-sidebar-menu-action) {
+    scroll-margin-top: var(--sidebar-head-room, 0px);
   }
 
   .pk-sidebar-menu-action {
@@ -3039,7 +3128,7 @@
 
   /* MARK: Toggle */
   .pk-toggle {
-    @apply hover:text-foreground aria-pressed:bg-accent aria-pressed:text-foreground focus-visible:ring-ring focus-visible:aria-invalid:ring-destructive aria-invalid:border-destructive data-[state=on]:bg-accent data-[state=on]:text-foreground gap-1 rounded-lg text-sm font-medium transition-[color,background-color,border-color,box-shadow] focus-visible:transition-[color,background-color,border-color] [&_svg:not([class*='size-'])]:size-4;
+    @apply hover:text-foreground data-highlighted:bg-muted aria-pressed:bg-accent aria-pressed:text-foreground focus-visible:ring-ring focus-visible:aria-invalid:ring-destructive aria-invalid:border-destructive data-[state=on]:bg-accent data-[state=on]:text-foreground gap-1 rounded-lg text-sm font-medium transition-[color,background-color,border-color,box-shadow] focus-visible:transition-[color,background-color,border-color] [&_svg:not([class*='size-'])]:size-4;
   }
 
   .pk-toggle-variant-default {
@@ -3065,16 +3154,19 @@
   }
 
   .pk-toggle-size-default {
-    @apply h-8 min-w-8 px-2.5 has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2;
+    @apply min-w-8 px-2.5 has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2;
+    height: var(--bar-field, calc(var(--spacing) * 8));
   }
 
   /* The sm contract (MARK: Button): 28px, radius min(radius-md, 10px), 13px text. */
   .pk-toggle-size-sm {
-    @apply h-7 min-w-7 rounded-[min(var(--radius-md),10px)] px-2.5 text-[0.8125rem] has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 [&_svg:not([class*='size-'])]:size-3.5;
+    @apply min-w-7 rounded-[min(var(--radius-md),10px)] px-2.5 text-[0.8125rem] has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 [&_svg:not([class*='size-'])]:size-3.5;
+    height: var(--bar-field, calc(var(--spacing) * 7));
   }
 
   .pk-toggle-size-lg {
-    @apply h-9 min-w-9 px-2.5 has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2;
+    @apply min-w-9 px-2.5 has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2;
+    height: var(--bar-field, calc(var(--spacing) * 9));
   }
 
   /* MARK: Toggle Group */
@@ -3104,7 +3196,8 @@
 
   /* MARK: Input Group */
   .pk-input-group {
-    @apply border-input dark:bg-input-fill/30 data-[control-invalid]:ring-destructive/30 data-[control-invalid]:ring-offset-destructive data-[control-invalid]:border-destructive data-[control-disabled]:bg-input-fill/25 dark:data-[control-disabled]:bg-input-fill/40 data-[control-disabled]:border-input/50 data-[disabled=true]:bg-input-fill/25 dark:data-[disabled=true]:bg-input-fill/40 data-[disabled=true]:border-input/50 h-8 rounded-lg border in-data-[slot=combobox-content]:focus-within:border-inherit in-data-[slot=combobox-content]:focus-within:ring-0 data-[has-block-end]:h-auto data-[has-block-end]:flex-col data-[has-block-start]:h-auto data-[has-block-start]:flex-col data-[has-block-end]:[&>input]:pt-3 data-[has-block-start]:[&>input]:pb-3 data-[has-inline-end]:[&>input]:pr-1.5 data-[has-inline-start]:[&>input]:pl-1.5 data-[control-focus-visible]:border-ring data-[control-focus-visible]:ring-3 data-[control-focus-visible]:ring-ring/30 data-[control-focus-visible]:ring-offset-1 data-[control-focus-visible]:ring-offset-ring;
+    @apply border-input dark:bg-input-fill/30 data-[control-invalid]:ring-destructive/30 data-[control-invalid]:ring-offset-destructive data-[control-invalid]:border-destructive data-[control-disabled]:bg-input-fill/25 dark:data-[control-disabled]:bg-input-fill/40 data-[control-disabled]:border-input/50 data-[disabled=true]:bg-input-fill/25 dark:data-[disabled=true]:bg-input-fill/40 data-[disabled=true]:border-input/50 rounded-lg border in-data-[slot=combobox-content]:focus-within:border-inherit in-data-[slot=combobox-content]:focus-within:ring-0 data-[has-block-end]:h-auto data-[has-block-end]:flex-col data-[has-block-start]:h-auto data-[has-block-start]:flex-col data-[has-block-end]:[&>input]:pt-3 data-[has-block-start]:[&>input]:pb-3 data-[has-inline-end]:[&>input]:pr-1.5 data-[has-inline-start]:[&>input]:pl-1.5 data-[control-focus-visible]:border-ring data-[control-focus-visible]:ring-3 data-[control-focus-visible]:ring-ring/30 data-[control-focus-visible]:ring-offset-1 data-[control-focus-visible]:ring-offset-ring;
+    height: var(--bar-field, calc(var(--spacing) * 8));
   }
 
   .pk-input-group[data-size="sm"] {
@@ -3119,12 +3212,14 @@
     }
 
     & > .pk-input-group-addon {
-      @apply py-1 text-[0.8125rem] [&>svg:not([class*='size-'])]:size-3.5;
+      @apply text-[0.8125rem] [&>svg:not([class*='size-'])]:size-3.5;
+      padding-block: var(--bar-inset, calc(var(--spacing) * 1));
     }
   }
 
   .pk-input-group-addon {
-    @apply text-muted-foreground h-auto gap-2 py-1.5 text-sm font-medium group-data-[disabled=true]/input-group:opacity-50 [&>kbd]:rounded-[calc(var(--radius)-5px)] [&>svg:not([class*='size-'])]:size-4;
+    @apply text-muted-foreground h-auto gap-2 text-sm font-medium group-data-[disabled=true]/input-group:opacity-50 [&>kbd]:rounded-[calc(var(--radius)-5px)] [&>svg:not([class*='size-'])]:size-4;
+    padding-block: var(--bar-inset, calc(var(--spacing) * 1.5));
   }
 
   /* A disabled group dims its parts, not itself: the control dims through its own :disabled
@@ -3577,7 +3672,8 @@
      height of whatever covers the scroller's top (a title bar laid over it). The head is padded
      (and pulled back by the same margin) so nothing shows between it and the edge above. */
   .pk-message-scroller-viewport :is([data-sticky-head][aria-expanded=true], .pk-trace-collapsible[data-open] > [data-sticky-head]) {
-    @apply sticky z-1 -my-1.5 py-1.5;
+    @apply z-1 -my-1.5 py-1.5;
+    position: var(--message-scroller-head-position, sticky);
     top: calc(var(--message-scroller-sticky-top, 0px) + var(--trace-sticky-inset, 0px));
   }
 
@@ -3659,6 +3755,11 @@
 
   .pk-code-block-line {
     @apply -mx-4 px-4 in-data-numbered:gap-x-3 before:min-w-6 before:text-end before:text-muted-foreground after:start-1 after:text-muted-foreground group-data-[size=sm]/code-block:-mx-2.5 group-data-[size=sm]/code-block:px-2.5;
+  }
+
+  /* As wide as its lines, which reach into the well's padding: a group clips what it draws. */
+  .pk-code-block-group {
+    @apply -mx-4 px-4 group-data-[size=sm]/code-block:-mx-2.5 group-data-[size=sm]/code-block:px-2.5;
   }
 
   /* The code-highlight step, not muted: on the light code well muted is a shade apart. */
@@ -3804,15 +3905,22 @@
   }
 
   .pk-segmented-size-sm {
-    @apply min-h-7 rounded-[min(var(--radius-md),10px)] p-0.5 gap-0.5;
+    @apply rounded-[min(var(--radius-md),10px)] px-0.5 gap-0.5;
+    height: var(--bar-field, auto);
+    min-height: var(--bar-inset, calc(var(--spacing) * 7));
+    padding-block: var(--bar-inset, calc(var(--spacing) * 0.5));
   }
 
   .pk-segmented-size-default {
-    @apply min-h-8;
+    height: var(--bar-field, auto);
+    min-height: var(--bar-inset, calc(var(--spacing) * 8));
+    padding-block: var(--bar-inset, 3px);
   }
 
   .pk-segmented-size-lg {
-    @apply min-h-9;
+    height: var(--bar-field, auto);
+    min-height: var(--bar-inset, calc(var(--spacing) * 9));
+    padding-block: var(--bar-inset, 3px);
   }
 
   .pk-segmented-item {
@@ -3993,23 +4101,23 @@
   }
 
   .pk-file-upload-overlay-variant-veil {
-    @apply bg-background/80 p-3;
+    @apply bg-background/80 p-6;
   }
 
   .pk-file-upload-overlay-variant-veil .pk-file-upload-overlay-card {
-    @apply border-input bg-card size-full justify-center gap-1.5 rounded-xl border-2 border-dashed px-6 py-8 text-center;
+    @apply bg-card w-full max-w-sm gap-2 rounded-xl border border-dashed p-6 text-center text-balance;
   }
 
   .pk-file-upload-overlay-variant-veil .pk-file-upload-overlay-icon {
-    @apply text-muted-foreground mb-1 [&_svg:not([class*='size-'])]:size-7;
+    @apply bg-muted text-foreground mb-2 size-8 justify-center rounded-lg [&_svg:not([class*='size-'])]:size-4;
   }
 
   .pk-file-upload-overlay-variant-veil .pk-file-upload-overlay-title {
-    @apply text-base font-medium wrap-break-word;
+    @apply font-heading text-sm font-medium tracking-tight wrap-break-word;
   }
 
   .pk-file-upload-overlay-description {
-    @apply text-muted-foreground text-xs wrap-break-word;
+    @apply text-muted-foreground text-sm/relaxed wrap-break-word;
   }
 
   .pk-file-upload-overlay-variant-frame {
@@ -4547,6 +4655,7 @@
      The row under the box: plain text with a mark each, no edge and no fill until one is pressed or
      pointed at. Its first mark stands on the text's own edge above it. */
   .pk-prompt-input-details {
+    display: var(--prompt-input-details-display, flex);
     gap: var(--spacing);
     padding: var(--spacing) calc(var(--spacing) * 2.5) 0;
 
@@ -4622,9 +4731,14 @@
      and lets the pointer through. */
   .pk-prompt-input-dock {
     position: relative;
+    display: flex;
     margin-top: calc(var(--spacing) * -3);
-    padding-top: calc(var(--spacing) * 3);
+    padding-block: calc(var(--spacing) * 3) calc(0.75rem + env(safe-area-inset-bottom, 0px));
     pointer-events: none;
+
+    &:not(:focus-within) {
+      display: var(--prompt-input-idle-display, flex);
+    }
 
     & > * {
       pointer-events: auto;
@@ -5092,6 +5206,101 @@
     @apply gap-1.5 text-xs text-muted-foreground [&_svg]:size-3.5;
   }
 
+  /* MARK: Org Chart */
+  /* Every box takes the same share of the width, between 11.5rem (ITEM_MIN in org-chart.tsx) and
+     16rem; as a single list, up to 28rem. A level is a row of the grid, so boxes of different
+     heights never meet; a box is moved across to its place. The lines are borders: from a box down
+     to the half of the gap below its row, and from there one elbow to each box under it. They
+     overlap where they share a way, so their colour is opaque. */
+  .pk-org-chart {
+    --org-chart-gap: --spacing(6);
+    --org-chart-drop: --spacing(4);
+    --org-chart-line: 1.5px solid color-mix(in oklab, var(--foreground) 28%, var(--background));
+    container-type: inline-size;
+  }
+
+  .pk-org-chart-grid {
+    @apply mx-auto justify-items-start gap-y-[calc(var(--org-chart-drop)*2)];
+    --org-chart-box: clamp(min(11.5rem, 100cqi), (100cqi + var(--org-chart-gap)) / var(--org-chart-width) - var(--org-chart-gap), 16rem);
+    --org-chart-step: calc(var(--org-chart-box) + var(--org-chart-gap));
+    width: calc(var(--org-chart-step) * var(--org-chart-width) - var(--org-chart-gap));
+  }
+
+  .pk-org-chart[data-single] > .pk-org-chart-grid {
+    --org-chart-box: min(100cqi, 28rem);
+  }
+
+  .pk-org-chart-place {
+    grid-column: 1;
+    width: var(--org-chart-box);
+    margin-inline-start: calc(var(--org-chart-step) * var(--org-chart-x));
+  }
+
+  .pk-org-chart-place[data-line]::before {
+    @apply pointer-events-none absolute bottom-full h-(--org-chart-drop) content-[""];
+    inset-inline-start: calc(50% - 0.75px);
+    border-inline-start: var(--org-chart-line);
+  }
+
+  .pk-org-chart-place[data-parent]::after {
+    @apply pointer-events-none -mb-(--org-chart-drop) flex-[1_0_var(--org-chart-drop)] content-[""];
+    margin-inline-start: calc(50% - 0.75px);
+    border-inline-start: var(--org-chart-line);
+  }
+
+  .pk-org-chart-place[data-line="after"]::before, .pk-org-chart-place[data-line="before"]::before {
+    width: calc(var(--org-chart-step) * var(--org-chart-to) + 1.5px);
+    border-block-start: var(--org-chart-line);
+  }
+
+  .pk-org-chart-place[data-line="after"]::before {
+    @apply rounded-ss-md;
+  }
+
+  .pk-org-chart-place[data-line="before"]::before {
+    @apply rounded-se-md;
+    inset-inline: auto calc(50% - 0.75px);
+    border-inline: 0 solid;
+    border-inline-end: var(--org-chart-line);
+  }
+
+  /* A list: a spine down its start side, with an elbow to each box. */
+  .pk-org-chart-list {
+    @apply ps-6;
+  }
+
+  .pk-org-chart-list > li {
+    @apply pt-2;
+  }
+
+  .pk-org-chart-list > li::before, .pk-org-chart-list > li:not(:last-child)::after {
+    @apply pointer-events-none absolute top-0 -start-3 w-3 content-[""];
+    border-inline-start: var(--org-chart-line);
+  }
+
+  .pk-org-chart-list > li::before {
+    @apply h-8 rounded-es-md;
+    border-block-end: var(--org-chart-line);
+  }
+
+  .pk-org-chart-list > li:not(:last-child)::after {
+    @apply h-full;
+  }
+
+  /* A list that hangs from the rail itself: its line comes down on the spine, not in the middle. */
+  .pk-org-chart-hung[data-line]::before {
+    inset-inline-start: --spacing(3);
+  }
+
+  .pk-org-chart-hung[data-line="after"]::before {
+    width: calc(var(--org-chart-step) * var(--org-chart-to) + 50% - --spacing(3) + 0.75px);
+  }
+
+  .pk-org-chart-hung[data-line="before"]::before {
+    width: calc(var(--org-chart-step) * var(--org-chart-to) - 50% + --spacing(3) + 2.25px);
+    inset-inline: auto calc(100% - --spacing(3) - 1.5px);
+  }
+
   /* MARK: Subagent Tree */
   /* A Tree whose rows read like SubagentChip's: avatar, name, tag, then figures and the status at
      the end. Rows stay 28px, as the tree's. */
@@ -5351,7 +5560,7 @@
     }
 
     [data-page-folding] .pk-chat-header-stats-icon {
-      transition-delay: var(--duration-spring-effects-fast), calc(0 * var(--duration-spring-effects-fast));
+      transition-delay: var(--duration-spring-effects-fast), 0s;
     }
   }
 
@@ -5361,7 +5570,7 @@
     }
 
     [data-page-folding] .pk-chat-header-stats-row {
-      transition-delay: var(--duration-spring-effects-fast), calc(0 * var(--duration-spring-effects-fast));
+      transition-delay: var(--duration-spring-effects-fast), 0s;
     }
   }
 }
@@ -5387,6 +5596,13 @@
   }
 
   :is(.pk-title-bar, .pk-title-bar-controls, [data-window-drag]) :is(button, a, input, select, textarea, [role="button"], [role="tab"], [role="separator"], [tabindex], [data-no-drag]) {
+    -webkit-app-region: no-drag;
+    app-region: no-drag;
+  }
+
+  /* What floats over such a box stays usable: a region of the page counts in the document's order,
+     whatever paints on top. A dock's header is dragged itself, to move the dock. */
+  :is([role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], [role="tooltip"], [data-slot="popover-content"], .pk-dock-header, [data-no-drag]) {
     -webkit-app-region: no-drag;
     app-region: no-drag;
   }
@@ -5730,6 +5946,17 @@
     &[data-side="right"] {
       width: var(--dock-box, var(--dock-size));
     }
+
+    /* A dock that arrives with the page's next step, and not with the page itself, opens. */
+    @starting-style {
+      &[data-appear][data-side="bottom"] {
+        height: 0;
+      }
+
+      &[data-appear][data-side="right"] {
+        width: 0;
+      }
+    }
   }
 
   /* Laid out at the open size whatever the box's size, anchored to the edge the dock opens from. */
@@ -5797,15 +6024,16 @@
 
   /* No wider than the strip: the only tab of a narrow dock cuts its label and keeps its close button. */
   .pk-dock-tab {
-    @apply relative flex shrink-0 items-center text-muted-foreground hover:not-has-data-active:bg-muted hover:text-foreground has-data-active:text-foreground h-7 max-w-[min(--spacing(48),100%)] rounded-md text-xs has-[[data-slot=dock-tab-trigger]:focus-visible]:ring-2 has-[[data-slot=dock-tab-trigger]:focus-visible]:ring-ring has-[[data-slot=dock-tab-trigger]:focus-visible]:ring-inset;
+    @apply relative flex shrink-0 items-center text-muted-foreground hover:not-has-data-active:bg-muted hover:text-foreground has-data-active:text-foreground max-w-[min(--spacing(48),100%)] rounded-md text-xs has-[[data-slot=dock-tab-trigger]:focus-visible]:ring-2 has-[[data-slot=dock-tab-trigger]:focus-visible]:ring-ring has-[[data-slot=dock-tab-trigger]:focus-visible]:ring-inset;
+    height: var(--bar-control, calc(var(--spacing) * 7));
   }
 
   .pk-dock-tab-trigger {
     @apply flex h-full min-w-0 items-center outline-none [&_svg]:pointer-events-none [&_svg]:shrink-0 gap-1.5 px-2 font-medium [&_svg:not([class*='size-'])]:size-3.5 in-[[data-slot=dock-tab][data-closable]]:pe-1;
   }
 
-  .pk-dock-tab-close {
-    @apply flex shrink-0 items-center justify-center text-muted-foreground hover:bg-foreground/8 hover:text-foreground me-1 size-5 rounded-sm transition-colors [&_svg]:size-3;
+  .pk-dock-tab-action {
+    @apply flex shrink-0 items-center justify-center text-muted-foreground hover:bg-foreground/8 hover:text-foreground last:me-1 size-5 rounded-sm transition-colors [&_svg]:size-3.5 data-[slot=dock-tab-close]:[&_svg]:size-3;
   }
 
   .pk-dock-actions {
@@ -5881,7 +6109,12 @@
      buttons on the line under it: squeezed beside them it would be too narrow for its placeholder.
      A flex-basis, not a width: the field's own full width is a utility. */
   .pk-page-header-actions {
-    @apply min-h-8 flex-wrap justify-start gap-2 self-start group-data-[size=sm]/page-header:min-h-7;
+    @apply flex-wrap justify-start gap-2 self-start;
+    min-height: var(--bar-inset, calc(var(--spacing) * 8));
+
+    [data-size="sm"] > & {
+      min-height: var(--bar-inset, calc(var(--spacing) * 7));
+    }
 
     &[data-wrapped] {
       @apply basis-full;
@@ -5934,10 +6167,11 @@
 
       /* The mark is as tall as the buttons on the line, whatever it is on a page's own header. */
       > .pk-page-header-media {
+        --mark: min(var(--spacing) * 7, var(--bar-control, var(--spacing) * 7));
         @apply -me-1 self-center;
 
         > * {
-          @apply size-7!;
+          @apply size-(--mark)!;
         }
       }
 
@@ -6376,6 +6610,21 @@
 
   .pk-stat-size-lg .pk-stat-value {
     @apply gap-x-3 text-4xl leading-10 @max-3xs/stat:text-3xl;
+  }
+
+  /* The action stands on the label's line and leaves the value the whole width, so what is under
+     that line stays where it is while the stat widens or narrows. A narrow stat (a phone) has the
+     action under everything else. */
+  .pk-stat-size-lg[data-has-action] > [data-slot=stat-label] {
+    @apply self-center @max-[31rem]/stat:col-span-full;
+  }
+
+  .pk-stat-size-lg[data-has-action] > [data-slot=stat-value] {
+    @apply col-span-full;
+  }
+
+  .pk-stat-size-lg[data-has-action] > [data-slot=stat-action] {
+    @apply row-span-1 flex-wrap gap-2 @max-[31rem]/stat:order-last @max-[31rem]/stat:col-span-full @max-[31rem]/stat:col-start-1 @max-[31rem]/stat:row-start-auto @max-[31rem]/stat:mt-3;
   }
 
   .pk-stat-unit {
@@ -7501,6 +7750,11 @@
   /* Under a finger each button is 40px, and the bar as tall as they are. */
   .pk-find-bar {
     @apply pointer-coarse:h-auto pointer-coarse:min-h-[40px];
+  }
+
+  /* Its lines keep their padding in a thin bar too. */
+  .pk-find-bar > .pk-input-group-addon {
+    --bar-inset: initial;
   }
 
   .pk-find-bar-controls > .pk-input-group-button-size-icon-xs {

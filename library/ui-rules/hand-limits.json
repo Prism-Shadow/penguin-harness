@@ -51,7 +51,10 @@
   "library/session": {
     "box": 11,
     "color": 2,
+    "excused-box": 2,
     "excused-raw-control": 1,
+    "excused-size": 1,
+    "excused-svg": 1,
     "forced": 5,
     "frame": 15,
     "reach": 26,
@@ -186,7 +189,7 @@
   "packages/web": {
     "box": 11,
     "color": 8,
-    "css": 87,
+    "css": 80,
     "excused-raw-control": 1,
     "excused-role": 1,
     "forced": 8,
