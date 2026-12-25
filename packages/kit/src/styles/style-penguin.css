@@ -1866,7 +1866,7 @@
     @apply cursor-pointer hover:bg-accent active:bg-accent-pressed has-focus-visible:bg-accent;
   }
 
-  label.pk-item [data-disabled] {
+  label.pk-item [data-disabled]:not([data-disabled] *) {
     @apply opacity-50;
   }
 
