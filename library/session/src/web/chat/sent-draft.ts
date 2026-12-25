@@ -44,6 +44,7 @@ import {
   type SendingMark,
 } from "./draft-cache";
 import { findDraftSession, removeDraftSession, saveDraftSession } from "./draft-sessions";
+import { HeldDraft } from "./session-box-draft";
 import { ensureSessionUiSnapshot } from "./session-ui-state";
 import { holdTyping } from "./type-ahead";
 import { parseUserMessageBody } from "./user-message-body";
@@ -171,15 +172,10 @@ export function passOn(
   uiScopeKey: string | null,
 ): void {
   const { text, skills, references, tray } = sent.handOver();
-  const id = randomHex(16);
-  const keep = (text: string) => {
-    if (userId === null) return;
-    const picked = skills.length > 0 ? { skills } : {};
-    saveDraft(sessionDraftKey(userId, sessionId), { id, text, ...picked });
-  };
+  const held = new HeldDraft(userId === null ? null : sessionDraftKey(userId, sessionId), skills);
   // In the same step as `handOver`, so that no key falls between the two boxes.
-  holdTyping(sent.box, sessionId, text, keep);
-  if (text !== "" || skills.length > 0) keep(text);
+  holdTyping(sent.box, sessionId, text, held);
+  if (text !== "" || skills.length > 0) held.save(text);
   const composer = ensureSessionUiSnapshot(uiScopeKey, sessionId)?.composer;
   if (!composer) return;
   if (references.length > 0) composer.references = references;
