@@ -26,10 +26,16 @@
  * that slot. A plugin published to npm states the oldest platform it needs.
  */
 export type { Channels, Clock, Config, Db, Desktop, Log, Paths } from "../hmr/capabilities.js";
-export type { Users } from "@prismshadow/penguin-library-auth";
+export type { Auth, Users } from "@prismshadow/penguin-library-auth";
+export type { LiveStreams } from "@prismshadow/penguin-library-auth/live-streams";
 export type { SessionDrivers, SessionIndex } from "@prismshadow/penguin-library-session";
 export type { Settings, UiPrefsStore } from "@prismshadow/penguin-library-setting";
-export type { Access, ProjectConfigStore, Projects } from "@prismshadow/penguin-library-project";
+export type {
+  Access,
+  ProjectConfigStore,
+  ProjectEvents,
+  Projects,
+} from "@prismshadow/penguin-library-project";
 export type {
   SessionCategory,
   TraceIndex,
@@ -54,6 +60,15 @@ export {
   errorBody,
   isHttpError,
 } from "@prismshadow/penguin-library-http/errors";
+export {
+  eventStream,
+  liveEventStream,
+  type EventSink,
+  type LiveEventStreamOptions,
+  type StreamRevocation,
+} from "@prismshadow/penguin-library-http/event-stream";
+export { streamRevocation } from "../http/sse.js";
+export { HEARTBEAT_MS } from "@prismshadow/penguin-library-http/heartbeat";
 export { publicOriginOf } from "@prismshadow/penguin-library-http/public-origin";
 export { parseNonNegativeInt, readJson } from "@prismshadow/penguin-library-http/validate";
 export { listingViewOfRequest } from "@prismshadow/penguin-library-session/runtime/listing-view";

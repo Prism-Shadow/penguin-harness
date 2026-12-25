@@ -15,7 +15,6 @@ import { Bind, Module } from "@prismshadow/penguin-core/kernel";
 import "./browser.css";
 import { mainPanelDefinition as mainPanelbuiltin_browser } from "./main-dock-panel";
 import { BuiltinBrowserLayer } from "./browser-layer";
-import { builtinBrowserUserEvents } from "./browser-events";
 import { adoptBrowserSession } from "./browser-actions";
 import { followDockScope } from "./dock-scope";
 import { browserLinkAction } from "./link-row";
@@ -28,7 +27,6 @@ import { invalidateSlotClips } from "./slot-registry";
       { id: "builtin-browser.server", module: "BuiltinBrowserModule" },
     ],
     "WebAppModule.layers": [{ id: "builtin-browser.layer", order: 30 }],
-    "SessionsModule.userEvents": [{ id: "builtin-browser.events", order: 20 }],
     "DockModule.panels": [
       {
         id: "builtin-browser.panel",
@@ -68,7 +66,6 @@ import { invalidateSlotClips } from "./slot-registry";
 })
 export class BuiltinBrowserModule {
   @Bind("builtin-browser.layer") layer = BuiltinBrowserLayer;
-  @Bind("builtin-browser.events") events = builtinBrowserUserEvents;
   @Bind("builtin-browser.panel") panel = { mainDefinitions: [mainPanelbuiltin_browser] };
   @Bind("builtin-browser.scope") scope = followDockScope;
   @Bind("builtin-browser.layout") layout = invalidateSlotClips;

@@ -122,6 +122,7 @@ export function provideTestHost(overrides: Partial<WebHost> = {}): TestHostRecor
     formatBytes: (bytes) => `${bytes}B`,
     useFormatMoney: () => (usd) => `$${usd}`,
     subscribeUserEvents: () => () => undefined,
+    openEventStream: () => () => undefined,
     startDownload: async (request) => `download-${record.downloads.push(request)}`,
     useDownload: () => null,
     retryDownload: async () => undefined,

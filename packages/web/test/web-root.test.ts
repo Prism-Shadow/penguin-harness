@@ -95,7 +95,6 @@ import {
 } from "@prismshadow/penguin-library-organization/web/company/company-state";
 import { ShortcutRuntime } from "@prismshadow/penguin-library-setting/web/shortcut-runtime";
 import { BuiltinBrowserLayer } from "../../../plugins/browser-automation/src/web/browser-layer";
-import { builtinBrowserUserEvents } from "../../../plugins/browser-automation/src/web/browser-events";
 import { scheduleUserEvents } from "@prismshadow/penguin-library-session/web/schedules/schedule-store";
 import { SettingsLayer } from "@prismshadow/penguin-library-setting/web/settings-layer";
 import { DockScope } from "@prismshadow/penguin-library-session/web/dock/dock-scope";
@@ -341,8 +340,8 @@ describe("the booted shell slots", () => {
     ]);
   });
 
-  it("dispatches user events to company, the built-in browser and schedules, in that order", () => {
-    expect(userEvents).toEqual([companyUserEvents, builtinBrowserUserEvents, scheduleUserEvents]);
+  it("dispatches user events to company and schedules, in that order", () => {
+    expect(userEvents).toEqual([companyUserEvents, scheduleUserEvents]);
   });
 });
 

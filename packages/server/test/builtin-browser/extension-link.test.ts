@@ -38,12 +38,12 @@ import {
   ExtensionPairing,
   extensionUpgrade,
   PENGUIN_EXTENSION_ID,
+  subscribeBrowserEvents,
 } from "./plugin.js";
 import { attachUpgradeSeam } from "../../src/hmr/upgrade-seam.js";
 import type { UpgradeSurface } from "../../src/hmr/upgrade-seam.js";
 import { openDatabase } from "@prismshadow/penguin-library-db";
 import { BrowserExtensionsRepo } from "@prismshadow/penguin-library-machine/browser-extensions";
-import { userChannelKey } from "@prismshadow/penguin-library-http/user-channel";
 import { apiClient, createTestApp, loginAdmin, provisionUser, waitFor } from "../helpers.js";
 import type { TestApp } from "../helpers.js";
 
@@ -158,17 +158,18 @@ describe("the extension socket of the real platform", () => {
   let port: number;
   let alice: ReturnType<typeof apiClient>;
   let events: BuiltinBrowserServerEvent[];
+  let stopEvents: () => void;
 
   beforeEach(async () => {
     t = await createTestApp({ plugins: browserPlugin() });
     port = await listen(async () => t.deps.tree.api<UpgradeSurface>("HttpCoreModule", "Http"));
-    alice = apiClient(t.app, (await provisionUser(t.app, "alice")).cookie);
+    const aliceCookie = (await provisionUser(t.app, "alice")).cookie;
+    alice = apiClient(t.app, aliceCookie);
     events = [];
-    t.deps.channels
-      .get(userChannelKey("alice"))
-      .subscribe((evt) => events.push(JSON.parse(evt.data) as BuiltinBrowserServerEvent));
+    stopEvents = await subscribeBrowserEvents(t.app, aliceCookie, events);
   });
   afterEach(async () => {
+    stopEvents();
     await t.cleanup();
   });
 

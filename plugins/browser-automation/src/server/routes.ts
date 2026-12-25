@@ -83,13 +83,16 @@ import {
   HttpError,
   badRequest,
   errorBody,
+  liveEventStream,
   closeSessionResources,
   countSessionResources,
   type AppEnv,
   type SessionResourceAccess,
+  type StreamRevocation,
   publicOriginOf,
   requireHuman,
 } from "@prismshadow/penguin-server/plugin";
+import type { BrowserEventFeed } from "./event-feed.js";
 import { isPenguinExtensionOrigin } from "./extension-origin.js";
 import type { ExtensionPairing } from "./extension-pairing.js";
 import { BrowserUnavailableError } from "./service.js";
@@ -239,6 +242,10 @@ export interface BrowserRouteDeps {
   pairing?: ExtensionPairing;
   /** Whether the forwarded headers name the public origin (config.trustProxy). */
   trustProxy?: boolean;
+  /** Plugin-owned per-user live event feed for `GET /api/builtin-browser/events`. */
+  events?: BrowserEventFeed;
+  /** Optional session revocation hook for `GET /api/builtin-browser/events`. */
+  revocation?: (c: Context<AppEnv>, user: { userId: string }) => StreamRevocation;
   /**
    * The machine of the Project that holds `sessionId` — only `machineId` asked when it is given —
    * or null when none does: a conversation on a machine, whose pages this server holds (the
@@ -322,6 +329,20 @@ export function builtinBrowserRoutes(
     }
     return { extensions: browser.extensions, pairing: deps.pairing };
   };
+
+  app.get("/events", (c) => {
+    const feed = deps.events;
+    if (feed === undefined) {
+      throw new HttpError(503, "browser_unavailable", "The browser event stream is unavailable.");
+    }
+    const host = c.req.query("host") === "1";
+    const userId = c.var.user.userId;
+    return liveEventStream(
+      c,
+      (send, close) => feed.subscribe(userId, { host, send, close }),
+      { revocation: deps.revocation?.(c, c.var.user) },
+    );
+  });
 
   app.get("/status", async (c) =>
     c.json((await browser.status(queryActor(c), sessionIdQuery(c))) satisfies BuiltinBrowserStatus),

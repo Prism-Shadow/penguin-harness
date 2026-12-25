@@ -641,7 +641,6 @@ type ServerEvent =
   | ToolBindingsChangedEvent
   | PluginModulesChangedEvent
   | CompanyServerEvent
-  | BuiltinBrowserServerEvent
   | MachineServerEvent;
 type MachineServerEvent = MachinesChangedEvent | MachineRelayEvent<ServerEvent>;
 export type MachineEvent = MachineEventEnvelope<ServerEvent>;
