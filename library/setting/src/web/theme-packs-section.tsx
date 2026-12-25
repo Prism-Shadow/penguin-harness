@@ -139,7 +139,8 @@ export function ThemePacksSection() {
     const show = () => reason.scrollIntoView({ block: "nearest" });
     show();
     // It opens from no height: once it has its own, a reason of several lines comes in whole.
-    void Promise.allSettled(reason.getAnimations().map((motion) => motion.finished)).then(show);
+    const opening = reason.getAnimations?.() ?? [];
+    void Promise.allSettled(opening.map((motion) => motion.finished)).then(show);
   }, [refused, importRow]);
   const [replacing, setReplacing] = useState<PendingReplace | null>(null);
   const [removing, setRemoving] = useState<ThemeEntry | null>(null);
