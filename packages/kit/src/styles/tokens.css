@@ -190,6 +190,9 @@
      step toward ink. The shares differ by mode, further down. */
   --color-destructive-label: color-mix(in oklab, var(--destructive) var(--destructive-label-share), var(--foreground));
   --color-destructive-label-hover: color-mix(in oklab, var(--destructive) var(--destructive-label-hover-share), var(--foreground));
+  /* A count on an icon: solid, since the icon's lines run under it. */
+  --color-count: color-mix(in oklab, var(--muted-foreground) 25%, var(--background));
+  --color-count-attention: color-mix(in oklab, var(--warning) 45%, var(--background));
   --color-success-foreground: var(--success-foreground);
   --color-warning: var(--warning);
   --color-warning-foreground: var(--warning-foreground);

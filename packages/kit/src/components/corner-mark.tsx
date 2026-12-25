@@ -73,8 +73,8 @@ function CornerCount({
         MARK,
         // Opaque over a coloured icon, and pale enough for the text's own colour.
         tone === "attention"
-          ? "bg-[color-mix(in_oklab,var(--warning)_45%,var(--background))]"
-          : "bg-[color-mix(in_oklab,var(--muted-foreground)_25%,var(--background))]",
+          ? "bg-count-attention"
+          : "bg-count",
         className
       )}
       {...props}
