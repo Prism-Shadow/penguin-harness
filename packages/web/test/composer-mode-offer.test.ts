@@ -8,12 +8,25 @@
  *   send carries it.
  * - Given an Agent that has it, the menu lists it as a switch and offers no install.
  * - Given the install refused, the reason is toasted, the mode stays off and is still offered.
+ * - Given the library answers while the menu is open, the menu keeps the rows it opened with, and
+ *   lists the mode the next time.
+ * - A mode's icon is read once the mode is known, before the menu is opened.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { toastStore } from "@prismshadow/penguin-ui";
 import type { PluginItem } from "@prismshadow/penguin-server/api";
 import { S } from "../src/lib/strings";
-import { button, click, hasButton, type, unmountAll, waitFor } from "./helpers/dom";
+import {
+  button,
+  click,
+  hasButton,
+  settle,
+  type,
+  unmountAll,
+  waitFor,
+  waitForMotion,
+} from "./helpers/dom";
+import { json } from "./helpers/fetch";
 import { draftWorld, mountDraft } from "./helpers/draft-world";
 
 // The page's socket is the test's to drive (see draft-send.test.ts for the one seam).
@@ -41,6 +54,8 @@ const PLAN = {
 beforeEach(() => toastStore.setState({ items: [] }));
 afterEach(async () => {
   await unmountAll();
+  vi.unstubAllGlobals();
+  Reflect.deleteProperty(HTMLImageElement.prototype, "decode");
   localStorage.clear();
   sessionStorage.clear();
 });
@@ -53,12 +68,22 @@ const planRow = () =>
     b.textContent?.includes("Plan mode"),
   );
 
-/** The draft page with its library read, and the "+" menu open. */
-async function openPlusMenu() {
+/** The draft page, with the "+" button there. */
+async function mountComposer() {
   await mountDraft();
   await waitFor(() => composer() !== null);
   await waitFor(() => hasButton(S.chat.plusMenu), 40);
-  await click(button(S.chat.plusMenu));
+}
+
+/** The draft page with its library read, and the "+" menu open: it lists the modes known by then. */
+async function openPlusMenu() {
+  await mountComposer();
+  for (let i = 0; i < 40; i++) {
+    await click(button(S.chat.plusMenu));
+    if (planRow() !== undefined) return;
+    await click(button(S.chat.plusMenu));
+  }
+  throw new Error("the menu never listed the mode");
 }
 
 describe("a composer mode the Agent lacks", () => {
@@ -132,5 +157,55 @@ describe("a composer mode the Agent lacks", () => {
     expect(hasButton(planChip())).toBe(false);
     await click(button(S.chat.plusMenu));
     expect(planRow()?.textContent?.endsWith(S.chat.switchInstall)).toBe(true);
+  });
+
+  it("does not come into a menu that is open: it is there the next time", async () => {
+    let answerLibrary = () => {};
+    const held = new Promise<void>((resolve) => (answerLibrary = resolve));
+    draftWorld({
+      extra: ({ method, path }) => {
+        if (method !== "GET") return undefined;
+        if (path === "/api/plugins")
+          return held.then(() =>
+            json({ groups: [{ id: "other", title: "Other", plugins: [PLAN] }] }),
+          );
+        if (path.endsWith("/plugins"))
+          return json({
+            skills: [],
+            hooks: [{ name: "plan", description: "", version: "", events: ["user_prompt"] }],
+            mcpServers: [],
+            workbenches: [],
+          });
+        return undefined;
+      },
+    });
+    await mountComposer();
+    await click(button(S.chat.plusMenu));
+    const rows = () => document.querySelectorAll('[role="menu"] [role^="menuitem"]').length;
+    const before = rows();
+    expect(before).toBeGreaterThan(0);
+    answerLibrary();
+    // The composer knows the mode by now: its slash menu would list it.
+    for (let i = 0; i < 20; i++) await settle();
+    expect(rows()).toBe(before);
+    await click(button(S.chat.plusMenu));
+    await click(button(S.chat.plusMenu));
+    expect(planRow()).toBeDefined();
+    expect(rows()).toBe(before + 1);
+  });
+
+  it("has its icon read before the menu is opened", async () => {
+    const icon = { url: "/api/plugins/plan/icon?rev=1", tint: true };
+    const read: string[] = [];
+    vi.stubGlobal("requestIdleCallback", (next: () => void) => setTimeout(next));
+    vi.stubGlobal("cancelIdleCallback", clearTimeout);
+    HTMLImageElement.prototype.decode = function () {
+      read.push(this.getAttribute("src")!);
+      return Promise.resolve();
+    };
+    draftWorld({ plugins: { library: [{ ...PLAN, icon }], hooks: ["plan"] } });
+    await mountComposer();
+    await waitForMotion(() => read.includes(icon.url));
+    expect(document.querySelector('[role="menu"]')).toBeNull();
   });
 });
