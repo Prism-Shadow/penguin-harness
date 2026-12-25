@@ -268,12 +268,92 @@ export function configuredNpmRegistry(): string | undefined {
  * does not.
  */
 
-interface NpmCommand {
+export interface NpmCommand {
   /** What this candidate is, in the error shown when nothing is found. */
   label: string;
   /** The spawn executable and the args every install command is appended to. */
   file: string;
   argv: readonly string[];
+  /** True when `file` is a Windows batch shim that must be wrapped in escaped `cmd.exe /d /s /c`. */
+  useCmdShim?: boolean;
+}
+
+const WIN_CMD_META = /[()%!^"<>&|]/g;
+
+/** Escapes `cmd.exe` metacharacters with `^`. */
+function escapeWinCmdMeta(value: string): string {
+  return value.replace(WIN_CMD_META, "^$&");
+}
+
+/**
+ * Quotes one argument for a `.cmd` shim invoked via `cmd.exe /d /s /c` with
+ * `windowsVerbatimArguments: true` (matching cross-spawn): MSVC quote rules first, then
+ * double-escaping cmd metacharacters so both the outer `cmd.exe` and the batch shim's `%*`
+ * pass `^`, `>`, `<`, `|`, `&`, `%`, and `"` verbatim to Node.
+ */
+export function escapeWinCmdArg(arg: string): string {
+  const quoted = `"${arg.replace(/(\\*)"/g, '$1$1\\"').replace(/(\\*)$/, "$1$1")}"`;
+  return escapeWinCmdMeta(escapeWinCmdMeta(quoted));
+}
+
+/**
+ * Resolves a Windows PATH `npm` match to the safest direct executable:
+ * 1. Sibling `node.exe` + `node_modules\npm\bin\npm-cli.js` (standard Node.js install — no shell).
+ * 2. Direct `.exe`/`.com` binary (e.g. Scoop or Volta shims — no shell).
+ * 3. Batch shim fallback via `cmd.exe /d /s /c` with verbatim escaped arguments.
+ */
+export function resolveWindowsPathNpm(
+  onPath: string,
+  fileExists: (target: string) => boolean = existsSync,
+): NpmCommand {
+  const dir = path.win32.dirname(onPath);
+  const siblingNode = path.win32.join(dir, "node.exe");
+  const siblingCli = path.win32.join(dir, "node_modules", "npm", "bin", "npm-cli.js");
+  if (fileExists(siblingNode) && fileExists(siblingCli)) {
+    return {
+      label: `npm on PATH (${onPath})`,
+      file: siblingNode,
+      argv: [siblingCli],
+    };
+  }
+  if (/\.(?:exe|com)$/i.test(onPath)) {
+    return {
+      label: `npm on PATH (${onPath})`,
+      file: onPath,
+      argv: [],
+    };
+  }
+  return {
+    label: `npm on PATH (${onPath})`,
+    file: "npm",
+    argv: [],
+    useCmdShim: true,
+  };
+}
+
+/** Builds the final spawn executable, argv, and verbatim flag for one npm invocation. */
+export function buildNpmSpawn(
+  command: NpmCommand,
+  args: readonly string[],
+  comSpec: string = process.env.ComSpec || "cmd.exe",
+): { file: string; argv: string[]; windowsVerbatimArguments: boolean } {
+  if (command.useCmdShim === true) {
+    const cmdLine = [
+      escapeWinCmdMeta(command.file),
+      ...command.argv.map(escapeWinCmdArg),
+      ...args.map(escapeWinCmdArg),
+    ].join(" ");
+    return {
+      file: comSpec,
+      argv: ["/d", "/s", "/c", `"${cmdLine}"`],
+      windowsVerbatimArguments: true,
+    };
+  }
+  return {
+    file: command.file,
+    argv: [...command.argv, ...args],
+    windowsVerbatimArguments: false,
+  };
 }
 
 const npmCandidates = (): { candidates: readonly NpmCommand[]; notes: readonly string[] } => {
@@ -298,14 +378,9 @@ const npmCandidates = (): { candidates: readonly NpmCommand[]; notes: readonly s
   }
   const onPath = which.sync("npm", { nothrow: true });
   if (onPath !== null) {
-    // On Windows the PATH entry is a batch file, which node refuses to spawn directly
-    // (`spawn EINVAL`), so cmd.exe runs it — a real executable; `/d` skips AutoRun scripts,
-    // `/s /c` runs the rest as given, each argument quoted by Node (the same line
-    // cross-spawn builds for cmd shims). The bare `npm` name, so cmd.exe resolves it as it
-    // would for any consumer, whatever shim form the machine carries.
     candidates.push(
       process.platform === "win32"
-        ? { label: `npm on PATH (${onPath})`, file: "cmd.exe", argv: ["/d", "/s", "/c", "npm"] }
+        ? resolveWindowsPathNpm(onPath)
         : { label: `npm on PATH (${onPath})`, file: "npm", argv: [] },
     );
   } else {
@@ -365,14 +440,15 @@ export async function npm(
   cwd = prefix,
   window = INSTALL_TIMEOUT_MS,
 ): Promise<string> {
-  const command = npmCommand();
+  const spec = buildNpmSpawn(npmCommand(), args);
   try {
     // Stopped with its scripts when the install it runs for is cancelled (process-tree.ts).
-    const { stdout } = await runChild(command.file, [...command.argv, ...args], {
+    const { stdout } = await runChild(spec.file, spec.argv, {
       cwd,
       timeout: window,
       maxBuffer: 8 * 1024 * 1024,
       env: process.env,
+      windowsVerbatimArguments: spec.windowsVerbatimArguments,
     });
     return stdout;
   } catch (err) {
