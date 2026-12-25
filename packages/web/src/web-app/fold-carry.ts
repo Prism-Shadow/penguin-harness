@@ -816,6 +816,12 @@ export function carry(before: Snapshot, edge: Edge): Carried {
     cancelAnimationFrame(waiting);
   };
 
+  /** Keeps every part at the end of its way until it is let go of. */
+  const stay = () => {
+    held = true;
+    for (const { running } of parts) running.effect!.updateTiming({ fill: "forwards" });
+  };
+
   return {
     turn(back) {
       stop();
@@ -823,11 +829,10 @@ export function carry(before: Snapshot, edge: Edge): Carried {
       const turned = parts.map((part) => ({ ...part, running: run(part.el, part.path, back) }));
       for (const { running } of parts) running.cancel();
       parts = turned;
+      // A short way back can be over before a busy page has its turn.
+      stay();
     },
-    hold() {
-      held = true;
-      for (const { running } of parts) running.effect!.updateTiming({ fill: "forwards" });
-    },
+    hold: stay,
     end() {
       stop();
       joins.disconnect();
