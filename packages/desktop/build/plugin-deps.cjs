@@ -213,6 +213,7 @@ async function syncDesktopPluginDeps(context) {
   });
 }
 
+syncDesktopPluginDeps.resolveAppDir = resolveAppDir;
 syncDesktopPluginDeps.desktopTargetEnv = desktopTargetEnv;
 syncDesktopPluginDeps.syncTargetPluginDeps = syncTargetPluginDeps;
 module.exports = syncDesktopPluginDeps;
