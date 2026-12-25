@@ -228,7 +228,8 @@ export interface MessagingBindingEditorState {
   /**
    * A flow OUTSIDE the form saved this channel's binding — either scan-to-connect, whose
    * credentials never pass through the browser. Folds the result into that channel's facts
-   * and the form baseline, exactly as a Save would.
+   * and the form baseline, as a Save would, but the reply options stay as they are set on the
+   * form: a scan stores the bot alone, so one changed before it is still to be saved.
    */
   adoptBinding(binding: MessagingBindingInfo): void;
   save(): Promise<void>;
@@ -472,6 +473,7 @@ export function useMessagingBinding(
     channel: MessagingChannel,
     binding: MessagingBindingInfo | null,
     status: MessagingRuntimeStatus,
+    keepReplyOptions = false,
   ): void => {
     setChannels((prev) => ({ ...prev, [channel]: factsOf(binding, status) }));
     if (known.current !== null) {
@@ -480,7 +482,14 @@ export function useMessagingBinding(
     }
     if (binding !== null) {
       const sub = { [channel]: bindingsToForm([binding])[channel] } as Partial<MessagingFormState>;
-      setForm((prev) => (prev ? { ...prev, ...sub } : prev));
+      setForm((prev) => {
+        if (prev === null) return prev;
+        const next = { ...prev, ...sub };
+        if (!keepReplyOptions) return next;
+        const { linePerMessage, finalReplyOnly, renderMarkdown } = prev[channel];
+        const kept = { linePerMessage, finalReplyOnly, renderMarkdown };
+        return { ...next, [channel]: { ...next[channel], ...kept } };
+      });
       setBaseline((prev) => (prev ? { ...prev, ...sub } : prev));
     }
   };
@@ -605,7 +614,7 @@ export function useMessagingBinding(
     enableGate,
     saveButtonId,
     adoptBinding: (binding) =>
-      applyChannel(binding.channel, binding, channels[binding.channel].status),
+      applyChannel(binding.channel, binding, channels[binding.channel].status, true),
     save,
     toggleEnabled,
     testConnection,
