@@ -390,7 +390,7 @@ function Begin({
   if (steps.length === 0) return <Links title={title} links={links} locale={locale} />;
   return (
     <Block title={title}>
-      <ol className="map-steps">
+      <ol className="map-begin">
         {steps.map((step, index) => (
           <li key={step.en}>
             <span className="map-number" aria-hidden="true">

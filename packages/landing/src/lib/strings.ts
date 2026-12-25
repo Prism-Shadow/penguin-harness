@@ -972,10 +972,22 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
     first: {
       title: "第一次用",
       steps: [
-        { title: "下载并打开", line: "Windows、macOS 和 Linux 都有。", href: "/download/" },
-        { title: "接上一个 AI 模型", line: "在模型库里选一家，填上它给你的密钥。" },
-        { title: "说出想做的事", line: "像发消息一样写一句话，它就开始做。" },
-      ] as { title: string; line: string; href?: string }[],
+        {
+          title: "下载并打开",
+          line: "装好桌面应用，打开就能用，不用注册。",
+          href: "/download/",
+        },
+        {
+          title: "连接一个模型",
+          line: "它会请你连接一家模型公司：点「连接」，或填入在那家网站上领的密钥。用模型通常要付费。",
+          href: "/map/capabilities/model/",
+        },
+        {
+          title: "说第一句话",
+          line: "比如：帮我写一份周末出行计划，存成一个文件。",
+          href: "/map/capabilities/chat/",
+        },
+      ],
     },
     example: {
       menu: "跟着例子走",

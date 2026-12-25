@@ -974,18 +974,23 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
       repository: "Repository",
     },
     first: {
-      title: "The first time",
+      title: "First time here",
       steps: [
         {
-          title: "Download and open it",
-          line: "For Windows, macOS and Linux.",
+          title: "Download and open",
+          line: "Install the desktop app and open it. There is nothing to sign up for.",
           href: "/download/",
         },
         {
-          title: "Connect an AI model",
-          line: "Pick a company under Model and enter the key it gave you.",
+          title: "Connect a model",
+          line: "It asks you to connect a model company: select Connect, or paste a key from its website. Using a model usually costs money.",
+          href: "/map/capabilities/model/",
         },
-        { title: "Say what you want done", line: "Write one sentence, like a message. It starts." },
+        {
+          title: "Say the first thing",
+          line: "For example: write me a plan for a weekend trip and save it as a file.",
+          href: "/map/capabilities/chat/",
+        },
       ],
     },
     example: {

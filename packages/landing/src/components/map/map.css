@@ -352,16 +352,16 @@
   font-weight: 500;
   line-height: 1;
 }
-.map-steps li {
+.map-begin li {
   display: flex;
   gap: 0.625rem;
   font-size: 0.9375rem;
   line-height: 1.5rem;
 }
-.map-steps li + li {
+.map-begin li + li {
   margin-top: 0.5rem;
 }
-.map-steps + * {
+.map-begin + * {
   margin-top: 0.875rem;
 }
 .map-block {

@@ -99,7 +99,7 @@ export function Features({
                 <span className="map-number" aria-hidden="true">
                   {index + 1}
                 </span>
-                {href ? <Link to={href}>{title}</Link> : title}
+                <Link to={href}>{title}</Link>
               </strong>
               <span>{line}</span>
             </li>

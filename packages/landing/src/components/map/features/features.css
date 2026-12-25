@@ -168,6 +168,7 @@
   margin-right: 0.375rem;
 }
 .ft-row ol > li > span {
+  text-wrap: pretty;
   padding-left: 2rem;
 }
 .ft-row a {

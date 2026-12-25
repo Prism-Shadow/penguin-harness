@@ -204,12 +204,24 @@ test("an example goes step by step, and numbers the features it passes", async (
 test("the head and the first step lead to the download", async ({ page }) => {
   for (const link of [
     (map) => map.locator(".map-top").getByRole("link", { name: "Download" }),
-    (map) => features(map).getByRole("listitem").filter({ hasText: "1" }).getByRole("link"),
+    (map) =>
+      features(map)
+        .getByRole("listitem")
+        .filter({ hasText: "Download and open" })
+        .getByRole("link"),
   ]) {
     await open(page);
     await link(page).first().click();
     await expect(page).toHaveURL(/\/download\/$/);
   }
+});
+
+test("a feature says what to know before relying on it, and how to begin", async ({ page }) => {
+  await open(page, "/map/capabilities/chat/");
+  await expect(drawer(page).locator(".map-caution")).toBeVisible();
+  const begin = drawer(page).getByRole("heading", { name: "How to begin" }).locator("..");
+  expect(await begin.getByRole("listitem").count()).toBeGreaterThan(2);
+  await expect(begin.getByRole("link").first()).toBeVisible();
 });
 
 test("a drawer that goes on below says so, until its end is in sight", async ({ page }) => {
