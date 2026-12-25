@@ -208,11 +208,13 @@
 @source inline("border");
 @source inline("border-(--color-border)");
 @source inline("border-0");
+@source inline("border-2");
 @source inline("border-[1.5px]");
 @source inline("border-b");
 @source inline("border-border");
 @source inline("border-collapse");
 @source inline("border-dashed");
+@source inline("border-foreground/20");
 @source inline("border-l");
 @source inline("border-primary");
 @source inline("border-transparent");
@@ -504,6 +506,8 @@
 @source inline("group-data-horizontal/toggle-group:data-[spacing=0]:data-[variant=outline]:first:border-l");
 @source inline("group-data-nested-drawer-open/drawer-popup:opacity-0");
 @source inline("group-data-nested-drawer-swiping/drawer-popup:opacity-100");
+@source inline("group-data-over/dock-drop:bg-ring/15");
+@source inline("group-data-over/dock-drop:border-ring");
 @source inline("group-data-swiping/drawer-popup:select-none");
 @source inline("group-data-vertical/toggle-group:data-[spacing=0]:data-[variant=outline]:border-t-0");
 @source inline("group-data-vertical/toggle-group:data-[spacing=0]:data-[variant=outline]:first:border-t");
@@ -654,6 +658,8 @@
 @source inline("motion-fit");
 @source inline("motion-reduce:hidden");
 @source inline("motion-reduce:inline");
+@source inline("motion-safe:animate-in");
+@source inline("motion-safe:fade-in-0");
 @source inline("ms-auto");
 @source inline("mt-0.5");
 @source inline("mt-1.5");
@@ -694,6 +700,7 @@
 @source inline("p-2");
 @source inline("p-3");
 @source inline("p-4");
+@source inline("p-6");
 @source inline("p-px");
 @source inline("pb-1");
 @source inline("pb-1.5");
@@ -721,6 +728,7 @@
 @source inline("px-3");
 @source inline("py-0.5");
 @source inline("py-1");
+@source inline("py-1.5");
 @source inline("py-2");
 @source inline("py-3");
 @source inline("relative");
@@ -740,10 +748,12 @@
 @source inline("rounded-[inherit]");
 @source inline("rounded-full");
 @source inline("rounded-l-(--cell-radius)");
+@source inline("rounded-lg");
 @source inline("rounded-md");
 @source inline("rounded-none");
 @source inline("rounded-r-(--cell-radius)");
 @source inline("rounded-sm");
+@source inline("rounded-xl");
 @source inline("row-start-1");
 @source inline("rtl:**:[.rdp-button\_next>svg]:rotate-180");
 @source inline("rtl:**:[.rdp-button\_previous>svg]:rotate-180");
@@ -770,6 +780,7 @@
 @source inline("self-end");
 @source inline("self-start");
 @source inline("self-stretch");
+@source inline("shadow-16");
 @source inline("shadow-8");
 @source inline("shadow-none");
 @source inline("shrink");
@@ -898,3 +909,4 @@
 @source inline("z-50");
 @source inline("z-60");
 @source inline("z-[calc(1000-var(--toast-index))]");
+@source inline("z-[calc(var(--layer-drag-preview,140)-1)]");

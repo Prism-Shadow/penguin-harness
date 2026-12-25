@@ -372,8 +372,11 @@
     }
   }
 
+  /* Its ground lies under one that lets the page through, or that the thing has only under the
+     pointer: over other things nothing is see-through. */
   .pk-drag-picture {
     position: absolute;
+    background: var(--popover);
     display: grid;
     grid-template: 100% / 100%;
     list-style: none;
@@ -383,10 +386,6 @@
 
     @starting-style {
       scale: 1;
-    }
-
-    &[data-ground] {
-      background: var(--popover);
     }
 
     &::before {
