@@ -467,26 +467,13 @@ export function useMessagingBinding(
     );
   };
 
-  /** What a write answered, as that channel's facts and as what is remembered of the machine. */
-  const noteAnswer = (
-    channel: MessagingChannel,
-    binding: MessagingBindingInfo | null,
-    status: MessagingRuntimeStatus,
-  ): void => {
-    setChannels((prev) => ({ ...prev, [channel]: factsOf(binding, status) }));
-    if (known.current !== null) {
-      const others = known.current.bindings.filter((entry) => entry.binding.channel !== channel);
-      remember({ bindings: binding === null ? others : [...others, { binding, status }] });
-    }
-  };
-
-  /** One channel's saved binding lands only in that channel's facts + form baseline. */
+  /** One channel's PUT/state response lands only in that channel's facts + form baseline. */
   const applyChannel = (
     channel: MessagingChannel,
     binding: MessagingBindingInfo | null,
     status: MessagingRuntimeStatus,
   ): void => {
-    noteAnswer(channel, binding, status);
+    noteAnswer(channel, { binding, status });
     if (binding !== null) {
       const sub = { [channel]: bindingsToForm([binding])[channel] } as Partial<MessagingFormState>;
       setForm((prev) => (prev ? { ...prev, ...sub } : prev));
@@ -552,6 +539,19 @@ export function useMessagingBinding(
     }
   };
 
+  /** What a write answered, as that channel's facts and as what is remembered of the machine. */
+  const noteAnswer = (
+    channel: MessagingChannel,
+    answer: { binding: MessagingBindingInfo | null; status: MessagingRuntimeStatus },
+  ): void => {
+    const { binding, status } = answer;
+    setChannels((prev) => ({ ...prev, [channel]: factsOf(binding, status) }));
+    if (known.current !== null) {
+      const others = known.current.bindings.filter((entry) => entry.binding.channel !== channel);
+      remember({ bindings: binding === null ? others : [...others, { binding, status }] });
+    }
+  };
+
   /**
    * The Switch: connect/disconnect the SELECTED channel with its stored credentials. Turning it
    * on asks this server first which servers already hold that bot: one other than the binding's
@@ -574,7 +574,7 @@ export function useMessagingBinding(
         unasked = found.unreachable;
       }
       const res = await api.setMessagingBindingState(sessionId, selected, next);
-      noteAnswer(selected, res.binding, res.status);
+      noteAnswer(selected, res);
       const unchecked = res.binding?.enabled === true ? holdersNote(unasked, machineId) : null;
       if (unchecked !== null) setNote({ channel: selected, text: unchecked });
       onChanged?.(sessionId, next && res.binding?.enabled === true ? selected : null);
