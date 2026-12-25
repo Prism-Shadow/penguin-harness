@@ -23,21 +23,20 @@ In the sidebar, select **Models**. Models are listed in groups, one per provider
 - **Search.** Type in **Search models: id / name / provider** to show only the matching models. While you search, every matching group is open.
 - **Order within a group.** A group is divided by what its models are for: chat, image generation, text to speech, video generation and so on. In each part the newest come first: a line of models runs from the highest version in its names down, and the lines follow the built-in catalog. To change it, select “…” at the end of the group's header and choose **Newest first**, **Price (low to high)**, **Price (high to low)** or **Name (A→Z)**. The price orders compare the price billed right now, after a running promotion or off-peak rate, weighted as 85% cache hits, 10% cache misses (cache writes) and 5% output. Models without a price always come last, and equal prices are ordered by name. In the menu, the current choice is checked. Each group keeps its own order, saved in this browser. Search results follow it; the order of the groups and the model picker in the chat do not change.
 
-Each model card shows the model's display name, tags, context window, prices, key status, and the Tokens the model has used so far.
+Each row shows a model's display name and tags, what it reads besides text, its context window and its price. What a model reads stands as a small coloured tile per kind: images, video, audio or files. A key is mentioned only where it isn't the group's: **Own key** or **No key**.
 
 | Tag | Meaning |
 | --- | --- |
 | **Default** | The Project's default model |
-| **Vision** | The model accepts images |
-| **Audio** | The model hears audio clips from the chat input. The model picker shows it too |
+| **Preview** | The provider calls the model a preview |
 | **Vision model** | The model reads images for models without vision |
 | **Fast** | Fast mode is on |
 | **Free** | All three prices are 0 |
 | **N% off** | A promotion or an off-peak rate currently applies; see [Prices and promotions](#prices-and-promotions) |
 
-Prices are shown per million Tokens, in the order cache read / cache write / output. The currency is the one chosen in the [Cost Center](/usage): **USD $** or **CNY ¥**, converted at a fixed rate of 7. An image or video model shows its output at the price of its images or video, marked **image** or **video**; what it charges for text is in the note over the price.
+A price is one figure for input and one for output, per million Tokens. A model billed another way has one price with its unit, such as an hour of audio, a million characters or an image. Hover over a price to see every figure, cache hits included, and the off-peak hours where there are any. The currency is the one chosen in the [Cost Center](/usage): **USD $** or **CNY ¥**, converted at a fixed rate of 7. An image, video or speech model shows its output at the price of what it makes; what it charges for text is in the note over the price.
 
-Select a card to open **Model settings**. It links to the provider's model list (**Get model IDs**), to the model's own page (**Model page**) and, like the group settings dialog, to the provider's key console (**Manage keys**).
+Select a model to open its settings. The dialog opens on what the model reads and makes, its price, its context window with the Tokens it has used so far, and its longest output; below, make it the default or the vision model. Its key, address and other settings are in the fold under that. It links to the provider's model list (**Get model IDs**), to the model's own page (**Model page**) and, like the group settings dialog, to the provider's key console (**Manage keys**).
 
 A group's header shows the provider's logo, the group's name, its model count and an arrow that turns when the group opens, then, on hover or focus, the star that makes it a favorite. On the right it holds, from left to right:
 

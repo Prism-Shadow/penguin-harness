@@ -29,6 +29,10 @@ describe("modelKind", () => {
     ["transcription", row(["Audio"], ["Text"], tool)],
     ["web", row(["Text"], ["Web"], tool)],
     ["other", row(undefined, undefined, tool)],
+    // The registry lacks it: what it is paid for says it.
+    ["image", row(undefined, undefined, { ...tool, modalityPrices: { image: { output: 30 } } })],
+    ["speech", row(undefined, undefined, { ...tool, modalityPrices: { audio: { output: 9 } } })],
+    ["web", row(undefined, undefined, { ...tool, modalityPrices: { tool: { output: 0.005 } } })],
   ])("%s", (kind, model) => {
     expect(modelKind(model)).toBe(kind);
   });
@@ -44,6 +48,8 @@ it("reads images and hears as the row says, not as the registry does", () => {
   ]);
   expect(modelReads(row(["Text", "Image"], ["Video"], tool))).toEqual(["text", "image"]);
   expect(modelMakes(row(["Text"], ["Web"], tool))).toEqual(["text"]);
+  const unlisted = { ...tool, modalityPrices: { image: { output: 30 } } };
+  expect(modelMakes(row(undefined, undefined, unlisted))).toEqual(["image"]);
 });
 
 it("keeps each part's rows in the order they came in, and leaves out the empty parts", () => {

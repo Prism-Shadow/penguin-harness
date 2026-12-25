@@ -4,7 +4,7 @@
  *
  * A model says it itself where MMSP's registry lists it (`modalities`, by the connection it is used
  * on). The catalog's mark on a tool model (`chatEligible` false) keeps an unlisted one out of the
- * chat models. What a chat model reads follows the row, not the registry, for images and audio: the
+ * chat models, and what it is paid for tells its part. What a chat model reads follows the row, not the registry, for images and audio: the
  * first is the person's own setting, the second the connection's.
  */
 import type { Modality } from "@prismshadow/penguin-kit";
@@ -22,7 +22,8 @@ export const MODEL_KINDS = [
 ] as const;
 export type ModelKind = (typeof MODEL_KINDS)[number];
 
-type KindRow = Pick<RowState, "chatEligible" | "modalities" | "vision" | "audioInput">;
+type KindRow = Pick<RowState, "chatEligible" | "modalities" | "vision" | "audioInput"> &
+  Partial<Pick<RowState, "modalityPrices">>;
 
 const NAME: Record<string, Modality> = {
   Text: "text",
@@ -47,12 +48,19 @@ export function modelKind(row: KindRow): ModelKind {
     return "other";
   }
   if (row.chatEligible !== false) return "chat";
-  return row.modalities?.input.includes("Audio") ? "transcription" : "other";
+  if (row.modalities?.input.includes("Audio")) return "transcription";
+  const paid = row.modalityPrices;
+  if (paid?.image?.output) return "image";
+  if (paid?.video?.output) return "video";
+  if (paid?.audio?.output) return "speech";
+  if (paid?.audio?.cacheWrite) return "transcription";
+  return paid?.tool?.output ? "web" : "other";
 }
 
 /** What goes into it, text included. */
 export function modelReads(row: KindRow): Modality[] {
   const listed = toModalities(row.modalities?.input ?? ["Text"]);
+  if (row.modalities === undefined && modelKind(row) === "transcription") return ["audio"];
   if (row.chatEligible === false) return listed;
   return [
     ...listed.filter((kind) => kind !== "image" && kind !== "audio"),
@@ -62,8 +70,12 @@ export function modelReads(row: KindRow): Modality[] {
 }
 
 /** What comes out of it. */
-export const modelMakes = (row: KindRow): Modality[] =>
-  toModalities(row.modalities?.output ?? ["Text"]);
+export function modelMakes(row: KindRow): Modality[] {
+  if (row.modalities) return toModalities(row.modalities.output);
+  const kind = modelKind(row);
+  if (kind === "speech") return ["audio"];
+  return [kind === "image" || kind === "video" ? kind : "text"];
+}
 
 /** Rows in their parts, each in the order it came in; a part without rows is left out. */
 export function byKind<T extends KindRow>(rows: readonly T[]): { kind: ModelKind; rows: T[] }[] {

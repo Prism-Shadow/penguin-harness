@@ -3181,7 +3181,6 @@ export const en: Strings = {
     columns: {
       reads: "Also reads",
       context: "Context",
-      used: "Tokens used",
       speed: "Speed",
       price: "Input / output per 1M Tokens",
     },
@@ -3517,7 +3516,6 @@ export const en: Strings = {
     cardPrice: (input: string, output: string) => `in ${input} / out ${output}`,
     cardPriceTitle: (hit: string, miss: string, output: string) =>
       `Per 1M tokens: cache hit ${hit}, cache miss ${miss}, output ${output}`,
-    usedTokensTitle: "Tokens this model has used, all time",
     visionModelHint:
       "Make this the vision model: it reads images for models without vision, and runs penguin tools i2t",
     priceUnitShort: "/M tok",
@@ -3541,7 +3539,7 @@ export const en: Strings = {
     modalityPriceBlank: "Same as text",
     modalityToolPriceBlank: "Not billed",
     priceUnitPerCall: "/call",
-    priceUnits: { character: "/M characters", second: "/hour", image: "/image" },
+    priceUnits: { character: "/M characters", byte: "/M bytes", second: "/hour", image: "/image" },
     modalityTag: { image: "image", video: "video", audio: "audio" },
     modalityPriceLine: (name: string, prices: string): string => `${name}: ${prices}`,
     modalityPricesSeparator: "; ",

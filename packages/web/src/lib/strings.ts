@@ -3382,7 +3382,6 @@ export const zh = {
     columns: {
       reads: "还能读",
       context: "上下文",
-      used: "已用 Token",
       speed: "测速",
       price: "输入 / 输出，每百万 Token",
     },
@@ -3762,7 +3761,6 @@ export const zh = {
     visionModelBadge: "视觉模型",
     /** Card's right-edge figure: what this model has spent over its whole life. The unit stays English and is abbreviated the way the rest of the page abbreviates it — `tok/s`, `/M tok`. */
     usedTokens: (v: string) => `${v} Token`,
-    usedTokensTitle: "该模型累计消耗的 Token（不限时间范围）",
     /** A model card's meta line: the context window, then the price billed now, each labelled. */
     cardContext: (v: string) => `${v} 上下文`,
     cardContextUnknown: "上下文未知",
@@ -3796,7 +3794,7 @@ export const zh = {
     modalityToolPriceBlank: "不计费",
     priceUnitPerCall: "/次",
     /** After a price that is not per million Tokens (ModelCatalogEntry.billedBy). */
-    priceUnits: { character: "/百万字符", second: "/小时", image: "/张" },
+    priceUnits: { character: "/百万字符", byte: "/百万字节", second: "/小时", image: "/张" },
     /** The modality's name before a model card's price, where a bucket shows a modality's price instead of text (as MMSP's model page names it). */
     modalityTag: { image: "图像", video: "视频", audio: "音频" },
     /** Joins the modalities in the tooltip over a card's prices. */

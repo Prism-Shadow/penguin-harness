@@ -66,8 +66,6 @@ export interface ModelRowFacts {
   /** The bindings this model is chosen for, by name. */
   inUse: readonly string[];
   speed?: SpeedReading | undefined;
-  /** Lifetime Tokens spent on it; absent for a model that has never run. */
-  usedTokens?: number | undefined;
 }
 
 /** A part of the table, with its heading. */
@@ -91,8 +89,6 @@ const TONE: Record<SpeedTone, string> = {
 /** Where the columns fold into two lines a row, and what stands only there. */
 const WIDE = "@max-xl/models:hidden";
 const NARROW = "@xl/models:hidden";
-/** The Tokens go before the others, for the name's sake. */
-const WIDER = "@max-2xl/models:hidden";
 
 export function ModelTable({
   parts,
@@ -114,8 +110,6 @@ export function ModelTable({
   const shown = parts.map((part) => ({ ...part, facts: part.rows.map(factsOf) }));
   const facts = shown.flatMap((part) => part.facts);
   const speed = facts.some((f) => f.speed !== undefined);
-  // Beside the readings of a speed test there is no room for both.
-  const used = !speed && facts.some((f) => (f.usedTokens ?? 0) > 0);
   const marks = useMemo(
     () =>
       !oneMark(
@@ -129,7 +123,7 @@ export function ModelTable({
       ),
     [parts],
   );
-  const columns = 4 + Number(used) + Number(speed);
+  const columns = 4 + Number(speed);
   return (
     <div className="@container/models">
       <Table size="lg" getScrollLabel={() => S.models.title}>
@@ -147,9 +141,6 @@ export function ModelTable({
             <TableHead className={cn("min-w-16 text-end", WIDE)}>
               {S.models.columns.context}
             </TableHead>
-            {used && (
-              <TableHead className={cn("text-end", WIDER)}>{S.models.columns.used}</TableHead>
-            )}
             {speed && (
               <TableHead className={cn("text-end", WIDE)}>{S.models.columns.speed}</TableHead>
             )}
@@ -173,7 +164,6 @@ export function ModelTable({
                 answered={part.answered ?? false}
                 facts={part.facts[i]!}
                 columns={columns}
-                used={used}
                 speed={speed}
                 mark={marks}
                 currency={currency}
@@ -195,7 +185,6 @@ function ModelTableRow({
   answered,
   facts,
   columns,
-  used,
   speed,
   mark,
   currency,
@@ -208,7 +197,6 @@ function ModelTableRow({
   answered: boolean;
   facts: ModelRowFacts;
   columns: number;
-  used: boolean;
   speed: boolean;
   mark: boolean;
   currency: Currency;
@@ -347,12 +335,6 @@ function ModelTableRow({
         <TableCell className={cn("text-end text-muted-foreground tabular-nums", WIDE)}>
           {context ?? <span className="sr-only">{S.models.cardContextUnknown}</span>}
         </TableCell>
-        {used && (
-          <TableCell className={cn("text-end text-muted-foreground tabular-nums", WIDER)}>
-            {(facts.usedTokens ?? 0) > 0 &&
-              note(S.models.usedTokensTitle, formatTokenCount(facts.usedTokens!))}
-          </TableCell>
-        )}
         {speed && (
           <TableCell className={cn("text-end text-muted-foreground tabular-nums", WIDE)}>
             {reading}

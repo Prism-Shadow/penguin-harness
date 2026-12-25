@@ -115,7 +115,7 @@ export function ProviderPane({
           <ProviderMark plain id={provider.id} label={provider.label} className="size-8" />
         </PageHeaderMedia>
         {/* So narrow that its actions stay beside it on a phone. */}
-        <PageHeaderContent className="basis-32">
+        <PageHeaderContent className="basis-24">
           <PageHeaderTitle ref={heading} tabIndex={-1} render={<h2 />} className="outline-none">
             {provider.label}
           </PageHeaderTitle>

@@ -7,7 +7,7 @@
  * price is another modality's than that, its name stands before it.
  *
  * A side that costs nothing is left out, so a model paid by the request, or by what goes in alone,
- * has one price. One billed by the character, the hour of audio or the picture says so after it.
+ * has one price. One billed by the character or byte, the hour of audio or the picture says so after it.
  */
 import type { ReactNode } from "react";
 import { S } from "@prismshadow/penguin-web/internal";
@@ -37,8 +37,9 @@ const PRICED_BY: Partial<Record<ModelKind, CardPriceSlot["tag"]>> = {
 
 /** How much of the stored price, per million Tokens, one printed unit is (ModelCatalogEntry.billedBy). */
 const PER_UNIT = {
-  /** A million characters. */
+  /** A million of either. */
   character: 1,
+  byte: 1,
   /** An hour of audio. */
   second: 3600 / 1e6,
   /** A picture. */

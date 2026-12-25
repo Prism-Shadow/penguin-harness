@@ -309,11 +309,11 @@ export interface ModelCatalogEntry {
    */
   offPeakDiscount?: OffPeakDiscount;
   /**
-   * What the seller bills where that isn't Tokens: characters or seconds of audio going in, which
+   * What the seller bills where that isn't Tokens: characters, bytes of text or seconds of audio going in, which
    * MMSP counts as input Tokens, or pictures coming out, a thousand output Tokens each. `pricing`
    * stays per million of those Tokens; a page that prints the price says it in this unit.
    */
-  billedBy?: "character" | "second" | "image";
+  billedBy?: "character" | "byte" | "second" | "image";
   /** Whether image input (vision modality) is supported. */
   supportsVision: boolean;
   /** MMSP client type: required when an id cannot be auto-routed or a shared protocol must be pinned. */
@@ -4720,6 +4720,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     modelId: "fish-audio/drama-3",
     displayName: "Fish Audio Drama 3",
     pricing: usd(10, 10, 0),
+    billedBy: "byte",
     supportsVision: false,
     tool: true,
     clientType: "openai-speech",

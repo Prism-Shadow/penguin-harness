@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
  * A model row's words with a hover note (in use for what, the prices in full, a key of its own,
- * what a reading measures, the Tokens spent). The name's button stretches over the whole row, so
+ * what a reading measures). The name's button stretches over the whole row, so
  * each of them has to lie over it: under it the pointer never reaches the word and its note never
  * shows. A press on one still opens the row, once.
  */
@@ -76,8 +76,8 @@ it("a word with a hover note lies over the row's button, and a press on it opens
     ),
   ];
   expect(noted.map((el) => el.textContent).join(" | ")).toContain(S.models.inUse);
-  // In use, what it reads and the two readings, both once more where the row has two lines, the price.
-  expect(noted).toHaveLength(8);
+  // In use, what it reads and the two readings, all once more where the row has two lines, and the price in both.
+  expect(noted).toHaveLength(9);
   const name = document.querySelector<HTMLElement>('[data-model] [data-slot="table-row-button"]')!;
   for (const el of noted) {
     onOpen.mockClear();
@@ -91,16 +91,9 @@ it("a word with a hover note lies over the row's button, and a press on it opens
   }
 });
 
-it("has a column of Tokens once a model has spent some", async () => {
-  await mount(table([ROW], () => facts({ usedTokens: 1200 })));
-  expect(document.querySelector("thead")!.textContent).toContain(S.models.columns.used);
-  expect(document.querySelector("[data-model]")!.textContent).toContain("1.2K");
-});
-
-it("has a column of Tokens or of readings only when a model has one", async () => {
+it("has a column of readings only when a model has one", async () => {
   await mount(table([ROW, { ...ROW, modelId: "atlas-2" }], () => facts()));
   const heads = [...document.querySelectorAll("th")].map((th) => th.textContent);
-  expect(heads).not.toContain(S.models.columns.used);
   expect(heads).not.toContain(S.models.columns.speed);
 });
 
@@ -144,7 +137,8 @@ it("names the columns once, over the first part, and heads the later ones", asyn
     }),
   );
   const heads = [...document.querySelectorAll('[data-slot="table-group-head"]')];
-  expect(heads.map((th) => th.textContent)).toEqual([S.models.kinds.chat, S.models.kinds.image]);
+  expect(heads[0]!.textContent).toContain(S.models.kinds.chat);
+  expect(heads[1]!.textContent).toBe(S.models.kinds.image);
   expect(heads.map((th) => th.getAttribute("scope"))).toEqual(["col", "rowgroup"]);
   expect(document.querySelectorAll("thead")).toHaveLength(1);
   const painter = document.querySelector('[data-model="custom/painter"]')!;

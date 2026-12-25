@@ -1601,7 +1601,6 @@ export function ModelsPage() {
           .filter((target) => target.current)
           .map((target) => target.title),
         speed: speedResults.get(refMapKey(row.provider, row.modelId)),
-        usedTokens: usedTokens.get(refMapKey(row.provider, row.modelId)),
       })}
       onOpen={openRow}
       onMoveToCustom={isOwner ? (row) => openRow(row, true) : undefined}

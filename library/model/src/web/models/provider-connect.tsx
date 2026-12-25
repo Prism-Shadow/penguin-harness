@@ -129,8 +129,8 @@ export function ProviderConnect({
             </Link>
           )}
         </div>
-        <ItemActions className="items-start @max-lg/list-detail:basis-full">
-          <div className="flex w-56 max-w-full flex-col gap-2 @max-lg/list-detail:flex-1">
+        <ItemActions className="min-w-0 items-start @max-lg/list-detail:basis-full">
+          <div className="flex w-56 min-w-0 flex-col gap-2 @max-lg/list-detail:flex-1">
             <PasswordInput
               ref={field}
               autoComplete="off"
