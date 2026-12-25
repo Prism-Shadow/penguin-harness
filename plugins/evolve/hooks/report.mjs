@@ -13,6 +13,7 @@ import {
   momentNews,
   momentPoints,
   momentRefusals,
+  momentsLeft,
   situationsOf,
   testPlan,
 } from "./moment-report.mjs";
@@ -167,6 +168,8 @@ const TEXT = {
     unchanged: () => "Handed back what was there already",
     missedLabel: "Add to the standard",
     missed: "The standard missed: ",
+    addLabel: "Add a situation",
+    add: "A situation is missing: ",
     onLabel: "Keep improving",
     on: "Keep looking for an improvement",
     undo: "Undo this upgrade",
@@ -310,6 +313,8 @@ const TEXT = {
     unchanged: () => "交回的就是已有的一版",
     missedLabel: "补充评分标准",
     missed: "评分标准漏了：",
+    addLabel: "补充一个情境",
+    add: "漏了一个情境：",
     onLabel: "继续改进",
     on: "继续找可以提高的地方",
     undo: "撤销这次升级",
@@ -349,13 +354,14 @@ export function readRequest(prompt) {
       const run = RUN_ID.exec(text)?.[0];
       if (run || text.replace(/[。.!！]$/, "") === t.undo) return { undo: run ?? "" };
     }
-    const start = t.missed.trim().replace(/[:：]$/, "");
-    if (text.toLowerCase().startsWith(start.toLowerCase())) {
+    for (const begins of [t.missed, t.add]) {
+      const start = begins.trim().replace(/[:：]$/, "");
+      if (!text.toLowerCase().startsWith(start.toLowerCase())) continue;
       const rule = text
         .slice(start.length)
         .replace(/^\s*[:：]\s*/, "")
         .trim();
-      return rule ? { missed: rule } : {};
+      return rule ? { missed: rule, ...(begins === t.add ? { named: true } : {}) } : {};
     }
   }
   return {};
@@ -600,6 +606,8 @@ export function evolutionOf(run, part = "whole") {
   };
   if (byMoments(c)) {
     const refused = momentRefusals(c, run.language);
+    // A first result that was good already: what was put right in it, and what was not.
+    const { corrected, left } = momentsLeft(c, run.language);
     return {
       ...state,
       agent,
@@ -608,6 +616,7 @@ export function evolutionOf(run, part = "whole") {
       situations: situationsOf(c),
       rejected: orNone(refused.map(([n, reason]) => ({ version: t.label(n), reason }))),
       ...words,
+      ...(c.became ? { better: orNone(corrected), causes: orNone(left) } : {}),
     };
   }
   const criteria = c.confirmed?.criteria ?? c.standard;
@@ -866,7 +875,7 @@ export function reportText(run, part = lastPart(run)) {
           ...(run.outcome === "rolled_back" && (!c.gain || stoppedByUser(run))
             ? [button("onLabel", t.on)]
             : []),
-          button("missedLabel", t.missed),
+          byMoments(c) ? button("addLabel", t.add) : button("missedLabel", t.missed),
           // `anytime`: it names its run, so it stays right when the conversation has moved on.
           ...(run.outcome === "improved"
             ? [button("undo", t.undo + t.which(run), " anytime")]

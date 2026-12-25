@@ -23,7 +23,7 @@ if (!scratchpad || !prompt) {
 
 const command = writeLauncher(path.join(scratchpad, "evolve"), "evolve", ["run", scratchpad]);
 const last = loadRun(scratchpad);
-const { undo, missed, on } = readRequest(prompt);
+const { undo, missed, named, on } = readRequest(prompt);
 const answer = (lines) =>
   process.stdout.write(`${JSON.stringify({ context: lines.join("\n") })}\n`);
 
@@ -39,13 +39,15 @@ if (undo !== undefined) {
     `RSI Loop: the user wants the last run to go on. Run \`${command} more\` and do what it prints. Do not do the task yourself.`,
   ]);
 } else {
-  // "The standard missed: …" is the last task again, with the user's rule added to the standard.
+  // "The standard missed: …" is the last task again, with the user's rule added to the standard, and
+  // "A situation is missing: …" the same with a situation in which the result will be tried.
   const again = missed && last?.rubric ? last : null;
   const run = offerRun({
     scratchpad,
     session: String(input.session_id || ""),
     request: again ? `${again.request}\n\n${prompt}` : prompt,
     follows: again?.run,
+    named: Boolean(again && (named || again.named)),
     language: again?.language,
     command,
   });
@@ -81,7 +83,9 @@ if (undo !== undefined) {
     `   ${WISHES_RULES}`,
     ...(again
       ? [
-          `   - This is the last task again, because its standard missed something. Start from the last standard, keep it, and add the user's rule as a criterion with "mandatory": true, taking its points from the others. The last standard: ${JSON.stringify(again.rubric.criteria)}`,
+          named
+            ? `   - This is the last task again. The user has named a situation in which the result has to help; others will try it in that one, too. Take the last standard as it is: ${JSON.stringify(again.rubric.criteria)}`
+            : `   - This is the last task again, because its standard missed something. Start from the last standard, keep it, and add the user's rule as a criterion with "mandatory": true, taking its points from the others. The last standard: ${JSON.stringify(again.rubric.criteria)}`,
         ]
       : []),
     `2. Run \`${command} begin ${run.run}\` and do what it prints.`,

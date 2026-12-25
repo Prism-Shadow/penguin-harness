@@ -4,6 +4,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { readJson, writeJson } from "./files.mjs";
+import { leftRows, readLeft } from "./moment-left.mjs";
 import { sentencesWith, wordsIn } from "./shown.mjs";
 import { wordsOnly } from "./trials.mjs";
 import { gradeSheet, readGrades } from "./wishes.mjs";
@@ -165,7 +166,7 @@ function readSecond(dir, ids) {
 // ---------------------------------------------------------------- what speaks against a result
 
 /** The sheet of somebody who looks for what is false or was ruled out, for every result he reads. */
-export const vetoSheet = (labels, key, wishes) => ({
+export const vetoSheet = (labels, key, wishes, left = []) => ({
   ...(key.length > 0
     ? {
         conclusions: key.map(({ what, value }) => ({
@@ -178,15 +179,17 @@ export const vetoSheet = (labels, key, wishes) => ({
   wrong: Object.fromEntries(labels.map((l) => [l, null])),
   ruled_out: Object.fromEntries(labels.map((l) => [l, null])),
   ...(wishes.length > 0 ? { wishes: gradeSheet(wishes, labels) } : {}),
+  ...(left.length > 0 ? { situations: leftRows(left) } : {}),
 });
 
 /**
  * Reads it: `{ marks, says }`, or `{ errors }`. Marks are passages by letter, each called wrong; a
  * passage that has what the user ruled out is one of them, with his words for the reason. `says`
  * is whether a result comes to every conclusion that was settled, `wishes` how well it keeps to what
- * he asked of the form.
+ * he asked of the form. `left` are the situations a lone result does not handle; `findings` is what
+ * he found behind each.
  */
-function readVeto(dir, { labels, key, wishes, task_text }, wrongSource) {
+function readVeto(dir, { labels, key, wishes, task_text, left = [] }, wrongSource) {
   const sheet = readJson(path.join(dir, "veto.json"));
   if (!sheet) return { errors: ["veto.json is missing or is not valid JSON"] };
   const errors = [];
@@ -233,9 +236,14 @@ function readVeto(dir, { labels, key, wishes, task_text }, wrongSource) {
   const { grades, whys, errors: ungraded } = readGrades(sheet.wishes, wishes, labels);
   errors.push(...ungraded);
   if (errors.length > 0) return { errors: told(errors) };
+  const [only] = labels;
+  const text = left.length > 0 ? wordsIn(path.join(dir, only)) : "";
+  const { findings, errors: unread } = readLeft(sheet.situations, left, text, marks[only]);
+  if (unread) return { errors: told(unread) };
   return {
     marks,
     wishes: { grades, whys },
+    findings,
     says: Object.fromEntries(labels.map((l) => [l, rows.every((row) => row[l])])),
   };
 }

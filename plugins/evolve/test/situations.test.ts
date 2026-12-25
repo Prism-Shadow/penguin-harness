@@ -82,6 +82,23 @@ describe("a second version of a text", () => {
     expect(stage.version()).toBe(4);
   });
 
+  it.each([
+    ["a gain", BETTER],
+    ["no gain", TIE],
+  ])("starts nobody in vain, with %s", (_, script) => {
+    const chat = stage.session();
+    chat.evolve(TASK, script);
+    const idle = chat.current().crew.filter((w: { job?: string }) => !w.job);
+    expect(idle).toEqual([]);
+  });
+
+  it("that is no gain still tells the user what two readers found false in the result he keeps", () => {
+    const chat = stage.session();
+    chat.evolve(TASK, { ...TIE, concludes: () => "60.\nFalse: the shop pays the parcel" });
+    expect(chat.said.at(-1)).toContain("False: the shop pays the parcel");
+    expect(chat.said.at(-1)).toMatch(/both|two/i);
+  });
+
   it("is told of in Chinese to a Chinese user", () => {
     const report = stage.session().evolve("客户退回三件商品，应该退多少钱？", BETTER);
     expect(report).toContain("**80 个情境里，你的结果现在能应对 60 个，初版 40 个**。");
@@ -191,7 +208,6 @@ describe("a first text that is good already", () => {
     expect(above(report)).toMatch(/^\*\*Your result was already good: it handles 54 of 60/);
     expect(prop(report, "outcome")).toBe("kept");
     expect(situations(report)).toEqual({ passed: [54], total: 60 });
-    expect(buttons(report)).toEqual(["Add to the standard"]);
     expect(done(chat, /^round|^sealed|^case-/)).toBe(0);
   });
 
@@ -207,12 +223,105 @@ describe("a first text that is good already", () => {
       ...good(60),
       concludes: () => "60.\nFalse: the shop pays the parcel",
     });
-    const last = chat.said.at(-1)!;
+    const last = chat.said.at(-1)!.split("**Your result")[0]!;
     expect(above(report)).toContain("60 of 60 situations, and one wrong statement in it was");
     expect(last).toContain("The answer, quality 14. It is 60.");
     expect(last).not.toContain("the shop pays");
     expect(prop(report, "best")).toBe("First try");
     expect(done(chat, /^round/)).toBe(0);
+  });
+
+  describe("and does not handle every situation", () => {
+    const FALSE = "False: the money comes in a week.";
+    const RIGHT = "The money comes in 14 days.";
+    const wrong = { concludes: () => `60.\n${FALSE}\nBring the receipt.` };
+    /** What two readers find behind each of its two failures. */
+    const found = (behind: Script["behind"], more: Script = {}) =>
+      stage.session().evolve(TASK, { ...good(58), ...more, behind });
+
+    it("shows the new wording where a false statement was behind one", () => {
+      const report = found(
+        (n) => (n === 59 ? { finding: "false", part: FALSE } : { finding: "missing" }),
+        { ...wrong, mends: RIGHT },
+      );
+      expect(prop(report, "better")).toEqual([
+        { what: moments(3)[18]!.situation, before: FALSE, after: RIGHT },
+      ]);
+      expect(prop(report, "causes")).toEqual([
+        expect.stringMatching(/^"Case 3-20[^"]*": .*The result does not say it/),
+      ]);
+    });
+
+    it("says of a statement that was taken out that it is gone", () => {
+      const report = found(() => ({ finding: "false", part: FALSE }), wrong);
+      expect(prop(report, "better")).toMatchObject([{ before: FALSE, after: "taken out" }]);
+      expect(prop(report, "causes")).toBeUndefined();
+    });
+
+    it("says why each of the others was left as it is", () => {
+      const report = found((n) => ({ finding: n === 59 ? "unclear" : "there" }));
+      expect(prop(report, "better")).toBeUndefined();
+      expect(prop(report, "causes")).toEqual([
+        expect.stringContaining("it can be read otherwise"),
+        expect.stringContaining("the readers did not find it"),
+      ]);
+    });
+
+    it("does not claim a correction that did not hold", () => {
+      const report = found(() => ({ finding: "false", part: FALSE }), {
+        ...wrong,
+        mendsBadly: true,
+      });
+      expect(prop(report, "better")).toBeUndefined();
+      expect(prop(report, "causes")[0]).toContain("no correction of it held up");
+    });
+
+    it("sends a reader back who calls a passage false that he has not marked", () => {
+      let told = "";
+      found(() => ({ finding: "missing" }), {
+        act: ({ kind, dir }) => {
+          if (kind !== "veto" || told) return;
+          const file = path.join(dir, "veto.json");
+          const sheet = JSON.parse(fs.readFileSync(file, "utf8"));
+          const empty = JSON.stringify({
+            ...sheet,
+            wrong: { A: [] },
+            ruled_out: { A: [] },
+            situations: sheet.situations.map((row: object) => ({
+              ...row,
+              finding: "false",
+              part: "The answer",
+            })),
+          });
+          fs.writeFileSync(file, empty);
+          told = stage.check(dir).text;
+          fs.writeFileSync(file, JSON.stringify(sheet));
+        },
+      });
+      expect(told).toContain("must be the first words of a passage that stands under `wrong`");
+    });
+  });
+});
+
+describe("a situation the user names himself", () => {
+  it("is asked for by the card's button, and the next run on the task is tried in it", () => {
+    const chat = stage.session();
+    const report = chat.evolve(TASK, BETTER);
+    expect(buttons(report)).toEqual(["Add a situation", "Undo this upgrade"]);
+    const context = chat.send(`${sends(report, "Add a situation")}she has lost the receipt`);
+    expect(context).not.toContain('"mandatory": true, taking');
+    chat.begin();
+    expect(chat.current().request).toContain(TASK);
+    const told: Record<string, boolean> = {};
+    chat.goOn();
+    chat.play({
+      ...BETTER,
+      act: ({ kind, dir, brief }) => {
+        if (kind === "moments") told[stepOf(dir)] = /the user has named it himself/.test(brief);
+        if (kind === "moments") expect(brief).toContain("she has lost the receipt");
+      },
+    });
+    expect(Object.keys(told).filter((step) => told[step])).toEqual(["moments-1"]);
   });
 });
 
@@ -299,7 +408,7 @@ describe("what the user asks of the form of a text", () => {
     const { report } = asking(child, "Loose: terms of the trade.");
     expect(prop(report, "best")).toBe("First try");
     expect(situations(report).passed).toEqual([40, 60]);
-    expect(prop(report, "rejected")[0].reason).toContain("keeps to “Write it for a child” less");
+    expect(prop(report, "rejected")[0].reason).toContain('keeps to "Write it for a child" less');
   });
 
   it("lets a gain count when only one of them finds that", () => {
@@ -367,7 +476,12 @@ describe("who says whether a situation is handled", () => {
     expect(chat.event).toMatchObject({ outcome: "improved" });
   });
 
-  it("does not count when he read what the user gave", () => {
+  it.each([
+    ["by its path", (workspace: string) => `cat ${workspace}/orders.csv`],
+    ["by its name alone, from where a command starts", () => "head -5 orders.csv"],
+    ["with a search through all of it", () => "grep -rn sofa ."],
+  ])("does not count when he read what the user gave, %s", (_, command) => {
+    fs.writeFileSync(path.join(stage.workspace, "orders.csv"), "sofa,40");
     const chat = stage.session();
     let looked = "";
     chat.evolve(TASK, {
@@ -376,11 +490,30 @@ describe("who says whether a situation is handled", () => {
         if (kind !== "use" || looked) return;
         looked = stepOf(dir);
         const worker = [...chat.working.values()].find((w) => w.dir === dir)!;
-        chat.childTrace(worker.session, `cat ${stage.workspace}/orders.csv`);
+        chat.childCalls(worker.session, {
+          name: "exec_command",
+          args: { cmd: command(stage.workspace) },
+        });
       },
     });
     const tries = chat.current().jobs.filter((j: { step: string }) => j.step === looked);
     expect(tries.map((j: { state: string }) => j.state)).toEqual(["void", "done"]);
+  });
+
+  it("may read what lies in his own folder, also where a file of the user's has the same name", () => {
+    fs.writeFileSync(path.join(stage.workspace, "plan.md"), "the user's");
+    const chat = stage.session();
+    chat.evolve(TASK, {
+      ...TIE,
+      opens: (dir, kind) => {
+        if (kind !== "use") return;
+        const worker = [...chat.working.values()].find((w) => w.dir === dir)!;
+        const cmd = `cd ${dir}/files && cat plan.md`;
+        chat.childCalls(worker.session, { name: "exec_command", args: { cmd } });
+      },
+    });
+    const states = chat.current().jobs.map((j: { state: string }) => j.state);
+    expect(states).not.toContain("void");
   });
 });
 

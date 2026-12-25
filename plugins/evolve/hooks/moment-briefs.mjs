@@ -26,7 +26,7 @@ const STARTS = {
 };
 
 /** Write moments in which somebody turns to a result nobody has seen yet. */
-export function momentsBrief({ dir, check, workspace, task, lang, author, asked, closed }) {
+export function momentsBrief({ dir, check, workspace, task, author, asked, closed, named }) {
   return `# Write moments in which the result is used
 Somebody else is doing the task below, and you will not see what he hands in. Whoever is going to use it will have nothing but that. Write down, before anybody has seen a result, the moments in which this person turns to it, and what he has to do or know then. A reader who has only the result will later be put into each moment, and somebody else will look whether the result got him to do the right thing.
 
@@ -42,7 +42,11 @@ What he gave with it lies in the user's Workspace: ${workspace}. Read all of it 
    - It must be beyond doubt. Where the material leaves it open, drop the moment, or make it right that he asks, and whom.
    - In proportion: most are what will surely or probably come up, or what costs him dearly when he gets it wrong. At most one in five is rare. Where the user has set a limit of length, take only what is worth a place within it.
    - Never about how the result looks: not its headings, order, length, tone, or whether a part is there. Only what somebody does or knows because of it.
-   - No two about the same thing.
+   - No two about the same thing.${
+     named
+       ? "\n   - Where the task says that a situation is missing, the user has named it himself after an earlier result: it is the first of your moments, as he put it."
+       : ""
+   }
 3. Then take every entry once more by itself: work out \`right\` again from the material without looking at what you wrote, and correct or replace it where you do not come to the same.
 
 ## How to hand it in
@@ -119,7 +123,8 @@ ${closing(check, "that every sentence is decided")}`;
 }
 
 /** Look for what must not stand in a result: something false, or something the user ruled out. */
-export function vetoBrief({ dir, check, workspace, task, lang, labels, key, wishes, closed }) {
+export function vetoBrief(spec) {
+  const { dir, check, workspace, task, lang, labels, key, wishes, left, closed } = spec;
   const several = labels.length > 1;
   return `# Is anything in ${several ? "these results" : "this result"} false, or ruled out?
 ${several ? "Several people did the task below, each on their own. You do not know who they are, and the letters mean nothing." : "Somebody did the task below."} Which result is better is not your business, nor what could be added. Find only what must not stand there.
@@ -141,7 +146,17 @@ Fill in ${dir}/veto.json:
       ? `
 - \`conclusions\`: \`value\` is what others worked out from the task alone before anybody saw a result, and it stays as it is. \`says_it\`: for each letter \`true\` when that is what the result itself concludes and a reader would act on, however it is put, and \`false\` when it concludes something else or does not say it.`
       : ""
-  }${gradePart(wishes)}
+  }${gradePart(wishes)}${
+    left
+      ? `
+- \`situations\`: readers who had only this result were put into these situations and did not get to what is \`right\`; \`readers_went_by\` is what they said. Look up in the result what is behind it, and set \`finding\`:
+  - \`"false"\`: it says something false there. That passage then stands in \`wrong\` or \`ruled_out\`, too, and \`part\` has its first words, copied exactly.
+  - \`"missing"\`: it does not say what one has to know there.
+  - \`"unclear"\`: it says the right thing, but so that a reader can take it otherwise.
+  - \`"there"\`: it says it plainly, and the readers did not find it.
+  \`part\` stays empty for the last three; leave everything else as it is.`
+      : ""
+  }
 ${languageRule(lang)}
 ${RULES}
 

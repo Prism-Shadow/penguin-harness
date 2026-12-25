@@ -40,7 +40,7 @@ import {
   trialsNamed,
   untouched,
 } from "./cases.mjs";
-import { follow, letGo, nobodyWaits, observe, rest } from "./crew.mjs";
+import { follow, goesNowhere, letGo, nobodyWaits, observe, rest } from "./crew.mjs";
 import { listFiles, randomId, readJson, readText, sha256, writeJson } from "./files.mjs";
 import { breaksWish, inVain } from "./confirm.mjs";
 import { saysWrong, workOf } from "./mend.mjs";
@@ -112,7 +112,7 @@ export const languageOf = (text) =>
 // ---------------------------------------------------------------- starting
 
 /** Prepares a run for a message sent with the mode on. Nothing starts until `begin`. */
-export function offerRun({ scratchpad, session, request, follows, language, command }) {
+export function offerRun({ scratchpad, session, request, follows, named, language, command }) {
   const now = new Date();
   const stamp = now
     .toISOString()
@@ -128,6 +128,8 @@ export function offerRun({ scratchpad, session, request, follows, language, comm
     language: language ?? languageOf(request),
     request,
     ...(follows ? { follows } : {}),
+    // Whether the user has named a situation himself; it stands in the request.
+    ...(named ? { named } : {}),
     offered_at: now.toISOString(),
   };
   saveRun(run);
@@ -312,6 +314,8 @@ export function advance(run) {
   if (run.crew?.some((w) => w.stopped))
     return stopRun(run, "the user stopped one of its subagents");
   if (nobodyWaits(run)) return fail(run, "its subagents did not wait for their part");
+  if (goesNowhere(run))
+    return fail(run, "its subagents were started again and again without a part");
   const refused = run.crew?.find((w) => w.state === "called" && w.refused);
   if (refused) return fail(run, `a subagent could not be started (${refused.refused})`);
   try {

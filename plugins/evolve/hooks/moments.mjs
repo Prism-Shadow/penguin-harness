@@ -10,7 +10,7 @@ import { lengthOf, listFiles, writeJson } from "./files.mjs";
 import { copyWork, roomFor } from "./jobs.mjs";
 import { answerOf, sameWork } from "./judges.mjs";
 import { worseIn } from "./confirm.mjs";
-import { clear } from "./mend.mjs";
+import { clear, wrongIn } from "./mend.mjs";
 import {
   markBrief,
   momentsBrief,
@@ -19,6 +19,7 @@ import {
   secondBrief,
   vetoBrief,
 } from "./moment-briefs.mjs";
+import { whatBecame } from "./moment-left.mjs";
 import {
   afterFirst,
   CHECKERS,
@@ -53,6 +54,7 @@ import {
   want,
 } from "./steps.mjs";
 import { tally } from "./tally.mjs";
+import { wordsIn } from "./shown.mjs";
 import { wordsOnly } from "./trials.mjs";
 import { distinct } from "./variety.mjs";
 import { graded } from "./wishes.mjs";
@@ -87,7 +89,16 @@ export function momentsOf(run, c, set) {
   const steps = authors.map((n) => `moments-${n}`);
   authors.forEach((author, i) =>
     want(run, steps[i], "moments", { asked }, (dir, check) =>
-      momentsBrief({ dir, check, author, asked, closed: placed(run, c), ...briefOf(run, c) }),
+      momentsBrief({
+        dir,
+        check,
+        author,
+        asked,
+        closed: placed(run, c),
+        // One of them writes it down, so that it is there once.
+        named: author === 1 && run.named === true,
+        ...briefOf(run, c),
+      }),
     ),
   );
   if (steps.some((step) => pending(run, step))) return null;
@@ -211,11 +222,11 @@ const count = (passed) => Object.values(passed).filter(Boolean).length;
 
 /** The most moments that are kept as reasons why the first result was not better. */
 const CAUSES = 8;
-/** The most of them the user is told. */
+/** The most of them the user is told where a second version is made. */
 const TOLD = 4;
 const bare = (sentence) => sentence.trim().replace(/[.。]$/, "");
 const causeText = {
-  en: (situation, why) => `“${bare(situation)}”: ${bare(why)}`,
+  en: (situation, why) => `"${bare(situation)}": ${bare(why)}`,
   zh: (situation, why) => `「${bare(situation)}」：${bare(why)}`,
 };
 
@@ -231,12 +242,13 @@ function tryFirst(run, c) {
   if (!marks) return false;
   const passed = marks.right[c.base];
   const cause = causeText[run.language];
-  const wrong = moments.filter((m) => !passed[m.id]);
-  const causes = wrong.slice(0, CAUSES).map((m) => cause(m.situation, marks.why(c.base, m.id)));
+  const wrong = moments.filter((m) => !passed[m.id]).slice(0, CAUSES);
+  const causes = wrong.map((m) => cause(m.situation, marks.why(c.base, m.id)));
   c.first = {
     moments: { right: count(passed), of: moments.length },
     passed,
     causes,
+    behind: wrong.map((m) => m.id),
     told: causes.slice(0, TOLD).map((text) => ({ cause: text })),
     missing: [],
   };
@@ -249,10 +261,11 @@ function tryFirst(run, c) {
 /**
  * What two readers hold against some versions, by step: `doubted`, passages that are false or were
  * ruled out; `says`, whether the version comes to what was settled as the conclusion; `worse`, what
- * the user asked of the form and both find kept less well than in the first result. Null while they
- * are at it, or while the conclusion is still being settled.
+ * the user asked of the form and both find kept less well than in the first result. Of a result that
+ * stands alone they also say what is behind the situations it does not handle (`left`), which comes
+ * back as `findings`. Null while they are at it, or while the conclusion is still being settled.
  */
-function object(run, c, tag, versions) {
+function object(run, c, tag, versions, left = []) {
   if (!c.standard) return null;
   const key = (c.key?.conclusions ?? [])
     .filter((k) => !k.open)
@@ -263,18 +276,21 @@ function object(run, c, tag, versions) {
   const order = ((run.orders ??= {})[`veto-${tag}`] ??= shuffled(versions));
   const placed = (i) => (i % 2 === 0 ? order : [...order].reverse());
   const labels = order.map((_, i) => LETTERS[i]);
+  const ids = left.map((m) => m.id);
+  const spec = { labels, key, wishes, task_text: textOf(c), left: ids };
   steps.forEach((step, i) =>
-    need(run, step, "veto", { labels, key, wishes, task_text: textOf(c) }, (dir, check, real) => {
+    need(run, step, "veto", spec, (dir, check, real) => {
       labels.forEach((label, k) =>
         copyWork(frozenWork(run, placed(i)[k]), path.join(real, label), neutral(run)),
       );
-      writeJson(path.join(real, "veto.json"), vetoSheet(labels, key, wishes));
+      writeJson(path.join(real, "veto.json"), vetoSheet(labels, key, wishes, left));
       return vetoBrief({
         dir,
         check,
         labels,
         key: key.length > 0,
         wishes,
+        left: left.length > 0,
         closed: placed(run, c),
         ...briefOf(run, c),
       });
@@ -289,28 +305,51 @@ function object(run, c, tag, versions) {
       sheets.flatMap((s, i) => s.marks[at(version, i)].map((m) => ({ ...m, by: i + 1 }))),
     ),
     says: each((version) => sheets.some((s, i) => s.says[at(version, i)])),
-    worse: worseIn(
-      run,
-      c,
-      sheets.map(({ wishes: { grades, whys } }, i) => (id, version) => ({
-        grade: grades[id][at(version, i)],
-        why: whys[id][at(version, i)],
-      })),
-      versions,
-    ),
+    worse:
+      wishes.length === 0
+        ? {}
+        : worseIn(
+            run,
+            c,
+            sheets.map(({ wishes: { grades, whys } }, i) => (id, version) => ({
+              grade: grades[id][at(version, i)],
+              why: whys[id][at(version, i)],
+            })),
+            versions,
+          ),
+    findings: sheets.map((s) => s.findings),
   };
 }
+
+/** What readers of the first result went by in each open moment. */
+const wentBy = (run) => {
+  const said = seats("openread", 0, READERS).map((step) => resultOf(run, step).said);
+  return (id) => said.map((sheet) => sheet[id]);
+};
 
 /** Puts right what is false in a first result that is good already; true once that is settled. */
 function correct(run, c) {
   if (c.confirmations) return true;
-  const held = object(run, c, 0, [c.base]);
+  const wentWrong = c.first.behind ?? [];
+  const readers = wentBy(run);
+  const left = momentsOf(run, c, "open")
+    .filter((m) => wentWrong.includes(m.id))
+    .map((m) => ({ ...m, readers_went_by: readers(m.id) }));
+  const held = object(run, c, 0, [c.base], left);
   if (!held) return false;
   const answer = { step: c.base, doubted: held.doubted };
   const found = clear(run, c, 0, answer);
   if (found === null) return false;
   c.says = held.says;
   if (found.mended) c.corrected = found.mended;
+  const words = (step) => wordsIn(frozenWork(run, step));
+  c.became = whatBecame({
+    list: left.map((m, i) => ({ ...m, cause: c.first.causes[i] })),
+    sheets: held.findings,
+    wrong: wrongIn(run, answer, c.base),
+    before: words(c.base),
+    after: found.mended && words(found.mended),
+  });
   c.confirmations = [{ ...answer, passed: false, judges: [], ...found }];
   return true;
 }
@@ -328,7 +367,7 @@ function wantRework(run, c, round) {
     copyWork(frozenWork(run, c.base), path.join(real, "best"));
     copyWork(frozenWork(run, c.base), real);
     const moments = momentsOf(run, c, "open");
-    const said = seats("openread", 0, READERS).map((step) => resultOf(run, step).said);
+    const readers = wentBy(run);
     const of = (passed) =>
       moments
         .filter((m) => c.first.passed[m.id] === passed)
@@ -337,7 +376,7 @@ function wantRework(run, c, round) {
           who: has,
           situation,
           right,
-          readers_went_by: said.map((sheet) => sheet[id]),
+          readers_went_by: readers(id),
         }));
     writeJson(path.join(real, "moments.json"), [...of(false), ...of(true)]);
     const others = c.rounds
@@ -378,17 +417,23 @@ function finishRound(run, c, round) {
     return over({ lost: true });
   }
   const after = read(run, "sealed", round.n, round.step, moments);
-  const held = object(run, c, round.n, [c.base, round.step]);
   if (!before || !after) return null;
   const said = { [c.base]: before, [round.step]: after };
   const marks = mark(run, "sealed", round.n, moments, said);
-  if (!marks || !held) return null;
+  if (!marks) return null;
   const [was, is] = [marks.right[c.base], marks.right[round.step]];
   const counted = tally(
     moments.map((m) => m.id),
     was,
     is,
   );
+  // Without a gain there is nothing to refuse. The first result is still read once: the user keeps
+  // it, and is told what is false in it.
+  const read_before = !isGain(counted) && c.confirmations?.length > 0;
+  const held = read_before
+    ? { doubted: {}, says: c.says, worse: {} }
+    : object(run, c, round.n, isGain(counted) ? [c.base, round.step] : [c.base]);
+  if (!held) return null;
   const answer = { step: round.step, doubted: held.doubted };
   const worse = held.worse[round.step];
   let found = {};
@@ -457,27 +502,34 @@ export function reworkOn(c) {
 /**
  * Who it takes until a gain is confirmed, the most needed first; each entry lists the parts one
  * subagent does in turn. Whoever has written open moments, or worked out the conclusion, has seen no
- * result, so he marks sentences afterwards. A reader reads one version and does nothing else.
+ * result, so he marks sentences afterwards. Whoever takes the second look has seen single sentences
+ * only, so he may read whole results after that and look for what is false, or write down what is to
+ * be learned from a gain, which is tried on another task. A reader reads one
+ * version and does nothing else.
  */
 export function momentCrew(c, facts) {
   const alone = (steps) => steps.map((step) => [[step]]);
-  const withMarks = (workers, marks) => [
-    ...workers.map((parts, i) => [...parts, ...(marks[i] ? [[marks[i]]] : [])]),
-    ...alone(marks.slice(workers.length)),
+  const inTurn = (workers, more) => [
+    ...workers.map((parts, i) => [...parts, ...(more[i] ? [[more[i]]] : [])]),
+    ...alone(more.slice(workers.length)),
   ];
+  const looks = (name, n, last = []) => {
+    const then = [...seats("veto", n, CHECKERS), ...last];
+    return inTurn(alone(seats(name, n, SECONDS)), then);
+  };
   const authors = ({ authors }) => authors.map((n) => [[`moments-${n}`]]);
   if (!c.first) {
     const [one, ...rest] = authors(OPEN);
     const workers = facts
       ? [[...one, ["agree"]], ...rest, [["key-1"]], [["key-2"]]]
       : [one, ...rest];
-    const marked = withMarks(workers, seats("openmark", 0, MARKERS));
+    const marked = inTurn(workers, seats("openmark", 0, MARKERS));
     return [
       [["base"]],
       ...marked.slice(0, workers.length),
       ...alone(seats("openread", 0, READERS)),
       ...marked.slice(workers.length),
-      ...alone(seats("opensecond", 0, SECONDS)),
+      ...looks("opensecond", 0),
     ];
   }
   const { clearing } = c;
@@ -498,10 +550,8 @@ export function momentCrew(c, facts) {
     ...authors(SEALED),
     ...alone(seats("sealedread", 0, READERS)),
     ...alone(seats("sealedread", n, READERS)),
-    ...alone(seats("veto", n, CHECKERS)),
     ...alone(seats("sealedmark", n, MARKERS)),
-    ...alone(seats("sealedsecond", n, SECONDS)),
-    [["lesson"]],
+    ...looks("sealedsecond", n, ["lesson"]),
   ];
 }
 
@@ -511,6 +561,9 @@ export function momentPast(c, kind, n) {
   if (kind === "moments")
     return OPEN.authors.includes(n) ? Boolean(c.sets?.open) : over || Boolean(c.sets?.sealed);
   if (/^open(read|mark|second)$/.test(kind)) return Boolean(c.first);
+  // Only a first result that gets no second version is read for what is false in it alone.
+  if (kind === "veto" && n === 0)
+    return Boolean(c.first) && (c.then !== "correct" || Boolean(c.confirmations));
   if (/^sealed(read|mark|second)$/.test(kind) || kind === "veto")
     return over || Boolean(n > 0 && c.rounds?.find((r) => r.n === n)?.scored);
   return undefined;

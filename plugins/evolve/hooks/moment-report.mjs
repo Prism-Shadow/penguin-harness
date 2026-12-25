@@ -30,7 +30,7 @@ const TEXT = {
     vetoed: () =>
       "The second version handles more situations, but something in it is wrong or was ruled out by you, and it could not be put right. So it does not count.",
     worse: (words) =>
-      `The second version handles more situations, but both readers found that it keeps to “${words}” less well than the first one. What you asked of the form comes before any gain, so it does not count.`,
+      `The second version handles more situations, but both readers found that it keeps to "${words}" less well than the first one. What you asked of the form comes before any gain, so it does not count.`,
     unchanged: () => "Working the first result over changed nothing in it.",
     lost: () => "The second version did not come about.",
     short: () => "Too few new situations could be written to tell a gain from chance.",
@@ -49,7 +49,7 @@ const TEXT = {
     refused: ({ won, lost }) =>
       `Right in ${won} more situations, wrong in ${lost} that the first gets right: not enough`,
     vetoedShort: () => "Something in it is wrong or was ruled out by you",
-    worseShort: (words) => `Both readers found that it keeps to “${words}” less well`,
+    worseShort: (words) => `Both readers found that it keeps to "${words}" less well`,
     conclusionShort: () => "It comes to another conclusion than the one worked out separately",
     unchangedShort: () => "Handed back what was there already",
     how: () =>
@@ -61,6 +61,19 @@ const TEXT = {
     promise: () => "They are a sample, and no promise for every other situation.",
     corrected: (n) =>
       `In the better result ${n === 1 ? "one statement was" : `${n} statements were`} found to be wrong or ruled out by you. ${n === 1 ? "It was" : "They were"} corrected or taken out, and another reader checked what was changed. The situations were counted before that.`,
+    mended: () =>
+      "The situations were counted before anything was corrected, and another reader checked each correction.",
+    takenOut: "taken out",
+    left: {
+      missing:
+        "The result does not say it; a result that is good already is only corrected, not extended",
+      unclear:
+        "The result says it, but it can be read otherwise; only wrong statements were corrected",
+      there: "The result says it, but the readers did not find it",
+      upheld: "Another reader found the statement in the result to be right, so it was left",
+      failed: "The statement in the result is wrong, but no correction of it held up",
+    },
+    because: (cause, why) => `${cause}. ${why}.`,
   },
   zh: {
     heading: "怎么检验这份结果",
@@ -115,6 +128,16 @@ const TEXT = {
     promise: () => "这些情境只是抽样，不保证其他情境。",
     corrected: (n) =>
       `更好的结果里有 ${n} 处说错了或是你明确不要的，已经改正或删去，并由另一人核对了改动的地方。情境是改正之前数的。`,
+    mended: () => "情境是改正之前数的，每处改正都由另一人核对过。",
+    takenOut: "已删去",
+    left: {
+      missing: "结果里没有写；本来就很好的结果只改错，不增补",
+      unclear: "结果里写了，但可能被理解成别的意思；这次只改说错的地方",
+      there: "结果里写了，只是读者没有找到",
+      upheld: "另一名读者核对后认为结果里的说法没有错，所以没有改",
+      failed: "结果里的说法是错的，但没能改对",
+    },
+    because: (cause, why) => `${cause}。${why}。`,
   },
 };
 
@@ -263,6 +286,34 @@ export function momentRefusals(c, lang) {
   });
 }
 
+/** Words of a result as they are quoted: without the marks a list, a table or bold type is made of. */
+const quoted = (text) => {
+  const plain = text
+    .replace(/\*\*|`/g, "")
+    .replace(/\s*\|\s*/g, " ")
+    .replace(/^\s*([-*+]|\d+[.)]|#+)\s+/, "")
+    .trim();
+  return plain.length > MOST_QUOTED ? `${plain.slice(0, MOST_QUOTED - 1).trimEnd()}…` : plain;
+};
+const MOST_QUOTED = 160;
+
+/**
+ * What became of the situations a first result that was good already does not handle: each place that
+ * was put right with its wording before and after, and every other one with why it was left.
+ */
+export function momentsLeft(c, lang) {
+  const t = TEXT[lang];
+  const { corrected = [], left = [] } = c.became ?? {};
+  return {
+    corrected: corrected.map(({ situation, why, before, after }) => ({
+      what: situation ?? why,
+      before: quoted(before),
+      after: quoted(after) || t.takenOut,
+    })),
+    left: left.map(({ cause, why }) => t.because(cause, t.left[why])),
+  };
+}
+
 /** The sentence above the card. `why` says why the version stays although the result is better. */
 export function momentHeadline(run, c, part, why) {
   const t = TEXT[run.language];
@@ -292,6 +343,7 @@ export function momentDetails(run, c) {
     counted && t.rule(),
     !c.gain && last?.lost && refusal(c, last, t),
     wrong > 0 && t.corrected(wrong),
+    c.became?.corrected.length > 0 && t.mended(),
     t.promise(),
   ].filter(Boolean);
 }

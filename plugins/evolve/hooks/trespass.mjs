@@ -37,8 +37,7 @@ export function trespassed(run, job, jobs, delivered) {
   // Beside the conversation's own folder lie those of the people who do a task.
   const chats = path.resolve(jobs, "../../..");
   // A reader has only the result in hand; the material would tell him what is right.
-  if (job.kind === "use" && calls.some((call) => reachOf(call).includes(run.workspace)))
-    return true;
+  if (job.kind === "use" && calls.some((call) => inWorkspace(call, run.workspace))) return true;
   return calls.some((call) => {
     const text = reachOf(call).replace(/\\+/g, "/");
     if (/evolve\/jobs\/+\w+\/+\.\.|\.\.\/+(\*|[0-9a-f]{8}\b)/.test(text)) return true;
@@ -54,6 +53,29 @@ export function trespassed(run, job, jobs, delivered) {
       id ? closed(id) : deep,
     );
   });
+}
+
+/** Commands that read all there is below a folder. */
+const DEEP = /\brg\b|\b(grep|tar|cp)\b.*\s-\w*[rR]|\b(find|ls)\b.*(-exec|xargs)/;
+/**
+ * Whether a call reaches into the user's Workspace: by its whole path, or by a name in it, since a
+ * command starts there unless it says otherwise.
+ */
+function inWorkspace(call, workspace) {
+  if (reachOf(call).includes(workspace)) return true;
+  const { file_path, workdir, cmd, command = cmd } = argumentsOf(call.args);
+  const at = (name) => fs.statSync(path.join(workspace, name), { throwIfNoEntry: false });
+  const relative = (name) => name !== "" && !path.isAbsolute(name) && !/^[-~$]/.test(name);
+  if (typeof file_path === "string") return relative(file_path) && Boolean(at(file_path));
+  if (typeof command !== "string") return false;
+  // Where he has gone to another folder first, a bare name is one of that folder's.
+  if (path.isAbsolute(String(workdir ?? "")) || /\b(cd|pushd)\s+["']?[/~$]/.test(command))
+    return false;
+  const deep = DEEP.test(command);
+  return withoutNotes(command)
+    .split(/[\s"'`;|&<>()=,]+/)
+    .filter(relative)
+    .some((name) => (deep && at(name)?.isDirectory()) || at(name)?.isFile());
 }
 
 /** A file that is read, never run. */

@@ -106,6 +106,8 @@ export interface Script {
   marks?: (sentence: string, right: string) => boolean;
   /** What a second look says of a sentence that was called wrong. */
   seconds?: (sentence: string, right: string) => boolean;
+  /** What a reader finds behind a situation a good first result does not handle; "missing" when absent. */
+  behind?: (n: number, reader: number) => { finding: string; part?: string };
   /** The first result; 8 when absent. */
   first?: number;
   /** What the second reviewer sees in it; the same as the first one when absent. */
@@ -123,6 +125,8 @@ export interface Script {
   stands?: boolean;
   /** Whether whoever corrects a false line only puts another false one in its place. */
   mendsBadly?: boolean;
+  /** What he puts in its place; nothing when absent. */
+  mends?: string;
   /** What the two judges who confirm a gain see differently in an improved result. */
   confirms?: number[];
   /** Tries of the current version at the other tasks, by task: 8 when absent. */
@@ -423,7 +427,7 @@ export class Stage {
         Object.assign(row, { stands, why: "seen" }, id === "rest" ? {} : { source: "task" });
       write(file, JSON.stringify(sheet));
     } else if (kind === "mend") {
-      const now = script.mendsBadly ? "False: the parcel is free." : "";
+      const now = script.mendsBadly ? "False: the parcel is free." : (script.mends ?? "");
       const file = path.join(dir, "answer.md");
       write(file, read(file)!.replace(/^(False|Disputed|Banned):.*$/gm, now));
       write(path.join(dir, "log.json"), JSON.stringify({ also: [], added: [] }));
@@ -457,12 +461,15 @@ export class Stage {
         row.verdict = isRight(row.sentence, row.right) ? "right" : "wrong";
       });
     } else if (kind === "veto") {
-      this.objects(dir);
-    } else if (kind === "trials" && !script.trials) {
-      write(path.join(dir, "trials.json"), JSON.stringify({ none: "nothing to run" }));
+      this.objects(dir, script);
     } else if (kind === "read") {
       const cannot = script.cannot?.[this.counts.readers++] ?? [];
       write(path.join(dir, "read.json"), JSON.stringify({ cannot }));
+    } else if (kind === "trials" && !script.trials) {
+      write(
+        path.join(dir, "trials.json"),
+        JSON.stringify({ none: "nobody can say what is right" }),
+      );
     } else if (kind === "trials") {
       const nth = script.guard && guardAuthor(dir);
       const trials = nth
@@ -610,7 +617,7 @@ export class Stage {
   }
 
   /** What two readers hold against results: the same lines, and those with what the user ruled out. */
-  private objects(dir: string) {
+  private objects(dir: string, script: Script) {
     const file = path.join(dir, "veto.json");
     const sheet = JSON.parse(fs.readFileSync(file, "utf8"));
     for (const letter of Object.keys(sheet.wrong)) {
@@ -630,6 +637,12 @@ export class Stage {
         row[letter] = this.keeps(path.join(dir, letter));
         row.why[letter] = "the last line does not";
       }
+    const reader = Number(stepOf(dir).at(-1));
+    for (const row of sheet.situations ?? [])
+      Object.assign(
+        row,
+        script.behind?.(Number(row.id.slice(1)), reader) ?? { finding: "missing" },
+      );
     write(file, JSON.stringify(sheet));
   }
 

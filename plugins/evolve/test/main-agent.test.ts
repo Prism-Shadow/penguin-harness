@@ -121,7 +121,7 @@ describe("the main Agent's part in a run", () => {
       expect.arrayContaining([
         "Use the result in many situations",
         "Check what the readers would do",
-        "Look for wrong statements",
+        "Look again at what was called wrong, then look for wrong statements",
         "Try a task the new way",
       ]),
     );

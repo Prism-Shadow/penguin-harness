@@ -289,13 +289,15 @@ function leftOver(run, crew) {
 /**
  * With less room than asked for, those who would only wait must not keep out who can begin: they
  * would go home one after the other and be started again, with the one job that all wait for left
- * lying. The crew of a program keeps its order, but for one that judges score, once its gain is
- * confirmed: the task its lesson is tried on may still wait for somebody to settle it.
+ * lying. Where tests measure the result the crew keeps its order, which has no such stretch; where
+ * judges score it, it can come once a gain is confirmed, and on every harder task; where situations
+ * measure it, at any time.
  */
 function inOrder(run, list) {
-  const c = run.cases[run.at ?? 0];
-  const judged = c?.gain && !isMeasured(c);
-  if (!byMoments(run.cases[0]) && !judged) return list;
+  const k = run.at ?? 0;
+  const c = run.cases[k];
+  const kept = !c || (c.standard && isMeasured(c)) || (k === 0 && !c.gain);
+  if (kept && !byMoments(run.cases[0])) return list;
   const ready = ({ turns }) =>
     turns.flat().some((name) => unassigned(run).some((j) => fits(j.step, name)));
   return [...list.filter(ready), ...list.filter((x) => !ready(x))];
@@ -473,6 +475,13 @@ export const signs = (run) =>
 /** How many may go home one after the other instead of waiting; then this model does not wait. */
 const MOST_QUIT = 6;
 export const nobodyWaits = (run) => run.quits >= MOST_QUIT;
+
+/** So many in a row, three full crews, were started and sent home without a part: it leads nowhere. */
+const MOST_IDLE = 3 * MOST_AT_ONCE;
+export const goesNowhere = (run) => {
+  const left = crewOf(run).filter((w) => w.over && w.state !== "put off");
+  return left.length - 1 - left.findLastIndex((w) => w.job) >= MOST_IDLE;
+};
 
 /** Whether a job has to be done over, or settles something wrong, that nobody at work was started for. */
 export const lostWork = (run) =>
