@@ -249,7 +249,8 @@ test("company mode: create the organization, meet the CEO, see the board and the
     let last = "";
     new MutationObserver(() => {
       const column = document.querySelector("[data-ticket-column]");
-      if (column === null) return;
+      // Hidden until the company is known: nobody sees that one.
+      if (column === null || column.getClientRects().length === 0) return;
       const at = (el) => {
         const { left, top } = el.getBoundingClientRect();
         return [Math.round(left), Math.round(top)];
