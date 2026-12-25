@@ -5321,7 +5321,7 @@
   /* What the agent does takes the room the name leaves and is cut first, but its beginning stays:
      past that the name gives way too. */
   .pk-subagent-tree-row .pk-subagent-chip-description {
-    @apply min-w-16 grow basis-0;
+    @apply shrink-0 grow basis-16;
   }
 
   /* Figures and the status sit at the row's end: whichever comes first takes the free space. */
