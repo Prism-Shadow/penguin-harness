@@ -3457,8 +3457,9 @@ export const zh = {
     groupManualTestOk: (modelId: string, ms: number): string => `${modelId}：连通正常（${ms} ms）`,
     groupManualTestFailed: (modelId: string, msg: string): string => `${modelId}：连通失败：${msg}`,
     groupNameLabel: "名称",
-    groupNameHint: "小写字母 / 数字开头，可含 - 与 _",
-    groupNameInvalid: "名称只能用小写字母、数字、- 与 _（首字符为字母或数字），长度不超过 32",
+    /** Under the name: what the provider will be called in the lists, as its id is its name. */
+    groupNameShown: (id: string): string =>
+      id === "" ? "显示为 id，例如 my-gateway" : `显示为 ${id}`,
     groupNameExists: "这个名称已被占用",
     /** Under an empty group name, after Confirm or Fetch: what to put there. */
     groupNameRequired: "请填写名称，例如 my-gateway。",
@@ -3600,7 +3601,7 @@ export const zh = {
     } satisfies Record<ProtocolClientType, string> as Record<string, string | undefined>,
     /** Hover title on the in-field protocol picker (the base URL field's right-edge suffix). */
     protocolTriggerTitle: (name: string): string => `接口协议：${name}。点击可更换。`,
-    /** Suffix placeholder while no protocol is selected — 不显示任何协议名，避免看起来已选好。 */
+    /** The picker's word in every form while no protocol is chosen: what one can do, never a protocol's name. */
     protocolUnset: "选择协议",
     /** Detect button at the base URL field's top-right. */
     detectProtocol: "检测协议",
@@ -3787,12 +3788,14 @@ export const zh = {
     clearGroupKey: "清除 Provider 密钥",
     /** The base URL placeholder where no group setting fills a blank field and none is required; it names no URL. */
     baseUrlDefault: "留空使用默认 base URL",
+    /** The same in a built-in provider's settings while no protocol is chosen: its own address brings one. */
+    baseUrlAndProtocolDefault: "留空使用默认 base URL 和协议",
     /** The base URL placeholder where the field is required and empty: an example of the form, since a blank one cannot be saved. */
     baseUrlExample: "https://api.example.com/v1",
     /** The group settings' Detect while neither the field nor the group holds a base URL. */
     detectNeedsBaseUrl: "先填写 base URL",
-    /** The protocol menu's first row in the group settings: the group sets none. */
-    protocolNone: "未设置",
+    /** The protocol menu's first row in the group settings, checked while the group sets none. */
+    protocolNone: "由模型决定",
     /** Its second line on a built-in group: a model with no protocol of its own is routed by its id. */
     protocolRoutedById: "按模型 id 路由",
     /** Its second line on custom and user-defined groups, where each model keeps its own. */

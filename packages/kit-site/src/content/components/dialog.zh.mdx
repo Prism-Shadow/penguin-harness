@@ -10,7 +10,7 @@ links:
   api: https://base-ui.com/react/components/dialog#api-reference
 ---
 
-{/* en: sha256:793d21f4f6c8 */}
+{/* en: sha256:a69973115899 */}
 
 <ComponentPreview
   name="dialog-demo"
@@ -82,6 +82,8 @@ Dialog
 ## 初始焦点 \{#initial-focus\}
 
 对话框打开时，焦点落在底部栏以外的第一个控件上（解释标题的「?」不算），这样立刻按 Enter 不会直接确认。没有这样的控件时，焦点落在对话框本身，而不是角上的关闭按钮。给 `initialFocus` 传一个 ref 可以聚焦别的元素，传 `false` 则让焦点留在触发按钮上。
+
+如果内容在对话框打开后才到，例如要加载的表单，焦点会移到第一个可填写或可选择的控件上。这只发生一次，而且只在用户还没有按过键盘或鼠标时发生。
 
 ```tsx
 import * as React from "react"
