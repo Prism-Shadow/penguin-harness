@@ -16,7 +16,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { approvalDecision, assistantText, toolCall } from "@prismshadow/penguin-core";
 import type { ApproveFn, AmspRecord } from "@prismshadow/penguin-core";
 import type { TaskCreateResponse } from "../src/api/types.js";
-import { adoptSession, fakeSession, uniqueSessionId } from "./fixtures/session.js";
+import { adoptSession, allowWaiting, fakeSession, uniqueSessionId } from "./fixtures/session.js";
 import { apiClient, createTestApp, provisionUser, waitFor } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 
@@ -92,7 +92,7 @@ describe("interrupt, then send", () => {
   /** Lets the run in flight finish normally; the next queued message, if any, starts after it. */
   async function allow(): Promise<void> {
     await waitFor(() => t.deps.manager.pendingApprovalCount(SID) === 1);
-    t.deps.manager.decideApproval(SID, "tc-int", "allow");
+    allowWaiting(t.deps.manager, SID);
   }
 
   /** Lets the last run finish and waits for the Session to settle (an idle flip followed by a queued start is too brief to poll for). */

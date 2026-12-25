@@ -9,7 +9,7 @@
  * and hook scripts never travel in a listing, and neither does an icon's image: a listing names
  * the route that serves it (http/icon-response.ts).
  */
-import { needsSignIn } from "@prismshadow/penguin-core";
+import { commandLine, needsSignIn } from "@prismshadow/penguin-core";
 import type {
   HookManifest,
   IconImage,
@@ -148,10 +148,11 @@ export function mcpTransport(config: Record<string, unknown>): McpTransport {
 export function mcpTarget(config: Record<string, unknown>): string {
   if (mcpTransport(config) !== "stdio")
     return typeof config["url"] === "string" ? config["url"] : "";
-  const args = Array.isArray(config["args"])
-    ? config["args"].filter((arg): arg is string => typeof arg === "string")
-    : [];
-  return [typeof config["command"] === "string" ? config["command"] : "", ...args].join(" ");
+  if (typeof config["command"] !== "string") return "";
+  return commandLine(
+    config["command"],
+    Array.isArray(config["args"]) ? config["args"].map(String) : [],
+  );
 }
 
 /** A plugin's MCP server as the library lists it (no config value travels). */

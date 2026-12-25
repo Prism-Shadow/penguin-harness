@@ -236,7 +236,8 @@ export class TaskManagerModule {
         const row = sessionsRepo.findById(sessionId);
         if (!row || !access.canAccess(userId, row.projectId)) return false;
         for (const pending of sessions.pendingApprovals(sessionId)) {
-          sessions.decideApproval(sessionId, pending.toolCall.payload.tool_call_id, "deny");
+          const { tool_call_id: toolCallId } = pending.toolCall.payload;
+          sessions.decideApproval(sessionId, toolCallId, "deny", pending.id);
         }
         sessions.abortTask(sessionId);
         for (const proc of sessions.listProcesses(sessionId)) {
@@ -259,8 +260,8 @@ export class TaskManagerModule {
       killProcess: (sessionId, processId) => sessions.killProcess(sessionId, processId),
       removeProcess: (sessionId, processId) => sessions.removeProcess(sessionId, processId),
       abortSession: (sessionId) => sessions.abortTask(sessionId),
-      denyApproval: (sessionId, toolCallId) =>
-        sessions.decideApproval(sessionId, toolCallId, "deny"),
+      denyApproval: (sessionId, toolCallId, id) =>
+        sessions.decideApproval(sessionId, toolCallId, "deny", id),
       usage: {
         tokensOf: (projectId, sessionIds, fromTs) => {
           if (sessionIds.length === 0) return [];

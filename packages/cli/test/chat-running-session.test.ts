@@ -20,6 +20,26 @@
  *   on.
  * - Given a resumed Task waiting on an approval, then the question is asked in the chat and the
  *   answer goes back to the server.
+ * - Given an approval question in a terminal, when a line is typed that is neither yes nor no, then
+ *   the server hears nothing, the chat says so and asks again, where Enter alone answers nothing,
+ *   and the next clear answer is the one sent.
+ * - Given a message being typed when the question comes, then the Enter meant to send it answers
+ *   nothing, and the message is back in the line, whole, once the question is answered; what is
+ *   typed on without a pause goes to the message, a `y` too.
+ * - Given a line and its Enter on their way when the question comes, then they are the message
+ *   they were typed as, not the answer.
+ * - Given an approval question with no message waiting, then Enter alone does what the keys say,
+ *   but not before there was time to read it: sooner it answers nothing.
+ * - Given the input ends at the question, then the call is denied.
+ * - Given two questions and a no typed at the first, when the first goes (its subagent is stopped,
+ *   or a page answers it) before Enter, then that Enter decides nothing and sends nothing: the
+ *   second takes a typed yes or no only, and a draft set aside comes back unsent. Whoever is still
+ *   writing that draft writes on: their keys are its own.
+ * - Given a question whose run ends or is stopped elsewhere, then it goes and the chat prompts
+ *   again; the Enter that was meant for it sends nothing. A subagent's question that waits on
+ *   after the run is named, with where to answer it.
+ * - Given a question is open when the server goes away and comes back with the run gone, then a
+ *   question that went with it is taken back; only one the server still asks is named as waiting.
  * - Given the stream published part of the run before the history was read, then each piece is
  *   shown once.
  * - Given a resumed Session in the middle of a compaction, then the summary being written stays
@@ -36,6 +56,7 @@ import { PassThrough } from "node:stream";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Command } from "commander";
 import {
+  approvalDecision,
   assistantText,
   compactionBegin,
   compactionEnd,
@@ -48,7 +69,7 @@ import {
   userText,
 } from "@prismshadow/penguin-core";
 import { registerChatCommand } from "../src/commands/chat.js";
-import { getMessages } from "@prismshadow/penguin-server/cli";
+import { approvalAnswer, getMessages, SETTLE_MS } from "@prismshadow/penguin-server/cli";
 import { FakeServer, type FakeSessionState } from "./fake-server.js";
 
 const t = getMessages("en");
@@ -56,8 +77,16 @@ const SESSION_ID = "session-2026-11-06-13-09-04-cec67b17";
 
 let server: FakeServer;
 let uninstall: () => void;
+/** How far the chat's clock is ahead: a pause in typing is a gap on it, and no test waits for one. */
+let ahead = 0;
+const pause = (): void => {
+  ahead += 10_000;
+};
 
 beforeEach(() => {
+  ahead = 0;
+  const now = Date.now;
+  vi.spyOn(Date, "now").mockImplementation(() => now() + ahead);
   server = new FakeServer();
   uninstall = server.install();
 });
@@ -69,10 +98,14 @@ afterEach(() => {
 interface Chat {
   /** Writes to the chat's stdin. */
   type(text: string): void;
+  /** Ends the chat's stdin. */
+  end(): void;
   /** Everything the chat has printed so far. */
   printed(): string;
   /** Resolves once the chat has printed `text` after everything it had printed when called. */
   next(text: string): () => Promise<void>;
+  /** Types `text` the moment the chat prints `cue`, before it does anything else. */
+  typeOn(cue: string, text: string): void;
   /** Resolves when the chat has exited. */
   done: Promise<unknown>;
 }
@@ -93,8 +126,13 @@ function startChat(argv: string[], tty = false, language: "en" | "zh" = "en"): C
   const realStdin = process.stdin;
   Object.defineProperty(process, "stdin", { value: stdin, configurable: true });
   let printed = "";
+  let cued: { cue: string; text: string } | null = null;
   vi.spyOn(process.stdout, "write").mockImplementation((chunk) => {
     printed += String(chunk);
+    if (cued && String(chunk).includes(cued.cue)) {
+      stdin.write(cued.text);
+      cued = null;
+    }
     return true;
   });
   const program = new Command();
@@ -111,6 +149,10 @@ function startChat(argv: string[], tty = false, language: "en" | "zh" = "en"): C
   });
   return {
     type: (text) => stdin.write(text),
+    typeOn: (cue, text) => {
+      cued = { cue, text };
+    },
+    end: () => stdin.end(),
     printed: () => printed,
     next: (text) => {
       const from = printed.length;
@@ -136,6 +178,20 @@ function runningSession(
     status === "running" ? [taskBegin(), userText("fix the failing test"), ...run] : run;
   return server.addSession({ sessionId: SESSION_ID, status });
 }
+
+/** The running Task asks whether it may run `ls`. */
+function askApproval(): void {
+  server.emitServerEvent(SESSION_ID, {
+    type: "approval_request",
+    toolCall: toolCall({ name: "exec_command", arguments: '{"cmd":"ls"}', toolCallId: "approval" }),
+  });
+}
+
+/** The decisions the server was sent, in order. */
+const decisions = (): unknown[] =>
+  server.requests
+    .filter((r) => r.method === "POST" && r.path.includes("/approvals/"))
+    .map((r) => (r.body as { decision: unknown }).decision);
 
 /** Ends the Session's run the way the server does: the stream reports idle. */
 function endRun(session: FakeSessionState): void {
@@ -223,16 +279,10 @@ describe("chat --resume on a Session that is still running", () => {
     const session = runningSession();
     const chat = await resumeRunning(true);
     chat.type("unfinished");
-    const question = chat.next(t.approvePrompt());
-    server.emitServerEvent(SESSION_ID, {
-      type: "approval_request",
-      toolCall: toolCall({
-        name: "exec_command",
-        arguments: '{"cmd":"ls"}',
-        toolCallId: "approval",
-      }),
-    });
+    const question = chat.next(t.approvePrompt("ask"));
+    askApproval();
     await question();
+    pause();
     chat.type("n\r draft");
     await vi.waitFor(() => expect(chat.printed()).toContain("[denied]"));
     expect(chat.printed().slice(chat.printed().lastIndexOf("[denied]"))).toContain(
@@ -329,23 +379,311 @@ describe("chat --resume on a Session that is still running", () => {
     expect(chat.printed()).toContain(`penguin chat --resume ${SESSION_ID}`);
   });
 
-  it("asks the approval the Task waits on and sends the answer back", async () => {
+  it.each([
+    ["n", "deny"],
+    // The next line of a piped file, meant as a message: no yes, so nothing is approved.
+    ["also check the docs", "deny"],
+    ["yes", "allow"],
+  ])("asks the approval the Task waits on, and piped %j answers %s", async (line, decision) => {
     const call = toolCall({
       name: "exec_command",
       arguments: '{"cmd":"rm -rf dist"}',
       toolCallId: "c1",
     });
     const session = runningSession([call]);
-    server.pendingApprovals = [{ type: "approval_request", toolCall: call }];
+    server.pendingApprovals = [{ type: "approval_request", id: "question-1", toolCall: call }];
     const chat = startChat(["--resume", "cec67b17"]);
-    await vi.waitFor(() => expect(chat.printed()).toContain(t.approvePrompt()));
-    chat.type("n\n");
+    await vi.waitFor(() => expect(chat.printed()).toContain(t.approvePrompt("deny")));
+    chat.type(`${line}\n`);
     await vi.waitFor(() =>
       expect(
         server.requests.find((r) => r.method === "POST" && r.path.endsWith("/approvals/c1"))?.body,
-      ).toEqual({ decision: "deny" }),
+      ).toEqual({ decision, id: "question-1" }),
     );
     await endAndExit(chat, session);
+  });
+
+  /** Two subagents' questions, the first of them on the screen over a draft that is set aside. */
+  const twoQuestions = async () => {
+    const answers: unknown[] = [];
+    server.onApproval = (_session, _callId, body) => void answers.push(body);
+    const session = runningSession();
+    const chat = await resumeRunning(true);
+    chat.type("why");
+    const first = chat.next(t.approvePrompt("ask").trimEnd());
+    for (const origin of [["first"], ["second"]]) {
+      server.emitServerEvent(SESSION_ID, {
+        type: "approval_request",
+        id: `of ${origin[0]}`,
+        toolCall: toolCall({
+          name: "exec_command",
+          arguments: `{"cmd":"echo ${origin[0]}"}`,
+          toolCallId: "exec_command",
+        }),
+        origin,
+      });
+    }
+    await first();
+    return { answers, session, chat };
+  };
+
+  it.each([
+    {
+      how: "stopped",
+      said: t.approveStopped(),
+      go: () =>
+        server.emitServerEvent(SESSION_ID, {
+          type: "approval_closed",
+          toolCallId: "exec_command",
+          origin: ["first"],
+        }),
+    },
+    {
+      how: "answered on a page",
+      said: t.approveElsewhere(),
+      go: () =>
+        server.emit(SESSION_ID, {
+          ...approvalDecision("deny", "exec_command"),
+          origin: ["first"],
+        }),
+    },
+  ])("hands nothing typed at a question that is $how to the next one", async ({ said, go }) => {
+    const { answers, session, chat } = await twoQuestions();
+    pause();
+    const typed = chat.next(t.approvePrompt("ask").trimEnd());
+    chat.type("n");
+    await typed();
+    const second = chat.next(t.approvePrompt("ask"));
+    go();
+    await vi.waitFor(() => expect(chat.printed()).toContain(said));
+    chat.type("\r");
+    await second();
+    const again = chat.next(t.approvePrompt("ask"));
+    chat.type("\r");
+    await again();
+    expect(chat.printed()).toContain(t.approveUnclear());
+    expect(answers).toEqual([]);
+    chat.type("n\r");
+    await vi.waitFor(() => expect(answers).toEqual([{ decision: "deny", id: "of second" }]));
+    expect(steerTexts(session)).toEqual([]);
+    await vi.waitFor(() => expect(chat.printed()).toMatch(/> Steer why(\x1b\[\d+G)?$/));
+    chat.type("\x15"); // Ctrl-U empties the line
+    await endAndExit(chat, session, "\r");
+  });
+
+  it("lets whoever is still writing when a question goes write on", async () => {
+    const { answers, session, chat } = await twoQuestions();
+    chat.type(" no");
+    const second = chat.next(t.approvePrompt("ask").trimEnd());
+    server.emitServerEvent(SESSION_ID, {
+      type: "approval_closed",
+      toolCallId: "exec_command",
+      origin: ["first"],
+    });
+    await second();
+    pause();
+    chat.type("n\r");
+    await vi.waitFor(() => expect(answers).toEqual([{ decision: "deny", id: "of second" }]));
+    chat.type("t\r");
+    await vi.waitFor(() => expect(steerTexts(session)).toEqual(["why not"]));
+    await endAndExit(chat, session, "\r");
+  });
+
+  it("asks again after a line that is neither yes nor no, and sends the next clear answer", async () => {
+    const session = runningSession();
+    const chat = await resumeRunning(true);
+    const question = chat.next(t.approvePrompt());
+    askApproval();
+    await question();
+    for (const line of ["nein", "拒绝它", "stop"]) {
+      const again = chat.next(t.approveUnclear());
+      chat.type(`${line}\r`);
+      await again();
+    }
+    // Enter alone would have approved at the first question; at a repeated one it is no answer.
+    const enter = chat.next(t.approvePrompt("ask"));
+    chat.type("\r");
+    await enter();
+    expect(decisions()).toEqual([]);
+    chat.type("不\r");
+    await vi.waitFor(() => expect(decisions()).toEqual(["deny"]));
+    expect(steerTexts(session)).toEqual([]);
+    await endAndExit(chat, session, "\r");
+  });
+
+  it("does not take the Enter of a message being typed for a yes, and gives the message back", async () => {
+    const session = runningSession();
+    const chat = await resumeRunning(true);
+    chat.type("keep the old file");
+    const question = chat.next(t.approvePrompt("ask"));
+    askApproval();
+    await question();
+    const again = chat.next(t.approveUnclear());
+    chat.type("\r");
+    await again();
+    expect(decisions()).toEqual([]);
+    pause();
+    chat.type("n\r");
+    await vi.waitFor(() => expect(decisions()).toEqual(["deny"]));
+    expect(steerTexts(session)).toEqual([]);
+    chat.type("\r");
+    await vi.waitFor(() => expect(steerTexts(session)).toEqual(["keep the old file"]));
+    await endAndExit(chat, session, "\r");
+  });
+
+  it.each([
+    { how: "ends", closes: [] },
+    { how: "is stopped from a page", closes: [["first"], ["second"]] },
+  ])("gives the prompt back when the run $how with its question open", async ({ closes }) => {
+    const { answers, session, chat } = await twoQuestions();
+    pause();
+    const prompt = chat.next("> why");
+    for (const origin of closes) {
+      server.emitServerEvent(SESSION_ID, {
+        type: "approval_closed",
+        toolCallId: "exec_command",
+        origin,
+      });
+    }
+    endRun(session);
+    await prompt();
+    expect(occurrences(chat.printed(), t.approveStopped())).toBe(closes.length > 0 ? 1 : 0);
+    // A question that nothing closed waits on: a subagent's in the background.
+    expect(occurrences(chat.printed(), t.approveStays())).toBe(closes.length > 0 ? 0 : 1);
+    chat.type("\r");
+    await new Promise((resolve) => setTimeout(resolve, SETTLE_MS + 50));
+    expect(taskTexts(session)).toEqual([]);
+    expect(answers).toEqual([]);
+    chat.type("\x03");
+    chat.type("/exit\r");
+    await chat.done;
+  });
+
+  it.each([
+    { how: "went with the server", kept: false, said: t.approveStopped(), not: t.approveStays() },
+    { how: "is asked by it still", kept: true, said: t.approveStays(), not: t.approveStopped() },
+  ])("says what became of a question that $how after it was away", async ({ kept, said, not }) => {
+    const session = runningSession();
+    const call = toolCall({ name: "exec_command", arguments: "{}", toolCallId: "c1" });
+    server.pendingApprovals = [{ type: "approval_request", id: "question-1", toolCall: call }];
+    const chat = await resumeRunning(true);
+    await vi.waitFor(() => expect(chat.printed()).toContain(t.approvePrompt().trimEnd()));
+    session.status = "idle";
+    if (!kept) server.pendingApprovals = [];
+    const prompt = chat.next("> ");
+    server.dropStreams();
+    await prompt();
+    expect(occurrences(chat.printed(), said)).toBe(1);
+    expect(chat.printed()).not.toContain(not);
+    chat.type("\r"); // meant for the question
+    await new Promise((resolve) => setTimeout(resolve, SETTLE_MS + 50));
+    chat.type("/exit\r");
+    await chat.done;
+    expect(decisions()).toEqual([]);
+  });
+
+  it.each([
+    ["at once", () => {}],
+    ["after a look at the screen", pause],
+  ])(
+    "does not take the end of a message for a yes when its Enter comes %s",
+    async (_when, wait) => {
+      const session = runningSession();
+      const chat = await resumeRunning(true);
+      chat.type("wh");
+      // The question comes in the middle of the word, and the writer types on.
+      const question = chat.next(t.approvePrompt("ask").trimEnd());
+      askApproval();
+      await question();
+      const again = chat.next(t.approveUnclear());
+      chat.type("y");
+      wait();
+      chat.type("\r");
+      await again();
+      expect(decisions()).toEqual([]);
+      pause();
+      chat.type("n\r");
+      await vi.waitFor(() => expect(decisions()).toEqual(["deny"]));
+      chat.type("\r");
+      await vi.waitFor(() => expect(steerTexts(session)).toEqual(["why"]));
+      await endAndExit(chat, session, "\r");
+    },
+  );
+
+  it("keeps a message being typed when Ctrl-C denies the question over it", async () => {
+    const session = runningSession();
+    const chat = await resumeRunning(true);
+    chat.type("wh");
+    const question = chat.next(t.approvePrompt("ask").trimEnd());
+    askApproval();
+    await question();
+    chat.type("y");
+    chat.type("\x03");
+    await vi.waitFor(() => expect(decisions()).toEqual(["deny"]));
+    // Long after the question the keys are the message's, as before it.
+    pause();
+    chat.type(" now\r");
+    await vi.waitFor(() => expect(steerTexts(session)).toEqual(["why now"]));
+    await endAndExit(chat, session, "\r");
+  });
+
+  it("sends a message whose keys were on their way when the question came, and answers nothing with it", async () => {
+    const session = runningSession();
+    const chat = await resumeRunning(true);
+    const question = chat.next(t.approvePrompt());
+    // The call's own line comes first, and the keys with it: ahead of the question.
+    chat.typeOn("exec_command", "yes\r");
+    askApproval();
+    await question();
+    await vi.waitFor(() => expect(steerTexts(session)).toEqual(["yes"]));
+    expect(decisions()).toEqual([]);
+    chat.type("n\r");
+    await vi.waitFor(() => expect(decisions()).toEqual(["deny"]));
+    await endAndExit(chat, session, "\r");
+  });
+
+  it("lets Enter alone do what the prompt's capital says when no message waits", async () => {
+    const session = runningSession();
+    const chat = await resumeRunning(true);
+    const question = chat.next(t.approvePrompt());
+    askApproval();
+    await question();
+    pause();
+    chat.type("\r");
+    await vi.waitFor(() => expect(decisions()).toEqual([approvalAnswer("")]));
+    await endAndExit(chat, session, "\r");
+  });
+
+  it.each(["\r", "y\r"])(
+    "asks again after %j before anybody can have read the question",
+    async (yes) => {
+      const session = runningSession();
+      const chat = await resumeRunning(true);
+      const question = chat.next(t.approvePrompt());
+      askApproval();
+      await question();
+      for (const keys of [yes, "y\r"]) {
+        const again = chat.next(t.approvePrompt("ask"));
+        chat.type(keys);
+        await again();
+      }
+      expect(chat.printed()).toContain(t.approveTooSoon());
+      expect(decisions()).toEqual([]);
+      chat.type("n\r");
+      await vi.waitFor(() => expect(decisions()).toEqual(["deny"]));
+      await endAndExit(chat, session, "\r");
+    },
+  );
+
+  it("denies when the input ends at the question", async () => {
+    runningSession();
+    const chat = await resumeRunning();
+    const question = chat.next(t.approvePrompt("deny"));
+    askApproval();
+    await question();
+    chat.end();
+    await vi.waitFor(() => expect(decisions()).toEqual(["deny"]));
+    await chat.done;
   });
 
   it("shows once what the stream published before the history was read", async () => {

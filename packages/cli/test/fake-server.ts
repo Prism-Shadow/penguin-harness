@@ -320,9 +320,17 @@ export class FakeServer {
   reportsOwedByTask = 0;
   /** False answers as a server from before the `quiescent` marker: no idle `task_state` carries it. */
   quiescenceMarker = true;
-  /** Runs when an approval decision is POSTed, after it is recorded: a test ends a hung turn here. */
+  /**
+   * Runs when an approval decision is POSTed, after it is recorded: a test ends a hung turn here.
+   * An answer it returns is the server's refusal.
+   */
   onApproval:
-    ((session: FakeSessionState, toolCallId: string, body: Json | undefined) => void) | null = null;
+    | ((
+        session: FakeSessionState,
+        toolCallId: string,
+        body: Json | undefined,
+      ) => void | { status: number; code: string; message: string })
+    | null = null;
   /** The password `POST /api/auth/login` accepts for any account; a sign-in mints a token into `logins`. */
   password = "fake-password";
   usage: Json = {
@@ -558,6 +566,10 @@ export class FakeServer {
       else process.env[key] = value;
     }
     if (this.scratch) fs.rmSync(this.scratch, { recursive: true, force: true });
+    this.closeStreams();
+  }
+
+  private closeStreams(): void {
     for (const subs of this.subscribers.values()) {
       for (const sub of subs) {
         if (!sub.closed) {
@@ -570,6 +582,11 @@ export class FakeServer {
         }
       }
     }
+  }
+
+  /** Its streams end, and it goes on answering. */
+  dropStreams(): void {
+    this.closeStreams();
   }
 
   /**
@@ -2568,8 +2585,17 @@ export class FakeServer {
         session.aborts += 1;
         return new Response(null, { status: 202 });
       }
+      if (rest === "/approvals" && method === "GET") {
+        const approvals = this.pendingApprovals.map(({ id, toolCall }) => ({
+          id,
+          tool_call: (toolCall as { payload: Json }).payload,
+        }));
+        return this.json({ approvals });
+      }
       if (/^\/approvals\//.test(rest) && method === "POST") {
-        this.onApproval?.(session, decodeURIComponent(rest.slice("/approvals/".length)), body);
+        const callId = decodeURIComponent(rest.slice("/approvals/".length));
+        const refused = this.onApproval?.(session, callId, body);
+        if (refused) return this.error(refused.status, refused.code, refused.message);
         return new Response(null, { status: 204 });
       }
     }

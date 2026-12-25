@@ -8,9 +8,11 @@
  * - Each row of the menu wears, ahead of its name, the level the button takes once that row is
  *   picked — a preset by its own values, an approval mode (switch off) over the policy the
  *   Session keeps — whatever level the Session is at when the menu opens.
+ * - A pick that is still being saved counts as the Session's permission from the moment it is made,
+ *   and that is what a message sent meanwhile says it was sent under.
  */
 import { describe, expect, it } from "vitest";
-import type { ApprovalMode, SessionSandbox } from "@prismshadow/penguin-server/api";
+import type { ApprovalMode, SessionInfo, SessionSandbox } from "@prismshadow/penguin-server/api";
 import {
   BUILTIN_PRESETS,
   approvalModePick,
@@ -27,6 +29,8 @@ import {
   presetPick,
   presetsOf,
   readOnlyApprovalGuidance,
+  shownPermission,
+  withPick,
   type PermissionMenuRow,
 } from "@prismshadow/penguin-web/internal";
 
@@ -36,6 +40,24 @@ import {
 } from "@prismshadow/penguin-library-session/web/chat/approval-mode";
 
 const FULL: SessionSandbox = { mode: "danger-full-access", network: "open" };
+
+describe("a message sent while a pick is being saved", () => {
+  const session = {
+    sessionId: "session-a",
+    approvalMode: "allow-all",
+    sandbox: { ...FULL, confinementSupported: true },
+  } as SessionInfo;
+
+  it("names the picked permission, and the Session's own for the half that was not picked", () => {
+    const asked = withPick(session, approvalModePick("always-ask"));
+    expect(shownPermission(asked)).toEqual({ approvalMode: "always-ask", sandbox: FULL });
+    const held = { mode: "read-only", network: "none" } as const;
+    const preset = withPick(session, { approvalMode: "always-ask", sandbox: held });
+    expect(shownPermission(preset)).toEqual({ approvalMode: "always-ask", sandbox: held });
+    expect(preset.sandbox.confinementSupported).toBe(true);
+    expect(shownPermission(session)).toEqual({ approvalMode: "allow-all", sandbox: FULL });
+  });
+});
 
 describe("which levels the composer lets a person pick", () => {
   const NO_BACKEND: SessionSandbox = {

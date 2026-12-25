@@ -49,6 +49,7 @@ import type {
   SessionOrigins,
   SessionSandbox,
   SessionSandboxPreset,
+  ShownPermission,
   UnavailableSandboxBackend,
 } from "./session.js";
 import type { SessionRuntimes, SessionDefaultModel, SessionServiceEvent } from "./ports.js";
@@ -67,6 +68,7 @@ import { sessionIdCreatedAt } from "./session-id.js";
 export { sessionIdCreatedAt };
 import { matchesWorkspaceGroup } from "@prismshadow/penguin-library-workspace/workspace-group";
 import { aboveSandboxCeiling } from "./sandbox-ceiling.js";
+import { stricterApproval, stricterSandbox } from "./starting-permission.js";
 import { refuseSystemAgentSessions } from "./system-agent.js";
 
 /** A stored policy's network level as the composer names it. */
@@ -381,6 +383,26 @@ export class SessionService {
   /** Stores one Session's policy (`pickSandbox`'s): its next command runs under it. */
   updateSandbox(sessionId: string, policy: SandboxSettings): void {
     this.deps.sessions.updateSandbox(sessionId, policy);
+  }
+
+  /**
+   * Makes a Session as strict as the page that sends to it showed it (TaskCreateRequest
+   * `noLooserThan`), for good, as the pick made there would. It only ever tightens, so the
+   * non-admin ceiling has no say in it.
+   */
+  holdToShown(sessionId: string, shown: ShownPermission | undefined): void {
+    const row = shown === undefined ? null : this.deps.sessions.findById(sessionId);
+    if (!shown || !row) return;
+    const { mode, network } = { ...this.sandboxOf(row), network: networkOf(this.sandboxOf(row)) };
+    const tighter = stricterSandbox({ mode, network }, shown.sandbox ?? {});
+    // The half that can be refused comes first: a level no backend here enforces.
+    if (Object.keys(tighter).length > 0) {
+      this.updateSandbox(sessionId, this.pickSandbox(row, tighter, true));
+    }
+    const approvalMode = stricterApproval(row.approvalMode, shown.approvalMode);
+    if (approvalMode !== row.approvalMode) {
+      this.deps.sessions.updateApprovalMode(sessionId, approvalMode);
+    }
   }
 
   /**

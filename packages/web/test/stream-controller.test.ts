@@ -595,6 +595,19 @@ describe("approval re-delivery (origin composite key + missing-card backfill)", 
     expect(h.controller.pendingApprovals.size).toBe(0);
   });
 
+  it("approval_closed takes back the question of a stopped subagent, and no other under the same id", async () => {
+    const tc = toolCall({ name: "exec_command", arguments: "{}", toolCallId: "t1" });
+    const h = createHarness();
+    const p = h.controller.load();
+    h.resolveLoad([]);
+    await p;
+    for (const origin of [["c1"], ["c2"]]) {
+      h.controller.handleServer({ type: "approval_request", toolCall: tc, origin });
+    }
+    h.controller.handleServer({ type: "approval_closed", toolCallId: "t1", origin: ["c1"] });
+    expect([...h.controller.pendingApprovals.keys()]).toEqual([approvalKey(["c2"], "t1")]);
+  });
+
   it("an optimistic resolveApproval stamps this end's answer time, and the later approval_decision fills approvalAtMs without moving it", async () => {
     const h = createHarness();
     const p = h.controller.load();
@@ -605,8 +618,8 @@ describe("approval re-delivery (origin composite key + missing-card backfill)", 
     });
     h.resolveLoad([at(tc, "2026-07-05T00:00:00.000Z")]);
     await p;
-    h.controller.handleServer({ type: "approval_request", toolCall: tc });
-    h.controller.resolveApproval(approvalKey(undefined, "t1"));
+    h.controller.handleServer({ type: "approval_request", id: "first", toolCall: tc });
+    h.controller.resolveApproval(approvalKey(undefined, "t1"), "first");
     const card = findToolCard(h.controller.model, undefined, "t1") as ToolCallItem;
     // The injected clock: clicking removes the pending entry a broadcast before the decision
     // event, and the card carries the moment this end answered for that whole window.
@@ -620,6 +633,26 @@ describe("approval re-delivery (origin composite key + missing-card backfill)", 
     h.controller.handleRecord(at(approvalDecision("allow", "t1"), "2026-07-05T00:00:05.000Z"));
     expect(card.approvalAtMs).toBe(Date.parse("2026-07-05T00:00:05.000Z"));
     expect(card.localApprovalAtMs).toBe(1_000_000);
+  });
+
+  it("keeps a call that is asked again when the answer to its first question returns after it", async () => {
+    const h = createHarness();
+    const p = h.controller.load();
+    h.resolveLoad([]);
+    await p;
+    const tc = toolCall({ name: "write_file", arguments: "{}", toolCallId: "t1" });
+    const key = approvalKey(undefined, "t1");
+    h.controller.handleServer({ type: "approval_request", id: "first", toolCall: tc });
+    h.controller.markLocalDecision("t1");
+    // The path leads elsewhere by now: the server asks again before it answers the press.
+    const outside = [{ argument: "file_path", path: "/srv/notes.md", moved: true as const }];
+    h.controller.handleServer({ type: "approval_request", id: "second", toolCall: tc, outside });
+    h.controller.resolveApproval(key, "first");
+    expect(h.controller.pendingApprovals.get(key)?.outside).toEqual(outside);
+    // Whoever answers the second question, the first answer here no longer speaks for it.
+    h.controller.handleRecord(approvalDecision("deny", "t1"));
+    const card = findToolCard(h.controller.model, undefined, "t1") as ToolCallItem;
+    expect(card.decisionSource).toBe("remote");
   });
 });
 

@@ -63,11 +63,13 @@ export interface SubagentExit {
  * A pending approval request: the settled guard makes the decision first-to-arrive-wins
  * (late/duplicate decisions are ignored). `context` is what the child's policy wrapper said
  * about the call (a command-policy `ask` reason), handed on to whichever sink answers it.
+ * `closed` aborts once it is settled, by whomever: a sink that still asks somewhere stops.
  */
 interface PendingApproval {
   toolCall: AmspRecord<ToolCallPayload>;
   context?: ApprovalContext;
   settled: boolean;
+  closed: AbortController;
   resolve: (decision: ApprovalDecision) => void;
 }
 
@@ -557,6 +559,7 @@ export class ManagedSubagentSession {
         toolCall,
         ...(context !== undefined ? { context } : {}),
         settled: false,
+        closed: new AbortController(),
         resolve,
       });
       this.wakeSignal.notify(); // Wake the parent tool call waiting within the window, so it can consult as soon as possible
@@ -571,6 +574,7 @@ export class ManagedSubagentSession {
     const idx = this.approvals.indexOf(req);
     if (idx >= 0) this.approvals.splice(idx, 1);
     req.resolve(decision);
+    req.closed.abort();
     this.wakeSignal.notify();
   }
 
@@ -591,10 +595,12 @@ export class ManagedSubagentSession {
         const req = this.approvals[0]!;
         const sink = this.sink;
         if (sink === null) {
-          await this.standingApprove()!(...consultArgs(req)).then(
+          const answer = this.standingApprove()!(...consultArgs(req)).then(
             (d) => this.settle(req, d),
             () => this.settle(req, "deny"), // An approval sink error is treated as a denial (avoids leaving the child session stuck forever)
           );
+          // Settled by the run's end, a sink that never answers does not hold up the next request.
+          await Promise.race([answer, whenAborted(req.closed.signal)]);
           continue;
         }
         const answer = sink.approve(...consultArgs(req)).then(
@@ -623,10 +629,15 @@ function roundInputText(messages: readonly AmspRecord[]): string {
   return parts.join("\n");
 }
 
-/** The arguments a sink is consulted with: the call, plus its context when the child's wrapper attached one. */
+/** The arguments a sink is consulted with: the call, and its context — what the child's wrapper attached, and the signal that closes the question. */
 function consultArgs(req: PendingApproval): Parameters<ApproveFn> {
-  return req.context === undefined ? [req.toolCall] : [req.toolCall, req.context];
+  return [req.toolCall, { ...req.context, signal: req.closed.signal }];
 }
+
+const whenAborted = (signal: AbortSignal): Promise<void> =>
+  signal.aborted
+    ? Promise.resolve()
+    : new Promise((resolve) => signal.addEventListener("abort", () => resolve(), { once: true }));
 
 /** Converts a run's terminal state into a tool result (note is appended outside the truncation, so it isn't lost with long output). A failed child run is fatal for this call — nothing retries a tool. */
 export function resultForSubagentExit(exit: SubagentExit | null): ToolResult {

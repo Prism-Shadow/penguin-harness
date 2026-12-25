@@ -25,7 +25,10 @@ import type {
 import type { SandboxSettings } from "@prismshadow/penguin-core/plugin";
 import type { ScheduleStateRow } from "./repos/schedules.js";
 import type { ScheduleDefinition } from "./schedule-file.js";
-import type { ApprovalReason as CoreApprovalReason } from "@prismshadow/penguin-core/interfaces";
+import type {
+  ApprovalReason as CoreApprovalReason,
+  OutsidePath,
+} from "@prismshadow/penguin-core/interfaces";
 
 /** From packages/server: ApprovalMode (was api/types.ts). The contract names it, so the type lives with the contract. */
 export type ApprovalMode = "allow-all" | "deny-all" | "read-only" | "always-ask";
@@ -163,6 +166,12 @@ export interface SessionSandbox {
    * its own policy either way). A server that does not report it is read as on.
    */
   switchOn?: boolean;
+}
+
+/** A Session's permission as a page showed it at the moment it sent something. */
+export interface ShownPermission {
+  approvalMode?: ApprovalMode;
+  sandbox?: Partial<Pick<SessionSandbox, "mode" | "network">>;
 }
 
 /** The approval vocabulary a decision cites (core's type, aliased here so the contract names it). */
@@ -615,18 +624,37 @@ export interface RuntimeSession {
 export interface Approvals {
   readonly size: number;
   list(): PendingApproval[];
-  wait(toolCall: AmspRecord<ToolCallPayload>, reason?: ApprovalReason): Promise<ApprovalDecision>;
-  decide(toolCallId: string, decision: ApprovalDecision): boolean;
+  /**
+   * `signal` withdraws the question: it is answered `deny` and leaves the list. `outside` names the
+   * paths that lead out of the workspace, for the person to see.
+   */
+  wait(
+    toolCall: AmspRecord<ToolCallPayload>,
+    reason?: ApprovalReason,
+    signal?: AbortSignal,
+    outside?: OutsidePath[],
+  ): Promise<ApprovalDecision>;
+  /** The questions asked under this `tool_call_id`, answered or not, each as its call's origin (`[]`: the Session's own). */
+  askedUnder(toolCallId: string): readonly (readonly string[])[];
+  /** `origin` is the subagent whose call is meant; without it, the Session's own call. */
+  decide(toolCallId: string, decision: ApprovalDecision, origin?: readonly string[]): boolean;
   denyAll(): void;
   denyMain(): void;
 }
 
 /** One pending approval, as the approval subscription replays it. */
 export interface PendingApproval {
+  /**
+   * The question's own id, made when it is asked. A `tool_call_id` comes from the provider and can
+   * repeat, so an answer names this one.
+   */
+  id: string;
   toolCall: AmspRecord<ToolCallPayload>;
   origin?: string[];
   /** Why the call asks, when the mode did not send it here (a command-policy `ask` rule). */
   reason?: ApprovalReason;
+  /** The path arguments that lead outside the Session's workspace; absent when none does. */
+  outside?: OutsidePath[];
 }
 
 import type { ChannelEvent } from "@prismshadow/penguin-library-http/host-ports";

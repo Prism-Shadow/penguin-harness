@@ -233,6 +233,12 @@ export interface UiStrings {
   expand: string;
   /** An expanded group header's name: pressing it collapses the group (`GroupHeader`). */
   collapse: string;
+  /** The line under a text that runs on below its box: how many rows are not in sight (`ExactText`). */
+  linesBelow: (rows: number) => string;
+  /** The press beside it, which opens the text whole (`ExactText`). */
+  showWhole: string;
+  /** Beside the buttons of a call that waits, while its start is above what is in sight (`ApprovalBlock`). */
+  startsAbove: string;
   /** A "more" row's text and name when its caller counts nothing (`MoreRow`, `FolderSection`). */
   more: string;
   /** The row that folds a revealed list back to its first page (`FolderSection`). */
@@ -268,6 +274,9 @@ export const DEFAULT_UI_STRINGS: UiStrings = {
   copyCode: "Copy code",
   expand: "Expand",
   collapse: "Collapse",
+  linesBelow: (rows) => `${rows} more ${rows === 1 ? "line" : "lines"} below`,
+  showWhole: "Show all",
+  startsAbove: "Starts above",
   more: "More",
   fewer: "Show less",
   previous: "Previous page",

@@ -5,7 +5,13 @@
 import type { AmspRecord } from "@prismshadow/penguin-core";
 import type { ThinkingLevelName } from "@prismshadow/penguin-core/interfaces";
 import type { SkippedPaths } from "@prismshadow/penguin-library-http/skipped-paths";
-import type { ApprovalMode, SessionInfo, SessionResponse, SessionSandbox } from "./session.js";
+import type {
+  ApprovalMode,
+  SessionInfo,
+  SessionResponse,
+  SessionSandbox,
+  ShownPermission,
+} from "./session.js";
 
 /** Session grouping category: active (normal) vs archived. */
 export type SessionCategory = "active" | "archived";
@@ -309,6 +315,8 @@ export interface SteerRequest {
   files?: ({ fileName: string; dataUrl: string } | { fileName: string; uploadId: string })[];
   /** Audio clips riding the steering message — WAV / MP3 data URLs, the rule of a task input's `{type:"audio"}` parts (PRFC-0041). */
   audio?: string[];
+  /** What the sender's page showed of the Session's permission, as TaskCreateRequest.noLooserThan. */
+  noLooserThan?: ShownPermission;
 }
 
 /**
@@ -345,6 +353,12 @@ export interface RecalledMessageResponse {
 
 export interface ApprovalDecisionRequest {
   decision: "allow" | "deny";
+  /**
+   * The question that is answered: the `id` of its `approval_request`. A `tool_call_id` can repeat,
+   * so without it the answer is taken only while one single question was ever asked under this
+   * one, else 409 `approval_ambiguous`.
+   */
+  id?: string;
 }
 
 /**
