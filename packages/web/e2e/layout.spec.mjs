@@ -249,9 +249,11 @@ test("layout: en draft + context gauge + mobile models", async ({ page }) => {
   // --- Models page @390: must not overflow, text must not overlap ---
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`${BASE}/models`);
-  // A phone has the list first, here with every provider in it, and then the provider that is opened.
-  await page.getByRole("button", { name: /more providers?$/ }).click();
-  const custom = page.locator('[data-group="custom"] button');
+  // A phone has the list first, then the provider that is opened. Custom has a key, so it stands in
+  // view with what can be used.
+  const custom = page
+    .getByRole("region", { name: "Ready to use", exact: true })
+    .locator('[data-group="custom"] button');
   await expect(custom).toBeVisible();
   const fits = async (what) => {
     const { scrollWidth, clientWidth } = await docWidths(page);
@@ -745,9 +747,12 @@ test("layout: mobile chat dropdowns stay inside the viewport", async ({ page }) 
   ).toHaveCSS("opacity", "1");
   // At 390 the line keeps the time and how long the turn took; the other readings leave it, and
   // the "…" at its end names every one of them.
-  await expect(footer.getByLabel("Elapsed", { exact: true }), "elapsed shown @390").toBeVisible();
+  // A reading is its value, then its name in words for a screen reader.
+  const readingOf = (name) => footer.getByText(name, { exact: true }).locator("..");
+  await expect(readingOf("Elapsed"), "elapsed shown @390").toBeVisible();
+  await expect(readingOf("Elapsed"), "elapsed says how long @390").toContainText(/\d+(\.\d+)?m?s/);
   for (const reading of ["Input tokens", "Output tokens", "Output TPS"]) {
-    const stat = footer.getByLabel(reading, { exact: true });
+    const stat = readingOf(reading);
     await expect(stat, `${reading} in DOM`).toHaveCount(1);
     await expect(stat, `${reading} hidden @390`).toBeHidden();
   }
