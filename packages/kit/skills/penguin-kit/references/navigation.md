@@ -829,3 +829,29 @@ ListDetail
 The two columns depend on the component’s own width, not the window’s. From 48rem they stand side by side, and the list stays in view while the page scrolls.
 
 Below that, choosing a row opens it in place of the list, and `ListDetailBack` leads back. Focus moves with it: to the way back, then to the row it left from.
+
+## Covered Pane
+
+A cover over a pane that can’t be used now, such as a panel of an offline machine.
+
+- Exports: `CoveredPane`
+- Full page, every example's source inline: `/docs/components/covered-pane.md` on the kit site
+
+### Usage
+
+```tsx
+import { Button, CoveredPane } from "@prismshadow/penguin-kit"
+```
+
+```tsx fragment
+<CoveredPane
+  className="h-64"
+  cover={offline ? <Button variant="outline">Reconnect</Button> : null}
+>
+  <Terminal />
+</CoveredPane>
+```
+
+A screen reader announces the cover when it comes and when its words change. Focus that was in the pane moves to the cover’s first control, and goes back when the cover leaves.
+
+For files dragged over a region, use the overlay of [File Upload](forms.md#file-upload).

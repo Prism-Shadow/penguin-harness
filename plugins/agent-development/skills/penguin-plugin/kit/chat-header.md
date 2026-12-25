@@ -78,7 +78,7 @@ const facts = [
 
 export function ChatHeaderStatsDemo() {
   return (
-    <div className="w-full max-w-xl">
+    <div className="w-full max-w-2xl">
       <ChatHeader>
         <ChatHeaderContent>
           <ChatHeaderTitle>Fix flaky e2e in session list</ChatHeaderTitle>
