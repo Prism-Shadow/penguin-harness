@@ -288,6 +288,7 @@ export class SessionsRepo implements SessionIndex {
       .prepare("SELECT * FROM sessions WHERE project_id = ? AND substr(session_id, -length(?)) = ?")
       .all(projectId, suffix, suffix)
       .map(mapRow);
+  }
 
   updateApprovalMode(sessionId: string, mode: ApprovalMode): void {
     this.db
