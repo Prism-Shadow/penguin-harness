@@ -12,7 +12,7 @@ import { ToggleRow } from "@prismshadow/penguin-ui";
 import * as api from "../../api/endpoints";
 import { S } from "../../lib/strings";
 import { apiErrorText } from "../../lib/api-error";
-import { setPerfSwitch } from "../../lib/perf/switch";
+import { setPerfSwitch } from "@prismshadow/penguin-web/internal";
 
 export function TelemetryRow() {
   /** The value the server last confirmed; null until the first read answers. */

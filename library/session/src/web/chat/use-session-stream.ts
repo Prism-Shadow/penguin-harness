@@ -48,8 +48,8 @@ import type {
 } from "@prismshadow/penguin-web/internal";
 
 import type { GoalBannerState } from "./goal-use";
-import { perfOn, perfStream } from "../../lib/perf/switch";
-import type { StreamProbe } from "../../lib/perf/switch";
+import { perfOn, perfStream } from "@prismshadow/penguin-web/internal";
+import type { StreamProbe } from "@prismshadow/penguin-web/internal";
 
 export type {
   HistoryTransfer,
