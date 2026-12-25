@@ -479,7 +479,8 @@ test("company mode: create the organization, meet the CEO, see the board and the
   await expect(sidebar.getByText(/Dana Dev/)).toHaveCount(0);
   await expect(sidebar.getByText(/^(组织|工位|临时)( \d+)?$/)).toHaveCount(0);
   const overview = await (await page.request.get(api(`/organizations/${ORG}`))).json();
-  expect(overview.board.proposed).toBe(1);
+  // The launch post, and the ticket that asked for a name.
+  expect(overview.board.proposed).toBe(2);
   expect(overview.board.in_progress).toBe(1);
-  expect(overview.openTickets).toBe(2);
+  expect(overview.openTickets).toBe(3);
 });
