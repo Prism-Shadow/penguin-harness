@@ -11,6 +11,8 @@
  *   stored, it names the missing secret under its field and sends nothing. Pressed with both, it
  *   stores them and turns the bot on.
  * - A delivery switch writes itself, with the stored credentials, whatever is being typed.
+ * - An own Feishu address, stored or typed, is there again after Feishu or Lark was chosen, until
+ *   the form is saved.
  * - The dialog's Close asks while it holds edits, through the app's one prompt.
  * - The two hosts keep separate scopes: edits in the panel do not make the dialog ask.
  */
@@ -246,6 +248,67 @@ describe("the messaging dock panel", () => {
     // With the secret taken out again nothing is unsaved, so there is nothing to press.
     await type(field(en.feishu.appSecret), "");
     expect(hasButton(en.common.save)).toBe(false);
+  });
+
+  it("keeps an own Feishu address while Feishu or Lark is chosen, until the form is saved", async () => {
+    const OWN = "https://open.example.test";
+    const platform = (name: string) =>
+      [...document.querySelectorAll<HTMLElement>('[role="radio"]')].find(
+        (radio) => radio.textContent?.trim() === name,
+      )!;
+    const { feishu, lark, own } = en.feishu.platformName;
+    const binding = (baseDomain: string) => ({
+      channel: "feishu",
+      sessionId: "s1",
+      appId: "cli_a1b2",
+      appSecretMasked: "s3cr…FAKE",
+      baseDomain,
+      enabled: false,
+      linePerMessage: false,
+      finalReplyOnly: false,
+      renderMarkdown: true,
+      lastChatKnown: false,
+      createdAt: "2026-01-01T00:00:00Z",
+      updatedAt: "2026-01-01T00:00:00Z",
+    });
+    const status = { state: "disconnected" };
+    noBindings(({ path, method, body }) => {
+      if (!path.includes("/messaging")) return null;
+      if (method !== "PUT") return json({ bindings: [{ binding: binding(OWN), status }] });
+      return json({ binding: binding((body as { baseDomain: string }).baseDomain), status });
+    });
+    await mount(inProject(h(MessagingPanel, { sessionId: "s1", active: false }), h(UnsavedPrompt)));
+    await waitFor(() => hasButton(en.messaging.changeCredentials));
+    await click(button(en.messaging.changeCredentials));
+    expect(field(en.feishu.baseDomain).value).toBe(OWN);
+
+    // The stored address comes back, and with it there is nothing to save.
+    await click(platform(feishu));
+    expect(hasField(en.feishu.baseDomain)).toBe(false);
+    await click(platform(own));
+    expect(field(en.feishu.baseDomain).value).toBe(OWN);
+    expect(hasButton(en.common.save)).toBe(false);
+
+    // So does a typed one, also after a look at Lark and at another channel.
+    await type(field(en.feishu.baseDomain), `${OWN}:8443`);
+    await click(platform(feishu));
+    await click(platform(lark));
+    const tab = (name: string) =>
+      [...document.querySelectorAll<HTMLElement>('[role="tab"]')].find(
+        (t) => t.textContent?.trim() === name,
+      )!;
+    await click(tab(en.messaging.channelName.telegram));
+    await click(tab(en.messaging.channelName.feishu));
+    expect(platform(lark).getAttribute("aria-checked")).toBe("true");
+    await click(platform(own));
+    expect(field(en.feishu.baseDomain).value).toBe(`${OWN}:8443`);
+
+    // Saved as Feishu, the form holds what is stored and no other address.
+    await click(platform(feishu));
+    await click(button(en.common.save));
+    await waitFor(() => !hasButton(en.common.save));
+    await click(platform(own));
+    expect(field(en.feishu.baseDomain).value).toBe("");
   });
 });
 
