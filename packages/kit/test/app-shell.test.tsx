@@ -27,6 +27,13 @@ describe("Dock", () => {
     expect(html).toContain("editor draft")
   })
 
+  it("marks a dock whose header is on the window's top row, and no other", () => {
+    const root = (row?: boolean) =>
+      renderToStaticMarkup(<Dock side="right" topRow={row} defaultValue="a" />).match(/<div[^>]*data-slot="dock"[^>]*>/)![0]
+    expect(root(true)).toContain("data-on-top-row")
+    expect(root()).not.toContain("data-on-top-row")
+  })
+
   it("names a tab's close button after the tab", () => {
     const html = renderToStaticMarkup(
       <Dock defaultValue="a">

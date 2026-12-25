@@ -60,6 +60,7 @@ function Dock({
   open: openProp,
   defaultOpen = true,
   onOpenChange,
+  topRow = false,
   children,
   ref,
   ...props
@@ -69,6 +70,8 @@ function Dock({
   open?: boolean
   defaultOpen?: boolean
   onOpenChange?: (open: boolean) => void
+  /** Its header is a part of the window's top row, `--shell-row` high (`AppShell variant="panes"`). */
+  topRow?: boolean
 }) {
   const [openState, setOpenState] = React.useState(defaultOpen)
   const open = openProp ?? openState
@@ -90,6 +93,7 @@ function Dock({
         data-slot="dock"
         data-side={side}
         data-state={open ? "open" : "closed"}
+        data-on-top-row={topRow ? "" : undefined}
         inert={!open}
         aria-hidden={open ? undefined : true}
         className={cn(

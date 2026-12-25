@@ -101,7 +101,9 @@ With `variant="panes"` the sidebar and the page are two surfaces side by side, f
 
 <ComponentPreview name="app-shell-panes" type="block" />
 
-Put an `AppShellSurface` first in `AppShellBody`, and one with `whole` after the `Sidebar`. Name the height of the top row in `--shell-row` on the shell: the sidebar starts under it. `--shell-line` is the color of the lines, for a dock's edge too.
+Put an `AppShellSurface` first in `AppShellBody`, and one with `whole` after the `Sidebar`. Name the height of the top row in `--shell-row` on the shell: the sidebar starts under it. `--shell-line` is the color of the lines, a dock's included.
+
+Give a right [Dock](/docs/components/dock) `topRow` when its header is the end of that row. Name what the window has there, such as its own buttons, in `--dock-end`, and the header ends before it.
 
 Over a person's own picture, mark the shell `data-wallpaper`: the page is then clear, and the picture is its surface.
 

@@ -161,6 +161,8 @@ body {
   --switches: calc(var(--row-control) * 2 + var(--row-gap));
   /* Clear of the window's round corner. */
   --switches-edge: max(0px, var(--spacing) * 2 - var(--controls-room, 0px));
+  /* A right dock's header ends before them. */
+  --dock-end: calc(var(--controls-room, 0px) + var(--switches) + var(--switches-edge));
 }
 @media (width < 64rem) {
   .ui-shell {
@@ -181,9 +183,6 @@ body {
 .ui-shell[data-wallpaper] [data-slot="sidebar-inset"] {
   --muted-foreground: color-mix(in oklab, var(--ui-fg-muted) 65%, var(--ui-fg));
 }
-.ui-shell .pk-dock {
-  border-color: var(--shell-line);
-}
 /* The outline's marks lie on the picture itself, where a theme's line is lost. */
 .ui-shell[data-wallpaper] [data-outline-rail] {
   --border: color-mix(in srgb, var(--ui-fg) 32%, transparent);
@@ -199,9 +198,9 @@ body {
 }
 
 @media (width >= 48rem) {
-  /* What stands in the row: a page's header, a right dock's. A bar inside the card has the height of
-     every pane's header, as before. */
-  .ui-shell :is(.pk-page-bar-row, [data-top-row], .pk-dock[data-side="right"] .pk-dock-header) {
+  /* What stands in the row beside a right dock's header. A bar inside the card has the height of every
+     pane's header, as before. */
+  .ui-shell :is(.pk-page-bar-row, [data-top-row]) {
     --bar-rule: 0px;
     --pane-header-height: var(--shell-row);
     border-block-end-width: 0;
@@ -250,33 +249,6 @@ body {
   .ui-shell :is([data-wallpaper-surface="canvas"], [data-top-row]) {
     background-color: transparent;
   }
-  /* A dock stands on the page's surface, so it has no fill of its own. */
-  .ui-shell:not([data-wallpaper]) .pk-dock {
-    background-color: transparent;
-  }
-  .ui-shell .pk-dock[data-side="right"] {
-    border-inline-start: 0;
-  }
-  .ui-shell .pk-dock[data-side="right"][data-state="open"]::before {
-    content: "";
-    position: absolute;
-    z-index: var(--layer-sticky);
-    pointer-events: none;
-    inset-block: var(--shell-row) 0;
-    inset-inline-start: 0;
-    width: 1px;
-    background-color: var(--shell-line);
-  }
-  /* The box is cut by a path: a clip on one axis has no margin, and one on both shows what the box has
-     not opened to yet. The 3px are the resize handle's. */
-  .ui-shell .pk-dock[data-state="open"]:not([data-fullscreen]) {
-    overflow: visible;
-    clip-path: inset(0 -3px 0);
-
-    &[data-side="bottom"] {
-      clip-path: inset(-3px 0 0);
-    }
-  }
   .ui-shell .pk-dock .pk-dock-sub-bar:not(.sticky) {
     position: relative;
   }
@@ -315,9 +287,6 @@ body {
   }
   .ui-shell[data-column-at-once] .pk-dock[data-side="right"] .pk-dock-header {
     transition: none;
-  }
-  .ui-shell .pk-dock[data-side="right"][data-fullscreen]::before {
-    display: none !important;
   }
   .ui-shell .pk-dock[data-side="right"] [data-fullscreen="full"] > [data-dock-content] {
     background: none;
@@ -779,11 +748,6 @@ body {
   --switches-share: 0;
   transition-duration: var(--duration-spring-spatial-default);
   transition-timing-function: var(--ease-spring-spatial-default);
-}
-.ui-shell .pk-dock[data-side="right"] .pk-dock-header {
-  padding-inline-end: calc(
-    var(--controls-room, 0px) + var(--switches) + var(--switches-edge) + var(--spacing) * 0.75
-  );
 }
 @media (width >= 48rem) {
   .shell-nav {

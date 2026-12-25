@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:10dfacdca106 */}
+{/* en: sha256:50178a420bd0 */}
 
 <ComponentPreview name="dock-demo" frame="window" />
 
@@ -110,11 +110,14 @@ export function Workbench() {
 | `open` | `boolean` | - |
 | `defaultOpen` | `boolean` | `true` |
 | `onOpenChange` | `(open: boolean) => void` | - |
+| `topRow` | `boolean` | `false` |
 | `value` | `string` | - |
 | `defaultValue` | `string` | - |
 | `onValueChange` | `(value: string) => void` | - |
 
 `value`、`defaultValue` 和 `onValueChange` 决定显示哪个标签页。它接受 Base UI [`Tabs.Root`](https://base-ui.com/react/components/tabs) 的属性。
+
+`topRow` 用于右侧 Dock 的顶部就是窗口顶栏末尾的情况，例如 `AppShell` 的[并列面板](/docs/components/app-shell#panes)。这时 Dock 的边线从顶栏下面开始。
 
 用 `style={{ "--dock-size": "320px" }}` 设置它的尺寸。默认在底部时为 16rem，在右侧时为 22rem。
 

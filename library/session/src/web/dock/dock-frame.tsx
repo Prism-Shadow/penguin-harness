@@ -441,6 +441,7 @@ export function DockFrame({
     <Dock
       ref={setRoot}
       side={position}
+      topRow={position === "right"}
       open={open}
       onOpenChange={(next) => {
         if (!next) onHide();

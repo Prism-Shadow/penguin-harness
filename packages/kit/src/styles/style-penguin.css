@@ -5431,6 +5431,7 @@
      frame that should answer the press. */
   .pk-app-shell[data-variant="panes"] {
     --shell-line: color-mix(in srgb, var(--foreground) 10%, transparent);
+    --dock-line: var(--shell-line);
 
     & > .pk-app-shell-body > .pk-sidebar-inset {
       @apply overflow-hidden;
@@ -5448,6 +5449,11 @@
       --sidebar-top: var(--shell-row, 0px);
       --sidebar-fill: transparent;
       --sidebar-line: 0px;
+
+      /* A dock stands on the page's surface. */
+      &:not([data-wallpaper]) {
+        --dock-fill: transparent;
+      }
 
       & > .pk-app-shell-body > .pk-sidebar-inset {
         @apply overflow-clip bg-transparent;
@@ -5670,11 +5676,50 @@
      `px-(--dock-gutter)`. */
   .pk-dock {
     --dock-gutter: --spacing(3);
-    @apply relative flex shrink-0 flex-col overflow-clip data-[side=bottom]:h-(--dock-size) data-[side=bottom]:w-full data-[side=right]:h-full data-[side=right]:w-(--dock-size) data-[state=closed]:data-[side=bottom]:h-0 data-[state=closed]:data-[side=right]:w-0 max-[38rem]:data-[side=right]:absolute max-[38rem]:data-[side=right]:inset-y-0 max-[38rem]:data-[side=right]:end-0 max-[38rem]:data-[side=right]:z-20 max-[38rem]:data-[side=right]:max-w-full bg-inherit transition-[width,height] duration-(--duration-spring-spatial-default) ease-(--ease-spring-spatial-default) data-[state=closed]:duration-(--duration-spring-spatial-fast) data-[state=closed]:ease-(--ease-spring-spatial-fast) data-[side=bottom]:border-t data-[side=right]:border-l data-[state=closed]:border-0 data-resizing:transition-none max-[38rem]:data-[side=right]:bg-sidebar max-[38rem]:data-[side=right]:shadow-lg max-[38rem]:data-[state=closed]:shadow-none;
+    /* A shell names both for the docks in it (`AppShell variant="panes"`). */
+    border-color: var(--dock-line, var(--border));
+    background-color: var(--dock-fill, inherit);
+    @apply relative flex shrink-0 flex-col overflow-clip data-[side=bottom]:h-(--dock-size) data-[side=bottom]:w-full data-[side=right]:h-full data-[side=right]:w-(--dock-size) data-[state=closed]:data-[side=bottom]:h-0 data-[state=closed]:data-[side=right]:w-0 max-[38rem]:data-[side=right]:absolute max-[38rem]:data-[side=right]:inset-y-0 max-[38rem]:data-[side=right]:end-0 max-[38rem]:data-[side=right]:z-20 max-[38rem]:data-[side=right]:max-w-full transition-[width,height] duration-(--duration-spring-spatial-default) ease-(--ease-spring-spatial-default) data-[state=closed]:duration-(--duration-spring-spatial-fast) data-[state=closed]:ease-(--ease-spring-spatial-fast) data-[side=bottom]:border-t data-[side=right]:border-l data-[state=closed]:border-0 data-resizing:transition-none max-[38rem]:data-[side=right]:bg-sidebar max-[38rem]:data-[side=right]:shadow-lg max-[38rem]:data-[state=closed]:shadow-none;
 
     /* Cut at its edge but for the 3px the resize handle reaches out over it. */
     &[data-state="open"] {
       overflow-clip-margin: 3px;
+    }
+  }
+
+  @media (width >= 48rem) {
+    /* The same by a path: a clip on one axis has no margin, and one on both shows what the box has not
+       opened to yet. Not while its content stands over the page (`data-fullscreen`), which a path
+       would cut as well. */
+    .pk-dock[data-state="open"]:not([data-fullscreen]) {
+      overflow: visible;
+      clip-path: inset(0 -3px 0);
+
+      &[data-side="bottom"] {
+        clip-path: inset(-3px 0 0);
+      }
+    }
+
+    /* `topRow`: the header is a part of the window's top row, whose line runs on under it, so the
+       dock's own line starts there. */
+    .pk-dock[data-on-top-row] {
+      border-inline-start: 0;
+
+      &[data-state="open"]:not([data-fullscreen])::before {
+        content: "";
+        position: absolute;
+        z-index: var(--layer-sticky, 10);
+        pointer-events: none;
+        inset-block: var(--shell-row, 0px) 0;
+        inset-inline-start: 0;
+        width: 1px;
+        background-color: var(--dock-line, var(--border));
+      }
+
+      & .pk-dock-header {
+        --pane-header-height: var(--shell-row);
+        border-block-end-width: 0;
+      }
     }
   }
 
@@ -5741,6 +5786,11 @@
      icon button's inset. */
   .pk-dock-header {
     @apply h-9 gap-1 border-b ps-1.5 pe-[calc(var(--dock-gutter)-var(--spacing)*1.5)] in-data-[side=right]:h-(--pane-header-height) in-data-[side=right]:ps-2;
+  }
+
+  /* Clear of what the window has at the end of its top row. */
+  .pk-dock[data-on-top-row] .pk-dock-header {
+    padding-inline-end: calc(var(--dock-end, 0px) + var(--spacing) * 0.75);
   }
 
   /* A panel's own bar: the same height and rule as the header over it, padded to the gutter.
