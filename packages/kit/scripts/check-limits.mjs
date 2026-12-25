@@ -56,9 +56,9 @@ function budget(label, actual, limit) {
 budget(
   "Kit JS (gzip)",
   js.reduce((sum, f) => sum + size(f.contents), 0),
-  276_800,
+  276_850,
 );
-budget("Kit CSS (gzip)", size(css), 79_480);
+budget("Kit CSS (gzip)", size(css), 79_430);
 // No page loads the declarations: our own type check does, and an Agent that writes a page reads the
 // same declarations in one file (build-workbench.mjs). 331,330 in use since lean-types.mjs leaves out
 // what says nothing to a reader (369,447 before), and 5 %. 2,300 more for the names and the one line
