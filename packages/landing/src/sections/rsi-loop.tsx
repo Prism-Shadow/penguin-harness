@@ -52,26 +52,26 @@ export function RsiLoop() {
         {/* Columns: the way back, the numbers, the steps, the run. Rows: the run's head, the five
             steps (the last in two, so that the line can end at its number), the way back. */}
         <div
-          className={`grid grid-cols-[1.5rem_2rem_minmax(0,1fr)] grid-rows-[repeat(5,auto)_2rem_auto_1.5rem_auto] ${lines ? "lg:grid-cols-[1.5rem_2rem_minmax(0,21rem)_minmax(0,1fr)]" : ""}`}
+          className={`grid grid-cols-[1.5rem_2rem_minmax(0,1fr)] grid-rows-[repeat(5,auto)_2rem_auto_1.5rem_auto] ${lines ? "lg:grid-cols-[1.5rem_2rem_minmax(0,23rem)_minmax(0,1fr)]" : ""}`}
         >
           <span
             aria-hidden="true"
-            className="col-start-2 row-start-2 row-end-7 my-4 w-px justify-self-center bg-gray-300 dark:bg-gray-600"
+            className="col-start-2 row-start-2 row-end-7 my-4 w-0.5 justify-self-center bg-gray-300 dark:bg-gray-600"
           />
           <span
             aria-hidden="true"
-            className={`col-start-1 col-end-3 row-start-2 row-end-9 mt-4 mr-[calc(1rem+7px)] mb-3 ml-1 rounded-l-lg border-y border-l ${BACK}`}
+            className={`col-start-1 col-end-3 row-start-2 row-end-9 mt-[15px] mr-[calc(1rem+7px)] mb-[11px] ml-0.5 rounded-l-lg border-y-2 border-l-2 ${BACK}`}
           />
           <span
             aria-hidden="true"
-            className={`col-start-2 row-start-6 row-end-9 mt-8 mr-4 mb-3 w-2 justify-self-end rounded-br-lg border-r border-b ${BACK}`}
+            className={`col-start-2 row-start-6 row-end-9 mt-8 mr-[15px] mb-[11px] w-2 justify-self-end rounded-br-lg border-r-2 border-b-2 ${BACK}`}
           />
           <svg
             aria-hidden="true"
             viewBox="0 0 8 10"
-            className="col-start-1 row-start-2 mt-[11px] h-2.5 w-2 justify-self-end fill-none stroke-gray-500 stroke-[1.5] dark:stroke-gray-400"
+            className="col-start-1 row-start-2 mt-[11px] h-2.5 w-2 justify-self-end fill-gray-500 dark:fill-gray-400"
           >
-            <path d="m1.5 1 5 4-5 4" strokeLinecap="round" strokeLinejoin="round" />
+            <path d="M0 0v10l8-5z" />
           </svg>
 
           {lines && (
@@ -81,7 +81,9 @@ export function RsiLoop() {
                 className="col-start-4 row-start-1 row-end-10 hidden w-px bg-gray-200 lg:block dark:bg-gray-800"
               />
               <p className="col-span-full row-start-1 mb-6 flex flex-wrap gap-x-4 text-sm leading-6 text-gray-600 lg:col-start-4 lg:pl-8 dark:text-gray-400">
-                <span className="font-semibold text-gray-900 dark:text-gray-100">{T.run.head}</span>
+                <span className="w-full font-semibold text-gray-900 sm:w-auto dark:text-gray-100">
+                  {T.run.head}
+                </span>
                 <span>{recorded.loop.model}</span>
                 <time>{recorded.loop.recordedAt.slice(0, 10)}</time>
                 <span>{T.run.minutes(minutesOf(recorded.loop.durationMs))}</span>
@@ -106,7 +108,7 @@ export function RsiLoop() {
                 >
                   {i + 1}
                 </span>
-                <div className="min-w-0 pl-4">
+                <div className={`min-w-0 pl-4 ${lines ? "lg:pr-6" : ""}`}>
                   <p className="flex items-center gap-2 text-base leading-8 font-semibold">
                     {step.name}
                     {i === ROUNDS && (
@@ -119,13 +121,13 @@ export function RsiLoop() {
                       />
                     )}
                   </p>
-                  <p className="text-sm leading-6 text-pretty text-gray-600 dark:text-gray-400">
+                  <p className="text-sm leading-6 text-balance break-keep text-gray-600 [overflow-wrap:break-word] dark:text-gray-400">
                     {step.note}
                   </p>
                 </div>
                 {lines && lines[i]!.length > 0 && (
                   <div
-                    className={`col-start-2 mt-1 pl-4 text-base leading-7 text-pretty tabular-nums transition-opacity duration-300 lg:col-start-3 lg:mt-0 lg:pl-8 lg:leading-8 ${i < reached ? "" : "opacity-0"} ${i === last - 1 ? "font-semibold text-brand-600 dark:text-brand-300" : ""}`}
+                    className={`col-start-2 mt-1 pl-4 text-base leading-7 break-keep tabular-nums [overflow-wrap:break-word] transition-opacity duration-300 lg:col-start-3 lg:mt-0 lg:pl-8 lg:leading-8 ${i < reached ? "" : "opacity-0"} ${i === last - 1 ? "font-semibold text-brand-600 dark:text-brand-300" : ""}`}
                   >
                     {lines[i]!.map((line) => (
                       <p key={line}>{line}</p>
@@ -135,7 +137,7 @@ export function RsiLoop() {
               </li>
             ))}
           </ol>
-          <p className="col-start-3 row-start-8 row-end-10 pl-4 text-sm leading-6 text-pretty text-gray-600 dark:text-gray-400">
+          <p className="col-start-3 row-start-8 row-end-10 pl-4 text-sm leading-6 font-medium text-balance break-keep text-gray-900 [overflow-wrap:break-word] lg:pr-6 dark:text-gray-100">
             {T.next}
           </p>
         </div>

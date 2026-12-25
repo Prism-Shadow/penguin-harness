@@ -3,7 +3,7 @@
 - **Date:** 2026-12-25
 - **Type:** feature
 - **Scope:** `landing`
-- **PR:** PRLINK
+- **PR:** [#2516](https://github.com/Prism-Shadow/penguin-harness/pull/2516)
 
 [English](2026-12-25-landing-rsi-loop.md)
 
