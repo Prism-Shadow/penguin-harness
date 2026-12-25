@@ -224,13 +224,16 @@ function readProgram(folder: string): Program {
   );
 }
 
-function readRun(runFile: string) {
+/** Reads a run, its first and final program, and its own trials. */
+export function readRun(runFile: string) {
   const run = JSON.parse(readFileSync(runFile, "utf8")) as ProgramRun;
   const folder = runFolder(runFile, run.run);
   const program = (step: string) => readProgram(join(folder, "frozen", step, "files"));
-  const own = readdirSync(join(folder, "trials")).flatMap(
-    (file) => JSON.parse(readFileSync(join(folder, "trials", file), "utf8")).trials as Input[],
-  );
+  // Not everything that was frozen there is a set of trials: the user's wishes lie beside them.
+  const own = readdirSync(join(folder, "trials")).flatMap((file) => {
+    const { trials } = JSON.parse(readFileSync(join(folder, "trials", file), "utf8"));
+    return Array.isArray(trials) ? (trials as Input[]) : [];
+  });
   return { run, own, programs: { first: program("base"), final: program(run.best ?? "base") } };
 }
 

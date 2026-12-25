@@ -1,6 +1,9 @@
 /** When a program counts as really better: worked out from what the programs print. */
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { hashOf, judge, runJob, sameRequest } from "../scripts/measure-program";
+import { hashOf, judge, readRun, runJob, sameRequest } from "../scripts/measure-program";
 import type { Outputs, Pool, Program, Trial } from "../scripts/measure-program";
 
 const program = (name: string): Program => ({ "bot.py": name });
@@ -126,6 +129,38 @@ describe("what a trial asks for", () => {
     const last = { stdin: ["one", "two"], last_line_only: true };
     expect(passed(last, "Fee 12.50\nFee 30", "Fee 12.50\n")).toBe(false);
     expect(passed(last, "Fee 30\nFee 12.50", "Fee 30\n")).toBe(true);
+  });
+});
+
+describe("the trials a run had itself", () => {
+  it("are read from every set it froze, and from nothing else that lies beside them", () => {
+    const folder = mkdtempSync(join(tmpdir(), "measured-run-"));
+    // As a run leaves it whose user asked for something about the form of the program.
+    const files = {
+      "EVOLVE.json": { run: "r1", language: "en", request: "Keep it short.", best: "round-1" },
+      "evolve/r1/trials/trials.json": { trials: some(2, "open") },
+      "evolve/r1/trials/held-2.json": { trials: some(3, "sealed") },
+      "evolve/r1/trials/wishes.json": {
+        wishes: [{ words: "Keep it short", count: { what: "lines" } }],
+      },
+      "evolve/r1/frozen/base/files/bot.py": "first",
+      "evolve/r1/frozen/round-1/files/bot.py": "final",
+    };
+    for (const [file, content] of Object.entries(files)) {
+      mkdirSync(dirname(join(folder, file)), { recursive: true });
+      const text = typeof content === "string" ? content : JSON.stringify(content);
+      writeFileSync(join(folder, file), text);
+    }
+    const { own, programs } = readRun(join(folder, "EVOLVE.json"));
+    rmSync(folder, { recursive: true });
+    expect(own.map(({ id }) => id).sort()).toEqual([
+      "open0",
+      "open1",
+      "sealed0",
+      "sealed1",
+      "sealed2",
+    ]);
+    expect(programs).toEqual({ first, final });
   });
 });
 
