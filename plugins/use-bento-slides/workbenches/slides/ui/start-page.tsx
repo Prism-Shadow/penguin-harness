@@ -48,7 +48,7 @@ const coverOf = (doc: DeckDoc): Cover => ({
 });
 
 /** A deck as its first slide, with its name under it. */
-function Tile({
+function DeckItem({
   picture,
   title,
   about,
@@ -76,7 +76,7 @@ function Tile({
   );
 }
 
-const Tiles = ({ children }: { children: ReactNode }) => (
+const DeckGrid = ({ children }: { children: ReactNode }) => (
   <div className="-mx-1.5 grid grid-cols-2 gap-2 sm:grid-cols-[repeat(auto-fill,minmax(13rem,1fr))]">
     {children}
   </div>
@@ -139,7 +139,7 @@ function Layouts({ onStart }: { onStart: (from: Starter) => void }) {
       </SectionHeader>
       <SectionContent>
         <Strip>
-          <Tile
+          <DeckItem
             small
             data-template="blank"
             title={S.blankDeck}
@@ -152,7 +152,7 @@ function Layouts({ onStart }: { onStart: (from: Starter) => void }) {
             }
           />
           {deckTemplates(locale).map(({ id, label, title }) => (
-            <Tile
+            <DeckItem
               small
               key={id}
               data-template={id}
@@ -161,7 +161,7 @@ function Layouts({ onStart }: { onStart: (from: Starter) => void }) {
               picture={<SlidePicture cover={coverOf(templateDeck(locale, id, title))} />}
             />
           ))}
-          <Tile
+          <DeckItem
             small
             data-template="sample"
             title={S.sample}
@@ -197,7 +197,7 @@ function Deck({
   return (
     <ContextMenu>
       <ContextMenuTrigger render={<div className="relative" />}>
-        <Tile
+        <DeckItem
           data-open-deck={deck.id}
           title={deck.title}
           about={`${S.slides(deck.slides)} · ${dates.format(deck.mtimeMs)}`}
@@ -260,7 +260,7 @@ function Recent(props: { onRename: (deck: DeckRow) => void; onRemove: (deck: Dec
         )}
         {/* The last list stays usable through a read that failed. */}
         {decks.length > 0 ? (
-          <Tiles>
+          <DeckGrid>
             {decks.map((deck) => (
               <Deck
                 key={deck.id}
@@ -269,13 +269,13 @@ function Recent(props: { onRename: (deck: DeckRow) => void; onRemove: (deck: Dec
                 onRemove={() => props.onRemove(deck)}
               />
             ))}
-          </Tiles>
+          </DeckGrid>
         ) : list === "loading" ? (
-          <Tiles>
+          <DeckGrid>
             {[0, 1, 2, 3].map((n) => (
               <Skeleton key={n} className="m-1.5 aspect-video" />
             ))}
-          </Tiles>
+          </DeckGrid>
         ) : (
           list === "ready" && (
             <Empty>

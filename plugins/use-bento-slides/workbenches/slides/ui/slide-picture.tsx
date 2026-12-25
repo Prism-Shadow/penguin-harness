@@ -29,7 +29,7 @@ function Element({ item, cover }: { item: DeckElement; cover: Cover }) {
         className="absolute overflow-hidden wrap-break-word whitespace-pre-wrap"
         style={{
           ...place,
-          // ui-allow fixed-color: the ink Bento gives a text without one; a deck keeps its own colours
+          // ui-allow fixed-color, hand-color: the ink Bento gives a text without one; a deck keeps its own colours
           color: item.color ?? cover.theme?.color ?? "#222222",
           fontFamily: item.fontFamily ?? cover.theme?.fontFamily,
           fontSize: cqw(item.fontSize ?? 24),
@@ -49,6 +49,7 @@ function Element({ item, cover }: { item: DeckElement; cover: Cover }) {
       style={{
         ...place,
         backgroundColor: fill,
+        // ui-allow hand-size: an ellipse the deck's author drew, as wide and high as they made it
         borderRadius:
           item["shape"] === "ellipse"
             ? "50%"
@@ -64,16 +65,12 @@ function Element({ item, cover }: { item: DeckElement; cover: Cover }) {
 export const SlidePicture = memo(function SlidePicture({ cover }: { cover: Cover | null }) {
   const { width, height } = cover?.size ?? SIZE;
   return (
-    <AspectRatio
-      ratio={width / height}
-      aria-hidden="true"
-      className="@container w-full overflow-hidden rounded-lg border bg-muted"
-    >
+    <AspectRatio framed ratio={width / height} aria-hidden="true" className="@container w-full">
       {cover && (
         <span
           className="absolute inset-0"
           style={{
-            // ui-allow fixed-color: the paper Bento gives a slide without one
+            // ui-allow fixed-color, hand-color: the paper Bento gives a slide without one
             backgroundColor: cover.slide.background ?? cover.theme?.background ?? "#FFFFFF",
           }}
         >
