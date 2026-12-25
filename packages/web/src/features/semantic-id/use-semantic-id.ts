@@ -11,6 +11,7 @@ import { idFromName } from "./id-from-name";
 /** The refusals that are about the id sent, by the server's code. */
 const ID_REFUSED = new Set([
   "agent_exists",
+  "employee_exists",
   "invalid_agent_id",
   "project_exists",
   "invalid_project_id",
