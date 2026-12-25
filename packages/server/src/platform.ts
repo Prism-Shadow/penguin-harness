@@ -46,6 +46,7 @@ import {
   ResourceGroups,
 } from "./hmr/capabilities.js";
 import { AppInitializersHostModule } from "./runtime/app-initializers.js";
+import type { AppInitializerFn } from "@prismshadow/penguin-library-platform/app-initializers";
 import { ScryptHasher, PasswordHasher } from "@prismshadow/penguin-library-auth/password";
 import { LiveStreamRegistry, LiveStreams } from "@prismshadow/penguin-library-auth/live-streams";
 import { Messaging, MessagingTaskRunner } from "@prismshadow/penguin-library-messaging/bridge";
@@ -237,6 +238,7 @@ import {
   SessionOrigins,
 } from "@prismshadow/penguin-library-session";
 import { Workbenches } from "@prismshadow/penguin-library-workbench";
+import { migrateToRsiWorkbench } from "@prismshadow/penguin-library-workbench/rsi-workbench-migration";
 import { WorkbenchService } from "@prismshadow/penguin-library-workbench/service";
 import { AgentStateHistoryModule } from "@prismshadow/penguin-library-workbench/engines";
 import {
@@ -686,13 +688,43 @@ export class DesktopBridgeModule {}
 export class PluginMarketModule {}
 
 /**
+ * Runs the one-time RSI workbench migration once `DbModule` initializes schema and before
+ * post-boot workbenches load.
+ */
+@Component({
+  contributes: {
+    "AppInitializersModule.init": [{ id: "workbenches.rsi-migration" }],
+  },
+})
+export class RsiWorkbenchMigrationInitializer {
+  @Use() private readonly paths!: Paths;
+  @Use() private readonly dataMigrations!: ProjectDataMigrations;
+  @Bind("workbenches.rsi-migration") migrate!: AppInitializerFn;
+
+  setup(): void {
+    this.migrate = () =>
+      migrateToRsiWorkbench({
+        ledger: this.dataMigrations,
+        root: this.paths.root,
+        now: () => new Date().toISOString(),
+        log: (line) => console.log(line),
+      });
+  }
+}
+
+/**
  * Workbenches; the Agent State history behind their versions (`AgentStateHistoryModule`) sits
  * above, next to the other groups: it provides the `engines` slot a plugin contributes a faster
  * engine to (@prismshadow/penguin-library-workbench/engines), and the Agent service and the API
  * routes read it too.
  */
 @Module({
-  children: [WorkbenchPlatformTableProvider, WorkbenchService, WorkbenchRoutes],
+  children: [
+    RsiWorkbenchMigrationInitializer,
+    WorkbenchPlatformTableProvider,
+    WorkbenchService,
+    WorkbenchRoutes,
+  ],
   exports: [Workbenches],
 })
 export class WorkbenchesModule {}

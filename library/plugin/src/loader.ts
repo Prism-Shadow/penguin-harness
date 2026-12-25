@@ -54,6 +54,8 @@ import { PluginHost, pluginHostFrom } from "./host.js";
 import { checkIfaces, ifaceQuestions, packageOf } from "./iface-check.js";
 import { loadTypeScript, TypeScriptUnavailable, type TypeScript } from "./typescript.js";
 
+const BUILTIN_MARKER_FILE = ".penguin-builtin";
+
 /**
  * Where a Project's list lives, for a surface that has to name the file. The data root's
  * old `plugins.json` is NOT read any more: the list moved into Project config, deliberately
@@ -435,7 +437,8 @@ export async function readPluginDeclaration(
   return {
     modules: [...read.plugin.modules],
     replaces: [...read.plugin.replaces],
-    builtin: resolved.base.builtin,
+    builtin:
+      resolved.base.builtin || existsSync(path.join(path.dirname(read.where), BUILTIN_MARKER_FILE)),
   };
 }
 
@@ -708,6 +711,36 @@ export async function loadPluginHost(
   const reuse =
     typeof inherited.entries === "function" ? inherited.entries() : new Map<string, LoadedPlugin>();
   const result = await loadPlugins(root, assetsDir, reuse, machineId);
+  return buildPluginHost(result);
+}
+
+/**
+ * Loads an explicit list of plugin specifiers strictly from `<root>/plugins/node_modules/`
+ * (reusing unchanged entries from `resources` across hot swaps).
+ */
+export async function loadRootPluginHost(
+  resources: Resources,
+  root: string,
+  specifiers: readonly string[],
+  assetsDir?: string | null,
+): Promise<PluginHost> {
+  const inherited = pluginHostFrom(resources);
+  const reuse =
+    typeof inherited.entries === "function" ? inherited.entries() : new Map<string, LoadedPlugin>();
+  const pushedAssets = assetsDir === undefined ? await committedAssetsDir(root) : assetsDir;
+  const rootBase: PluginBase = {
+    file: path.join(pluginsPrefix(root), "package.json"),
+    builtin: false,
+  };
+  const result = await loadPluginSpecifiers(specifiers, [rootBase], {
+    assetsDir: pushedAssets,
+    reuse,
+    strict: true,
+  });
+  return buildPluginHost(result);
+}
+
+function buildPluginHost(result: PluginLoadResult): PluginHost {
   const host = new PluginHost();
   for (const entry of result.loaded) {
     // A module name clash is a LOAD failure, isolated per entry like an import failure.

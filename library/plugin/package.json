@@ -303,6 +303,10 @@
     "./system-app-relist": {
       "types": "./dist/system-app-relist.d.ts",
       "import": "./dist/system-app-relist.js"
+    },
+    "./plugins-lock": {
+      "types": "./dist/plugins-lock.d.ts",
+      "import": "./dist/plugins-lock.js"
     }
   },
   "scripts": {

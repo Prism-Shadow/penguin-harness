@@ -46,7 +46,6 @@ import {
   ModuleBootError,
   moduleDefOf,
   upgrade,
-  wire,
 } from "@prismshadow/penguin-core/kernel";
 import type { HmrHost, PlatformBundle } from "@prismshadow/penguin-hmr";
 import { TerminalManager } from "../terminal/manager.js";
@@ -92,11 +91,25 @@ import {
 } from "@prismshadow/penguin-library-plugin/host";
 import type { DocsSync } from "../services/docs-sync.js";
 import {
-  loadPluginHost,
   loadPluginSpecifiers,
+  loadRootPluginHost,
   pluginBases,
+  readPluginClosure,
+  resolvePluginPackage,
   type PluginBase,
 } from "@prismshadow/penguin-library-plugin/loader";
+import {
+  PLUGINS_LOCK_FILE,
+  PLUGINS_LOCK_VERSION,
+  readPluginsLock,
+  resolvePluginsLockEntries,
+  rootPluginBase,
+  samePluginsLock,
+  stageBuiltinPackage,
+  syncBuiltinPlugins,
+  writePluginsLock,
+  type PluginsLock,
+} from "@prismshadow/penguin-library-plugin/plugins-lock";
 import {
   UnsatisfiedPluginsError,
   bootWithoutUnsatisfied,
@@ -105,10 +118,10 @@ import {
 import { ensurePluginPlatformPorts } from "../plugin/platform-ports.js";
 import { listPreinstalledOnce } from "../services/preinstall-once.js";
 import { relistSystemAppModules } from "@prismshadow/penguin-library-plugin/system-app-relist";
-import { PluginModulePreinstallsRepo } from "@prismshadow/penguin-library-setting/repos/plugin-module-preinstalls";
-import { ProjectDataMigrationsRepo } from "@prismshadow/penguin-library-setting/repos/project-data-migrations";
-import { migrateToRsiWorkbench } from "@prismshadow/penguin-library-workbench/rsi-workbench-migration";
-import { PluginModuleRequestsRepo } from "@prismshadow/penguin-library-setting/repos/plugin-module-requests";
+import type {
+  PluginModulePreinstalls,
+  PluginModuleRequests,
+} from "@prismshadow/penguin-library-setting";
 import {
   LayoutMigrationError,
   useInstalledPluginPrefix,
@@ -416,6 +429,10 @@ async function createInner(
   reassemble: (change?: ReassemblyChange) => Promise<boolean>,
   /** The slip of the push this boot belongs to (push-plugins.ts); null for every other boot. */
   push: PushSlip | null = null,
+  /** Post-boot plugin lock reconciliation hook, run by `platformImpl` once the module tree is up. */
+  onReconcile?: (fn: () => Promise<boolean>) => void,
+  /** Pre-computed plugin specifiers from a live re-assembly after a config edit. */
+  overrideSpecifiers?: readonly string[],
 ): Promise<PlatformApi> {
   // The claim comes FIRST, before a single registry read is acted on, and "refused" is a
   // throw — what each outcome means and why lives on HmrClaim (capabilities.ts).
@@ -543,49 +560,14 @@ async function createInner(
     useInstalledPluginPrefix(pluginsPrefix(caps.config.root));
   }
 
-  // A Project may list a plugin for one machine only (`[plugins.<machineId>]`); this server's
-  // own id says which of those tables are its own.
-  const machineId = caps === null ? null : new MachinesRepo(caps.db).ownId();
-  // The preinstalled built-in modules this build ships reach the Projects the server already
-  // had, once (PRFC-0030) — before the closure below is read, so this generation boots with
-  // them and no re-assembly follows. Like the migrations above, it comes before any node.
-  if (caps !== null && machineId !== null) {
-    // Before the tree, so built by hand over the same database the tree's repos use.
-    const ledger = wire(PluginModuleRequestsRepo, { db: caps.db });
-    const bases = pluginBases(caps.config.root, caps.hmr.assetsDir());
-    const now = () => new Date().toISOString();
-    const log = (line: string) => console.log(line);
-    await listPreinstalledOnce({
-      preinstalls: wire(PluginModulePreinstallsRepo, { db: caps.db }),
-      ledger,
-      root: caps.config.root,
-      bases,
-      machineId,
-      now,
-      log,
-    });
-    // A module behind a system app is listed again wherever a hand edit took it out, every boot.
-    await relistSystemAppModules({ ledger, root: caps.config.root, bases, machineId, now, log });
-  }
-  // The Projects from before the Self-Evolution Workbench came from its own package: their
-  // in-repo workbench copies and their Benchmarks move to it, once per Project. After the layout
-  // migration and the library above, before any workbench loads and seeds an empty data folder.
-  if (caps !== null) {
-    await migrateToRsiWorkbench({
-      ledger: wire(ProjectDataMigrationsRepo, { db: caps.db }),
-      root: caps.config.root,
-      now: () => new Date().toISOString(),
-      log: (line) => console.log(line),
-    });
-  }
-
-  // Required app-root plugins load through the ordinary plugin loader from one trusted root:
-  // pushed generation if it shipped `app-plugins/`, else the installed directory pinned by `app.ts`.
+  // Required app-root plugins are validated from the trusted build directory (`app-plugins/`),
+  // materialized into `<root>/plugins/node_modules/`, and loaded from that single root prefix.
   const appHost = new PluginHost();
+  let requiredAppPlugins: readonly string[] = [];
   if (caps !== null) {
     const pinned = ctx.resources.claim<AppPluginsRoot | string>(APP_PLUGINS_DIR_RESOURCE_ID);
     const installedDir = typeof pinned === "string" ? pinned : pinned?.dir;
-    const requiredAppPlugins =
+    requiredAppPlugins =
       typeof __PENGUIN_REQUIRED_APP_PLUGINS__ !== "undefined"
         ? __PENGUIN_REQUIRED_APP_PLUGINS__
         : typeof pinned === "string"
@@ -604,10 +586,30 @@ async function createInner(
       selectedDir !== undefined
         ? [{ file: path.join(selectedDir, "package.json"), builtin: true, flat: true }]
         : [];
-    const loadedApp = await loadPluginSpecifiers(requiredAppPlugins, appBases, {
-      assetsDir,
-      strict: true,
+    // Validate every required app plugin from the trusted source BEFORE touching `<root>/plugins/node_modules/`.
+    const resolvedAppSources = requiredAppPlugins.map((name) => {
+      const found = resolvePluginPackage(name, appBases);
+      if (found === null) {
+        throw new Error(
+          `App plugin failed to load: '${name}': cannot resolve from ${APP_PLUGINS_DIR}`,
+        );
+      }
+      return { name, dir: found.dir };
     });
+    for (const { name, dir } of resolvedAppSources) {
+      await stageBuiltinPackage(caps.config.root, name, dir, { overwriteUser: true });
+    }
+    // Sync all shipped built-in plugins into `<root>/plugins/node_modules/` (preserving operator overrides).
+    await syncBuiltinPlugins(caps.config.root, pluginBases(caps.config.root, assetsDir));
+
+    const loadedApp = await loadPluginSpecifiers(
+      requiredAppPlugins,
+      [rootPluginBase(caps.config.root)],
+      {
+        assetsDir,
+        strict: true,
+      },
+    );
     if (loadedApp.failed.size > 0) {
       const details = [...loadedApp.failed.entries()].map(([s, r]) => `'${s}': ${r}`).join("; ");
       throw new Error(`App plugin failed to load: ${details}`);
@@ -622,14 +624,30 @@ async function createInner(
     }
   }
 
-  // Plugins are modules (see ../plugin/), and WHICH ones this App runs is configuration it
-  // reads for ITSELF: the closure over the root's Projects, loaded here rather than handed
-  // over by the runtime, so the rule for reading it ships by push like every other policy.
-  // A bare kernel has no root to read and keeps whatever was already imported.
+  // Boot-time plugin resolution mechanically reads `<root>/plugins.lock` (TOML) without
+  // querying `web.db`, and loads every active plugin from `<root>/plugins/node_modules/`.
+  const lock =
+    caps === null ? null : await readPluginsLock(caps.config.root, (line) => console.warn(line));
+  const requiredSet = new Set(requiredAppPlugins);
+  const requestedSpecifiers =
+    caps === null
+      ? []
+      : overrideSpecifiers !== undefined
+        ? overrideSpecifiers.filter((name) => !requiredSet.has(name))
+        : lock !== null
+          ? lock.plugins.map((p) => p.name).filter((name) => !requiredSet.has(name))
+          : (await readPluginClosure(caps.config.root, null)).filter(
+              (name) => !requiredSet.has(name),
+            );
   const plugins =
     caps === null
       ? pluginHostFrom(ctx.resources)
-      : await loadPluginHost(ctx.resources, caps.config.root, caps.hmr.assetsDir(), machineId);
+      : await loadRootPluginHost(
+          ctx.resources,
+          caps.config.root,
+          requestedSpecifiers,
+          caps.hmr.assetsDir(),
+        );
   // Plus whatever a test stood up in process, which no closure could name (see the id).
   const injected = ctx.resources.claim<PluginHost | null>(HMR_TEST_PLUGINS_RESOURCE_ID);
   if (injected != null && typeof injected.entries === "function") {
@@ -845,6 +863,60 @@ async function createInner(
   const http = httpApi !== undefined ? seamHttp(httpApi) : seamHttp(bareApp(terminals, identity));
   const logNode = business?.api<Log>("RuntimeModule", "Log") ?? null;
 
+  // Reconcile preinstalled/system-app listings and `<root>/plugins.lock` once the module tree
+  // is up, using its DI repos instead of pre-boot SQLite queries. Returns true when the desired
+  // plugin closure changed from what this generation booted with and needs one re-assembly.
+  if (caps !== null && business !== null) {
+    const bootedTree = business;
+    onReconcile?.(async () => {
+      const machineId = new MachinesRepo(caps.db).ownId();
+      const ledger = bootedTree.api<PluginModuleRequests>(
+        "PluginModuleRequestsRepo",
+        "PluginModuleRequests",
+      );
+      const preinstalls = bootedTree.api<PluginModulePreinstalls>(
+        "PluginModulePreinstallsRepo",
+        "PluginModulePreinstalls",
+      );
+      const bases = pluginBases(caps.config.root, caps.hmr.assetsDir());
+      const now = () => new Date().toISOString();
+      const log = (line: string) => console.log(line);
+      await listPreinstalledOnce({
+        preinstalls,
+        ledger,
+        root: caps.config.root,
+        bases,
+        machineId,
+        now,
+        log,
+      });
+      await relistSystemAppModules({ ledger, root: caps.config.root, bases, machineId, now, log });
+      const desired = (await readPluginClosure(caps.config.root, machineId)).filter(
+        (name) => !requiredSet.has(name),
+      );
+      const allDesired = [...requiredAppPlugins, ...desired];
+      const resolvedEntries = await resolvePluginsLockEntries(caps.config.root, allDesired);
+      const nextLock: PluginsLock = {
+        version: PLUGINS_LOCK_VERSION,
+        plugins: resolvedEntries,
+      };
+      if (!samePluginsLock(lock, nextLock)) {
+        await writePluginsLock(caps.config.root, nextLock).catch((err) => {
+          console.warn(
+            `[plugins] could not write ${PLUGINS_LOCK_FILE}: ${err instanceof Error ? err.message : String(err)}`,
+          );
+        });
+      }
+      const nextOptional = resolvedEntries
+        .map((p) => p.name)
+        .filter((name) => !requiredSet.has(name));
+      return (
+        requestedSpecifiers.length !== nextOptional.length ||
+        requestedSpecifiers.some((name, i) => name !== nextOptional[i])
+      );
+    });
+  }
+
   return {
     log: (line) => (logNode !== null ? logNode.line(line) : console.log(line)),
     park: () => {
@@ -938,15 +1010,40 @@ export const platformImpl = {
   ): Promise<PlatformApi> {
     // A pushed platform has its own copy of the plugin library.
     ensurePluginPlatformPorts();
-    // Taken HERE, once: this create() is what a push boots, and only its first inner boot is
-    // the push's. A re-assembly later boots the same inner impl with nobody waiting on it.
+    // Taken HERE, once: this create() is what a push boots, and only its initial boot (plus a
+    // single plugin-lock reconciliation pass if the lockfile was missing or a build added a
+    // preinstalled/system-app module) belongs to the push. Later re-assemblies have no push slip.
     let push = takePushSlip(ctx.resources);
+    let pendingReconcile: (() => Promise<boolean>) | null = null;
+    let nextSpecifiers: readonly string[] | undefined;
+    const takePendingReconcile = (): (() => Promise<boolean>) | null => {
+      const fn = pendingReconcile;
+      pendingReconcile = null;
+      return fn;
+    };
     const innerImpl: Impl<PlatformApi, PlatformCtx> = {
       create: (innerCtx, innerContext) => {
-        const slip = push;
-        push = null;
-        return createInner(innerCtx, innerContext, reassemble, slip);
+        pendingReconcile = null;
+        const specifiers = nextSpecifiers;
+        nextSpecifiers = undefined;
+        return createInner(
+          innerCtx,
+          innerContext,
+          reassemble,
+          push,
+          (fn) => {
+            pendingReconcile = fn;
+          },
+          specifiers,
+        );
       },
+    };
+    /** Reads the live closure from Project config for an already-initialized runtime. */
+    const liveClosure = async (): Promise<readonly string[] | undefined> => {
+      const claim = claimHmrCapabilities(ctx.resources);
+      if (claim.kind !== "claimed") return undefined;
+      const machineId = new MachinesRepo(claim.caps.db).ownId();
+      return readPluginClosure(claim.caps.config.root, machineId);
     };
     let inner: Instance<PlatformApi>;
     let op: Promise<unknown> = Promise.resolve();
@@ -964,12 +1061,33 @@ export const platformImpl = {
     let closed = false;
     /** True while a re-assembly holds the inner instance mid-swap. */
     let swapping = false;
+    async function settlePluginLock(): Promise<boolean> {
+      const reconcile = takePendingReconcile();
+      if (reconcile === null || !(await reconcile())) return true;
+      const settled = await upgrade({
+        current: inner,
+        impl: innerImpl,
+        iface: PlatformIface,
+        resources: ctx.resources,
+      });
+      if (settled.status === "ok") {
+        inner = settled.instance;
+        // Pass 1 already reconciled preinstalled/system-app listings and wrote `<root>/plugins.lock`.
+        takePendingReconcile();
+        return true;
+      }
+      if (settled.status === "failed") {
+        throw settled.error;
+      }
+      return false;
+    }
     async function reassemble(change?: ReassemblyChange): Promise<boolean> {
       const run = op.then(async () => {
         if (closed) return false;
         // The change is written HERE, in the queue: two edits of one Project's file never
         // interleave, and each re-assembly reads exactly what was written for it.
         await change?.write();
+        nextSpecifiers = await liveClosure();
         swapping = true;
         try {
           const result = await upgrade({
@@ -980,8 +1098,9 @@ export const platformImpl = {
           });
           if (result.status === "ok") {
             inner = result.instance;
-            announceContributions();
-            return true;
+            const settled = await settlePluginLock();
+            if (settled) announceContributions();
+            return settled;
           }
           if (result.status === "failed") {
             // The kernel has disposed the previous tree; the restore boot reads the
@@ -991,7 +1110,9 @@ export const platformImpl = {
             const reason =
               result.error instanceof Error ? result.error.message : String(result.error);
             await change?.undo();
+            nextSpecifiers = await liveClosure();
             inner = await boot(innerImpl, PlatformIface, result.doc, ctx.resources);
+            await takePendingReconcile()?.();
             console.warn(
               `[platform] the App failed to boot after a plugin change; the change was undone and the previous App restored: ${reason}`,
             );
@@ -1012,7 +1133,17 @@ export const platformImpl = {
     // is that document wrapped once.
     // The predecessor shell's open sockets, read BEFORE the boot below overwrites the entry.
     const previousSockets = ctx.resources.claim<{ close(): void }>(API_SOCKETS_RESOURCE_ID);
-    inner = await boot(innerImpl, PlatformIface, initialDoc(PlatformIface, context), ctx.resources);
+    try {
+      inner = await boot(
+        innerImpl,
+        PlatformIface,
+        initialDoc(PlatformIface, context),
+        ctx.resources,
+      );
+      await settlePluginLock();
+    } finally {
+      push = null;
+    }
 
     /** The API sockets this shell serves; each call on them resolves the inner App of the moment. */
     const apiSockets = new Set<WebSocket>();
