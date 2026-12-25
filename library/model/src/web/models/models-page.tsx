@@ -71,7 +71,6 @@ import type {
   ProviderConnectionDto,
   ProviderConnectionUpdate,
 } from "@prismshadow/penguin-server/api";
-import { useFormDraft, useGuardedClose } from "@prismshadow/penguin-ui";
 import {
   CircleAlertIcon,
   ExternalLinkIcon,
@@ -157,6 +156,8 @@ import {
   TooltipContent,
   TooltipTrigger,
   toast,
+  useFormDraft,
+  useGuardedClose,
 } from "@prismshadow/penguin-kit";
 import * as api from "@prismshadow/penguin-web/internal";
 import {
