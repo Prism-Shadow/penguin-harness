@@ -5460,7 +5460,9 @@ Example: Optimize the current app's interface so complete beginners with no tech
     workStopped: "Stopped",
     workRetryStep: (n: number) => `Retry #${n}`,
     workElapsed: "Activity time",
-    workGroupSteps: (n: number) => `${n} ${n === 1 ? "step" : "steps"}`,
+    /** `denied`: how many of the steps were refused. */
+    workGroupSteps: (n: number, denied = 0) =>
+      `${n} ${n === 1 ? "step" : "steps"}${denied > 0 ? `, ${denied} denied` : ""}`,
     approvalWaiting: "awaiting approval",
     copyCode: "Copy code",
     copyReply: "Copy reply",

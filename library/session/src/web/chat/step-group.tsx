@@ -10,7 +10,8 @@
  * and the rows a compaction adds after its steps (its summary or its hand-over).
  *
  * The count is the run group's: the tool calls started in the group, omitted at zero. Thinking
- * and retry rows are steps on screen but add nothing to it.
+ * and retry rows are steps on screen but add nothing to it. Refused calls are named after it, so a
+ * folded group never passes one off as done.
  */
 import { useContext } from "react";
 import type { ReactNode } from "react";
@@ -36,7 +37,7 @@ import { toolHeaderDetails } from "./tool-call-card";
 import { toolActivity } from "./tool-activity";
 import type { StreamRenderContext } from "./message-stream";
 import { ladderGoesOn } from "./request-notice";
-import { summarizeWork } from "./work-summary";
+import { deniedWork, summarizeWork } from "./work-summary";
 
 /** Whether a step is still in progress (drives spinner display): streaming, executing, or has a pending approval. */
 export function stepActive(item: ChatItem, ctx: StreamRenderContext): boolean {
@@ -123,10 +124,13 @@ export type StepGroupHead = Pick<
   | "durationMs"
   | "terminal"
   | "actions"
->;
+> & {
+  /** The title says that every call was refused: the count then doesn't say it again. */
+  refused?: boolean;
+};
 
 export function SessionStepGroup({
-  head,
+  head: { refused = false, ...head },
   steps,
   ctx,
   live = false,
@@ -156,6 +160,7 @@ export function SessionStepGroup({
   const { steps: count } = summarizeWork(steps);
   const lastStep = live ? steps.at(-1) : undefined;
   const needsAction = (item: ChatItem) => stepNeedsAction(item, ctx, item === lastStep);
+  const { denied } = deniedWork(steps);
   const rows: ActivityGroupRow[] = [
     ...steps.map((item) => ({
       key: item.id,
@@ -170,7 +175,7 @@ export function SessionStepGroup({
     <ActivityGroup
       {...head}
       displayMode={appearance?.activityDisplayMode ?? DEFAULT_ACTIVITY_DISPLAY_MODE}
-      count={count ? S.chat.workGroupSteps(count) : undefined}
+      count={count ? S.chat.workGroupSteps(count, refused ? 0 : denied.length) : undefined}
       pending={
         revealedForFind || steps.some((item) => needsAction(item) || hasChildApproval(item, ctx))
       }

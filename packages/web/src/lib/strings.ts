@@ -5744,7 +5744,9 @@ export const zh = {
     workStopped: "已停止",
     workRetryStep: (n: number) => `第 ${n} 次重试`,
     workElapsed: "活动用时",
-    workGroupSteps: (n: number) => `${n} 步`,
+    /** `denied`: how many of the steps were refused. */
+    workGroupSteps: (n: number, denied = 0) =>
+      `${n} 步${denied > 0 ? `，其中 ${denied} 步被拒绝` : ""}`,
     approvalWaiting: "待审批",
     copyCode: "复制代码",
     copyReply: "复制回复",

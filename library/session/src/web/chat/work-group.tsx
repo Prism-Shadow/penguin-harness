@@ -12,6 +12,9 @@
  *   rather than the per-item activity is what keeps the group from collapsing between steps.
  * - The group clock runs only while thinking, generating tool arguments or executing a tool.
  * - The last step of a settled Task carries how the Task ended, which the title reports.
+ * - A run whose every call was refused did nothing: it says so in place of "Done", with who
+ *   refused when that is one and the same for all. One with some calls refused counts them after
+ *   its steps (step-group.tsx).
  */
 import { S } from "@prismshadow/penguin-web/internal";
 import type { ChatItem } from "@prismshadow/penguin-web/internal";
@@ -19,7 +22,8 @@ import type { ChatItem } from "@prismshadow/penguin-web/internal";
 import { MessageItem } from "./message-item";
 import type { StreamRenderContext } from "./message-stream";
 import { SessionStepGroup, stepActive, type StepGroupHead } from "./step-group";
-import { summarizeWork } from "./work-summary";
+import { decisionText } from "./tool-activity";
+import { deniedWork, summarizeWork } from "./work-summary";
 
 /**
  * Item kinds that belong in the group: thinking, tool calls, and retry notices whose ladder did
@@ -53,6 +57,9 @@ function runHead(items: ChatItem[], ctx: StreamRenderContext, isLast: boolean): 
       ? last
       : undefined;
   const outcome = work?.workOutcome;
+  const { denied, all } = deniedWork(items);
+  const refused = all && (outcome ? outcome.state === "done" : !running);
+  const refusedAs = new Set(denied.map(decisionText));
   const title =
     outcome?.state === "failed"
       ? S.chat.workFailed
@@ -60,15 +67,18 @@ function runHead(items: ChatItem[], ctx: StreamRenderContext, isLast: boolean): 
         ? S.chat.workStopped
         : !outcome && running
           ? S.chat.workRunning
-          : S.chat.workDone;
+          : refused
+            ? ((refusedAs.size === 1 ? [...refusedAs][0] : undefined) ?? S.chat.decisionDeny)
+            : S.chat.workDone;
   return {
-    terminal: outcome && { ...outcome, label: title },
-    state: outcome?.state ?? (running ? "running" : "done"),
+    terminal: outcome && { state: refused ? "stopped" : outcome.state, label: title },
+    state: refused ? "stopped" : (outcome?.state ?? (running ? "running" : "done")),
     stepRunning,
     // A group of thinking only is thinking; anything with a tool call in it is tool work.
     kind: items.some((it) => it.kind === "tool_call") ? "tool" : "thinking",
     // The title doubles as status: "Running" while in progress, "Done" when finished.
     title,
+    refused,
     ...(startMs !== undefined ? { startMs } : {}),
     durationMs,
   };
