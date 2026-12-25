@@ -1,0 +1,224 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import type { Workspace } from "../src/extract/workspaces";
+import { buildFootprints } from "../src/footprints";
+import type { MapNode, NodeKind, Tree, TreeEntry, WrittenNode } from "../src/types";
+
+const text = (value: string) => ({ zh: value, en: value });
+const place = (id: string, kind: NodeKind, rest: Partial<MapNode> = {}): MapNode => ({
+  id,
+  kind,
+  parent: null,
+  title: text(id),
+  line: text(id),
+  status: "shipped",
+  weight: 1,
+  ...rest,
+});
+
+describe("what a capability consists of", () => {
+  let repo: string;
+  beforeEach(() => {
+    repo = fs.mkdtempSync(path.join(os.tmpdir(), "harness-map-"));
+  });
+  afterEach(() => fs.rmSync(repo, { recursive: true, force: true }));
+
+  const write = (file: string, content: string) => {
+    fs.mkdirSync(path.dirname(path.join(repo, file)), { recursive: true });
+    fs.writeFileSync(path.join(repo, file), content);
+  };
+  const nothing = { person: [], agent: [], developer: [] };
+  const usage = { person: text("Side panel"), agent: null };
+  type Written = Pick<WrittenNode, "owns" | "usage" | "documents">;
+
+  /** The footprints of `chat` and `files`, with these files of code, trees and wires. */
+  function build(
+    written: Record<string, Written>,
+    {
+      sources = {},
+      nodes = [],
+      trees = {},
+      wires = [],
+    }: {
+      sources?: Record<string, number>;
+      nodes?: MapNode[];
+      trees?: Partial<Record<Tree["id"], TreeEntry[]>>;
+      wires?: [feature: string, entry: string][];
+    } = {},
+  ) {
+    for (const file of Object.keys(sources)) write(file, "");
+    const errors: string[] = [];
+    const { footprints, lines } = buildFootprints(
+      repo,
+      new Map(
+        ["chat", "files"].map((id) => [id, { usage, documents: nothing, ...written[id] }] as const),
+      ),
+      [place("chat", "capability"), place("files", "capability"), ...nodes],
+      [{ sources: new Map(Object.entries(sources)) } as Workspace],
+      {
+        trees: Object.entries(trees).map(([id, entries]) => ({ id, entries }) as unknown as Tree),
+        wires: wires.map(([feature, entry]) => ({ feature, entry })),
+      },
+      errors,
+    );
+    return { chat: footprints.chat!, files: footprints.files!, lines, errors };
+  }
+
+  it("counts a file for the longest path that covers it, and the rest as shared", () => {
+    const { chat, files, lines, errors } = build(
+      {
+        chat: { owns: ["library/session"] },
+        files: { owns: ["library/session/src/files", "library/session/src/tree.ts"] },
+      },
+      {
+        sources: {
+          "library/session/src/a.ts": 100,
+          "library/session/src/files/b.ts": 20,
+          "library/session/src/files-of-chat.ts": 3,
+          "library/session/src/tree.ts": 50,
+          "library/http/src/c.ts": 7,
+        },
+      },
+    );
+    expect(chat.lines).toBe(103);
+    expect(files.code).toEqual([
+      { path: "library/session/src/tree.ts", lines: 50 },
+      { path: "library/session/src/files", lines: 20 },
+    ]);
+    expect(lines).toEqual({ shared: 7, all: 180 });
+    expect(errors).toEqual([]);
+  });
+
+  it("refuses a path that is gone, has two owners, or holds no source", () => {
+    write("library/session/README.md", "");
+    const { errors } = build(
+      {
+        chat: { owns: ["library/session/src", "library/gone"] },
+        files: { owns: ["library/session/src", "library/session/README.md"] },
+      },
+      { sources: { "library/session/src/a.ts": 1 } },
+    );
+    expect(errors).toEqual([
+      "chat: it owns library/gone, which does not exist",
+      "files: library/session/src is owned by chat already",
+      "files: it owns library/session/README.md, which adds no line of source",
+    ]);
+  });
+
+  it("takes commands and data from the nearest wire, and none below a shared entry", () => {
+    const entry = (id: string, children?: TreeEntry[], rest: Partial<TreeEntry> = {}) => ({
+      id,
+      name: id,
+      ...(children && { children }),
+      ...rest,
+    });
+    const { chat, files } = build(
+      {},
+      {
+        trees: {
+          cli: [entry("agent", [entry("ls"), entry("file", [entry("add"), entry("rm")])])],
+          data: [
+            entry("project", [
+              entry("traces"),
+              entry("uploads"),
+              entry("config", [entry("part")], { base: true }),
+            ]),
+          ],
+        },
+        wires: [
+          ["chat", "agent"],
+          ["files", "file"],
+          ["chat", "project"],
+          ["chat", "uploads"],
+          ["files", "uploads"],
+        ],
+      },
+    );
+    expect(chat.commands).toEqual(["agent ls"]);
+    expect(files.commands).toEqual(["agent file add", "agent file rm"]);
+    expect(chat.data).toEqual(["project", "traces", "uploads"]);
+    expect(files.data).toEqual(["uploads"]);
+  });
+
+  it("measures a Skill by what the model gets to read, and when", () => {
+    write(
+      "plugins/kit/skills/draw/SKILL.md",
+      '---\nname: draw\ndescription: "Draw it"\n---\n中文 ok\n',
+    );
+    write("plugins/kit/skills/draw/icon.svg", "<svg/>");
+    write("plugins/kit/skills/draw/reference/pens.md", "12345");
+    const { chat, errors } = build(
+      {},
+      {
+        nodes: [place("skills/draw", "skill", { source: "skill:kit/draw", parent: "plugins/kit" })],
+        trees: { skills: [{ id: "plugins/kit", name: "kit/" }] },
+        wires: [["chat", "plugins/kit"]],
+      },
+    );
+    expect(chat.skills).toEqual([
+      {
+        id: "skills/draw",
+        name: "draw",
+        always: "- `draw` — Draw it\n".length,
+        used: "中文 ok\n".length,
+        further: 5,
+      },
+    ]);
+    expect(errors).toEqual([]);
+  });
+
+  it("opens a document, or the one section of it that is about the capability", () => {
+    write(
+      "packages/docs/content/chat.en.md",
+      '---\ntitle: "Chat"\n---\n## Start\n\n```\n## no heading\n```\n\n### Your `files`\n\nDrop them.\n\n## End\n',
+    );
+    write(
+      "packages/docs/content/chat.zh.md",
+      "---\ntitle: 对话\n---\n## 开始\n\n### 你的文件\n\n## 结束\n",
+    );
+    write("library/session/README.md", "# Session\n\n## How it `runs` — here\n\nSo.\n");
+    const { files } = build({
+      files: {
+        documents: {
+          person: ["chat", "chat#your-files"],
+          agent: [],
+          developer: ["library/session/README.md#How it runs — here"],
+        },
+      },
+    });
+    const [page, section] = files.documents.person;
+    expect(page).toMatchObject({ title: { zh: "对话", en: "Chat" }, href: text("/docs/chat/") });
+    expect(section).toEqual({
+      title: { zh: "对话：你的文件", en: "Chat: Your files" },
+      href: { zh: "/docs/chat/#你的文件", en: "/docs/chat/#your-files" },
+      size: "### Your `files`\n\nDrop them.".length,
+    });
+    expect(files.documents.developer[0]!.href.en).toMatch(
+      /\/blob\/main\/library\/session\/README\.md#how-it-runs--here$/,
+    );
+  });
+
+  it("refuses a document or a section that is gone, and a way of use that is missing or long", () => {
+    write("packages/docs/content/chat.en.md", "## Start\n");
+    write("packages/docs/content/chat.zh.md", "## 开始\n");
+    const { errors } = build({
+      chat: {
+        usage: { person: { zh: "右".repeat(21), en: "Side panel" }, agent: text("") },
+        documents: { person: ["chat#gone", "lost"], agent: ["library/x/README.md"], developer: [] },
+      },
+      files: { usage: undefined, documents: undefined },
+    });
+    expect(errors).toEqual([
+      "chat: how a person uses it takes 42 columns in zh, not 1 to 40",
+      "chat: how an Agent uses it takes 0 columns in zh, not 1 to 40",
+      "chat: how an Agent uses it takes 0 columns in en, not 1 to 44",
+      'chat: chat has no section "gone"',
+      "chat: there is no page lost in both languages",
+      "chat: there is no file library/x/README.md",
+      "files: `usage` is missing",
+      "files: `documents` is missing",
+    ]);
+  });
+});
