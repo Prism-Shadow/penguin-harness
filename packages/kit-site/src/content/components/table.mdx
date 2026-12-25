@@ -88,6 +88,17 @@ Use the `<TableFooter />` component to add a footer to the table.
 
 <ComponentPreview name="table-footer" />
 
+## Long names
+
+Cells keep their content on one line, and a table wider than its box scrolls sideways. In a column that people fill, such as a product or a title, one long word then pushes the amounts out of view. Put `wrap` on those cells: the name wraps, a word longer than the column breaks, and the figures beside it stay in view.
+
+```tsx showLineNumbers fragment
+<TableRow>
+  <TableCell wrap>{product.name}</TableCell>
+  <TableCell className="text-right tabular-nums">{money(product.amount)}</TableCell>
+</TableRow>
+```
+
 ## Actions
 
 Put row actions in a `DropdownMenu` in the last column.

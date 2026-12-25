@@ -125,6 +125,7 @@ function useText() {
   return {
     t: TEXT[locale],
     money: (amount: number) => money.format(amount),
+    count: (count: number) => count.toLocaleString(locale),
     day: (day: string) =>
       new Date(`${day}T00:00`).toLocaleDateString(locale, { dateStyle: "long" }),
   };
@@ -321,6 +322,7 @@ function App() {
                         <NumberInput
                           id={`count-${one.id}`}
                           min={0}
+                          format={{ maximumFractionDigits: 3 }}
                           value={one.count}
                           onValueChange={(count) => setLine(one.id, { count: count ?? 0 })}
                         />
@@ -330,6 +332,7 @@ function App() {
                         <NumberInput
                           id={`price-${one.id}`}
                           min={0}
+                          format={{ minimumFractionDigits: 2, maximumFractionDigits: 2 }}
                           value={one.price}
                           onValueChange={(price) => setLine(one.id, { price: price ?? 0 })}
                         />
@@ -391,18 +394,23 @@ function Waiting() {
   );
 }
 
+// In whole cents, as they are shown, so that the figures on the paper add up.
+const cents = (amount: number) => Math.round(Number(amount.toPrecision(15)));
+const price = (one: Line) => cents(one.price * 100);
+const sum = (one: Line) => cents(one.count * price(one));
+
 /** What comes out of the printer, and what the reader sees beside the form while typing. */
 function Paper({ quote }: { quote: Quote }) {
-  const { t, money, day } = useText();
-  const total = quote.lines.reduce((sum, one) => sum + one.count * one.price, 0);
+  const { t, money, count, day } = useText();
+  const total = quote.lines.reduce((all, one) => all + sum(one), 0);
   return (
     <Card className="self-start print:ring-0">
       <CardContent className="flex flex-col gap-6">
-        <div className="flex items-start justify-between gap-4">
-          <h2 className="text-xl font-semibold">
-            {t.quote} {quote.number}
+        <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
+          <h2 className="text-xl font-semibold wrap-anywhere">
+            {t.quote} <span className="inline-block">{quote.number}</span>
           </h2>
-          <span>{day(quote.date)}</span>
+          <span className="whitespace-nowrap">{day(quote.date)}</span>
         </div>
         <div className="grid grid-cols-2 gap-4">
           <Party role={t.from} name={quote.from} />
@@ -412,33 +420,44 @@ function Paper({ quote }: { quote: Quote }) {
           <TableHeader>
             <TableRow>
               <TableHead>{t.what}</TableHead>
-              <TableHead className="text-right">{t.count}</TableHead>
-              <TableHead className="text-right">{t.price}</TableHead>
+              <TableHead className="text-right max-sm:hidden">{t.count}</TableHead>
+              <TableHead className="text-right max-sm:hidden">{t.price}</TableHead>
               <TableHead className="text-right">{t.sum}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {quote.lines.map((one) => (
               <TableRow key={one.id}>
-                <TableCell className="whitespace-normal">{one.what || "–"}</TableCell>
-                <TableCell className="text-right tabular-nums">{one.count}</TableCell>
-                <TableCell className="text-right tabular-nums">{money(one.price)}</TableCell>
-                <TableCell className="text-right tabular-nums">
-                  {money(one.count * one.price)}
+                <TableCell wrap>
+                  {one.what || "–"}
+                  {/* On a phone the count and the price stand under the name. */}
+                  <div className="text-muted-foreground tabular-nums sm:hidden">
+                    {count(one.count)} ×{" "}
+                    <span className="whitespace-nowrap">{money(price(one) / 100)}</span>
+                  </div>
                 </TableCell>
+                <TableCell className="text-right tabular-nums max-sm:hidden">
+                  {count(one.count)}
+                </TableCell>
+                <TableCell className="text-right tabular-nums max-sm:hidden">
+                  {money(price(one) / 100)}
+                </TableCell>
+                <TableCell className="text-right tabular-nums">{money(sum(one) / 100)}</TableCell>
               </TableRow>
             ))}
           </TableBody>
           <TableFooter>
             <TableRow>
-              <TableCell>{t.total}</TableCell>
-              <TableCell colSpan={3} className="text-right">
-                <span className="text-2xl font-semibold tabular-nums">{money(total)}</span>
+              <TableCell colSpan={4}>
+                <div className="flex items-center justify-between gap-4">
+                  {t.total}
+                  <span className="text-2xl font-semibold tabular-nums">{money(total / 100)}</span>
+                </div>
               </TableCell>
             </TableRow>
           </TableFooter>
         </Table>
-        {quote.note ? <p className="whitespace-pre-wrap">{quote.note}</p> : null}
+        {quote.note ? <p className="whitespace-pre-wrap wrap-anywhere">{quote.note}</p> : null}
       </CardContent>
     </Card>
   );
@@ -448,7 +467,7 @@ function Party({ role, name }: { role: string; name: string }) {
   return (
     <div>
       <p className="text-sm text-muted-foreground">{role}</p>
-      <p className="font-medium">{name || "–"}</p>
+      <p className="font-medium wrap-anywhere">{name || "–"}</p>
     </div>
   );
 }
