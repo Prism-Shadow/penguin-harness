@@ -1493,8 +1493,10 @@ export function ChatInput({
     mounted.current = true;
     return () => void (mounted.current = false);
   }, []);
-  const busyRef = useRef(busy);
-  busyRef.current = busy;
+  // Also one that this box was opened with: words put over it would make it another message.
+  const sending = busy || waits;
+  const sendingRef = useRef(sending);
+  sendingRef.current = sending;
   const askLater = (id: string) =>
     window.setTimeout(() => {
       if (!mounted.current || doneIds.current.has(id)) return;
@@ -1522,7 +1524,7 @@ export function ChatInput({
       if (message === "later") return awaitIt(id);
       if (message === "failed") return void askLater(id);
       if (!mounted.current) return;
-      if (busyRef.current) {
+      if (sendingRef.current) {
         // A message is on its way out of the box: this one is asked for again when that has ended.
         asked.current.ids.delete(id);
         return;
@@ -1541,7 +1543,7 @@ export function ChatInput({
   const takeReturnedRef = useRef(takeReturned);
   takeReturnedRef.current = takeReturned;
   useEffect(() => {
-    if (!returned || busy || recallingId !== null) return;
+    if (!returned || sending || recallingId !== null) return;
     if (asked.current.of !== returnedSteering)
       asked.current = {
         of: returnedSteering,
@@ -1556,7 +1558,7 @@ export function ChatInput({
       .alone(next.id, () => takeReturnedRef.current(next.id, returned))
       .then((ours) => ours || awaitIt(next.id))
       .finally(() => setRecallingId((id) => (id === next.id ? null : id)));
-  }, [returnedSteering, returned, busy, recallingId, minutes]);
+  }, [returnedSteering, returned, sending, recallingId, minutes]);
 
   /** Toggle a skill on/off (shared by dropdown option clicks and the slash skill command); the change callback lets the parent write it into the draft. */
   const toggleSkill = useCallback(

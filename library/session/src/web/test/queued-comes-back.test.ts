@@ -13,6 +13,8 @@
  *   it once and tells the server.
  * - Given one whose words were sent on before the server heard that they were taken, the next page
  *   tells the server and leaves the box empty.
+ * - Given a page opened again while the message it shows is on its way, one that comes back waits
+ *   until that has gone, and the box holds it alone.
  * - Given one that is refused (another person's, or gone), the box stays as it is, without a word.
  * - Given one that could not be read, or whose removal the server did not hear, the page asks again
  *   when it is offered again, and does not put it into the box a second time.
@@ -60,6 +62,8 @@ type Props = ComponentProps<typeof ChatInput>;
 const SESSION = "s-stopped";
 
 let draft: ReturnType<typeof useSessionDraft>;
+/** The server's answer to a message that is sent. */
+let post: () => Promise<boolean>;
 /** Whether the page stores its draft; one beside a tool does not. */
 let stores = true;
 /** Locks as a browser has them, asked for with `ifAvailable`. */
@@ -88,6 +92,7 @@ function Composer({ offered }: { offered: readonly string[] }) {
   offer = setList;
   const [isStored] = useState(stores);
   draft = useSessionDraft(isStored ? SESSION : null);
+  const sentFrom = draft;
   const props = {
     status: "idle",
     sessionId: SESSION,
@@ -97,7 +102,12 @@ function Composer({ offered }: { offered: readonly string[] }) {
     approvalModes: ["always-ask"],
     modelRef: { provider: "openai", modelId: "gpt-4o" },
     contextNow: 0,
-    onSend: async () => true,
+    onSend: async () => {
+      const went = await post();
+      if (went) sentFrom.discard();
+      return went;
+    },
+    box: draft.box,
     onStop: async () => {},
     initialText: draft.initial.text,
     onTextChange: draft.onTextChange,
@@ -116,6 +126,14 @@ const open = (...offered: string[]) =>
   );
 
 const box = () => document.querySelector("textarea")!.value;
+const send = () =>
+  run(() =>
+    document
+      .querySelector("textarea")!
+      .dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }),
+      ),
+  );
 const stored = () => loadDraft(sessionDraftKey(ADMIN_ME.user.userId, SESSION));
 const message = (text: string) => ({ text, images: [], files: [] });
 
@@ -134,6 +152,7 @@ const asked = () =>
 beforeEach(() => {
   stubLocalStorage(memoryStorage());
   stores = true;
+  post = async () => true;
   vi.stubGlobal("matchMedia", () => ({
     matches: false,
     addEventListener() {},
@@ -256,7 +275,7 @@ it("leaves words alone that were sent before the server heard that they were tak
   };
   await open("the words");
   await waitFor(() => asked().length === 2);
-  draft.discard();
+  await send();
   await unmountAll();
 
   answer = taken;
@@ -401,7 +420,7 @@ it("has the server keep a message that only an unstored box has, until it was se
   await waitFor(() => asked().length === 5);
   expect(box()).toBe("the words");
 
-  draft.discard();
+  await send();
   await run(() => offer(listOf(["the words"])));
   await waitFor(() => asked().length === 6);
   expect(asked().at(-1)).toBe("DELETE the words");
@@ -443,11 +462,32 @@ it("lets the other windows have a message once it was sent from an unstored box"
   await open("the words");
   await waitFor(() => asked().length === 2);
   expect(await free()).toBe(false);
-  draft.discard();
+  await send();
   await run(() => offer(listOf(["the words"])));
   await waitFor(() => asked().at(-1) === "DELETE the words");
   await settle();
   expect(await free()).toBe(true);
+});
+
+it("waits for the message that the box was opened with", async () => {
+  const gone = Promise.withResolvers<boolean>();
+  post = () => gone.promise;
+  localStorage.setItem(
+    sessionDraftKey(ADMIN_ME.user.userId, SESSION),
+    JSON.stringify({ text: "on its way" }),
+  );
+  await open();
+  await waitFor(() => box() === "on its way");
+  await send();
+  await unmountAll();
+  await open("came back");
+  await waitFor(() => box() === "on its way");
+  await settle();
+  expect(asked()).toEqual([]);
+  await run(() => gone.resolve(true));
+  await waitFor(() => asked().length === 2);
+  expect(box()).toBe("came back");
+  expect(stored().text).toBe("came back");
 });
 
 it("puts a file into the box once", async () => {
@@ -472,7 +512,7 @@ it("puts nothing of a message back that was sent, a picture alone included", asy
   await open("a picture");
   await waitFor(() => asked().length === 2);
   expect(shown()).toBe(1);
-  draft.discard();
+  await send();
   await unmountAll();
 
   answer = () => new Response(null, { status: 204 });
