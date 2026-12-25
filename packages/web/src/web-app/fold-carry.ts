@@ -123,6 +123,10 @@ function placeOf(el: HTMLElement): Place {
   return { x: left, y: top, width, height, text, reached: el.hasAttribute("data-fold-reach") };
 }
 
+/** How many columns a table shows. */
+const columnsOf = (table: HTMLTableElement) =>
+  [...(table.rows[0]?.cells ?? [])].filter((cell) => cell.getClientRects().length > 0).length;
+
 /** Only for a screen reader (a word its row has no room for): it stands nowhere. */
 const unseen = ({ width, height }: Place) => width === 1 && height === 1;
 
@@ -643,11 +647,13 @@ export function carry(before: Snapshot, edge: Edge): Carried {
       .flatMap((root) => [...root.querySelectorAll<HTMLElement>(SETTLES)])
       .map((el) => ({ el, width: `${el.getBoundingClientRect().width}px` }));
     // Columns that come with the new width have no room in the old one: the table has its final
-    // width at once, and its box, which clips, opens over it.
-    let opening = [...tables].flatMap((el) => {
-      const [was, { width }] = [before.get(el as HTMLElement), el.getBoundingClientRect()];
+    // width at once, and its box, which clips, opens over it. Not one that goes by its box's width:
+    // in the old one it has its old columns again.
+    let opening = [...tables].flatMap((table) => {
+      const el = table as HTMLTableElement;
+      const [was, { width }] = [before.get(el), el.getBoundingClientRect()];
       return was !== undefined && width - was.width >= STILL
-        ? [{ el: el as HTMLElement, width: `${width}px` }]
+        ? [{ el, width: `${width}px`, columns: columnsOf(el) }]
         : [];
     });
     // Again after each round: a box inside may have a width of its own, which has changed too.
@@ -691,8 +697,9 @@ export function carry(before: Snapshot, edge: Edge): Carried {
         go(el, at);
         resized.add(el);
       });
-      opening = opening.filter(({ el, width }) => {
+      opening = opening.filter(({ el, width, columns }) => {
         if (![...resized].some((box) => box.contains(el))) return true;
+        if (columnsOf(el) !== columns) return false;
         go(el, () => ({ minWidth: width, maxWidth: width }));
         // It has nothing to scroll to: no bar, and no fade at its end.
         go(el.parentElement!, () => ({ overflow: "clip", maskImage: "none" }));
