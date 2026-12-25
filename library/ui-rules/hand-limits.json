@@ -213,9 +213,8 @@
     "resized": 1
   },
   "plugins/use-bento-slides": {
-    "before": 7,
-    "css": 158,
-    "role": 2,
-    "svg": 4
+    "css": 17,
+    "excused-color": 2,
+    "excused-size": 1
   }
 }
