@@ -7,7 +7,7 @@
  * list. `ListFailedAlert` stands in the list's own place in the sidebar. `ListRetry` keeps its place
  * and the keyboard's focus while it asks.
  */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { CircleAlertIcon, CircleXIcon } from "lucide-react";
 import {
   Alert,
@@ -72,13 +72,28 @@ export function ListRetry({
 
 export function ListFailedAlert({ failure }: { failure: SessionListFailure }) {
   return (
-    <Alert variant="destructive" data-list-failed={failure.of}>
+    <ListFailedNotice of={failure.of} onRetry={failure.retry}>
+      {failureNode(failure.cause, { text: S.listFailed[failure.of], what: WHAT[failure.of] })}
+    </ListFailedNotice>
+  );
+}
+
+/** The same where the reason is in words already: a machine's list, a dialog that needs one. */
+export function ListFailedNotice({
+  of,
+  onRetry,
+  children,
+}: {
+  of: SessionListFailure["of"];
+  onRetry: () => Promise<void>;
+  children: ReactNode;
+}) {
+  return (
+    <Alert variant="destructive" data-list-failed={of}>
       <CircleAlertIcon />
-      <AlertDescription>
-        {failureNode(failure.cause, { text: S.listFailed[failure.of], what: WHAT[failure.of] })}
-      </AlertDescription>
+      <AlertDescription>{children}</AlertDescription>
       <AlertAction>
-        <ListRetry size="xs" onRetry={failure.retry} />
+        <ListRetry size="xs" onRetry={onRetry} />
       </AlertAction>
     </Alert>
   );

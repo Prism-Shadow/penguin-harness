@@ -81,7 +81,7 @@ export * from "./lib/project-settings-location";
 export * from "./lib/project-create-location";
 export { NoProjectState } from "./components/ui/no-project-state";
 export { mayPass, useAskAgain } from "./lib/use-ask-again";
-export { ListFailedAlert, ListFailedState } from "./components/ui/list-failed";
+export { ListFailedAlert, ListFailedNotice, ListFailedState } from "./components/ui/list-failed";
 export { ReadFailed, useFocusAround } from "./components/ui/read-failed";
 export * from "./lib/protocol-client-types";
 export * from "./lib/read-store";

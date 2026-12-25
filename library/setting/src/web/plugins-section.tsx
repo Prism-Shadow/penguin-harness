@@ -38,6 +38,7 @@ import {
   localizedText,
   apiErrorText,
   useSessionsIfAny,
+  useAgentsToAsk,
   useProjectIfAny,
   toastApiError,
   toastFailure,
@@ -287,8 +288,15 @@ export function PluginsSection({
   const [offeredRunning, setOfferedRunning] = useState(false);
   const offeredRunningRef = useRef(false);
   const offerJobSeq = useRef(0);
+  const agentsToAsk = useAgentsToAsk();
   const configureSourcesWithAi = async (failed: readonly FailedPluginDownload[]) => {
-    const request = pluginSourceConfigRequest(failed, projectCtx?.agents ?? []);
+    let request;
+    try {
+      request = pluginSourceConfigRequest(failed, await agentsToAsk(null));
+    } catch (err) {
+      toastApiError(err, { text: S.listFailed.agents });
+      return;
+    }
     if (request === null) {
       toast.error(S.plugins.installModel.configureWithAiNoAgent);
       return;

@@ -18,10 +18,17 @@ import {
   AlertDialogHeader,
   AlertDialogMedia,
   AlertDialogTitle,
+  toast,
 } from "@prismshadow/penguin-kit";
-import { toastError } from "@prismshadow/penguin-ui";
 import { WandSparklesIcon } from "lucide-react";
-import { S, pickDefaultAgent } from "@prismshadow/penguin-web/internal";
+import {
+  S,
+  apiErrorText,
+  failureOf,
+  pickDefaultAgent,
+  toastFailure,
+  useAgentsToAsk,
+} from "@prismshadow/penguin-web/internal";
 import { useAiBridge } from "@prismshadow/penguin-web/internal-hub";
 import type { AiChatRequest } from "@prismshadow/penguin-web/internal-hub";
 
@@ -58,26 +65,33 @@ export function repairChatRequest(
   };
 }
 
-/**
- * `repair(target)` asks first; `modal` is the question, to render once on the page. `agents` are
- * this server's Agents, `agentsOn` a machine's.
- */
-export function usePluginRepair(
-  agents: readonly AgentSummary[],
-  agentsOn: (machineId: string) => readonly AgentSummary[] = () => [],
-): {
+/** `repair(target)` asks first; `modal` is the question, to render once on the page. */
+export function usePluginRepair(): {
   repair: (target: RepairTarget) => void;
   modal: ReactNode;
 } {
   const { openAiChat } = useAiBridge();
   const [pending, setPending] = useState<RepairTarget | null>(null);
-  const confirm = () => {
+  const agentsToAsk = useAgentsToAsk();
+  const confirm = async () => {
     if (pending === null) return;
-    const machineId = pending.machineId ?? null;
-    const request = repairChatRequest(pending, machineId === null ? agents : agentsOn(machineId));
+    const target = pending;
     setPending(null);
+    let request;
+    try {
+      request = repairChatRequest(target, await agentsToAsk(target.machineId ?? null));
+    } catch (err) {
+      toastFailure(
+        failureOf(err, {
+          text: S.workbenches.repairAgentsFailed(apiErrorText(err)),
+          what: "the Agents to hand a plugin repair to could not be read",
+          mask: { hosts: true },
+        }),
+      );
+      return;
+    }
     if (request === null) {
-      toastError(S.plugins.repairNoAgent);
+      toast.error(S.plugins.repairNoAgent);
       return;
     }
     openAiChat(request);
@@ -102,7 +116,9 @@ export function usePluginRepair(
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel variant="outline">{S.common.cancel}</AlertDialogCancel>
-            <AlertDialogAction onClick={confirm}>{S.plugins.repairOpen}</AlertDialogAction>
+            <AlertDialogAction onClick={() => void confirm()}>
+              {S.plugins.repairOpen}
+            </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
