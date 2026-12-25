@@ -322,6 +322,7 @@ function App() {
                         <NumberInput
                           id={`count-${one.id}`}
                           min={0}
+                          format={{ maximumFractionDigits: 3 }}
                           value={one.count}
                           onValueChange={(count) => setLine(one.id, { count: count ?? 0 })}
                         />
