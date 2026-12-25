@@ -44,14 +44,7 @@ import { LineIcon } from "./group-list";
 
 /** One thing a Session row can do to its Session. */
 export type SessionRowAction =
-  | "separate"
-  | "pin"
-  | "rename"
-  | "messaging"
-  | "fork"
-  | "copy"
-  | "archive"
-  | "delete";
+  "separate" | "pin" | "rename" | "messaging" | "fork" | "copy" | "archive" | "delete";
 
 /**
  * What the entries read off the row. A row the sidebar draws is never archived — an archived
@@ -418,7 +411,7 @@ export const ROW_MENU_WIDTH = "min-w-48";
  * on. A step over the hover's fill, which alone is hard to make out beside an open menu in dark.
  */
 export const ROW_MENU_MARK =
-  "group-has-[[data-popup-open]]/menu-item:not-data-active:bg-sidebar-foreground/8";
+  "data-popup-open:not-data-active:bg-sidebar-foreground/8 has-[~[data-popup-open],~*>[data-popup-open]]:not-data-active:bg-sidebar-foreground/8";
 
 /** The same for a tab of the kit's `DockTabList`. */
 export const TAB_MENU_MARK =

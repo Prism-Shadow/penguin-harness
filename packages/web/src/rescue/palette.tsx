@@ -58,6 +58,8 @@ const REPO_URL = "https://github.com/Prism-Shadow/penguin-harness";
 interface HostAction {
   label: () => string;
   keywords: string[];
+  /** For a button beside words that already say what it is about. */
+  short?: () => string;
   after?: () => string;
 }
 
@@ -65,6 +67,7 @@ interface HostAction {
 const HOST_ACTIONS: Record<HostCommand, HostAction> = {
   "install-cli": {
     label: () => S.commandPalette.installCli,
+    short: () => S.commandPalette.installCliShort,
     keywords: ["penguin", "cli", "command", "install", "path"],
   },
   "check-updates": {

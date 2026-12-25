@@ -30,10 +30,10 @@ const H = ".pk-entity-card-orientation-horizontal"
 describe("EntityCard with actions (d3 K2-05)", () => {
   it("wraps the actions onto a bottom line, the text floor capped by the media", () => {
     expect(rule(`${H}:has(> .pk-entity-card-actions)`)).toEqual(["flex-wrap", "content-between"])
-    expect(rule(`${H}:has(> .pk-entity-card-actions) > .pk-entity-card-content`)).toEqual(["min-w-[min(14rem,100%)]"])
-    expect(rule(`${H}:has(> .pk-entity-card-actions):has(> .pk-entity-card-media-variant-icon) > .pk-entity-card-content`)).toEqual([
-      "min-w-[min(14rem,100%-var(--spacing)*13)]",
+    expect(rule(`${H} > .pk-entity-card-content:has(~ .pk-entity-card-actions)`)).toEqual([
+      "min-w-[min(14rem,100%-var(--media-w,0px))]",
     ])
+    expect(css).toMatch(/\.pk-entity-card-media-variant-icon ~ \.pk-entity-card-content \{\s*--media-w: calc\(var\(--spacing\) \* 13\);/)
   })
 
   it("gives a card without actions or a direct footer no wrap and no floor (a fixed-size card)", () => {

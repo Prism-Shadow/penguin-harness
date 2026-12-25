@@ -23,6 +23,9 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  Item,
+  ItemActions,
+  ItemContent,
   Link,
   Spinner,
   Status,
@@ -78,15 +81,16 @@ function CopyValue({
       {/* A well: the value breaks anywhere inside it, so a long code fills each line to the
           well's edge (never one stray character on a line of its own), and Copy holds the first
           line's end whatever the value's length. */}
-      <div className="flex items-start gap-1 rounded-md bg-muted/50 py-1 ps-2.5 pe-1">
-        <code
-          data-testid={testId}
-          className="min-w-0 flex-1 self-center font-mono text-sm font-medium break-all"
-        >
-          {value}
-        </code>
-        <CopyButton value={value} aria-label={`${S.common.copy}: ${label}`} />
-      </div>
+      <Item variant="muted" size="xs" className="flex-nowrap items-start">
+        <ItemContent className="self-center">
+          <code data-testid={testId} className="font-mono text-sm font-medium break-all">
+            {value}
+          </code>
+        </ItemContent>
+        <ItemActions>
+          <CopyButton value={value} aria-label={`${S.common.copy}: ${label}`} />
+        </ItemActions>
+      </Item>
       {note}
     </div>
   );
@@ -193,16 +197,9 @@ export function PairingSteps({ origin }: { origin: string }) {
 /** The dialog's foot: waiting for the extension, then connected. */
 export function PairingStatus({ connected }: { connected: boolean }) {
   return (
-    <p role="status" className="flex items-center text-sm text-muted-foreground">
-      {connected ? (
-        <Status status="success">{S.builtinBrowser.pairConnected}</Status>
-      ) : (
-        <span className="flex items-center gap-2">
-          <Spinner aria-hidden />
-          {S.builtinBrowser.pairWaiting}
-        </span>
-      )}
-    </p>
+    <Status role="status" status={connected ? "success" : "running"}>
+      {connected ? S.builtinBrowser.pairConnected : S.builtinBrowser.pairWaiting}
+    </Status>
   );
 }
 

@@ -125,7 +125,7 @@ export function TerminalKeyBar({ control, modifiers, onModifiers, focused }: Ter
 
   return (
     <div
-      role="toolbar"
+      role="group"
       aria-label={S.terminal.touchKeys.label}
       data-testid="terminal-key-bar"
       className="no-scrollbar flex shrink-0 items-center gap-1 overflow-x-auto border-t pt-1"

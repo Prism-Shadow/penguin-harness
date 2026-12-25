@@ -109,22 +109,11 @@
     opacity: 1;
   }
 }
-:root[data-motion="reduced"] .browser-agent-cursor[data-pressed="true"] .browser-agent-cursor-press {
+:root[data-motion="reduced"]
+  .browser-agent-cursor[data-pressed="true"]
+  .browser-agent-cursor-press {
   animation: none;
   opacity: 1;
-}
-
-/* The operation bar (driving-bar.tsx) comes in from the toolbar's edge: on mount, and again on
-   each press the shield kept from the page (it is keyed by them). */
-@keyframes browser-driving-bar-in {
-  from {
-    opacity: 0;
-    transform: translateY(-6px);
-  }
-}
-.browser-driving-bar-in {
-  animation: browser-driving-bar-in var(--duration-spring-spatial-default, 240ms)
-    var(--ease-spring-spatial-default, ease-out);
 }
 
 /* The start page's favicon plate (new-tab-page.tsx): a site's own icon is drawn for a white page,

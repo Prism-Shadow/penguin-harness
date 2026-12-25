@@ -76,7 +76,6 @@ import { createPortal } from "react-dom";
 import { CaseSensitiveIcon, EllipsisIcon, HistoryIcon, LayersIcon } from "lucide-react";
 
 import {
-  Button,
   Card,
   Command,
   CommandGroup,
@@ -88,14 +87,17 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
   FindBar as KitFindBar,
+  FindBarAction,
   FindBarClose,
   FindBarControls,
   FindBarCount,
+  FindBarExtra,
   FindBarInput,
   FindBarMatchCase,
   FindBarNext,
   FindBarPrevious,
-  InputGroupButton,
+  FindBarRow,
+  Separator,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
@@ -144,16 +146,6 @@ const MAX_ROWS = 50;
 /** The bar fades in on the panel that is marked as opening. */
 const OPENING =
   "transition-opacity duration-(--duration-spring-effects-fast) ease-(--ease-spring-effects-fast) data-opening:starting:opacity-0";
-
-/**
- * Match case, the scope and "load earlier content": on the row where it has room for each, in a
- * menu where it is shorter. A finger's larger buttons take the step sooner. A row shorter still
- * gives the controls a line of their own, with room again, until that line is short too.
- */
-const ON_ROW =
-  "@max-[20rem]/find-row:hidden @max-[30rem]/find-row:@min-[26rem]/find-row:hidden pointer-coarse:@max-[36rem]/find-row:@min-[28rem]/find-row:hidden";
-const IN_MENU =
-  "hidden @max-[20rem]/find-row:inline-flex @max-[30rem]/find-row:@min-[26rem]/find-row:inline-flex pointer-coarse:@max-[36rem]/find-row:@min-[28rem]/find-row:inline-flex";
 
 /** A position in the document: a hit's start, kept across the backfill that prepends above it. */
 interface Position {
@@ -600,14 +592,8 @@ export function FindBar() {
     if ((e.target as Element).closest("button")) e.stopPropagation();
   };
   const row = (
-    // On the shortest line the field's own controls go under it, or they would leave no room to read
-    // the query; under a finger they are larger, so it comes sooner.
-    <div
-      className="@container/find-row flex w-full flex-wrap items-center gap-1"
-      onKeyDown={keepButtonKeys}
-    >
+    <FindBarRow onKeyDown={keepButtonKeys}>
       <KitFindBar
-        className="min-w-0 grow basis-56 @max-[26rem]/find-row:h-auto @max-[26rem]/find-row:flex-wrap pointer-coarse:@max-[28rem]/find-row:h-auto pointer-coarse:@max-[28rem]/find-row:flex-wrap"
         query={query}
         onQueryChange={onQueryChange}
         index={current}
@@ -621,15 +607,14 @@ export function FindBar() {
       >
         <FindBarInput
           ref={inputRef}
-          className="placeholder-shown:text-ellipsis"
           placeholder={allRegions ? S.find.placeholderAll : S.find.placeholder}
           onFocus={() => (typingRef.current = true)}
           onBlur={() => (typingRef.current = false)}
         />
-        <FindBarControls className="@max-[26rem]/find-row:w-full @max-[26rem]/find-row:justify-end @max-[26rem]/find-row:pb-1 pointer-coarse:pb-0! pointer-coarse:@max-[28rem]/find-row:w-full pointer-coarse:@max-[28rem]/find-row:justify-end">
+        <FindBarControls>
           {/* Room for "1234/5678" and "No results" from the start: the query keeps its place. */}
           <FindBarCount className="min-w-16" />
-          <FindBarMatchCase aria-label={S.find.caseSensitive} className={ON_ROW} />
+          <FindBarMatchCase aria-label={S.find.caseSensitive} fit="row" />
           {/* Widening covers everything on screen; narrowing goes back to the region the command
               found the focus in. Both re-index from scratch (a new query, in effect). The tooltip
               holds the chord that does the same from the keyboard. */}
@@ -637,11 +622,10 @@ export function FindBar() {
             <Tooltip>
               <TooltipTrigger
                 render={
-                  <InputGroupButton
-                    size="icon-xs"
+                  <FindBarAction
+                    fit="row"
+                    active={allRegions}
                     aria-label={scopeLabel}
-                    className={cn(ON_ROW, allRegions && "bg-accent text-foreground")}
-                    onMouseDown={keepFocus}
                     onClick={toggleScope}
                   />
                 }
@@ -659,13 +643,12 @@ export function FindBar() {
                 render={
                   <DropdownMenuTrigger
                     render={
-                      <InputGroupButton
-                        size="icon-xs"
+                      <FindBarAction
+                        fit="menu"
+                        active={caseSensitive || allRegions}
                         aria-label={S.find.options}
-                        className={cn(
-                          IN_MENU,
-                          (caseSensitive || allRegions) && "bg-accent text-foreground",
-                        )}
+                        // The menu opens on this press: it is not to be kept from the button.
+                        onMouseDown={undefined}
                       />
                     }
                   />
@@ -725,29 +708,18 @@ export function FindBar() {
         <Tooltip>
           <TooltipTrigger
             render={
-              <Button
-                variant="ghost"
-                size="sm"
-                className={cn("ms-auto pointer-coarse:min-h-10 pointer-coarse:min-w-10", ON_ROW)}
-                disabled={query === ""}
-                aria-label={S.find.loadMoreAction}
-                onMouseDown={keepFocus}
-                onClick={loadMore}
-              />
+              <FindBarExtra icon={<HistoryIcon />} disabled={query === ""} onClick={loadMore} />
             }
           >
-            <HistoryIcon />
-            <span className="hidden @min-[41rem]/find-row:inline pointer-coarse:@max-[46rem]/find-row:hidden">
-              {S.find.loadMoreAction}
-            </span>
+            {S.find.loadMoreAction}
           </TooltipTrigger>
           <TooltipContent>{S.find.loadMore}</TooltipContent>
         </Tooltip>
       )}
-    </div>
+    </FindBarRow>
   );
   const results = allRegions && shown.length > 0 && (
-    <CommandList className={cn("max-h-none min-h-0 flex-1", slot === null && "border-y")}>
+    <CommandList className="max-h-none min-h-0 flex-1">
       {groups.map((group, g) => (
         <CommandGroup key={`${group.region}:${g}`} heading={regionLabel(group.region)}>
           {group.hits.map(({ hit, index }) => {
@@ -791,19 +763,20 @@ export function FindBar() {
     return (
       <Card
         ref={panelRef}
-        size="sm"
+        variant="floating"
         data-find-skip
         data-find-panel
         onKeyDown={onPanelKeyDown}
         className={cn(
           OPENING,
-          "fixed end-3 z-handle max-h-[70vh] w-[27rem] max-w-[calc(100vw-1.5rem)] gap-0 overflow-hidden py-0 shadow-lg",
+          "fixed end-3 z-handle w-md",
           low ? "bottom-3" : "top-[calc(var(--window-band-height,0px)+0.75rem)]",
         )}
       >
         {/* At the bottom the results grow upwards, so the field stays where it is. */}
-        <Command {...command} className={cn("min-h-0 bg-transparent", low && "flex-col-reverse")}>
-          <div className="shrink-0">{row}</div>
+        <Command {...command} variant="plain" className={cn("min-h-0", low && "flex-col-reverse")}>
+          <div className="shrink-0 p-1">{row}</div>
+          {results && <Separator />}
           {results}
         </Command>
       </Card>
@@ -817,12 +790,13 @@ export function FindBar() {
       onKeyDown={onPanelKeyDown}
       className={cn(OPENING, "relative w-full")}
     >
-      <Command {...command} className="h-auto overflow-visible rounded-none! bg-transparent p-0">
+      <Command {...command} variant="plain" className="overflow-visible">
         {row}
         {results && (
           <Card
-            size="sm"
-            className="absolute inset-x-0 top-[calc(100%+0.25rem)] max-h-[min(24rem,50vh)] gap-0 overflow-hidden py-0 shadow-lg"
+            variant="floating"
+            // Under the bar, half of a low window is what stays in sight.
+            className="absolute inset-x-0 top-full mt-1 max-h-[min(--spacing(96),50dvh)]"
           >
             {results}
           </Card>

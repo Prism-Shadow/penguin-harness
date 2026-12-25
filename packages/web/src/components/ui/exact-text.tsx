@@ -28,6 +28,7 @@ import {
   CodeBlockContent,
   CodeBlockFooter,
   CodeBlockLine,
+  CodeBlockMark,
   Diff,
   DiffContent,
   DiffFooter,
@@ -52,13 +53,9 @@ function Pieces({ line }: { line: VisibleLine }) {
     if (typeof piece === "string") return piece;
     if (piece.hidden) {
       return (
-        <span
-          key={i}
-          data-exact-mark=""
-          className="mx-px rounded-sm bg-warning/12 px-0.5 font-medium whitespace-nowrap text-[color-mix(in_oklab,var(--warning)_45%,var(--foreground))]"
-        >
+        <CodeBlockMark key={i} data-exact-mark="">
           {piece.mark}
-        </span>
+        </CodeBlockMark>
       );
     }
     return (

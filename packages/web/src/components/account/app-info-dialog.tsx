@@ -228,12 +228,7 @@ function LinkRow({ icon, label, href }: { icon: KubaiIconComponent; label: strin
  */
 function AddressLink({ href }: { href: string }) {
   return (
-    <Link
-      href={href}
-      external
-      // On a phone the arrow may hang past the line rather than take one of its own.
-      className="no-underline hover:underline @max-2xs:[&>svg]:-me-5"
-    >
+    <Link href={href} external className="no-underline hover:underline">
       {href
         .replace(/^https:\/\//, "")
         .replace(/\/$/, "")

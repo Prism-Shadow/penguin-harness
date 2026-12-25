@@ -410,7 +410,8 @@ describe("in the DOM", () => {
     // A menu closed by a click elsewhere hands the focus back to the action that opened it: with
     // `:focus-within` the action would stay on the row after the pointer had left it.
     expect(action.className).not.toContain("focus-within")
-    expect(action.classList).toContain("group-has-[:focus-visible]/menu-item:opacity-100")
+    expect(action.classList).toContain("md:opacity-[var(--menu-item-focused,0)]")
+    expect(action.closest("li")!.classList).toContain("has-[:focus-visible]:[--menu-item-focused:1]")
   })
 
   it("the phone's sheet takes the focus itself, so no row in it shows a tooltip as it opens", async () => {

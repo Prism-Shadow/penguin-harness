@@ -31,7 +31,7 @@ const words = (n: number, from = 0) =>
 beforeEach(() => {
   document.documentElement.setAttribute(
     "style",
-    "--ui-stream-reveal: fade; --ui-stream-rate: 220; --ui-reveal-duration: 300ms",
+    "--ui-stream-reveal: fade; --ui-stream-rate: 220; --ui-dur-reveal: 300ms",
   );
 });
 afterEach(async () => {
