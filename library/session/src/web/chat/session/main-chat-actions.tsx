@@ -8,15 +8,18 @@ import {
   finalizeHistory,
   machineForSession,
   pushMessage,
+  requestModelSettings,
+  requestSettings,
   toastApiError,
   toastFailure,
   toldFailure,
+  useProject,
 } from "@prismshadow/penguin-web/internal";
 import { sameModelRef, turnPricing } from "@prismshadow/penguin-web/internal-hub";
 
 import type { StreamRenderContext } from "../message-stream";
 import type { ForkTarget } from "../task-stats-line";
-import type { RequestFailure } from "../request-failure-report";
+import type { FailurePress, RequestFailure } from "../request-failure-report";
 import { prepareNewChatDraft } from "../new-chat";
 import type { StoppedMessage } from "../stopped-turn";
 import { readStoppedMessage } from "../stopped-turn-content";
@@ -30,7 +33,17 @@ import type { useMainChatControls } from "./main-chat-controls";
 export function useMainChatActions(scope: ReturnType<typeof useMainChatControls>) {
   // The request-failure dialog's subject: set by the stream's ctx.onShowFailure (message-item
   // renders the entry point), cleared on close. Lives here with the other turn controls.
-  const [failureShown, setFailureShown] = useState<RequestFailure | null>(null);
+  const [failureShown, setFailureShown] = useState<{
+    failure: RequestFailure;
+    press: FailurePress | null;
+  } | null>(null);
+  const onShowFailure = useCallback(
+    (failure: RequestFailure, press: FailurePress | null) => setFailureShown({ failure, press }),
+    [],
+  );
+  const { currentProject } = useProject();
+  // The model picker a failed request's "Choose another model" opens (main-chat-body.tsx).
+  const [modelAsked, setModelAsked] = useState(false);
   const {
     navigate,
     user,
@@ -116,7 +129,7 @@ export function useMainChatActions(scope: ReturnType<typeof useMainChatControls>
         addSession(created.session);
         navigate(`/chat/${created.session.sessionId}`);
       } catch (e) {
-        toastApiError(e, { modelId: selected.modelId });
+        toastApiError(e, { provider: selected.provider, modelId: selected.modelId });
       }
     },
     [selected, addSession, navigate],
@@ -158,11 +171,27 @@ export function useMainChatActions(scope: ReturnType<typeof useMainChatControls>
     onGiveUp: () => {
       void onStop();
     },
-    // Retry after a failed run, and Edit beside it after a stopped one: offered only while the
-    // composer could send — a Session on screen with nothing running or compacting, the same
-    // state its Send requires.
-    ...(selected && stream.taskState === "idle" ? { onRetry, onEditStopped } : {}),
-    onShowFailure: setFailureShown,
+    // Retry after a failed run, and Edit beside it after a stopped one, with a Session on screen.
+    // Whoever draws them holds them while a run goes on (retryOffer, failureActions).
+    ...(selected ? { onRetry, onEditStopped } : {}),
+    onShowFailure,
+    // What helps with a failed request (failure-help.ts): the model picker, the key's page, or
+    // the model's own settings.
+    onFixRequest: (fix, model) => {
+      const ref = model ?? activeModelRef;
+      if (fix === "model") setModelAsked(true);
+      else if (fix === "network") requestSettings({ section: "proxy" });
+      else if (ref !== null)
+        requestModelSettings({
+          provider: ref.provider,
+          modelId: ref.modelId,
+          what: fix === "key" ? "key" : "model",
+        });
+    },
+    lockedSettings: {
+      models: currentProject?.role === "member",
+      network: user?.isAdmin === false,
+    },
     onOpenFile: openWorkspaceFile,
     ...(listedSubagents ? { listedSubagents } : {}),
     onOpenSubagent: (sessionId, origin) => {
@@ -208,5 +237,7 @@ export function useMainChatActions(scope: ReturnType<typeof useMainChatControls>
     anySubagentPending,
     failureShown,
     setFailureShown,
+    modelAsked,
+    setModelAsked,
   };
 }

@@ -106,8 +106,17 @@ export interface ErrorReport {
   mask?: ReportMask;
   /** Facts about where it ran that the host's environment does not know (another machine's OS). */
   environment?: Partial<ReportEnvironment>;
-  /** The dialog's title and lead in place of the shared ones (a provider failure's own words). */
-  dialog?: { title?: string; lead?: ReactNode };
+  /**
+   * The dialog's title and lead in place of the shared ones (a provider failure's own words), and
+   * its main button: `action` is what helps with this failure, and filing an issue steps back
+   * behind it, or goes where the failure is not the app's (`issue: false`).
+   */
+  dialog?: {
+    title?: string;
+    lead?: ReactNode;
+    action?: { label: string; onClick: () => void };
+    issue?: boolean;
+  };
 }
 
 export interface BuiltReport {

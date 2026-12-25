@@ -51,6 +51,7 @@ export * from "./lib/card-open";
 export * from "./lib/chat-session";
 export * from "./lib/context";
 export * from "./lib/default-models-request";
+export * from "./lib/model-settings-request";
 export * from "./lib/desktop-renderer";
 export * from "./lib/dock-panel-empty";
 export * from "./lib/failure";

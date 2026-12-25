@@ -4880,12 +4880,6 @@ Example: Optimize the current app's interface so complete beginners with no tech
       sent: (n: number, m: number) => `attempt ${n}/${m} sent`,
       retrying: (sentence: string, why: string) => `[Retrying]: ${sentence} (${why})`,
       retried: (sentence: string, why: string) => `[Retried]: ${sentence} (${why})`,
-      failed: (attempts: number, why: string) =>
-        attempts > 2
-          ? `[Failed]: all ${attempts} requests failed (${why})`
-          : attempts === 2
-            ? `[Failed]: both requests failed (${why})`
-            : `[Failed]: ${why}`,
       why: (cause: string, status: number | null) =>
         status === null ? cause : `${cause}, HTTP ${status}`,
       cause: (kind: string | undefined): string | null =>
@@ -4918,15 +4912,101 @@ Example: Optimize the current app's interface so complete beginners with no tech
       retryNow: "Retry now",
       stop: "Stop retrying",
     },
-    /** Run-ending LLM failure line (request_end status fatal): why in short when it is known; the provider's own words are in the failure details. */
-    llmError: (why: string | null) =>
-      `[Error]: the model request failed${why === null ? "" : ` (${why})`}`,
+    /** What a failed model request means to the person (see the zh dictionary). */
+    failure: {
+      line: (what: string, todo: string) => `[Failed]: ${what}. ${todo}`.trim(),
+      provider: "the model provider",
+      model: "this model",
+      what: {
+        key: (p) => `${p} doesn’t accept this API key`,
+        credit: (p) => `The account at ${p} is out of credit`,
+        quota: (p) => `The account at ${p} has used up its quota`,
+        model: (p, m) => `${p} has no model called ${m}`,
+        permission: (_p, m) => `This API key isn’t allowed to use ${m}`,
+        turnedAway: (p) => `${p} doesn’t accept requests from here`,
+        busy: (p) => `Too many requests to ${p} right now`,
+        slow: (p) => `${p} took too long to answer`,
+        down: (p) => `${p} is having a problem`,
+        offline: (p) => `Can’t connect to ${p}`,
+        notRunning: (p) => `The connection to ${p} was refused`,
+        certificate: (p) => `The connection to ${p} can’t be trusted`,
+        webPage: (p) => `A web page answered instead of ${p}`,
+        proxy: (p) => `The proxy on the way to ${p} asks for a password`,
+        tooLong: (_p, m) => `This is more than ${m} can read at once`,
+        fastMode: (_p, m) => `${m} has no fast mode`,
+        image: (_p, m) => `${m} couldn’t read an image you sent`,
+        cutOff: () => "The answer was too long and got cut off",
+        garbled: (p) => `The answer from ${p} arrived incomplete`,
+        refused: (p) => `${p} refused this request`,
+        ours: () => "PenguinHarness couldn’t send this request",
+        unknown: () => "The request failed",
+      },
+      noSuchModel: (p) => `${p} doesn’t have this model`,
+      withStatus: (what, status) => `${what} (HTTP ${status})`,
+      todo: {
+        key: "Enter a key that works, then retry.",
+        credit: "Top up the account, or choose another model.",
+        quota: "Check its plan and payments there, or choose another model.",
+        model: "Choose another model to go on.",
+        permission: "Choose another model, or a key that is allowed to use it.",
+        turnedAway:
+          "It says that it doesn’t serve this country or region. Choose a model from another provider.",
+        busy: "Wait a moment, then retry.",
+        slow: "Retry, and if that doesn’t help, choose another model.",
+        down: "This usually passes. Retry in a few minutes.",
+        offline: "Check your internet connection, then retry.",
+        notRunning: "Make sure that the model’s server, or your proxy, is running, then retry.",
+        certificate:
+          "Its certificate wasn’t accepted. Check this computer’s date, and any proxy or security software, then retry.",
+        webPage: "Check your network and your proxy, then retry.",
+        proxy: "Put the user name and password into the proxy’s address, then retry.",
+        tooLong: "Choose a model that can read more, or start a new chat with a shorter message.",
+        fastMode: "Turn fast mode off in the model’s settings, then retry.",
+        image: "Choose a model that can read images.",
+        cutOff: "Retry, or ask for a shorter answer.",
+        garbled: "Retrying usually helps.",
+        refused: "Another model may accept it.",
+        ours: "This is a fault in PenguinHarness. Please report it.",
+        unknown: "Retry, and if that doesn’t help, choose another model.",
+      },
+      ownTodo: {
+        webPage: "Check the address in the model’s settings, then retry.",
+        refused: "Check the address in the model’s settings, or choose another model.",
+        garbled: "Retry. If it happens again, check the address in the model’s settings.",
+        offline: "Check your connection and the address in the model’s settings, then retry.",
+        notRunning: "Make sure that the model’s server is running and its address is right.",
+        certificate:
+          "Its certificate wasn’t accepted. Check the address in the model’s settings, and this computer’s date.",
+      },
+      lockedTodo: {
+        key: "Only the project’s owner can change the key. Choose another model to go on.",
+        account: "Choose another model to go on, or tell the project’s owner.",
+        settings:
+          "Only the project’s owner can change the model’s settings. Choose another model to go on.",
+        network: "Check your network, or ask an admin to check the proxy, then retry.",
+        proxy:
+          "Ask an admin to put the user name and password into the proxy’s address, then retry.",
+      },
+      itSays: (words) => `It says: “${words}”`,
+      switched: (m: string) => `${m} is chosen now. Retry to go on.`,
+      fix: {
+        key: "Change key",
+        model: "Choose another model",
+        settings: "Model settings",
+        network: "Proxy settings",
+        again: "Retry",
+        report: "Report issue",
+      },
+      fixAccount: (p: string) => `Open ${p}`,
+      said: (what: string, todo: string) => `${what}.${todo && ` ${todo}`}`,
+      tried: (n: number) => (n > 1 ? `Tried ${n} times. ` : ""),
+      sentAgain: "It was sent again.",
+    },
     failureReport: {
       open: "Details",
       title: "Request failure details",
-      lead: "Most of these failures come from the model provider or the network. If PenguinHarness is at fault, please file an issue on GitHub.",
       check:
-        "Key-shaped strings are taken out of the report; still check it for anything private before you send it.",
+        "The full record is below. Keys are taken out of it; still check it for anything private before you pass it on.",
     },
     /** "Retry" on the line a run ended on (the error banner, a reconnect line that gave up, or the stop marker): sends the unfinished turn's input again, with no new message. */
     retryRun: "Retry",
@@ -7076,6 +7156,10 @@ Example: Optimize the current app's interface so complete beginners with no tech
       `Model ${modelId} has no API key yet — configure it on the Models page first`,
     noDefaultModel:
       "This project has no default model yet — set one under Default model settings on the Models page",
+    enterModelKey: { text: (modelId) => `Model ${modelId} has no API key yet`, label: "Enter key" },
+    modelsOwnerOnly:
+      "Only the project’s owner can change keys and model settings. Choose another model to go on.",
+    chooseDefaultModel: { text: "This project has no default model yet", label: "Choose a model" },
     /** Localized text for the common server error codes (server error messages are English-only); looked up by ApiError.code in apiErrorText, falling back to the raw message for unmapped codes. */
     byCode: {
       invalid_credentials: "Incorrect username or password.",

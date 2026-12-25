@@ -7,7 +7,10 @@
  *   provider's message, the model, the attempts of how many, the version, how it is installed
  *   and this server's OS — and no key-shaped string, though the provider's message held one.
  * - Given Copy, the clipboard gets that same report, and a toast says it was copied.
- * - Given the GitHub link, it opens the project's bug form in a new tab, prefilled.
+ * - Given a provider's failure, it says what happened and what to do, its main button is what
+ *   helps, which closes the dialog, and no issue is offered.
+ * - Given a fault that may be ours, the GitHub link opens the project's bug form in a new tab,
+ *   prefilled; where the fault is ours, that is the main button.
  * - Given a Session on another machine, the OS is that machine's, asked of that machine.
  * - Given Close, the page is told.
  */
@@ -25,7 +28,10 @@ import {
 } from "@prismshadow/penguin-web/test-helpers/dom";
 import { apiError, json, stubFetch } from "@prismshadow/penguin-web/test-helpers/fetch";
 import { RequestFailureDialog } from "@prismshadow/penguin-library-session/web/chat/request-failure-dialog";
-import type { RequestFailure } from "@prismshadow/penguin-library-session/web/chat/request-failure-report";
+import type {
+  FailurePress,
+  RequestFailure,
+} from "@prismshadow/penguin-library-session/web/chat/request-failure-report";
 import {
   ReportEnvironmentSync,
   rememberSessionMachine,
@@ -91,7 +97,12 @@ function server() {
 }
 
 /** The dialog over a signed-in page, for the Session on `machine` (null: this server). */
-async function open(onClose = vi.fn(), machine: string | null = null) {
+async function open(
+  onClose = vi.fn(),
+  machine: string | null = null,
+  failure: RequestFailure = FAILURE,
+  press: FailurePress | null = null,
+) {
   setActiveStrings(en);
   rememberSessionMachine(SESSION, machine);
   await mount(
@@ -104,7 +115,8 @@ async function open(onClose = vi.fn(), machine: string | null = null) {
         // The app's root hands every report its environment; the dialog reads it from there.
         h(ReportEnvironmentSync),
         h(RequestFailureDialog, {
-          failure: FAILURE,
+          failure,
+          press,
           sessionId: SESSION,
           sessionModel: null,
           workspace: "/home/alice/acme",
@@ -151,9 +163,22 @@ describe("a failed request's details", () => {
     expect(toasts()).toEqual([words.copied]);
   });
 
-  it("links to the project's bug form in a new tab, prefilled", async () => {
+  it("leads with what helps with a provider's failure, and offers no issue", async () => {
     server();
-    await open();
+    const help = vi.fn();
+    const refused = { ...FAILURE, phase: "fatal", errorCode: "auth", message: "401" } as const;
+    const { onClose } = await open(vi.fn(), null, refused, { label: "Change key", onClick: help });
+    const dialog = document.querySelector<HTMLElement>("[role=dialog]")!;
+    expect(dialog.textContent).toContain("doesn’t accept this API key. Enter a key that works");
+    expect(dialog.querySelector("[data-file-issue]")).toBeNull();
+    await click(button("Change key"));
+    expect(help).toHaveBeenCalledOnce();
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it("links to the project's bug form in a new tab, prefilled, for a fault of ours", async () => {
+    server();
+    await open(vi.fn(), null, { ...FAILURE, phase: "fatal", errorCode: "invalid_input" });
     await waitFor(() => report().includes("Installed as"));
     const link = document.querySelector<HTMLAnchorElement>("a[data-file-issue]")!;
     expect(link.target).toBe("_blank");

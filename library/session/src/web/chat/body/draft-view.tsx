@@ -933,7 +933,7 @@ export function DraftView({
           await handOverSession(createdId, dockScope);
           void discardUnstartedSession(createdId, { remove, deleteSession: api.deleteSession });
         }
-        toastApiError(e, modelRef ? { modelId: modelRef.modelId } : {});
+        toastApiError(e, modelRef ?? {});
         return false;
       } finally {
         sendingRef.current = false;

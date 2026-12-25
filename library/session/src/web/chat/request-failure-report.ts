@@ -10,10 +10,11 @@
  * kept out of it, and a Session on another machine names that machine's OS. The host's
  * environment (version, how it is installed, OS) and the link to the bug form are the kit's.
  *
- * A provider's failure is not usually PenguinHarness's defect, so its dialog keeps a title and a
- * lead of its own (the chat's dictionary) in place of the kit's.
+ * A provider's failure is not usually PenguinHarness's defect, so its dialog keeps a title, a
+ * lead and a main button of its own in place of the kit's (request-failure-dialog.tsx).
  */
 import type { ErrorReport, ReportFact } from "@prismshadow/penguin-ui";
+import type { LockedSettings } from "./failure-help";
 import { httpStatusOf, requestIdOf } from "./provider-error";
 
 /**
@@ -36,8 +37,18 @@ export interface RequestFailure {
   message?: string;
   /** The model the request went to. */
   model?: { provider: string; modelId: string };
+  /** The model the conversation went on to since (failure-help.ts). */
+  switchedTo?: { provider: string; modelId: string };
+  /** What the person who reads it may not change (failure-help.ts). */
+  locked?: LockedSettings;
   /** When the request ended (epoch ms). */
   atMs?: number;
+}
+
+/** The one press that helps with a failure, said and done by whoever shows it. */
+export interface FailurePress {
+  label: string;
+  onClick: () => void;
 }
 
 /** Where the request ran, beyond what the app's own environment says. */
@@ -46,7 +57,7 @@ export interface RequestFailurePlace {
   workspace?: string | null;
   /** The Session runs on another machine: its OS and version, when known. */
   remote?: { os: string | null; version: string | null } | null;
-  /** The dialog's own title and lead (a provider's failure is rarely the app's defect). */
+  /** The dialog's own title, lead and main button (a provider's failure is rarely the app's defect). */
   dialog?: ErrorReport["dialog"];
 }
 

@@ -8,12 +8,13 @@
  *   going out; Retry now and Stop retrying are offered, each the caller's own press.
  * - Given no countdown, it says the attempt is going out and offers nothing.
  * - Given the retry went out, it records the attempt sent and offers nothing.
- * - Given the ladder ended the run, it says how many attempts failed — or, after one, only why.
- * - Why is the cause in words and the HTTP status the provider's message names, never the
+ * - Given the ladder ended the run, it says what happened, how often it was tried (after one, not)
+ *   and what to do, with the help for it (failure-help.test.ts).
+ * - Why, while it goes on, is the cause in words and the HTTP status the provider's message names, never the
  *   provider's message itself; a cause with no words still reads as one.
- * - Given a fatal error, its line says why in short when the code or the message says, and
- *   nothing more when neither does; a provider that will not serve the account or model reads
- *   apart from one that refused the request.
+ * - Given a place without the button, as a subagent's own view, it asks for nothing.
+ * - Given a fatal error, its line says what happened and what to do; the provider's words only
+ *   where nobody can say what happened.
  */
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -112,7 +113,7 @@ describe("a retry ladder's line", () => {
     );
   });
 
-  it("once the ladder ended the run, says how many attempts failed, or after one only why", () => {
+  it("once the ladder ended the run, says what happened, how often it was tried and what to do", () => {
     const gaveUp = ladder({
       attempt: 6,
       gaveUp: true,
@@ -121,17 +122,15 @@ describe("a retry ladder's line", () => {
     });
     expect(lineIn("zh", gaveUp)).toMatchObject({
       phase: "gaveUp",
-      line: "[请求失败]：6 次请求均失败（连接超时或网络中断）",
+      line: "[请求失败]：模型服务迟迟没有回应。已尝试 6 次。重试一次，还不行就换一个模型。",
       presses: [],
+      notice: { help: { fix: "again" } },
     });
     expect(lineIn("en", gaveUp).line).toBe(
-      "[Failed]: all 6 requests failed (connection timed out)",
-    );
-    expect(lineIn("en", ladder({ attempt: 2, gaveUp: true })).line).toBe(
-      "[Failed]: both requests failed (network or service temporarily unavailable, HTTP 503)",
+      "[Failed]: The model provider took too long to answer. Tried 6 times. Retry, and if that doesn’t help, choose another model.",
     );
     expect(lineIn("en", ladder({ attempt: 1, gaveUp: true })).line).toBe(
-      "[Failed]: network or service temporarily unavailable, HTTP 503",
+      "[Failed]: The model provider is having a problem. This usually passes. Retry in a few minutes.",
     );
   });
 
@@ -154,33 +153,44 @@ describe("a fatal error's line", () => {
     ...over,
   });
 
-  it("says why in short, never the provider's words, and nothing more when nothing says why", () => {
-    expect(inLang("zh", () => llmErrorNotice(fatal()))).toBe(
-      "[错误]：模型请求错误（凭据被拒绝，HTTP 401）",
-    );
-    expect(inLang("en", () => llmErrorNotice(fatal()))).toBe(
-      "[Error]: the model request failed (credentials rejected, HTTP 401)",
-    );
-    expect(inLang("en", () => llmErrorNotice(fatal({ errorCode: undefined })))).toBe(
-      "[Error]: the model request failed (HTTP 401)",
-    );
-    expect(
-      inLang("en", () => llmErrorNotice(fatal({ errorCode: undefined, errorMessage: "boom" }))),
-    ).toBe("[Error]: the model request failed");
-  });
-
-  it("tells a provider that will not serve the account or model from one that refused the request", () => {
-    const denied = fatal({ errorCode: "denied", errorMessage: "402 Insufficient Balance" });
-    expect(inLang("zh", () => llmErrorNotice(denied))).toBe(
-      "[错误]：模型请求错误（服务商不为该账号或模型提供服务（余额、权限或模型不存在），HTTP 402）",
-    );
-    expect(inLang("en", () => llmErrorNotice(denied))).toBe(
-      "[Error]: the model request failed (the provider will not serve this account or model (balance, permission, or no such model), HTTP 402)",
-    );
+  it("says what happened and what to do, and the provider's words where nobody knows", () => {
+    expect(inLang("zh", () => llmErrorNotice(fatal()))).toMatchObject({
+      text: "[请求失败]：模型服务不接受这个 API key。换一个可用的 key，再重试。",
+      help: { fix: "key", label: "更换 key" },
+    });
+    const model = { provider: "deepseek", modelId: "deepseek-chat" };
+    expect(inLang("en", () => llmErrorNotice(fatal({ model })))).toMatchObject({
+      text: "[Failed]: DeepSeek doesn’t accept this API key. Enter a key that works, then retry.",
+      help: { fix: "key", label: "Change key" },
+    });
     expect(
       inLang("en", () =>
-        llmErrorNotice(fatal({ errorCode: "rejected", errorMessage: "400 Bad Request" })),
+        llmErrorNotice(
+          fatal({ errorCode: undefined, errorMessage: '{"error":{"message":"boom"}}' }),
+        ),
       ),
-    ).toBe("[Error]: the model request failed (the provider rejected the request, HTTP 400)");
+    ).toMatchObject({
+      text: "[Failed]: The request failed. It says: “boom”",
+    });
+  });
+
+  it("asks for nothing where there is no button for it", () => {
+    const line = (item: LlmErrorItem) =>
+      inLang("en", () => llmErrorNotice(item, { helps: false })).text;
+    expect(line(fatal())).toBe("[Failed]: The model provider doesn’t accept this API key.");
+    expect(line(fatal({ errorCode: "denied", errorMessage: "403 Forbidden" }))).toContain(
+      "Forbidden",
+    );
+  });
+
+  it("says that the request was sent again, once it was", () => {
+    const again = { sentAgainAtMs: NEXT_AT };
+    expect(inLang("en", () => llmErrorNotice(fatal(again), { last: false })).text).toBe(
+      "[Failed]: The model provider doesn’t accept this API key. It was sent again.",
+    );
+    const gaveUp = ladder({ attempt: 6, gaveUp: true, errorCode: "timeout", ...again });
+    expect(lineIn("zh", gaveUp).line).toBe(
+      "[请求失败]：模型服务迟迟没有回应。已尝试 6 次。已重新发送。",
+    );
   });
 });

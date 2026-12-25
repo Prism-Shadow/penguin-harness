@@ -30,7 +30,9 @@
  *   splitting thinking and tool steps into separate groups, and folds away with the group once the
  *   turn finishes; a ladder that gave up sits outside the settled group as the turn's last line.
  * - Given Details pressed, the page is handed the failure: the provider's words, the attempts so
- *   far and the model the request went to.
+ *   far and the model the request went to, and the press that helps with it.
+ * - Given a failure something else than a retry solves, that press comes first and asks the page
+ *   for it, for the model the request went to; it goes with Retry once more follows.
  *
  * Older history above the transcript:
  * - Given the previous window failed to load, the top says so on a notice line with a Retry, the
@@ -276,7 +278,11 @@ describe("MessageStream error banner", () => {
         onAddExcerpt: () => {},
       }),
     );
-  const offersRetry = (html: string) => pressNames(html).includes(S.chat.retryRun);
+  /** Whether a Retry is there to press, not held. */
+  const offersRetry = (html: string) =>
+    pressNames(html.replace(/<button\b[^>]*\bdisabled=""[^>]*>.*?<\/button>/g, "")).includes(
+      S.chat.retryRun,
+    );
   // A Retry run's reply lands right after the line: the held input has been sent again.
   const reply: ChatItem = { kind: "assistant_text", id: 2, text: "Done.", streaming: false };
   const gaveUp: ChatItem = {
@@ -298,6 +304,31 @@ describe("MessageStream error banner", () => {
     expect(offersRetry(stream([ended]))).toBe(true);
     expect(offersRetry(stream([ended, reply]))).toBe(false);
     expect(offersRetry(stream([ended], true))).toBe(false);
+  });
+
+  it("a failed run's presses stand with its line, held until the run is over", () => {
+    const failed: ChatItem = { kind: "llm_error", id: 1, errorCode: "auth", errorMessage: "401" };
+    const names = [S.chat.failure.fix.key, S.chat.retryRun, S.chat.failureReport.open];
+    const show = (item: ChatItem, taskRunning: boolean) =>
+      renderToStaticMarkup(
+        createElement(RouterStream, {
+          items: [item],
+          version: 1,
+          ctx: {
+            ...ctx,
+            taskRunning,
+            onRetry: async () => {},
+            onShowFailure: () => {},
+            onFixRequest: () => {},
+          },
+          onAddExcerpt: () => {},
+        }),
+      );
+    const [running, over] = [show(failed, true), show(failed, false)];
+    expect(pressNames(running)).toEqual(names);
+    expect(running.match(/<button\b[^>]*\bdisabled=""/g)).toHaveLength(2);
+    expect(pressNames(over)).toEqual(names);
+    expect(over).not.toMatch(/<button\b[^>]*\bdisabled=""/);
   });
 
   const t = S.chat.requestRetry;
@@ -403,7 +434,7 @@ describe("MessageStream error banner", () => {
       createElement(RouterStream, {
         items: [{ ...gaveUp, model: { provider: "custom", modelId: "claude-4-8" } } as ChatItem],
         version: 1,
-        ctx: { ...ctx, onShowFailure },
+        ctx: { ...ctx, onRetry: async () => {}, onShowFailure },
         onAddExcerpt: () => {},
       }),
     );
@@ -416,6 +447,98 @@ describe("MessageStream error banner", () => {
         message: "503 upstream overloaded",
         model: { provider: "custom", modelId: "claude-4-8" },
       }),
+      expect.objectContaining({ label: S.chat.retryRun }),
+    );
+    await unmountAll();
+  });
+
+  it("leads with what solves the failure, on the line and in its details", async () => {
+    const model = { provider: "deepseek", modelId: "deepseek-chat" };
+    const refused: ChatItem = {
+      kind: "llm_error",
+      id: 1,
+      errorCode: "auth",
+      errorMessage: "401 invalid api key",
+      model,
+    };
+    const onFixRequest = vi.fn();
+    const onShowFailure = vi.fn();
+    const show = (items: ChatItem[]) =>
+      createElement(RouterStream, {
+        items,
+        version: items.length,
+        ctx: { ...ctx, onRetry: async () => {}, onShowFailure, onFixRequest },
+        onAddExcerpt: () => {},
+      });
+    const changeKey = S.chat.failure.fix.key;
+    expect(pressNames(renderToStaticMarkup(show([refused])))).toEqual([
+      changeKey,
+      S.chat.retryRun,
+      S.chat.failureReport.open,
+    ]);
+    const older = renderToStaticMarkup(show([refused, reply]));
+    expect(pressNames(older)).not.toContain(changeKey);
+    expect(older).toContain(S.chat.failure.what.key("DeepSeek", model.modelId));
+    expect(older).not.toContain(S.chat.failure.todo.key);
+
+    await mount(show([refused]));
+    await click(button(changeKey));
+    expect(onFixRequest).toHaveBeenCalledExactlyOnceWith("key", model);
+    await click(button(S.chat.failureReport.open));
+    const [, press] = onShowFailure.mock.calls[0]!;
+    expect(press.label).toBe(changeKey);
+    press.onClick();
+    expect(onFixRequest).toHaveBeenCalledTimes(2);
+    await unmountAll();
+  });
+
+  it("offers the retry once another model was chosen, over the compaction it took", async () => {
+    const from = { provider: "deepseek", modelId: "deepseek-chat" };
+    const to = { provider: "anthropic", modelId: "claude-haiku" };
+    const failed: ChatItem = {
+      kind: "llm_error",
+      id: 1,
+      errorCode: "denied",
+      errorMessage: "404 The model does not exist",
+      model: from,
+    };
+    const compaction: ChatItem = {
+      kind: "compaction",
+      id: 2,
+      reason: "manual",
+      mode: "summarize",
+      running: false,
+      status: "completed",
+    };
+    const change: ChatItem = { kind: "model_change", id: 3, from, to };
+    const onRetry = vi.fn(async () => {});
+    const onShowFailure = vi.fn();
+    const show = (items: ChatItem[], taskRunning = false) =>
+      createElement(RouterStream, {
+        items,
+        version: items.length,
+        ctx: { ...ctx, taskRunning, onRetry, onShowFailure, onFixRequest: () => {} },
+        onAddExcerpt: () => {},
+      });
+    const html = renderToStaticMarkup(show([failed, compaction, change]));
+    expect(html).toContain(S.chat.failure.switched(to.modelId));
+    expect(html).not.toContain(S.chat.failure.todo.model);
+    expect(html).not.toContain(S.chat.failure.fix.model);
+    // While the conversation is made ready for the new model, and once the message went to it,
+    // there is nothing to retry.
+    for (const over of [
+      show([failed, { ...compaction, running: true }], true),
+      show([failed, compaction, change, reply]),
+    ])
+      expect(pressNames(renderToStaticMarkup(over))).not.toContain(S.chat.retryRun);
+
+    await mount(show([failed, compaction, change]));
+    await click(button(S.chat.retryRun));
+    expect(onRetry).toHaveBeenCalledOnce();
+    await click(button(S.chat.failureReport.open));
+    expect(onShowFailure).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ switchedTo: to }),
+      expect.objectContaining({ label: S.chat.retryRun }),
     );
     await unmountAll();
   });

@@ -21,6 +21,8 @@ import { apiErrorText } from "./api-error";
 export interface FailureContext {
   /** The model a missing credential is about (apiErrorText's context). */
   modelId?: string;
+  /** That model's provider: with it, the toast offers the place its key is set. */
+  provider?: string;
   /** The words, when the surface has its own in place of apiErrorText's. */
   text?: string;
   /** What happened, for the report; "an action failed" when omitted. */
