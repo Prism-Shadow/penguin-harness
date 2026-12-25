@@ -53,6 +53,7 @@ import {
 } from "@prismshadow/penguin-web/internal-hub";
 import { ConfirmDialog, HelpFold, Loading } from "./kit-parts";
 import { usePromptInjection } from "./prompt-injection-controls";
+import { useAgentListReload } from "./use-agent-list-reload";
 
 export function SchedulesTab({
   agentId,
@@ -62,12 +63,13 @@ export function SchedulesTab({
   /** Config writes (toggle / prompt / placeholder insert) happen here directly, so the settings page must refetch its own copy — otherwise a later Prompt-tab save from stale data would silently revert them. */
   onConfigChanged?: () => void;
 }) {
-  const { currentProject, reloadAgents } = useProject();
+  const { currentProject } = useProject();
   const projectId = currentProject?.projectId ?? null;
   const isOwner = currentProject?.role === "owner";
   /** The machine the Agent lives on (null: this server), and the Agents that server runs. */
   const machineId = useAgentLocation();
   const agents = useAgentsOn(machineId);
+  const reloadAgents = useAgentListReload(machineId);
   // Prompt-injection controls follow the tab's existing gate: owner-only edits.
   const { applyConfig, toggleCard, alertStrip, promptSection } = usePromptInjection({
     agentId,
@@ -114,7 +116,7 @@ export function SchedulesTab({
   /** After a create, update or delete: the table, and the agent card's schedule count. */
   const changed = () => {
     void load();
-    if (machineId === null) void reloadAgents();
+    void reloadAgents();
   };
 
   /** Toggle: whole-file-replace semantics — resend original fields, only flip enabled. */

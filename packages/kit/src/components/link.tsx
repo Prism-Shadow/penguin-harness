@@ -15,19 +15,25 @@ const linkVariants = cva("pk-link", {
       /** On its own in a row or a header: its place says it is a link, so the underline waits for hover. */
       standalone: "pk-link-variant-standalone inline-flex items-center",
     },
+    tone: {
+      default: "",
+      /** The way on from a failure ("Report"), beside the words that name it. */
+      destructive: "pk-link-tone-destructive",
+    },
   },
-  defaultVariants: { variant: "inline" },
+  defaultVariants: { variant: "inline", tone: "default" },
 })
 
 /**
  * A text link. `variant="inline"` sits in a sentence and is underlined; `variant="standalone"`
  * stands alone ("View releases") and underlines on hover. `external` opens the page in a new tab
  * with `rel="noopener noreferrer"` and draws an arrow after the text, the one sign that a click
- * leaves the app. Pass `render` for a router link: `<Link render={<RouterLink to="/docs" />}>`.
+ * leaves the app. `tone="destructive"` is for the way on from a failure. Pass `render` for a router link: `<Link render={<RouterLink to="/docs" />}>`.
  */
 function Link({
   className,
   variant = "inline",
+  tone = "default",
   external = false,
   render,
   children,
@@ -42,7 +48,7 @@ function Link({
     render,
     props: mergeProps<"a">(
       {
-        className: cn(linkVariants({ variant }), className),
+        className: cn(linkVariants({ variant, tone }), className),
         ...(external ? { target: "_blank", rel: "noopener noreferrer" } : {}),
         children: (
           <>

@@ -18,4 +18,5 @@
 - `FieldSeparator` 的文字不再自带底色，放在任何表面上都合适。
 - 在手机上，从侧边栏面板里选中一页后，面板会关上。
 - 给 `Image` 加 `object-contain` 就能完整显示图片，`ScrollArea` 有了 `fade` 属性。这两件事以前都要写伸进组件内部的 class。
+- `AvatarBadge` 有了 `variant="success"`，`AlertDialogMedia` 有了 `variant="destructive"`，不用再从外面改颜色。
 - 给 Agent 的组件库指南里，排版一节带上了示例的源代码。

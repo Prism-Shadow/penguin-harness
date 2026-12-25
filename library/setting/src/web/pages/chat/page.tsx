@@ -1,6 +1,6 @@
 /**
  * Settings › Chat & notifications: a live conversation on top that follows the page's choices, how
- * much of the work shows, the key that sends, the round button at the edge, and the notice of a
+ * much of the work shows, how messages are sent, the round button at the edge, and the notice of a
  * finished task. Everything applies the moment it is touched and follows the account
  * (lib/account-sync).
  */
@@ -10,9 +10,14 @@ import {
   S,
   sendShortcutLabel,
   setSendShortcut,
+  setSteerMode,
+  setUploadOriginal,
   useSendShortcut,
+  useSteerMode,
   useTheme,
+  useUploadOriginal,
   type SendShortcut,
+  type SteerMode,
 } from "@prismshadow/penguin-web/internal";
 import {
   launcherHiddenVersion,
@@ -20,7 +25,7 @@ import {
   subscribeLauncherHidden,
   writeLauncherHidden,
 } from "@prismshadow/penguin-web/internal-hub";
-import { CircleDotIcon, SendIcon, WrenchIcon } from "kubai-icons-react/line";
+import { CircleDotIcon, ImageIcon, RouteIcon, SendIcon, WrenchIcon } from "kubai-icons-react/line";
 import { PictureChoice, PictureChoices } from "../../picture-choice";
 import { SettingsBlock, SettingsCard, SettingsRow, SettingsSwitchRow } from "../../settings-kit";
 import { ContributedPart } from "../contributed";
@@ -114,19 +119,67 @@ const SendRow = memo(function SendRow() {
       labelId="chat-send"
       description={S.settings.sendShortcutInfo(sendShortcutLabel("mod-enter"))}
     >
+      {(describedBy) => (
+        <Segmented
+          size="sm"
+          aria-labelledby="chat-send"
+          {...(describedBy !== undefined ? { "aria-describedby": describedBy } : {})}
+          value={sendsWith}
+          onValueChange={(next) => setSendShortcut(next as SendShortcut)}
+        >
+          {SEND.map((value) => (
+            <SegmentedItem key={value} value={value}>
+              {sendShortcutLabel(value)}
+            </SegmentedItem>
+          ))}
+        </Segmented>
+      )}
+    </SettingsRow>
+  );
+});
+
+/** Where a message goes while the Agent runs. Its line says what the chosen way does. */
+const SteerRow = memo(function SteerRow() {
+  const mode = useSteerMode();
+  const ways: Record<SteerMode, [name: string, does: string]> = {
+    steer: [S.chat.steerModeSteer, S.chat.steerModeSteerHint],
+    followup: [S.chat.steerModeFollowUp, S.chat.steerModeFollowUpHint],
+    interrupt: [S.chat.steerModeInterrupt, S.chat.steerModeInterruptHint],
+  };
+  return (
+    <SettingsRow
+      anchor="send-mode"
+      icon={RouteIcon}
+      label={S.chat.steerModeLabel}
+      labelId="chat-send-mode"
+      description={ways[mode][1]}
+    >
       <Segmented
         size="sm"
-        aria-labelledby="chat-send"
-        value={sendsWith}
-        onValueChange={(next) => setSendShortcut(next as SendShortcut)}
+        aria-labelledby="chat-send-mode"
+        value={mode}
+        onValueChange={(next) => setSteerMode(next as SteerMode)}
       >
-        {SEND.map((value) => (
+        {Object.entries(ways).map(([value, [name]]) => (
           <SegmentedItem key={value} value={value}>
-            {sendShortcutLabel(value)}
+            {name}
           </SegmentedItem>
         ))}
       </Segmented>
     </SettingsRow>
+  );
+});
+
+const OriginalRow = memo(function OriginalRow() {
+  return (
+    <SettingsSwitchRow
+      anchor="upload-original"
+      icon={ImageIcon}
+      label={S.chat.uploadOriginal}
+      description={S.chat.uploadOriginalInfo}
+      checked={useUploadOriginal()}
+      onChange={setUploadOriginal}
+    />
   );
 });
 
@@ -173,6 +226,8 @@ export function ChatPage({ model }: PageProps) {
       <ProcessCard />
       <SettingsCard>
         <SendRow />
+        <SteerRow />
+        <OriginalRow />
         <BallRow />
       </SettingsCard>
       <ContributedPart page="chat" name="browserLinks" model={model} />

@@ -9,7 +9,7 @@ links:
   api: https://base-ui.com/react/components/avatar#api-reference
 ---
 
-{/* en: sha256:0d72fd055163 */}
+{/* en: sha256:1df9a149c687 */}
 
 <ComponentPreview
   name="avatar-demo"
@@ -74,15 +74,7 @@ AvatarGroup
 
 <ComponentPreview name="avatar-badge" />
 
-用 `className` 给徽标换颜色，比如在线时用 `bg-success`。
-
-```tsx showLineNumbers
-<Avatar>
-  <AvatarImage src="/avatars/02.png" alt="Mia Lin" />
-  <AvatarFallback />
-  <AvatarBadge className="bg-success" />
-</Avatar>
-```
+对方在线时设置 `variant="success"`。
 
 ## 带图标的徽标 \{#badge-with-icon\}
 
@@ -138,7 +130,7 @@ AvatarGroup
 
 `AgentAvatar` 用圆角方形头像区分 Agent 和用户。传入稳定的 `id` 和可选的图片地址 `src`。没有图片或加载失败时显示企鹅，颜色和配饰都由 `id` 决定，改名后也不变。
 
-`size` 支持 `"sm"`、`"default"`（默认）、`"lg"` 或像素数。可以在里面放一个带 `bg-success` 的 `AvatarBadge`，表示 Agent 正在运行。
+`size` 支持 `"sm"`、`"default"`（默认）、`"lg"` 或像素数。可以在里面放一个 `variant="success"` 的 `AvatarBadge`，表示 Agent 正在运行。
 
 <ComponentPreview name="avatar-agent" />
 
@@ -183,7 +175,7 @@ AvatarGroup
 
 | 属性 | 类型 | 默认值 |
 | ----------- | -------- | ------- |
-| `variant` | `"default" \| "plain"` | `"default"` |
+| `variant` | `"default" \| "success" \| "plain"` | `"default"` |
 | `className` | `string` | - |
 
 ### AvatarGroup \{#avatargroup\}

@@ -4,9 +4,12 @@ import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
 import {
   Sidebar,
+  SidebarColumn,
   SidebarContent,
   SidebarMenuButton,
+  SidebarOpenOnly,
   SidebarProvider,
+  SidebarRailOnly,
   useSidebar,
 } from "../src/components/sidebar"
 
@@ -114,6 +117,35 @@ describe("collapsing the sidebar", () => {
     expect(cell!.textContent).toBe("A")
     act(() => toggle())
     expect(cells()).toEqual([cell])
+  })
+
+  it("says on the column which state shows, and holds the same parts in both", () => {
+    host = document.body.appendChild(document.createElement("div"))
+    root = createRoot(host)
+    const parts = (
+      <SidebarColumn>
+        <SidebarContent keepRows>
+          <SidebarOpenOnly list>chats</SidebarOpenOnly>
+          <SidebarRailOnly render={<span />}>3</SidebarRailOnly>
+        </SidebarContent>
+      </SidebarColumn>
+    )
+    act(() =>
+      root!.render(
+        <SidebarProvider>
+          <Toggle />
+          <Sidebar collapsible="icon" layout="expanded">{parts}</Sidebar>
+        </SidebarProvider>,
+      ),
+    )
+    const column = host!.querySelector('[data-slot="sidebar-column"]')!
+    const held = [...column.querySelectorAll("*")]
+    expect(column.getAttribute("data-fold")).toBe("open")
+    expect(column.querySelector('[data-keep-rows] > div[data-only="open"][data-list]')!.textContent).toBe("chats")
+    expect(column.querySelector('[data-keep-rows] > span[data-only="rail"]')!.textContent).toBe("3")
+    act(() => toggle())
+    expect(column.getAttribute("data-fold")).toBe("folded")
+    expect([...column.querySelectorAll("*")]).toEqual(held)
   })
 
   it("titles a cut row while expanded, and leaves it to the tooltip while collapsed", async () => {

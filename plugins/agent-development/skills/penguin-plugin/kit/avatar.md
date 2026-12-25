@@ -10,7 +10,7 @@ Import from `@prismshadow/penguin-kit`: `AgentAvatar`, `Avatar`, `AvatarImage`, 
 - **Avatar** `size?: "default" | "lg" | "sm"`
 - **AvatarImage** `onLoadingStatusChange?: (status: ImageLoadingStatus) => void`, `keepMounted?: boolean`
 - **AvatarFallback** `delay?: number`, `kind?: "group" | "person"`
-- **AvatarBadge** `variant?: "default" | "plain"`
+- **AvatarBadge** `variant?: "default" | "plain" | "success"`
 
 ## Usage
 

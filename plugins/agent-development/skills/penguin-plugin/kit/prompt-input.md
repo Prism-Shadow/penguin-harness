@@ -6,8 +6,8 @@ Import from `@prismshadow/penguin-kit`: `PromptInput`, `PromptInputDock`, `Promp
 
 ## Props
 
-- **PromptInput** `variant?: "filled" | "raised"`, `inline?: boolean`, `expanded?: boolean`, `defaultExpanded?: boolean`, `onExpandedChange?: (expanded: boolean) => void`, `globalDrop?: boolean`, `defaultFiles?: File[]`, `defaultHasText?: boolean`, `onSubmit?: (message: PromptInputMessage) => void | Promise<void>`, `accept?: string`, `multiple?: boolean`, `maxFiles?: number`, `onFilesRejected?: (files: File[]) => void`
-- **PromptInputDetailsHint** `align?: "center" | "end" | "start"`, `alignOffset?: OffsetFunction | number`, `side?: "bottom" | "inline-end" | "inline-start" | "left" | "right" | "top"`, `sideOffset?: OffsetFunction | number`, `collisionPadding?`, `collisionAvoidance?: SideFlipMode | SideShiftMode`, `anchor?`
+- **PromptInput** `variant?: "filled" | "raised"`, `inline?: boolean`, `expanded?: boolean`, `defaultExpanded?: boolean`, `onExpandedChange?: (expanded: boolean) => void`, `globalDrop?: boolean`, `defaultFiles?: File[]`, `defaultHasText?: boolean`, `onSubmit?: (message: PromptInputMessage) => boolean | void | Promise<boolean | void>`, `accept?: string`, `multiple?: boolean`, `maxFiles?: number`, `onFilesRejected?: (files: File[]) => void`
+- **PromptInputDetailsHint** `anchor?`, `align?: "center" | "end" | "start"`, `alignOffset?: OffsetFunction | number`, `side?: "bottom" | "inline-end" | "inline-start" | "left" | "right" | "top"`, `sideOffset?: OffsetFunction | number`, `collisionPadding?`, `collisionAvoidance?: SideFlipMode | SideShiftMode`
 - **PromptInputExpand** `variant?: "default" | "destructive" | "field" | "ghost" | "link" | "outline" | "secondary"`, `focusableWhenDisabled?: boolean`, `unchanged?: boolean`, `size?: "icon-sm" | "icon-xs" | "sm" | "xs"`, `type?: "button" | "reset" | "submit"`
 - **PromptInputTextarea** `hints?: readonly string[]`, `sends?: (event: KeyboardEvent<HTMLTextAreaElement>) => boolean`
 - **PromptInputButton** `variant?: "default" | "destructive" | "field" | "ghost" | "link" | "outline" | "secondary"`, `focusableWhenDisabled?: boolean`, `unchanged?: boolean`, `size?: "icon-sm" | "icon-xs" | "sm" | "xs"`, `type?: "button" | "reset" | "submit"`
@@ -16,7 +16,7 @@ Import from `@prismshadow/penguin-kit`: `PromptInput`, `PromptInputDock`, `Promp
 - **PromptInputAttachment** `size?: "default" | "sm" | "xs"`, `orientation?: "horizontal" | "vertical"`, `state?: "done" | "error" | "idle" | "processing" | "uploading"`, `data: PromptInputFile`
 - **PromptInputActionMenu** `defaultOpen?: boolean`, `loopFocus?: boolean`, `highlightItemOnHover?: boolean`, `modal?: boolean`, `onOpenChange?: (open: boolean) => void`, `onOpenChangeComplete?: (open: boolean) => void`, `onItemHighlighted?: (highlightedItem: HTMLElement | undefined) => void`, `open?: boolean`, `orientation?: "horizontal" | "vertical"`, `disabled?: boolean`, `closeParentOnEsc?: boolean`, `triggerId?: string`, `defaultTriggerId?: string`
 - **PromptInputActionMenuTrigger** `variant?: "default" | "destructive" | "field" | "ghost" | "link" | "outline" | "secondary"`, `focusableWhenDisabled?: boolean`, `unchanged?: boolean`, `size?: "icon-sm" | "icon-xs" | "sm" | "xs"`, `type?: "button" | "reset" | "submit"`
-- **PromptInputActionMenuContent** `id?: string`, `finalFocus?`, `align?: "center" | "end" | "start"`, `alignOffset?: OffsetFunction | number`, `side?: "bottom" | "inline-end" | "inline-start" | "left" | "right" | "top"`, `sideOffset?: OffsetFunction | number`, `collisionPadding?`, `anchor?`, `fromKey?: boolean`
+- **PromptInputActionMenuContent** `id?: string`, `finalFocus?`, `anchor?`, `align?: "center" | "end" | "start"`, `alignOffset?: OffsetFunction | number`, `side?: "bottom" | "inline-end" | "inline-start" | "left" | "right" | "top"`, `sideOffset?: OffsetFunction | number`, `collisionPadding?`, `fromKey?: boolean`
 - **PromptInputActionMenuItem** `label?: string`, `id?: string`, `onClick?: (event: BaseUIEvent<MouseEvent<HTMLDivElement, MouseEvent>>) => void`, `disabled?: boolean`, `closeOnClick?: boolean`, `onSelect?: MenuSelectHandler`, `inset?: boolean`, `variant?: "default" | "destructive"`, `hotkey?: string`
 - **PromptInputActionAddAttachments** `label?: string`, `id?: string`, `onClick?: (event: BaseUIEvent<MouseEvent<HTMLDivElement, MouseEvent>>) => void`, `disabled?: boolean`, `closeOnClick?: boolean`, `onSelect?: MenuSelectHandler`, `inset?: boolean`, `variant?: "default" | "destructive"`, `hotkey?: string`
 - **PromptInputSelect** `inputRef?`, `name?: string`, `form?: string`, `autoComplete?: string`, `id?: string`, `required?: boolean`, `readOnly?: boolean`, `disabled?: boolean`, `multiple?: Multiple`, `highlightItemOnHover?: boolean`, `defaultOpen?: boolean`, `onOpenChange?: (open: boolean) => void`, `onOpenChangeComplete?: (open: boolean) => void`, `open?: boolean`, `modal?: boolean`, `items?`, `itemToStringLabel?: (itemValue: Value) => string`, `itemToStringValue?: (itemValue: Value) => string`, `isItemEqualToValue?: (itemValue: Value, value: Value) => boolean`, `defaultValue?: SelectInputValue<Value, Multiple>`, `value?: SelectInputValue<Value, Multiple>`, `onValueChange?`
@@ -49,7 +49,7 @@ import {
 </PromptInput>
 ```
 
-`onSubmit` gets `{ text, files }`. When it returns or its promise resolves, the text and files are cleared. If you control the text with `value`, clear it yourself.
+`onSubmit` gets `{ text, files }`. When it returns or its promise resolves, the text and files are cleared, or kept if the result is `false`. If you control the text with `value`, clear it yourself.
 
 ## Composition
 

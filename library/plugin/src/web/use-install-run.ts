@@ -22,8 +22,7 @@
  */
 import { useEffect, useRef, useState } from "react";
 import type { InstalledPluginsResponse } from "@prismshadow/penguin-library-machine/contract";
-import type { Failure } from "@prismshadow/penguin-ui";
-import type { InstallStage } from "@prismshadow/penguin-web/internal";
+import type { Failure, InstallStage } from "@prismshadow/penguin-web/internal";
 import { apiErrorText, S } from "@prismshadow/penguin-web/internal";
 import {
   resumeAt,

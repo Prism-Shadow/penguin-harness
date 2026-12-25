@@ -293,11 +293,12 @@ function Sidebar(
           // The sheet itself, not its first row: a row's tooltip opens with the keyboard's focus,
           // and would cover the rows beside it before anyone asked.
           initialFocus={sheetRef}
-          // A place chosen in the sheet lies behind it. A row that opens a menu or folds stays, and so
-          // does a click in a dialog opened from here, which React passes up through its portal.
+          // A place chosen in the sheet lies behind it. A row that opens a menu, folds or is
+          // disabled leaves the sheet open, and so does a click in a dialog opened from here, which
+          // React passes up through its portal.
           onClick={(event) => {
             const row = (event.target as Element).closest("a[href], [data-destination]")
-            if (row && event.currentTarget.contains(row) && !row.matches("[aria-haspopup], [aria-expanded]")) setOpenMobile(false)
+            if (row && event.currentTarget.contains(row) && !row.matches("[aria-haspopup], [aria-expanded], [aria-disabled=true]")) setOpenMobile(false)
           }}
         >
           <SheetHeader className="sr-only">
@@ -358,6 +359,53 @@ function Sidebar(
       </aside>
     </div>
   )
+}
+
+/**
+ * What a `Sidebar layout="expanded"` holds: one column that is laid out once, at the open width, and
+ * cut as the sidebar folds. `SidebarOpenOnly` and `SidebarRailOnly` in it show in one state only.
+ * An app that moves the fold itself sets `data-folding` on it for that time: both then show.
+ */
+function SidebarColumn({ className, ...props }: React.ComponentProps<"div">) {
+  const { isMobile, state } = useSidebar()
+  if (isMobile) return <div className={cn("flex min-h-0 flex-1 flex-col", className)} {...props} />
+  return (
+    <div
+      data-slot="sidebar-column"
+      data-sidebar-layout="expanded"
+      data-fold={state === "collapsed" ? "folded" : "open"}
+      className={cn(
+        // Cut, not scrolled: bringing a row into view must not slide the column sideways. One pixel
+        // short of the line beside it, which it would paint over.
+        "flex min-h-0 min-w-0 flex-1 flex-col overflow-clip [clip-path:inset(0_1px)]",
+        className
+      )}
+      {...props}
+    />
+  )
+}
+
+/**
+ * Shown while the sidebar is open: it keeps its place and its state while folded, out of reach of
+ * the keyboard. `list` is for a long one, thousands of elements: it is skipped instead of hidden,
+ * which restyles nothing in it.
+ */
+function SidebarOpenOnly({
+  list = false,
+  render,
+  ...props
+}: useRender.ComponentProps<"div"> & { list?: boolean }) {
+  return useRender({
+    defaultTagName: "div",
+    props,
+    render,
+    state: { only: "open", list },
+  })
+}
+
+/** Shown while the sidebar is folded to its icons, over the place of what the open one shows there. */
+function SidebarRailOnly({ render, ...props }: useRender.ComponentProps<"div">) {
+  return useRender({ defaultTagName: "div", props, render, state: { only: "rail" } })
 }
 
 /** Toggles the sidebar. Its children replace the default panel icon, for an app whose sidebar draws
@@ -491,13 +539,22 @@ function SidebarSeparator({
   )
 }
 
-function SidebarContent({ className, ref, ...props }: React.ComponentProps<"div">) {
+function SidebarContent({
+  className,
+  ref,
+  keepRows = false,
+  ...props
+}: React.ComponentProps<"div"> & {
+  /** In a `SidebarColumn`: its rows with an `icon` stay in the folded sidebar, as long as that is wide. */
+  keepRows?: boolean
+}) {
   const fadeRef = useScrollFade<HTMLDivElement>("y")
   return (
     <div
       ref={useComposedRefs(ref, fadeRef)}
       data-slot="sidebar-content"
       data-sidebar="content"
+      data-keep-rows={keepRows ? "" : undefined}
       className={cn(
         "pk-sidebar-content flex min-h-0 flex-1 flex-col overflow-auto sidebar-icon:overflow-hidden",
         className
@@ -748,7 +805,7 @@ function SidebarMenuButton(
           // Cut, but for a mark that hangs over the icon's corner. A right-click on a Mac selects the
           // word under it.
           icon !== undefined &&
-            "overflow-clip [overflow-clip-margin:--spacing(0.5)] p-0 select-none",
+            "overflow-clip [overflow-clip-margin:--spacing(0.5)] p-0 select-none [[data-keep-rows]_&]:transition-[color,background-color] [[data-keep-rows]_&]:duration-(--duration-spring-effects-fast) [[data-keep-rows]_&]:ease-(--ease-spring-effects-fast) [[data-fold=folded]_[data-keep-rows]_&]:w-[calc(var(--sidebar-width-icon)-(--spacing(4)))]",
           className
         ),
       },
@@ -887,7 +944,7 @@ function SidebarMenuBadge(allProps: React.ComponentProps<"div">) {
       data-slot="sidebar-menu-badge"
       data-sidebar="menu-badge"
       className={cn(
-        "pk-sidebar-menu-badge flex items-center justify-center select-none sidebar-icon:hidden",
+        "pk-sidebar-menu-badge flex items-center justify-end select-none sidebar-icon:hidden",
         className
       )}
       {...props}
@@ -1127,6 +1184,7 @@ function SidebarResizeHandle({
 
 export {
   Sidebar,
+  SidebarColumn,
   SidebarContent,
   SidebarFooter,
   SidebarGroup,
@@ -1146,8 +1204,10 @@ export {
   SidebarMenuSub,
   SidebarMenuSubButton,
   SidebarMenuSubItem,
+  SidebarOpenOnly,
   SidebarProvider,
   SidebarRail,
+  SidebarRailOnly,
   SidebarSeparator,
   SidebarTrigger,
   useSidebar,

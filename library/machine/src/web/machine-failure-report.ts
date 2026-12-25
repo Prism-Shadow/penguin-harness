@@ -8,7 +8,7 @@
  * are masked on their way in: host names, IP addresses and `user@host` (`mask.hosts`), and the
  * machine's own alias, host name, account and key file, which the page knows (`mask.values`).
  */
-import type { ReportMask, ToldFailure } from "@prismshadow/penguin-ui";
+import type { ReportMask, ToldFailure } from "@prismshadow/penguin-web/internal";
 import type {
   MachineInfo,
   MachineJob,

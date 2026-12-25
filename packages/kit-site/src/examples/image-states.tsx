@@ -15,7 +15,8 @@ export function ImageStates() {
             src={`${import.meta.env.BASE_URL}${state.src}`}
             alt={state.alt}
             variant={state.outline ? "outline" : undefined}
-            className={state.outline ? "aspect-square object-contain" : "aspect-square"}
+            fit={state.outline ? "contain" : "cover"}
+            className="aspect-square"
           />
           <figcaption className="text-muted-foreground text-center text-xs">{state.caption}</figcaption>
         </figure>

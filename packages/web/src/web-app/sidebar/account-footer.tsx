@@ -28,6 +28,8 @@ import {
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
+  SidebarOpenOnly,
+  SidebarRailOnly,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
@@ -53,7 +55,7 @@ import { useAuth } from "../../state/auth";
 import { useArchivedWaiting } from "../../state/sessions";
 import { archivedLabel } from "./deps";
 import { AccountAvatar } from "./account-avatar";
-import { OpenOnly, RailOnly, useSidebarFolded } from "./fold-row";
+import { useSidebarFolded } from "./fold-row";
 import { ControlIcon } from "./nav-icon";
 import { SidebarUpdate } from "./update-button";
 import { DOCS_URL, UserMenu, useAccountAlone } from "./user-menu";
@@ -136,7 +138,7 @@ function HelpMenu({ rail }: { rail: boolean }) {
             <ControlIcon icon={NewspaperIcon} />
             {S.nav.releaseNotes}
           </DropdownMenuItem>
-          {/* About: the version, the update flow and the credits (Settings › About). */}
+          {/* About: the version, the update flow and the credits (Settings › General). */}
           <DropdownMenuItem onClick={() => openAppInfo()}>
             <ControlIcon icon={InfoIcon} />
             <span className="min-w-0 flex-1">{S.appInfo.menuEntry}</span>
@@ -217,13 +219,13 @@ export const SidebarAccountFooter = memo(function SidebarAccountFooter({
   const hint = say(leads ?? (folded ? S.nav.account : null), note);
   return (
     <SidebarFooter className="relative gap-1">
-      <RailOnly ref={rail} className="sidebar-foot-rail">
+      <SidebarRailOnly ref={rail} className="sidebar-foot-rail">
         <SidebarMenu compact>
           {footButtons(true, waiting).map((button) => (
             <SidebarMenuItem key={button.key}>{button}</SidebarMenuItem>
           ))}
         </SidebarMenu>
-      </RailOnly>
+      </SidebarRailOnly>
       <SidebarUpdate />
       <div className="sidebar-foot">
         <UserMenu
@@ -250,7 +252,7 @@ export const SidebarAccountFooter = memo(function SidebarAccountFooter({
             <Mark key={id} />
           ))}
         </UserMenu>
-        <OpenOnly>{footButtons(false, waiting)}</OpenOnly>
+        <SidebarOpenOnly>{footButtons(false, waiting)}</SidebarOpenOnly>
       </div>
     </SidebarFooter>
   );
