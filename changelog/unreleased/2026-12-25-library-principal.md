@@ -3,6 +3,7 @@
 - **Date:** 2026-12-25
 - **Type:** refactor
 - **Scope:** `library/principal`, `library/auth`, `server`
+- **PR:** [#2499](https://github.com/Prism-Shadow/penguin-harness/pull/2499)
 
 [中文版](2026-12-25-library-principal.zh.md)
 
