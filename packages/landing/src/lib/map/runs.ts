@@ -234,8 +234,8 @@ const PARTS = {
   /** Acting with nobody there: what the clock starts. */
   alone: {
     more: t(
-      "每次新开一段对话时，允许全部操作。接着已有的对话时，按那段对话的设置：需要先问你，它就停下来等你。\n\nAgent 用的是运行 PenguinHarness 的那个系统账号。沙箱默认关闭，由管理员打开。",
-      "A conversation opened for the run allows everything. If the schedule goes on in a conversation you have, that one's setting counts: where it has to ask you first, it stops and waits for you.\n\nThe Agent works with the system account PenguinHarness runs under. The sandbox is off until an admin turns it on.",
+      "所以只交给它你放心让它自己做的事：它可以运行命令、改动文件。\n\n两种情况下它会停下来等你：定时任务接着你已有的一段对话，而那段对话设成了先问你；或者你打开了安全策略，让某些命令必须先问。\n\nAgent 用的是运行 PenguinHarness 的那个系统账号。沙箱默认关闭，由管理员打开。",
+      "So give it only what you would let it do by itself: it can run commands and change files.\n\nIt stops and waits for you in two cases: the schedule goes on in a conversation you already have, and that one is set to ask first; or you turned on a security policy that has some commands ask.\n\nThe Agent works with the system account PenguinHarness runs under. The sandbox is off until an admin turns it on.",
     ),
     ...ACT,
   },
@@ -298,8 +298,8 @@ const ACTS: Record<Computer | "alone", Text> = {
     "It runs commands and changes files there. The files on your own computer stay as they are.",
   ),
   alone: t(
-    "在你的电脑上运行命令、读写文件。没有人在场，所以新开的对话不会停下来问你。",
-    "It runs commands and works on files. Nobody is there, so a new conversation does not stop to ask.",
+    "在你的电脑上运行命令、读写文件。没有人在场，所以它直接做，不先问你。",
+    "It runs commands and works on files. Nobody is there, so it does the job without asking you first.",
   ),
 };
 
@@ -327,8 +327,8 @@ const loop = (on: Computer, alone = false): RunStep[] => [
     id: "check",
     title: t("AI 看结果", "The AI checks"),
     line: t(
-      "它把结果发给 AI 模型，问做完没有。没做完，就再想、再动手，一圈接一圈。",
-      "It sends the AI model the result. Not finished? Then it thinks and acts once more.",
+      "它看做得怎么样。没做完，就回到「想」，再动手，一圈接一圈。",
+      "It looks at the result. Not finished? Then it goes back to thinking and acts once more.",
     ),
     where: on,
     spot: { station: "check" },
@@ -365,10 +365,13 @@ export const RUN_ROUTES: readonly RunRoute[] = [
       },
     ],
     gist: {
-      main: t("页面可以关，电脑要开着。", "You may close the page, but keep the computer on."),
+      main: t(
+        "页面可以关，电脑和应用要开着。",
+        "You may close the page, not the app or the computer.",
+      ),
       rest: t(
-        "事情都在你的电脑上做，AI 模型只负责想。对话会留着，下次接着说。",
-        "The work is done on your computer; the model only does the thinking. The conversation stays for next time.",
+        "做事的是你电脑上的 PenguinHarness：桌面应用，或你用命令启动的程序。别退出它。",
+        "PenguinHarness does the work on your computer: the desktop app, or the program you started by command. Do not quit it.",
       ),
     },
   },
@@ -414,7 +417,10 @@ export const RUN_ROUTES: readonly RunRoute[] = [
         "人不在电脑前也行，但电脑要开着。",
         "You can be anywhere, but your computer has to be on.",
       ),
-      rest: t("PenguinHarness 也要在上面运行。", "PenguinHarness has to be running on it."),
+      rest: t(
+        "PenguinHarness 也要开着，只有页面可以关。",
+        "PenguinHarness has to be running too. Only its page may be closed.",
+      ),
     },
   },
   {
@@ -460,8 +466,8 @@ export const RUN_ROUTES: readonly RunRoute[] = [
         "Once it is passed on, your own computer may be off.",
       ),
       rest: t(
-        "远程机器自己做完，文件也留在那里。要看回答，再打开你的电脑。",
-        "The remote machine goes on by itself and keeps the files. Turn yours on again to see the answer.",
+        "远程机器要一直开着，它自己做完，文件也留在那里。要看回答，再打开你的电脑。",
+        "The remote machine has to stay on: it finishes by itself and keeps the files. Turn yours on again to see the answer.",
       ),
     },
   },
@@ -505,8 +511,8 @@ export const RUN_ROUTES: readonly RunRoute[] = [
     gist: {
       main: t("你的电脑关着也行。", "Your own computer may be off."),
       rest: t(
-        "只要远程机器开着，PenguinHarness 在上面运行。",
-        "Only the remote machine has to be on, with PenguinHarness running there.",
+        "但远程机器要一直开着，PenguinHarness 也要在上面运行。",
+        "But the remote machine has to stay on, with PenguinHarness running there.",
       ),
     },
   },
@@ -553,8 +559,8 @@ export const RUN_ROUTES: readonly RunRoute[] = [
         "It starts without you, but the computer has to be on.",
       ),
       rest: t(
-        "PenguinHarness 也要在上面运行。到点时电脑关着，那一次就跳过。",
-        "PenguinHarness has to be running on it. If the computer is off at that time, that run is skipped.",
+        "PenguinHarness 也要开着。到点时没开，那一次就跳过。",
+        "PenguinHarness has to be running too. If either is off at that time, that run is skipped.",
       ),
     },
   },
