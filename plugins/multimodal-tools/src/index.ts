@@ -10,9 +10,9 @@
  *                                        (accepts.ts); image understanding reads the vision model
  *   ProjectModelRequests                 every model request, with its usage recorded under the
  *                                        purpose `@penguinharness/multimodal-tools:<operation>`
- *   PluginCliCommandsProvider.commands   `penguin tools …`, member commands with file exchange
- *                                        (cli.ts), which the Skill teaches an Agent
- *   HttpModule.routes                    the Web App's routes (routes.ts)
+ *   ShippedCommandsModule.commands       `penguin tools …`, client-side CLI commands calling
+ *                                        this plugin's HTTP routes (`./cli`)
+ *   HttpModule.routes                    the plugin's HTTP routes (routes.ts), shared by Web App and CLI
  *
  * Results belong to Sessions and live in the Project directory (store.ts), swept once their
  * Session is gone. The card's `preinstall: true` makes the server module run for every Project, and
@@ -20,10 +20,8 @@
  */
 import { Bind, Component, Use } from "@prismshadow/penguin-core/plugin";
 import type { ClassCtx, Plugin } from "@prismshadow/penguin-core/plugin";
-import type { CliCommandCode } from "@prismshadow/penguin-core/cli";
 import type { Hono } from "hono";
 import { bindingCode, type BindingCode } from "./accepts.js";
-import { cancelCommand, listCommand, operationCommand, statusCommand } from "./cli.js";
 import {
   DataLayout,
   ModelBindings,
@@ -167,155 +165,7 @@ async function sweepGone(root: string, sessions: SessionLookup): Promise<void> {
   );
 }
 
-/** `penguin tools …`: one member command per operation, and list, status and cancel. */
-@Component({
-  contributes: {
-    "PluginCliCommandsProvider.commands": [
-      {
-        id: "multimodal-tools.cli.t2t",
-        key: "tools.t2t",
-        summary: {
-          en: "Generate text with the Project's text generation model",
-          zh: "用项目的文本生成模型生成文字",
-        },
-        access: "member",
-      },
-      {
-        id: "multimodal-tools.cli.i2t",
-        key: "tools.i2t",
-        summary: {
-          en: "Read a local image with the Project's vision model",
-          zh: "用项目的视觉模型读取本地图片",
-        },
-        access: "member",
-        files: { read: ["--image"] },
-      },
-      {
-        id: "multimodal-tools.cli.search",
-        key: "tools.search",
-        summary: {
-          en: "Search the web with the Project's search model",
-          zh: "用项目的搜索模型搜索网页",
-        },
-        access: "member",
-      },
-      {
-        id: "multimodal-tools.cli.fetch",
-        key: "tools.fetch",
-        summary: {
-          en: "Fetch a web page with the Project's fetch model",
-          zh: "用项目的网页读取模型读取网页",
-        },
-        access: "member",
-      },
-      {
-        id: "multimodal-tools.cli.t2i",
-        key: "tools.t2i",
-        summary: {
-          en: "Generate an image with the Project's image model, optionally from reference images",
-          zh: "用项目的图像模型生成图片，可附参考图",
-        },
-        access: "member",
-        files: { read: ["--ref"], write: "--out" },
-      },
-      {
-        id: "multimodal-tools.cli.t2v",
-        key: "tools.t2v",
-        summary: {
-          en: "Generate a video with the Project's video model, optionally from reference images",
-          zh: "用项目的视频模型生成视频，可附参考图",
-        },
-        access: "member",
-        files: { read: ["--ref"], write: "--out" },
-      },
-      {
-        id: "multimodal-tools.cli.t2s",
-        key: "tools.t2s",
-        summary: {
-          en: "Synthesize speech with the Project's speech model",
-          zh: "用项目的语音合成模型合成语音",
-        },
-        access: "member",
-        files: { write: "--out" },
-      },
-      {
-        id: "multimodal-tools.cli.s2t",
-        key: "tools.s2t",
-        summary: {
-          en: "Transcribe a local recording with the Project's speech recognition model",
-          zh: "用项目的语音识别模型转写本地录音",
-        },
-        access: "member",
-        files: { read: ["--audio"] },
-      },
-      {
-        id: "multimodal-tools.cli.list",
-        key: "tools.list",
-        summary: {
-          en: "List the tools and the model each runs on in this Project",
-          zh: "列出各工具及其在本项目中使用的模型",
-        },
-        access: "member",
-      },
-      {
-        id: "multimodal-tools.cli.status",
-        key: "tools.status",
-        summary: {
-          en: "Show a run of this Session, and save its files",
-          zh: "查看本会话的任务，并保存其文件",
-        },
-        access: "member",
-        files: { write: "--out" },
-      },
-      {
-        id: "multimodal-tools.cli.cancel",
-        key: "tools.cancel",
-        summary: { en: "Stop a run of this Session", zh: "停止本会话的任务" },
-        access: "member",
-      },
-    ],
-  },
-})
-export class MultimodalToolCommands {
-  @Use() private readonly requests!: ModelRequests;
-  @Use() private readonly bindings!: ModelBindings;
-  @Use() private readonly models!: ProjectModels;
-  @Use() private readonly layout!: DataLayout;
-  @Bind("multimodal-tools.cli.t2t") t2tCli!: CliCommandCode;
-  @Bind("multimodal-tools.cli.i2t") i2tCli!: CliCommandCode;
-  @Bind("multimodal-tools.cli.search") searchCli!: CliCommandCode;
-  @Bind("multimodal-tools.cli.fetch") fetchCli!: CliCommandCode;
-  @Bind("multimodal-tools.cli.t2i") t2iCli!: CliCommandCode;
-  @Bind("multimodal-tools.cli.t2v") t2vCli!: CliCommandCode;
-  @Bind("multimodal-tools.cli.t2s") t2sCli!: CliCommandCode;
-  @Bind("multimodal-tools.cli.s2t") s2tCli!: CliCommandCode;
-  @Bind("multimodal-tools.cli.list") listCli!: CliCommandCode;
-  @Bind("multimodal-tools.cli.status") statusCli!: CliCommandCode;
-  @Bind("multimodal-tools.cli.cancel") cancelCli!: CliCommandCode;
-
-  setup() {
-    const tools = new Tools({
-      requests: this.requests,
-      bindings: this.bindings,
-      models: this.models,
-      root: this.layout.projectsDir(),
-    });
-    const get = () => tools;
-    this.t2tCli = operationCommand(get, "t2t");
-    this.i2tCli = operationCommand(get, "i2t");
-    this.searchCli = operationCommand(get, "search");
-    this.fetchCli = operationCommand(get, "fetch");
-    this.t2iCli = operationCommand(get, "t2i");
-    this.t2vCli = operationCommand(get, "t2v");
-    this.t2sCli = operationCommand(get, "t2s");
-    this.s2tCli = operationCommand(get, "s2t");
-    this.listCli = listCommand(get);
-    this.statusCli = statusCommand(get);
-    this.cancelCli = cancelCommand(get);
-  }
-}
-
-/** The Web App's routes: runs, a Session's generated files, transcript editing, read-aloud. */
+/** The plugin's HTTP routes: runs, a Session's generated files, transcript editing, read-aloud. */
 @Component({
   contributes: {
     "HttpModule.routes": [
@@ -348,5 +198,5 @@ export class MultimodalToolRoutes {
   }
 }
 
-const plugin: Plugin = { modules: [MultimodalTools, MultimodalToolCommands, MultimodalToolRoutes] };
+const plugin: Plugin = { modules: [MultimodalTools, MultimodalToolRoutes] };
 export default plugin;

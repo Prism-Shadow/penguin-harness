@@ -104,7 +104,7 @@ describe("references extractors and Markdown link rewriter", () => {
       file: "cli.ts",
       line: 3,
       binds: [{ field: "cmd", id: "plain", type: "any", typeRefs: [], raw: "" }],
-      contributes: { "PluginCliCommandsProvider.commands": [{ id: "plain", key: "plain" }] },
+      contributes: { "ShippedCommandsModule.commands": [{ id: "plain", key: "plain" }] },
     });
     const cmds = extractCliCommands({
       repo: root,

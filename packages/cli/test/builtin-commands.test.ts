@@ -29,7 +29,6 @@ const KEYS = [
   "schedule",
   "auth",
   "chat",
-  "exec",
   "plugin",
   "run",
   "server",

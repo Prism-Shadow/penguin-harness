@@ -152,8 +152,7 @@ describe("penguin session (the group)", () => {
       expect(await cli([name])).toBe(1);
       expect(err()).toContain(t.usage.unknownCommand(name));
       expect(out()).toBe("");
-      // The plugin-command lookup (GET /api/cli/commands) is the only request; nothing runs.
-      expect(server.requests.filter((r) => r.path !== "/api/cli/commands")).toHaveLength(0);
+      expect(server.requests).toHaveLength(0);
     },
   );
 });

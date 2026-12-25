@@ -11,18 +11,32 @@
  *   policy.ts       what a command line may run (default-safe, server-enforced)
  *   self-target.ts  PenguinHarness never operates itself
  *   runner.ts       one process per command, by absolute path, explicit environment
- *   cli.ts          `penguin computer …`, a member plugin command
+ *   handler.ts      server-side command execution (`handleComputer`)
+ *   routes.ts       HTTP API (`/api/projects/:projectId/computer-use/run`)
+ *   cli/            client-side `penguin computer` CLI module (`./cli`)
  *   status.ts       the card's live half on Settings → Plugins
  *
- * Two modules, for the order the settings page needs (the server's plugin/config.ts): ComputerUse
- * requires the settings and contributes the command; ComputerUseStatus contributes the card's
- * status, read by the page node. Both share one service per data root (service.ts).
+ * Three modules, for the order the settings page needs (the server's plugin/config.ts): ComputerUse
+ * requires the settings and owns the service; ComputerUseRoutes mounts the HTTP API; ComputerUseStatus
+ * contributes the card's status, read by the page node. All share one service per data root (service.ts).
  */
-import { Bind, Component, Interface, Use } from "@prismshadow/penguin-core/plugin";
+import { Bind, Component, Use } from "@prismshadow/penguin-core/plugin";
 import type { ClassCtx, Plugin } from "@prismshadow/penguin-core/plugin";
-import type { CliCommandCode } from "@prismshadow/penguin-core/cli";
-import { computerCommand } from "./cli.js";
+import type { Hono } from "hono";
+import { handleComputer } from "./handler.js";
+import type { ComputerCaller, ComputerFile, ComputerIo } from "./handler.js";
+import {
+  ComputerUseConfigReader,
+  ComputerUseMachineId,
+  ComputerUseProjectAccess,
+  ComputerUseProjectConfig,
+  ComputerUseServerConfig,
+  ComputerUseSessionDrivers,
+  ComputerUseSessionLookup,
+  ComputerUseUsers,
+} from "./host.js";
 import { Probe } from "./probe.js";
+import { computerUseRoutes, type ComputerUseRouteEnv } from "./routes.js";
 import { ComputerUseService, serviceFor } from "./service.js";
 import { GROUP } from "./settings.js";
 import { computerUseStatus } from "./status.js";
@@ -45,23 +59,26 @@ export type { AgentDesktopProgram, Envelope, RunOutput } from "./runner.js";
 export { agentDesktopEnv } from "./env.js";
 export { belongsToTree, ownRoots, readProcessTable, SelfTree } from "./self-target.js";
 export { ComputerUseService } from "./service.js";
-export { handleComputer, computerCommand } from "./cli.js";
+export { handleComputer } from "./handler.js";
+export type { ComputerCaller, ComputerFile, ComputerIo } from "./handler.js";
+export { computerUseRoutes } from "./routes.js";
+export type {
+  ComputerUseRouteDeps,
+  ComputerUseRouteEnv,
+  ComputerUseRunResponse,
+} from "./routes.js";
 export { Probe, preconditionsOf } from "./probe.js";
 export { readTar } from "./tar.js";
-
-/** What this module requires of plugin configuration: to read groups, and hear their saves. */
-@Interface()
-export abstract class ComputerUseConfigReader {
-  abstract get(name: string): Record<string, unknown>;
-  abstract watch(name: string, cb: (values: Record<string, unknown>) => void): () => void;
-}
-
-/** What it requires of the server's configuration: where the data root is. */
-@Interface()
-export abstract class ComputerUseServerConfig {
-  abstract root: string;
-  abstract dbPath: string;
-}
+export {
+  ComputerUseConfigReader,
+  ComputerUseMachineId,
+  ComputerUseProjectAccess,
+  ComputerUseProjectConfig,
+  ComputerUseServerConfig,
+  ComputerUseSessionDrivers,
+  ComputerUseSessionLookup,
+  ComputerUseUsers,
+} from "./host.js";
 
 /** The service of this data root, with this generation's settings reader bound to it. */
 function ready(
@@ -196,26 +213,11 @@ const probes = new Map<string, Probe>();
         },
       },
     ],
-    "PluginCliCommandsProvider.commands": [
-      {
-        id: "computer-use.command",
-        key: "computer",
-        summary: {
-          en: "Operate desktop apps through their accessibility trees (agent-desktop)",
-          zh: "经无障碍树操作桌面应用（agent-desktop）",
-        },
-        access: "member",
-        requiresProjectListing: true,
-        tokenCaller: "session-driver",
-        files: { read: ["--text-file"], write: "--out-dir" },
-      },
-    ],
   },
 })
 export class ComputerUse {
   @Use() private readonly config!: ComputerUseConfigReader;
   @Use() private readonly server!: ComputerUseServerConfig;
-  @Bind("computer-use.command") command!: CliCommandCode;
 
   setup(ctx: ClassCtx) {
     const root = this.server.root;
@@ -228,7 +230,45 @@ export class ComputerUse {
     // path is read again.
     ctx.effect(config.watch(GROUP, () => void service.start()));
     void service.start();
-    this.command = computerCommand(() => ready(root, config));
+  }
+}
+
+@Component({
+  contributes: {
+    "HttpModule.routes": [
+      {
+        id: "computer-use.routes",
+        prefix: "/api/projects/:projectId/computer-use",
+        auth: "user",
+        order: 300,
+      },
+    ],
+  },
+})
+export class ComputerUseRoutes {
+  @Use() private readonly config!: ComputerUseConfigReader;
+  @Use() private readonly server!: ComputerUseServerConfig;
+  @Use() private readonly access!: ComputerUseProjectAccess;
+  @Use() private readonly projectConfig!: ComputerUseProjectConfig;
+  @Use() private readonly machineId!: ComputerUseMachineId;
+  @Use() private readonly sessions!: ComputerUseSessionLookup;
+  @Use() private readonly drivers!: ComputerUseSessionDrivers;
+  @Use() private readonly users!: ComputerUseUsers;
+  @Bind("computer-use.routes") routes!: Hono<ComputerUseRouteEnv>;
+
+  setup(ctx: ClassCtx) {
+    const root = this.server.root;
+    const config = this.config;
+    ctx.effect(ready(root, config).service.retain());
+    this.routes = computerUseRoutes({
+      ready: () => ready(root, config),
+      access: this.access,
+      projectConfig: this.projectConfig,
+      machineId: this.machineId,
+      sessions: this.sessions,
+      drivers: this.drivers,
+      users: this.users,
+    });
   }
 }
 
@@ -250,5 +290,5 @@ export class ComputerUseStatus {
   }
 }
 
-const plugin: Plugin = { modules: [ComputerUse, ComputerUseStatus] };
+const plugin: Plugin = { modules: [ComputerUse, ComputerUseRoutes, ComputerUseStatus] };
 export default plugin;

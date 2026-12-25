@@ -258,7 +258,9 @@ describe("a plugin command that runs for a Session's driver, called outside a Se
       },
       t,
     );
-    await expect(client.request("POST", "/api/cli/commands/run", {})).rejects.toMatchObject({
+    await expect(
+      client.request("POST", "/api/projects/default_project/computer-use/run", {}),
+    ).rejects.toMatchObject({
       status: 403,
       code: "session_required",
     });

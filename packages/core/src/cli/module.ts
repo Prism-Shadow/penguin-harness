@@ -11,9 +11,8 @@
  * build generated over its CLI sources; and the register receives the host's bundle with the
  * module's own message groups added, in the locale the host resolved.
  *
- * This is the build-time path, fixed by the CLI's build. A plugin installed on a server later
- * contributes commands to the server instead (`PluginCliCommandsProvider.commands`), which the
- * server runs: the CLI never loads plugin code at runtime.
+ * This is the build-time path, fixed by the CLI's build. The CLI never loads plugin code at
+ * runtime, and commands reach server resources through HTTP APIs authenticated at the HTTP layer.
  */
 import type { ModuleClass } from "../kernel/decorators.js";
 

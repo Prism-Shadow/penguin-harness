@@ -1,6 +1,6 @@
 {
   "name": "@penguinharness/computer-use",
-  "version": "0.1.6",
+  "version": "0.1.7",
   "type": "module",
   "description": "Computer use for PenguinHarness: Agents see and operate desktop apps on macOS, Windows and Linux through their accessibility trees, with agent-desktop.",
   "keywords": [
@@ -28,6 +28,7 @@
   "types": "./dist/index.d.ts",
   "exports": {
     "./package.json": "./package.json",
+    "./cli": "./src/cli/index.ts",
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
@@ -40,6 +41,7 @@
     "THIRD-PARTY-NOTICES.md",
     "icon.svg",
     "ifaces.json",
+    "cli-ifaces.json",
     "LICENSE",
     "docs"
   ],
@@ -49,13 +51,15 @@
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run --passWithNoTests",
-    "build": "node ../../scripts/penguin-kit.mjs build --project tsconfig.json --out ifaces.json && tsup && node ../../scripts/penguin-kit.mjs docs --project tsconfig.json --out docs",
+    "build": "node ../../scripts/penguin-kit.mjs build --project tsconfig.server.json --sources src --exclude \"src/cli/**\" --out ifaces.json && node ../../scripts/penguin-kit.mjs build --project tsconfig.cli.json --sources src/cli --out cli-ifaces.json && tsup && node ../../scripts/penguin-kit.mjs docs --project tsconfig.server.json --project tsconfig.cli.json --sources src --out docs",
     "smoke": "node scripts/smoke.mjs"
   },
   "devDependencies": {
     "@prismshadow/penguin-core": "workspace:>=0.2.0",
+    "@prismshadow/penguin-library-cli": "workspace:*",
     "@prismshadow/skills": "workspace:>=0.2.0",
     "commander": "^13.0.0",
+    "hono": "4.13.24",
     "tsup": "^8.3.0",
     "vitest": "^4.1.12"
   }

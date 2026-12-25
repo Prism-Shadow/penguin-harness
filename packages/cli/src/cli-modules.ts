@@ -29,7 +29,7 @@
  * Which modules ship is fixed by the build: `cli-modules.gen.ts` lists every plugin dependency of
  * this package (`@penguinharness/*`) whose package.json exports `./cli`
  * (scripts/gen-cli-modules.mjs), and the build bundles them. The CLI never loads plugin code at
- * runtime — a plugin installed on a server later is the server's to run (plugin-cli-commands.ts).
+ * runtime.
  */
 import type { Command } from "commander";
 import {

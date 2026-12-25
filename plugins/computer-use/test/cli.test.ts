@@ -530,4 +530,38 @@ describe("penguin computer", () => {
       "200",
     ]);
   });
+
+  it("enforces project listing and session-driver token auth at the HTTP route", async () => {
+    const fake = await fakeAgentDesktop({
+      "list-apps": { stdout: ok("list-apps", { apps: [] }) },
+    });
+    const t = await testService({ program: fake.program });
+
+    const unlisted = await runComputer(t, ["list-apps"], { listed: false });
+    expect(unlisted.exitCode).toBe(1);
+    expect(unlisted.stderr).toContain("plugin_not_enabled");
+
+    const noSession = await runComputer(t, ["list-apps"], {
+      sessionVia: "token",
+      caller: { sessionId: undefined },
+    });
+    expect(noSession.exitCode).toBe(1);
+    expect(noSession.stderr).toContain("session_required");
+
+    const noDriver = await runComputer(t, ["list-apps"], {
+      sessionVia: "token",
+      runDriver: null,
+    });
+    expect(noDriver.exitCode).toBe(1);
+    expect(noDriver.stderr).toContain("driver_unknown");
+
+    const memberDriver = await runComputer(t, ["list-apps"], {
+      sessionVia: "token",
+      driverUser: { userId: "bob", isAdmin: false },
+    });
+    expect(memberDriver.exitCode).toBe(1);
+    expect(memberDriver.stderr).toContain("admin_only");
+
+    expect(fake.calls()).toEqual([]);
+  });
 });

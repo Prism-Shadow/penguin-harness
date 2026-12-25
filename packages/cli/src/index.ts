@@ -9,9 +9,7 @@
  * The CLI's own commands are contributions to `CliCommandsModule` (cli-commands.ts): the
  * host boots that module, turns each command's key into its node on the program, writes
  * the summary as its description and lets the command fill the node in. The CLI modules the
- * build ships — a plugin's `./cli` export — add theirs the same way (cli-modules.ts). A first
- * word that names none of them may be a plugin's command, which the server lists and runs
- * (plugin-cli-commands.ts).
+ * build ships — a plugin's `./cli` export — add theirs the same way (cli-modules.ts).
  */
 import { Command, CommanderError } from "commander";
 import { buildInfo } from "@prismshadow/penguin-core";
@@ -20,7 +18,6 @@ import { bootBuiltinCommands } from "./cli-commands.js";
 import { withShippedCommands } from "./cli-modules.js";
 import { bootCompanyCommands } from "@prismshadow/penguin-server/cli";
 import { getMessages, resolveLanguage } from "./messages/index.js";
-import { dispatchPluginCommand, serverPluginCommands } from "./plugin-cli-commands.js";
 import { reportCommanderError } from "./usage-error.js";
 
 /** The node for a dotted key under `program`, found or built one segment at a time. */
@@ -83,28 +80,6 @@ export async function cli(argv: string[]): Promise<number> {
   program.action(() => {
     program.outputHelp();
   });
-
-  const first = argv[0];
-  if (
-    first !== undefined &&
-    !first.startsWith("-") &&
-    first !== "help" &&
-    !program.commands.some((c) => c.name() === first || c.aliases().includes(first))
-  ) {
-    // Not one of the CLI's commands: perhaps a plugin's. Only a running server is asked.
-    try {
-      const code = await dispatchPluginCommand(
-        argv,
-        language,
-        serverPluginCommands({ autoStart: false }, t),
-        t,
-      );
-      if (code !== null) return code;
-    } catch (err) {
-      process.stderr.write(`${err instanceof Error ? err.message : String(err)}\n`);
-      return 1;
-    }
-  }
 
   const priorExitCode = process.exitCode;
   process.exitCode = undefined;

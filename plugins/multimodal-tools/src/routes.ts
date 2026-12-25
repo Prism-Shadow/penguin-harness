@@ -157,6 +157,11 @@ export function toolRoutes(deps: RouteDeps): Hono<RouteEnv> {
     return c.json({ error: { code, message } }, status as 400);
   });
 
+  app.get("/operations", async (c) => {
+    const projectId = projectOf(c, deps);
+    return c.json({ operations: await deps.tools().operations(projectId) });
+  });
+
   app.post("/:operation/run", async (c) => {
     const projectId = projectOf(c, deps);
     const op = c.req.param("operation");
@@ -165,15 +170,44 @@ export function toolRoutes(deps: RouteDeps): Hono<RouteEnv> {
     const b = await body(c);
     const sessionId = sessionOf(deps, projectId, b.sessionId);
     const detach = b.detach === true;
+    const includeFiles = b.includeFiles === true;
+    const waitMs = optionalNumber(b, "waitMs");
+    if (waitMs !== undefined && (!Number.isFinite(waitMs) || waitMs < 0)) {
+      throw badInput("waitMs must be a non-negative number.");
+    }
     if (detach && sessionId === undefined)
       throw badInput("detach keeps the run in its Session: name a sessionId.");
-    const { record, done } = await deps.tools().start(projectId, sessionId, op, inputOf(b));
+    const tools = deps.tools();
+    const { record, done } = await tools.start(projectId, sessionId, op, inputOf(b));
     if (detach) return c.json(record, 202);
-    const finished = await done;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const finished =
+      sessionId === undefined || waitMs === undefined
+        ? await done
+        : await Promise.race([
+            done,
+            new Promise<null>((resolve) => {
+              timer = setTimeout(() => resolve(null), Math.min(waitMs, 300_000));
+            }),
+          ]);
+    if (timer !== undefined) clearTimeout(timer);
+    if (finished === null) {
+      return c.json((await tools.runs.get(projectId, record.id, sessionId)) ?? record, 202);
+    }
     if (finished.record.status === "cancelled")
       throw new ToolError(409, "run_cancelled", "The run was cancelled.");
     if (finished.record.status === "failed") {
       throw new ToolError(502, "run_failed", finished.record.error ?? "The run failed.");
+    }
+    if (includeFiles && finished.files.length > 0) {
+      return c.json({
+        ...finished.record,
+        inlineFiles: finished.files.map((f) => ({
+          name: f.name,
+          mimeType: f.mimeType,
+          data: Buffer.from(f.data).toString("base64"),
+        })),
+      });
     }
     return c.json(finished.record);
   });
@@ -225,7 +259,10 @@ export function toolRoutes(deps: RouteDeps): Hono<RouteEnv> {
   app.delete("/runs/:runId", async (c) => {
     const projectId = projectOf(c, deps);
     const runId = c.req.param("runId");
-    const record = isRunId(runId) ? await deps.tools().runs.cancel(projectId, runId) : null;
+    const sessionId = sessionOf(deps, projectId, c.req.query("sessionId"));
+    const record = isRunId(runId)
+      ? await deps.tools().runs.cancel(projectId, runId, sessionId)
+      : null;
     if (record === null) throw new ToolError(404, "run_not_running", "No such run is in flight.");
     return c.json(record);
   });

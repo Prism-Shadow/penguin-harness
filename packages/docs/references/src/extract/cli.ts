@@ -10,7 +10,6 @@ const CLI_SLOT_KEYS = [
   "CliCommandsModule.commands",
   "ShippedCommandsModule.commands",
   "CompanyCommandsModule.commands",
-  "PluginCliCommandsProvider.commands",
 ] as const;
 
 export function extractCommanderInfo(

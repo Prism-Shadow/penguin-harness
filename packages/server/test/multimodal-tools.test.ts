@@ -28,11 +28,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { projectDir, readPluginTable } from "@prismshadow/penguin-core";
 import { moduleDefOf, type ModuleClass } from "@prismshadow/penguin-core/kernel";
 import type { ToolModelBindingsResponse } from "@prismshadow/penguin-library-model";
-import type {
-  ModelsResponse,
-  PluginCliCommandRunResponse,
-  SessionCreateResponse,
-} from "../src/api/types.js";
+import type { ModelsResponse, SessionCreateResponse } from "../src/api/types.js";
 import { PluginHost } from "@prismshadow/penguin-library-plugin/host";
 import {
   apiClient,
@@ -104,24 +100,6 @@ describe("the shipped multimodal tools plugin", () => {
         "SELECT session_id, purpose, cache_write, output FROM usage_records WHERE purpose IS NOT NULL ORDER BY id",
       )
       .all() as unknown as UsageRow[];
-  const run = async (
-    client: ReturnType<typeof apiClient>,
-    args: string[],
-    session?: string,
-    files?: { value: string; name: string; data: string }[],
-  ) => {
-    const res = await client.post("/api/cli/commands/run", {
-      package: PACKAGE,
-      prog: "penguin",
-      args,
-      language: "en",
-      projectId: PROJECT,
-      ...(session !== undefined ? { sessionId: session } : {}),
-      ...(files !== undefined ? { files } : {}),
-    });
-    expect(res.status, await res.clone().text()).toBe(200);
-    return (await res.json()) as PluginCliCommandRunResponse;
-  };
 
   beforeAll(async () => {
     mmsp = await startMmspServer((request) => {
@@ -322,15 +300,20 @@ describe("the shipped multimodal tools plugin", () => {
     expect(
       (await admin.patch(`${BASE}/models/tool-bindings`, { key: "t2i", model: IMAGE })).status,
     ).toBe(200);
-    const result = await run(admin, ["tools", "t2i", "a penguin reading", "--json"], sessionId);
-    expect(result.exitCode, result.stderr).toBe(0);
-    expect(result.files).toHaveLength(1);
-    expect(Buffer.from(result.files![0]!.data, "base64")).toEqual(PNG);
-    const record = JSON.parse(result.stdout) as {
+    const res = await admin.post(`${BASE}/multimodal-tools/t2i/run`, {
+      text: "a penguin reading",
+      sessionId,
+      includeFiles: true,
+    });
+    expect(res.status, await res.clone().text()).toBe(200);
+    const record = (await res.json()) as {
       status: string;
       files: { name: string; url: string }[];
+      inlineFiles?: { name: string; mimeType: string; data: string }[];
     };
     expect(record.status).toBe("completed");
+    expect(record.inlineFiles).toHaveLength(1);
+    expect(Buffer.from(record.inlineFiles![0]!.data, "base64")).toEqual(PNG);
     expect(mmsp.requests.at(-1)?.model).toBe(IMAGE.modelId);
     expect(usage().at(-1)).toEqual({
       session_id: sessionId,
@@ -356,13 +339,12 @@ describe("the shipped multimodal tools plugin", () => {
       return body.tools.find((r) => r.purpose === `${PACKAGE}:t2i`)?.cost ?? 0;
     };
     const before = await toolCost();
-    const result = await run(
-      admin,
-      ["tools", "t2i", "the same penguin, now on skis", "--ref", "./penguin.png", "--json"],
+    const res = await admin.post(`${BASE}/multimodal-tools/t2i/run`, {
+      text: "the same penguin, now on skis",
       sessionId,
-      [{ value: "./penguin.png", name: "penguin.png", data: PNG.toString("base64") }],
-    );
-    expect(result.exitCode, result.stderr).toBe(0);
+      references: [{ data: PNG.toString("base64"), mimeType: "image/png" }],
+    });
+    expect(res.status, await res.clone().text()).toBe(200);
     const sent = mmsp.requests.at(-1)!;
     expect(sent.model).toBe(IMAGE.modelId);
     expect(sent.messages[0]!.content_items).toEqual([
@@ -376,17 +358,21 @@ describe("the shipped multimodal tools plugin", () => {
     );
   });
 
-  it("refuses a tool nobody bound without a request, and lets a member run the commands", async () => {
+  it("refuses a tool nobody bound without a request, and lets a member list operations", async () => {
     const before = mmsp.requests.length;
-    const unbound = await run(admin, ["tools", "t2v", "a kite"], sessionId);
-    expect(unbound.exitCode).toBe(1);
-    expect(unbound.stderr).toContain("No model is bound to Video generation");
+    const unbound = await admin.post(`${BASE}/multimodal-tools/t2v/run`, {
+      text: "a kite",
+      sessionId,
+    });
+    expect(unbound.status).toBe(409);
+    expect(await unbound.text()).toContain("No model is bound to Video generation");
     expect(mmsp.requests.length).toBe(before);
     const { cookie } = await provisionUser(t.app, "member_m");
     expect((await admin.post(`${BASE}/members`, { userId: "member_m" })).status).toBe(201);
-    const listed = await run(apiClient(t.app, cookie), ["tools", "list", "--json"]);
-    expect(listed.exitCode, listed.stderr).toBe(0);
-    expect(JSON.parse(listed.stdout)).toContainEqual(
+    const listedRes = await apiClient(t.app, cookie).get(`${BASE}/multimodal-tools/operations`);
+    expect(listedRes.status, await listedRes.clone().text()).toBe(200);
+    const listed = (await listedRes.json()) as { operations: unknown[] };
+    expect(listed.operations).toContainEqual(
       expect.objectContaining({ operation: "t2i", via: "binding", model: IMAGE }),
     );
   });

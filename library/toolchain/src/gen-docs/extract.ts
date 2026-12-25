@@ -26,11 +26,7 @@ import type {
   GenDocsOptions,
 } from "./types.js";
 
-const CLI_SLOTS = [
-  "CliCommandsModule.commands",
-  "ShippedCommandsModule.commands",
-  "PluginCliCommandsProvider.commands",
-] as const;
+const CLI_SLOTS = ["CliCommandsModule.commands", "ShippedCommandsModule.commands"] as const;
 
 function extractMembers(
   tsMod: Ts,

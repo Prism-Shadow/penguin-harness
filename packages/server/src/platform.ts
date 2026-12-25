@@ -60,7 +60,6 @@ import {
   PluginConfigAdmin,
   PluginConfigPage,
 } from "@prismshadow/penguin-library-plugin/config-page";
-import { PluginCliCommandsProvider } from "./plugin/cli-commands.js";
 import { ToolModelBindings, ToolModelBindingsProvider } from "./services/tool-model-bindings.js";
 import {
   ProjectModelRequests,
@@ -554,7 +553,6 @@ export class DesktopBridgeModule {}
     NpmPluginPackages,
     InstalledPluginRoutes,
     AdminPluginRoutes,
-    PluginCliCommandsProvider,
     PluginMarketRoutes,
     HarnessHistoryServiceProvider,
   ],

@@ -1,8 +1,5 @@
 {
-  "extends": "../../tsconfig.base.json",
-  "compilerOptions": {
-    "rootDir": "."
-  },
+  "extends": "../../tsconfig.workspace.json",
   "include": ["src", "test"],
   "exclude": ["test/jobs.test.ts"]
 }

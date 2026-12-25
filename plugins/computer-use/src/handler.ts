@@ -41,7 +41,6 @@ import { randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
 import { createRequire } from "node:module";
 import path from "node:path";
-import type { CliCommandCode, CliCommandContext } from "@prismshadow/penguin-core/cli";
 import { budgetWithText, decide } from "./policy.js";
 import type { RunPlan, Target } from "./policy.js";
 import { preconditionsOf } from "./probe.js";
@@ -59,19 +58,34 @@ const manifest = createRequire(import.meta.url)("../package.json") as { version:
 /** This plugin's npm version, as `status` reports it. */
 export const PLUGIN_VERSION = manifest.version;
 
-/** The part of commander's Command the code half uses. */
-interface CommandNode {
-  helpOption(flags: false): CommandNode;
-  allowUnknownOption(allow?: boolean): CommandNode;
-  allowExcessArguments(allow?: boolean): CommandNode;
-  argument(name: string, description?: string): CommandNode;
-  action(fn: (args: string[]) => void | Promise<void>): CommandNode;
+/** Who runs a Computer Use command, as resolved by the HTTP route. */
+export interface ComputerCaller {
+  userId: string;
+  isAdmin: boolean;
+  projectId?: string;
+  sessionId?: string;
+  agentId?: string;
 }
 
-/** What a run writes to and reads from, the context the host gives. */
-type Io = Pick<CliCommandContext, "stdout" | "stderr" | "exit" | "caller" | "input" | "output"> & {
+/** A file exchanged with the terminal (`--text-file` input or screenshot output). */
+export interface ComputerFile {
+  name: string;
+  data: Uint8Array;
+  mimeType?: string;
+}
+
+/** What a run writes to and reads from. */
+export interface ComputerIo {
+  stdout: { write(text: string): void };
+  stderr: { write(text: string): void };
+  exit(code: number): void;
+  caller?: ComputerCaller;
+  input?(value: string): ComputerFile | undefined;
+  output?(file: ComputerFile): void;
   language: string;
-};
+}
+
+type Io = ComputerIo;
 
 function fail(io: Io, code: string, message: string, exit = 1): void {
   io.stderr.write(`error: ${code}: ${message}\n`);
@@ -582,31 +596,4 @@ export async function handleComputer(
   } finally {
     if (shot !== null) await fs.rm(shot, { force: true });
   }
-}
-
-/** The code half of the `computer` command. */
-export function computerCommand(
-  ready: () => { service: ComputerUseService; probe: Probe },
-): CliCommandCode {
-  return {
-    register(command, ctx) {
-      (command as unknown as CommandNode)
-        .helpOption(false)
-        .allowUnknownOption()
-        .allowExcessArguments()
-        .argument("[args...]")
-        .action(async (args) => {
-          const { service, probe } = ready();
-          await handleComputer(service, probe, args ?? [], {
-            stdout: ctx.stdout,
-            stderr: ctx.stderr,
-            exit: ctx.exit,
-            ...(ctx.caller !== undefined ? { caller: ctx.caller } : {}),
-            ...(ctx.input !== undefined ? { input: ctx.input } : {}),
-            ...(ctx.output !== undefined ? { output: ctx.output } : {}),
-            language: ctx.messages.language,
-          });
-        });
-    },
-  };
 }

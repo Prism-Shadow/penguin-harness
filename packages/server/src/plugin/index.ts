@@ -103,12 +103,6 @@ export type {
   PluginLibrarySlots,
 } from "@prismshadow/penguin-library-plugin/library-module";
 export type {
-  PluginCliCommand,
-  PluginCliCommandRun,
-  PluginCliCommands,
-  PluginCliCommandsSlots,
-} from "./cli-commands.js";
-export type {
   SystemAppData,
   SystemApps,
   SystemAppsSlots,

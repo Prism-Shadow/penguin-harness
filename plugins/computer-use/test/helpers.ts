@@ -10,9 +10,17 @@ import os from "node:os";
 import path from "node:path";
 import { gzipSync } from "node:zlib";
 import { Command, CommanderError } from "commander";
-import type { CliCommandCaller, CliCommandFile } from "@prismshadow/penguin-core/cli";
+import { Hono } from "hono";
+import type { CliHostMessages } from "@prismshadow/penguin-library-cli";
 import { afterEach } from "vitest";
-import { computerCommand } from "../src/cli.js";
+import { computerCliCommand, ComputerCliError } from "../src/cli/computer.js";
+import type { ComputerCaller, ComputerFile } from "../src/handler.js";
+import {
+  COMPUTER_USE_PACKAGE,
+  computerUseRoutes,
+  type ComputerUseRouteEnv,
+  type ComputerUseRunResponse,
+} from "../src/routes.js";
 import { Probe } from "../src/probe.js";
 import type { AgentDesktopProgram } from "../src/runner.js";
 import { ComputerUseService } from "../src/service.js";
@@ -217,48 +225,133 @@ export interface CommandRun {
   stdout: string;
   stderr: string;
   exitCode: number;
-  files: CliCommandFile[];
+  files: ComputerFile[];
   /** stdout parsed, when it is one line of JSON. */
   json: Record<string, any> | null;
 }
 
 /**
- * Runs `args` through the `computer` command the way the server's host does: a fresh commander
- * program, the command's node at its key, the context with the caller and the files the terminal
- * sent.
+ * Runs `args` through the client-side `computer` CLI command and the plugin's HTTP route.
  */
 export async function runComputer(
   ready: { service: ComputerUseService; probe: Probe },
   args: string[],
   opts: {
-    caller?: Partial<CliCommandCaller>;
+    caller?: Partial<ComputerCaller>;
     sent?: Record<string, Buffer>;
     language?: "en" | "zh";
+    sessionVia?: string;
+    listed?: boolean;
+    runDriver?: string | null;
+    driverUser?: { userId: string; isAdmin: boolean } | null;
+    driverCanAccess?: boolean;
   } = {},
 ): Promise<CommandRun> {
+  const caller: ComputerCaller = {
+    userId: "ann",
+    isAdmin: true,
+    projectId: "p1",
+    sessionId: "s1",
+    ...opts.caller,
+  };
+  const app = new Hono<ComputerUseRouteEnv>();
+  app.use("*", async (c, next) => {
+    c.set("user", { userId: caller.userId, isAdmin: caller.isAdmin });
+    if (opts.sessionVia !== undefined) c.set("sessionVia", opts.sessionVia);
+    await next();
+  });
+  app.route(
+    "/api/projects/:projectId/computer-use",
+    computerUseRoutes({
+      ready: () => ready,
+      access: {
+        canAccess: () => opts.driverCanAccess ?? true,
+        requireProjectAccess: () => {},
+      },
+      projectConfig: {
+        getPluginTables: async () => ({
+          all: opts.listed === false ? {} : { [COMPUTER_USE_PACKAGE]: "*" },
+          machines: {},
+        }),
+      },
+      machineId: { ownId: () => "m1" },
+      sessions: {
+        findById: (id) =>
+          caller.sessionId !== undefined &&
+          id === caller.sessionId &&
+          caller.projectId !== undefined
+            ? {
+                projectId: caller.projectId,
+                ...(caller.agentId ? { agentId: caller.agentId } : {}),
+              }
+            : null,
+      },
+      drivers: {
+        runDriverOf: () => (opts.runDriver !== undefined ? opts.runDriver : caller.userId),
+      },
+      users: {
+        findById: () =>
+          opts.driverUser !== undefined
+            ? opts.driverUser
+            : { userId: caller.userId, isAdmin: caller.isAdmin },
+      },
+    }),
+  );
+
   let stdout = "";
   let stderr = "";
   let exitCode: number | undefined;
-  const files: CliCommandFile[] = [];
+  const files: ComputerFile[] = [];
   const program = new Command();
   program
     .name("penguin")
     .exitOverride()
     .configureOutput({ writeOut: (s) => void (stdout += s), writeErr: (s) => void (stderr += s) });
   const node = program.command("computer");
-  computerCommand(() => ready).register(node as never, {
-    messages: { language: opts.language ?? "en" },
+  computerCliCommand({
+    env: {
+      ...(caller.projectId !== undefined ? { PENGUIN_PROJECT_ID: caller.projectId } : {}),
+      ...(caller.sessionId !== undefined ? { PENGUIN_SESSION_ID: caller.sessionId } : {}),
+    },
+    readFile: (value) => {
+      const data = opts.sent?.[value];
+      if (data === undefined)
+        throw new ComputerCliError("invalid_argument", `missing file ${value}`);
+      return { name: path.basename(value), data };
+    },
+    saveFile: (_dir, file) => {
+      files.push(file);
+      return file.name;
+    },
+    connect: async () => ({
+      async run(projectId, body) {
+        const res = await app.request(
+          `/api/projects/${encodeURIComponent(projectId)}/computer-use/run`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(body),
+          },
+        );
+        const text = await res.text();
+        const parsed = text === "" ? null : (JSON.parse(text) as unknown);
+        if (!res.ok) {
+          const errObj = (parsed as { error?: { code?: string; message?: string } } | null)?.error;
+          throw new ComputerCliError(
+            errObj?.code ?? `http_${res.status}`,
+            errObj?.message ?? `HTTP ${res.status}`,
+          );
+        }
+        return parsed as ComputerUseRunResponse;
+      },
+    }),
+  }).register(node as never, {
+    messages: { language: opts.language ?? "en" } as CliHostMessages,
     stdout: { write: (s) => void (stdout += s) },
     stderr: { write: (s) => void (stderr += s) },
     exit: (code) => {
       exitCode = code;
     },
-    caller: { userId: "ann", isAdmin: true, projectId: "p1", sessionId: "s1", ...opts.caller },
-    input: (value) => {
-      const data = opts.sent?.[value];
-      return data === undefined ? undefined : { name: path.basename(value), data };
-    },
-    output: (file) => void files.push(file),
   });
   try {
     await program.parseAsync(["computer", ...args], { from: "user" });

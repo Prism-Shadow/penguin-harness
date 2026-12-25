@@ -30,6 +30,7 @@
     ".": {
       "import": "./dist/index.js"
     },
+    "./cli": "./src/cli/index.ts",
     "./package.json": "./package.json"
   },
   "files": [
@@ -39,6 +40,7 @@
     "workbenches",
     "icon.svg",
     "ifaces.json",
+    "cli-ifaces.json",
     "LICENSE",
     "README.md",
     "README.zh.md",
@@ -48,13 +50,14 @@
     "access": "public"
   },
   "scripts": {
-    "build": "node ../../scripts/penguin-kit.mjs build --project tsconfig.json --out ifaces.json && tsup && node ../../scripts/penguin-kit.mjs docs --project tsconfig.json --out docs",
+    "build": "node ../../scripts/penguin-kit.mjs build --project tsconfig.server.json --sources src --exclude \"src/cli/**\" --out ifaces.json && node ../../scripts/penguin-kit.mjs build --project tsconfig.cli.json --sources src/cli --out cli-ifaces.json && tsup && node ../../scripts/penguin-kit.mjs docs --project tsconfig.server.json --project tsconfig.cli.json --sources src --out docs",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run"
   },
   "devDependencies": {
     "@prismshadow/mmsp": "^0.6.1",
     "@prismshadow/penguin-core": "workspace:*",
+    "@prismshadow/penguin-library-cli": "workspace:*",
     "@prismshadow/skills": "workspace:*",
     "commander": "^13.0.0",
     "hono": "4.13.24",
