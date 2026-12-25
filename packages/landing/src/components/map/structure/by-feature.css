@@ -115,6 +115,7 @@
   color: var(--sf-missing);
 }
 .sf .sf-usage {
+  text-wrap: balance;
   padding-left: 1.25rem;
 }
 .sf .sf-usage + .sf-usage {
@@ -236,6 +237,10 @@
 .sf-branch {
   font-weight: 600;
 }
+/* The words behind a name stay together: on its line, or below it. */
+.sf-leaf .st-note {
+  display: inline-block;
+}
 .sf-branch .st-note {
   margin-left: 0.75rem;
   font-weight: 400;
@@ -274,8 +279,10 @@
 .sf-documents dd {
   margin-top: 0.125rem;
 }
-.sf-documents dd a + a {
+/* Skills that stand in the tree: their names alone, none broken at its hyphens. */
+.sf-names a {
   margin-left: 0.375rem;
+  white-space: nowrap;
 }
 .sf-documents small {
   margin-left: 0.25rem;
@@ -390,6 +397,10 @@
   }
   .sf tfoot tr {
     justify-content: space-between;
+  }
+  .sf tfoot tr:first-child > :is(th, td) {
+    padding: 0;
+    border: 0;
   }
   .sf tfoot td:last-child {
     display: none;

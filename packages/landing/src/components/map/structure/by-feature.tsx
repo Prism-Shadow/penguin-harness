@@ -203,8 +203,8 @@ function DocumentsFor({
     <div>
       <dt>{words.documentsFor[reader]}</dt>
       {skills.length > 0 && (
-        <dd>
-          {words.skills}
+        <dd className="sf-names">
+          <small>{words.skills}</small>
           {skills.map((page) => (
             <Fragment key={page.href.en}>
               {" "}

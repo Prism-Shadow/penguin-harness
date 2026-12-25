@@ -1,6 +1,6 @@
 /**
  * The Harness Map's page: a title, its parts below each other, and the details over them. The
- * trees' own look is in trees/trees.css, the folded parts' in know.css. Ink, lines and the accent
+ * look of each part is in the css file beside it, that of the folded parts in know.css. Ink, lines and the accent
  * are the site's; the four colours are those of the feature groups.
  */
 .map {
