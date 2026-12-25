@@ -292,10 +292,7 @@ function FindBar({
         aria-label={t.find}
         data-slot="find-bar"
         data-find-skip
-        className={cn(
-          "pk-find-bar [[data-slot=find-bar-row]>&]:min-w-0 [[data-slot=find-bar-row]>&]:grow [[data-slot=find-bar-row]>&]:basis-56 @max-sm/find-row:h-auto @max-sm/find-row:flex-wrap pointer-coarse:@max-md/find-row:h-auto pointer-coarse:@max-md/find-row:flex-wrap",
-          className
-        )}
+        className={cn("pk-find-bar", className)}
         onFocus={(event) => {
           onFocus?.(event)
           const from = event.relatedTarget as HTMLElement | null
@@ -327,10 +324,6 @@ function FindBar({
 const FindBarRow = part("div", "pk-find-bar-row", "@container/find-row flex w-full flex-wrap items-center gap-1")
 
 type Fit = "row" | "menu"
-const FIT: Record<Fit, string> = {
-  row: "@max-xs/find-row:hidden @min-sm/find-row:@max-lg/find-row:hidden pointer-coarse:@min-md/find-row:@max-xl/find-row:hidden",
-  menu: "hidden @max-xs/find-row:inline-flex @min-sm/find-row:@max-lg/find-row:inline-flex pointer-coarse:@min-md/find-row:@max-xl/find-row:inline-flex",
-}
 
 /** The query box. Enter and ↓ go to the next hit, Shift+Enter and ↑ to the previous. */
 function FindBarInput({ className, onKeyDown, ...props }: React.ComponentProps<typeof InputGroupInput>) {
@@ -380,10 +373,7 @@ function FindBarControls({ className, children, ...props }: React.ComponentProps
     <InputGroupAddon
       align="inline-end"
       data-slot="find-bar-controls"
-      className={cn(
-        "pk-find-bar-controls @max-sm/find-row:w-full @max-sm/find-row:justify-end @max-sm/find-row:pb-1 pointer-coarse:@max-md/find-row:w-full pointer-coarse:@max-md/find-row:justify-end pointer-coarse:@max-sm/find-row:pb-0",
-        className
-      )}
+      className={cn("pk-find-bar-controls", className)}
       {...props}
     >
       {children ?? (
@@ -477,7 +467,8 @@ function FindBarAction({
       size="icon-xs"
       data-active={active || undefined}
       onMouseDown={keepFocus}
-      className={cn("pk-find-bar-toggle", fit && FIT[fit], className)}
+      data-fit={fit}
+      className={cn("pk-find-bar-toggle", className)}
       {...props}
     />
   )
@@ -491,11 +482,12 @@ function FindBarExtra({ icon, children, className, ...props }: React.ComponentPr
       variant="ghost"
       size="sm"
       onMouseDown={keepFocus}
-      className={cn("ms-auto pointer-coarse:min-h-10 pointer-coarse:min-w-10", FIT.row, className)}
+      data-fit="row"
+      className={cn("pk-find-bar-extra ms-auto", className)}
       {...props}
     >
       {icon}
-      <span className="sr-only @min-2xl/find-row:not-sr-only pointer-coarse:@max-3xl/find-row:sr-only">{children}</span>
+      <span>{children}</span>
     </Button>
   )
 }

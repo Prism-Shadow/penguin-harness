@@ -1,20 +1,18 @@
 import * as React from "react"
 import { cn } from "../lib/utils"
 
-type Corner = "top-end" | "top-start" | "bottom-end" | "bottom-start"
-
-const CORNERS: Record<Corner, string> = {
-  "top-end": "end-0 top-0",
-  "top-start": "start-0 top-0",
-  "bottom-end": "end-0 bottom-0",
-  "bottom-start": "start-0 bottom-0",
-}
-
 /** In a folded row: inside its corner, whose rounding cuts, and beside the icon, however tall the row is. */
 const IN_ROW = "end-0.5 top-1/2 -mt-2.75"
 
 const MARK =
-  "pointer-events-none absolute transition-colors duration-(--duration-spring-effects-fast) ease-(--ease-spring-effects-fast)"
+  "pointer-events-none absolute rounded-full transition-colors duration-(--duration-spring-effects-fast) ease-(--ease-spring-effects-fast)"
+
+/** What every mark is: out of the reading order and out of the pointer's way. */
+const mark = (slot: string, ...classes: (string | undefined)[]) => ({
+  "aria-hidden": true,
+  "data-slot": slot,
+  className: cn(MARK, ...classes),
+})
 
 /**
  * A small icon on the corner of what stands in the same `relative` box: an avatar, a tile, a
@@ -27,17 +25,14 @@ function CornerMark({
   on = "box",
   className,
   ...props
-}: React.ComponentProps<"span"> & { corner?: Corner; size?: "default" | "sm" | "lg"; on?: "box" | "row" }) {
+}: React.ComponentProps<"span"> & { corner?: "top-end" | "bottom-end"; size?: "default" | "sm" | "lg"; on?: "box" | "row" }) {
   return (
     <span
-      aria-hidden
-      data-slot="corner-mark"
-      data-corner={corner}
-      className={cn(
-        "flex rounded-full bg-background p-px",
+      {...mark(
+        "corner-mark",
+        "flex bg-background p-px",
         size === "sm" ? "[&>svg]:size-2" : size === "lg" ? "p-0 [&>svg]:size-4" : "[&>svg]:size-2.75",
-        MARK,
-        on === "row" ? IN_ROW : CORNERS[corner],
+        on === "row" ? IN_ROW : corner === "bottom-end" ? "end-0 bottom-0" : "end-0 top-0",
         className
       )}
       {...props}
@@ -66,15 +61,11 @@ function CornerCount({
 }) {
   return (
     <span
-      aria-hidden
-      data-slot="corner-count"
-      className={cn(
-        "start-1/2 ms-1 -top-1 min-w-4 rounded-full px-1 text-center text-xs leading-4 font-semibold text-foreground tabular-nums ring-1 ring-background",
-        MARK,
+      {...mark(
+        "corner-count",
+        "start-1/2 ms-1 -top-1 min-w-4 px-1 text-center text-xs leading-4 font-semibold text-foreground tabular-nums ring-1 ring-background",
         // Opaque over a coloured icon, and pale enough for the text's own colour.
-        tone === "attention"
-          ? "bg-count-attention"
-          : "bg-count",
+        tone === "attention" ? "bg-count-attention" : "bg-count",
         className
       )}
       {...props}
@@ -100,11 +91,9 @@ function CornerDot({
 }) {
   return (
     <span
-      aria-hidden
-      data-slot="corner-dot"
-      className={cn(
-        "size-[round(calc(var(--spacing)*1.5),1px)] rounded-full",
-        MARK,
+      {...mark(
+        "corner-dot",
+        "size-[round(calc(var(--spacing)*1.5),1px)]",
         on === "row"
           ? IN_ROW
           : "start-[calc(50%+var(--spacing)*0.875)] bottom-[calc(50%+var(--spacing)*0.875)]",
