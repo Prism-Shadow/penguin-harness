@@ -379,22 +379,20 @@ export function MemoryTab({
     if (!projectId || !prompts.dirty || savingPrompts) return;
     setSavingPrompts(true);
     try {
-      const res = await api.putAgentConfig(
-        projectId,
-        agentId,
-        {
-          config: {
-            memory: { prompt: prompts.draft.prompt, workspacePrompt: prompts.draft.workspace },
-          },
-        },
-        machineId,
-      );
-      const stored = {
-        prompt: res.config.memory.prompt,
-        workspace: res.config.memory.workspacePrompt,
-      };
-      setStoredPrompts(stored);
-      prompts.adopt(stored);
+      await prompts.save(async (draft) => {
+        const res = await api.putAgentConfig(
+          projectId,
+          agentId,
+          { config: { memory: { prompt: draft.prompt, workspacePrompt: draft.workspace } } },
+          machineId,
+        );
+        const stored = {
+          prompt: res.config.memory.prompt,
+          workspace: res.config.memory.workspacePrompt,
+        };
+        setStoredPrompts(stored);
+        return stored;
+      });
       toastSuccess(S.agent.savedTakesEffect);
       onConfigChanged?.();
     } catch (e) {

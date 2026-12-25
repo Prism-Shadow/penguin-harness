@@ -10,7 +10,7 @@
  * inside a dialog closes alone and leaves the dialog up.
  */
 import { useState, type ReactNode } from "react";
-import { createPortal } from "react-dom";
+import { bodyPortal } from "../body-portal/body-portal";
 import { useUiStrings } from "../../../strings";
 import { CloseIcon } from "../../icons/marks/marks";
 import { useEscLayer } from "../esc-layers/esc-layers";
@@ -33,7 +33,7 @@ export function Lightbox({ open, src, alt, onClose, closeLabel, errorContent }: 
   useEscLayer(open, onClose);
 
   if (!open) return null;
-  return createPortal(
+  return bodyPortal(
     <div
       // ui-scrim: the overlay is the dimmed layer, with the image inside it.
       className="ui-scrim anim-fade fixed inset-0 z-modal flex items-center justify-center bg-[var(--ui-overlay-backdrop)] p-10 pt-[calc(var(--window-band-height,0px)+2.5rem)]"
@@ -71,7 +71,6 @@ export function Lightbox({ open, src, alt, onClose, closeLabel, errorContent }: 
         )}
       </div>
     </div>,
-    document.body,
   );
 }
 

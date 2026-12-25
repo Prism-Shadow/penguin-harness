@@ -3,8 +3,10 @@
  *
  * - Given a runtime without the optional Go and ModelScope configuration, the full platform
  *   boots without querying a balance, and a later request uses the production Go origin.
- * - Given an explicit Go origin, a balance request uses it even if the model group points
- *   elsewhere; only the group key is sent and only the balance reading comes back.
+ * - Given an explicit Go origin and a group on it, as authorization leaves one, the balance is asked
+ *   there; only the group key is sent and only the balance reading comes back.
+ * - Given a group on Penguin Go's published address, it is asked there, whatever that origin is.
+ * - Given a model group that points at an address of its own, its key goes to neither origin.
  * - Given no group key, nothing is borrowed: not PENGUIN_GO_API_KEY, which Penguin Go no longer
  *   reads, and never a model's own key or a vendor key.
  * - Given a member or stranger, only the member may read the balance.
@@ -55,6 +57,8 @@ describe.each([
     );
   const setKey = (apiKey: string) =>
     owner.put(`/api/projects/${projectId}/models/providers/penguin-go`, { apiKey });
+  const moveTo = (baseUrl: string) =>
+    owner.put(`/api/projects/${projectId}/models/providers/penguin-go`, { baseUrl });
 
   beforeAll(async () => {
     fake = stubFetch(() => {
@@ -92,9 +96,7 @@ describe.each([
   it("boots the full platform and reads the group account at the authorization origin", async () => {
     expect((await owner.get("/api/version")).status).toBe(200);
     expect((await setKey(KEY)).status).toBe(200);
-    await owner.put(`/api/projects/${projectId}/models/providers/penguin-go`, {
-      baseUrl: "https://custom-model.example/api/v1",
-    });
+    if (origin !== undefined) await moveTo(`${origin}/api/v1`);
     expect(fake.calls).toEqual([]);
     const response = await read();
     expect(response.status).toBe(200);
@@ -110,6 +112,19 @@ describe.each([
     expect(fake.calls.map((c) => [c.method, c.url, c.headers.get("authorization")])).toEqual([
       ["GET", url, `Bearer ${KEY}`],
     ]);
+  });
+
+  it("asks at the published address while the group is there, not at the authorization origin", async () => {
+    await setKey(KEY);
+    expect(await (await read(true)).json()).toMatchObject({ ok: true, amount: "110.00" });
+    expect(fake.calls.map((c) => c.url)).toEqual(["https://go.penguin.ooo/api/me/by-key"]);
+  });
+
+  it("asks nobody while the group points at an address of its own", async () => {
+    await setKey(KEY);
+    await moveTo("https://custom-model.example/api/v1");
+    expect(await (await read(true)).json()).toMatchObject({ ok: false, error: "custom_base_url" });
+    expect(fake.calls).toEqual([]);
   });
 
   it("borrows no environment key, the retired Go variable included: only the stored group key is sent", async () => {

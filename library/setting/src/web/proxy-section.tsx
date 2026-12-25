@@ -156,9 +156,11 @@ export function ProxySection() {
     setBusy(true);
     setAddressError(null);
     try {
-      const res = await api.adminPutSettings({ proxyUrl: address.draft });
-      adopt(res.settings);
-      address.adopt(res.settings.proxyUrl ?? "");
+      await address.save(async (proxyUrl) => {
+        const res = await api.adminPutSettings({ proxyUrl });
+        adopt(res.settings);
+        return res.settings.proxyUrl ?? "";
+      });
       toastSuccess(S.common.saved);
     } catch (e) {
       // The address is the only validated field: its rejection renders inline;

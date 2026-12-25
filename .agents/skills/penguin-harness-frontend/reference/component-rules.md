@@ -693,9 +693,10 @@ decides:
 
 ## Popups: portal, do not absolutely position
 
-Anything that overlays — a menu, a picker, an info popover — uses `usePortalPanel`
-(`@prismshadow/penguin-ui`) and `createPortal` to `document.body`, positioned `fixed`
-against viewport coordinates. An in-place absolute panel is a DOM descendant of its trigger, so any
+Anything that overlays — a menu, a picker, an info popover — uses `usePortalPanel` and `bodyPortal`
+(`@prismshadow/penguin-ui`), positioned `fixed` against viewport coordinates. `bodyPortal` draws it in
+`document.body` and hides it with its page: a left page stays in memory, and a bare `createPortal`
+leaves the overlay standing over the next one. An in-place absolute panel is a DOM descendant of its trigger, so any
 ancestor with `overflow-x-auto` clips it vertically (the CSS spec forces the visible axis to `auto`
 when the other is not visible), and auditing every call site's ancestor chain is not a plan.
 

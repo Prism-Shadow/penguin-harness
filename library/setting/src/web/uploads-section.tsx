@@ -111,11 +111,12 @@ export function UploadsSection() {
     setBusy(true);
     setRangeError(null);
     try {
-      const res = await api.adminPutSettings({
-        attachmentMaxMb: limits.max,
-        attachmentTotalMb: limits.total,
+      const { max: attachmentMaxMb, total: attachmentTotalMb } = limits;
+      await form.save(async () => {
+        const res = await api.adminPutSettings({ attachmentMaxMb, attachmentTotalMb });
+        setSettings(res.settings);
+        return stored(res.settings);
       });
-      adopt(res.settings);
       // The composer reads the limits from /api/me, so re-pull them: without this the tab that
       // just raised the cap would keep refusing files at the old number until the next reload.
       await refresh().catch(() => {});

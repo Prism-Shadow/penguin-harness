@@ -10,7 +10,8 @@
  *   not-found code.
  * - A request: a model on the group key refreshes a token about to expire, and the refreshed
  *   token lands on the group and goes out with that very request; a model with a key of its
- *   own sends it and asks for no refresh.
+ *   own sends it and asks for no refresh. Given a model on another address than the group's,
+ *   stored there or only drafted for a test, the token is not sent to it, nor refreshed for it.
  *
  * No test reaches the network: the bridge is the suite's fetch fake, standing in for the global
  * fetch. The service's own flow (the start, the status mapping, the backoffs, the refresh
@@ -273,6 +274,38 @@ describe("ModelScope key authorization routes", () => {
     expect((raw.providers as Record<string, Record<string, unknown>>).modelscope?.api_key).toBe(
       "ms-new-access-0003",
     );
+  });
+
+  it("the group's token does not follow a model to an address of its own, stored or drafted", async () => {
+    const [stored, drafted] = presetModelEntries()
+      .filter((entry) => entry.provider === "modelscope")
+      .map((entry) => entry.model_id);
+    const models = `/api/projects/${projectId}/models`;
+    // vLLM's client calls any address without a key, so the request goes out and shows its key.
+    const elsewhere = {
+      baseUrl: "https://gpu.corp.example/v1",
+      clientType: "openai-chat-vllm-adapter",
+    };
+    await ownerClient.put(models, {
+      models: [
+        { provider: "modelscope", modelId: stored, ...elsewhere },
+        { provider: "modelscope", modelId: drafted },
+      ],
+    });
+    await ownerClient.put(`${models}/providers/modelscope`, { apiKey: "ms-group-token-0005" });
+    const network = stubFetch(() => jsonResponse({ error: { message: "no" } }, 401));
+    await ownerClient.post(`${models}/test`, { provider: "modelscope", modelId: stored! });
+    await ownerClient.post(`${models}/test`, {
+      provider: "modelscope",
+      modelId: drafted!,
+      ...elsewhere,
+    });
+    expect(new Set(network.calls.map((c) => new URL(c.url).host))).toEqual(
+      new Set(["gpu.corp.example"]),
+    );
+    for (const call of network.calls) {
+      expect(JSON.stringify([...call.headers])).not.toContain("ms-group-token-0005");
+    }
   });
 
   it("a ModelScope group key typed by hand replaces the authorization: its refresh token goes with the old key", async () => {

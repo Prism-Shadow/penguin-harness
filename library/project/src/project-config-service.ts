@@ -64,6 +64,7 @@ import type {
   ProviderConnectionUpdate,
   PricingRates,
   TieredRates,
+  GroupBalanceConnection,
   GroupKeyApplied,
   ModelPromotion,
   ModelOffPeak,
@@ -126,8 +127,9 @@ import {
   vendorClientType,
 } from "@prismshadow/penguin-library-model/model-catalog/catalog";
 import {
-  clientEnvKey,
   modelEnvPreviewKey,
+  providerEnvFallbackKey,
+  providerRequestUrl,
 } from "@prismshadow/penguin-library-model/model-catalog/env-keys";
 import {
   catalogGroupConnection,
@@ -931,6 +933,26 @@ export class ProjectConfigService implements ProjectConfigStore {
     this.modelApiKeyResolver = resolver;
   }
 
+  /**
+   * Whether a probe of this draft may use the key the host manages for the row's group: the draft
+   * neither names nor clears a key, and the group's key reaches the draft's base URL.
+   */
+  private draftUsesManagedKey(
+    raw: RawTable,
+    req: {
+      provider: string;
+      modelId: string;
+      apiKey?: string;
+      clearApiKey?: boolean;
+      baseUrl?: string | null;
+    },
+  ): boolean {
+    if (req.apiKey !== undefined || req.clearApiKey === true) return false;
+    const entry = asArray(raw.models).find((m) => entryMatches(m, req.provider, req.modelId));
+    const own = req.baseUrl === null ? undefined : (req.baseUrl ?? optStr(entry?.base_url));
+    return groupKeyReaches(own, providerShapeOf(raw, req.provider)?.baseUrl);
+  }
+
   private requestApiKeyResolver(
     projectId: string,
     provider: string,
@@ -1546,7 +1568,7 @@ export class ProjectConfigService implements ProjectConfigStore {
           projectId,
           req.provider,
           req.modelId,
-          req.apiKey === undefined && req.clearApiKey !== true,
+          this.draftUsesManagedKey(raw, req),
         ),
         ...(clientType ? { clientType } : {}),
         tools: [],
@@ -1708,7 +1730,7 @@ export class ProjectConfigService implements ProjectConfigStore {
           projectId,
           req.provider,
           req.modelId,
-          req.apiKey === undefined && req.clearApiKey !== true,
+          this.draftUsesManagedKey(raw, req),
         ),
         ...(clientType ? { clientType } : {}),
         ...(fastMode ? { fastMode: true } : {}),
@@ -1788,14 +1810,13 @@ export class ProjectConfigService implements ProjectConfigStore {
     });
     if (body === undefined) return undefined;
     try {
-      const managedApiKey =
-        req.apiKey === undefined && req.clearApiKey !== true
-          ? await this.modelApiKeyResolver?.({
-              projectId,
-              provider: req.provider,
-              modelId: req.modelId,
-            })
-          : undefined;
+      const managedApiKey = this.draftUsesManagedKey(raw, req)
+        ? await this.modelApiKeyResolver?.({
+            projectId,
+            provider: req.provider,
+            modelId: req.modelId,
+          })
+        : undefined;
       return await testToolModel({
         provider: req.provider,
         modelId: req.modelId,
@@ -1842,9 +1863,12 @@ export class ProjectConfigService implements ProjectConfigStore {
         );
         // The key the row is used with — its own unless the clear box is ticked, else its
         // group's where the group reaches it (core's effectiveConnection decides both).
+        // The base URL is the one probed, not the stored row's: a group's key is not sent where
+        // the row, once saved with this draft, would not send it.
         const { apiKey: ownKey, ...own } = ownConnection(entry ?? {}, req.provider, req.modelId);
+        const draft = { ...own, baseUrl: req.baseUrl };
         const effective = effectiveConnection(
-          req.clearApiKey ? own : { ...own, apiKey: ownKey },
+          req.clearApiKey ? draft : { ...draft, apiKey: ownKey },
           providerConnectionShape(group),
         );
         apiKey = effective.apiKey;
@@ -2639,26 +2663,49 @@ export class ProjectConfigService implements ProjectConfigStore {
   }
 
   /**
-   * The key a group's account balance is read with (the catalog's `balance` descriptor names
-   * the endpoint): the group's key, and never a row's own — a model keyed to another account
-   * says nothing about this group's balance. Without a group key, the vendor's environment
-   * variable, read from this process's env, where MMSP's own client for the vendor reads it for
-   * the group's base URL (the catalog's clientEnvKey): no base URL, or the vendor's default
-   * endpoint. Only a first-party
-   * vendor group has a vendor client (vendorClientType), so a gateway's variable (TokenDance's
-   * OPENAI_API_KEY, if a user clears its base URL) never reaches its balance endpoint, and
-   * Penguin Go takes its key from the config alone. Never returned to the browser.
+   * Whether one row is called with its group's key: it has none of its own, and the group's
+   * reaches it (core's groupKeyReaches). A row the file does not hold follows its group.
    */
-  async getGroupBalanceKey(projectId: string, provider: string): Promise<string | undefined> {
+  async usesGroupApiKey(projectId: string, provider: string, modelId: string): Promise<boolean> {
     const raw = await this.readRaw(projectId);
-    const group = providerTableOf(raw)[provider];
-    if (group?.api_key !== undefined) return group.api_key;
-    const vendorClient = vendorClientType(provider);
-    if (providerInfo(provider)?.balance === undefined || vendorClient === undefined) {
-      return undefined;
-    }
-    const envKey = clientEnvKey(vendorClient, group?.base_url);
-    return envKey !== undefined ? process.env[envKey]?.trim() || undefined : undefined;
+    const entry = asArray(raw.models).find((m) => entryMatches(m, provider, modelId));
+    if (entry === undefined) return true;
+    const { apiKey, baseUrl } = ownConnection(entry, provider, modelId);
+    return !apiKey?.trim() && groupKeyReaches(baseUrl, providerShapeOf(raw, provider)?.baseUrl);
+  }
+
+  /**
+   * The key a group's account balance is read with, and the address the group's requests take
+   * that key to (providerRequestUrl): the balance reader asks the vendor only when that address
+   * is the vendor's. The key is the group's, and never a row's own — a model keyed to another
+   * account says nothing about this group's balance. Without a group key, it is the environment
+   * variable the group's client reads for its base URL (the catalog's providerEnvFallbackKey):
+   * no base URL, or that client's default endpoint. Only a first-party vendor group borrows one
+   * (vendorClientType), so a gateway's variable (TokenDance's OPENAI_API_KEY, if a user clears
+   * its base URL) never reaches its balance endpoint, and Penguin Go takes its key from the
+   * config alone. Never returned to the browser.
+   */
+  async getGroupBalanceConnection(
+    projectId: string,
+    provider: string,
+  ): Promise<GroupBalanceConnection> {
+    const group = providerConnectionShape(providerTableOf(await this.readRaw(projectId))[provider]);
+    const envKey =
+      vendorClientType(provider) === undefined
+        ? undefined
+        : providerEnvFallbackKey(provider, group);
+    const apiKey =
+      group?.apiKey ??
+      (envKey !== undefined ? process.env[envKey]?.trim() || undefined : undefined);
+    const baseUrl = providerRequestUrl(provider, group, process.env);
+    return {
+      ...(apiKey !== undefined ? { apiKey } : {}),
+      ...(baseUrl !== undefined ? { baseUrl } : {}),
+    };
+  }
+
+  async getGroupBalanceKey(projectId: string, provider: string): Promise<string | undefined> {
+    return (await this.getGroupBalanceConnection(projectId, provider)).apiKey;
   }
 
   /**

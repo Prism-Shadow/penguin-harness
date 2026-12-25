@@ -2801,6 +2801,7 @@ export const en: Strings = {
     priceOutput: "Output price",
     priceBlankHint: "Empty = not costed",
     modalityPricesToggle: "Price by modality",
+    modalityText: "Text",
     modalityImage: "Image",
     modalityVideo: "Video",
     modalityAudio: "Audio",
@@ -2902,6 +2903,9 @@ export const en: Strings = {
       upstream_failed: "the provider returned no balance",
       unsupported: "this group has no balance to read",
     } as Record<string, string | undefined>,
+    /** In place of balanceFailed: nothing was asked and nothing failed (`custom_base_url`). */
+    balanceOwnAddress: (label: string): string =>
+      `No balance: this group's requests go to another address, not to ${label}`,
     /** Appended when the vendor answered with an HTTP error. */
     balanceStatus: (status: number): string => ` (HTTP ${status})`,
     /** The balance menu's pin: keeps it beside the user name at the sidebar's bottom-left, one at a time. */

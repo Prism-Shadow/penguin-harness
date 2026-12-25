@@ -4,6 +4,7 @@
  * under the settings commit model, against a fake of the ticket routes.
  *
  * - A section's Save waits for an edit and writes it at once, with no second question.
+ * - What is typed while a section saves stays in it, open and unsaved.
  * - An emptied title holds the summary's Save.
  * - Leaving a section with unsaved edits asks first — its Cancel, and the dialog's close —
  *   "keep editing" keeps the text; an untouched section closes without a question.
@@ -35,6 +36,7 @@ import {
   hasButton,
   mount,
   pressEscape,
+  run,
   type,
   unmountAll,
   waitFor,
@@ -170,6 +172,31 @@ describe("a ticket's sections", () => {
     expect(network.requests.find((r) => r.method === "PUT")!.body).toEqual({
       goal: "Ship the guide and the FAQ",
     });
+  });
+
+  it("stays open with what is typed while the section saves, unsaved", async () => {
+    const network = await openTicket();
+    let answer = () => {};
+    const held = new Promise<void>((resolve) => (answer = resolve));
+    const send = globalThis.fetch;
+    vi.stubGlobal("fetch", async (input: string | URL, init?: RequestInit) => {
+      if (init?.method === "PUT") await held;
+      return send(input, init);
+    });
+    await editGoal();
+    await type(field(en.company.tickets.goal), "Ship the guide and the FAQ");
+    await click(button(en.common.save));
+    await type(field(en.company.tickets.goal), "Ship the guide, the FAQ and a video");
+    await run(answer);
+    await waitFor(() => !button(en.common.save).disabled);
+    expect(field(en.company.tickets.goal).value).toBe("Ship the guide, the FAQ and a video");
+
+    await click(button(en.common.save));
+    await waitFor(() => !hasButton(en.common.save));
+    expect(network.requests.filter((r) => r.method === "PUT").map((r) => r.body)).toEqual([
+      { goal: "Ship the guide and the FAQ" },
+      { goal: "Ship the guide, the FAQ and a video" },
+    ]);
   });
 
   it("holds the summary's Save while the title is empty", async () => {

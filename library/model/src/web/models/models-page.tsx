@@ -1562,7 +1562,13 @@ export function ModelsPage() {
     const { provider } = group;
     switch (action) {
       case "balance":
-        return <GroupBalance projectId={projectId} provider={provider} />;
+        return (
+          <GroupBalance
+            projectId={projectId}
+            provider={provider}
+            connection={providers[provider.id]}
+          />
+        );
       case "connect":
         // One control: "Not connected", which connects when pressed, or a "Connected" menu (Sync
         // models on Penguin Go, Reconnect, Disconnect); a member reads the status alone.

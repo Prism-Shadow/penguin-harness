@@ -123,6 +123,26 @@ function groupClientType(
 }
 
 /**
+ * Where a group's requests go: its own base URL, else what its client's `*_BASE_URL` variable
+ * holds in `env`, else that client's default endpoint, in the order MMSP's client takes them. The
+ * client is the group's as a whole (groupClientType). Undefined for a group with no base URL and
+ * no one client, whose rows route by id and share no address.
+ */
+export function providerRequestUrl(
+  providerId: string,
+  group: Pick<ProviderConnectionShape, "baseUrl" | "clientType"> | undefined,
+  env: Readonly<Record<string, string | undefined>>,
+): string | undefined {
+  if (group?.baseUrl?.trim()) return group.baseUrl;
+  const clientType = groupClientType(providerId, group);
+  const routed = clientType === undefined ? null : routedClientType("", clientType);
+  if (routed === null) return undefined;
+  const credentials = CLIENT_CREDENTIALS[routed];
+  if (credentials === undefined) return undefined;
+  return env[credentials.baseUrlEnv] || credentials.defaultBaseUrl;
+}
+
+/**
  * The variable a group's settings may present as covering a blank group key, or undefined —
  * the group dialog's hint: what MMSP's client for the group (groupClientType) reads when handed
  * no key at the group's base URL (clientEnvKey). A group with no one client names nothing.
