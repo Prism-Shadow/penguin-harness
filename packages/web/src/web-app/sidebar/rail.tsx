@@ -26,6 +26,7 @@ import { useProject } from "../../state/project";
 import { useSessions } from "../../state/sessions";
 import { useConversationId } from "../../lib/session-app-dock";
 import { useCompany } from "../../lib/company-context";
+import { useConversationId } from "../../lib/session-app-dock";
 
 import { parseOrgKey } from "../../lib/company-nav";
 import { UserMenu } from "./user-menu";

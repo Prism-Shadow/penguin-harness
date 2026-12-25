@@ -18,6 +18,14 @@ export interface SessionLocation {
   session?: SessionInfo;
 }
 
+/** Who asked for a page beside a conversation: one of its panels, or the page asking for it. */
+export interface PageAskedBy {
+  /** The panel whose "+" or start page asked: the page opens there, wherever it stood. */
+  to?: "right" | "bottom" | undefined;
+  /** The page it was asked from: a page that stands in no panel yet opens in that page's. */
+  from?: string | undefined;
+}
+
 export interface Workspace {
   /** Router address, including the conversation that hosts a docked directory. */
   address: string;
@@ -35,7 +43,7 @@ export interface Workspace {
     sessionId: string,
     page: OpenPage,
     source?: SessionLocation,
-    options?: { returning?: boolean },
+    options?: PageAskedBy & { returning?: boolean },
   ): void;
   focus(page: OpenPage): void;
   openPage(page: OpenPage): void;
@@ -46,7 +54,11 @@ export interface Workspace {
   /** The page occupying the full shell, with its original component still mounted. */
   exitFullScreen?: () => void;
   reorder(id: string, before: string): void;
-  openAppCenterBesideSession(sessionId: string, source?: SessionLocation): void;
+  openAppCenterBesideSession(
+    sessionId: string,
+    source?: SessionLocation,
+    asked?: PageAskedBy,
+  ): void;
   openFromAppCenter(page: OpenPage, replace?: boolean): boolean;
   separate(page: OpenPage): void;
 }

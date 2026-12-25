@@ -4,7 +4,7 @@
  * closing a Session page beside it leaves it running. Switching Project or leaving the shell
  * releases these windows.
  */
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { AppWindow } from "@prismshadow/penguin-ui";
 import {
@@ -24,12 +24,28 @@ import {
   useProject,
   PageSlot,
   sessionAppPair,
+  slotDomId,
   usePageReloads,
   usePageWorkspace,
+  usePanelPlace,
 } from "@prismshadow/penguin-web/internal";
 
 import { appTriggerId } from "./app-tile";
 import { AppCenterWindow } from "./app-center-window";
+
+/** An app's window: the page area's, or laid over the panel it stands in. */
+function RunningWindow({
+  id,
+  front,
+  children,
+}: {
+  id: string;
+  front: boolean;
+  children: ReactNode;
+}) {
+  const standing = usePanelPlace(id) !== null;
+  return <AppWindow shown={front || standing}>{children}</AppWindow>;
+}
 
 export function AppCenterWindows() {
   const workspace = usePageWorkspace();
@@ -45,9 +61,13 @@ export function AppCenterWindows() {
     const previous = previousFront.current;
     previousFront.current = front;
     if (previous !== null && front === null && location.pathname === APP_CENTER_PATH) {
-      const ticket = requestAnimationFrame(() =>
-        document.getElementById(appTriggerId(previous))?.focus({ preventScroll: true }),
-      );
+      const ticket = requestAnimationFrame(() => {
+        // The window may still stand in the conversation's other panel: nothing was left, and the
+        // focus is where the reader has just put it.
+        if (document.getElementById(slotDomId("app:" + previous))?.hasAttribute("inert") === false)
+          return;
+        document.getElementById(appTriggerId(previous))?.focus({ preventScroll: true });
+      });
       return () => cancelAnimationFrame(ticket);
     }
   }, [front, location.pathname]);
@@ -69,8 +89,9 @@ export function AppCenterWindows() {
       {apps.map((app) =>
         app.projectId !== projectId ? null : (
           <PageSlot key={app.key} id={"app:" + app.key} keepRunning>
-            <AppWindow
-              shown={
+            <RunningWindow
+              id={"app:" + app.key}
+              front={
                 workspace
                   ? !!workspace.current && workspace.layout.visible.includes("app:" + app.key)
                   : app.key === front
@@ -106,7 +127,7 @@ export function AppCenterWindows() {
                   else if (app.key === front) leave();
                 }}
               />
-            </AppWindow>
+            </RunningWindow>
           </PageSlot>
         ),
       )}

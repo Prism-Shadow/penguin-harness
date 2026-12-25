@@ -229,7 +229,7 @@ const beforePage = new WeakMap<
 >();
 const beforePageFocus = new WeakMap<ScopeLayout, DockPosition>();
 // A contextual workbench can temporarily present a native panel already in this layout.
-// Its stored tab and the user's chosen edge stay intact while the app occupies the right dock.
+// It stands where that panel does, whose stored tab stays intact meanwhile.
 const contextualPanels = new WeakMap<ScopeLayout, Map<string, { id: string; borrowed: boolean }>>();
 export function borrowedDockPanel(key: string): string | undefined {
   const panel = contextualPanels.get(layout)?.get(key);
@@ -246,43 +246,68 @@ function standIn(key: string, nativeId: string | null): void {
   }
 }
 
-export function openDockPage(key: string, nativeId: string | null): void {
-  standIn(key, nativeId);
-  openPanel(key, "right");
+/** The dock a page stands in: its own tab's, or that of the panel it stands in for. */
+function pageHome(key: string, nativeId: string | null): DockPosition | null {
+  return tabHome(key) ?? (nativeId === null ? null : panelDock(nativeId));
 }
 
+export function openDockPage(key: string, nativeId: string | null, position?: DockPosition): void {
+  const target = position ?? pageHome(key, nativeId) ?? "right";
+  standIn(key, nativeId);
+  showDockPage(key, target);
+}
+
+/** Shows a page's tab where it stands, or moves it to the dock that asked for it. */
+export function showDockPage(key: string, to?: DockPosition): void {
+  const home = tabHome(key);
+  if (to && home && to !== home) moveTab(key, to);
+  else openPanel(key, to);
+}
+
+/** Who asked for a page: a dock (its "+", its start page), or a page standing in one. */
+export interface PageAsker {
+  to?: DockPosition | undefined;
+  beside?: string | undefined;
+}
 /** The page the user asked to open just now; at most one is pending. */
-let revealing: string | null = null;
+let revealing: ({ key: string } & PageAsker) | null = null;
 
 /**
  * The user asked for this page (opening a tool beside a Session, docking a running app, choosing
  * a docked app or an App Center entry): when it pairs with its Session, its dock comes forward
- * even if the user had put it away. Called before the navigation that pairs it.
+ * even if the user had put it away. Called before the navigation that pairs it. The page opens in
+ * the dock that asked for it (`to`), else where it stands, else in the dock of the page it was
+ * asked from (`beside`), else on the right.
  */
-export function revealDockPage(key: string): void {
-  revealing = key;
+export function revealDockPage(key: string, asker: PageAsker = {}): void {
+  revealing = { key, ...asker };
 }
 
 /**
  * A page paired with the Session on screen takes its place in the dock (DockScope). `sameScope`
  * is false when the conversation has just come on screen. The page comes forward when the user
  * asked for it (revealDockPage), or when its dock is not put away — as it always did: a new page
- * opens in the right dock, an existing tab is shown. A dock the user put away stays away when
+ * opens, an existing tab is shown. A dock the user put away stays away when
  * the page only comes back with its Session (switching back, a reload) or its definition arrives:
  * a missing tab is added as the dock's shown tab, for the next open, and an existing one stays.
  * False when the page stays out of sight that way.
  */
 export function attachDockPage(key: string, nativeId: string | null, sameScope: boolean): boolean {
-  const requested = revealing === key;
-  if (requested) revealing = null;
-  const home = panelDock(key);
-  if (!requested && layout[home ?? "right"].putAway) {
+  const asker = revealing?.key === key ? revealing : null;
+  if (asker) revealing = null;
+  const tab = tabHome(key);
+  const position =
+    asker?.to ??
+    pageHome(key, nativeId) ??
+    (asker?.beside === undefined ? null : tabHome(asker.beside)) ??
+    "right";
+  if (!asker && layout[position].putAway) {
     standIn(key, nativeId);
-    if (home === null) insertTab({ kind: "panel", panel: key }, "right", false);
+    if (tab === null) insertTab({ kind: "panel", panel: key }, position, false);
     commit();
     return false;
   }
-  if (home === null || sameScope) openDockPage(key, nativeId);
+  if (tab !== position || sameScope) openDockPage(key, nativeId, position);
   else activateTab(key);
   return true;
 }
@@ -710,7 +735,7 @@ export function isTabOnScreen(key: string): boolean {
 // ------------------------------------------------------------------------------ actions
 
 function activate(position: DockPosition, key: string): void {
-  if (revealing === key) revealing = null;
+  if (revealing?.key === key) revealing = null;
   const state = area(position);
   state.active = key;
   state.open = true;
@@ -988,7 +1013,7 @@ export function isPanelOpen(id: PanelId): boolean {
   return false;
 }
 
-let sessionPanelOpener: ((id: PanelId) => boolean) | null = null;
+let sessionPanelOpener: ((id: PanelId, position?: DockPosition) => boolean) | null = null;
 export function setSessionPanelOpener(opener: typeof sessionPanelOpener): void {
   sessionPanelOpener = opener;
 }
@@ -999,7 +1024,7 @@ export function setSessionPanelOpener(opener: typeof sessionPanelOpener): void {
  * activates it. Idempotent when already shown.
  */
 export function openPanel(id: PanelId, position?: DockPosition, fallback?: DockPosition): void {
-  if (isPanelId(id) && sessionPanelOpener?.(id)) return;
+  if (isPanelId(id) && sessionPanelOpener?.(id, position)) return;
   openNativePanel(id, position, fallback);
 }
 

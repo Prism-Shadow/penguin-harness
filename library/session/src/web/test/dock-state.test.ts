@@ -44,6 +44,9 @@
  * - An app page closed in its dock leaves the dock open, on its start page when it was the last
  *   tab; one moved away, or one that stood in for a panel the conversation already had, puts the
  *   dock back as it was before the page came.
+ * - A page (an app, App Center, a Session tool) opens in the dock that asked for it, else where it
+ *   stands, itself or the panel it stands in for, else in the dock of the page it was asked from;
+ *   the right dock is for a page nobody placed. A dock it leaves empty goes away.
  * - A dock the user put away (toolbar toggle, its ×, Ctrl+`) stays away while its Session tool
  *   only comes back with the conversation — switching back, a reload, the tool's definition
  *   arriving — and through the tool leaving again; the user asking for the tool, or opening the
@@ -672,7 +675,7 @@ it("offers only explicit registered panel opens to the Session workbench adapter
     dock.openPanel("memory");
     dock.openPanel(":app:custom");
     dock.activateTab("memory");
-    expect(take.mock.calls).toEqual([["workspace"], ["memory"]]);
+    expect(take.mock.calls.map(([id]) => id)).toEqual(["workspace", "memory"]);
     expect(dock.isTabShown("memory")).toBe(true);
   } finally {
     dock.setSessionPanelOpener(null);
@@ -734,7 +737,7 @@ it.each([
   ["right", "closeDockPage"],
   ["bottom", "closeDockPage"],
 ] as const)(
-  "temporarily presents a saved %s panel in the right dock and restores its arrangement (%s)",
+  "temporarily presents a saved %s panel where it stands and restores its arrangement (%s)",
   (edge, leave) => {
     dock.openPanel("memory", edge);
     dock.toggleDock(edge);
@@ -744,7 +747,7 @@ it.each([
     const key = ":app:session-tool/memory";
     dock.openDockPage(key, "memory");
     expect(dock.dockViews().map(({ position, tabs }) => [position, tabs.map(dock.tabKey)])).toEqual(
-      [["right", [key]]],
+      [[edge, [key]]],
     );
     expect(dock.borrowedDockPanel(key)).toBe("memory");
     expect(saved()).toEqual(original);
@@ -783,6 +786,88 @@ it("counts a Session tool standing in for a panel as that panel open, in its con
   expect(dock.isPanelOpen("memory")).toBe(false);
   dock.openPanel("memory");
   expect(dock.isPanelOpen("memory")).toBe(true);
+});
+
+describe("the dock a page opens in", () => {
+  const center = ":catalog";
+  const board = ":app:board";
+  const files = ":app:session-tool/workspace/placed";
+  const shown = () =>
+    dock.dockViews().map(({ position, activeKey }) => [position, activeKey] as const);
+  /** The page pairs with the conversation on screen, as DockScope attaches it. */
+  const ask = (key: string, place?: Parameters<typeof dock.revealDockPage>[1]) => {
+    dock.revealDockPage(key, place);
+    dock.attachDockPage(key, null, true);
+  };
+
+  it("is the right one while nothing says otherwise", () => {
+    ask(center);
+    expect(shown()).toEqual([["right", center]]);
+  });
+
+  it("is the one it was moved to, however it is shown again", () => {
+    ask(center);
+    dock.moveDock("right", "bottom");
+    ask(center);
+    expect(shown()).toEqual([["bottom", center]]);
+    dock.showDockPage(center);
+    expect(shown()).toEqual([["bottom", center]]);
+    dock.attachDockPage(center, null, true); // its definition arrives
+    expect(shown()).toEqual([["bottom", center]]);
+  });
+
+  it("is the one of the page it was asked from, until it has its own", () => {
+    ask(center);
+    dock.moveDock("right", "bottom");
+    ask(board, { beside: center });
+    expect(shown()).toEqual([["bottom", board]]);
+    dock.moveTab(board, "right");
+    ask(board, { beside: center });
+    expect(shown()).toEqual([
+      ["right", board],
+      ["bottom", center],
+    ]);
+  });
+
+  it("is the one that asked for it, and the one it leaves empty goes away", () => {
+    ask(center);
+    dock.moveDock("right", "bottom");
+    ask(center, { to: "right" });
+    expect(shown()).toEqual([["right", center]]);
+    dock.showDockPage(center, "bottom");
+    expect(shown()).toEqual([["bottom", center]]);
+  });
+
+  it("is the one of the panel a Session tool stands in for", () => {
+    dock.openNativePanel("workspace", "bottom");
+    dock.revealDockPage(files);
+    dock.attachDockPage(files, "workspace", true);
+    expect(shown()).toEqual([["bottom", files]]);
+    dock.closeDockPage(files);
+    expect(shown()).toEqual([["bottom", "workspace"]]);
+  });
+
+  it("tells the Session workbench adapter which dock asked", () => {
+    const take = vi.fn(() => true);
+    dock.setSessionPanelOpener(take);
+    try {
+      dock.openPanel("memory", "bottom");
+      expect(take).toHaveBeenCalledWith("memory", "bottom");
+    } finally {
+      dock.setSessionPanelOpener(null);
+    }
+  });
+
+  it("stays away with a page that only comes back, when the user had put it away", () => {
+    ask(center);
+    dock.moveDock("right", "bottom");
+    dock.toggleDock("bottom");
+    expect(dock.attachDockPage(center, null, false)).toBe(false);
+    expect(shown()).toEqual([]);
+    expect(dock.tabHome(center)).toBe("bottom");
+    ask(center);
+    expect(shown()).toEqual([["bottom", center]]);
+  });
 });
 
 describe("a dock the user put away", () => {

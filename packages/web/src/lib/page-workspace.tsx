@@ -22,6 +22,7 @@ import {
 } from "./page-layout";
 
 import {
+  panelHost,
   sessionAppPair,
   sessionToolTarget,
   contextualDockPage,
@@ -36,19 +37,30 @@ import { getSession } from "../api/endpoints";
 import { focusSessionMachine, machineForSession } from "./session-machines";
 import { readsSession } from "./session-page";
 import { toastApiError } from "./toast-api-error";
-import { PageWorkspaceContext as Context, type SessionLocation } from "./page-workspace-context";
+import {
+  PageWorkspaceContext as Context,
+  type PageAskedBy,
+  type SessionLocation,
+} from "./page-workspace-context";
 
+type DockPosition = NonNullable<PageAskedBy["to"]>;
 interface DockOperations {
   clearDockPages(): void;
   closeDockPage(key: string): void;
-  dockActiveKey(position: "right"): string | null;
-  openPanel(key: string, position: "right"): void;
+  dockActiveKey(position: DockPosition): string | null;
   /** The user asked for this page: its pairing brings the dock forward even if put away. */
-  revealDockPage(key: string): void;
+  isDockVisible(position: DockPosition): boolean;
+  revealDockPage(
+    key: string,
+    asker?: { to?: DockPosition | undefined; beside?: string | undefined },
+  ): void;
+  showDockPage(key: string, to?: DockPosition): void;
+  tabHome(key: string): DockPosition | null;
 }
 
 export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: DockOperations }) {
-  const { clearDockPages, closeDockPage, dockActiveKey, openPanel, revealDockPage } = dock;
+  const { clearDockPages, closeDockPage, dockActiveKey, isDockVisible } = dock;
+  const { revealDockPage, showDockPage, tabHome } = dock;
   const userId = useAuth().user?.userId ?? null;
   const projectId = useProject().currentProject?.projectId ?? null;
   const location = useLocation();
@@ -338,9 +350,11 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
     id: string,
     page: OpenPage,
     source?: SessionLocation,
-    { returning = false }: { returning?: boolean } = {},
+    { returning = false, to, from }: PageAskedBy & { returning?: boolean } = {},
   ) {
     const target = sessionToolTarget(page.path);
+    const reveal = () =>
+      revealDockPage(dockPageKey(page.id), { to, beside: from && dockPageKey(from) });
     if (target === null && !page.catalogDock) {
       go(visitPage(ref.current, page));
       return;
@@ -377,7 +391,7 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
       };
       resourceOwners.current.set(page.id, resource);
       hosts.current.set(page.id, catalogSession);
-      revealDockPage(dockPageKey(page.id));
+      reveal();
       go(
         paired(ref.current, catalogSession, { ...page, catalogDock: true, resourceHost: resource }),
         currentId === page.id,
@@ -386,20 +400,20 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
     }
     const sequence = ++readNumber.current;
     function attach(session: OpenPage) {
-      if (!returning) revealDockPage(dockPageKey(page.id));
+      if (!returning) reveal();
       if (source || session.sessionHost) {
         hosts.current.set(page.id, session);
         hosts.current.set(session.id, session);
       }
       if (!returning && pair?.app.id === page.id && pair.session.id === session.id)
-        openPanel(dockPageKey(page.id), "right");
+        showDockPage(dockPageKey(page.id), to);
       go(paired(ref.current, session, page), target === id && currentId === page.id);
     }
     const ordinary = pageForDrag("chat:" + id);
     const path = "/chat/" + encodeURIComponent(id);
     if (!source) {
       if (target && !hosts.current.has(page.id)) {
-        revealDockPage(dockPageKey(page.id));
+        reveal();
         go(visitPage(ref.current, page));
         return;
       }
@@ -483,9 +497,13 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
             toastApiError(error);
         });
   }
+  /** A page as it was docked: with the address and ownership it had beside its conversation. */
+  const asDocked = (page: OpenPage) =>
+    byApp.current.get(page.id)?.app ??
+    (page.kind === "catalog" ? { ...page, catalogDock: true } : page);
   const focus = (page: OpenPage) => {
     if (pair && pair.app.id === page.id && pair.app.catalogDock) {
-      openPanel(dockPageKey(page.id), "right");
+      showDockPage(dockPageKey(page.id));
       return;
     }
     if (pair && pair.app.id === page.id) {
@@ -494,6 +512,13 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
     }
     if (pair && pair.session.id === page.id) {
       publish({ ...ref.current, focus: page.id });
+      return;
+    }
+    // The page of the conversation's other panel: the address names this one now, in place of the
+    // other. Both stay on screen, so there is nothing for Back to return to.
+    const host = panelHost(layout);
+    if (host && page.kind !== "session" && tabHome(dockPageKey(page.id)) !== null) {
+      go(paired(ref.current, host, asDocked(page)), true);
       return;
     }
     if (page.kind === "session" && pair && pair.session.id !== page.id) {
@@ -528,6 +553,7 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
         }
       : removed;
     const pair = sessionAppPair(before);
+    const stood = tabHome(dockPageKey(id)) ?? "right";
     if (page.kind !== "session") {
       // Closed, minimized or gone, the page leaves the dock it was shown in open, as a closed
       // panel tab does: on the next tab, or on the start page when it was the last.
@@ -537,14 +563,15 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
         if (attached.id === id) bySession.current.delete(sid);
     }
     if (pair && pair.app.id === id) {
-      const active = dockPageId(dockActiveKey("right") ?? "");
-      const found = next.pages.find((p) => p.id === active);
-      const prior =
-        found &&
-        (byApp.current.get(found.id)?.app ??
-          (found.kind === "catalog" ? { ...found, catalogDock: true } : found));
-      next = prior
-        ? paired(next, pair.session, prior)
+      // The next page of its own panel comes forward, else the one its other panel shows.
+      const pageIn = (position: DockPosition) => {
+        const active = dockPageId(dockActiveKey(position) ?? "");
+        return next.pages.find((p) => p.id === active);
+      };
+      const other = stood === "right" ? "bottom" : "right";
+      const found = pageIn(stood) ?? (isDockVisible(other) ? pageIn(other) : undefined);
+      next = found
+        ? paired(next, pair.session, asDocked(found))
         : { ...next, visible: [pair.session.id], focus: pair.session.id };
       go(next, true, closed);
       return;
@@ -622,7 +649,7 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
       const app = { ...docked.app, path: page.path, title: page.title };
       revealDockPage(dockPageKey(page.id));
       if (pair?.app.id === page.id && pair.session.id === session.id)
-        openPanel(dockPageKey(page.id), "right");
+        showDockPage(dockPageKey(page.id));
       go(paired(ref.current, session, app));
       return;
     }
@@ -637,13 +664,15 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
     go(visitPage(ref.current, page));
   };
   const reorder = (id: string, before: string) => publish(reorderPage(ref.current, id, before));
-  const openAppCenterBesideSession = (id: string, source?: SessionLocation) =>
-    openBesideSession(id, { ...catalog, catalogDock: true }, source);
+  const openAppCenterBesideSession = (id: string, source?: SessionLocation, asked?: PageAskedBy) =>
+    openBesideSession(id, { ...catalog, catalogDock: true }, source, asked);
   function openFromAppCenter(page: OpenPage, replace = false) {
-    if (pair?.app.kind !== "catalog" || !pair.app.catalogDock) return false;
-    hosts.current.set(page.id, pair.session);
-    revealDockPage(dockPageKey(page.id));
-    go(paired(ref.current, pair.session, { ...page, catalogDock: true }), replace);
+    // App Center is on screen here: over the conversation's panel, or alone in the page area.
+    const host = panelHost(layout);
+    if (!host) return false;
+    hosts.current.set(page.id, host);
+    revealDockPage(dockPageKey(page.id), { beside: dockPageKey(catalog.id) });
+    go(paired(ref.current, host, { ...page, catalogDock: true }), replace);
     return true;
   }
   function canDockRunningApp(session: OpenPage, app: OpenPage) {
@@ -682,11 +711,12 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
             hosts.current.set(app.id, session);
             hosts.current.set(session.id, session);
           }
-          revealDockPage(dockPageKey(app.id));
+          // The drop's outline showed the right dock, so that is where the app goes.
+          revealDockPage(dockPageKey(app.id), { to: "right" });
           // The pair outlives its tab going out of sight: the dock hidden, or another tab
           // chosen. Docking the same app again changes no address, so show its tab here.
           if (pair?.app.id === app.id && pair.session.id === session.id)
-            openPanel(dockPageKey(app.id), "right");
+            showDockPage(dockPageKey(app.id), "right");
           go(paired(ref.current, session, app));
         },
         close,
