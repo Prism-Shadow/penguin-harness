@@ -133,7 +133,7 @@ export function useMainSidebarWorkspaceGroupCounts(
     [placed.groups, pinnedGroups, groupOrder, groupMode],
   );
 
-  // The FULL group sequences a drop commits — every group of the mode (see groupDragProps).
+  // The FULL group sequences a drop commits — every group of the mode (see commitGroupDrop).
   const agentGroupSequence = useMemo(() => orderedAgents.map((a) => a.agentId), [orderedAgents]);
   const workspaceGroupSequence = useMemo(
     () => orderedWorkspaceGroups.map((g) => g.key),

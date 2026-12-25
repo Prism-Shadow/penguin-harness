@@ -297,10 +297,7 @@ export type {
 export {
   DRAFTS_GROUP_KEY,
   DRAG_POINTER_QUERY,
-  GROUP_DRAG_MIME,
-  SESSION_DRAG_MIME,
   collapsedGroupsKey,
-  isGroupDrag,
   loadGroupSet,
   pinnedGroupsKey,
   saveGroupSet,
@@ -329,7 +326,8 @@ export {
   useIsPageLeft,
   usePageSession,
 } from "./lib/page-asked";
-export { PAGE_DRAG_TYPE, pageSessionId } from "./lib/page-layout";
+export { pageSessionId } from "./lib/page-layout";
+export * from "./lib/page-drop";
 export type { OpenPage } from "./lib/page-layout";
 export * from "./lib/canvas-view";
 export {

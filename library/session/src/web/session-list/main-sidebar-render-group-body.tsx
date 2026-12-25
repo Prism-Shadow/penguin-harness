@@ -74,10 +74,6 @@ export function useMainSidebarRenderGroupBody(scope: ReturnType<typeof useMainSi
       keepsRow,
     );
     const orderedActive = orderRows(visibleActive);
-    const dragCtx =
-      effectiveSortMode === "manual" && !searching
-        ? { scope: groupKey, fullRows: orderedActive }
-        : undefined;
     // The reveal row counts THIS group's own hidden conversations and nothing else — no other
     // group's numbers reach it. `fullyLoaded` says the group's whole active share is already in
     // memory (no Agent that could hold a row of it has more to serve), which is when the
@@ -130,7 +126,7 @@ export function useMainSidebarRenderGroupBody(scope: ReturnType<typeof useMainSi
         rows: shownActive,
         withAgentHint,
         // Drag-reorder is offered under manual sort, and never on a search-filtered view.
-        ...(dragCtx !== undefined ? { drag: dragCtx } : {}),
+        ...(effectiveSortMode === "manual" && !searching ? { fullRows: orderedActive } : {}),
       },
       held,
       reveal: searching

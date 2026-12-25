@@ -53,17 +53,18 @@ import {
   TooltipTrigger,
   cn,
   usePresence,
+  useReorder,
 } from "@prismshadow/penguin-kit";
 import {
   LineIcon,
   ListIconButton,
   MENU_KEY,
   ROW_MENU_MARK,
-  PAGE_DRAG_TYPE,
   RowActionsMenu,
   RowContextMenu,
   S,
   opensInOwnWindow,
+  pageDropArea,
   dockPageKey,
   endWhenAllowed,
   reloadPage,
@@ -84,6 +85,10 @@ import { useSidebarApps, type SidebarAppRow } from "./use-sidebar-apps";
 
 /** The app tile's size on a row: the sidebar's icon box. */
 const TILE_PX = 16;
+
+/** The open page a row of the list stands for. */
+const pageIdOf = (row: HTMLElement) =>
+  row.querySelector<HTMLElement>("[data-page]")?.dataset.page ?? "";
 
 type AppOrder = "default" | "name" | "recent";
 
@@ -243,6 +248,27 @@ function AppsGroup({
       onSelect: act.onClose,
     },
   ];
+  // A row goes to another place in the list, or onto a conversation's dock.
+  const reorder = useReorder({
+    itemAt: (target) => {
+      const row = target.closest("li");
+      return row !== null && pageIdOf(row) !== "" ? row : null;
+    },
+    among: (item) =>
+      sort === "default"
+        ? ([...item.parentElement!.children] as HTMLElement[]).filter((row) => pageIdOf(row) !== "")
+        : [item],
+    pictureOf: (item) => item.querySelector<HTMLElement>("[data-page]"),
+    onReorder: ({ item, beside, after }) =>
+      workspace.reorder(pageIdOf(item), pageIdOf(beside), after),
+    elsewhere: {
+      onMove: ({ element, x, y, target }) =>
+        pageDropArea()?.over(pageIdOf(element), x, y, target) ?? false,
+      onDrop: () => pageDropArea()?.drop(),
+      into: () => pageDropArea()?.place() ?? null,
+      onEnd: () => pageDropArea()?.end(),
+    },
+  });
   const toggleFold = (open: boolean) => {
     writeFolded(!open);
     setFolded(!open);
@@ -295,7 +321,12 @@ function AppsGroup({
           <SidebarGroupContent ref={list}>
             {/* An app opening adds its row: it fades in where it lands, and the rows below make
                 room; one closing fades out while they close up. */}
-            <SidebarMenu aria-label={S.sidebarApps.title} compact className="relative">
+            <SidebarMenu
+              aria-label={S.sidebarApps.title}
+              compact
+              className="relative"
+              {...reorder.props}
+            >
               <MotionList>
                 {visible.map((row) => {
                   const act: AppRowActs = {
@@ -317,15 +348,7 @@ function AppsGroup({
                       active={!inPanel && activeAppKey === row.key}
                       getMenu={() => menuOf(row, act)}
                       {...act}
-                      canReorder={sort === "default"}
                       onOpen={() => open(row)}
-                      onReorder={(id) => {
-                        if (rows.some((item) => item.page.id === id)) {
-                          workspace.reorder(id, row.page.id);
-                          return true;
-                        }
-                        return false;
-                      }}
                     />
                   );
                 })}
@@ -356,7 +379,7 @@ const ROOM_FOR_WARNING =
 
 /**
  * One open app: its tile (dimmed with a spinner while it builds, with a warning mark when the
- * build failed) and its name; the row drags to reorder under the default order. Its × is always
+ * build failed) and its name; the row drags to another place under the default order. Its × is always
  * there, as a browser tab's is, with the speaker before it while the app sounds or is muted, and
  * "more" on hover.
  */
@@ -367,20 +390,15 @@ function AppMenuRow({
   getMenu,
   audio,
   onToggleAudio,
-  canReorder,
   onOpen,
   onClose,
-  onReorder,
 }: AppRowActs & {
   layoutDependency?: string;
   row: SidebarAppRow;
   active: boolean;
   /** The row's menu, built as it opens. */
   getMenu: () => readonly RowActionItem[];
-  canReorder: boolean;
   onOpen: () => void;
-  /** Drop the page with this id before this row; false when it is not one of the list's. */
-  onReorder: (id: string) => boolean;
 }) {
   const building = row.build === "building";
   const failed = row.build === "failed";
@@ -434,11 +452,7 @@ function AppMenuRow({
       data-app-row={row.key}
       aria-current={active ? "page" : undefined}
       {...(name !== row.title ? { "aria-label": name } : {})}
-      draggable
-      onDragStart={(event) => {
-        event.dataTransfer.setData(PAGE_DRAG_TYPE, row.page.id);
-        event.dataTransfer.effectAllowed = "move";
-      }}
+      data-page={row.page.id}
       onClick={onOpen}
     >
       {/* Room for the ×, the speaker and "more" (a row's own fits one action). */}
@@ -457,15 +471,6 @@ function AppMenuRow({
       <MotionItem
         {...(layoutDependency === undefined ? {} : ({ layoutDependency } as object))}
         render={<SidebarMenuItem />}
-        onDragOver={(event) => {
-          if (canReorder && event.dataTransfer.types.includes(PAGE_DRAG_TYPE))
-            event.preventDefault();
-        }}
-        onDrop={(event) => {
-          if (canReorder && onReorder(event.dataTransfer.getData(PAGE_DRAG_TYPE))) {
-            event.preventDefault();
-          }
-        }}
       >
         {/* Open, no hover hint: the visible name is the title, and the accessible name carries the
             state and the Agent. Folded, the hint is the name. */}

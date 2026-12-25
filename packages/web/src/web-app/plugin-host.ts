@@ -37,7 +37,6 @@ import {
   offerPanel,
   openPanel,
 } from "@prismshadow/penguin-library-session/web";
-import { isOpenPageDrag } from "../lib/page-layout";
 import { navigateApp } from "./page-transitions";
 
 /**
@@ -81,7 +80,6 @@ provideWebHost({
   offerPanel,
   isTabShown,
   currentDockScope,
-  isOpenPageDrag,
   formatDateTime,
   // In the language on screen, which the face is told of with every dictionary switch.
   formatRelativeShort: (iso) => formatRelativeShort(iso, webLocale()),

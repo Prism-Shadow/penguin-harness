@@ -37,6 +37,8 @@ export interface DragSource<T> {
   item: T
   /** The part of it the picture shows, when that is not all of it. */
   picture?: HTMLElement | null
+  /** The part of it that is drawn as the empty place, and carries `data-lifted`, when that is not all of it. */
+  place?: HTMLElement | null
 }
 
 export interface DragOver<T> extends DragSource<T> {
@@ -70,6 +72,8 @@ export interface DragOptions<T> {
   touch?: boolean
   /** Moves the picture up and down only, as a list's row does. */
   axis?: "y"
+  /** Whether it is worth scrolling `box` further up or down (`step`) for it; always, unless this says no. */
+  scrolls?: (box: DOMRect, step: number) => boolean
 }
 
 /** What `useDrag` gives the area: its handlers, a ref for `touch`, and a way to call the drag off. */
@@ -89,7 +93,7 @@ export function edgeScrollStep(at: number, start: number, end: number): number {
 }
 
 /** The nearest box round `from` that scrolls along `axis`. */
-function scrollerOf(from: Element | null, axis: "x" | "y"): Element | null {
+export function scrollerOf(from: Element | null, axis: "x" | "y"): Element | null {
   for (let el = from; el; el = el.parentElement) {
     const room = axis === "x" ? el.scrollWidth > el.clientWidth : el.scrollHeight > el.clientHeight
     if (!room) continue
@@ -104,32 +108,41 @@ const shiftOf = (translate: string) => {
   return { x: x || 0, y: y || 0 }
 }
 
-/** Where an element stands, and how large, once the motions running on it have ended. */
-export function restRect(el: Element): DOMRect {
+/** How far an element is drawn from its place on the page now. */
+function shiftNow({ translate, transform }: CSSStyleDeclaration) {
+  const { x, y } = shiftOf(translate)
+  const m = transform && transform !== "none" ? new DOMMatrix(transform) : { e: 0, f: 0 }
+  return { x: x + m.e, y: y + m.f }
+}
+
+/**
+ * Where an element stands, and how large, once the motions running on it have ended, and on what
+ * holds it up to `within`: a picture that is a part of a row moves with that row.
+ */
+export function restRect(el: Element, within: Element = el): DOMRect {
   const box = el.getBoundingClientRect()
-  const { transform, translate, scale } = getComputedStyle(el)
+  const style = getComputedStyle(el)
   // A pressed card is a little smaller, round its middle.
-  const size = parseFloat(scale) || 1
+  const size = parseFloat(style.scale) || 1
   const [width, height] = [box.width / size, box.height / size]
   let x = box.x + (box.width - width) / 2
   let y = box.y + (box.height - height) / 2
-  if (transform && transform !== "none") {
-    const m = new DOMMatrix(transform)
-    x -= m.e
-    y -= m.f
+  for (let at: Element | null = el; at; at = at === within ? null : at.parentElement) {
+    const shift = shiftNow(at === el ? style : getComputedStyle(at))
+    x -= shift.x
+    y -= shift.y
   }
-  const shift = shiftOf(translate)
-  return new DOMRect(x - shift.x, y - shift.y, width, height)
+  return new DOMRect(x, y, width, height)
 }
 
 /** Where a dragged thing's empty place is on its way to: a list that made room moved it there. */
 function placeOf({ element, picture }: DragSource<unknown>): DOMRect {
-  const own = !picture || picture === element
-  const { x, y, width, height } = restRect(picture ?? element)
-  const now = own ? { x: 0, y: 0 } : shiftOf(getComputedStyle(element).translate)
+  const { x, y, width, height } = restRect(picture ?? element, element)
   const then = shiftOf(element.style.translate)
-  return new DOMRect(x - now.x + then.x, y - now.y + then.y, width, height)
+  return new DOMRect(x + then.x, y + then.y, width, height)
 }
+
+const placed = ({ place, element }: DragSource<unknown>) => place ?? element
 
 /** The picture: a copy of the thing, alone, on a layer over the page that takes every hover. */
 class Picture {
@@ -153,7 +166,8 @@ class Picture {
     box.className = "pk-drag-picture"
     box.inert = true
     Object.assign(box.style, {
-      borderRadius: style.borderRadius,
+      // Without corners of its own it has those of the place it leaves (style-penguin.css).
+      borderRadius: style.borderRadius === "0px" ? "" : style.borderRadius,
       font: style.font,
       letterSpacing: style.letterSpacing,
       color: style.color,
@@ -326,7 +340,7 @@ class Drag<T> {
     if (!this.lifted) return
     // On the page only now: whatever is asked of the page after it lays the picture out first.
     this.picture!.show()
-    source.element.dataset.lifted = ""
+    placed(source).dataset.lifted = ""
     // Text the press began to select on its way.
     getSelection()?.removeAllRanges()
   }
@@ -364,7 +378,7 @@ class Drag<T> {
       const r = box === document.documentElement ? new DOMRect(0, 0, innerWidth, innerHeight) : box!.getBoundingClientRect()
       const across = axis === "x" ? y >= r.top && y <= r.bottom : x >= r.left && x <= r.right
       const step = across && (axis === "x" ? edgeScrollStep(x, r.left, r.right) : edgeScrollStep(y, r.top, r.bottom))
-      if (!step) continue
+      if (!step || (axis === "y" && this.options().scrolls?.(r, step) === false)) continue
       this.frame = requestAnimationFrame(() => {
         const side = axis === "x" ? "scrollLeft" : "scrollTop"
         const before = box![side]
@@ -391,7 +405,7 @@ class Drag<T> {
     const arrived = () => {
       this.store?.()
       if (this.settling === picture) this.settling = null
-      delete over.element.dataset.lifted
+      delete placed(over).dataset.lifted
     }
     this.store = (leaving) => {
       this.store = null
@@ -411,7 +425,8 @@ class Drag<T> {
         if (this.settling !== picture) return
         const to = (typeof settle === "function" ? (settle as () => DragSettle)() : settle) ?? over.picture ?? over.element
         const goal = "into" in to ? to.into : to
-        if (goal.isConnected) picture.settle(restRect(goal), goal !== to, arrived)
+        const row = over.element.contains(goal) ? over.element : goal
+        if (goal.isConnected) picture.settle(restRect(goal, row), goal !== to, arrived)
       })
     }
     this.settling = picture
@@ -443,9 +458,9 @@ class Drag<T> {
     this.swallowClick(released)
     this.options().onEnd?.(source, false)
     this.settling = picture
-    picture.settle(restRect(source.picture ?? source.element), false, () => {
+    picture.settle(restRect(source.picture ?? source.element, source.element), false, () => {
       if (this.settling === picture) this.settling = null
-      delete source.element.dataset.lifted
+      delete placed(source).dataset.lifted
     })
   }
 

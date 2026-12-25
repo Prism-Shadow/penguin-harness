@@ -768,6 +768,8 @@ export const zh = {
     closeOtherTabs: "关闭其他面板",
     /** The dock header's ×: the dock hides, its tabs stay for the next open. */
     hideDock: "收起侧边栏",
+    /** On the place an app dragged from the sidebar would take. */
+    openOnRight: "在右侧打开",
     moveToRight: "移到右侧",
     moveToBottom: "移到下方",
     /** The "+" menu's last entry: the whole dock with all its tabs goes to the other edge. */
