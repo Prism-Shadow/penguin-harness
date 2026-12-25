@@ -15,6 +15,7 @@ import {
   useFrameUnsaved,
 } from "../src/lib/frame-unsaved";
 import { S } from "../src/lib/strings";
+import { leavesUnsaved } from "../src/lib/unsaved/navigation-guard";
 import { UnsavedPrompt } from "../src/lib/unsaved/unsaved-prompt";
 import { button, click, dialogs, mount, run, settle, unmountAll } from "./helpers/dom";
 
@@ -113,6 +114,21 @@ describe("a running app", () => {
     await click(button(S.common.discard));
     await settle();
     expect(step).toHaveBeenCalledTimes(2);
+  });
+
+  it("holds the way to another Project's company, and no other page's", async () => {
+    await open();
+    const holds = (pathname: string) =>
+      leavesUnsaved({
+        currentLocation: { pathname: "/apps", search: "?app=quotes" },
+        nextLocation: { pathname, search: "" },
+      } as Parameters<typeof leavesUnsaved>[0]);
+    expect(holds("/org/two")).toBe(false);
+    await say(unsaved(true));
+    expect(holds("/org/two")).toBe(true);
+    expect(holds("/org/two/tickets")).toBe(true);
+    expect(holds("/org/one/tickets")).toBe(false);
+    expect(holds("/chat/new")).toBe(false);
   });
 
   it("leaves nothing behind once it is gone", async () => {
