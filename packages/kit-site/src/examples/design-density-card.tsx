@@ -33,10 +33,12 @@ export function DesignDensityCard() {
         {/* Top padding: a bracket left of the card, over the band's 16px. */}
         <span aria-hidden className="absolute top-0 right-full me-1.5 flex h-4 items-center gap-1">
           <span className={mark}>16</span>
+          {/* ui-allow hand-box: the bracket of a measure */}
           <span className="border-ring h-full w-1.5 border-y border-l" />
         </span>
         {/* Left padding: a bracket under the card, across the band's 16px. */}
         <span aria-hidden className="absolute top-full left-0 mt-1.5 flex w-4 flex-col items-center gap-1">
+          {/* ui-allow hand-box: the bracket of a measure */}
           <span className="border-ring h-1.5 w-full border-x border-b" />
           <span className={mark}>16</span>
         </span>
@@ -49,6 +51,7 @@ export function DesignDensityCard() {
                 {i === 0 ? (
                   <span aria-hidden className="absolute inset-y-0 right-full me-5.5 flex items-center gap-1">
                     <span className={mark}>36</span>
+                    {/* ui-allow hand-box: the bracket of a measure */}
                     <span className="border-ring h-full w-1.5 border-y border-l" />
                   </span>
                 ) : null}
@@ -61,6 +64,7 @@ export function DesignDensityCard() {
               <span aria-hidden className={`${band} inset-y-0 right-full w-2`} />
               {/* The gap: a bracket under the card, across the 8px between the buttons. */}
               <span aria-hidden className="absolute top-full right-full mt-5.5 flex w-2 flex-col items-center gap-1">
+                {/* ui-allow hand-box: the bracket of a measure */}
                 <span className="border-ring h-1.5 w-full border-x border-b" />
                 <span className={mark}>8</span>
               </span>

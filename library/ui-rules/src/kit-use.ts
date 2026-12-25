@@ -114,7 +114,9 @@ const GROUND =
 const FRAMED = /^(border(-[1-9])?|ring(-[1-9])?|shadow(-(?!none)\w+)?)$/;
 const FILLED = /^bg-(?!transparent|none|clip|origin|cover|center|no-repeat|\[length)/;
 /** As thin as a bar, a line, a mark or a dot. */
-const THIN = /^(h|w|size)-(px|[0-6](\.5)?|\[.*\])$/;
+const THIN = /^(h|w|size)-(px|[0-6](\.\d+)?|\[(\d{0,2}(\.\d+)?px|[01]?(\.\d+)?r?em)\])$/;
+/** The ground a row gets under the pointer. */
+const ROW_LIGHT = /^bg-(muted|secondary)(\/|$)/;
 /** What a part has from the library: a line, a shadow, a ground. How round it is, the screen may say. */
 const FRAME =
   /^(border(-[trblxy])?(-[1-9])?|border-dashed|ring(-[1-9])?|shadow(-(?!none)\w+)?|bg-(?!transparent|none|clip|origin|cover|center|no-repeat|\[length)\S+)$/;
@@ -151,12 +153,18 @@ export const MAKES_A_PART: ReadonlySet<HandKind> = new Set([
  * that lights up. The ground of a whole page or of one side of it is no part.
  */
 function square(own: readonly ClassToken[], tag: string): boolean {
-  const at = (c: ClassToken) => !c.variants.some((v) => /^(before|after|placeholder)$/.test(v));
+  // Of the element itself: not of its text, of what is in it or of what it draws before a word.
+  const itself = (c: ClassToken) =>
+    !reaches(c) && !c.variants.some((v) => /^(before|after|placeholder|selection|marker)$/.test(v));
   const has = (pattern: RegExp, still = false) =>
-    own.some((c) => pattern.test(c.utility) && at(c) && (!still || c.variants.length === 0));
+    own.some((c) => pattern.test(c.utility) && itself(c) && (!still || c.variants.length === 0));
   if (has(FRAMED, true) && !has(/^(border|ring|shadow)-transparent$/, true)) return true;
   if (has(/^bg-accent(-|\/|$)/)) return true;
-  const painted = /\bstyle=\{\{[^}]*\bbackground(Color)?\b/.test(tag);
+  if (own.some((c) => c.variants.includes("hover") && ROW_LIGHT.test(c.utility) && itself(c)))
+    return true;
+  // Nothing in it, no ground, and a line on one side: it is there to be that line.
+  if (/\/>$/.test(tag) && !has(FILLED) && has(/^border-[trblxyse](-[1-9])?$/, true)) return true;
+  const painted = /\bstyle=\{\{[^]*?\bbackground(Color)?\b/.test(tag);
   return (has(FILLED) && has(THIN)) || (painted && (has(THIN) || has(SHAPED)));
 }
 

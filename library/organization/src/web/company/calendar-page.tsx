@@ -761,6 +761,7 @@ export function CalendarPage() {
         {/* The hour rules: one hairline per hour, under the slots (a border on each slot drew
             every hour as a tile of its own). */}
         {Array.from({ length: 23 }, (_, h) => (
+          // ui-allow hand-box: an hour's line, fainter than the kit's, as twenty-three of them stand together
           <div
             key={`rule-${h}`}
             aria-hidden

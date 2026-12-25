@@ -6,7 +6,7 @@
     "excused-role": 2
   },
   "library/organization": {
-    "excused-box": 2,
+    "excused-box": 3,
     "excused-raw-control": 1,
     "excused-width": 1
   },
@@ -40,7 +40,7 @@
     "excused-width": 10
   },
   "packages/kit-site": {
-    "box": 178,
+    "box": 180,
     "css": 1,
     "fixed-color": 23,
     "forced": 10,
@@ -74,7 +74,7 @@
   },
   "packages/kit-site/src/examples": {
     "browser-dialog": 1,
-    "excused-box": 18,
+    "excused-box": 22,
     "excused-color": 1,
     "excused-frame": 2,
     "excused-resized": 1,

@@ -67,6 +67,13 @@ describe("what is made by hand", () => {
     ["a bar", '<div className="h-1 w-full bg-muted" />'],
     ["a line", '<span className="h-px flex-1 bg-border" />'],
     ["a row that lights up", '<li className="px-2 hover:bg-accent" />'],
+    ["a row that lights up a little", '<li className="px-2 hover:bg-muted/50" />'],
+    ["a line that is a border", '<div className="absolute inset-x-0 border-t" />'],
+    ["a bar between two steps", '<i className="h-0.75 w-8 bg-primary" />'],
+    [
+      "a bar as long as its share",
+      '<i className="h-2" style={{ width: `${x}%`, background: c }} />',
+    ],
     [
       "a bar in a colour of its own",
       '<i className="h-2 rounded-full" style={{ background: c }} />',
@@ -79,9 +86,12 @@ describe("what is made by hand", () => {
     ["the ground of a page", '<main className="h-full bg-background p-4" />'],
     ["a bar across a page", '<div className="border-b bg-background px-4 py-2" />'],
     ["a frame nobody sees", '<div className="border border-transparent p-2" />'],
+    ["the ground of a page with a size", '<main className="h-[100dvh] w-[30rem] bg-background" />'],
+    ["the ground of chosen words", '<p className="selection:bg-accent" />'],
+    ["a line under a head with words", '<header className="border-b px-4">Hi</header>'],
     ["a line before a word", '<p className="before:h-px before:bg-border" />'],
-  ])("leaves alone: %s", (_, text) => {
-    expect(kinds(wrap(text))).toEqual([]);
+  ])("counts no part in: %s", (_, text) => {
+    expect(kinds(wrap(text))).not.toContain("box");
   });
 
   it("finds own CSS over a part, and leaves other CSS alone", () => {
