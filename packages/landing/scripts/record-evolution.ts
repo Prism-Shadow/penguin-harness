@@ -86,8 +86,8 @@ const PROGRAM_CASES: readonly string[] = ["refund-bot"];
 
 /** SHA-256 of the text of each case, which the page's runs have to be made with. */
 const REQUESTS: Readonly<Record<string, string>> = {
-  "refund-bot.zh": "671cf39dd77531dfe7342c764fe759736c982746fc9ddfe5c76b6caabf602b63",
-  "refund-bot.en": "2404496ad6520892758d0acc9ba4a77b4fcc8fb3dec7e49b370fc24ec233238e",
+  "refund-bot.zh": "806c5673c20ccd17b6473f0a25d8d3944a65bd176e86ff341be65061eeb78b7c",
+  "refund-bot.en": "a7274c4962b2ae8648447dd98a822bf07029d28310e023efb55a97ec7ed6dab0",
   "settlement.zh": "e145fe9ab7bbe41e990203251c30cdcabdc84f972aa2cc2f18024889d5517923",
   "settlement.en": "6a5afc8b6bcd95aa204acd780a5ca0393f7eaafcc6d988605bbd73f9af018d27",
   "fare.zh": "d3b6dd7af812fb1180609d990a94795e9c68637ee2fad9d1a993121291d5581d",

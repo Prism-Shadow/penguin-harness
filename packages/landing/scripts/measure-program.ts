@@ -25,20 +25,20 @@ import { parseArgs } from "node:util";
 /** The final program has to pass this many of 100 trials more than the first one. */
 const LEAST_GAIN = 8;
 
-/** SHA-256 of each pool file, frozen before the first run it is used for. */
-const FROZEN: Readonly<Record<string, string>> = {
-  "refund-bot.zh": "9883172724e627f9c5fad98bcb012ff0d065bdc3b21062059764ba0f4d30a831",
-  // Holds no program made with the mode off yet, so every English run is refused until it does.
-  "refund-bot.en": "ba6df5052a98b5c4b58c4ed9c32aab0ba9d5dc454654e59c09bc105198d3edd3",
-};
+/**
+ * SHA-256 of each pool file, frozen before the first run it is used for. None is frozen yet with
+ * programs made for the present text of the case, so every run is refused until one is.
+ */
+const FROZEN: Readonly<Record<string, string>> = {};
 
 /**
  * SHA-256 of the request that a pool's programs with the mode off were made for. They say nothing
  * about a run that was asked for something else.
  */
 const MODE_OFF_MADE_FOR: Readonly<Record<string, string>> = {
-  // The text in use until 2026-12-24, which set a limit of 100 lines.
-  "refund-bot.zh": "cf81737e8f1a85b151c7b13cb40cd880338bfcfcf541e08d8bb9554eb3a40216",
+  // The text that asks for short code, in use since 2026-12-25.
+  "refund-bot.zh": "806c5673c20ccd17b6473f0a25d8d3944a65bd176e86ff341be65061eeb78b7c",
+  "refund-bot.en": "a7274c4962b2ae8648447dd98a822bf07029d28310e023efb55a97ec7ed6dab0",
 };
 
 interface Input {
