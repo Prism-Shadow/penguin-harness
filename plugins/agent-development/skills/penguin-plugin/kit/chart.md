@@ -2,7 +2,7 @@
 
 Charts built on Recharts, styled by the kit.
 
-Import from `@prismshadow/penguin-kit`: `ChartContainer`, `ChartTooltip`, `ChartTooltipContent`, `ChartLegend`, `ChartLegendContent`, `ChartKey`, `ChartSwatch`, `ChartStyle`, `useChartTween`.
+Import from `@prismshadow/penguin-kit`: `ChartContainer`, `ChartBar`, `ChartTooltip`, `ChartTooltipContent`, `ChartLegend`, `ChartLegendContent`, `ChartKey`, `ChartSwatch`, `ChartStyle`, `useChartTween`.
 
 ## Props
 
@@ -48,7 +48,7 @@ export function MyChart() {
 }
 ```
 
-The kit doesn’t wrap Recharts, so the Recharts docs apply as they are.
+The kit doesn’t wrap Recharts, so the Recharts docs apply as they are. The one part that takes a Recharts part’s place is `ChartBar`, for charts with many bars.
 
 Pass `isAnimationActive={false}` to every series, as the examples here do, so charts don’t animate in when the page loads. When what a series shows changes later (a series toggle, new figures), spread `useChartTween(key)` on it instead: it draws settled on load and tweens each change of `key` from the old marks on the kit’s enter duration, as the interactive bar chart at the top does.
 

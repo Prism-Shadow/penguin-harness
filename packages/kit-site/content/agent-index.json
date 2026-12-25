@@ -39,7 +39,7 @@
         { "meet": "rows with a title and a line under it", "parts": ["item", "motion-list", "glide-highlight"] },
         { "meet": "columns of data, wider than a phone too", "parts": ["table"], "flow": "long-content" },
         { "meet": "many rows to sort, filter and page through", "parts": ["data-table", "pagination"], "flow": "search-and-filter" },
-        { "meet": "label and value pairs, short facts", "parts": ["description-list", "meta-line"] },
+        { "meet": "label and value pairs, short facts", "parts": ["description-list", "meta-line", "icon-text"] },
         { "meet": "one figure with its change", "parts": ["stat", "animated-number"] },
         { "meet": "figures over time or parts of a whole", "parts": ["chart", "usage-bar"] },
         { "meet": "one subject in a box", "parts": ["card", "entity-card"] },
@@ -82,7 +82,7 @@
         { "meet": "parts of one page", "parts": ["section", "separator", "toc"] },
         { "meet": "two or more views of one thing", "parts": ["tabs", "tab-bar"] },
         { "meet": "details that open on demand", "parts": ["fold", "collapsible", "accordion"] },
-        { "meet": "a list beside the page, panes to drag", "parts": ["sidebar", "resizable"] },
+        { "meet": "a list beside the page, panes to drag", "parts": ["list-detail", "sidebar", "resizable"] },
         { "meet": "a way back, places to go", "parts": ["breadcrumb", "navigation-menu", "destination-grid"] },
         { "meet": "a frame for a whole app of ours", "parts": ["app-shell", "title-bar", "dock", "floating-panel", "floating-ball", "direction"] }
       ]
