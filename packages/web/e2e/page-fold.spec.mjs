@@ -647,14 +647,14 @@ test("a panel that has just made room for the sidebar comes back from the edge",
 });
 
 /**
- * Presses the sidebar's button beside a panel in full screen, and again after `turnAt` ms, and tells
- * of each frame, as it was painted, where the card's edge stood, the panel's first tab and what its
+ * Presses the sidebar's button beside a panel in full screen, and again after `turnAt` ms, with the
+ * machine `busy` for as many ms in the frame that answers that, and tells of each frame, as it was painted, where the card's edge stood, the panel's first tab and what its
  * body shows first, whether the tab is seen there, and where the panel and the last button of its
  * header ended.
  */
-const foldBesideGrown = (page, side, turnAt) =>
+const foldBesideGrown = (page, side, turnAt, busy = 0) =>
   page.evaluate(
-    async ({ side, turnAt }) => {
+    async ({ side, turnAt, busy }) => {
       const dock = document.querySelector(`.pk-dock[data-side="${side}"]`);
       const shown = (el) => el.getClientRects().length > 0;
       const app = document.querySelector('[data-pane="right"] h1');
@@ -696,12 +696,21 @@ const foldBesideGrown = (page, side, turnAt) =>
         read();
         if (!turned && performance.now() - start >= turnAt) {
           turned = true;
+          // Once the shell has turned: the page has its place in the frame after the next one.
+          const shell = new MutationObserver(() => {
+            shell.disconnect();
+            requestAnimationFrame(() => {
+              const until = performance.now() + busy;
+              while (performance.now() < until);
+            });
+          });
+          shell.observe(document.querySelector(".ui-shell"), { attributeFilter: ["data-sidebar"] });
           press();
         }
       }
       return frames;
     },
-    { side, turnAt },
+    { side, turnAt, busy },
   );
 
 for (const [name, side, pick] of [
@@ -738,15 +747,17 @@ for (const [name, side, pick] of [
       folded.body + ((open.body - folded.body) * (card - folded.card)) / (open.card - folded.card);
     const tabAt = ({ card }) => Math.max(folded.tab, card + open.tab - open.card);
 
-    for (const [way, isFolded, turnAt] of [
+    for (const [way, isFolded, turnAt, busy] of [
       ["folding", false],
       ["unfolding", true],
       ["folding, turned back", false, 100],
       ["unfolding, turned back", true, 100],
+      ["folding, turned back on a busy machine", false, 100, 70],
+      ["unfolding, turned back on a busy machine", true, 100, 70],
     ]) {
       await foldSidebar(page, isFolded);
       await page.waitForTimeout(600);
-      const frames = await foldBesideGrown(page, side, turnAt);
+      const frames = await foldBesideGrown(page, side, turnAt, busy);
       const rest = (turnAt === undefined) === isFolded ? open : folded;
       expect.soft(frames.length, `${way}: frames`).toBeGreaterThan(10);
       expect.soft(frames.at(-1), `${way}: the end`).toEqual({
