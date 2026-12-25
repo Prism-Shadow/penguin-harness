@@ -26,6 +26,7 @@ import {
   type KubaiIconComponent,
 } from "kubai-icons-react/line"
 import { NavIcon } from "../site/nav-icon"
+import { TwoLines } from "../site/two-lines"
 
 import {
   Avatar,
@@ -152,10 +153,7 @@ function MachineSwitcher({
                 <NavIcon icon={activeMachine.logo} />
               </AvatarFallback>
             </Avatar>
-            <div className="grid flex-1 text-left text-sm leading-tight">
-              <span className="truncate font-medium">{activeMachine.name}</span>
-              <span className="truncate text-xs">{activeMachine.detail}</span>
-            </div>
+            <TwoLines title={activeMachine.name} note={activeMachine.detail} />
             <NavIcon icon={ChevronsUpDownIcon} className="ml-auto" />
           </DropdownMenuTrigger>
           <DropdownMenuContent
@@ -325,10 +323,7 @@ function NavUser({
               <AvatarImage src={user.avatar} alt={user.name} />
               <AvatarFallback />
             </Avatar>
-            <div className="grid flex-1 text-left text-sm leading-tight">
-              <span className="truncate font-medium">{user.name}</span>
-              <span className="truncate text-xs">{user.email}</span>
-            </div>
+            <TwoLines title={user.name} note={user.email} />
             <NavIcon icon={ChevronsUpDownIcon} className="ml-auto" />
           </DropdownMenuTrigger>
           <DropdownMenuContent
@@ -344,10 +339,7 @@ function NavUser({
                     <AvatarImage src={user.avatar} alt={user.name} />
                     <AvatarFallback />
                   </Avatar>
-                  <div className="grid flex-1 text-left text-sm leading-tight">
-                    <span className="truncate font-medium">{user.name}</span>
-                    <span className="truncate text-xs">{user.email}</span>
-                  </div>
+                  <TwoLines title={user.name} note={user.email} />
                 </div>
               </DropdownMenuLabel>
             </DropdownMenuGroup>

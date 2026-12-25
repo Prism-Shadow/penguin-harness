@@ -24,7 +24,7 @@ const chartConfig = {
 
 export default function ChartSparklineArea() {
   return (
-    <Card className="gap-0 overflow-hidden pb-0">
+    <Card className="gap-0">
       <CardHeader>
         <CardDescription>Model spend this week</CardDescription>
         <CardTitle className="text-2xl tabular-nums">$46.20</CardTitle>
@@ -44,7 +44,7 @@ export default function ChartSparklineArea() {
           />
         </AreaChart>
       </ChartContainer>
-      <CardFooter className="text-muted-foreground border-t py-3 text-sm">Up $8.10 on last week</CardFooter>
+      <CardFooter className="text-muted-foreground">Up $8.10 on last week</CardFooter>
     </Card>
   )
 }

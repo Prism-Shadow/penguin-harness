@@ -41,15 +41,19 @@ import {
   CardHeader,
   CardTitle,
   ChartContainer,
+  ChartKey,
   ChartTooltip,
   ChartTooltipContent,
   Checkbox,
+  CodeBlock,
+  CodeBlockContent,
   DiffStat,
   Field,
   FieldContent,
   FieldDescription,
   FieldGroup,
   FieldLabel,
+  InlineCode,
   InputGroup,
   InputGroupAddon,
   InputGroupButton,
@@ -60,6 +64,7 @@ import {
   ItemActions,
   ItemContent,
   ItemDescription,
+  ItemFooter,
   ItemGroup,
   ItemMedia,
   ItemTitle,
@@ -74,6 +79,8 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
+  Status,
+  StatusDot,
   Switch,
   StatusIcon,
   Tabs,
@@ -139,9 +146,7 @@ function Sessions() {
 function withCode(text: string) {
   return text.split("`").map((part, i) =>
     i % 2 ? (
-      <code key={i} className="text-foreground font-mono text-[0.92em]">
-        {part}
-      </code>
+      <InlineCode key={i}>{part}</InlineCode>
     ) : (
       part
     )
@@ -154,16 +159,16 @@ function Approval() {
     <Card data-card="approval">
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
-          <TerminalIcon className="text-warning size-4" />
+          <TerminalIcon className="text-warning-mark size-4" />
           {c.approval.title}
         </CardTitle>
         <CardDescription>{c.approval.description}</CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-3">
         {/* The whole command wraps: a person approves what they can read, the trailing flags included. */}
-        <pre className="bg-code text-code-foreground rounded-md border px-3 py-2.5 font-mono text-[12.5px] leading-relaxed whitespace-pre-wrap wrap-anywhere">
-          <code>{c.approval.command}</code>
-        </pre>
+        <CodeBlock size="sm">
+          <CodeBlockContent wrap>{c.approval.command}</CodeBlockContent>
+        </CodeBlock>
         <p className="text-muted-foreground text-sm">{withCode(c.approval.reason)}</p>
       </CardContent>
       <CardFooter className="gap-2">
@@ -277,7 +282,11 @@ function Machines() {
               </ItemContent>
               <ItemActions>
                 <Badge variant={m.online ? "secondary" : "outline"}>
-                  {m.online ? <span aria-hidden className="bg-success size-1.5 rounded-full" /> : null}
+                  {m.online ? (
+                    <Status status="success">
+                      <StatusDot />
+                    </Status>
+                  ) : null}
                   {m.status}
                 </Badge>
               </ItemActions>
@@ -371,7 +380,7 @@ function Workspace() {
           {c.items.map((label, i) => {
             const Icon = icons[i]
             return (
-              <Item key={label} size="xs" className={i === 0 ? "bg-accent" : undefined} render={<a href="#" onClick={(e) => e.preventDefault()} />}>
+              <Item key={label} size="xs" selected={i === 0} render={<a href="#" onClick={(e) => e.preventDefault()} />}>
                 <ItemMedia variant="icon">
                   <NavIcon icon={Icon} />
                 </ItemMedia>
@@ -428,7 +437,7 @@ function Changes() {
             return (
               <Item key={f.path} size="xs">
                 <ItemContent className="min-w-0">
-                  <ItemTitle className="w-full font-mono text-[13px]">
+                  <ItemTitle className="w-full font-mono text-13">
                     <span className="truncate" title={f.path}>
                       {name}
                     </span>
@@ -509,34 +518,32 @@ function Budget() {
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
         {/* The legend names the segments every bar is split into, in the bars' own colors. */}
-        <ul className="text-muted-foreground flex flex-wrap gap-x-4 gap-y-1 text-xs" aria-hidden>
-          {c.agents.map((a, i) => (
-            <li key={a} className="flex items-center gap-1.5">
-              <span className="size-2 shrink-0 rounded-[2px]" style={{ background: `var(--chart-${i + 1})` }} />
-              {a}
-            </li>
-          ))}
-        </ul>
-        <ul className="flex flex-col gap-3">
+        <ChartKey
+          aria-hidden
+          className="justify-start"
+          items={c.agents.map((a, i) => ({ key: a, label: a, color: `var(--kind-${i + 1})` }))}
+        />
+        <ItemGroup>
           {c.projects.map((p) => {
             const total = p.parts.reduce((a, b) => a + b, 0)
             return (
-              <li key={p.name} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1">
-                <span className="truncate text-sm" title={p.name}>
-                  {p.name}
-                </span>
-                <span className="text-muted-foreground text-sm tabular-nums">{"$" + total.toFixed(2)}</span>
-                <UsageBar
-                  size="sm"
-                  max={largest}
-                  label={p.name}
-                  className="col-span-2"
-                  items={p.parts.map((value, i) => ({ key: c.agents[i], label: c.agents[i], value, display: "$" + value.toFixed(2) }))}
-                />
-              </li>
+              <Item key={p.name} size="xs">
+                <ItemContent>
+                  <ItemTitle>{p.name}</ItemTitle>
+                </ItemContent>
+                <ItemActions className="text-muted-foreground text-sm tabular-nums">{"$" + total.toFixed(2)}</ItemActions>
+                <ItemFooter>
+                  <UsageBar
+                    size="sm"
+                    max={largest}
+                    label={p.name}
+                    items={p.parts.map((value, i) => ({ key: c.agents[i], label: c.agents[i], value, display: "$" + value.toFixed(2) }))}
+                  />
+                </ItemFooter>
+              </Item>
             )
           })}
-        </ul>
+        </ItemGroup>
       </CardContent>
     </Card>
   )
@@ -548,14 +555,14 @@ function useContent() {
 }
 
 /**
- * ui.shadcn.com's wall: four columns of cards from xl (two from md, one on a phone), 20px card
- * padding on 24px corners, and the wall fading out at its foot instead of ending on a ragged edge.
+ * ui.shadcn.com's wall: four columns of cards from xl (two from md, one on a phone),
+ * and the wall fading out at its foot instead of ending on a ragged edge.
  */
 export function HomeCards() {
   const column = "flex min-w-0 flex-col gap-6"
   return (
     <div
-      className="grid grid-cols-1 gap-6 md:grid-cols-2 xl:grid-cols-4 [&_[data-slot=card]]:rounded-[24px] [&_[data-slot=card]:not([data-size=sm])]:[--card-spacing:--spacing(5)]"
+      className="grid grid-cols-1 gap-6 md:grid-cols-2 xl:grid-cols-4"
       data-cards
     >
       <div className={column}>

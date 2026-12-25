@@ -9,7 +9,19 @@ import {
 } from "kubai-icons-react"
 import { ChevronDownIcon, PlusIcon } from "kubai-icons-react/line"
 
-import { cn, ModelSelectorLogo } from "@prismshadow/penguin-kit"
+import {
+  Card,
+  CardAction,
+  CardContent,
+  CardHeader,
+  CardTitle,
+  Item,
+  ItemContent,
+  ItemGroup,
+  ItemMedia,
+  ItemTitle,
+  ModelSelectorLogo,
+} from "@prismshadow/penguin-kit"
 
 import { brandMark } from "../site/brand-mark"
 import { NavIcon } from "../site/nav-icon"
@@ -30,37 +42,49 @@ export function DesignIconSets() {
   return (
     <div className="grid w-full max-w-md grid-cols-1 gap-6 sm:grid-cols-2">
       <figure className="flex flex-col gap-2">
-        <ul className="bg-sidebar text-sidebar-foreground flex flex-col gap-0.5 rounded-lg border p-2 text-sm">
+        <Card size="sm">
           {/* Controls stay in Kubai's line style; only destinations take a colour. */}
-          <li className="text-muted-foreground flex h-8 items-center gap-1 px-2 text-xs font-medium">
-            <span className="min-w-0 flex-1 truncate">Workspace</span>
-            <NavIcon icon={ChevronDownIcon} aria-hidden />
-            <NavIcon icon={PlusIcon} aria-hidden />
-          </li>
-          {nav.map((item) => (
-            <li
-              key={item.label}
-              className={cn(
-                "flex h-8 items-center gap-2 rounded-md px-2",
-                item.active && "bg-sidebar-accent text-sidebar-accent-foreground font-medium",
-              )}
-            >
-              <NavIcon icon={item.icon} aria-hidden />
-              {item.label}
-            </li>
-          ))}
-        </ul>
+          <CardHeader>
+            <CardTitle>Workspace</CardTitle>
+            <CardAction>
+              <NavIcon icon={ChevronDownIcon} aria-hidden />
+              <NavIcon icon={PlusIcon} aria-hidden />
+            </CardAction>
+          </CardHeader>
+          <CardContent>
+            <ItemGroup className="gap-0.5">
+              {nav.map((item) => (
+                <Item key={item.label} size="xs" selected={item.active}>
+                  <ItemMedia variant="icon">
+                    <NavIcon icon={item.icon} aria-hidden />
+                  </ItemMedia>
+                  <ItemContent>
+                    <ItemTitle>{item.label}</ItemTitle>
+                  </ItemContent>
+                </Item>
+              ))}
+            </ItemGroup>
+          </CardContent>
+        </Card>
         <figcaption className="text-muted-foreground text-xs">Kubai · PenguinHarness sidebar</figcaption>
       </figure>
       <figure className="flex flex-col gap-2">
-        <ul className="bg-popover text-popover-foreground flex flex-col gap-0.5 rounded-lg border p-2 text-sm">
-          {models.map((m) => (
-            <li key={m.provider} className="flex h-8 items-center gap-2 rounded-md px-2">
-              <ModelSelectorLogo provider={m.provider}>{brandMark(m.provider)}</ModelSelectorLogo>
-              <span className="min-w-0 truncate">{m.name}</span>
-            </li>
-          ))}
-        </ul>
+        <Card size="sm">
+          <CardContent>
+            <ItemGroup className="gap-0.5">
+              {models.map((m) => (
+                <Item key={m.provider} size="xs">
+                  <ItemMedia>
+                    <ModelSelectorLogo provider={m.provider}>{brandMark(m.provider)}</ModelSelectorLogo>
+                  </ItemMedia>
+                  <ItemContent>
+                    <ItemTitle>{m.name}</ItemTitle>
+                  </ItemContent>
+                </Item>
+              ))}
+            </ItemGroup>
+          </CardContent>
+        </Card>
         <figcaption className="text-muted-foreground text-xs">Simple Icons · brand marks</figcaption>
       </figure>
     </div>

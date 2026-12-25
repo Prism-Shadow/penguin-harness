@@ -7,6 +7,11 @@ import {
   CardDescription,
   CardHeader,
   CardTitle,
+  Heading,
+  Item,
+  ItemContent,
+  ItemFooter,
+  ItemTitle,
   Kbd,
   Progress,
   Stat,
@@ -123,27 +128,29 @@ export default function LandingBento() {
   return (
     <main className="mx-auto flex min-h-svh w-full max-w-6xl flex-col gap-10 px-4 py-16 sm:px-8 sm:py-24">
       <header className="flex max-w-2xl flex-col gap-3">
-        <h1 className="font-heading text-3xl leading-tight font-semibold tracking-tight text-balance break-keep wrap-break-word sm:text-4xl">{phrases(t.heading)}</h1>
+        <Heading level={1} className="text-3xl break-keep sm:text-4xl">
+          {phrases(t.heading)}
+        </Heading>
       </header>
 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-6">
         <Cell title={t.approve.title} text={t.approve.text} className="md:col-span-4">
-          <div className="bg-background flex flex-col gap-3 rounded-lg border p-3">
-            <div className="flex items-center gap-2 text-sm">
-              {/* Waiting for the person: the hourglass, as on every screen that shows this command. */}
-              <StatusIcon status="pending" className="size-4" />
-              <code className="min-w-0 flex-1 truncate font-mono text-xs">{t.command}</code>
-              <SmartphoneIcon className="text-muted-foreground size-4 shrink-0" />
-            </div>
-            <div className="flex flex-wrap justify-end gap-2">
+          <Item variant="outline" size="sm">
+            {/* Waiting for the person: the hourglass, as on every screen that shows this command. */}
+            <StatusIcon status="pending" className="size-4" />
+            <ItemContent>
+              <ItemTitle className="font-mono text-xs">{t.command}</ItemTitle>
+            </ItemContent>
+            <SmartphoneIcon className="text-muted-foreground size-4 shrink-0" />
+            <ItemFooter className="flex-wrap justify-end gap-2">
               <Button size="sm" variant="outline" tabIndex={-1}>
                 {t.deny}
               </Button>
               <Button size="sm" tabIndex={-1}>
                 {t.allow}
               </Button>
-            </div>
-          </div>
+            </ItemFooter>
+          </Item>
         </Cell>
 
         <Cell title={t.machines.title} text={t.machines.text} className="md:col-span-2">

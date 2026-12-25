@@ -10,18 +10,10 @@ import { usd, weeklyBudget, weeklyBudgetPercent } from "../blocks/demo-data"
 
 const html = `<!doctype html>
 <html>
-  <head>
-    <style>
-      body { font: 15px/1.5 system-ui, sans-serif; margin: 24px; }
-      h1 { font-size: 20px; margin: 0 0 8px; }
-      .bar { height: 10px; border-radius: 5px; background: light-dark(#e6ebf2, #2a2f3a); overflow: hidden; }
-      .bar > div { height: 100%; width: ${weeklyBudgetPercent}%; background: light-dark(#2f6fde, #6b9cf5); }
-    </style>
-  </head>
-  <body>
-    <h1>Weekly spend</h1>
+  <body style="font: 15px/1.5 system-ui, sans-serif; margin: 1.5rem">
+    <h2>Weekly spend</h2>
     <p>${usd(weeklyBudget.spent)} of the ${usd(weeklyBudget.limit)} budget, <span id="pct"></span> used.</p>
-    <div class="bar"><div></div></div>
+    <progress max="100" value="${weeklyBudgetPercent}" style="width: 100%"></progress>
     <script>document.getElementById("pct").textContent = "${weeklyBudgetPercent}%"</script>
   </body>
 </html>`

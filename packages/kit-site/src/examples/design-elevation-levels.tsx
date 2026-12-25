@@ -18,7 +18,9 @@ const levels = [
  */
 export function DesignElevationLevels() {
   return (
+    // ui-allow hand-box: the grey layer this picture shows
     <div className="bg-chrome w-full max-w-xl rounded-xl p-2 sm:p-3">
+      {/* ui-allow hand-box: the sheet on it, with its own edge */}
       <div className="bg-background shadow-sheet ring-edge-soft grid grid-cols-2 gap-x-4 gap-y-6 rounded-xl p-4 ring-1 sm:grid-cols-4 sm:p-5">
         {levels.map((l) => (
           <figure key={l.spec} className="flex flex-col gap-2">

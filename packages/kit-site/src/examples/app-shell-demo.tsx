@@ -26,7 +26,6 @@ import {
   BreadcrumbList,
   BreadcrumbPage,
   BreadcrumbSeparator,
-  Button,
   CodeBlock,
   CodeBlockContent,
   Confirmation,
@@ -93,10 +92,14 @@ export default function AppShellDemo() {
         <AppShellBody>
           <Sidebar collapsible="icon">
             <SidebarHeader>
-              <Button className="justify-start group-data-[collapsible=icon]:size-8 group-data-[collapsible=icon]:p-0">
-                <NavIcon icon={PlusIcon} />
-                <span className="group-data-[collapsible=icon]:hidden">New chat</span>
-              </Button>
+              <SidebarMenu>
+                <SidebarMenuItem>
+                  <SidebarMenuButton variant="outline" tooltip="New chat">
+                    <NavIcon icon={PlusIcon} />
+                    <span>New chat</span>
+                  </SidebarMenuButton>
+                </SidebarMenuItem>
+              </SidebarMenu>
             </SidebarHeader>
             <SidebarContent>
               <SidebarGroup>

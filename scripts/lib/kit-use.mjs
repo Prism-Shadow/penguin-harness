@@ -167,6 +167,9 @@ const kitOf = (root, listed) =>
       .map((p) => ({ text: readFileSync(join(root, p), "utf8") })),
   );
 
+/** The page inside is what the kit's HtmlPreview shows: somebody's document, with its own margins. */
+const SHOWS_A_PAGE = /^packages\/kit-site\/src\/examples\/html-preview-[\w-]+\.tsx$/;
+
 function grouped(files, kit) {
   const GROUPS = [
     ["The kit's own insides", /^packages\/kit\/src\//, "product", { ...kit, inside: true }],
@@ -182,7 +185,10 @@ function grouped(files, kit) {
     const own = by.get(group) ?? [];
     const drawn = own
       .filter(({ text }) => DRAWS.test(text))
-      .flatMap((file) => (/\.mdx?$/.test(file.path) ? samples(file) : [file, ...samples(file)]));
+      .flatMap((file) => [
+        ...(/\.mdx?$/.test(file.path) ? [] : [file]),
+        ...(SHOWS_A_PAGE.test(file.path) ? [] : samples(file)),
+      ]);
     return { name, surface, library, inside: library.inside === true, files: own, drawn };
   });
 }

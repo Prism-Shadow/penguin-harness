@@ -2,7 +2,7 @@
 
 import * as React from "react"
 import { SearchIcon } from "lucide-react"
-import { Button, FindBar, FindBarControls, FindBarInput, Typography, useFind } from "@prismshadow/penguin-kit"
+import { Button, Card, CardContent, FindBar, FindBarControls, FindBarInput, Typography, useFind } from "@prismshadow/penguin-kit"
 
 export function FindBarClose() {
   const content = React.useRef<HTMLDivElement>(null)
@@ -31,16 +31,17 @@ export function FindBarClose() {
           Find
         </Button>
       )}
-      <Typography ref={content} size="sm" tabIndex={0}
-        aria-label="Notes"
-        className="rounded-xl border p-4 outline-none focus-visible:ring-2 focus-visible:ring-ring"
-      >
-        <p>
-          The agent host keeps one process per machine. It restarts on its own after a crash and
-          reports the crash in the session that was running.
-        </p>
-        <p>To restart the host by hand, stop it from the machine’s menu and start it again.</p>
-      </Typography>
+      <Card tabIndex={0} role="region" aria-label="Notes">
+        <CardContent>
+          <Typography ref={content} size="sm">
+            <p>
+              The agent host keeps one process per machine. It restarts on its own after a crash and
+              reports the crash in the session that was running.
+            </p>
+            <p>To restart the host by hand, stop it from the machine’s menu and start it again.</p>
+          </Typography>
+        </CardContent>
+      </Card>
     </div>
   )
 }

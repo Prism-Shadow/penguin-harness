@@ -17,6 +17,13 @@ import {
 
 import { testRun } from "../blocks/demo-data"
 
+/** What the tab shows, on the dock's own gutter. */
+function Output({ children }: { children: string }) {
+  return (
+    <pre className="min-h-0 flex-1 overflow-auto px-(--dock-gutter) py-3 font-mono text-xs leading-relaxed">{children}</pre>
+  )
+}
+
 // A bottom dock: no pane header beside the sub-bar, so it is the compact strip.
 export default function DockSubBarSm() {
   const [value, setValue] = React.useState("field")
@@ -46,13 +53,13 @@ export default function DockSubBarSm() {
           <DockSubBar size="sm">
             <span className="text-muted-foreground font-mono text-xs">packages/kit/src/components/field.tsx</span>
           </DockSubBar>
-          <pre className="min-h-0 flex-1 overflow-auto px-(--dock-gutter) py-3 font-mono text-xs leading-relaxed">{`export function Field() {}`}</pre>
+          <Output>{`export function Field() {}`}</Output>
         </DockContent>
         <DockContent value="terminal" className="flex flex-col overflow-hidden">
           <DockSubBar size="sm">
             <span className="text-muted-foreground font-mono text-xs">zsh</span>
           </DockSubBar>
-          <pre className="min-h-0 flex-1 overflow-auto px-(--dock-gutter) py-3 font-mono text-xs leading-relaxed">{`$ ${testRun.command}`}</pre>
+          <Output>{`$ ${testRun.command}`}</Output>
         </DockContent>
       </Dock>
     </>

@@ -71,6 +71,7 @@ import {
 
 import type { BlockMeta } from "../site/blocks"
 import { NavIcon } from "../site/nav-icon"
+import { TwoLines } from "../site/two-lines"
 
 import {
   activeSessions,
@@ -369,10 +370,7 @@ function AppSidebar() {
                   <NavIcon icon={CpuIcon} />
                 </AvatarFallback>
               </Avatar>
-              <div className="grid flex-1 text-start text-sm leading-tight">
-                <span className="truncate font-medium">{t.scope}</span>
-                <span className="text-muted-foreground truncate text-xs">{t.projectCount(projects.length)}</span>
-              </div>
+              <TwoLines title={t.scope} note={t.projectCount(projects.length)} />
               <NavIcon icon={ChevronsUpDownIcon} className="ms-auto" />
             </SidebarMenuButton>
           </SidebarMenuItem>
@@ -406,10 +404,7 @@ function AppSidebar() {
               <Avatar>
                 <AvatarFallback />
               </Avatar>
-              <div className="grid flex-1 text-start text-sm leading-tight">
-                <span className="truncate font-medium">{person.name}</span>
-                <span className="text-muted-foreground truncate text-xs">{person.email}</span>
-              </div>
+              <TwoLines title={person.name} note={person.email} />
             </SidebarMenuButton>
           </SidebarMenuItem>
         </SidebarMenu>

@@ -45,7 +45,7 @@ export default function ChartRadarMultiple() {
         <CardDescription>Per month, last 6 months</CardDescription>
       </CardHeader>
       <CardContent className="pb-0">
-        <ChartContainer config={chartConfig} className="mx-auto aspect-square max-h-[250px]">
+        <ChartContainer config={chartConfig} className="mx-auto aspect-square max-h-64">
           <RadarChart data={chartData}>
             <ChartTooltip cursor={false} content={<ChartTooltipContent indicator="line" />} />
             <PolarAngleAxis dataKey="month" tickFormatter={(value) => value.slice(0, 3)} />

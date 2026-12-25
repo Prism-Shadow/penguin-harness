@@ -55,16 +55,16 @@ export function DatePickerWithRange() {
         <PopoverTrigger
           render={
             <Button
-              variant="outline"
+              variant="field"
               id="date-picker-range"
               data-empty={!date?.from}
-              className="justify-start px-2.5 font-normal data-[empty=true]:text-muted-foreground"
+              className="data-[empty=true]:text-muted-foreground"
             />
           }
         >
           <CalendarIcon data-icon="inline-start" />
           {date?.from ? (
-            formatRange(date.from, date.to, locale)
+            <span>{formatRange(date.from, date.to, locale)}</span>
           ) : (
             <span>Pick a date</span>
           )}

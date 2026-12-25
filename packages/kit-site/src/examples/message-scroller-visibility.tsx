@@ -146,7 +146,7 @@ function TranscriptOutline() {
             key={message.id}
             data-current={message.id === currentAnchorId}
             className={cn(
-              "h-0.5 w-4 rounded-full bg-muted-foreground/40 data-[current=true]:bg-foreground",
+              "h-0.5 w-4 bg-muted-foreground/40 data-[current=true]:bg-foreground",
               interacted && "transition-colors"
             )}
           />

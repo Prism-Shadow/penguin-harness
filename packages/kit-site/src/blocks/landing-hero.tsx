@@ -9,6 +9,9 @@ import {
   CardHeader,
   CardTitle,
   CopyButton,
+  InputGroup,
+  InputGroupAddon,
+  InputGroupInput,
   Item,
   ItemActions,
   ItemContent,
@@ -97,7 +100,7 @@ export default function LandingHero() {
   return (
     <main className="mx-auto flex min-h-svh w-full max-w-6xl flex-col items-center gap-12 px-4 pt-16 pb-16 sm:px-8 sm:pt-24 lg:flex-row lg:items-center lg:gap-16 lg:py-24">
       <div className="flex w-full max-w-xl min-w-0 flex-col items-center lg:flex-1 gap-6 text-center lg:items-start lg:text-start">
-        <Badge variant="outline" className="h-6 gap-1.5 px-2">
+        <Badge variant="outline" size="lg" className="gap-1.5">
           <span className="font-semibold">{t.badge}</span>
           <span className="text-muted-foreground">{t.badgeText}</span>
         </Badge>
@@ -107,22 +110,24 @@ export default function LandingHero() {
         <p className="text-foreground text-base text-pretty break-keep wrap-break-word sm:text-lg">{phrases(t.lead)}</p>
         <div className="flex flex-wrap justify-center gap-2 lg:justify-start">
           <Button size="lg">{t.primary}</Button>
-          <Button size="lg" variant="outline" render={<a href="#docs" />}>
+          <Button size="lg" variant="outline" nativeButton={false} render={<a href="#docs" />}>
             {t.secondary}
             <ArrowUpRightIcon data-icon="inline-end" />
           </Button>
         </div>
-        <div className="bg-muted/60 flex w-full max-w-md items-center gap-2 rounded-lg border py-1 ps-3 pe-1">
-          <TerminalIcon className="text-muted-foreground size-4 shrink-0" aria-hidden />
-          <code aria-label={t.installLabel} className="min-w-0 flex-1 truncate text-start font-mono text-xs" title={install}>
-            {install}
-          </code>
-          <CopyButton value={install} aria-label={t.copy} />
-        </div>
+        <InputGroup className="max-w-lg">
+          <InputGroupAddon>
+            <TerminalIcon />
+          </InputGroupAddon>
+          <InputGroupInput readOnly value={install} aria-label={t.installLabel} title={install} className="font-mono" />
+          <InputGroupAddon align="inline-end">
+            <CopyButton value={install} aria-label={t.copy} />
+          </InputGroupAddon>
+        </InputGroup>
       </div>
 
       {/* The picture is the product: kit parts, not a screenshot. */}
-      <Card className="w-full max-w-md shadow-md lg:max-w-none lg:min-h-90 lg:flex-1" aria-hidden>
+      <Card className="w-full max-w-md lg:max-w-none lg:min-h-90 lg:flex-1" aria-hidden>
         <CardHeader>
           <CardTitle>{t.card}</CardTitle>
         </CardHeader>

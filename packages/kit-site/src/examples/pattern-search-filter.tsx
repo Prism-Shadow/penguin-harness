@@ -55,9 +55,9 @@ function Highlight({ text, query }: { text: string; query: string }) {
 /** An applied filter: its name and value, and an × that removes it. */
 function FilterChip({ label, onRemove }: { label: string; onRemove: () => void }) {
   return (
-    <Badge variant="secondary" className="gap-1 pr-0.5">
+    <Badge variant="secondary" size="lg">
       {label}
-      <Button variant="ghost" size="icon-xs" shape="pill" className="size-4" aria-label={`Remove the filter ${label}`} onClick={onRemove}>
+      <Button variant="ghost" size="icon-xs" aria-label={`Remove the filter ${label}`} onClick={onRemove}>
         <XIcon />
       </Button>
     </Badge>

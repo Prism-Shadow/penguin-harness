@@ -13,7 +13,7 @@ import {
 
 const html = `<!doctype html>
 <html>
-  <body style="font: 15px system-ui; margin: 24px">
+  <body style="font: 15px system-ui">
     <button id="b">Clicked 0 times</button>
     <script>
       let n = 0

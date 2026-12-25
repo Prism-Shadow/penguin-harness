@@ -2,6 +2,7 @@ import { FilePenIcon, PencilIcon } from "lucide-react"
 
 import {
   Button,
+  IconText,
   Kbd,
   KbdGroup,
   Plan,
@@ -42,10 +43,9 @@ export function PatternPlanPreview() {
         <div className="mt-3 flex flex-col gap-1">
           <span className="text-muted-foreground text-xs">Will change</span>
           {files.map((file) => (
-            <span key={file} className="flex items-center gap-1.5 text-xs">
-              <FilePenIcon className="text-muted-foreground size-3.5" />
-              <code className="font-mono">{file}</code>
-            </span>
+            <IconText key={file} icon={<FilePenIcon className="text-muted-foreground" />} className="font-mono text-xs">
+              {file}
+            </IconText>
           ))}
         </div>
       </PlanContent>
@@ -54,8 +54,8 @@ export function PatternPlanPreview() {
           approvals together at the end; narrow, the approvals stack full width (primary first)
           over Edit and Keep planning. The ghost Edit is pulled out by its padding, onto the edge. */}
       <div className="@container/plan-actions mt-3">
-        <div className="flex flex-col gap-2 @min-[35rem]/plan-actions:flex-row-reverse @min-[35rem]/plan-actions:items-center">
-          <div className="flex flex-col-reverse gap-2 @min-[35rem]/plan-actions:flex-row">
+        <div className="flex flex-col gap-2 @xl/plan-actions:flex-row-reverse @xl/plan-actions:items-center">
+          <div className="flex flex-col-reverse gap-2 @xl/plan-actions:flex-row">
             <Button size="sm" variant="outline" shape="pill">
               Approve, ask before edits
             </Button>
@@ -63,7 +63,7 @@ export function PatternPlanPreview() {
               Approve, allow edits
             </Button>
           </div>
-          <div className="flex items-center gap-2 @min-[35rem]/plan-actions:me-auto">
+          <div className="flex items-center gap-2 @xl/plan-actions:me-auto">
             <Button size="sm" variant="ghost" shape="pill" className="-ms-3.25">
               <PencilIcon data-icon="inline-start" />
               Edit

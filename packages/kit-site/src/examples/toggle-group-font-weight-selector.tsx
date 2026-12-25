@@ -2,7 +2,14 @@
 
 import * as React from "react"
 
-import { Field, FieldLabel, ToggleGroup, ToggleGroupItem } from "@prismshadow/penguin-kit"
+import { cn, Field, FieldLabel, ToggleGroup, ToggleGroupItem } from "@prismshadow/penguin-kit"
+
+const weights = [
+  { value: "light", name: "Light", className: "font-light" },
+  { value: "normal", name: "Normal", className: "font-normal" },
+  { value: "medium", name: "Medium", className: "font-medium" },
+  { value: "bold", name: "Bold", className: "font-bold" },
+]
 
 export function ToggleGroupFontWeightSelector() {
   const [fontWeight, setFontWeight] = React.useState("normal")
@@ -16,34 +23,15 @@ export function ToggleGroupFontWeightSelector() {
         spacing={2}
         size="lg"
       >
-        <ToggleGroupItem
-          value="light"
-          className="flex size-16 flex-col items-center justify-center rounded-xl"
-        >
-          <span aria-hidden="true" className="text-2xl leading-none font-light">Aa</span>
-          <span className="text-xs text-muted-foreground">Light</span>
-        </ToggleGroupItem>
-        <ToggleGroupItem
-          value="normal"
-          className="flex size-16 flex-col items-center justify-center rounded-xl"
-        >
-          <span aria-hidden="true" className="text-2xl leading-none font-normal">Aa</span>
-          <span className="text-xs text-muted-foreground">Normal</span>
-        </ToggleGroupItem>
-        <ToggleGroupItem
-          value="medium"
-          className="flex size-16 flex-col items-center justify-center rounded-xl"
-        >
-          <span aria-hidden="true" className="text-2xl leading-none font-medium">Aa</span>
-          <span className="text-xs text-muted-foreground">Medium</span>
-        </ToggleGroupItem>
-        <ToggleGroupItem
-          value="bold"
-          className="flex size-16 flex-col items-center justify-center rounded-xl"
-        >
-          <span aria-hidden="true" className="text-2xl leading-none font-bold">Aa</span>
-          <span className="text-xs text-muted-foreground">Bold</span>
-        </ToggleGroupItem>
+        {weights.map(({ value, name, className }) => (
+          // ui-allow hand-resized: a tile in a size of its own, which this example shows
+          <ToggleGroupItem key={value} value={value} className="flex size-16 flex-col items-center justify-center rounded-xl">
+            <span aria-hidden="true" className={cn("text-2xl leading-none", className)}>
+              Aa
+            </span>
+            <span className="text-xs text-muted-foreground">{name}</span>
+          </ToggleGroupItem>
+        ))}
       </ToggleGroup>
     </Field>
   )

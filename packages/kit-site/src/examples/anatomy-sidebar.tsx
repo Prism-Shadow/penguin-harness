@@ -1,42 +1,44 @@
 import type * as React from "react"
 
-import { cn } from "@prismshadow/penguin-kit"
+import { Card, CardContent, cn, Item } from "@prismshadow/penguin-kit"
 
 /** A labelled region: the part's name in the code face, and how it behaves. */
 function Region({
   part,
   note,
+  variant = "muted",
   className,
   children,
 }: {
   part: string
   note?: string
+  variant?: "muted" | "outline"
   className?: string
   children?: React.ReactNode
 }) {
   return (
-    <div className={cn("flex flex-col gap-2 rounded-lg border p-2.5", className)}>
+    <Item variant={variant} size="xs" className={cn("flex-col items-stretch", className)}>
       <div className="flex items-baseline justify-between gap-3 text-xs">
-        <code className="font-mono text-foreground">{part}</code>
+        <code className="font-mono">{part}</code>
         {note && <span className="text-muted-foreground">{note}</span>}
       </div>
       {children}
-    </div>
+    </Item>
   )
 }
 
 export function AnatomySidebar() {
   return (
-    <div className="flex w-full max-w-64 flex-col gap-2 rounded-xl border bg-background p-2">
-      <div className="px-1 text-xs">
-        <code className="font-mono text-foreground">Sidebar</code>
-      </div>
-      <Region part="SidebarHeader" note="Sticky" className="bg-muted/60" />
-      <Region part="SidebarContent" note="Scrolls" className="min-h-56 bg-muted/30">
-        <Region part="SidebarGroup" className="min-h-16 border-dashed bg-background" />
-        <Region part="SidebarGroup" className="min-h-16 border-dashed bg-background" />
-      </Region>
-      <Region part="SidebarFooter" note="Sticky" className="bg-muted/60" />
-    </div>
+    <Card size="sm" className="w-full max-w-64">
+      <CardContent className="flex flex-col gap-2">
+        <code className="px-1 font-mono text-xs">Sidebar</code>
+        <Region part="SidebarHeader" note="Sticky" />
+        <Region part="SidebarContent" note="Scrolls" variant="outline" className="min-h-56">
+          <Region part="SidebarGroup" className="min-h-16" />
+          <Region part="SidebarGroup" className="min-h-16" />
+        </Region>
+        <Region part="SidebarFooter" note="Sticky" />
+      </CardContent>
+    </Card>
   )
 }
