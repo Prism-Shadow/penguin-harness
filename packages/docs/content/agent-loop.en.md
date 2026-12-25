@@ -221,11 +221,12 @@ While a Task is running, the host can queue a user message with `session.steer(i
 - The engine wraps the input's user text in a **standalone user text message** delimited by `[user_steering]…[/user_steering]`.
 - The message is sent alongside that turn's tool outputs. When the turn produced no tool calls, the steering message is sent alone as the continuation input; the Task keeps going instead of ending.
 
-### Text and images in a steering message
+### Text, images and audio in a steering message
 
 - The input's user text becomes the body of the `[user_steering]` block.
 - Its images fold into `[attached image: <path>]` lines **inside** the block, exactly as a Prompt's images do, so an image with no caption is a complete steering message. The block must stay the whole text; otherwise the message would lose its steering identity and read as a new Task.
-- On a model with vision, the image messages follow the block as references to the saved files.
+- Its audio clips are saved the same way and named by `[attached file: <path>]` lines inside the block.
+- On a model that takes images or audio, the image or audio messages follow the block as references to the saved files. Any other model gets only the paths.
 
 ### Delivery guarantees
 
