@@ -237,6 +237,10 @@ export interface PluginIndexEntry {
    * field is the default for none.
    */
   sandboxDefaultFor?: string[];
+  /** The only platforms (`process.platform` names) it runs on, as npm's `os`; absent, all of them. */
+  os?: string[];
+  /** `os` again, only while the machine serving this listing is none of them: it cannot run here. */
+  onlyOn?: string[];
   /** Host compatibility ranges (`package.json#penguin.compatible`); display filter only. */
   compatible?: PenguinCompatibility;
   /** Unix timestamp (seconds) of the entry's last update. */

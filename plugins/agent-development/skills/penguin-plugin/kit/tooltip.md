@@ -2,12 +2,13 @@
 
 A short label for a control, shown on hover or keyboard focus.
 
-Import from `@prismshadow/penguin-kit`: `Tooltip`, `TooltipTrigger`, `TooltipContent`, `TooltipProvider`, `useTooltipArea`, `TooltipHints`.
+Import from `@prismshadow/penguin-kit`: `Hinted`, `Tooltip`, `TooltipTrigger`, `TooltipContent`, `TooltipProvider`, `useTooltipArea`, `TooltipHints`.
 
 **On an app's page the server has set up `KitProvider`, `TooltipProvider` and `Toaster` already.** Leave them out of yours.
 
 ## Props
 
+- **Hinted** `dotted?: boolean`, `side?: "bottom" | "inline-end" | "inline-start" | "left" | "right" | "top"`, `hint: string`, `mark: true`
 - **Tooltip** `defaultOpen?: boolean`, `open?: boolean`, `onOpenChange?: (open: boolean) => void`, `onOpenChangeComplete?: (open: boolean) => void`, `disableHoverablePopup?: boolean`, `trackCursorAxis?: "both" | "none" | "x" | "y"`, `disabled?: boolean`, `triggerId?: string`, `defaultTriggerId?: string`
 - **TooltipTrigger** `payload?: unknown`, `delay?: number`, `closeOnClick?: boolean`, `closeDelay?: number`, `disabled?: boolean`
 - **TooltipContent** `anchor?`, `align?: "center" | "end" | "start"`, `alignOffset?: OffsetFunction | number`, `side?: "bottom" | "inline-end" | "inline-start" | "left" | "right" | "top"`, `sideOffset?: OffsetFunction | number`, `collisionPadding?`, `collisionAvoidance?: SideFlipMode | SideShiftMode`

@@ -1109,8 +1109,9 @@ test("a list card with very many rows cuts off none of its buttons", async ({ pa
   // The page takes a box of this many elements to its final width at once. This store has few.
   const cards = await page.evaluate(() => {
     const lists = [...document.querySelectorAll('[data-slot="page-bar"] *')].filter((el) => {
-      const { borderTopWidth, overflowX } = getComputedStyle(el);
-      return borderTopWidth !== "0px" && overflowX !== "visible" && el.querySelector("button");
+      const { borderTopWidth, boxShadow, overflowX } = getComputedStyle(el);
+      const drawn = borderTopWidth !== "0px" || boxShadow !== "none";
+      return drawn && overflowX !== "visible" && el.querySelector("button");
     });
     for (const list of lists)
       for (let i = 0; i < 1000; i += 1) list.lastElementChild.append(document.createElement("wbr"));

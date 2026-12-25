@@ -22,7 +22,7 @@
  *
  * What each place then draws is held by the suites that render it: the Agent's plugins
  * (agent-plugin-icons.test.ts), the dock (library/session dock-start-page.test.ts), Settings
- * (library/setting plugin-icons.test.ts) and the market (library/plugin plugin-cover.test.ts).
+ * (library/setting plugin-icons.test.ts) and the market (packages/web skills.spec.mjs).
  */
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
@@ -78,7 +78,6 @@ const COLOR_ICON_READERS: Listed = {
   "library/workbench/src/web/app-center/app-tile.tsx": "draws an app",
   "library/plugin/src/web/plugin-market.ts": "picks a row's pictures for PluginIcon",
   "library/plugin/src/web/plugin-marks.tsx": "picks a row's pictures for PluginIcon",
-  "library/plugin/src/web/plugin-cover.tsx": "names the cover's kind",
   "library/session/src/web/dock/dock-state.ts": "keeps what TileIcon draws a tab's app from",
   "library/session/src/web/session-list/main-sidebar-apps.tsx": "hands a sidebar row to TileIcon",
   "library/session/src/web/session-list/use-sidebar-apps.ts": "reads a sidebar row's app",

@@ -160,7 +160,12 @@ function ImageLightboxContent({
   const focus = useReturnFocus(popupRef, initialFocus)
   return (
     <PagePortal>
-      <DialogPrimitive.Backdrop data-slot="image-lightbox-overlay" className="pk-image-lightbox-overlay fixed inset-0 z-50" />
+      {/* Asked for by name: opened from a dialog or a sheet, Base UI would leave it out. */}
+      <DialogPrimitive.Backdrop
+        forceRender
+        data-slot="image-lightbox-overlay"
+        className="pk-image-lightbox-overlay fixed inset-0 z-50"
+      />
       <LightboxPopup
         data-slot="image-lightbox-content"
         aria-label={alt || t.viewImage}

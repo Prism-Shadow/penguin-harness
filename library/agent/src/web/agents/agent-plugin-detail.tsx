@@ -57,7 +57,6 @@ import {
   type TileIconSource,
   artOf,
   hasParts,
-  isSelected,
   pluginMarket,
   AgentPluginGroup,
   AgentTarget,
@@ -435,7 +434,6 @@ export function AgentPluginDetail({
       machineId={target.machineId}
       head={{ status: <AgentStatusMark entry={entry} />, categoryTitle, usedBy: null }}
       art={artOf(market, row)}
-      selected={isSelected(market, row)}
       afterAbout={parts}
       footer={footer.length > 0 ? <>{footer}</> : null}
       onClose={onClose}
