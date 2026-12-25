@@ -130,7 +130,7 @@
   }
 
   .pk-alert-variant-warning {
-    @apply *:[svg]:text-warning;
+    @apply *:[svg]:text-warning-mark;
   }
 
   .pk-alert-variant-info {
@@ -5168,7 +5168,7 @@
 
   /* MARK: Tool */
   .pk-tool-status-icon {
-    @apply data-[state=approval-requested]:text-warning data-[state=output-error]:text-destructive;
+    @apply data-[state=approval-requested]:text-warning-mark data-[state=output-error]:text-destructive;
   }
 
   .pk-tool-content {
@@ -5251,7 +5251,7 @@
   }
 
   .pk-confirmation-icon {
-    @apply mt-0.5 size-4 shrink-0 text-warning;
+    @apply mt-0.5 size-4 shrink-0 text-warning-mark;
   }
 
   /* While it waits, the block takes focus from ConfirmationQueue (J and K): draw the ring then. */
@@ -6844,7 +6844,7 @@
 
   .pk-status-tone-pending,
   .pk-status-tone-warning {
-    @apply text-warning;
+    @apply text-warning-mark;
   }
 
   .pk-status-tone-success {
