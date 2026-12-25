@@ -468,14 +468,17 @@ describe("persistence", () => {
       dock.openPanel("memory");
       dockPages();
       await reload(owner);
-      expect(dock.frontDockPage()?.id).toBe(catalog.id);
+      expect(dock.frontDockPages()[0]?.id).toBe(catalog.id);
       dock.activateTab(key(files));
-      expect(dock.frontDockPage()?.id).toBe(files.id);
+      expect(dock.frontDockPages()[0]?.id).toBe(files.id);
+      dock.moveTab(key(board), "bottom");
+      expect(dock.frontDockPages().map((page) => page.id)).toEqual([board.id, files.id]);
+      dock.moveTab(key(board), "right");
       dock.activateTab("memory");
-      expect(dock.frontDockPage()).toBeNull();
+      expect(dock.frontDockPages()).toEqual([]);
       dock.activateTab(key(board));
       dock.toggleDock("right");
-      expect(dock.frontDockPage()).toBeNull();
+      expect(dock.frontDockPages()).toEqual([]);
     });
   });
 

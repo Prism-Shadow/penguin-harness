@@ -9,16 +9,20 @@
  *
  * Given one page in each panel, both are drawn, whichever was touched last, and one that closes
  * leaves the other as it was.
+ *
+ * Given one page in each panel, when the window loads again, then both are back where they stood,
+ * and an app that is gone says so in its own panel.
  */
 import { createElement as h, useSyncExternalStore } from "react";
 import { Route, Routes } from "react-router";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AppCenterPage } from "@prismshadow/penguin-library-workbench/web/app-center/app-center-page";
 import * as dock from "@prismshadow/penguin-library-session/web/dock/dock-state";
 import { DockPanel } from "@prismshadow/penguin-library-session/web/dock/dock-panel";
 import { DockScope } from "@prismshadow/penguin-library-session/web/dock/dock-scope";
 import { PageSlot } from "../src/lib/page-slot";
 import { usePageWorkspace } from "../src/lib/page-workspace-context";
+import { useRunningAppRecords } from "../src/lib/running-apps";
 import { slotDomId } from "../src/lib/session-app-dock";
 import { setActiveStrings, zh } from "../src/lib/strings";
 import { en } from "../src/lib/strings-en";
@@ -56,21 +60,23 @@ const workbench = (id: string, title: string) => ({
   appCenter: { show: true },
 });
 
-/** The page area: a slot for each open page but an app's window, and the conversation's panels. */
+/** The page area: a slot for each open page but an app's window, and the conversation's panels. An app
+ * has its page until its window is up, as in the shell. */
 function PageArea() {
   const { layout } = usePageWorkspace()!;
+  const apps = useRunningAppRecords();
   useSyncExternalStore(dock.subscribeDock, dock.dockVersion);
   return h(
     "main",
     { "data-page-viewport": "" },
     layout.pages
-      .filter((page) => page.kind !== "window")
+      .filter((page) => page.kind !== "window" || !apps.some((app) => "app:" + app.key === page.id))
       .map((page) =>
         h(PageSlot, {
           key: page.id,
           id: page.id,
           children:
-            page.kind === "catalog"
+            page.kind === "catalog" || page.kind === "window"
               ? h(
                   Routes,
                   { location: page.path },
@@ -88,19 +94,24 @@ function PageArea() {
 const RIGHT = { left: 700, top: 0, width: 300, height: 800 };
 const BOTTOM = { left: 0, top: 500, width: 700, height: 300 };
 
-/** The conversation, with App Center opened beside it as its "+" does. */
-async function open() {
+/** The window, with the conversation on screen and what its panels kept. */
+async function load() {
   setActiveStrings(en);
   agentServer(undefined, {
     workbenches: [workbench("board", "Board"), workbench("notes", "Notes")] as never,
     admin: true,
   });
-  const router = await mountAgentApp(h("p"), {
+  return mountAgentApp(h("p"), {
     route: "/apps",
     at: "/chat/here",
     pages: SYSTEM_APP_PAGES,
     layers: [h(ThemeProvider, null, h(WorkspaceWindows, null, h(DockScope), h(PageArea)))],
   });
+}
+
+/** The conversation, with App Center opened beside it as its "+" does. */
+async function open() {
+  const router = await load();
   await run(() => router.navigate("/apps?beside=here&fromCatalog=1"));
   await tile(BOARD);
   return router;
@@ -239,4 +250,48 @@ it.each([
   await run(() => dock.setDockFullscreen(full));
   expect(dock.fullscreenDock()).toBe(full);
   expect([drawnIn(BOARD), drawnIn(CENTER)]).toEqual(["right", center]);
+});
+
+describe("when the window loads again", () => {
+  const kept = (id: string, title: string) =>
+    dock.keepDockPage(
+      {
+        id,
+        kind: id === CENTER ? "catalog" : "window",
+        title,
+        path: id === CENTER ? "/apps" : `/apps?app=${id.slice(4)}`,
+        catalogDock: true,
+      },
+      PROJECT_ID,
+    );
+  /** The panels as they were left; the one named last was touched last. */
+  const leftWith = (...pages: [id: string, position: "right" | "bottom"][]) => {
+    dock.setDockScope("here");
+    for (const [id, position] of pages) {
+      dock.openDockPage(`:${id}`, null, position);
+      kept(id, id === GONE ? "Gone" : "Kept");
+    }
+  };
+  const GONE = `app:${AGENT_ID}/gone`;
+
+  it.each([
+    { right: BOARD, bottom: CENTER },
+    { right: CENTER, bottom: BOARD },
+    { right: BOARD, bottom: NOTES },
+  ])("brings back the page of each panel: $right and $bottom", async ({ right, bottom }) => {
+    leftWith([right, "right"], [bottom, "bottom"]);
+    const router = await load();
+    await waitFor(() => drawnIn(right) === "right" && drawnIn(bottom) === "bottom");
+    for (const app of [right, bottom].filter((id) => id !== CENTER))
+      await waitFor(() => slot(app)!.querySelector("[data-window]") !== null);
+    expect([drawnIn(right), drawnIn(bottom)]).toEqual(["right", "bottom"]);
+    expect(router.state.historyAction).not.toBe("PUSH");
+  });
+
+  it("says in its own panel that an app is gone", async () => {
+    leftWith([GONE, "right"], [BOARD, "bottom"]);
+    await load();
+    await waitFor(() => slot(GONE)?.textContent?.includes(en.appCenter.appGone) === true);
+    expect([drawnIn(GONE), drawnIn(BOARD)]).toEqual(["right", "bottom"]);
+  });
 });

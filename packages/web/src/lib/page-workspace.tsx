@@ -531,7 +531,13 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
     byApp.current.get(page.id)?.app ??
     (page.kind === "catalog" ? { ...page, catalogDock: true } : page);
   function resumeDockedPage(page: OpenPage) {
-    if (pair || current?.kind !== "session") return;
+    if (pair) {
+      // It stands in the conversation's other panel: the address and the focus stay where they are.
+      if (page.kind !== "catalog") byApp.current.set(page.id, { session: pair.session, app: page });
+      publish({ ...ref.current, pages: visitPage(ref.current, page).pages });
+      return;
+    }
+    if (current?.kind !== "session") return;
     const next = paired(ref.current, current, page);
     // An app starts from its window's address; the other pages are drawn where they are.
     if (page.kind === "window") go(next, true);

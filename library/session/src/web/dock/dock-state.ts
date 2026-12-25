@@ -418,15 +418,14 @@ export function keptDockPage(key: string, owner = scope): DockedPage | null {
   return entry && isPageKey(key) && findTab(key, entry) ? (entry.pages.get(key) ?? null) : null;
 }
 
-/** The kept page in front of a dock on screen, the dock touched last first; null for a panel. */
-export function frontDockPage(): DockedPage | null {
+/** The kept page in front of each dock on screen that shows one, the dock touched last first. */
+export function frontDockPages(): DockedPage[] {
   const views = dockViews();
-  const last = views.find((view) => view.position === layout.focus);
-  for (const view of last ? [last, ...views] : views) {
+  const last = views.filter((view) => view.position === layout.focus);
+  return [...last, ...views.filter((view) => !last.includes(view))].flatMap((view) => {
     const page = view.activeKey === null ? null : keptDockPage(view.activeKey);
-    if (page) return page;
-  }
-  return null;
+    return page ? [page] : [];
+  });
 }
 
 /** Tabs the last load of the window left here, until they are closed or opened by hand. */

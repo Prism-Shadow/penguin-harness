@@ -30,7 +30,7 @@ import {
   detachDockPage,
   dockVersion,
   forgetDockScope,
-  frontDockPage,
+  frontDockPages,
   keepDockPage,
   setDockFullscreen,
   setDockScope,
@@ -93,12 +93,15 @@ export function DockScope() {
   useLayoutEffect(() => {
     if (app && scope && projectId) keepDockPage(app, projectId);
   }, [app, scope, windowKey, projectId]);
-  // A tab brought back by a reload opens its page once it is in front, not before.
+  // A tab brought back by a reload opens its page once it is in front, not before: the page of the
+  // dock touched last beside the conversation, then the one that the other dock shows.
   const version = useSyncExternalStore(subscribeDock, dockVersion);
   useLayoutEffect(() => {
     const { workspace: shell } = paired.current;
-    if (!scope || appId || !shell || shell.current?.kind !== "session") return;
-    const front = frontDockPage();
+    if (!scope || !shell || (!appId && shell.current?.kind !== "session")) return;
+    const front = frontDockPages().find(
+      (page) => !appId || !shell.layout.pages.some((open) => open.id === page.id),
+    );
     if (front && front.projectId === projectId) shell.resumeDockedPage(front);
   }, [version, scope, windowKey, appId, projectId]);
   useLayoutEffect(() => {

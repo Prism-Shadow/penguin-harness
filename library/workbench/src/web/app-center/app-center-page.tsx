@@ -81,7 +81,6 @@ import {
   agentSettingsPath,
   pageSessionId,
   panelHost,
-  sessionAppPair,
   usePageWorkspace,
   APP_CENTER_PATH,
   appWindowPath,
@@ -206,8 +205,8 @@ export function AppCenterPage() {
   const { locale } = useLocale();
   const navigate = useNavigate();
   const workspace = usePageWorkspace();
-  const pair = workspace && sessionAppPair(workspace.layout);
-  const docked = workspace != null && panelHost(workspace.layout) !== null;
+  const host = workspace && panelHost(workspace.layout);
+  const docked = host !== null;
   const gridClass = docked
     ? "grid grid-cols-[repeat(auto-fill,minmax(min(100%,6rem),1fr))] gap-2 @md/catalog:gap-4"
     : GRID;
@@ -632,13 +631,7 @@ export function AppCenterPage() {
 
   // In a conversation's panel an app's tab is the app's alone: until its window is up (after a
   // reload the list comes first) the tab says that it opens, or that there is no such app.
-  if (
-    openKey !== null &&
-    !windowShown &&
-    error === null &&
-    workspace &&
-    pair?.app.kind === "window"
-  ) {
+  if (openKey !== null && !windowShown && error === null && workspace && host) {
     const machine = machines.find((m) => openKey.startsWith(m.machineId + ":"));
     const asking = machine
       ? machine.state === "loading"
@@ -646,7 +639,11 @@ export function AppCenterPage() {
     return (
       <DockedAppStatus
         gone={grid !== null && windowApp === null && !asking}
-        onAppCenter={() => workspace.openAppCenterBesideSession(pageSessionId(pair.session))}
+        onAppCenter={() =>
+          workspace.openAppCenterBesideSession(pageSessionId(host), undefined, {
+            from: "app:" + openKey,
+          })
+        }
       />
     );
   }
