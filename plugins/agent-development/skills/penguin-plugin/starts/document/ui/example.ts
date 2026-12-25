@@ -12,6 +12,7 @@ export type Product = {
 /** A product as it stands on a quote, with its name and price of that day. */
 export type Line = Product & { count: number };
 export type Quote = {
+  id: string;
   currency: string;
   number: string;
   from: string;
@@ -25,7 +26,7 @@ export type Quote = {
   note: string;
   lines: Line[];
 };
-/** `quote` is the one being written, `earlier` the others, the newest first. */
+/** `quote` is the one being written. `earlier` are finished sheets, the newest first: only read. */
 export type Book = { products: Product[]; quote: Quote; earlier: Quote[] };
 
 const day = (from: Date, days = 0) => {
@@ -34,6 +35,7 @@ const day = (from: Date, days = 0) => {
   return then.toLocaleDateString("sv");
 };
 export const blank = (locale: KitLocale): Quote => ({
+  id: crypto.randomUUID(),
   currency: locale === "zh" ? "CNY" : "USD",
   number: "Q-001",
   from: "",
@@ -51,9 +53,9 @@ const TAX = 13;
 const WORDS = {
   en: {
     from: "Example company",
-    fromContact: "Address, phone, email",
+    fromContact: "1 Example Street",
     to: "Example customer",
-    toContact: "Contact, address",
+    toContact: "2 Sample Road, Example City",
     note: "Prices are valid until the day above. Delivery is not included.",
     products: [
       ["Printer paper, A4", "500 sheets", 6.5],
@@ -68,9 +70,9 @@ const WORDS = {
   },
   zh: {
     from: "示例公司",
-    fromContact: "地址、电话、邮箱",
+    fromContact: "示例路 1 号",
     to: "示例客户",
-    toContact: "联系人、地址",
+    toContact: "示例市样品路 2 号",
     note: "以上价格在有效期内有效，不含运费。",
     products: [
       ["A4 打印纸", "500 张 / 包", 26.5],
@@ -100,37 +102,53 @@ export function example(locale: KitLocale): Book {
   const lines = products.map((one, i) => ({ ...one, count: COUNTS[i] ?? 0 }));
   return {
     products,
-    quote: { ...blank(locale), ...words, tax: TAX, lines: lines.filter((line) => line.count > 0) },
+    quote: {
+      ...blank(locale),
+      id: "example",
+      ...words,
+      tax: TAX,
+      lines: lines.filter((line) => line.count > 0),
+    },
     earlier: [],
   };
 }
 
-/** Nothing on it that would be missed. */
-export const isBlank = (quote: Quote) => quote.lines.length === 0 && quote.to === "";
+const TEXTS = ["from", "fromContact", "to", "toContact", "note"] as const;
+/** Is this text still the example's, word for word? */
+const isExample = (quote: Quote, key: (typeof TEXTS)[number]) =>
+  quote[key] === WORDS.en[key] || quote[key] === WORDS.zh[key];
+/** With a customer of their own on it, a quote is the person's, whatever else it has. */
+const isTheirs = (quote: Quote) => quote.to !== "" && !isExample(quote, "to");
 
-/** The book without the example: what somebody has entered themselves stays. */
+/** Nothing on it that would be missed. `last` is the quote its first texts were taken over from. */
+export const isBlank = (quote: Quote, last?: Quote) =>
+  quote.lines.length === 0 && TEXTS.every((key) => ["", last?.[key]].includes(quote[key]));
+
+/** What is still empty on a quote, from another one. What is on it already stays. */
+export function fill(quote: Quote, from: Quote): Quote {
+  const filled = { ...quote, tax: quote.tax || from.tax };
+  for (const key of TEXTS) filled[key] ||= from[key];
+  const missing = from.lines.filter((line) => !quote.lines.some((each) => each.id === line.id));
+  return { ...filled, lines: [...missing, ...quote.lines] };
+}
+
+/** The book without what still is the example. What somebody has entered themselves stays. */
 export function withoutExample({ products, quote, earlier }: Book): Book {
-  const clean = (one: Quote): Quote => {
-    const lines = one.lines.filter((line) => !line.example);
-    const text = (key: "from" | "fromContact" | "to" | "toContact" | "note") =>
-      one[key] === WORDS.en[key] || one[key] === WORDS.zh[key] ? "" : one[key];
-    return {
-      ...one,
-      from: text("from"),
-      fromContact: text("fromContact"),
-      to: text("to"),
-      toContact: text("toContact"),
-      note: text("note"),
-      // With lines of their own on it, the rate is theirs too.
-      tax: lines.length === 0 && one.tax === TAX ? 0 : one.tax,
-      lines,
-    };
-  };
+  const own = <T extends Product>(list: T[]) => list.filter((one) => !one.example);
+  /** The person's now, with the lines they chose from the example. */
+  const kept = (one: Quote): Quote => ({
+    ...one,
+    lines: one.lines.map(({ example: _, ...line }) => line),
+  });
+  function clean(one: Quote): Quote {
+    const cleaned = { ...one, lines: own(one.lines) };
+    for (const key of TEXTS) if (isExample(one, key)) cleaned[key] = "";
+    if (cleaned.lines.length === 0 && one.tax === TAX) cleaned.tax = 0;
+    return cleaned;
+  }
   return {
-    products: products.filter((one) => !one.example),
-    quote: clean(quote),
-    earlier: earlier
-      .map((one) => (one.lines.some((line) => line.example) ? clean(one) : one))
-      .filter((one) => !isBlank(one)),
+    products: own(products),
+    quote: isTheirs(quote) ? kept(quote) : clean(quote),
+    earlier: earlier.filter((one) => isTheirs(one) || own(one.lines).length > 0).map(kept),
   };
 }

@@ -73,7 +73,7 @@ import {
   useKitLocale,
   type KitLocale,
 } from "@prismshadow/penguin-kit";
-import { blank, example, isBlank, withoutExample } from "./example.js";
+import { blank, example, fill, isBlank, withoutExample } from "./example.js";
 import type { Book, Line, Product, Quote } from "./example.js";
 
 const en = {
@@ -82,6 +82,9 @@ const en = {
   startNew: "New",
   started: "New quote started",
   earlier: "Earlier",
+  copy: "Copy as new quote",
+  back: "Back to the new quote",
+  bothKept: "Another window changed this quote too. Its version is under Earlier.",
   noCustomer: "No customer",
   saving: "Saving…",
   saved: "Saved",
@@ -145,6 +148,9 @@ const TEXT: Record<KitLocale, typeof en> = {
     startNew: "新建",
     started: "已开始新报价单",
     earlier: "历史报价",
+    copy: "复制为新报价",
+    back: "返回新报价",
+    bothKept: "另一个窗口也改了这张报价单，那一份在“历史报价”里。",
     noCustomer: "未填客户",
     saving: "正在保存…",
     saved: "已保存",
@@ -240,44 +246,73 @@ function nextNumber(quotes: Quote[]) {
   return number.replace(/\d+$/, (digits) => String(+digits + 1).padStart(digits.length, "0"));
 }
 
+type Stored = { version: number; book: Book };
+/** `book` comes back when the server joined it with another window's; `moved` when that cost it its place. */
+type Saved = { version: number; book?: Book; moved?: boolean };
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+/** What was in the list before and isn't now. */
+const missing = <T extends { id: string }>(before: T[], now: T[]) =>
+  before.filter((one) => !now.some((each) => each.id === one.id));
+/** Puts one thing back where it stood, unless it is there. */
+function putBack<T extends { id: string }>(before: T[], now: T[], id: string) {
+  const at = before.findIndex((one) => one.id === id);
+  return at < 0 || now.some((one) => one.id === id)
+    ? now
+    : [...now.slice(0, at), before[at]!, ...now.slice(at)];
+}
+
 function App() {
   const { t, locale } = useText();
   const [book, setBook] = useState<Book | null>(null);
   const [failed, setFailed] = useState(false);
   const [view, setView] = useState("quote");
-  // It saves itself. `kept` is the book as the server has it, `refused` the one it didn't take.
-  const [kept, setKept] = useState<Book | null>(null);
+  /** The id of the earlier quote that is open to read. */
+  const [opened, setOpened] = useState<string | null>(null);
+  // It saves itself. `kept` is what the server has, `refused` the book it didn't take.
+  const [kept, setKept] = useState<Stored | null>(null);
   const [refused, setRefused] = useState<Book | null>(null);
-  const [stored, setStored] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const latest = useRef(book);
+  latest.current = book;
 
-  const load = () =>
-    fetch("../api/book")
+  /** Takes the server's book, unless something was changed here before the answer came. */
+  function load() {
+    const before = latest.current;
+    return fetch("../api/book")
       .then((answer) => (answer.ok ? answer.json() : Promise.reject(answer.status)))
       .then(
-        (said: { book: Book | null }) => {
+        (said: { version: number; book: Book | null }) => {
+          if (latest.current !== before) return;
           const now = said.book ?? example(locale);
-          setStored(said.book !== null);
-          setKept(now);
+          setKept({ version: said.version, book: now });
           setBook(now);
           setFailed(false);
         },
-        () => setFailed(true),
+        // With a book on screen it stays there; the next save says what is wrong.
+        () => setFailed(latest.current === null),
       );
+  }
   useEffect(() => void load(), []);
 
+  /** With the book from before the changes: the server joins what two windows did. */
   const send = (sent: Book, more?: RequestInit) =>
     fetch("../api/book", {
       method: "PUT",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify(sent),
+      body: JSON.stringify({ version: kept!.version, base: kept!.book, book: sent }),
       ...more,
     });
   /** The message that a save was refused. One stands until a save goes through again. */
   const warning = useRef<string | null>(null);
 
   async function save(sent: Book) {
-    const answer = await send(sent).catch(() => null);
-    if (!answer?.ok) {
+    setSaving(true);
+    const answer = await send(sent).then(
+      (said) => (said.ok ? (said.json() as Promise<Saved>) : null),
+      () => null,
+    );
+    setSaving(false);
+    if (!answer) {
       setRefused(sent);
       warning.current ??= toast.add({
         type: "error",
@@ -288,23 +323,41 @@ function App() {
     }
     if (warning.current) toast.close(warning.current);
     warning.current = null;
-    setKept(sent);
-    setStored(true);
+    if (answer.moved) toast(t.bothKept);
+    const { version, book: joined } = answer;
+    if (joined && latest.current === sent) setBook(joined);
+    // Something was typed meanwhile: with an old version the next save is joined as well.
+    if (joined && latest.current !== sent) setKept({ version: -1, book: sent });
+    else setKept({ version, book: joined ?? sent });
   }
+  const unsaved = book !== kept?.book;
   // Half a second after the last change; whatever is typed meanwhile is another book.
   useEffect(() => {
-    if (book === null || book === kept || book === refused) return;
+    if (book === null || !unsaved || saving || book === refused) return;
     const soon = setTimeout(() => void save(book), 500);
     return () => clearTimeout(soon);
-  }, [book, kept, refused]);
-  // The page closes before that half second is over: what is typed goes out all the same.
+  }, [book, unsaved, saving, refused]);
   useEffect(() => {
+    // The page closes: what stands in a field and what isn't saved yet goes out all the same.
     const leave = () => {
-      if (book !== null && book !== kept) void send(book, { keepalive: true });
+      (document.activeElement as HTMLElement | null)?.blur();
+      // After React has taken the field's text in.
+      queueMicrotask(() => {
+        if (kept && latest.current !== kept.book) void send(latest.current!, { keepalive: true });
+      });
+    };
+    // Back from another window, which may have changed the book.
+    const back = () => {
+      const typing = document.activeElement?.matches("input, textarea");
+      if (kept && !unsaved && !saving && !typing) void load();
     };
     window.addEventListener("pagehide", leave);
-    return () => window.removeEventListener("pagehide", leave);
-  }, [book, kept]);
+    window.addEventListener("focus", back);
+    return () => {
+      window.removeEventListener("pagehide", leave);
+      window.removeEventListener("focus", back);
+    };
+  }, [kept, unsaved, saving]);
 
   if (failed)
     return (
@@ -324,28 +377,53 @@ function App() {
   const { quote, earlier } = book;
   const set = (part: Partial<Quote>) =>
     setBook((now) => now && { ...now, quote: { ...now.quote, ...part } });
-  /** Changes at once, and offers the way back. */
-  function change(next: Book, title: string) {
-    const before = book;
+  /** Changes at once. The way back undoes only this: what was typed since stays. */
+  function change(next: Book, title: string, undo: (now: Book) => Book) {
     setBook(next);
     const id = toast.add({
       title,
       actionProps: {
         children: t.undo,
         onClick() {
-          setBook(before);
+          setBook((now) => now && undo(now));
           toast.close(id);
         },
       },
     });
   }
-  /** The one on the desk goes to the others, unless there is nothing on it. */
-  const filed = isBlank(quote) ? earlier : [quote, ...earlier];
-  function startNew() {
-    const { currency, from, fromContact, tax, note } = quote;
-    const next = { ...blank(locale), currency, from, fromContact, tax, note };
-    const number = nextNumber([quote, ...earlier]);
-    change({ ...book!, quote: { ...next, number }, earlier: filed }, t.started);
+  /** The quote on the desk is finished and goes to the others; the next one may start from one. */
+  function startNew(from?: Quote) {
+    const { products } = book!;
+    const { currency, tax, note } = quote;
+    const fresh = blank(locale);
+    const next = from
+      ? { ...from, id: fresh.id, date: fresh.date, until: fresh.until }
+      : { ...fresh, currency, tax, note, from: quote.from, fromContact: quote.fromContact };
+    // With what the products are called and cost today.
+    next.lines = next.lines.map((line) => ({
+      ...(products.find((one) => one.id === line.id) ?? line),
+      count: line.count,
+    }));
+    const filed = isBlank(quote, earlier[0]) ? earlier : [quote, ...earlier];
+    next.number = filed.length > 0 ? nextNumber(filed) : quote.number;
+    setOpened(null);
+    change({ products, quote: next, earlier: filed }, t.started, (now) => {
+      const others = now.earlier.filter((one) => one.id !== quote.id);
+      const untouched = isBlank(now.quote, next) || same(now.quote, next);
+      return { ...now, quote, earlier: untouched ? others : [now.quote, ...others] };
+    });
+  }
+  function dropExample() {
+    const next = withoutExample(book!);
+    const taken = {
+      products: missing(book!.products, next.products),
+      earlier: missing(earlier, next.earlier),
+    };
+    change(next, t.dropped, (now) => ({
+      products: [...now.products, ...missing(taken.products, now.products)],
+      quote: now.quote.id === quote.id ? fill(now.quote, quote) : now.quote,
+      earlier: [...now.earlier, ...missing(taken.earlier, now.earlier)],
+    }));
   }
   function print() {
     if (quote.lines.length > 0) return window.print();
@@ -353,10 +431,27 @@ function App() {
     toast(t.nothingToPrint);
   }
 
+  const finished = earlier.find((one) => one.id === opened);
+  if (finished)
+    return (
+      <Page
+        title={`${t.quote} ${finished.number}`}
+        back={{ id: "back", label: t.back, onPress: () => setOpened(null) }}
+        buttons={[
+          { id: "copy", label: t.copy, onPress: () => startNew(finished) },
+          { id: "print", label: t.print, primary: true, onPress: () => window.print() },
+        ]}
+      >
+        <main className="min-h-0 flex-1 overflow-y-auto bg-muted p-4 @container md:p-8 print:overflow-visible print:bg-transparent print:p-0">
+          <Sheet quote={finished} />
+        </main>
+      </Page>
+    );
+
   return (
     <Page
       title={t.quote}
-      status={book === refused ? t.notSaved : book !== kept ? t.saving : stored ? t.saved : ""}
+      status={book === refused ? t.notSaved : unsaved ? t.saving : kept!.version ? t.saved : ""}
       buttons={[
         ...(book === refused
           ? [{ id: "again", label: t.again, onPress: () => setRefused(null) }]
@@ -374,18 +469,13 @@ function App() {
                       one.to || t.noCustomer,
                       moneyIn(locale, one.currency).format(reckon(one).total / 100),
                     ].join(" · "),
-                    onPress: () =>
-                      setBook({
-                        ...book,
-                        quote: one,
-                        earlier: filed.filter((each) => each !== one),
-                      }),
+                    onPress: () => setOpened(one.id),
                   })),
                 ],
               },
             ]
           : []),
-        { id: "new", label: t.startNew, onPress: startNew },
+        { id: "new", label: t.startNew, onPress: () => startNew() },
         { id: "print", label: t.print, primary: true, onPress: print },
       ]}
     >
@@ -394,11 +484,7 @@ function App() {
           <InfoIcon />
           <AlertDescription>{t.isExample}</AlertDescription>
           <AlertAction>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => change(withoutExample(book), t.dropped)}
-            >
+            <Button variant="outline" size="sm" onClick={dropExample}>
               {t.dropExample}
             </Button>
           </AlertAction>
@@ -448,14 +534,16 @@ function Products({
 }: {
   book: Book;
   setBook: (book: Book) => void;
-  change: (book: Book, title: string) => void;
+  change: (book: Book, title: string, undo: (now: Book) => Book) => void;
 }) {
   const { products, quote } = book;
   const { t, locale, money } = useText(quote.currency);
   const [words, setWords] = useState("");
   const [draft, setDraft] = useState<Draft | null>(null);
   const wanted = words.trim().toLowerCase();
-  const shown = products.filter((one) =>
+  // Also what is on the quote and no longer among the products: it can be taken off here.
+  const gone: Product[] = missing<Product>(quote.lines, products);
+  const shown = [...gone, ...products].filter((one) =>
     `${one.name} ${one.detail}`.toLowerCase().includes(wanted),
   );
 
@@ -473,17 +561,32 @@ function Products({
     setLines(quote.lines.filter((line) => line.id !== id));
     focus(`put-${id}`);
   }
-  /** A changed product changes on this quote too. The earlier ones stay as they were sent. */
-  function saveProduct({ price, example: _, ...one }: Draft) {
-    const product: Product = { ...one, price: price ?? 0 };
-    if (!one.id) product.id = crypto.randomUUID();
+  function remove(product: Product) {
+    const without = <T extends Product>(list: T[]) => list.filter((one) => one.id !== product.id);
+    const lines = without(quote.lines);
+    change(
+      { ...book, products: without(products), quote: { ...quote, lines } },
+      t.removed(product.name),
+      (now) => ({
+        ...now,
+        products: putBack(products, now.products, product.id),
+        quote:
+          now.quote.id === quote.id
+            ? { ...now.quote, lines: putBack(quote.lines, now.quote.lines, product.id) }
+            : now.quote,
+      }),
+    );
+  }
+  /** A changed product changes on this quote too. The earlier ones stay as they are. */
+  function saveProduct({ id, name, detail, price }: Draft) {
+    const product: Product = { id: id || crypto.randomUUID(), name, detail, price: price ?? 0 };
     const lines = quote.lines.map((line) =>
-      line.id === one.id ? { ...product, count: line.count } : line,
+      line.id === id ? { ...product, count: line.count } : line,
     );
     setBook({
       ...book,
-      products: one.id
-        ? products.map((each) => (each.id === one.id ? product : each))
+      products: products.some((each) => each.id === id)
+        ? products.map((each) => (each.id === id ? product : each))
         : [product, ...products],
       quote: { ...quote, lines },
     });
@@ -491,7 +594,7 @@ function Products({
 
   return (
     <>
-      {products.length === 0 ? (
+      {products.length + gone.length === 0 ? (
         <Empty className="flex-1">
           <EmptyHeader>
             <EmptyTitle>{t.noProducts}</EmptyTitle>
@@ -505,12 +608,7 @@ function Products({
               variant="ghost"
               onClick={() => {
                 const shown = example(locale);
-                const own = Object.entries(quote).filter(([, value]) => value !== "");
-                setBook({
-                  ...book,
-                  products: shown.products,
-                  quote: { ...shown.quote, ...Object.fromEntries(own), lines: shown.quote.lines },
-                });
+                setBook({ ...book, products: shown.products, quote: fill(quote, shown.quote) });
               }}
             >
               {t.showExample}
@@ -594,22 +692,7 @@ function Products({
                           <DropdownMenuItem onClick={() => setDraft(one)}>
                             {t.change}
                           </DropdownMenuItem>
-                          <DropdownMenuItem
-                            variant="destructive"
-                            onClick={() =>
-                              change(
-                                {
-                                  ...book,
-                                  products: products.filter((each) => each !== one),
-                                  quote: {
-                                    ...quote,
-                                    lines: quote.lines.filter((each) => each.id !== one.id),
-                                  },
-                                },
-                                t.removed(one.name),
-                              )
-                            }
-                          >
+                          <DropdownMenuItem variant="destructive" onClick={() => remove(one)}>
                             {t.remove}
                           </DropdownMenuItem>
                         </DropdownMenuContent>
@@ -716,8 +799,8 @@ function ProductForm(props: { start: Draft; save: (one: Draft) => void; close: (
   );
 }
 
-/** The quote as it comes out of the printer. Its words are changed where they stand. */
-function Sheet({ quote, set }: { quote: Quote; set: (part: Partial<Quote>) => void }) {
+/** The quote as it comes out of the printer. With `set` its words are changed where they stand. */
+function Sheet({ quote, set }: { quote: Quote; set?: (part: Partial<Quote>) => void }) {
   const { t, money, count, percent } = useText(quote.currency);
   const { lines, subtotal, tax, total } = reckon(quote);
   /** Text of the quote. While it is empty it says what belongs there, but not on paper. */
@@ -725,16 +808,19 @@ function Sheet({ quote, set }: { quote: Quote; set: (part: Partial<Quote>) => vo
     key: "number" | "from" | "fromContact" | "to" | "toContact" | "note",
     words: string,
     className = "",
-  ) => (
-    <EditableText
-      allowEmpty
-      value={quote[key]}
-      onValueChange={(text) => set({ [key]: text.trim() })}
-      placeholder={words}
-      aria-label={words}
-      className={cn(className, quote[key] ? "" : "print:hidden")}
-    />
-  );
+  ) =>
+    set ? (
+      <EditableText
+        allowEmpty
+        value={quote[key]}
+        onValueChange={(text) => set({ [key]: text.trim() })}
+        placeholder={words}
+        aria-label={words}
+        className={cn(className, quote[key] ? "" : "print:hidden")}
+      />
+    ) : (
+      <span className={cn("max-w-full wrap-anywhere", className)}>{quote[key]}</span>
+    );
   const small = "text-sm text-muted-foreground";
 
   return (
@@ -760,14 +846,23 @@ function Sheet({ quote, set }: { quote: Quote; set: (part: Partial<Quote>) => vo
           </header>
 
           <div className="grid gap-x-8 gap-y-4 border-t pt-4 @lg:grid-cols-[1fr_auto]">
-            <div className="flex min-w-0 flex-col items-start gap-1">
+            <div
+              className={cn(
+                "flex min-w-0 flex-col items-start gap-1",
+                quote.to || quote.toContact ? "" : set ? "print:hidden" : "hidden",
+              )}
+            >
               <span className={small}>{t.for}</span>
               {write("to", t.to, "text-lg font-semibold")}
               {write("toContact", t.toContact, small)}
             </div>
             <div className="flex flex-wrap gap-x-8 gap-y-4">
-              <Day label={t.date} value={quote.date} onChange={(date) => set({ date })} />
-              <Day label={t.until} value={quote.until} onChange={(until) => set({ until })} />
+              <Day label={t.date} value={quote.date} onChange={set && ((date) => set({ date }))} />
+              <Day
+                label={t.until}
+                value={quote.until}
+                onChange={set && ((until) => set({ until }))}
+              />
             </div>
           </div>
 
@@ -821,27 +916,31 @@ function Sheet({ quote, set }: { quote: Quote; set: (part: Partial<Quote>) => vo
             <div
               className={cn(
                 "flex items-center justify-between gap-4",
-                quote.tax ? "" : "print:hidden",
+                quote.tax ? "" : set ? "print:hidden" : "hidden",
               )}
             >
-              <Popover>
-                <PopoverTrigger render={<Button variant="link" />}>
-                  {t.tax(percent(quote.tax))}
-                </PopoverTrigger>
-                <PopoverContent align="start" aria-label={t.taxRate}>
-                  <Field>
-                    <FieldLabel htmlFor="tax">{t.taxRate}</FieldLabel>
-                    <NumberInput
-                      id="tax"
-                      min={0}
-                      max={100}
-                      format={{ maximumFractionDigits: 2 }}
-                      value={quote.tax}
-                      onValueChange={(rate) => set({ tax: rate ?? 0 })}
-                    />
-                  </Field>
-                </PopoverContent>
-              </Popover>
+              {set ? (
+                <Popover>
+                  <PopoverTrigger render={<Button variant="link" />}>
+                    {t.tax(percent(quote.tax))}
+                  </PopoverTrigger>
+                  <PopoverContent align="start" aria-label={t.taxRate}>
+                    <Field>
+                      <FieldLabel htmlFor="tax">{t.taxRate}</FieldLabel>
+                      <NumberInput
+                        id="tax"
+                        min={0}
+                        max={100}
+                        format={{ maximumFractionDigits: 2 }}
+                        value={quote.tax}
+                        onValueChange={(rate) => set({ tax: rate ?? 0 })}
+                      />
+                    </Field>
+                  </PopoverContent>
+                </Popover>
+              ) : (
+                <span>{t.tax(percent(quote.tax))}</span>
+              )}
               <span>{money(tax)}</span>
             </div>
             {/* A border: a Separator is a background, and those aren't printed. */}
@@ -869,28 +968,32 @@ function Sheet({ quote, set }: { quote: Quote; set: (part: Partial<Quote>) => vo
 }
 
 /** A day on the sheet: a press opens the calendar. */
-function Day(props: { label: string; value: string; onChange: (day: string) => void }) {
+function Day(props: { label: string; value: string; onChange?: (day: string) => void }) {
   const { day } = useText();
   const [open, setOpen] = useState(false);
   const chosen = new Date(`${props.value}T00:00`);
   return (
     <div className="flex flex-col items-start gap-1">
       <span className="text-sm text-muted-foreground">{props.label}</span>
-      <Popover open={open} onOpenChange={setOpen}>
-        <PopoverTrigger render={<Button variant="link" />}>{day(props.value)}</PopoverTrigger>
-        <PopoverContent align="end" aria-label={props.label}>
-          <Calendar
-            mode="single"
-            required
-            selected={chosen}
-            defaultMonth={chosen}
-            onSelect={(date: Date) => {
-              props.onChange(date.toLocaleDateString("sv"));
-              setOpen(false);
-            }}
-          />
-        </PopoverContent>
-      </Popover>
+      {props.onChange ? (
+        <Popover open={open} onOpenChange={setOpen}>
+          <PopoverTrigger render={<Button variant="link" />}>{day(props.value)}</PopoverTrigger>
+          <PopoverContent align="end" aria-label={props.label}>
+            <Calendar
+              mode="single"
+              required
+              selected={chosen}
+              defaultMonth={chosen}
+              onSelect={(date: Date) => {
+                props.onChange!(date.toLocaleDateString("sv"));
+                setOpen(false);
+              }}
+            />
+          </PopoverContent>
+        </Popover>
+      ) : (
+        <span className="text-sm font-medium">{day(props.value)}</span>
+      )}
     </div>
   );
 }

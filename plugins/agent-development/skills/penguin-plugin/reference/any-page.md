@@ -19,6 +19,12 @@ The page opens at work, not as an empty form. When people need a stock before th
 
 Never invent customers, reviews, sales or results that the user could take for real. An app that shows the user's own figures starts empty and says so.
 
+## What somebody entered stays
+
+- **Undo puts back only what was taken**, into the page as it is now. Never put a whole older state back: words typed since would go with it.
+- **The page can be open in two windows.** A save sends what was changed, or what the page knew before, so that it doesn't write over the other window. The starts `list` and `document` do it.
+- **What is finished keeps its own words and prices.** A sent quote doesn't change when a product does.
+
 ## Trial records
 
 Names of very different length, one in Chinese; small and large amounts; one record with nothing but its name; days in the past and next year. Take them out before you hand the app over, so that it opens at its first look.

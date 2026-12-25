@@ -1,7 +1,7 @@
 ---
 name: penguin-plugin
 description: Use whenever the user wants an app, tool, page or other UI inside PenguinHarness, the web-design Skill's Workbench answer included — by default built as a plugin package with a workbench (the tabs and pages beside the chat, with server code behind them), installed on an Agent and shown on the App Center — and to change it, show it as the whole app, restore an earlier version, or remove it when the user wants it gone. Also covers what a plugin package is and how to build, test, share and submit one, and a bare workbench kept in one Agent's State when the user asks for only that.
-version: 2026.12.25.34
+version: 2026.12.25.35
 ---
 
 # Penguin Plugins
@@ -52,7 +52,7 @@ A new page is TSX with `@prismshadow/penguin-kit`, the components the app itself
 5. **The title and the main button go into `AppTitleRow`**, as in the starts: the app shows them on its window's top row. No second title on the page.
 6. **One answer first.** Say the one thing the page is opened for, large; the rest is quiet. One filled button a page, for what people come to do. No box around everything, no fact twice, no text that explains a button.
 7. **What gives the page its character gets the room and the weight**: the document, the chart, the board. Forms and choices stand at its side.
-8. **It opens at work, not as an empty form.** An app that needs products, prices or categories brings a few, marked as an example and gone with one press: [any-page.md](reference/any-page.md).
+8. **It opens at work, not as an empty form.** An app that needs products, prices or categories brings a few, marked as an example and gone with one press, never invented customers, reviews or results that could pass for real: [any-page.md](reference/any-page.md).
 
 The server sets up stylesheet, fonts, theme, language, tooltips and the place for `toast.add({ title })`. A page imports `react`, `react-dom/client`, `@prismshadow/penguin-kit`, `lucide-react`, `recharts` and your own files under `ui/` (`./rows.js` for `rows.tsx`). Any other import fails the load.
 
