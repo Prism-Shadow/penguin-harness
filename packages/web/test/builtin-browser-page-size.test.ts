@@ -9,7 +9,7 @@
  * - With no tab the button is disabled.
  * - A choice asks the server for the tab's size, the panel's again as `fit`; a refusal says why.
  */
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { BuiltinBrowserTab } from "@prismshadow/penguin-server/api";
@@ -23,19 +23,11 @@ import {
 } from "../../../plugins/browser-automation/src/web/page-size";
 import { S as B } from "../../../plugins/browser-automation/src/web/strings";
 import { apiError, json, stubFetch } from "./helpers/fetch";
+import { hearToasts } from "./helpers/toasts";
 
-const toasts = vi.hoisted(() => [] as string[]);
-
-vi.mock("@prismshadow/penguin-ui", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@prismshadow/penguin-ui")>();
-  return {
-    ...actual,
-    toastError: (text: string) => toasts.push(`error: ${text}`),
-  };
-});
-
-afterEach(() => {
-  toasts.length = 0;
+let toasts: ReturnType<typeof hearToasts>;
+beforeEach(() => {
+  toasts = hearToasts();
 });
 
 const tab = (patch: Partial<BuiltinBrowserTab> = {}): BuiltinBrowserTab => ({
@@ -108,7 +100,8 @@ describe("choosing a size", () => {
     stubFetch(() => apiError(404, "no_such_tab", "Tab 7 is not open in the built-in browser."));
     expect(await resizeTab(7, { width: 1440, height: 900 })).toBe(false);
     expect(toasts).toHaveLength(1);
-    expect(toasts[0]?.startsWith(`error: ${B.builtinBrowser.resizeFailed("")}`)).toBe(true);
+    expect(toasts[0]?.[0]).toBe("error");
+    expect(toasts[0]?.[1]).toContain(B.builtinBrowser.resizeFailed(""));
   });
 
   it("reads a custom edge only as whole CSS pixels within the server's bounds", () => {

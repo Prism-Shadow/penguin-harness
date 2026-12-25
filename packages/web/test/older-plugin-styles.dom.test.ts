@@ -106,8 +106,8 @@ describe("the old library's styles", () => {
   it("name the layers in the order of the app's sheet", () => {
     const layers = (file: string) =>
       /^@layer ([^;{]+);/m.exec(fs.readFileSync(path.join(src, file), "utf8"))![1]!.split(/,\s*/);
-    expect(layers("older-plugins/older-plugins.css").filter((name) => name !== "properties")).toEqual(
-      layers("styles.css"),
-    );
+    expect(
+      layers("older-plugins/older-plugins.css").filter((name) => name !== "properties"),
+    ).toEqual(layers("styles.css"));
   });
 });

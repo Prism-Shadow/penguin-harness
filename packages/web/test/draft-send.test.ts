@@ -20,7 +20,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act } from "react";
-import { toastStore } from "@prismshadow/penguin-ui";
+import { hearToasts } from "./helpers/toasts";
 import { currentDockScope } from "@prismshadow/penguin-library-session/web/dock/dock-state";
 import { LISTING_CHANGE_DELAY_MS } from "../src/state/sessions";
 import { S } from "../src/lib/strings";
@@ -56,14 +56,17 @@ const DRAFT_KEY = draftKey(ADMIN_ME.user.userId, PROJECT_ID);
 /** The Send button's name in the active language (the locale follows the browser's). */
 const send = () => button(S.chat.send);
 
-beforeEach(() => toastStore.setState({ items: [] }));
+let heard: ReturnType<typeof hearToasts>;
+beforeEach(() => {
+  heard = hearToasts();
+});
 afterEach(async () => {
   await unmountAll();
   localStorage.clear();
   sessionStorage.clear();
 });
 
-const errorToasts = () => toastStore.getState().items.filter((t) => t.kind === "error");
+const errorToasts = () => heard.filter(([kind]) => kind === "error");
 const composer = () => document.querySelector("textarea")!;
 
 /** The draft page with `text` typed, its Send live. `onMachine` puts the Workspace on the machine. */

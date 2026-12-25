@@ -14,12 +14,7 @@ import { act, createElement as h, Fragment } from "react";
 import { Toaster } from "@prismshadow/penguin-kit";
 import { closeReport as closeOlder, openReport as openOlder } from "@prismshadow/penguin-ui";
 import { OlderPluginBridges } from "../src/older-plugins";
-import {
-  ReportHost,
-  closeReport,
-  exceptionReport,
-  setReportRoute,
-} from "../src/lib/report";
+import { ReportHost, closeReport, exceptionReport, setReportRoute } from "../src/lib/report";
 import { OldPluginPanel } from "./fixtures/old-plugin/panel.js";
 import { click, mount, unmountAll } from "./helpers/dom";
 

@@ -32,7 +32,6 @@ import type {
   OrganizationSummary,
 } from "@prismshadow/penguin-server/api";
 import { hasUnsaved } from "@prismshadow/penguin-kit";
-import { toastStore } from "@prismshadow/penguin-ui";
 import { AgentSettingsPage } from "@prismshadow/penguin-library-agent/web/agents/agent-settings-page";
 import { AgentSelect } from "@prismshadow/penguin-library-agent/web/agents/agent-select";
 import { EmployeeAvatar } from "@prismshadow/penguin-library-organization/web/company/employee-avatar";
@@ -65,11 +64,7 @@ import { hearToasts } from "./helpers/toasts";
 const ENCODED = "data:image/png;base64,iVBORw0KGgo=";
 
 let heard: ReturnType<typeof hearToasts>;
-/** A failed request still says so in the older library's store. */
-const toasts = () => [
-  ...heard.map(([, text]) => text),
-  ...toastStore.getState().items.map((t) => t.text),
-];
+const toasts = () => heard.map(([, text]) => text);
 
 /** What an avatar element draws: its picture's path and query, or "default". */
 const drawnBy = (el: Element | null): string => {
@@ -119,7 +114,6 @@ afterAll(() => setActiveStrings(zh));
 describe("the avatar on an Agent's page", () => {
   beforeEach(() => {
     fakeBrowserImage({ encoded: ENCODED });
-    toastStore.setState({ items: [] });
     heard = hearToasts();
   });
   afterEach(async () => {
