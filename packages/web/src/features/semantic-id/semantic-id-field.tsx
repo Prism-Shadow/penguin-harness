@@ -133,8 +133,9 @@ export function SemanticIdField({
       <FieldLabel htmlFor={controlId} {...(info === undefined ? {} : { info, infoSubject: label })}>
         {label}
       </FieldLabel>
-      <div className="flex items-center gap-2">
-        <InputGroup className="min-w-0 flex-1">
+      {/* Where both don't fit, the button goes below: an id that shows four letters can't be read. */}
+      <div className="flex flex-wrap items-center gap-2">
+        <InputGroup className="min-w-40 flex-1">
           {lockedPrefix !== undefined && (
             <InputGroupAddon>
               <InputGroupText className="font-mono">{lockedPrefix}</InputGroupText>

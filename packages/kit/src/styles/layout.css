@@ -386,6 +386,7 @@
 @source inline("data-horizontal:mx-px");
 @source inline("data-horizontal:w-auto");
 @source inline("data-horizontal:w-full");
+@source inline("data-idle:opacity-40");
 @source inline("data-initial:transition-none");
 @source inline("data-lifted:opacity-40");
 @source inline("data-nested-drawer-open:overflow-hidden");
@@ -556,6 +557,9 @@
 @source inline("group-data-copied/button:scale-100");
 @source inline("group-data-copied/button:scale-50");
 @source inline("group-data-disabled/option:border-border");
+@source inline("group-data-exact/diff:[font-variant-ligatures:none]");
+@source inline("group-data-exact/diff:break-all");
+@source inline("group-data-exact/diff:whitespace-break-spaces");
 @source inline("group-data-horizontal/toggle-group:data-[spacing=0]:data-[variant=outline]:border-l-0");
 @source inline("group-data-horizontal/toggle-group:data-[spacing=0]:data-[variant=outline]:first:border-l");
 @source inline("group-data-nested-drawer-open/drawer-popup:opacity-0");
