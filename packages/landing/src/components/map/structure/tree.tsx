@@ -196,7 +196,7 @@ export function TreeView(props: TreeProps) {
       onKeyDown={onKeyDown}
     >
       <div className="st-top">
-        <h4>{branch.root}</h4>
+        <h3>{branch.root}</h3>
         <span>{words.unit[tab]}</span>
       </div>
       {list(branch.entries, [])}
