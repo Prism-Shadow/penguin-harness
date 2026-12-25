@@ -21,7 +21,8 @@ for (const width of [390, 1440]) {
       width < 768 ? "index" : "appearance",
     );
     // The conversation stays mounted behind the page, its composer hidden and without the caret.
-    const composer = page.locator("textarea[data-slot=prompt-input-textarea]");
+    // Appearance shows a message box too, in its preview.
+    const composer = page.locator('[data-slot="composer"] textarea');
     await expect(composer).toBeAttached();
     await expect(composer).toBeHidden();
     await expect(composer).not.toBeFocused();
@@ -38,7 +39,7 @@ test("a narrow Settings deep link names its page, on the page and in the list", 
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto(`${chat}&open=settings.users`);
+  await page.goto(`${chat}&open=settings.account`);
   const title = page.getByRole("heading", { level: 1, name: "Account & users" });
   // The whole name, not only a part of it: nothing past its box or the window's edges.
   const expectWhole = (item) =>
@@ -67,6 +68,13 @@ test("a narrow Settings deep link names its page, on the page and in the list", 
   await expectWhole(title);
 });
 
+test("the users' old address goes to their card on the account's page", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`${chat}&open=settings.users`);
+  await expect(page.locator('[data-settings-page="account"]')).toBeVisible();
+  await expect(page.locator('[data-settings-anchor="users"]')).toBeInViewport();
+});
+
 test("narrowing a conversation tucks the launcher and still lets the user reopen it", async ({
   page,
 }) => {
@@ -89,7 +97,7 @@ test("opening Storage directly puts focus on Measure again when the page arrives
 }) => {
   await page.goto(`${chat}&open=settings.storage`);
   const measure = page
-    .locator('[data-settings-page="conversations"]')
+    .locator('[data-settings-page="storage"]')
     .getByRole("button", { name: "Measure again" });
   await expect(measure).toBeFocused();
   await expect(measure).toBeInViewport({ ratio: 1 });
