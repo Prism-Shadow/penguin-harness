@@ -72,8 +72,6 @@ export interface TerminalWebSocketDeps {
   /** The process's desktop link (the setting library's DesktopLink); absent, the path is not served. */
   desktopLink?: { attach(ws: WebSocket): void };
   log: (line: string) => void;
-  /** PENGUIN_TRUST_PROXY: whether the upgrade's forwarded scheme and host name the browser's origin. */
-  trustProxy?: boolean;
 }
 
 export function attachTerminalWebSocket(server: HttpServer, deps: TerminalWebSocketDeps): void {
