@@ -9,6 +9,7 @@ Import from `@prismshadow/penguin-kit`: `Table`, `TableHeader`, `TableBody`, `Ta
 - **Table** `getScrollLabel?: (container: HTMLDivElement) => string`
 - **TableBody** `swapKey?: unknown`
 - **TableRow** `drop?: "after" | "before"`, `dragBy?: number`
+- **TableCell** `wrap?: boolean`
 
 ## Usage
 

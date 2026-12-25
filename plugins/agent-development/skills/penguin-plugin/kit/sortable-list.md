@@ -2,12 +2,11 @@
 
 A list people put in order by dragging, or from the keyboard.
 
-Import from `@prismshadow/penguin-kit`: `SortableList`, `SortableItem`, `SortableItemLabel`, `SortableItemHandle`, `SortableDropLine`.
+Import from `@prismshadow/penguin-kit`: `SortableList`, `SortableItem`, `SortableItemLabel`, `SortableItemHandle`.
 
 ## Props
 
 - **SortableList** `value?: string[]`, `defaultValue?: string[]`, `onValueChange?: (value: string[]) => void`
-- **SortableDropLine** `edge: "above" | "below"`
 
 ## Usage
 
@@ -46,20 +45,42 @@ Screen readers name the handle from `SortableItemLabel`, such as “Drag to reor
 ## A whole example
 
 ```tsx
-import { SortableDropLine } from "@prismshadow/penguin-kit"
+import * as React from "react"
+import { SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarProvider, useReorder } from "@prismshadow/penguin-kit"
 
-const rows = ["Fix flaky e2e in session list", "Migrate settings forms to Field", "Draft release notes for 0.3"]
-
-export function SortableListDropLine() {
+/** Drag a conversation: the others make room, and letting go puts it there. */
+export function SortableListRows() {
+  const [chats, setChats] = React.useState([
+    "Fix the login redirect",
+    "Weekly cost report",
+    "Rename the plugin folder",
+    "Draft the release notes",
+  ])
+  const reorder = useReorder({
+    itemAt: (target) => target.closest("li"),
+    pictureOf: (item) => item.querySelector("button"),
+    among: (item) => item.parentElement!.querySelectorAll<HTMLElement>("li"),
+    onReorder: ({ item, beside, after }) => {
+      const [moved, next] = [item.textContent!, beside.textContent!]
+      setChats((now) => {
+        const others = now.filter((chat) => chat !== moved)
+        others.splice(others.indexOf(next) + (after ? 1 : 0), 0, moved)
+        return others
+      })
+    },
+  })
   return (
-    <ul className="flex w-full max-w-xs flex-col text-sm">
-      {rows.map((title, i) => (
-        <li key={title} className={i === 0 ? "text-muted-foreground px-3 py-2" : "relative px-3 py-2"}>
-          {i === 1 && <SortableDropLine edge="below" />}
-          <span className="block truncate">{title}</span>
-        </li>
-      ))}
-    </ul>
+    <SidebarProvider className="min-h-0 w-full max-w-xs">
+      <SidebarMenu aria-label="Chats" {...reorder.props}>
+        {chats.map((chat) => (
+          <SidebarMenuItem key={chat}>
+            <SidebarMenuButton>
+              <span>{chat}</span>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
+        ))}
+      </SidebarMenu>
+    </SidebarProvider>
   )
 }
 ```

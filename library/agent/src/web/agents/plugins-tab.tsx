@@ -47,18 +47,12 @@ import {
   Alert,
   AlertDescription,
   Button,
+  InsetGroupFootnote,
   SearchInput,
   Segmented,
   SegmentedItem,
 } from "@prismshadow/penguin-kit";
-import {
-  AnvilIcon,
-  BookOpenIcon,
-  ExternalLinkIcon,
-  FishingHookIcon,
-  LockIcon,
-  UploadIcon,
-} from "lucide-react";
+import { AnvilIcon, BookOpenIcon, FishingHookIcon, LockIcon, UploadIcon } from "lucide-react";
 import * as api from "@prismshadow/penguin-web/internal";
 import {
   useAgentLocation,
@@ -101,8 +95,12 @@ import {
   type PartSource,
   type PluginsSubPage,
 } from "./plugins-subpages";
-import { FeatureSwitch, usePromptInjection } from "./prompt-injection-controls";
-import { HelpFold } from "./kit-parts";
+import {
+  SettingsCard,
+  SettingsSwitchRow,
+} from "@prismshadow/penguin-library-setting/web/settings-kit";
+import { usePromptInjection } from "./prompt-injection-controls";
+import { PartAction } from "./part-action";
 import { ListEmpty, PartList, useMarkedRow } from "./part-row";
 import { DialogPresence } from "@prismshadow/penguin-library-workspace/web/dialog-presence";
 
@@ -419,36 +417,35 @@ export function PluginsTab({
   if (!projectId) return null;
 
   const loading = lists === null && failed === null;
+  const openMarket = () => {
+    // The market's current Agent is one of this server's; a machine's never is.
+    if (machineId === null && !system) setCurrentAgentId(agentId);
+    void navigate("/plugins");
+  };
   /** A sub-page's Import: the dialog of its kind, once the lists are in. */
   const importButton = (kind: ImportKind, label: string) => (
-    <Button variant="outline" disabled={lists === null} onClick={() => setImporting(kind)}>
-      <UploadIcon aria-hidden />
-      {label}
-    </Button>
+    <PartAction>
+      <Button
+        size="sm"
+        variant="outline"
+        disabled={lists === null}
+        onClick={() => setImporting(kind)}
+      >
+        <UploadIcon aria-hidden />
+        {label}
+      </Button>
+    </PartAction>
   );
   const barActions: Record<PluginsSubPage, ReactNode> = {
     plugins: (
-      <>
-        {/* A line of its own on a phone, so the placeholder is never cut (p4-r1-edge-A016). */}
-        <SearchInput
-          className="min-w-0 basis-full sm:w-56 sm:basis-auto"
-          value={query}
-          placeholder={S.plugins.searchPlaceholder}
-          aria-label={S.plugins.searchPlaceholder}
-          onValueChange={setQuery}
-        />
-        <Button
-          variant="outline"
-          onClick={() => {
-            // The Plugins page's current Agent is one of this server's; a machine's never is.
-            if (machineId === null && !system) setCurrentAgentId(agentId);
-            void navigate("/plugins");
-          }}
-        >
-          <ExternalLinkIcon aria-hidden />
-          {S.agentPlugins.openMarket}
-        </Button>
-      </>
+      // A line of its own on a phone, so the placeholder is never cut (p4-r1-edge-A016).
+      <SearchInput
+        className="min-w-0 basis-full sm:w-56 sm:basis-auto"
+        value={query}
+        placeholder={S.plugins.searchPlaceholder}
+        aria-label={S.plugins.searchPlaceholder}
+        onValueChange={setQuery}
+      />
     ),
     skills: importButton("skill", S.skills.importSkill),
     hooks: importButton("hook", S.hooks.importHook),
@@ -476,6 +473,7 @@ export function PluginsTab({
         onOpen={openPlugin}
         onClose={closePlugin}
         onManage={onSubPage}
+        onMarket={openMarket}
         onChanged={changed}
         onReload={() => void load()}
       />
@@ -491,7 +489,6 @@ export function PluginsTab({
         >
           {lists?.installed.skills.map(skillRows.row)}
         </PartList>
-        {!system && skillsSwitch.promptSection}
       </>
     ),
     hooks: () => (
@@ -513,13 +510,15 @@ export function PluginsTab({
         <>
           {/* A server older than the switches says nothing about them, and gets none. */}
           {allEnabled !== undefined && (
-            <FeatureSwitch
-              label={S.workbenches.enableAll}
-              info={S.workbenches.enableAllHint}
-              checked={workbenchesSwitch.value}
-              disabled={workbenchesSwitch.busy || !isOwner}
-              onCheckedChange={(next) => void workbenchesSwitch.set(next)}
-            />
+            <SettingsCard>
+              <SettingsSwitchRow
+                label={S.workbenches.enableAll}
+                description={S.workbenches.enableAllHint}
+                checked={workbenchesSwitch.value}
+                disabled={workbenchesSwitch.busy || !isOwner}
+                onChange={(next) => void workbenchesSwitch.set(next)}
+              />
+            </SettingsCard>
           )}
           <PartList
             label={S.agentPlugins.subPages.workbenches}
@@ -563,14 +562,6 @@ export function PluginsTab({
           </div>
         )}
       </div>
-      {/* What the sub-page holds: no title in the panel to anchor a "?" to, so a fold. */}
-      <HelpFold label={S.agentPlugins.subPages[subPage]}>
-        {system
-          ? subPage === "workbenches"
-            ? S.agent.systemAppsDesc
-            : S.agent.systemInventoryHint
-          : S.agentPlugins.desc[subPage]}
-      </HelpFold>
       {/* A member sees the owner's switches greyed: why, once, above them. */}
       {!isOwner && !system && (
         <Alert>
@@ -588,7 +579,19 @@ export function PluginsTab({
         />
       )}
 
-      {!(lists === null && failed !== null) && body[subPage]()}
+      {!(lists === null && failed !== null) && (
+        <>
+          <div className="flex flex-col gap-6">{body[subPage]()}</div>
+          <InsetGroupFootnote>
+            {system
+              ? subPage === "workbenches"
+                ? S.agent.systemAppsDesc
+                : S.agent.systemInventoryHint
+              : S.agentPlugins.desc[subPage]}
+          </InsetGroupFootnote>
+          {subPage === "skills" && !system && skillsSwitch.promptSection}
+        </>
+      )}
 
       {skillRows.modals}
       {hookRows.modals}

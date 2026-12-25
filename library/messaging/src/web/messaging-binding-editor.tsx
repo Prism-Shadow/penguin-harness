@@ -95,10 +95,9 @@ import {
   TabsList,
   TabsTrigger,
   type RunStatus,
+  toast,
 } from "@prismshadow/penguin-kit";
 import { TriangleAlertIcon } from "lucide-react";
-// The app's toasts still render through the UI package's toaster (p4.md).
-import { toastError, toastInfo, toastSuccess } from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
 import {
   S,
@@ -529,8 +528,8 @@ export function useMessagingBinding(
       );
       for (const notice of outcome.notices) {
         if (notice.tone === "error") testFailed(draft.channel, notice.text, outcome.error);
-        else if (notice.tone === "info") toastInfo(notice.text);
-        else toastSuccess(notice.text);
+        else if (notice.tone === "info") toast.info(notice.text);
+        else toast.success(notice.text);
       }
     } catch (e) {
       toastApiError(e, { text: S.messaging.testFail(apiErrorText(e)) });
@@ -543,7 +542,7 @@ export function useMessagingBinding(
     setSendingTest(true);
     try {
       await api.sendMessagingTestMessage(sessionId, selected);
-      toastSuccess(S.messaging.testMessageSent);
+      toast.success(S.messaging.testMessageSent);
     } catch (e) {
       toastApiError(e);
     } finally {
@@ -556,14 +555,15 @@ export function useMessagingBinding(
     if (built === null) return null;
     setSubmitted(true);
     if (!built.ok) {
-      // The fields mark themselves invalid on this render; put the caret in the first.
-      requestAnimationFrame(() =>
-        document
-          .querySelector<HTMLElement>(
-            `[data-messaging-form="${saveButtonId}"] [aria-invalid="true"]`,
-          )
-          ?.focus(),
-      );
+      // The fields mark themselves invalid on this render; put the caret in the first, and show it
+      // with its label: the focus alone would leave the box cut at the panel's edge.
+      requestAnimationFrame(() => {
+        const first = document.querySelector<HTMLElement>(
+          `[data-messaging-form="${saveButtonId}"] [aria-invalid="true"]`,
+        );
+        first?.focus({ preventScroll: true });
+        first?.closest('[data-slot="field"]')?.scrollIntoView?.({ block: "center" });
+      });
       return null;
     }
     setBusy(true);
@@ -582,7 +582,7 @@ export function useMessagingBinding(
 
   /** Save has no connection side effect: the switch owns that. */
   const save = async () => {
-    if ((await store()) !== null) toastSuccess(S.common.saved);
+    if ((await store()) !== null) toast.success(S.common.saved);
   };
 
   /**
@@ -625,7 +625,7 @@ export function useMessagingBinding(
     const binding = await store();
     if (binding === null) return;
     if (enabledChannel === null) await enable(binding.channel, accountIdOf(binding), true);
-    else toastSuccess(S.common.saved);
+    else toast.success(S.common.saved);
   };
 
   /**
@@ -643,7 +643,7 @@ export function useMessagingBinding(
         const found = await api.getMessagingAccountHolders(projectId, channel, accountId);
         const conflict = holderConflict(found.holders, machineId);
         if (conflict !== null) {
-          toastError(S.messaging.accountHeldOn(conflict.alias));
+          toast.error(S.messaging.accountHeldOn(conflict.alias));
           return;
         }
         unasked = found.unreachable;
@@ -1104,7 +1104,7 @@ export function MessagingBindingBody({ b }: { b: MessagingBindingEditorState }) 
    * not stack copies of one sentence.
    */
   const explainGate = (prerequisite: EnablePrerequisite) => {
-    if (emphasisTimer.current === null) toastInfo(prerequisite.hint);
+    if (emphasisTimer.current === null) toast.info(prerequisite.hint);
     else clearTimeout(emphasisTimer.current);
     setHintEmphasized(true);
     emphasisTimer.current = setTimeout(() => {

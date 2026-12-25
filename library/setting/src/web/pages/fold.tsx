@@ -24,8 +24,8 @@ export function SettingsFold({
 }) {
   return (
     <Fold {...useKeptFold(id)} className="flex flex-col gap-2">
-      {/* The chevron stands under the first letter of the cards' headings. */}
-      <FoldTrigger className="ms-2.5 h-auto min-h-7 max-w-full self-start whitespace-normal">
+      {/* What is seen of the chevron stands on the edge of the headings: its box has air around it. */}
+      <FoldTrigger className="ms-0.5 h-auto min-h-7 max-w-full self-start whitespace-normal">
         <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
           <span>{title}</span>
           {holds !== undefined && (

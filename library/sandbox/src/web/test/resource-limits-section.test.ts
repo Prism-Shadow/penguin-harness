@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { createElement } from "react";
 import { afterAll, afterEach, beforeAll, expect, it } from "vitest";
-import { hasUnsaved } from "@prismshadow/penguin-ui";
+import { hasUnsaved } from "@prismshadow/penguin-kit";
 import { ResourceLimitsSection } from "@prismshadow/penguin-library-sandbox/web";
 import { en, setActiveStrings, zh } from "@prismshadow/penguin-web/internal";
 import {

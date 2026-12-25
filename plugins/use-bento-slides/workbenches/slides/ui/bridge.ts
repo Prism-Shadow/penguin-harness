@@ -120,7 +120,9 @@ export function bridge(token: string) {
     ).bento!;
   var TAG = "__slides";
   var POLL_MS = 400;
-  var EDIT_WAIT_MS = 20000;
+  // A key this long ago: somebody stopped writing, for a moment or for good.
+  var PAUSE_MS = 1000;
+  var STOPPED_MS = 8000;
   var post = function (message: Record<string, unknown>) {
     message[TAG] = 1;
     message["token"] = token;
@@ -144,6 +146,9 @@ export function bridge(token: string) {
   var typing = function () {
     var el = document.activeElement as HTMLElement | null;
     return !!(el && (el.isContentEditable || /^(INPUT|TEXTAREA)$/.test(el.tagName)));
+  };
+  const leaveBox = () => {
+    if (typing()) (document.activeElement as HTMLElement).blur();
   };
   var slideIndex = function () {
     var active = document.querySelector(".ed-thumb.active");
@@ -213,6 +218,41 @@ export function bridge(token: string) {
     if (isOpen(LIST) !== list) toggle(LIST);
   };
 
+  // Bento puts the words of a text box in the document when the box is left. Until then they are
+  // told at each pause, in a copy: the box and the caret in it stay as they are.
+  let written = 0;
+  let told: string | null = null;
+  let touched = 0;
+  document.addEventListener("input", () => {
+    if (typing()) written = Date.now();
+  });
+  for (const type of ["keydown", "pointerdown", "input"])
+    window.addEventListener(type, () => (touched = Date.now()), true);
+  const withOpenBox = (doc: DeckDoc): DeckDoc | null => {
+    const box = document.querySelector<HTMLElement>(".bento-editing");
+    const words = box?.querySelector<HTMLElement>("[contenteditable=true]");
+    if (!box || !words) return null;
+    // Without a picture dropped into the words: Bento takes it out when the box is left.
+    const own = words.cloneNode(true) as HTMLElement;
+    for (const picture of own.querySelectorAll("img")) picture.remove();
+    const html = own.innerHTML.replace(/\u200B/g, "");
+    const copy = JSON.parse(JSON.stringify({ ...doc, assets: null })) as DeckDoc;
+    if (doc.assets) copy.assets = doc.assets;
+    else delete copy.assets;
+    for (const slide of copy.slides)
+      for (const element of slide.elements ?? []) {
+        if (element.id !== box.dataset["elId"]) continue;
+        const { r, c } = words.closest("td")?.dataset ?? {};
+        const rows = element["rows"] as { cells: { html: string }[] }[] | undefined;
+        const cell = rows?.[Number(r)]?.cells[Number(c)];
+        if (cell) cell.html = html;
+        else if (element.type === "code") element["content"] = words.innerText;
+        else element.html = html;
+        return copy;
+      }
+    return null;
+  };
+
   function tick() {
     if (!ready()) return;
     settle();
@@ -223,9 +263,21 @@ export function bridge(token: string) {
       announced = true;
       last = now;
       post({ type: "ready", doc: doc, version: bento().updates?.version || null });
-    } else if (now !== last) {
+    } else if (now !== last || (told !== null && !typing())) {
+      // Also when a box was left without a change: the page has the copy. And with the words of a
+      // box that is still open, where something else changed: the page would lose them again.
       last = now;
-      post({ type: "changed", doc: doc });
+      const copy = withOpenBox(doc);
+      told = copy && signature(copy);
+      post({ type: "changed", doc: copy ?? doc });
+    } else if (written > 0 && Date.now() - written > PAUSE_MS) {
+      written = 0;
+      const copy = withOpenBox(doc);
+      const words = copy && signature(copy);
+      if (copy && words !== now && words !== told) {
+        told = words;
+        post({ type: "changed", doc: copy });
+      }
     }
     var index = slideIndex();
     var selection = (bento().selection || []).slice(0, 40);
@@ -244,14 +296,17 @@ export function bridge(token: string) {
 
   // A document from the page replaces the editor's. Not while the person is typing in a text box:
   // replacing the document under a caret throws their sentence away, so it waits for them to
-  // leave the box (or long enough that they have stopped).
-  function load(id: number, json: string, started: number) {
-    if (typing() && Date.now() - started < EDIT_WAIT_MS) {
+  // leave the box, or to write no more: then the box is left for them, which puts their words in
+  // the document first.
+  function load(id: number, json: string) {
+    if (typing() && Date.now() - touched < STOPPED_MS) {
+      post({ type: "waits", id: id });
       setTimeout(function () {
-        load(id, json, started);
+        load(id, json);
       }, 250);
       return;
     }
+    leaveBox();
     var before = bento().read();
     const slide = (before.slides || [])[slideIndex()];
     var report = false;
@@ -287,10 +342,9 @@ export function bridge(token: string) {
       document.documentElement.dataset["theme"] = data.look.theme;
       document.documentElement.style.colorScheme = data.look.theme;
     }
-    if (data.type === "load" && ready()) load(data.id, data.json, Date.now());
+    if (data.type === "load" && ready()) load(data.id, data.json);
     if (data.type === "read" && ready()) {
-      const active = document.activeElement as HTMLElement | null;
-      if (active?.isContentEditable || active?.matches("input, textarea")) active.blur();
+      leaveBox();
       post({ type: "read", id: data.id, doc: bento().read() });
     }
   });

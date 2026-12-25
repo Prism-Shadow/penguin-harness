@@ -11,6 +11,7 @@
  * - A page that goes on running unseen (a Workbench app) takes its dialog with it too.
  * - A menu of the window, such as a sidebar row's, stays while a page is drawn that was not on screen
  *   yet, and closes when the page on screen is left.
+ *   One opened after a conversation was pressed, and before the page hears of it, stays too.
  * - A dialog a page asks the shell for goes with the page that asked, and closes when that page is
  *   closed.
  */
@@ -32,7 +33,7 @@ import {
   kitLayerOpen,
   watchKitLayers,
 } from "../src/lib/kit-layers";
-import { settleOverlays, useAskingPage } from "../src/lib/page-overlays";
+import { noteSessionPressed, settleOverlays, useAskingPage } from "../src/lib/page-overlays";
 import { PageSlot } from "../src/lib/page-slot";
 import { usePageWorkspace } from "../src/lib/page-workspace-context";
 import { setActiveStrings, zh } from "../src/lib/strings";
@@ -164,6 +165,28 @@ describe("a menu of the window", () => {
     await run(settleOverlays);
     expect(menu()).not.toBeNull();
     await run(() => router.navigate("/chat/plain"));
+    expect(menu()).toBeNull();
+  });
+
+  it("stays when it was opened after a conversation was pressed, not when before", async () => {
+    const router = await mountPages("/chat/plain");
+    noteSessionPressed("next");
+    await run(() => openMenu(true));
+    await run(() => router.navigate("/chat/next"));
+    expect(menu()).not.toBeNull();
+
+    // The press was for another conversation than the one that comes.
+    await run(() => router.navigate("/chat/plain"));
+    expect(menu()).toBeNull();
+    await run(() => openMenu(true));
+    noteSessionPressed("next");
+    await run(() => router.navigate("/chat/next"));
+    expect(menu()).toBeNull();
+
+    // A press counts for one change of page.
+    await run(() => router.navigate("/chat/plain"));
+    await run(() => openMenu(true));
+    await run(() => router.navigate("/chat/next"));
     expect(menu()).toBeNull();
   });
 });

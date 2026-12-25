@@ -107,7 +107,7 @@ test("skills: library list and cards -> manage-install Modal -> quick-invoke pre
   });
   expect(created.ok(), "create helper agent").toBeTruthy();
 
-  // —— Plugin library page: the App Center's system app, the category tabs, a grid of cover cards ——
+  // —— Plugin library page: the App Center's system app, the category tabs, a list in groups ——
   await page.goto(`${BASE}/chat`);
   await page.getByRole("link", { name: "应用中心" }).click();
   const appTile = page.getByRole("button", { name: "插件市场，系统应用" });
@@ -124,12 +124,15 @@ test("skills: library list and cards -> manage-install Modal -> quick-invoke pre
   for (const s of PLUGINS) {
     await expect(card(s)).toBeVisible();
   }
-  // One action per row: Open for a plugin an Agent carries, Install for one none has; the
-  // version sits beside the name, and so does the badge that says how many Agents have it.
+  // What isn't installed yet comes first, what is stands in a group of its own.
+  const groups = page.locator('[data-slot="inset-group"]');
+  await expect(groups.filter({ has: card("agent-company") })).toContainText(/精选|可以安装/);
+  await expect(groups.filter({ has: card("data-analysis") })).toContainText("已安装");
+  // One action per row: Open for a plugin an Agent carries, Install for one none has. The version
+  // and who has it are the detail's.
   const facts = card("data-analysis");
   const openAction = facts.getByRole("button", { name: "打开 数据分析" });
-  await expect(facts.getByTestId("plugin-version")).toHaveText(/^v\d+\.\d+\.\d+$/);
-  await expect(facts.getByTestId("plugin-state")).toHaveText(/^\d+ 个 Agent 已装$/);
+  await expect(facts).not.toContainText(/v\d+\.\d+\.\d+/);
   await expect(openAction).toBeEnabled();
   await expect(
     card("agent-company").getByRole("button", { name: "安装 Agent 公司" }),
@@ -160,7 +163,7 @@ test("skills: library list and cards -> manage-install Modal -> quick-invoke pre
   await expect(detail).toHaveCount(0);
   await expect(page).toHaveURL(/\/plugins$/);
 
-  // A category tab narrows the grid to its plugins, and the address names it; All brings every
+  // A category tab narrows the list to its plugins, and the address names it; All brings every
   // card back.
   await page.getByRole("tab", { name: OFFICE_TAB }).click();
   await expect(page).toHaveURL(/\/plugins\?tab=office-productivity$/);
@@ -169,11 +172,11 @@ test("skills: library list and cards -> manage-install Modal -> quick-invoke pre
   await allTab.click();
   await expect(card("default-rsi-toolkit")).toBeVisible();
 
-  // The install guide, from the detail's Install on Agent: its location lists each Agent; the
+  // The install guide, from the detail's line that says who has it: its location lists each Agent; the
   // default one already carries the plugin, so the helper is the choice.
   await facts.locator("[data-store-open]").click();
   const detailOf = page.getByRole("dialog").first();
-  await page.getByRole("button", { name: "安装到 Agent data-analysis" }).click();
+  await page.getByRole("button", { name: "安装到其他 Agent", exact: true }).click();
   const guide = page.getByRole("dialog", { name: "安装数据分析" });
   await guide.locator("[data-guide-change]").click();
   const defaultRow = guide.getByRole("radio", { name: "General Agent", exact: true });
@@ -200,7 +203,7 @@ test("skills: library list and cards -> manage-install Modal -> quick-invoke pre
   await uninstall.getByRole("button", { name: "完成", exact: true }).click();
   await expect(uninstallHelper).toHaveCount(0);
   // The location's last choice, 「新建空白 Agent」: the install creates it, carrying the plugin.
-  await page.getByRole("button", { name: "安装到 Agent data-analysis" }).click();
+  await page.getByRole("button", { name: "安装到其他 Agent", exact: true }).click();
   await guide.locator("[data-guide-change]").click();
   await guide.getByRole("radio", { name: "新建空白 Agent", exact: true }).check();
   await guide.locator("[data-guide-install]").click();
@@ -230,7 +233,10 @@ test("skills: library list and cards -> manage-install Modal -> quick-invoke pre
     )
     .toBe(404);
   await page.reload();
-  await expect(facts).toContainText("1 个 Agent 已装");
+  await facts.locator("[data-store-open]").click();
+  await expect(page.locator("[data-holders]")).toContainText("General Agent");
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
 
   // —— Quick invoke: navigates to /chat/new (default_agent), prefilling the invoke text + preselecting that skill ——
   // Open on a plugin with no workbench starts a chat with the Agent that has it, its example

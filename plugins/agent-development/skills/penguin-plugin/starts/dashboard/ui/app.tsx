@@ -283,7 +283,7 @@ function App() {
                   <TableBody>
                     {products.map((product) => (
                       <TableRow key={product.name}>
-                        <TableCell>{product.name}</TableCell>
+                        <TableCell wrap>{product.name}</TableCell>
                         <TableCell className="text-right tabular-nums">
                           {money(product.amount)}
                         </TableCell>

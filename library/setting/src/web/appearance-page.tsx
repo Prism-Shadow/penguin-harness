@@ -37,9 +37,9 @@ import {
   PictureChoices,
   Slider,
   cn,
+  toast,
   useColorMode,
 } from "@prismshadow/penguin-kit";
-import { toastError } from "@prismshadow/penguin-ui";
 import {
   BUNDLED_FONT_FAMILIES,
   FONT_CJK_OPTIONS,
@@ -709,7 +709,7 @@ export function AppearancePage() {
         set.themeId(next?.base ?? value);
         set.ownTheme(next?.id ?? null);
       } catch {
-        toastError(S.settings.customize.saveFailed);
+        toast.error(S.settings.customize.saveFailed);
       }
     },
     [owns, set],
@@ -719,7 +719,7 @@ export function AppearancePage() {
       try {
         set.sidebarClarity(next);
       } catch {
-        toastError(S.settings.sidebarClarity.saveFailed);
+        toast.error(S.settings.sidebarClarity.saveFailed);
       }
     },
     [set],
@@ -734,12 +734,7 @@ export function AppearancePage() {
     themePackFailed === null ? undefined : (
       <FieldError className="pt-3">
         {S.settings.themePackFailed(themeName(chosen, locale), themeName(theme, locale))}{" "}
-        <Button
-          variant="link"
-          size="xs"
-          className="h-auto p-0 align-baseline"
-          onClick={retryThemePack}
-        >
+        <Button variant="link" size="xs" className="align-baseline" onClick={retryThemePack}>
           {S.common.retry}
         </Button>
       </FieldError>
@@ -759,7 +754,7 @@ export function AppearancePage() {
             try {
               undo();
             } catch {
-              toastError(S.settings.undoFailed);
+              toast.error(S.settings.undoFailed);
             }
           }}
         >

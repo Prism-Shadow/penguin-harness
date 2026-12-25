@@ -67,8 +67,8 @@ const en = {
   opening: "Opening editor…",
   synced: "Saved",
   saving: "Saving…",
-  theirs: "The Agent updated the deck",
-  merged: "The Agent updated the deck; your edits were kept",
+  theirs: "Deck updated",
+  merged: "Deck updated; your edits were kept",
   offline: "Not saved: the server cannot be reached",
   hintEmpty:
     "Ask for a change in plain words. The Agent edits the deck file and the slides update here as it saves. You can keep editing meanwhile.",
@@ -76,8 +76,8 @@ const en = {
   contextSelection: (n: number) => (n === 1 ? "1 element selected" : `${n} elements selected`),
   clashes: (n: number) =>
     n === 1
-      ? "You and the Agent changed the same property; yours was kept. The Agent's version is in the deck's history."
-      : `You and the Agent changed the same ${n} properties; yours were kept. The Agent's version is in the deck's history.`,
+      ? "The same thing was changed elsewhere; yours was kept. The other version is in the deck’s history."
+      : `The same ${n} things were changed elsewhere; yours were kept. The other version is in the deck’s history.`,
   badFile: (why: string) =>
     `The deck file cannot be read right now (${why}). It loads again as soon as it is valid.`,
   gone: "This deck's file was removed.",
@@ -195,15 +195,14 @@ const zh: typeof en = {
   opening: "正在打开编辑器…",
   synced: "已保存",
   saving: "正在保存…",
-  theirs: "Agent 更新了文稿",
-  merged: "Agent 更新了文稿，你的修改已保留",
+  theirs: "文稿已更新",
+  merged: "文稿已更新，你的修改已保留",
   offline: "未保存：连不上服务端",
   hintEmpty:
     "用一句话说出要改什么。Agent 修改文稿文件，保存后这里的幻灯片随即更新；其间你可以继续编辑。",
   contextSlide: (n: number, total: number) => `第 ${n} 页，共 ${total} 页`,
   contextSelection: (n: number) => `已选 ${n} 个元素`,
-  clashes: (n: number) =>
-    `你和 Agent 改了同样的 ${n} 处属性，已保留你的修改；Agent 的版本在文稿历史里。`,
+  clashes: (n: number) => `有 ${n} 处同时在别处被修改，已保留你的修改；另一个版本在文稿历史里。`,
   badFile: (why: string) => `文稿文件暂时读不出来（${why}）；文件恢复合法后会自动载入。`,
   gone: "这份文稿的文件已被删除。",
   keepCopy: "把眼前这份另存为新文稿",

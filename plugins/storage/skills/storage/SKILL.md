@@ -1,7 +1,7 @@
 ---
 name: storage
 description: "See how much disk space PenguinHarness's data root uses — by category, by Project and by agent — and which scratchpads, temporary Workspaces and caches could be cleaned up, with `penguin storage`. Use it when the user asks what takes space, why the disk is filling, or what can be deleted. The removal itself is the user's: they confirm it in Settings › Storage & backup."
-version: 2026.12.25.2
+version: 2026.12.25.3
 ---
 
 # Storage
@@ -28,8 +28,8 @@ The command waits for a measurement under way to end. The categories:
 | Agent State | the agents' configuration, Skills, history and snapshots | no |
 | Temporary Workspaces | folders made for chats started without a Workspace | the ones no chat works in |
 | Scratchpads | one folder per chat: attachments, plans, hand-off files | a deleted chat's; an idle chat's after warning the user |
-| Caches | the agents' tool environments (`shared_env/`), their apps' caches (`app/cache/`) and the server's `.cache/` | yes, they are fetched, installed or made again |
-| Logs, Plugins | the server's logs and installed plugin packages | no, they are measured only |
+| Caches | the agents' tool environments (`shared_env/`), their apps' caches (`app/cache/`), the server's `.cache/` and the copy of the app for other machines | yes, they are fetched, installed or made again |
+| Logs, App and plugins | the server's logs; the installed plugin packages, PenguinHarness's updates and docs | no, they are measured only |
 
 Answer with the few largest categories and Projects, in the units the command prints.
 

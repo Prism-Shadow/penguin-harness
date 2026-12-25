@@ -1,35 +1,36 @@
 // @vitest-environment jsdom
 /**
  * The Plugins sub-page of the Agent settings Plugins tab (the agents feature's agent-plugins-page.tsx
- * and its row, detail and writes): the Agent's plugins as one column of rows, in two sections,
- * with install, update and uninstall for this one Agent.
+ * and its row, detail and writes): the Agent's plugins as one column of rows, with install, update
+ * and uninstall for this one Agent.
  *
- * - Given an Agent with all of Charts and a library that also has Notes kit, Charts is listed
- *   under Installed and Notes kit under Available; the user's own Skill is no row of its own here.
+ * - Given an Agent with all of Charts and a library that also has Notes kit, Charts is listed and
+ *   Notes kit only to a search, under Available; the user's own Skill is no row of its own here. An
+ *   Agent on a machine has the others folded under its own.
  * - Given an installed plugin, its row reads its one-line description under its name, and the
  *   Plugins page's tags beside it: its category, and built in with what that means on hover.
- * - Given a member installs Notes kit, one install naming it alone is sent, its row moves to
- *   Installed, and no row offers Uninstall.
+ * - Given a member installs Notes kit, one install naming it alone is sent, it is listed
+ *   as installed, and no row offers Uninstall.
  * - Given a plugin with a stdio server, Install asks first, naming the command; cancelling writes
  *   nothing.
  * - Given the owner uninstalls Charts on a server older than the keep rule, the confirmation names
  *   each of its parts and warns that its workbench's data goes too; cancelling writes nothing,
- *   confirming sends one DELETE for the plugin and none for a part, and Charts moves to Available.
+ *   confirming sends one DELETE for the plugin and none for a part, and Charts leaves the list.
  * - Given its workbench keeps data, the confirmation says the data stays, where and how much, and
  *   its box to delete it too is unticked: confirming keeps the data (no `deleteData`) and the toast
  *   says so; ticking the box first sends `deleteData=1`.
  * - Given the server could not remove one part, the toast names it with the reason.
  * - Given a plugin missing a part, its row reads Incomplete with Update; Update asks first, then
  *   reinstalls it from the library.
- * - Given the Agent's copy is newer than the library's, its row reads Newer than library without
- *   the library's version beside it, its hint says the library has that npm version, and Use
+ * - Given the Agent's copy is newer than the library's, its row reads Newer than library and
+ *   names no version, its hint says the library has that npm version, and Use
  *   library version asks — naming the version it brings, never the parts' dated versions, and
  *   saying the newer copy is replaced, not updated — before it reinstalls the library's.
- * - Given a copy whose install recorded the plugin's npm version, its row shows that version as
- *   the Agent's; newer than the library, its hint and the Use library version confirmation name
+ * - Given a copy whose install recorded the plugin's npm version, its detail shows that version as
+ *   the Agent's; newer than the library, its row, its hint and the Use library version confirmation name
  *   the move back (`1.2.0 → 1.0.0`). A copy installed before the record reads as above.
  * - Given a machine's Agent whose copy recorded its version, the row and confirmation read the
- *   same from the machine's answer, the reinstall goes to that machine, and the row then names
+ *   same from the machine's answer, the reinstall goes to that machine, and the detail then names
  *   the version the machine's install recorded.
  * - Given a machine older than the uninstall, its 404 reads as the machine needing an update, and
  *   the row stays where it was.
@@ -71,6 +72,7 @@ import {
   pluginRowButton,
   pluginRowTitles,
   pressRowMenu,
+  searchPlugins,
   sectionOf,
   sectionTitles,
   subPageButton,
@@ -135,9 +137,11 @@ describe("the Plugins sub-page of an Agent's settings", () => {
     setActiveStrings(zh);
   });
 
-  it("lists the plugins the Agent carries under Installed and the library's others under Available", async () => {
+  it("lists the plugins the Agent carries, and the library's others only to a search", async () => {
     await openAgentPlugins();
-    expect(sectionOf("Charts")).toBe(INSTALLED);
+    expect(pluginRowTitles()).toEqual(["Charts"]);
+    expect(hasButton(en.agentPlugins.addFromMarket)).toBe(true);
+    await searchPlugins("notes");
     expect(sectionOf("Notes kit")).toBe(AVAILABLE);
     expect(findPluginRow("notes")).toBeNull();
   });
@@ -219,8 +223,10 @@ describe("the Plugins sub-page of an Agent's settings", () => {
   it("lets a member install a plugin, which moves to Installed, and offers a member no Uninstall", async () => {
     const { server } = await openAgentPlugins({ role: "member" });
     expect(hasButton(`${en.workbenches.more} Charts`)).toBe(false);
+    await searchPlugins("notes");
     await click(button(`${en.skills.install} Notes kit`));
     await waitFor(() => sectionOf("Notes kit") === INSTALLED);
+    await searchPlugins("");
     expect(server.writes().map((r) => [r.method, r.path, r.body])).toEqual([
       ["POST", `${AGENT_PATH}/plugins`, { names: ["notes-kit"] }],
     ]);
@@ -230,6 +236,7 @@ describe("the Plugins sub-page of an Agent's settings", () => {
 
   it("asks before installing a plugin whose server runs a command, and a cancel writes nothing", async () => {
     const { server } = await openAgentPlugins({ library: [CHARTS, NOTES_KIT, SHELL] });
+    await searchPlugins("shell");
     await click(button(`${en.skills.install} Shell kit`));
     expect(topDialog().textContent).toContain("npx shell-mcp");
     await click(buttonIn(topDialog(), en.common.cancel));
@@ -257,7 +264,7 @@ describe("the Plugins sub-page of an Agent's settings", () => {
 
     await pressRowMenu("Charts", en.skills.uninstall);
     await click(buttonIn(topDialog(), en.skills.uninstall));
-    await waitFor(() => sectionOf("Charts") === AVAILABLE);
+    await waitFor(() => findPluginRow("Charts") === null);
     expect(deletes(server)).toEqual([`${AGENT_PATH}/plugins/charts`]);
     expect(dialogs()).toEqual([]);
     expect(toasts("error")).toEqual([]);
@@ -282,7 +289,7 @@ describe("the Plugins sub-page of an Agent's settings", () => {
     expect(body).not.toContain(en.agentPlugins.uninstallWorkbenchData);
     expect((field(en.agentPlugins.deleteDataOption(size)) as HTMLInputElement).checked).toBe(false);
     await click(buttonIn(topDialog(), en.skills.uninstall));
-    await waitFor(() => sectionOf("Charts") === AVAILABLE);
+    await waitFor(() => findPluginRow("Charts") === null);
     expect(dataDeletes(kept.server)).toEqual([[`${AGENT_PATH}/plugins/charts`, null]]);
     expect(toasts("success")[0]).toContain(en.agentPlugins.keptDataToast);
     await unmountAll();
@@ -294,7 +301,7 @@ describe("the Plugins sub-page of an Agent's settings", () => {
     await click(field(en.agentPlugins.deleteDataOption(size)));
     expect(topDialog().textContent).not.toContain(en.agentPlugins.keptDataTitle);
     await click(buttonIn(topDialog(), en.skills.uninstall));
-    await waitFor(() => sectionOf("Charts") === AVAILABLE);
+    await waitFor(() => findPluginRow("Charts") === null);
     expect(dataDeletes(gone.server)).toEqual([[`${AGENT_PATH}/plugins/charts`, "1"]]);
     expect(toasts("success")[0]).not.toContain(en.agentPlugins.keptDataToast);
   });
@@ -381,8 +388,7 @@ describe("the Plugins sub-page of an Agent's settings", () => {
     await waitFor(() =>
       (pluginRow("Charts").textContent ?? "").includes(en.agentPlugins.status.ahead),
     );
-    expect(pluginRow("Charts").textContent).toContain("v1.2.0");
-    expect(pluginRow("Charts").textContent).not.toContain(`v${CHARTS.version}`);
+    expect(pluginRow("Charts").textContent).toContain(`v1.2.0 → v${CHARTS.version}`);
     expect(rowHints()).toContain(en.agentPlugins.statusHintAheadOf("1.2.0", CHARTS.version));
     await click(button(`${en.agentPlugins.useLibraryVersion} Charts`));
     const body = topDialog().textContent ?? "";
@@ -402,7 +408,7 @@ describe("the Plugins sub-page of an Agent's settings", () => {
     await waitFor(() =>
       (pluginRow("Charts").textContent ?? "").includes(en.agentPlugins.status.ahead),
     );
-    expect(pluginRow("Charts").textContent).toContain(`v${CHARTS.version}`);
+    expect(pluginRow("Charts").textContent).not.toContain(`v${CHARTS.version}`);
     expect(rowHints()).toContain(en.agentPlugins.statusHintVersion.ahead(CHARTS.version));
     await click(button(`${en.agentPlugins.useLibraryVersion} Charts`));
     const body = topDialog().textContent ?? "";
@@ -419,7 +425,7 @@ describe("the Plugins sub-page of an Agent's settings", () => {
     await waitFor(() =>
       (pluginRow("Charts").textContent ?? "").includes(en.agentPlugins.status.ahead),
     );
-    expect(pluginRow("Charts").textContent).toContain("v1.2.0");
+    expect(pluginRow("Charts").textContent).toContain(`v1.2.0 → v${CHARTS.version}`);
     expect(rowHints()).toContain(en.agentPlugins.statusHintAheadOf("1.2.0", CHARTS.version));
     expect(
       server
@@ -436,9 +442,11 @@ describe("the Plugins sub-page of an Agent's settings", () => {
     expect(server.writes().map((r) => [r.method, r.machine, r.path])).toEqual([
       ["POST", "gpu1", `${AGENT_PATH}/plugins`],
     ]);
-    // The machine's install recorded the library's version on every part: the row says so.
-    await waitFor(() => (pluginRow("Charts").textContent ?? "").includes(`v${CHARTS.version}`));
-    expect(pluginRow("Charts").textContent).not.toContain("v1.2.0");
+    // The machine's install recorded the library's version on every part: the detail says so, and
+    // the row has no other version to name.
+    await waitFor(() => !(pluginRow("Charts").textContent ?? "").includes("v1.2.0"));
+    await click(pluginRowButton("Charts"));
+    expect(topDialog().textContent).toContain(`${en.agentPlugins.onAgentTitle}v${CHARTS.version}`);
   });
 
   it("says a machine older than the uninstall needs an update, and the row stays", async () => {
@@ -470,6 +478,8 @@ describe("the Plugins sub-page of an Agent's settings", () => {
       at.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })),
     );
     await waitFor(() => dialogs().length === 0);
+    // The market chooses among this server's Agents: here the others are listed, folded.
+    await click(button(`${AVAILABLE}${en.plugins.pluginCount(1)}`));
     await click(button(`${en.skills.install} Notes kit`));
     await waitFor(() => server.writes().length === 1);
     const asked = (path: string) =>
@@ -533,21 +543,19 @@ describe("the Plugins sub-page of an Agent's settings", () => {
     const { server, router } = await openAgentPlugins({
       extra: [{ path: "/plugins", element: h(PluginsPage) }],
     });
+    await searchPlugins("notes");
     await click(button(`${en.skills.install} Notes kit`));
     await waitFor(() => sectionOf("Notes kit") === INSTALLED);
+    await searchPlugins("");
     const asked = () =>
       server.requests().filter((r) => r.method === "GET" && r.path === `${AGENT_PATH}/plugins`)
         .length;
     const before = asked();
-    await click(button(en.agentPlugins.openMarket));
+    await click(button(en.agentPlugins.addFromMarket));
     await waitFor(() => whereIs(router) === "/plugins");
-    // The market's row reads Open, and its badge counts this Agent.
+    // The market's row reads Open: it counts this Agent.
     const row = () => document.querySelector('[data-plugin="notes-kit"]');
-    await waitFor(
-      () =>
-        row()?.querySelector('[data-market-action="open"]') != null &&
-        row()!.textContent!.includes(en.plugins.marketAgentInstalls(1)),
-    );
+    await waitFor(() => row()?.querySelector('[data-market-action="open"]') != null);
     expect(asked()).toBe(before);
   });
 });

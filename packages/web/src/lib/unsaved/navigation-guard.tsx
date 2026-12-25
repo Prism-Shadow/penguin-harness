@@ -10,8 +10,10 @@
  * this one for the answer.
  *
  * A navigation that keeps the path and the query (a state-only replace, a hash) leaves no form
- * behind and is let through. On "discard" every dirty form is reset before the navigation
- * proceeds, so nothing asks twice; on "keep editing" the address stays where it was.
+ * behind and is let through, and so is the page's own step from `/chat` to a conversation: it
+ * names none until the list is there, and a dialog opened meanwhile stays open. On "discard"
+ * every dirty form is reset before the navigation proceeds, so nothing asks twice; on "keep
+ * editing" the address stays where it was.
  */
 import { useEffect } from "react";
 import { matchPath, useBlocker, type BlockerFunction } from "react-router";
@@ -21,10 +23,17 @@ import { hasUnsavedPages } from "../frame-unsaved";
 import "./join-forms";
 
 /** Whether this navigation leaves the page while a form holds unsaved edits. */
-const leavesUnsavedForm: BlockerFunction = ({ currentLocation, nextLocation }) =>
-  hasUnsaved() &&
-  (currentLocation.pathname !== nextLocation.pathname ||
-    currentLocation.search !== nextLocation.search);
+const leavesUnsavedForm: BlockerFunction = ({
+  currentLocation: from,
+  nextLocation: to,
+  historyAction,
+}) => {
+  if (!hasUnsaved()) return false;
+  if (from.search !== to.search) return true;
+  const goesOn =
+    historyAction === "REPLACE" && from.pathname === "/chat" && to.pathname.startsWith("/chat/");
+  return from.pathname !== to.pathname && !goesOn;
+};
 
 /** Whether it goes to a company of another Project, which ends this one's running apps. */
 const endsUnsavedApp: BlockerFunction = ({ nextLocation }) => {

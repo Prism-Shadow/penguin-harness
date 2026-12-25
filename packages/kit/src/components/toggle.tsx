@@ -11,11 +11,16 @@ const toggleVariants = cva(
       variant: {
         default: "pk-toggle-variant-default",
         outline: "pk-toggle-variant-outline",
+        // Several on at once, told from off side by side: an item that is on is filled like a
+        // switch that is on.
+        solid: "pk-toggle-variant-solid",
       },
       size: {
         default: "pk-toggle-size-default",
         sm: "pk-toggle-size-sm",
         lg: "pk-toggle-size-lg",
+        icon: "pk-toggle-size-icon",
+        "icon-sm": "pk-toggle-size-icon-sm",
       },
     },
     defaultVariants: {

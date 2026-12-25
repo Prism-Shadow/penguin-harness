@@ -6,7 +6,7 @@ Import from `@prismshadow/penguin-kit`: `AppIcon`, `AppIconOwned`, `APP_ICON_FIL
 
 ## Props
 
-- **AppIcon** `app?: string`, `plugin?: string`, `image?: string`, `mark?: ComponentClass<SVGProps<SVGSVGElement>, any> | FunctionComponent<SVGProps<SVGSVGElement>>`, `hue?: "blue" | "graphite" | "green" | "orange" | "purple" | "red" | "sky" | "teal"`, `size?: number`
+- **AppIcon** `app?: string`, `plugin?: string`, `image?: string`, `mark?`, `hue?: "blue" | "graphite" | "green" | "orange" | "purple" | "red" | "sky" | "teal"`, `size?: number`
 - **AppIconOwned** `owner`
 
 ## Usage

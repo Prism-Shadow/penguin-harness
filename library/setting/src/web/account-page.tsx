@@ -26,14 +26,17 @@ import {
   Button,
   Input,
   Spinner,
+  toast,
+  useFormDraft,
+  useSaving,
 } from "@prismshadow/penguin-kit";
-import { toastSuccess, useFormDraft, useSaving } from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
 import {
   S,
   AvatarPicker,
   ChangePasswordDialog,
   failureNode,
+  holdsUnsaved,
   isDesktopShellWindow,
   offersChangePassword,
   useAuth,
@@ -68,7 +71,7 @@ export function AccountPage() {
     try {
       const res = await api.updateProfile(patch);
       setUserInfo(res.user);
-      toastSuccess(S.common.saved);
+      toast.success(S.common.saved);
       return res.user;
     } catch (e) {
       setError(failureNode(e, { what: "a profile could not be saved" }));
@@ -215,7 +218,7 @@ export function AccountPage() {
         confirmLabel={S.auth.logout}
         cancelLabel={S.common.cancel}
       >
-        {S.auth.logoutConfirmBody}
+        {S.auth.logoutConfirmBody(holdsUnsaved())}
       </ConfirmDialog>
     </>
   );

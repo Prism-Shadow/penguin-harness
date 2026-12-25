@@ -362,6 +362,8 @@ test("Back and Forward faster than a page comes leave the dialog on its page", a
   await page.getByRole("button", { name: "添加 Provider" }).first().click();
   await page.getByRole("menuitem", { name: /填写地址和密钥/ }).click();
   await expect(dialog(page)).toBeVisible();
+  // The menu it was chosen in fades out over the same page.
+  await expect(page.locator('[data-slot="dropdown-menu-content"]')).toHaveCount(0);
   const { pairs } = await leave(page, () =>
     page.evaluate(async () => {
       const frame = () => new Promise((done) => requestAnimationFrame(done));
@@ -405,7 +407,7 @@ test("the dialog of a page in a dock goes and comes with that page", async ({ pa
   const dock = page.getByTestId("dock").filter({ visible: true });
   await dock.getByRole("button", { name: /^应用中心/ }).click();
   await pane(page, APPS).locator('li[data-app="system_agent/models"] > button').first().click();
-  await pane(page, MODELS).getByRole("button", { name: "更多操作" }).click();
+  await pane(page, MODELS).getByRole("button", { name: "更多操作", exact: true }).click();
   await page.getByRole("button", { name: "添加 Provider" }).click();
   await page.getByRole("menuitem", { name: /填写地址和密钥/ }).click();
   await expect(dialog(page)).toBeVisible();

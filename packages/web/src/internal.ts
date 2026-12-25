@@ -23,12 +23,7 @@ export * from "./lib/account-sync/cache";
 export { documentGrammar, renderDocumentFence } from "./lib/document-grammar";
 export { A2uiActionsProvider, type A2uiActions } from "./reply-cards/actions";
 export { AppCrashBoundary } from "./lib/app-crash-boundary";
-export {
-  LAUNCHER_HIDDEN_KEY,
-  PLUGINS_LAYOUT_KEY,
-  STEER_MODE_KEY,
-  UPLOAD_ORIGINAL_KEY,
-} from "./lib/account-sync/prefs";
+export { LAUNCHER_HIDDEN_KEY, STEER_MODE_KEY, UPLOAD_ORIGINAL_KEY } from "./lib/account-sync/prefs";
 export { onCommand } from "./lib/shortcuts/dispatcher";
 export * from "./lib/shortcuts/chord";
 export * from "./api/client";
@@ -63,6 +58,7 @@ export * from "./lib/dock-panel-empty";
 export * from "./lib/failure";
 export * from "./lib/report";
 export * from "./lib/format";
+export * from "./lib/schedule-when";
 export * from "./lib/history/history-read";
 export * from "./lib/arrived";
 export * from "./lib/instant-setting";
@@ -133,6 +129,7 @@ export * from "./components/ui/exact-text";
 export * from "./components/ui/group-list";
 export * from "./components/ui/session-row-menu";
 export * from "./components/ui/thing-menu";
+export { WhenField, type WhenFieldProps } from "./components/ui/when-field";
 export * from "./components/ui/work-mark";
 export * from "./components/waiting-chats";
 export { onSelection, restoreSelection } from "./components/ui/text-selection";
@@ -300,10 +297,7 @@ export type {
 export {
   DRAFTS_GROUP_KEY,
   DRAG_POINTER_QUERY,
-  GROUP_DRAG_MIME,
-  SESSION_DRAG_MIME,
   collapsedGroupsKey,
-  isGroupDrag,
   loadGroupSet,
   pinnedGroupsKey,
   saveGroupSet,
@@ -332,10 +326,16 @@ export {
   useIsPageLeft,
   usePageSession,
 } from "./lib/page-asked";
-export { PAGE_DRAG_TYPE, pageSessionId } from "./lib/page-layout";
+export { pageSessionId } from "./lib/page-layout";
+export * from "./lib/page-drop";
 export type { OpenPage } from "./lib/page-layout";
 export * from "./lib/canvas-view";
-export { settleOverlays, useAskingPage, useCloseOutsidePages } from "./lib/page-overlays";
+export {
+  noteSessionPressed,
+  settleOverlays,
+  useAskingPage,
+  useCloseOutsidePages,
+} from "./lib/page-overlays";
 export * from "./lib/page-slot";
 export { onceLeft } from "./lib/swap-fade";
 export * from "./lib/page-workspace-context";
