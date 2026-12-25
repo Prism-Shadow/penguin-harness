@@ -31,6 +31,7 @@ import { caseOf, frozenTrials, guarded, isMeasured, ownCase, untouched } from ".
 import { follow, letGo, nobodyWaits, observe, rest } from "./crew.mjs";
 import { listFiles, randomId, readJson, readText, sha256, writeJson } from "./files.mjs";
 import { inVain } from "./confirm.mjs";
+import { saysWrong, workOf } from "./mend.mjs";
 import { improve, review, searchOn } from "./rounds.mjs";
 import { askInputs, improveProgram, makeOthers } from "./programs.mjs";
 import { doubted, sentencesWith, wordsIn } from "./shown.mjs";
@@ -329,7 +330,9 @@ function step(run) {
     if (c.none) return finish(run, "kept");
     run.phase = "optimize";
     const over = (isMeasured(c) ? improveProgram : improve)(run, c, (r) => !roundFits(r, c));
-    if (inVain(c) > (c.thrown ?? 0)) throwAway(run, c);
+    if (inVain(c) > (c.thrown ?? 0)) throwAway(run, c, (c.thrown = inVain(c)));
+    if (c.mending && !c.unlearned) throwAway(run, c, `mend${c.clearing.n}`);
+    c.unlearned = c.mending;
     if (c.asking) ahead(run, c);
     if (!over) return;
   } while (c.full);
@@ -406,19 +409,20 @@ function shorten(run, c, lesson, { from, to }) {
   learn(run, c);
 }
 
-/** The gain did not count, so what was learned from it counts for nothing. */
-function throwAway(run, c) {
-  letGo(run, setAside(run, ofLesson(c), inVain(c)));
+/** The gain did not count, or something in it was wrong: what was learned from it counts for nothing. */
+function throwAway(run, c, mark) {
+  letGo(run, setAside(run, ofLesson(c), mark));
   delete run.lesson;
   delete run.tried_on;
-  c.thrown = inVain(c);
 }
 
 /** What the author says is better, without what a judge doubted in the place it rests on. */
 function borneOut(run, c, better) {
-  const { doubted: passages } = c.confirmations.findLast((x) => x.step === c.gain.step);
-  const text = wordsIn(frozenWork(run, c.gain.step));
-  const open = (sentence) => doubted(sentence, passages[c.gain.step]);
+  const { step } = c.gain;
+  const passages = c.confirmations.findLast((x) => x.step === step).doubted[step];
+  const text = wordsIn(frozenWork(run, workOf(c.gain)));
+  const unsettled = passages.filter((m) => !m.upheld);
+  const open = (sentence) => doubted(sentence, unsettled);
   return better.flatMap(({ words, ...row }) =>
     (sentencesWith(text, words) ?? []).concat(words).some(open) ? [] : [row],
   );
@@ -434,7 +438,7 @@ function upgrade(run, c) {
   if (!run.longer && lesson.causes) c.causes = lesson.causes;
   // Better work on a harder task is nothing the user has asked for.
   if (ending && c === run.cases[0] && !run.handover) {
-    run.best = c.gain.step;
+    run.best = workOf(c.gain);
     run.delivered = deliver(run);
     run.handover = { asked: 0 };
   }
@@ -528,10 +532,12 @@ function finish(run, outcome, write) {
     ...(run.cut ? { cut: run.cut } : {}),
     evolution: evolutionOf(run),
     confirmations: run.cases.flatMap((c, i) =>
-      (c.confirmations ?? []).map(({ step, passed, small, tally, judges }) => ({
+      (c.confirmations ?? []).map(({ step, passed, small, tally, judges, ...x }) => ({
         task: i,
         step,
         passed,
+        ...(x.wrong ? { wrong: x.wrong, corrected: Boolean(x.mended) } : {}),
+        ...(x.upheld ? { upheld: x.upheld } : {}),
         ...(small ? { small } : {}),
         ...(tally ? { trials: tally } : {}),
         judges: judges.map(({ scores, ranking }) => ({
@@ -552,22 +558,30 @@ function finish(run, outcome, write) {
 /**
  * The result the user gets for his task: the one with the confirmed gain. Without one it is what
  * the judges who looked into the gain gave the most points on average, else the first result. A
- * program that was not shown to be better does not take the first one's place.
+ * program that was not shown to be better does not take the first one's place, and neither does an
+ * answer in which something was found wrong.
  */
 function bestOf(c) {
-  if (c.gain) return c.gain.step;
+  if (c.gain) return workOf(c.gain);
   if (c.standard && isMeasured(c)) return c.base;
   const scores = c.confirmed?.scores ?? {};
   return Object.keys(scores).reduce(
     (best, step) =>
-      scores[step].key !== false && scores[step].total > scores[best].total ? step : best,
+      scores[step].key !== false && scores[step].total > scores[best].total && !saysWrong(c, step)
+        ? step
+        : best,
     c.base,
   );
 }
 
 /** The same before anybody was asked about the gain: a round whose own judge found it better will do. */
 const bestSoFar = (c) =>
-  c.best && c.best.step !== c.base && !c.refuted?.includes(c.best.step) ? c.best.step : bestOf(c);
+  c.best &&
+  c.best.step !== c.base &&
+  !c.refuted?.includes(c.best.step) &&
+  !saysWrong(c, c.best.step)
+    ? c.best.step
+    : bestOf(c);
 
 /** Copies the chosen answer's files into the Workspace; a file the user changed meanwhile is left alone. */
 function deliver(run) {

@@ -66,7 +66,9 @@ export interface Job {
     | "judge"
     | "count"
     | "inputs"
-    | "decide";
+    | "decide"
+    | "look"
+    | "mend";
   /** What the subagent was told. */
   brief: string;
   /** The lesson a worker was given; null for the current version. */
@@ -90,6 +92,10 @@ export interface Script {
   accounts?: { part: string; without: string }[];
   /** The facts an optimiser says came in, with their sources. */
   sources?: { claim: string; source: string; ref?: string }[];
+  /** What the third one says of a line only one judge calls wrong; true when absent. */
+  stands?: boolean;
+  /** Whether whoever corrects a false line only puts another false one in its place. */
+  mendsBadly?: boolean;
   /** What the two judges who confirm a gain see differently in an improved result. */
   confirms?: number[];
   /** Tries of the current version at the other tasks, by task: 8 when absent. */
@@ -204,6 +210,7 @@ export class Stage {
     checkKey: 0,
     written: 0,
     sub: 0,
+    disputed: 0,
   };
 
   /** What a check command said last. */
@@ -343,6 +350,20 @@ export class Stage {
         else Object.assign(row, { expect: [{ what: "the result", value }], because: "the rule" });
       }
       write(file, JSON.stringify(sheet));
+    } else if (kind === "look") {
+      const file = path.join(dir, "look.json");
+      const sheet = JSON.parse(fs.readFileSync(file, "utf8"));
+      const corrected = fs.existsSync(path.join(dir, "before"));
+      const still = /^False:/m.test(read(path.join(dir, "work/answer.md"))!);
+      const stands = corrected ? !still : (script.stands ?? true);
+      for (const [id, row] of Object.entries<any>(sheet))
+        Object.assign(row, { stands, why: "seen" }, id === "rest" ? {} : { source: "task" });
+      write(file, JSON.stringify(sheet));
+    } else if (kind === "mend") {
+      const now = script.mendsBadly ? "False: the parcel is free." : "";
+      const file = path.join(dir, "answer.md");
+      write(file, read(file)!.replace(/^(False|Disputed):.*$/gm, now));
+      write(path.join(dir, "log.json"), JSON.stringify({ also: [], added: [] }));
     } else if (kind === "count") {
       // Its command does all of it.
     } else if (kind === "trials") {
@@ -473,12 +494,16 @@ export class Stage {
     return { criterion, what: "say more", evidence: "the last line", matters };
   }
 
-  /** Facts that stand on nothing: the lines an answer marks as a claim, or as a false one. */
+  /**
+   * Facts that stand on nothing: the lines an answer marks as a claim, or as a false one. A
+   * disputed line is false to every other judge only.
+   */
   private claims(dir: string) {
     const lines = read(path.join(dir, "answer.md"))!.split("\n");
     return lines
-      .filter((line) => /^(Claim|False):/.test(line))
-      .map((part) => ({ criterion: 3, part, wrong: part.startsWith("False"), why: "no source" }));
+      .filter((line) => /^(Claim|False|Disputed):/.test(line))
+      .filter((line) => !line.startsWith("Disputed") || this.counts.disputed++ % 2 === 0)
+      .map((part) => ({ criterion: 3, part, wrong: !part.startsWith("Claim"), why: "no source" }));
   }
 
   /** The way to the main figure is there unless an answer says that it dropped it. */

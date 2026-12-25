@@ -151,7 +151,9 @@ export function improve(run, c, atLimit) {
     }
     // Without a confirmation left no further round could count.
     if (over || usedUp(run)) {
-      if (!settleForLess(c)) c.limit = true;
+      const less = settleForLess(run, c);
+      if (less === null) return false;
+      if (!less) c.limit = true;
       return true;
     }
     const n = c.rounds.length + 1;

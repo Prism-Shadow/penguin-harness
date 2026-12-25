@@ -83,7 +83,9 @@ function past(run, name) {
   if (kind === "key" || kind === "agree") return Boolean(c.standard);
   if (kind === "review" || kind === "settle") return Boolean(c.first);
   if (kind === "round" || kind === "score" || kind === "rule") return scored();
-  if (kind === "confirm") return over || (c.confirmations?.length ?? 0) >= Number(n);
+  if (["look", "mend", "recheck"].includes(kind) && c.clearing?.n === Number(n)) return false;
+  if (["confirm", "look", "mend", "recheck"].includes(kind))
+    return over || (c.confirmations?.length ?? 0) >= Number(n);
   return false;
 }
 
@@ -176,15 +178,29 @@ function wanted(run) {
     const sealing = measured && !c.gain && c.held.trials.length < LEAST_SEALED;
     // So does the first round of any other result; whoever worked on it then writes the lesson.
     const at_once = n === 1 && m === 1 && !c.gain;
-    const confirming = measured || at_once || run.jobs.some((j) => j.step === `${p}confirm-${m}-1`);
+    // Something wrong in the better answer is settled before its gain counts. Whoever looked at it
+    // as the third looks at the correction, too; it starts with a turn of the main Agent anyway.
+    const { clearing } = c;
+    if (clearing) {
+      const looks = [
+        ...(clearing.look ? [`${p}look-${clearing.n}`] : []),
+        `${p}recheck-${clearing.n}`,
+      ];
+      main.push(steps(...looks), steps(`${p}mend-${clearing.n}`));
+    }
+    // The search is over then, and nobody is needed for another round.
+    const settling = Boolean(clearing && c.last);
+    const confirming =
+      measured || at_once || settling || run.jobs.some((j) => j.step === `${p}confirm-${m}-1`);
     const learning = sealing || at_once;
     // While sealed trials are written there is no room for an author of the lesson beside the rest.
     // Whoever improves a program has the first versions compared, which shows him nothing of them.
     const comparing = measured && !c.gain && !c.found;
     const before = comparing ? [`${p}pick-1`] : [];
-    if (!c.gain) main.push(steps(...before, `${p}round-${n}`, ...(learning ? [`${p}lesson`] : [])));
+    if (!c.gain && !settling)
+      main.push(steps(...before, `${p}round-${n}`, ...(learning ? [`${p}lesson`] : [])));
     if (!c.gain && !confirming) main.push(steps(`${p}score-${n}-1`));
-    if (confirming)
+    if (confirming && !settling)
       // What the two say decides what comes: what the lesson is worth, or one more round.
       main.push(
         // Neither has seen the program, so they work out what is right where the versions part.
@@ -413,13 +429,13 @@ export const signs = (run) =>
 const MOST_QUIT = 6;
 export const nobodyWaits = (run) => run.quits >= MOST_QUIT;
 
-/** Whether a job has to be done over that nobody at work was started for. */
+/** Whether a job has to be done over, or settles something wrong, that nobody at work was started for. */
 export const lostWork = (run) =>
   run.jobs.some(
     (j) =>
       j.state === "issued" &&
       !j.worker &&
-      run.jobs.some((k) => k !== j && k.step === j.step) &&
+      (["look", "mend"].includes(j.kind) || run.jobs.some((k) => k !== j && k.step === j.step)) &&
       !alive(run).some((w) => !w.dismissed && w.turns.flat().some((name) => fits(j.step, name))),
   );
 

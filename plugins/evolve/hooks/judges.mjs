@@ -25,10 +25,13 @@ export const taskOf = (run, c) => ({
   lang: run.language,
 });
 
-/** What a result has not reached, in words that give away neither a trial nor the key. */
+/** Whether words about a result give away neither a trial nor the key. */
+export const safeFor = (run, c) => (text) =>
+  !tells(text, [secretsOf(c)], textOf(c)) && !leaked(text, setOf(run, c), textOf(c));
+
+/** What a result has not reached, in such words. */
 export function missing(run, c, criteria, sheets, whyOf, found) {
-  const safe = (text) =>
-    !tells(text, [secretsOf(c)], textOf(c)) && !leaked(text, setOf(run, c), textOf(c));
+  const safe = safeFor(run, c);
   const lost = checkList(criteria).filter(
     (k) => sheets.some((s) => s[k.id] !== true) && k.id in sheets[0],
   );

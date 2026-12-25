@@ -168,10 +168,10 @@ describe("what the card says", () => {
       first: 4,
       rounds: [16],
       with: 16,
-      adds: "The way: 3 times 20.\nFalse: the shop pays the parcel.",
+      adds: "The way: 3 times 20.\nClaim: the shop pays the parcel.",
       act: ({ kind, dir }) => {
         if (kind !== "lesson") return;
-        const better = [row("The sum", "The way: 3"), row("The parcel", "False: the shop pays")];
+        const better = [row("The sum", "The way: 3"), row("The parcel", "Claim: the shop pays")];
         fs.writeFileSync(path.join(dir, "lesson.json"), lessonMeta(dir, { ...meta, better }));
         fs.writeFileSync(path.join(dir, "lesson.md"), text);
         expect(stage.check(dir).text).toContain("OK");

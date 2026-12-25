@@ -3,8 +3,10 @@
 // are the script's own. Chinese for a Chinese request, English otherwise.
 import path from "node:path";
 import { listFiles, readText, visiblePath } from "./files.mjs";
+import { isMeasured } from "./cases.mjs";
 import { FULL, LITTLE, trialsPassed } from "./score.mjs";
 import { hasProgram } from "./lines.mjs";
+import { wrongIn } from "./mend.mjs";
 import { programAnswer } from "./shown.mjs";
 import { doneJob, frozenDir, frozenWork, runDir } from "./steps.mjs";
 import { proven } from "./tally.mjs";
@@ -34,6 +36,8 @@ const TEXT = {
       `Round ${n} brought no gain; ${refused ? `the result with the most points so far (${best}) is still the one the fresh judges did not confirm` : `the best result so far stays at ${best} points`}. The next round goes about it in another way.`,
     refuted: () =>
       "Two fresh judges did not both find the improved result better, so the search goes on in another way.",
+    refutedWrong: () =>
+      "The improved result still says something that was found to be wrong, so it does not count, and the search goes on.",
     refutedByTests: (n) =>
       `On ${n.of} new test inputs the improved result got ${n.won} right that the first got wrong, and ${n.lost} wrong that the first got right. That is not enough for a gain, so the search goes on.`,
     /** What the sealed trials say, for a sentence that goes on after it. */
@@ -121,6 +125,13 @@ const TEXT = {
         ? `Scored ${to}, against ${from} before it`
         : "The judge of that round did not find it better than the one before it",
     notConfirmed: () => "Two fresh judges did not both find it better",
+    stillWrong: () => "Something in it was found to be wrong and was not put right in this run",
+    corrected: (n) =>
+      `In the better result ${n === 1 ? "one statement was" : `${n} statements were`} found to be wrong. ${n === 1 ? "It was" : "They were"} corrected or taken out, and another reader checked what was changed. The scores are those from before the correction.`,
+    upheld: (n) =>
+      `One judge held ${n === 1 ? "a statement" : `${n} statements`} in the better result for wrong; a third reader checked ${n === 1 ? "it and found it" : "them and found them"} right.`,
+    firstWrong: (list) =>
+      `Both judges found ${list.length === 1 ? "this statement" : "these statements"} in the first result to be wrong: ${list.map((s) => `"${s}"`).join(", ")}.`,
     again: () =>
       "The scores in the card are those of the two judges who confirmed the gain. They scored every version anew, so the figures differ from the ones told after each round.",
     asked: (list) =>
@@ -171,6 +182,7 @@ const TEXT = {
     noGain: ({ n, best, refused }) =>
       `第 ${n} 轮没有提高，${refused ? `目前分数最高的一版（${best} 分）没有得到新评委确认` : `目前最好的一版仍是 ${best} 分`}，下一轮换一种做法。`,
     refuted: () => "两名新评委没有一致认为改进后的更好，换一种做法继续找。",
+    refutedWrong: () => "改进后的结果里还有一处经核查是错的说法，所以不算提高，继续改进。",
     refutedByTests: (n) =>
       `在 ${n.of} 道新的测试输入上，改进后的结果做对了 ${n.won} 道第一版做错的，也做错了 ${n.lost} 道第一版做对的，还不足以算提高，继续改进。`,
     counted: (n) =>
@@ -239,6 +251,12 @@ const TEXT = {
     lost: ({ from, to }) =>
       to < from ? `得 ${to} 分，此前最好的是 ${from} 分` : "那一轮的评委没有认为它比此前最好的更好",
     notConfirmed: () => "两名新评委没有一致认为它更好",
+    stillWrong: () => "其中一处说法经核查是错的，这次运行没能改对",
+    corrected: (n) =>
+      `更好的结果里有 ${n} 处说法经核查是错的，已经改正或删去，并由另一人核对了改动的地方。得分是改正之前打的。`,
+    upheld: (n) => `更好的结果里有 ${n} 处说法被一名评委认为是错的，第三人核查后认为是对的。`,
+    firstWrong: (list) =>
+      `两名评委都认为第一版里${list.length === 1 ? "这句话" : "这几句话"}是错的：${list.map((s) => `“${s}”`).join("，")}。`,
     again: () =>
       "卡片里的得分由确认提高的两名新评委重新给出，每一版都重新打过，所以与每轮之后报告的分数不同。",
     asked: (list) =>
@@ -355,14 +373,18 @@ export function newsOf(run) {
       if (!r.scored) continue;
       const id = `round-${k}-${r.n}`;
       if (r.refuted && c.limit) continue;
-      const { tally } = c.confirmations?.find((x) => x.step === r.step) ?? {};
+      const { tally, left } = c.confirmations?.find((x) => x.step === r.step) ?? {};
       // A first round is news whatever the two judges say, for nobody has scored it before them.
       const lost = r.refuted && r.at_once && r.total <= r.from_total;
       if (r.refuted && !lost)
         news.push({
           id: `${id}-refuted`,
           ...(r.at_once ? { wakes: true } : {}),
-          text: tally && !proven(tally) ? t.refutedByTests(tally) : t.refuted(),
+          text: left
+            ? t.refutedWrong()
+            : tally && !proven(tally)
+              ? t.refutedByTests(tally)
+              : t.refuted(),
         });
       // Where those who score a round also confirm its gain, that is told below.
       else if (r.helped && (tally || (r.at_once && c.gain?.step === r.step))) continue;
@@ -602,6 +624,7 @@ function detailsOf(run, c, t, part) {
     c.chosen?.passed.length > 1 && t.chosen({ ...c.chosen, first: c.chosen.step === c.base }),
     c.found?.kept > 0 && t.apart(c.found),
     c.short && !c.gain && t.tooFew(),
+    ...settledIn(c, t),
     ran.length > 0 && t.measured(ran),
     ran.length < criteria.length && t.others(ran.length + settled.length > 0),
     run.outcome === "rolled_back" &&
@@ -616,6 +639,28 @@ function detailsOf(run, c, t, part) {
     asked.length > 0 ? t.asked(asked) : c.gain && t.again(),
     part === "whole" && run.outcome === "improved" && t.effect(),
   ].filter(Boolean);
+}
+
+/** What was found wrong in the better result, and what became of it. */
+function settledIn(c, t) {
+  if (!c.gain) return [];
+  const { wrong, upheld } = c.confirmations.findLast((x) => x.step === c.gain.step);
+  return [wrong > 0 && t.corrected(wrong), upheld > 0 && t.upheld(upheld)];
+}
+
+/**
+ * The user has had the first result before anybody read it. Where it is what he keeps, he is told
+ * what both judges found wrong in it; empty when that is nothing.
+ */
+function wrongAtFirst(run, t) {
+  const [own] = run.cases;
+  const answer = own.confirmations?.at(-1);
+  if (run.best !== own.base || !answer || isMeasured(own)) return "";
+  const wrong = wrongIn(run, answer, own.base).filter((p) => p.both);
+  const list = wrong.map(({ sentences, marks }) =>
+    (sentences[0] ?? marks[0].part).trim().replace(/^([-*+]|\d+[.)])\s+/, ""),
+  );
+  return list.length > 0 ? t.firstWrong(list) : "";
 }
 
 /** Every time a gain was to be confirmed, also the times it was refused; empty when it was one yes. */
@@ -713,7 +758,8 @@ export function reportText(run, part = lastPart(run)) {
 
 /** What spoke against a gain: the sealed trials where a program did not get enough more of them right, else the judges. */
 function whyRefused(c, step, t) {
-  const { tally } = c.confirmations.find((x) => x.step === step);
+  const { tally, left } = c.confirmations.find((x) => x.step === step);
+  if (left) return t.stillWrong();
   return tally && !proven(tally) ? t.unproven(tally) : t.notConfirmed();
 }
 
@@ -732,7 +778,7 @@ export function stoppedText(run) {
       : c.best?.open && !seen
         ? t.stoppedTested(version, c.best.open)
         : t.stoppedBetter(version, from.total, to.total);
-  const text = [said, placedText(run, t)].filter(Boolean).join(t.join);
+  const text = [said, wrongAtFirst(run, t), placedText(run, t)].filter(Boolean).join(t.join);
   return `${text}\n\n${button("onLabel", t.on)}`;
 }
 
@@ -747,7 +793,8 @@ function wordsOf(run, step, wrong = []) {
 /** The result for a message; one the user has read already is not shown again. */
 export function answerText(run) {
   const t = TEXT[run.language];
-  if (run.best === "base" && run.told?.includes("result")) return t.stands(run.delivered.files);
+  if (run.best === "base" && run.told?.includes("result"))
+    return [t.stands(run.delivered.files), wrongAtFirst(run, t)].filter(Boolean).join(t.join);
   const passages = run.cases[0].confirmations?.flatMap((x) => x.doubted[run.best] ?? []) ?? [];
   const wrong = passages.filter((p) => p.wrong);
   return wordsOf(run, run.best, wrong) || t.placed(run.delivered.files);

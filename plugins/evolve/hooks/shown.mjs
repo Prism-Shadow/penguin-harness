@@ -13,7 +13,7 @@ const AS_BEFORE =
 const untouched = (text) => FOLDER.test(text) && AS_BEFORE.test(text);
 
 /** The sentences of a line, each with what separates it from the next. */
-const sentencesOf = (line) => line.match(/.+?(?:[。！？；]+|[.!?]+(?=\s|$)|$)\s*/gu) ?? [];
+export const sentencesOf = (line) => line.match(/.+?(?:[。！？；]+|[.!?]+(?=\s|$)|$)\s*/gu) ?? [];
 /** The parts of a sentence between its commas. */
 const clausesOf = (sentence) => sentence.match(/.+?(?:，|[,;](?=\s)|$)\s*/gu) ?? [];
 

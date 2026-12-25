@@ -127,7 +127,7 @@ export function collect(run) {
       }
       job.state = "done";
       job.done_at = passed.at;
-      if (job.kind === "work" || job.kind === "optimize") {
+      if (["work", "optimize", "mend"].includes(job.kind)) {
         const at = job.kind === "work" ? taskDir(run, job.id) : job.dir;
         const tasks = run.cases.map((c) => `${c.task?.request ?? ""}\n${c.task?.context ?? ""}`);
         const clean = (text) => withoutFolders(outside(at)(text), tasks.join("\n"));
@@ -136,10 +136,10 @@ export function collect(run) {
       }
       if (job.kind !== "work") {
         const { result } = passed;
-        if (["review", "judge", "key", "agree", "optimize"].includes(job.kind)) {
+        if (["review", "judge", "key", "agree", "look", "optimize", "mend"].includes(job.kind)) {
           const calls = toolCalls(readSession(run.agent_dir, job.session));
           const open = unverified(job.dir, calls);
-          if (job.kind === "optimize") {
+          if (job.kind === "optimize" || job.kind === "mend") {
             const rows = result.added.filter((row) => row.source !== "open");
             result.never_opened = open.map((i) => rows[i].claim);
           } else result.open = open;

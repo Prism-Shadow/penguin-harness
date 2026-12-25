@@ -10,6 +10,7 @@ import { copyWork, roomFor } from "./jobs.mjs";
 import { skillFile } from "./lesson.mjs";
 import { answerOf, judge } from "./judges.mjs";
 import { hasProgram } from "./lines.mjs";
+import { workOf } from "./mend.mjs";
 import { harmless } from "./score.mjs";
 import { doneJob, frozenWork, need, resultOf, wantTask } from "./steps.mjs";
 
@@ -48,7 +49,8 @@ export function lessonOf(run, c) {
       : { step: c.best.step, from: c.start_score, to: c.best.score });
   const own = all.filter((name) => isOwnSkill(run.agent_dir, name) && skillText(run, name));
   // Of a program the tests say what became better and why it lost points, not whoever learns from it.
-  const made = [c.base, gain.step].some((s) => hasProgram(path.join(frozenWork(run, s), "files")));
+  const better = workOf(gain);
+  const made = [c.base, better].some((s) => hasProgram(path.join(frozenWork(run, s), "files")));
   const spec = {
     task_text: textOf(c),
     ...(made ? {} : { causes_known: c.first.causes }),
@@ -58,7 +60,7 @@ export function lessonOf(run, c) {
   };
   need(run, step, "lesson", spec, (dir, check, real) => {
     copyWork(frozenWork(run, c.base), path.join(real, "before"));
-    copyWork(frozenWork(run, gain.step), path.join(real, "after"));
+    copyWork(frozenWork(run, better), path.join(real, "after"));
     const { from, to } = gain;
     writeJson(path.join(real, "gained.json"), {
       points: c.standard.map((k, i) => ({
@@ -72,6 +74,8 @@ export function lessonOf(run, c) {
     });
     for (const r of c.rounds.filter((k) => k.helped || k.step === gain.step))
       writeJson(path.join(real, "rounds", `round-${r.n}.json`), resultOf(run, r.step));
+    if (gain.mended)
+      writeJson(path.join(real, "rounds", "corrected.json"), resultOf(run, gain.mended));
     for (const name of own)
       writeText(path.join(real, "own", name, "SKILL.md"), skillText(run, name));
     const { longer } = run;
@@ -84,7 +88,7 @@ export function lessonOf(run, c) {
       known: c.first.causes.length,
       length: {
         first: lengthOf(answerOf(run, c.base)),
-        better: lengthOf(answerOf(run, gain.step)),
+        better: lengthOf(answerOf(run, better)),
       },
       task: c.task,
       lang: run.language,

@@ -18,6 +18,7 @@ import { readLesson } from "./lesson.mjs";
 import { apart, bestOf, readApart } from "./compare.mjs";
 import { FAILING, openRun, tryOpen } from "./open.mjs";
 import { addedErrors, asksForFigure, costOf, differing, strayDates } from "./claims.mjs";
+import { changesIn, mendErrors, MORE_ROOM, readLook, REST } from "./places.mjs";
 import { READBACK, readBack } from "./readback.mjs";
 import { readAgreed, readConclusions, readSays, readStandard, standardSheet } from "./key.mjs";
 import { isProgram } from "./lines.mjs";
@@ -160,7 +161,11 @@ function wrongSource(row, criterion = {}) {
 /** The facts of a job by id, wherever its kind writes them down. */
 function rowsOf(dir) {
   const job = readJson(path.join(dir, "job.json"));
-  if (job.kind === "optimize") {
+  if (job.kind === "look") {
+    const looked = Object.entries(readJson(path.join(dir, "look.json")) ?? {});
+    return looked.filter(([id]) => id !== REST);
+  }
+  if (job.kind === "optimize" || job.kind === "mend") {
     const { added = [] } = readJson(path.join(dir, "log.json")) ?? {};
     return added.filter((row) => row.source !== "open").map((row, i) => [i, row]);
   }
@@ -764,6 +769,47 @@ const readers = {
     );
     return errors ? { errors } : { result: lesson };
   },
+  look(dir, job) {
+    const { looked, errors } = readLook(
+      readJson(path.join(dir, "look.json")),
+      job.ids,
+      wrongSource,
+    );
+    return errors ? { errors } : { result: { looked } };
+  },
+  mend(dir, job) {
+    const { errors = [] } = readers.work(dir);
+    const log = readJson(path.join(dir, "log.json")) ?? {};
+    const old = path.join(dir, "before");
+    const [before, after] = [wordsIn(old), wordsIn(dir)];
+    errors.push(...mendErrors({ before, after, places: job.places, also: log.also }));
+    const answer = readText(path.join(dir, "answer.md")) ?? "";
+    errors.push(...addedErrors(log.added, answer, wrongSource));
+    const stray = Array.isArray(log.added)
+      ? strayDates(log.added, answer, `${job.task_text}\n${before}`)
+      : [];
+    if (stray.length > 0)
+      errors.push(
+        `answer.md names days (month-day) that stood neither in the task nor in the answer before: ${stray.join(", ")}. Give each such statement a row in \`added\` that says where the day comes from, or take the day out`,
+      );
+    const [was, now] = [lengthOf(before), lengthOf(after)];
+    if (now > was + MORE_ROOM)
+      errors.push(
+        `the answer had ${was} characters and now has ${now}. A correction takes about the room of what was wrong; ${MORE_ROOM} more at most`,
+      );
+    if (errors.length > 0) return { errors };
+    const files = filesApart(path.join(old, "files"), path.join(dir, "files"));
+    const pages = pagesIn(log.added);
+    return {
+      result: {
+        ...changesIn(before, after),
+        files,
+        also: log.also ?? [],
+        added: log.added,
+        ...(pages.length > 0 ? { pages } : {}),
+      },
+    };
+  },
   judge(dir, job) {
     const value = readJson(path.join(dir, "scores.json"));
     if (!value) return { errors: ["scores.json is missing or is not valid JSON"] };
@@ -808,6 +854,16 @@ const readers = {
     };
   },
 };
+
+/** The files that are not the same in two folders, whichever of them has them. */
+function filesApart(a, b) {
+  const bytes = (dir, file) => {
+    const at = path.join(dir, file);
+    return fs.existsSync(at) ? fs.readFileSync(at) : Buffer.alloc(0);
+  };
+  const all = new Set([...listFiles(a), ...listFiles(b)]);
+  return [...all].filter((file) => !bytes(a, file).equals(bytes(b, file)));
+}
 
 /** Lays down the sheet of somebody who works out trials: `trials` alone, or what two disagreed on. */
 export function solveSpec({ trials, disputes }) {

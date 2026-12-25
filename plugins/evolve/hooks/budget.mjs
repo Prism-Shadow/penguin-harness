@@ -23,7 +23,14 @@ const USUAL = {
     trials: [3, 33],
     solve: [2, 13],
   },
-  other: { optimize: [5, 90], judge: [2, 80], work: [5, 55], lesson: [2, 20] },
+  other: {
+    optimize: [5, 90],
+    judge: [2, 80],
+    work: [5, 55],
+    lesson: [2, 20],
+    mend: [3, 50],
+    look: [2, 40],
+  },
 };
 /** One more round: the work, whoever scores it and confirms its gain, and new sealed trials for a program. */
 const ROUND = {
@@ -40,6 +47,10 @@ const IN_TURN = {
   program: ["optimize", "judge", "work", "judge"],
   other: ["optimize", "judge", "judge", "work", "judge"],
 };
+
+/** A place that is wrong is corrected and looked at again, and what is learned is learned anew. */
+const MEND = { mend: 1, look: 1, ...UPGRADE.other };
+const MEND_IN_TURN = ["mend", "look", "lesson", "work", "judge"];
 
 const sessionsOf = (run) => [...new Set(run.jobs.map((j) => j.session).filter(Boolean))];
 
@@ -101,21 +112,25 @@ const minutesFor = (run, kind, [usual]) =>
       .map((j) => (Date.parse(j.done_at) - Date.parse(j.started_at)) / 60_000),
   );
 
+const needed = (run, usual, jobs, inTurn) => ({
+  minutes: inTurn.reduce((sum, kind) => sum + minutesFor(run, kind, usual[kind]), 0),
+  tokens: jobs
+    .flatMap(Object.entries)
+    .reduce((sum, [kind, n]) => sum + n * costOf(run, kind, usual[kind]), 0),
+});
 /** What has to be left before another round on a case begins, `{ minutes, tokens }`. */
 export function neededFor(run, c) {
   const of = isMeasured(c) ? "program" : "other";
-  const usual = USUAL[of];
-  const jobs = [ROUND[of], UPGRADE[of]].flatMap(Object.entries);
-  return {
-    minutes: IN_TURN[of].reduce((sum, kind) => sum + minutesFor(run, kind, usual[kind]), 0),
-    tokens: jobs.reduce((sum, [kind, n]) => sum + n * costOf(run, kind, usual[kind]), 0),
-  };
+  return needed(run, USUAL[of], [ROUND[of], UPGRADE[of]], IN_TURN[of]);
 }
 
 /** Whether another round on a case still fits, with everything a gain would bring after it. */
-export function roundFits(run, c) {
+export const roundFits = (run, c) => fits(run, neededFor(run, c));
+/** Whether a wrong place of a better answer can still be corrected, with all that comes after it. */
+export const mendFits = (run) => fits(run, needed(run, USUAL.other, [MEND], MEND_IN_TURN));
+
+function fits(run, { minutes, tokens }) {
   const used = usage(run);
-  const { minutes, tokens } = neededFor(run, c);
   return (
     used.duration_s / 60 + minutes <= run.limit.minutes &&
     spentTokens(used) + tokens <= run.limit.tokens

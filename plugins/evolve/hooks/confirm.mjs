@@ -1,8 +1,9 @@
 // When a gain counts. The judge of a round has picked its winner himself, so two fresh ones look at
 // it again. Whoever asks often enough hears yes by chance: a run
 // may ask only a few times, never twice about the same result, and keeps every answer it got.
-import { measureOf, trialsNamed } from "./cases.mjs";
+import { isMeasured, measureOf, trialsNamed } from "./cases.mjs";
 import { judge, names } from "./judges.mjs";
+import { clear } from "./mend.mjs";
 import { FULL, gained, LITTLE, mean } from "./score.mjs";
 import { byKind, proven, tally } from "./tally.mjs";
 
@@ -52,19 +53,37 @@ export function worthConfirming(run, c) {
 
 /**
  * When the search is over with a gain that both had found and that was too small to stop at, it is
- * the one after all. They are not asked again: they have answered.
+ * the one after all. They are not asked again: they have answered. Null while something they call
+ * wrong in it is settled.
  */
-export function settleForLess(c) {
+export function settleForLess(run, c) {
   const answer = answerOn(c, c.best.step);
   if (!answer?.small) return false;
+  const found = isMeasured(c) ? {} : clear(run, c, c.confirmations.indexOf(answer) + 1, answer);
+  c.asking = found === null && !c.mending;
+  if (found === null) return null;
   delete answer.small;
+  Object.assign(answer, found);
+  if (found.left) return refute(c, answer.step);
   answer.passed = true;
   // The figures the user is shown are those of the two who found it.
   c.confirmed = { criteria: c.standard, judges: answer.judges, scores: answer.scores };
   c.gain = gainOf(c, answer);
   return true;
 }
-const gainOf = (c, { step, scores }) => ({ step, from: scores[c.base], to: scores[step] });
+/** `mended` is the result with what was wrong in it corrected; the scores are those from before. */
+const gainOf = (c, { step, scores, mended }) => ({
+  step,
+  ...(mended ? { mended } : {}),
+  from: scores[c.base],
+  to: scores[step],
+});
+function refute(c, step) {
+  (c.refuted ??= []).push(step);
+  const round = c.rounds.find((r) => r.step === step);
+  Object.assign(round, { helped: false, refuted: true });
+  return false;
+}
 
 /**
  * Whether one judge would rather hand over `fresh` than `old`. Between two programs he has to put
@@ -80,8 +99,9 @@ function preferred(criteria, { scores, ranking }, old, fresh, measured) {
 
 /**
  * Two fresh judges on the baseline and every round. True when both put the best result above the
- * baseline and would rather hand it over, and the sealed trials prove it where there are some; null
- * while they are at it, with `c.asking` set.
+ * baseline and would rather hand it over, the sealed trials prove it where there are some, and
+ * nothing stands in it any more that was found wrong; null while that goes on, with `c.asking` set
+ * as long as what is learned from the result can still be of use.
  */
 export function confirm(run, c, { step = c.best.step, early = false } = {}) {
   const n = (c.confirmations?.length ?? 0) + 1;
@@ -108,26 +128,34 @@ export function confirm(run, c, { step = c.best.step, early = false } = {}) {
         gained(rest, s.scores[c.base], s.scores[step]).better &&
         preferred(criteria, s, c.base, step, Boolean(counted)),
     );
+  const scores = Object.fromEntries(steps.map((s) => [s, mean(sheets.map((x) => x.scores[s]))]));
+  // The first round is asked about whatever it brought, and a little more is no reason to stop.
+  const small = early && better && !enough(scores[c.base], scores[step]);
+  const doubted = Object.fromEntries(
+    steps.map((s) => [s, sheets.flatMap((x, i) => x.doubted(s).map((m) => ({ ...m, by: i + 1 })))]),
+  );
+  // Of a program the user gets no sentence a judge found wrong, and what it does the tests say.
+  const found = better && !small && !counted ? clear(run, c, n, { step, doubted }) : {};
+  c.asking = found === null && !c.mending;
+  if (found === null) return null;
   c.confirmed = {
     criteria,
     judges: sheets.map(({ scores, ranking }) => ({ scores, ranking })),
-    scores: Object.fromEntries(steps.map((s) => [s, mean(sheets.map((x) => x.scores[s]))])),
+    scores,
   };
   c.open = names(
     criteria,
     sheets[0].unsure.filter((id) => sheets[1].unsure.includes(id)),
   );
-  // The first round is asked about whatever it brought, and a little more is no reason to stop.
-  const { scores } = c.confirmed;
-  const small = early && better && !enough(scores[c.base], scores[step]);
   (c.confirmations ??= []).push({
     step,
-    passed: better && !small,
+    passed: better && !small && !found.left,
     ...(small ? { small } : {}),
+    ...found,
     ...(counted
       ? { tally: counted, kinds: byKind(trialsNamed(run, trials), passed(c.base), passed(step)) }
       : {}),
-    doubted: Object.fromEntries(steps.map((s) => [s, sheets.flatMap((x) => x.doubted(s))])),
+    doubted,
     judges: c.confirmed.judges,
     scores: c.confirmed.scores,
   });
@@ -135,12 +163,9 @@ export function confirm(run, c, { step = c.best.step, early = false } = {}) {
   if (early)
     c.told = sheets.reduce((a, b) => (b.scores[step].total < a.scores[step].total ? b : a)).of;
   if (small) return false;
-  if (better) {
+  if (better && !found.left) {
     c.gain = gainOf(c, c.confirmations.at(-1));
     return true;
   }
-  (c.refuted ??= []).push(step);
-  const round = c.rounds.find((r) => r.step === step);
-  Object.assign(round, { helped: false, refuted: true });
-  return false;
+  return refute(c, step);
 }
