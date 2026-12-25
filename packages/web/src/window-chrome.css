@@ -9,8 +9,8 @@
    Kept in the app, and why:
    - the row's own buttons, its room for the traffic lights and for the panels' switches: they are
      this window's, laid out against the column of icons below them;
-   - the page's way as the sidebar hides and a dock's full screen: both run on the fold's clock, which
-     app code reads and drives frame by frame, so the rules stay beside it;
+   - the page's way as the sidebar hides, and a dock's full screen: app code sets their states and
+     starts the other parts on the same clock (web-app/fold-parts.ts), so the rules stay beside it;
    - the conversation's toolbar, the find bar, the start page, notices and the picture behind the
      app: pages of this app, which the kit knows nothing of. */
 
@@ -196,7 +196,7 @@ body {
   --border: color-mix(in srgb, var(--ui-fg) 32%, transparent);
 }
 @media (width < 48rem) {
-  /* ui-allow hand-css: the picture or the system's material behind this app's sidebar */
+  /* ui-allow hand-css: only the line under this window's row, over the user's own picture */
   .ui-shell[data-wallpaper] :is([data-slot="page-bar-row"], [data-top-row], .pk-app-shell-header) {
     border-color: var(--shell-line);
   }
@@ -209,14 +209,14 @@ body {
 @media (width >= 48rem) {
   /* What stands in the row beside a right dock's header. A bar inside the card has the height of every
      pane's header, as before. */
-  /* ui-allow hand-css: the row's own geometry: this window's buttons, title and switches on one line */
+  /* ui-allow hand-css: the page's row is this window's top row: its height, and no line of its own */
   .ui-shell :is(.pk-page-bar-row, [data-top-row]) {
     --bar-rule: 0px;
     --pane-header-height: var(--shell-row);
     border-block-end-width: 0;
   }
   /* A right dock's header has the clock too: it has more than one thing to follow. */
-  /* ui-allow hand-css: the dock's header follows the sidebar's fold frame by frame */
+  /* ui-allow hand-css: the dock's header has the fold's clock, to keep clear of the window's buttons as they are passed */
   .ui-shell .pk-dock-header,
   .ui-shell .pk-dock-header::before {
     --fold: 1;
@@ -225,13 +225,13 @@ body {
     );
     transition: --fold var(--duration-spring-spatial-default) var(--ease-spring-spatial-default);
   }
-  /* ui-allow hand-css: the dock's header follows the sidebar's fold frame by frame */
+  /* ui-allow hand-css: the dock's header has the fold's clock, to keep clear of the window's buttons as they are passed */
   .ui-shell[data-sidebar="collapsed"] .pk-dock-header,
   .ui-shell[data-sidebar="collapsed"] .pk-dock-header::before {
     --fold: 0;
   }
   /* The sidebar came back with a page that has no dock beside it: nothing moves (app-layout.tsx). */
-  /* ui-allow hand-css: the dock's header follows the sidebar's fold frame by frame */
+  /* ui-allow hand-css: this app's switch between two columns moves nothing */
   .ui-shell[data-column-at-once] :is(.shell-card, .pk-dock-header),
   .ui-shell[data-column-at-once] .pk-dock-header::before {
     transition: none;
@@ -247,13 +247,13 @@ body {
   /* The sidebar's gap in the row of columns is always the hidden one's, so the page's box has one
      start edge in both states and is laid out once. An open sidebar then stands over the part of it
      that holds nothing. */
-  /* ui-allow hand-css: the page's way as the sidebar hides, on the fold's clock */
+  /* ui-allow hand-css: the page has one box through the fold: the sidebar's place in it is always the narrow one */
   .ui-shell [data-slot="sidebar-gap"] {
     width: var(--sidebar-width-icon);
   }
   /* These go with the card's edge on its clock (web-app/fold-parts.ts), so the compositor blends the
      ground and nothing is painted on the way. */
-  /* ui-allow hand-css: the page's way as the sidebar hides, on the fold's clock */
+  /* ui-allow hand-css: app code moves these with the page's edge (fold-parts.ts), so they have no transition */
   .ui-shell :is([data-slot="sidebar-gap"], [data-slot="sidebar-container"]),
   .shell-ground {
     transition: none;
@@ -264,14 +264,10 @@ body {
   .ui-shell :is([data-wallpaper-surface="canvas"], [data-top-row]) {
     background-color: transparent;
   }
-  /* ui-allow hand-css: a panel's second row follows its dock's header in this window */
-  .ui-shell .pk-dock .pk-dock-sub-bar:not(.sticky) {
-    position: relative;
-  }
   /* A dock grown over the page is what the card holds: the right one's header is then the top row,
      its tabs clear of the window's buttons as a title is, and what it covers is not drawn, so it
      needs no fill where the card or the chrome shows. */
-  /* ui-allow hand-css: a dock grown over the page is this app's, on the fold's clock */
+  /* ui-allow hand-css: a dock grown over the page (dock-frame.tsx), whose phases app code sets */
   .ui-shell .pk-dock[data-side="right"] [data-fullscreen] [data-slot="dock-header"] {
     padding-inline-start: calc(
       max(0px, max(var(--fold-x), var(--shell-nav-end)) - var(--dock-left)) + var(--spacing) * 2
@@ -280,7 +276,7 @@ body {
   /* It slides out from under the window's end, where the switches stand on the bar: its header ends
      before them all the way, by a cut that goes with the dock's width (100% of it is the header's
      width, which it has from the start). */
-  /* ui-allow hand-css: the dock's header follows the sidebar's fold frame by frame */
+  /* ui-allow hand-css: the dock's header comes out from under this window's switches as the dock opens and closes */
   .ui-shell .pk-dock[data-side="right"] .pk-dock-header {
     --cut: calc(var(--controls-room, 0px) + var(--switches) + var(--switches-edge));
     clip-path: inset(-100vh var(--cut) -100vh -100vw);
@@ -288,7 +284,7 @@ body {
       --fold var(--duration-spring-spatial-default) var(--ease-spring-spatial-default),
       clip-path var(--duration-spring-spatial-default) var(--ease-spring-spatial-default);
   }
-  /* ui-allow hand-css: the dock's header follows the sidebar's fold frame by frame */
+  /* ui-allow hand-css: the dock's header comes out from under this window's switches as the dock opens and closes */
   .ui-shell .pk-dock[data-side="right"][data-state="closed"] .pk-dock-header {
     clip-path: inset(-100vh calc(100% + var(--cut)) -100vh -100vw);
     transition:
@@ -297,27 +293,27 @@ body {
   }
   /* Put on the page as it opens (the Dock's `appear`). */
   @starting-style {
-    /* ui-allow hand-css: the dock's header follows the sidebar's fold frame by frame */
+    /* ui-allow hand-css: the dock's header comes out from under this window's switches as the dock opens and closes */
     .ui-shell .pk-dock[data-side="right"][data-appear] .pk-dock-header {
       clip-path: inset(-100vh calc(100% + var(--cut)) -100vh -100vw);
     }
   }
-  /* ui-allow hand-css: the dock's header follows the sidebar's fold frame by frame */
+  /* ui-allow hand-css: a dock that opens without motion still has the fold's clock */
   .ui-shell .pk-dock[data-side="right"].transition-none .pk-dock-header {
     transition-property: --fold;
   }
-  /* ui-allow hand-css: the dock's header follows the sidebar's fold frame by frame */
+  /* ui-allow hand-css: this app's switch between two columns moves nothing */
   .ui-shell[data-column-at-once] .pk-dock[data-side="right"] .pk-dock-header {
     transition: none;
   }
-  /* ui-allow hand-css: a dock grown over the page is this app's, on the fold's clock */
+  /* ui-allow hand-css: a dock grown over the page (dock-frame.tsx), whose phases app code sets */
   .ui-shell .pk-dock[data-side="right"] [data-fullscreen="full"] > [data-dock-content] {
     background: none;
   }
   .ui-shell [data-dock-row][data-right-dock="full"] > [data-session-column] {
     visibility: hidden;
   }
-  /* ui-allow hand-css: a dock grown over the page is this app's, on the fold's clock */
+  /* ui-allow hand-css: a dock grown over the page (dock-frame.tsx), whose phases app code sets */
   .ui-shell
     .pk-dock[data-side="right"]
     [data-fullscreen]:not([data-fullscreen="full"])
@@ -340,13 +336,13 @@ body {
   }
   /* A bottom dock opens and closes by its height; its width is the page's, and takes the fold's
      room beside it (`data-fold-reach`) at once. */
-  /* ui-allow hand-css: the bottom dock takes the fold's room beside it at once */
+  /* ui-allow hand-css: the page's width changes at once under the fold, and this dock's with it */
   .ui-shell .pk-dock[data-side="bottom"]:not([data-resizing], .transition-none) {
     transition-property: height;
   }
   /* What a page draws to its edges is cut there. A page that draws its own top row has only docks
      there. */
-  /* ui-allow hand-css: the page's way as the sidebar hides, on the fold's clock */
+  /* ui-allow hand-css: what a page draws past its edges is cut there, but not while the fold carries it */
   .ui-shell:not([data-page-folding])
     [data-slot="page-bar"]:not([data-disabled])
     > .pk-page-bar-content:not(:has(> [data-page-top], > * > [data-page-top])),
@@ -359,7 +355,7 @@ body {
      itself is answered by the card and the sidebar. While the fold runs what it shows is carried
      there from where it stood (fold-carry.ts); what that passes over is cut, not scrolled.
      A conversation laid out unseen, with which the sidebar comes back, has that width already. */
-  /* ui-allow hand-css: the page's way as the sidebar hides, on the fold's clock */
+  /* ui-allow hand-css: the page is turned to its other width under the running fold (app-layout.tsx sets the state) */
   .ui-shell[data-page-beside="sidebar"]
     :is(.pk-page-bar:not([data-disabled]), [data-shell-notices]),
   .ui-shell[data-column-next]
@@ -369,14 +365,14 @@ body {
     width: auto;
     margin-inline-start: calc(var(--sidebar-width) - var(--sidebar-width-icon));
   }
-  /* ui-allow hand-css: the page's way as the sidebar hides, on the fold's clock */
+  /* ui-allow hand-css: the page is turned to its other width under the running fold (app-layout.tsx sets the state) */
   .ui-shell[data-page-folding]
     :is(.pk-page-frame, .pk-message-scroller-viewport, [data-fold-scroller]) {
     overflow-x: hidden;
   }
   /* Unfolding, a column starts out left of the page's new box: the scroller that would cut it there
      reaches back to the window's edge, with the same room inside. */
-  /* ui-allow hand-css: the page's way as the sidebar hides, on the fold's clock */
+  /* ui-allow hand-css: the page is turned to its other width under the running fold (app-layout.tsx sets the state) */
   .ui-shell[data-page-folding] .pk-message-scroller {
     overflow: visible;
   }
@@ -410,12 +406,12 @@ body {
   }
   /* The dock's floating button rests at the page's end, which does not move: no glide after the
      page's new width. */
-  /* ui-allow hand-css: the page's way as the sidebar hides, on the fold's clock */
+  /* ui-allow hand-css: the page's end does not move in the fold, so this button does not glide */
   .ui-shell[data-page-folding] .pk-floating-ball-wrapper {
     transition: none;
   }
   /* A dock beside a narrow page gets another width with it: at once, and the fold carries it. */
-  /* ui-allow hand-css: the page's way as the sidebar hides, on the fold's clock */
+  /* ui-allow hand-css: the fold carries the dock, whose width changes at once */
   .ui-shell[data-page-folding] .pk-dock[data-side="right"] {
     transition: none;
   }
@@ -423,7 +419,7 @@ body {
   /* The page's header is laid out once, at the open sidebar's width, in both states: so its
      actions never move, nor find another arrangement when the page gets wider. Only its title
      follows the card's edge, and stops at the row's buttons. */
-  /* ui-allow hand-css: the row's own geometry: this window's buttons, title and switches on one line */
+  /* ui-allow hand-css: places this page's own row and title beside the window's buttons */
   .ui-shell
     :is(
       .pk-page-bar-row,
@@ -439,11 +435,11 @@ body {
     width: auto;
     border-color: transparent;
   }
-  /* ui-allow hand-css: the page's way as the sidebar hides, on the fold's clock */
+  /* ui-allow hand-css: places this page's own row and title beside the window's buttons */
   .ui-shell[data-page-beside="sidebar"] :is(.pk-page-bar-row, [data-top-row]) {
     margin-inline-start: calc(var(--shell-bar-start) - var(--sidebar-width));
   }
-  /* ui-allow hand-css: the page's way as the sidebar hides, on the fold's clock */
+  /* ui-allow hand-css: places this page's own row and title beside the window's buttons */
   .ui-shell[data-page-beside="window"] :is(.pk-page-bar-row, [data-top-row]) {
     margin-inline-start: calc(var(--shell-bar-start) - var(--sidebar-width-icon));
   }
@@ -510,7 +506,7 @@ body {
       }
     }
   }
-  /* ui-allow hand-css: the page's way as the sidebar hides, on the fold's clock */
+  /* ui-allow hand-css: the page that comes next stands where it will, beside the column that comes with it */
   .ui-shell[data-column-next]
     [data-page-wait]
     > [data-pane]:not([data-stands])
@@ -530,14 +526,14 @@ body {
       max(var(--sidebar-width-icon), var(--shell-nav-end)) - var(--shell-bar-start)
     );
   }
-  /* ui-allow hand-css: the row's own geometry: this window's buttons, title and switches on one line */
+  /* ui-allow hand-css: the title is moved by app code in the fold (fold-parts.ts) */
   .ui-shell:not([data-sidebar="none"])
     .pk-page-bar-row
     > .pk-page-header
     > :is(.pk-page-header-media, .pk-page-header-content) {
     position: relative;
   }
-  /* ui-allow hand-css: the row's own geometry: this window's buttons, title and switches on one line */
+  /* ui-allow hand-css: places this page's own row and title beside the window's buttons */
   .ui-shell[data-sidebar="collapsed"]
     .pk-page-bar-row
     > .pk-page-header
@@ -561,7 +557,7 @@ body {
     background-color: var(--shell-line, var(--border));
     opacity: var(--row-rule, 0);
   }
-  /* ui-allow hand-css: the row's own geometry: this window's buttons, title and switches on one line */
+  /* ui-allow hand-css: places this page's own row and title beside the window's buttons */
   .ui-shell[data-sidebar="collapsed"] :is(.pk-page-bar-row, [data-top-row])::before {
     inset-inline-start: calc(var(--sidebar-width-icon) - var(--shell-bar-start));
   }
@@ -572,7 +568,7 @@ body {
     }
   }
   /* A block that held the page's header and the notices under it, once it holds nothing. */
-  /* ui-allow hand-css: the page's way as the sidebar hides, on the fold's clock */
+  /* ui-allow hand-css: an emptied block of this app's page header takes no room */
   .ui-shell
     .pk-page-bar
     [data-slot="page-frame-content"]
@@ -588,17 +584,17 @@ body {
   }
   /* The start page has no row there: it begins under the empty one with its line, and under the
      notices, so its message box, expanded too, shares the room that is left. */
-  /* ui-allow hand-css: the start page stands under this window's empty row */
+  /* ui-allow hand-css: this app's start page under the window's empty row */
   .ui-shell [data-page-top] .ui-start[data-prompt-input-room] {
     margin-block-start: var(--own-row);
   }
-  /* ui-allow hand-css: the start page stands under this window's empty row */
+  /* ui-allow hand-css: this app's start page under the window's empty row */
   .ui-shell [data-page-top] .ui-start [data-slot="prompt-input-dock"][data-expanded] {
     padding-block-start: calc(var(--spacing) * 3);
   }
   /* A page's first line keeps its height as the page gets its other width: a page in this frame
      has one top padding, not the kit's two steps by width. */
-  /* ui-allow hand-css: the page's way as the sidebar hides, on the fold's clock */
+  /* ui-allow hand-css: a page's first line keeps its height as the page gets its other width */
   .ui-shell [data-slot="page-bar"]:not([data-disabled]) [data-slot="page-frame-content"] {
     padding-block-start: calc(var(--spacing) * 6);
   }
@@ -618,7 +614,7 @@ body {
     --column-room: sign(100dvh - var(--shell-row) - 32rem);
   }
   @container style(--column-room: -1) {
-    /* ui-allow hand-css: the account's icons over the lists of this app's sidebar */
+    /* ui-allow hand-css: in a low window a company's lists need the room of the account's icons */
     .ui-shell .pk-sidebar-container .sidebar-foot-rail {
       display: none;
     }
@@ -635,13 +631,13 @@ body {
     inset-inline: 0;
     overflow: clip;
   }
-  /* ui-allow hand-css: the notices' height, which this app keeps free under its row */
+  /* ui-allow hand-css: the height of this app's notices, kept free under the row */
   .ui-shell
     :is([data-slot="page-bar-row"], [data-top-row], .pk-dock[data-side="right"] .pk-dock-header) {
     margin-block-end: calc(var(--shell-notices, 0px) + var(--shell-strip, 0px));
   }
   /* The strip is as wide as the page, so a panel beside that keeps no room for it. */
-  /* ui-allow hand-css: the notices' height, which this app keeps free under its row */
+  /* ui-allow hand-css: the height of this app's notices, kept free under the row */
   .ui-shell .pk-dock[data-side="right"] {
     --shell-strip: 0px;
   }
@@ -674,11 +670,11 @@ body {
 /* Every control in the row has the row's size, whatever size it has elsewhere: the kit's parts read
    it from these. */
 @media (width >= 48rem), (pointer: fine) {
-  /* ui-allow hand-css: the row's own geometry: this window's buttons, title and switches on one line */
+  /* ui-allow hand-css: this window's thin row gives its controls their size */
   .ui-shell .pk-app-shell-header .pk-button {
     height: var(--row-control);
   }
-  /* ui-allow hand-css: the row's own geometry: this window's buttons, title and switches on one line */
+  /* ui-allow hand-css: this window's thin row gives its controls their size */
   .ui-shell
     :is(
       .shell-nav-line,
@@ -701,14 +697,14 @@ body {
 
 /* A find bar whose buttons go to a second line (find-bar.tsx) is as tall as its two lines. */
 @container find-row (width < 26rem) {
-  /* ui-allow hand-css: the find bar's line in this window's top row */
+  /* ui-allow hand-css: this app's find bar with its buttons on a second line */
   .ui-shell .pk-find-bar {
     --bar-field: auto;
   }
 }
 @media (pointer: coarse) {
   @container find-row (width < 28rem) {
-    /* ui-allow hand-css: the find bar's line in this window's top row */
+    /* ui-allow hand-css: this app's find bar with its buttons on a second line */
     .ui-shell .pk-find-bar {
       --bar-field: auto;
     }
@@ -738,7 +734,7 @@ body {
   & > div {
     gap: var(--row-gap);
   }
-  /* ui-allow hand-css: the row's own geometry: this window's buttons, title and switches on one line */
+  /* ui-allow hand-css: this window's thin row gives its controls their size */
   & .pk-toggle {
     width: var(--row-control);
     min-width: 0;
@@ -756,7 +752,7 @@ body {
     & .panel-switches {
       position: fixed;
     }
-    /* ui-allow hand-css: the row's own geometry: this window's buttons, title and switches on one line */
+    /* ui-allow hand-css: this window's own bar lies under the panels' switches there */
     & > .pk-app-shell-header {
       z-index: auto;
     }
@@ -824,7 +820,7 @@ body {
 /* A phone-width window: the drawer's button, the page's title and its actions are the row, after
    the traffic lights. */
 @media (width < 48rem) {
-  /* ui-allow hand-css: the row's own geometry: this window's buttons, title and switches on one line */
+  /* ui-allow hand-css: the page's row is this window's top row: its height */
   .ui-shell :is([data-top-row], .pk-app-shell-header) {
     --pane-header-height: var(--shell-row);
   }
@@ -871,7 +867,7 @@ body {
   :root[data-vibrancy] .ui-shell {
     background-color: var(--sidebar-tint, var(--sidebar-vibrant));
   }
-  /* ui-allow hand-css: the picture or the system's material behind this app's sidebar */
+  /* ui-allow hand-css: lets the system's material or the user's picture through this app's sidebar */
   :is(:root[data-vibrancy], [data-wallpaper]) [data-slot="sidebar-container"] .sticky {
     background-color: transparent;
   }
@@ -880,7 +876,7 @@ body {
      scroller's timeline, so they are drawn with the scroll itself and hold when the page is late.
      A browser does not hold a moving box in place when the list changes, so the list does that itself
      (session-list/hold-place.ts). */
-  /* ui-allow hand-css: the picture or the system's material behind this app's sidebar */
+  /* ui-allow hand-css: how far this app's list of chats is drawn under its pinned heads */
   :is(:root[data-vibrancy], [data-wallpaper]) [data-slot="sidebar-container"] {
     --ahead: 400px;
     /* The section's heading, a folder's row, and room for one conversation; taller under a finger. */
