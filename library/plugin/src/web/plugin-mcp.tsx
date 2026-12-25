@@ -162,9 +162,9 @@ export function PluginMcpSection({ servers }: { servers: readonly PluginMcpServe
         <SectionTitle render={<h3 />}>{S.plugins.detailMcpServers}</SectionTitle>
       </SectionHeader>
       <SectionContent>
-        <ItemGroup>
+        <ItemGroup flush>
           {servers.map((server) => (
-            <Item key={server.name} size="sm" className="px-0">
+            <Item key={server.name} size="sm">
               <ItemMedia variant="icon">
                 <PlugIcon />
               </ItemMedia>
