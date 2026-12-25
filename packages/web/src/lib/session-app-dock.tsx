@@ -7,6 +7,7 @@ import {
   type ComponentType,
   type ReactNode,
 } from "react";
+import { matchPath, useLocation } from "react-router";
 import { ChatSessionContext } from "./chat-session";
 import { PageIdentity } from "./page-focus";
 import type { OpenPage, PageLayout } from "./page-layout";
@@ -31,6 +32,15 @@ export function sessionAppPair(layout: PageLayout) {
         (app.kind === "window" || app.kind === "system" || app.kind === "workbenches")))
     ? { session, app }
     : null;
+}
+
+/** The conversation on screen as the address has it: its own page, or a page in one of its panels. */
+export function useConversationId(): string | null {
+  const { pathname, search } = useLocation();
+  const own = matchPath("/chat/:sessionId", pathname)?.params.sessionId;
+  return (
+    own ?? new URLSearchParams(search).get("beside") ?? sessionToolTarget(pathname + search) ?? null
+  );
 }
 
 /** Docked pages live in this browser window. A panel ID can never start with a colon. */
