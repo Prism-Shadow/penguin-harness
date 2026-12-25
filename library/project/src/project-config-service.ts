@@ -204,6 +204,7 @@ export function projectConfigFile(
     render: renderProjectConfigToml,
     mode: 0o600,
     lockDir: configLockDir(root),
+    cacheKey: trustedPenguinGoOrigin ?? "",
   });
 }
 import { presetProjectConfig } from "./project-config-seed.js";

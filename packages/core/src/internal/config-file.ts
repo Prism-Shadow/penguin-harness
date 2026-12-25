@@ -32,14 +32,17 @@ interface NativeLockModule {
   unlock(fd: number): void;
 }
 
-let cachedLockModule: NativeLockModule | null = null;
+let cachedLockModule: NativeLockModule | null | undefined;
 
 /**
  * Loads `fs-native-extensions` once, falling back to the running host entry (`process.argv[1]`)
- * when executed from a hot-pushed bundle stored outside the installation's `node_modules`.
+ * and its sibling `@prismshadow/penguin-core`/`penguin-server` dependency trees when executed
+ * from a hot-pushed bundle outside `node_modules`. Returns `null` only on older pre-consolidation
+ * hosts that do not ship the native addon, allowing `withOsLock` to degrade cleanly to an
+ * exclusive `O_CREAT|O_EXCL` lockfile instead of failing every config write.
  */
-function loadNativeLock(): NativeLockModule {
-  if (cachedLockModule !== null) return cachedLockModule;
+function loadNativeLock(): NativeLockModule | null {
+  if (cachedLockModule !== undefined) return cachedLockModule;
   const g = globalThis as Record<symbol, NativeLockModule | undefined>;
   if (g[NATIVE_LOCK_GLOBAL] !== undefined) {
     cachedLockModule = g[NATIVE_LOCK_GLOBAL];
@@ -50,28 +53,40 @@ function loadNativeLock(): NativeLockModule {
   ];
   if (typeof process.argv[1] === "string" && process.argv[1].length > 0) {
     const resolvedEntry = path.resolve(process.argv[1]);
+    const entryCandidates = [resolvedEntry];
     try {
       const realEntry = fsSync.realpathSync(resolvedEntry);
-      if (realEntry !== resolvedEntry) {
-        loaders.push(() => createRequire(realEntry)("fs-native-extensions") as NativeLockModule);
-      }
+      if (realEntry !== resolvedEntry) entryCandidates.unshift(realEntry);
     } catch {
-      // Fall through to the unresolved entry path if realpath fails.
+      // Keep unresolved entry path if realpath fails.
     }
-    loaders.push(() => createRequire(resolvedEntry)("fs-native-extensions") as NativeLockModule);
+    for (const candidate of entryCandidates) {
+      loaders.push(() => createRequire(candidate)("fs-native-extensions") as NativeLockModule);
+      // In pnpm isolated checkouts (`pnpm penguin server`), the native addon may sit under
+      // the sibling workspace package's node_modules rather than the CLI entry's.
+      const pkgDir = path.resolve(path.dirname(candidate), "..");
+      for (const rel of [
+        path.join("node_modules", "@prismshadow", "penguin-core", "package.json"),
+        path.join("node_modules", "@prismshadow", "penguin-server", "package.json"),
+      ]) {
+        loaders.push(
+          () => createRequire(path.join(pkgDir, rel))("fs-native-extensions") as NativeLockModule,
+        );
+      }
+    }
   }
-  let lastErr: unknown;
   for (const load of loaders) {
     try {
       const mod = load();
       cachedLockModule = mod;
       g[NATIVE_LOCK_GLOBAL] = mod;
       return mod;
-    } catch (err) {
-      lastErr = err;
+    } catch {
+      // Try next candidate.
     }
   }
-  throw lastErr;
+  cachedLockModule = null;
+  return null;
 }
 
 /** Thrown when an existing configuration file cannot be parsed; writers fail closed. */
@@ -123,6 +138,11 @@ export interface ConfigFileOptions {
    * rather than mutating the symlink target (e.g. organization files).
    */
   followSymlinks?: boolean;
+  /**
+   * Optional parser-context discriminator included in the shared stat snapshot cache
+   * (e.g. trusted origin for route migration) so changing parser context invalidates cached reads.
+   */
+  cacheKey?: string;
 }
 
 export interface TomlConfigFileOptions extends ConfigFileOptions {
@@ -176,6 +196,7 @@ interface StatSnapshot<T> {
   mtimeMs: number;
   size: number;
   ino: number;
+  cacheKey: string;
   data: T;
 }
 
@@ -354,6 +375,7 @@ export abstract class ConfigFile implements ConfigBackend {
   protected readonly mode: number | undefined;
   protected readonly lockDir: string | undefined;
   protected readonly followSymlinks: boolean;
+  protected readonly cacheKey: string;
 
   constructor(filePath: string, options: ConfigFileOptions = {}) {
     this.path = path.resolve(filePath);
@@ -363,6 +385,7 @@ export abstract class ConfigFile implements ConfigBackend {
         ? canonicalAncestorsSync(path.resolve(options.lockDir))
         : undefined;
     this.followSymlinks = options.followSymlinks ?? true;
+    this.cacheKey = options.cacheKey ?? "";
   }
 
   abstract get(key: string): unknown;
@@ -453,7 +476,8 @@ export abstract class ConfigFile implements ConfigBackend {
       cached &&
       cached.mtimeMs === stat.mtimeMs &&
       cached.size === stat.size &&
-      cached.ino === stat.ino
+      cached.ino === stat.ino &&
+      cached.cacheKey === this.cacheKey
     ) {
       return cached.data;
     }
@@ -463,6 +487,7 @@ export abstract class ConfigFile implements ConfigBackend {
       mtimeMs: stat.mtimeMs,
       size: stat.size,
       ino: stat.ino,
+      cacheKey: this.cacheKey,
       data,
     });
     return data;
@@ -509,9 +534,13 @@ export abstract class ConfigFile implements ConfigBackend {
 
   private async withOsLock<T>(canonicalKey: string, work: () => Promise<T>): Promise<T> {
     // Load the native addon BEFORE opening the lockfile so a load failure never leaks an fd.
-    const { waitForLock, unlock } = loadNativeLock();
+    const nativeLock = loadNativeLock();
     const lockPath = this.lockFilePath(canonicalKey);
     await fs.mkdir(path.dirname(lockPath), { recursive: true });
+    if (nativeLock === null) {
+      return this.withExclusiveLockfileFallback(`${lockPath}.excl`, work);
+    }
+    const { waitForLock, unlock } = nativeLock;
     const fh = await fs.open(lockPath, "a+", 0o600);
     let locked = false;
     try {
@@ -527,6 +556,47 @@ export abstract class ConfigFile implements ConfigBackend {
         }
       }
       await fh.close().catch(() => undefined);
+    }
+  }
+
+  /**
+   * Atomic `O_CREAT|O_EXCL` fallback used only when a hot-pushed bundle runs on an older
+   * host that does not ship `fs-native-extensions`.
+   */
+  private async withExclusiveLockfileFallback<T>(
+    exclPath: string,
+    work: () => Promise<T>,
+  ): Promise<T> {
+    const deadline = Date.now() + 5_000;
+    const staleMs = 30_000;
+    let fh: fs.FileHandle | null = null;
+    while (fh === null) {
+      try {
+        fh = await fs.open(exclPath, "wx", 0o600);
+        await fh.writeFile(`${process.pid}\n`, "utf8").catch(() => undefined);
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException).code !== "EEXIST") throw err;
+        try {
+          const st = await fs.stat(exclPath);
+          if (Date.now() - st.mtimeMs > staleMs) {
+            await fs.rm(exclPath, { force: true });
+            continue;
+          }
+        } catch {
+          // Lockfile vanished between open and stat; retry immediately.
+          continue;
+        }
+        if (Date.now() >= deadline) {
+          throw new ConfigConflictError(this.path);
+        }
+        await new Promise((resolve) => setTimeout(resolve, 25));
+      }
+    }
+    try {
+      return await work();
+    } finally {
+      await fh.close().catch(() => undefined);
+      await fs.rm(exclPath, { force: true }).catch(() => undefined);
     }
   }
 

@@ -155,7 +155,7 @@ function readBootstrapFallback(runtime: BootstrapConfig, key: string): unknown {
     case "profile": {
       const hasCliOptions = Symbol.for("penguin.server.cliOptions") in globalThis;
       if (hasCliOptions) return getServerCliOptions().profile ?? "release";
-      return process.env.PENGUIN_PROFILE === "dev" ? "dev" : "release";
+      return process.env.PENGUIN_PROFILE?.trim() === "dev" ? "dev" : "release";
     }
     case "machine": {
       const hasCliOptions = Symbol.for("penguin.server.cliOptions") in globalThis;
