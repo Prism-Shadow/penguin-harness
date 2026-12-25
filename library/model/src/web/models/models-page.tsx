@@ -4217,7 +4217,7 @@ function ModelDialog({
                   stays so it can be turned off, and says why it should be. */}
               {form.fastMode && fastProtocol === undefined && (
                 <FieldDescription className="flex items-start gap-1.5">
-                  <TriangleAlertIcon className="mt-0.5 size-3.5 shrink-0 text-warning" />
+                  <TriangleAlertIcon className="mt-0.5 size-3.5 shrink-0 text-warning-mark" />
                   {S.models.fastModeUnsupported}
                 </FieldDescription>
               )}

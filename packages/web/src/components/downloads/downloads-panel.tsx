@@ -183,7 +183,7 @@ export function useDownloadsPalette(): void {
 /** Each phase's leading mark: its icon and its tone (the row's words carry the state too). */
 const MARK: Readonly<Record<DownloadPhase, { icon: LucideIcon; tone: string }>> = {
   running: { icon: ArrowDownToLineIcon, tone: "text-success" },
-  waiting: { icon: HourglassIcon, tone: "text-warning" },
+  waiting: { icon: HourglassIcon, tone: "text-warning-mark" },
   done: { icon: FileIcon, tone: "text-muted-foreground" },
   failed: { icon: CircleAlertIcon, tone: "text-destructive" },
   stopped: { icon: FileIcon, tone: "text-muted-foreground" },

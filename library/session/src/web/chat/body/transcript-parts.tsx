@@ -184,7 +184,7 @@ export function RunMark({ state, label }: { state: RunState; label?: string | un
     state === "running" ? (
       <Spinner />
     ) : state === "waiting" ? (
-      <HourglassIcon className="text-warning" />
+      <HourglassIcon className="text-warning-mark" />
     ) : state === "failed" ? (
       <CircleXIcon className="text-destructive" />
     ) : state === "stopped" ? (
@@ -498,9 +498,9 @@ export function RetryRow({
     phase === "trying" ? (
       <Spinner />
     ) : phase === "waiting" ? (
-      <HourglassIcon className="text-warning" />
+      <HourglassIcon className="text-warning-mark" />
     ) : phase === "cancelled" ? (
-      <PauseIcon className="text-warning" />
+      <PauseIcon className="text-warning-mark" />
     ) : (
       <CircleXIcon className="text-destructive" />
     );

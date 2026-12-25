@@ -67,7 +67,7 @@ function Room({ of, className }: { of: string; className?: string }) {
 /** The mark of a claim from outside the page: the warning triangle when the chord is dead here. */
 function ClaimGlyph({ attention }: { attention: boolean }) {
   return attention ? (
-    <TriangleAlertIcon aria-hidden className="size-3.5 text-warning" />
+    <TriangleAlertIcon aria-hidden className="size-3.5 text-warning-mark" />
   ) : (
     <InfoIcon aria-hidden className="size-3.5 text-muted-foreground" />
   );
@@ -226,7 +226,7 @@ function ShortcutRow({
           <ItemDescription className="line-clamp-none">
             <TriangleAlertIcon
               aria-hidden
-              className="me-1 inline size-3.5 align-[-0.1875em] text-warning"
+              className="me-1 inline size-3.5 align-[-0.1875em] text-warning-mark"
             />
             {hint.text}
           </ItemDescription>
