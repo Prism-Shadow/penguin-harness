@@ -197,6 +197,27 @@ describe("over a Session", () => {
     );
   });
 
+  it("supports case-only file and folder renames without self-collision", async () => {
+    const etag = (await owner.get(`${base}/content?path=a.txt`)).headers.get("etag")!;
+    const fileRes = await owner.post(`${base}/move`, {
+      from: "a.txt",
+      to: "A.txt",
+      ifVersion: etag,
+    });
+    expect(fileRes.status).toBe(204);
+    expect(await fs.readdir(workspace)).toContain("A.txt");
+    expect(await fs.readdir(workspace)).not.toContain("a.txt");
+    expect(await fs.readFile(path.join(workspace, "A.txt"), "utf8")).toBe("A");
+
+    const dirRes = await owner.post(`${base}/move`, { from: "docs", to: "Docs" });
+    expect(dirRes.status).toBe(204);
+    expect(await fs.readdir(workspace)).toContain("Docs");
+    expect(await fs.readdir(workspace)).not.toContain("docs");
+    expect(await fs.readFile(path.join(workspace, "Docs", "guide", "intro.md"), "utf8")).toBe(
+      "# Intro",
+    );
+  });
+
   it("a save answers with the version it wrote, which the next save carries until the Agent rewrites the file", async () => {
     const url = `${base}/content?path=a.txt`;
     const read = (await owner.get(url)).headers.get("etag")!;

@@ -166,6 +166,41 @@ async function occupied(p: string): Promise<boolean> {
   );
 }
 
+function endsWithPathSep(rel: string): boolean {
+  return rel.endsWith("/") || (process.platform === "win32" && rel.endsWith("\\"));
+}
+
+/**
+ * Whether `src` and `dest` are two casings of the SAME single directory entry on a
+ * case-insensitive filesystem (Windows NTFS/FAT, macOS APFS). Verifies that `dest`'s exact
+ * name is not a distinct entry in `readdir` and that `(dev, ino)` match when available, so
+ * a separate file or hard link on a case-sensitive filesystem is never overwritten.
+ */
+async function isCaseOnlySameEntry(src: string, dest: string): Promise<boolean> {
+  const srcDir = path.dirname(src);
+  const destDir = path.dirname(dest);
+  const sameDir =
+    process.platform === "win32"
+      ? srcDir.toLowerCase() === destDir.toLowerCase()
+      : srcDir === destDir;
+  if (!sameDir) return false;
+  const srcName = path.basename(src);
+  const destName = path.basename(dest);
+  if (srcName === destName || srcName.toLowerCase() !== destName.toLowerCase()) return false;
+  const [srcStat, destStat, entries] = await Promise.all([
+    fs.lstat(src, { bigint: true }).catch(() => null),
+    fs.lstat(dest, { bigint: true }).catch(() => null),
+    fs.readdir(destDir).catch(() => null),
+  ]);
+  if (srcStat === null || destStat === null || entries === null) return false;
+  const sameName = entries.filter((e) => e.toLowerCase() === destName.toLowerCase());
+  if (sameName.length !== 1 || sameName[0] !== srcName) return false;
+  if (srcStat.ino !== 0n && destStat.ino !== 0n) {
+    return srcStat.dev === destStat.dev && srcStat.ino === destStat.ino;
+  }
+  return srcStat.isDirectory() === destStat.isDirectory();
+}
+
 @Component()
 export class WorkspaceFilesService implements WorkspaceFiles {
   /** Canonical path (realpath) of the Workspace root; 404 if it doesn't exist. */
@@ -616,7 +651,7 @@ export class WorkspaceFilesService implements WorkspaceFiles {
    * next save would silently overwrite it.
    */
   async write(workspace: string, rel: string, data: Buffer, ifVersion?: string): Promise<string> {
-    if (rel === "" || rel.endsWith("/")) throw badRequest("path must be a file path.");
+    if (rel === "" || endsWithPathSep(rel)) throw badRequest("path must be a file path.");
     if (data.length > MAX_UPLOAD_BYTES) {
       throw new HttpError(413, "file_too_large", "Uploaded file exceeds the 14MB limit.");
     }
@@ -682,7 +717,7 @@ export class WorkspaceFilesService implements WorkspaceFiles {
   }
 
   private async createEntry(workspace: string, rel: string, kind: "file" | "dir"): Promise<void> {
-    if (rel === "" || rel.endsWith("/")) throw badRequest("path must name the new entry.");
+    if (rel === "" || endsWithPathSep(rel)) throw badRequest("path must name the new entry.");
     const { dir, name } = await this.resolveWriteParent(workspace, rel);
     const target = path.join(dir, name);
     // Windows has no O_NOFOLLOW, and there O_EXCL alone does not refuse a final-segment link: the
@@ -725,8 +760,10 @@ export class WorkspaceFilesService implements WorkspaceFiles {
    * {@link moveFolder} for the two destinations it refuses.
    */
   async move(workspace: string, from: string, to: string, ifVersion?: string): Promise<void> {
-    if (from === "" || from.endsWith("/")) throw badRequest("from must name a file or folder.");
-    if (to === "" || to.endsWith("/")) throw badRequest("to must name a file or folder.");
+    if (from === "" || endsWithPathSep(from)) {
+      throw badRequest("from must name a file or folder.");
+    }
+    if (to === "" || endsWithPathSep(to)) throw badRequest("to must name a file or folder.");
     const conditional = ifVersion !== undefined;
     const source = await this.resolveMutableEntry(workspace, from);
     if (source === null) throw this.vanished(conditional);
@@ -744,6 +781,13 @@ export class WorkspaceFilesService implements WorkspaceFiles {
     // Both parents are canonical, so this compares the two real paths rather than the two
     // spellings the caller happened to send.
     if (dest === file) throw badRequest("to must differ from from.");
+    // On case-insensitive filesystems (Windows NTFS/FAT, macOS APFS), `fs.link(a.txt, A.txt)`
+    // fails EEXIST because both names refer to the same entry. `rename` updates the entry's
+    // casing in place once we confirm `dest` is that exact single entry.
+    if (await isCaseOnlySameEntry(file, dest)) {
+      await fs.rename(file, dest);
+      return;
+    }
     // The destination is never overwritten, and "never" has to hold against the Agent writing
     // that exact path while this runs — the whole point of the precondition on the source.
     // `link` is the primitive that says so in the kernel: it fails EEXIST rather than replacing,
@@ -817,7 +861,9 @@ export class WorkspaceFilesService implements WorkspaceFiles {
     const { dir, name } = await this.resolveWriteParent(workspace, to);
     const dest = path.join(dir, name);
     if (dest === folder) throw badRequest("to must differ from from.");
-    if (await occupied(dest)) throw targetExists("move");
+    if (!(await isCaseOnlySameEntry(folder, dest)) && (await occupied(dest))) {
+      throw targetExists("move");
+    }
     try {
       await fs.rename(folder, dest);
     } catch (err) {
@@ -847,7 +893,7 @@ export class WorkspaceFilesService implements WorkspaceFiles {
    * Agent rewrote under the user's cursor is a 409 rather than a lost file.
    */
   async remove(workspace: string, rel: string, ifVersion?: string): Promise<void> {
-    if (rel === "" || rel.endsWith("/")) throw badRequest("path must be a file path.");
+    if (rel === "" || endsWithPathSep(rel)) throw badRequest("path must be a file path.");
     const conditional = ifVersion !== undefined;
     const entry = await this.resolveMutableEntry(workspace, rel);
     if (entry === null) throw this.vanished(conditional);
