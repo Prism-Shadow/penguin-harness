@@ -1135,28 +1135,29 @@ function EmployeeEditForm({
           }
         />
         {!missing && (
-            <SelectField
-              label={S.chat.thinkingLevel}
-              info={chart.thinkingLevelInfo}
-              value={noLevels ? "" : (picked ?? storedLevel)}
-              disabled={busy || levels === null || noLevels}
-              // A model with fewer than two levels has nothing to choose: its box says so, as wide
-              // and as high as the list, so the form keeps its size when the answer arrives.
-              {...(noLevels ? { placeholder: chart.thinkingLevelNoChoice } : {})}
-              items={pickerLevels(levels?.row).map((level) => ({
-                value: level,
-                // Nothing set for this employee: the level in effect is the Project's.
-                label:
-                  levels?.own === "" && level === storedLevel
-                    ? chart.thinkingLevelDefault(levelName(levels.row, level))
-                    : levelName(levels?.row, level),
-              }))}
-              {...(levelsFailed !== undefined ? { error: levelsFailed } : {})}
-              {...(levels !== null && levels.pinned !== ""
-                ? { description: chart.thinkingLevelPinned(levelName(levels.row, levels.pinned)) }
-                : {})}
-              onChange={setPicked}
-            />
+          <SelectField
+            label={S.chat.thinkingLevel}
+            info={chart.thinkingLevelInfo}
+            value={noLevels ? "" : (picked ?? storedLevel)}
+            disabled={busy || levels === null || noLevels}
+            // A model with fewer than two levels has nothing to choose: its box says so, as wide
+            // and as high as the list, so the form keeps its size when the answer arrives.
+            {...(noLevels ? { placeholder: chart.thinkingLevelNoChoice } : {})}
+            items={pickerLevels(levels?.row).map((level) => ({
+              value: level,
+              // Nothing set for this employee: the level in effect is the Project's.
+              label:
+                levels?.own === "" && level === storedLevel
+                  ? chart.thinkingLevelDefault(levelName(levels.row, level))
+                  : levelName(levels?.row, level),
+            }))}
+            {...(levelsFailed !== undefined ? { error: levelsFailed } : {})}
+            // Said when a level is picked, the moment it matters: read on opening, it would move the form.
+            {...(picked !== null && levels !== null && levels.pinned !== ""
+              ? { description: chart.thinkingLevelPinned(levelName(levels.row, levels.pinned)) }
+              : {})}
+            onChange={setPicked}
+          />
         )}
         <FieldError>{failure?.of === "save" ? failure.text : null}</FieldError>
       </FieldGroup>

@@ -93,7 +93,7 @@ Each employee gets one standing desk session the moment it is hired. Calendar ev
 
 Ticket sessions open on the model the employee's desk runs on at that moment. Editing the chart entry alone (`penguin org employee set --model-id <id> --provider <p>`) leaves the open desk and its ticket sessions where they are; it takes effect when the desk is renewed.
 
-**An employee's thinking level is its agent's.** A desk reads `model.thinking_level` from its agent's config at every new model context, and a ticket session opens on it. **Edit** on the employee in the org chart writes that config, the same setting the agent has in development mode. A level picked inside the desk conversation pins that Session only, and the form says so when the current desk is pinned.
+**An employee's thinking level is its agent's.** A desk reads `model.thinking_level` from its agent's config at every new model context, and a ticket session opens on it. **Edit** on the employee in the org chart writes that config, the same setting the agent has in development mode. A level picked inside the desk conversation pins that Session only, and the form says so when you pick another level while the current desk is pinned.
 
 ### Employees are agents
 
