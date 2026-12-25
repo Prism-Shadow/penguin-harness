@@ -163,6 +163,7 @@ import { htmlUrl, windowFailedHtml } from "./start-window-page.js";
 import { openStartWindow } from "./start-window.js";
 import type { StartWindow } from "./start-window.js";
 import { titleBarWindowOptions } from "./title-bar.js";
+import { installAssistiveTechnology } from "./assistive-technology.js";
 import {
   installWindowMaterial,
   materialWindowOptions,
@@ -1775,6 +1776,8 @@ if (!useInstalledProfile() || !app.requestSingleInstanceLock()) {
       // The window bridge's handlers: the one IPC channel an app window has, open to its own
       // page alone (window-controls.ts).
       installWindowControls(ipcMain, () => appWindows, logLine);
+      // A screen reader gets the whole of a long reply (assistive-technology.ts).
+      installAssistiveTechnology(ipcMain, app, () => appWindows, logLine);
       // A conversation has finished: one notification, whichever windows' pages report it.
       installNotices(ipcMain, {
         ownPage: (event) => ownAppPage(event, "notice"),

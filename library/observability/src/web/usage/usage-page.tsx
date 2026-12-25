@@ -12,8 +12,6 @@
  *
  * The Token figures count chat turns only: a tool request a plugin made (an image, a
  * transcription, a search) is a request and a cost like any other, but its Tokens are MMSP's units.
- *
- * Settings › Usage & costs shows the same overview (`UsageOverview`) under its currency row.
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { useSearchParams } from "react-router";
@@ -137,8 +135,8 @@ function linkedAgentFilter(
     : scoped(projectId, agentId);
 }
 
-/** The overview by itself, for the page and for Settings, which chooses the currency in a row. */
-export function UsageOverview({ currencyRow = false }: { currencyRow?: boolean }) {
+/** All of the page under its title. */
+function UsageOverview() {
   const rangeNameId = useId();
   const rangeFieldId = useId();
   const { currency } = useTheme();
@@ -548,11 +546,9 @@ export function UsageOverview({ currencyRow = false }: { currencyRow?: boolean }
           </SelectContent>
         </Select>
         {/* Not a filter: it stands at the row's end, over the totals it is read in. */}
-        {!currencyRow && (
-          <div className="ms-auto flex max-sm:flex-1">
-            <CurrencySelect />
-          </div>
-        )}
+        <div className="ms-auto flex max-sm:flex-1">
+          <CurrencySelect />
+        </div>
       </div>
 
       {/* Last stop on the Cost Center trail, in the shape all four dismissible trails use:

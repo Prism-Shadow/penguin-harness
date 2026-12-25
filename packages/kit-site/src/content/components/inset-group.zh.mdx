@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:bf00bb3cd441 */}
+{/* en: sha256:d7713bf6008e */}
 
 <ComponentPreview name="inset-group-demo" />
 
@@ -57,8 +57,10 @@ import {
 
 ```text
 InsetGroup
-├── InsetGroupLabel
-├── InsetGroupDescription
+├── InsetGroupHeader
+│   ├── InsetGroupLabel
+│   ├── InsetGroupDescription
+│   └── InsetGroupAction
 ├── InsetGroupContent
 │   ├── Item
 │   ├── Item
@@ -74,6 +76,12 @@ InsetGroup
 
 <ComponentPreview name="inset-group-scope" />
 
+### 操作 \{#actions\}
+
+`InsetGroupHeader` 把分区的控件放在标题旁：文字放在一个 `div` 里，后面是 `InsetGroupAction`。分区没有控件时不用它。
+
+<ComponentPreview name="inset-group-actions" />
+
 ### 保存与重置 \{#save-and-reset\}
 
 一组需要输入的字段一起保存。值一改动，`InsetGroupFooter` 就出现「重置」和「保存」；值与已保存的一致时再消失。
@@ -86,9 +94,17 @@ InsetGroup
 
 接受 `div` 的 props。
 
+### InsetGroupHeader
+
+标题，行尾是 `InsetGroupAction`；一行放不下时，控件移到文字下方。
+
+### InsetGroupAction
+
+分区的控件：小按钮、菜单或余额。
+
 ### InsetGroupLabel
 
-卡片上方的分区标题，渲染为 `h2`（在页面的 `h1` 之下）。
+卡片上方的分区标题，渲染为 `h2`（在页面的 `h1` 之下）。分区里还有分区时，设置 `render={<h3 />}`。
 
 ### InsetGroupDescription
 

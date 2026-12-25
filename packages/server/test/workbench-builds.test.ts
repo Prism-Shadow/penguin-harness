@@ -12,6 +12,8 @@
  * - Given another compiler version at the next start, then it is compiled again; the start after
  *   that loads the new output.
  * - Given a page that no longer fits the page runtime, then the next start says so.
+ * - Given a page made of the kit, then its hints are kept with the output; where they are missing or
+ *   other code found them, the next start looks for them again, and does not compile.
  * - Given a Workbench that failed, or one that uses a package from its folder, then nothing is kept.
  * - Given an explicit reload, then it is compiled.
  * - Given a record that cannot be written, then the Workbench loads all the same.
@@ -29,7 +31,7 @@ import git from "isomorphic-git";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { agentDir, agentStateDir } from "@prismshadow/penguin-core";
 import type { WorkbenchInfo } from "../src/api/types.js";
-import { webDistWithUiRuntime } from "./fixtures/workbench-runtime.js";
+import { addKit, webDistWithUiRuntime } from "./fixtures/workbench-runtime.js";
 import { apiClient, createTestApp, loginAdmin, makeTempRoot } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 
@@ -126,6 +128,44 @@ describe("a Workbench's compiled output", { timeout: 60_000 }, () => {
     expect((await one(client, "kept")).error).toBeNull();
     expect(await answer(client, "kept")).toBe("kept");
     expect(await compiled("kept")).toBe(false);
+  });
+
+  it("looks again for the hints about its page, where none of this code's are kept", async () => {
+    web = await webDistWithUiRuntime(await makeTempRoot());
+    await addKit(web);
+    root = await makeTempRoot();
+    await write("hinted", {
+      "index.ts": index('"hinted"'),
+      "ui/index.html":
+        '<!doctype html><html><head></head><body><script type="module" src="app.js"></script></body></html>',
+      "ui/app.tsx":
+        'import { Card } from "@prismshadow/penguin-kit";\nexport const App = () => <Card title="Tea"><div role="progressbar" /></Card>;\n',
+    });
+    const file = (info: WorkbenchInfo) =>
+      path.join(dirOf("hinted"), ".build", info.revision, "ui", "__hints__.json");
+    /** One start of the server: the hints it has in the end, and whether it had to look. */
+    const hinted = async () => {
+      await fs.rm(readmeOf("hinted"), { force: true });
+      const client = await start();
+      const first = await one(client, "hinted");
+      expect(first.error).toBeNull();
+      const found = () => one(client, "hinted").then((info) => info.pageHints);
+      await expect.poll(found, { timeout: 20_000 }).toBeInstanceOf(Array);
+      const hints = await found();
+      await stop();
+      return { info: first, looked: first.pageHints === null, hints };
+    };
+    const { info, hints, looked } = await hinted();
+    expect(looked).toBe(true);
+    expect(hints![0]).toContain('ui/app.tsx:2: role="progressbar" made by hand');
+    expect(await hinted()).toMatchObject({ looked: false, hints });
+    expect(await compiled("hinted")).toBe(false);
+
+    await fs.rm(file(info));
+    expect(await hinted()).toMatchObject({ looked: true, hints });
+    await fs.writeFile(file(info), JSON.stringify({ by: "older code", hints: ["1. Gone."] }));
+    expect(await hinted()).toMatchObject({ looked: true, hints });
+    expect(await compiled("hinted")).toBe(false);
   });
 
   it("compiles over output changed by hand, whatever a record beside it says", async () => {

@@ -23,7 +23,9 @@ import {
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
+  IconText,
   Spinner,
+  toast,
 } from "@prismshadow/penguin-kit";
 import {
   S,
@@ -38,6 +40,7 @@ import {
   displayBalance,
   formatBalance,
   isPinned,
+  readBalance,
   requestBalance,
   setPinnedBalance,
   useBalance,
@@ -162,6 +165,9 @@ export function GroupBalance({
   }, [projectId, provider.id, connected]);
   const { text, title, updated } = balanceView(state, provider.label, currency);
   const refreshing = state?.loading === true && state.answer !== undefined;
+  // Without a figure there is nothing to show: the "…" menu asks again and says why. A pinned one
+  // stays, so that it can be unpinned here.
+  if (state?.answer?.ok !== true && !pinned) return null;
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
@@ -186,6 +192,17 @@ export function GroupBalance({
       />
     </DropdownMenu>
   );
+}
+
+/** Asks for a balance that isn't on screen, and says why when there is still none. */
+export async function askBalance(
+  projectId: string,
+  provider: ModelProviderInfo,
+  currency: Currency,
+): Promise<void> {
+  await requestBalance(projectId, provider.id, true);
+  const state = readBalance(projectId, provider.id);
+  if (state?.answer?.ok !== true) toast.info(balanceView(state, provider.label, currency).updated);
 }
 
 /**
@@ -225,14 +242,18 @@ export function PinnedBalanceBadge() {
   const view = usePinnedBalanceView();
   if (view === null) return null;
   return (
-    <span className="text-muted-foreground flex shrink-0 items-center gap-1 text-xs tabular-nums">
-      <ProviderMark
-        id={view.provider}
-        label={providerInfo(view.provider)?.label ?? view.provider}
-        className="size-3.5"
-      />
+    <IconText
+      className="shrink-0 text-xs text-muted-foreground tabular-nums"
+      icon={
+        <ProviderMark
+          id={view.provider}
+          label={providerInfo(view.provider)?.label ?? view.provider}
+          className="size-3.5"
+        />
+      }
+    >
       {view.text}
       <span className="sr-only"> · {view.title}</span>
-    </span>
+    </IconText>
   );
 }

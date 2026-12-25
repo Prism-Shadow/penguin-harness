@@ -1,0 +1,50 @@
+---
+title: Icon Text
+description: "An icon with a few words or a figure beside it: a count, a link out, a reason."
+descriptionZh: "图标加上旁边的几个字或一个数字：计数、外部链接、原因。"
+base: base
+component: true
+---
+
+<ComponentPreview name="icon-text-demo" />
+
+`IconText` gives the icon its size and keeps it whole when the words are cut, so set no size on the icon.
+
+## Installation
+
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
+
+## Usage
+
+```tsx showLineNumbers
+import { IconText } from "@prismshadow/penguin-kit"
+import { UsersIcon } from "lucide-react"
+```
+
+```tsx showLineNumbers
+<IconText icon={<UsersIcon />} label="Agents that use it">
+  3
+</IconText>
+```
+
+A figure alone does not say what it counts. Give it a `label`: it shows in a tooltip, and a screen reader reads it after the figure.
+
+For several facts on one line, use [Meta Line](/docs/components/meta-line).
+
+## Link
+
+Pass `render` to draw it as another element.
+
+<ComponentPreview name="icon-text-link" />
+
+## API Reference
+
+### IconText
+
+| Prop        | Type                 | Default | Description                                                      |
+| ----------- | -------------------- | ------- | ---------------------------------------------------------------- |
+| `icon`      | `React.ReactNode`    | -       | The icon.                                                        |
+| `size`      | `"sm" \| "default"`  | `"sm"`  | A 14px icon beside small text, or a 16px one beside body text.   |
+| `label`     | `string`             | -       | What a bare figure counts.                                       |
+| `render`    | `React.ReactElement` | -       | Renders it as another element, such as a link.                   |
+| `className` | `string`             | -       | Additional classes, such as a text size or color.                |

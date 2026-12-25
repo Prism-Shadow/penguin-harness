@@ -8,4 +8,4 @@
 
 In windows 768 to 832 px wide, the names under Module requests disappeared. They stay now. At in-between widths, a field or a long value gets narrower before it squeezes the text beside it.
 
-On Network and Users, the rows below a list that was still loading jumped when it arrived. They now appear once, in their final place.
+On Server and Account & users, the rows below a list that was still loading jumped when it arrived. They now appear once, in their final place.

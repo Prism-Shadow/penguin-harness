@@ -97,7 +97,7 @@ for (const width of [1280, 390])
     expect(await place(page)).toBe(before);
     const under = await place(page, "agent-api");
     release();
-    await expect(row(page, "proxy-probe").getByRole("status")).toContainText("5");
+    await expect(row(page, "proxy-probe").locator("span[role=status]")).toContainText("5");
     expect(asked.sort()).toEqual(["anthropic", "bigmodel", "deepseek", "gemini", "openai", "zai"]);
     const said = (status) =>
       page.locator(`${RESULTS} [data-status="${status}"][data-slot="status"]`);
@@ -163,7 +163,7 @@ for (const lang of ["zh", "en"])
     await page.request.put(`${BASE}/api/me/prefs`, { headers: { origin: BASE }, data: { lang } });
     await open(page, { proxyForAgent: false, proxyUrl: "http://proxy.long-name.example.com:8080" });
     await row(page, "proxy-probe").locator("button[aria-busy]").click();
-    await expect(row(page, "proxy-probe").getByRole("status")).toContainText("5");
+    await expect(row(page, "proxy-probe").locator("span[role=status]")).toContainText("5");
     for (let width = 1440; width >= 320; width -= 40) {
       await page.setViewportSize({ width, height: 900 });
       await page.evaluate(() => new Promise(requestAnimationFrame));

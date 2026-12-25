@@ -15,9 +15,10 @@
  */
 import { useState } from "react";
 import type { ComponentType } from "react";
-import { Alert, AlertDescription, Button } from "@prismshadow/penguin-kit";
+import { Alert, AlertDescription, Button, Link } from "@prismshadow/penguin-kit";
 import { CircleAlertIcon } from "lucide-react";
-import { ErrorReportDialog, exceptionReport, type ErrorReport } from "@prismshadow/penguin-ui";
+import { ErrorReportDialog, exceptionReport } from "../lib/report";
+import type { ErrorReport } from "../lib/report";
 import { useShortcutLabel } from "../lib/shortcuts/use-keymap";
 import { S } from "../lib/strings";
 import { HarnessHistoryOverlay } from "./harness-history-overlay";
@@ -56,15 +57,19 @@ export function RescuePanel({
           <AlertDescription className="font-mono text-xs break-words whitespace-pre-wrap">
             <span>
               {messageOf(error)}{" "}
-              <Button
-                variant="link"
-                size="xs"
-                data-report-issue=""
-                className="h-auto p-0 font-sans text-destructive"
-                onClick={() => setReport(exceptionReport(error, { what }))}
+              <Link
+                tone="destructive"
+                className="font-sans"
+                render={
+                  <button
+                    type="button"
+                    data-report-issue=""
+                    onClick={() => setReport(exceptionReport(error, { what }))}
+                  />
+                }
               >
                 {S.report.action}
-              </Button>
+              </Link>
             </span>
           </AlertDescription>
         </Alert>

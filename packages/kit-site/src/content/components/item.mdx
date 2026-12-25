@@ -25,6 +25,7 @@ import {
   ItemContent,
   ItemDescription,
   ItemMedia,
+  ItemNext,
   ItemTitle,
   Button,
   ItemFooter,
@@ -62,6 +63,7 @@ ItemGroup
     │   ├── ItemTitle
     │   └── ItemDescription
     ├── ItemActions
+    ├── ItemNext
     └── ItemFooter
 ```
 
@@ -125,7 +127,7 @@ Use `ItemHeader` to add a header above the item content.
 
 ## Link
 
-Use the `render` prop to render the item as a link. The hover and focus states will be applied to the anchor element.
+Use the `render` prop to render the item as a link, or as a `<button>` when it opens something in place. Its hover, press and focus states come with it: add no `hover:bg-…` of your own.
 
 <ComponentPreview name="item-link" />
 
@@ -163,6 +165,8 @@ The main component for displaying content with media, title, description, and ac
 | `size`    | `"default" \| "sm" \| "xs"`         | `"default"` |
 | `interactive` | `boolean`                       | `false`     |
 | `render`  | `React.ReactElement`                |             |
+
+`data-disabled` dims the row's text. Set `data-highlight` for a moment to ring the row that a link or a search result led to.
 
 ### ItemButton
 
@@ -259,10 +263,25 @@ Displays the description of the item.
 
 Container for action buttons or other interactive elements. When the actions wrap under the text, they keep the trailing edge.
 
+In a narrow [Inset Group](/docs/components/inset-group) the controls go under the text. Set `beside` on a short button to keep it at the row's end.
+
 ```tsx
 <ItemActions>
   <Button>Action</Button>
 </ItemActions>
+```
+
+### ItemNext
+
+The end of a row that only leads somewhere: an arrow, with a count or a date before it. The whole Item is the link, so the row has no button.
+
+```tsx
+<Item render={<a href="/memory" />}>
+  <ItemContent>
+    <ItemTitle>Memory</ItemTitle>
+  </ItemContent>
+  <ItemNext>4</ItemNext>
+</Item>
 ```
 
 ### ItemHeader

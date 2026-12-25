@@ -107,7 +107,7 @@ function RowTrigger({ children }: { children: ReactNode }) {
       render={
         <Button
           variant="ghost"
-          className="group/row -mx-2 max-w-[calc(100%+1rem)] min-w-0 justify-start gap-2 justify-self-start px-2 font-normal"
+          className="group/row -mx-2 max-w-[calc(100%+var(--spacing)*4)] min-w-0 justify-start gap-2 justify-self-start px-2 font-normal"
         />
       }
     >
@@ -263,7 +263,7 @@ export function FolderBreakdown({
                   {folder.path}
                 </Truncate>
               ) : (
-                <div aria-hidden className="flex h-[1lh] items-center font-mono text-sm">
+                <div aria-hidden className="flex h-lh items-center font-mono text-sm">
                   <Skeleton className="h-4 w-56 max-w-full" />
                 </div>
               )}
