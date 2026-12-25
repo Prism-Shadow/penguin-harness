@@ -112,6 +112,7 @@ export default defineConfig({
       "../../library/terminal/src/web/test/**/*.test.ts",
       "../../library/*/src/web/test/**/*.test.ts",
       "../../plugins/*/test/web/**/*.test.ts",
+      "../../plugins/webui/*/src/web/test/**/*.test.ts",
     ],
     // Every vi.stubGlobal (fetch, localStorage, …) is undone before the next test starts.
     unstubGlobals: true,
@@ -121,7 +122,7 @@ export default defineConfig({
     // include patterns apply, so the patterns alone would never match them; admit them here.
     coverage: {
       provider: "v8",
-      include: ["src/**", "../../library/*/src/web/**"],
+      include: ["src/**", "../../library/*/src/web/**", "../../plugins/webui/*/src/web/**"],
       allowExternal: true,
     },
   },

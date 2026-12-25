@@ -85,12 +85,16 @@ import {
   type PluginHost,
 } from "@prismshadow/penguin-library-plugin/host";
 import {
+  bindWebCompileTypeScript,
   getCachedPluginWebState,
   MODULES_MANIFEST_PATH,
   MODULES_STATIC_PREFIX,
   parsePluginStaticPath,
   resolveStaticModuleFile,
-} from "@prismshadow/penguin-library-plugin/web-compile";
+} from "@prismshadow/penguin-library-toolchain/web-compile";
+import { loadTypeScript } from "@prismshadow/penguin-library-http/typescript";
+
+bindWebCompileTypeScript(loadTypeScript);
 import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import { AuthService } from "./auth/service.js";
 import { newAuthRuntimeState } from "@prismshadow/penguin-library-auth/runtime-state";
@@ -156,8 +160,8 @@ import { commandPolicyRoutes } from "@prismshadow/penguin-library-project/comman
 import { vaultRoutes } from "@prismshadow/penguin-library-project/vault-routes";
 import { memoryRoutes } from "@prismshadow/penguin-library-agent/routes/memory";
 import { scheduleRoutes } from "@prismshadow/penguin-library-session/schedules";
-import { agentSkillsRoutes } from "@prismshadow/penguin-library-plugin/routes/skills";
-import { agentHooksRoutes } from "@prismshadow/penguin-library-plugin/routes/hooks";
+import { agentSkillsRoutes } from "@prismshadow/penguin-library-agent/routes/skills";
+import { agentHooksRoutes } from "@prismshadow/penguin-library-agent/routes/hooks";
 import { agentPluginsRoutes, pluginLibraryRoutes } from "./http/routes/plugins.js";
 import { agentsRoutes } from "@prismshadow/penguin-library-agent/routes/agents";
 import { dirsRoutes } from "@prismshadow/penguin-library-workspace/dirs-routes";

@@ -1,23 +1,15 @@
 /**
- * The plugin-modules service moved to the plugin library package
- * (@prismshadow/penguin-library-plugin/plugin-modules-service, services+http+cli restack) — it
+ * The plugin-modules service lives in `@penguinharness/plugin-webui/plugin-modules-service` — it
  * speaks library vocabulary and structural ports. This file keeps the assembly: the Provider
  * binds the service's ports (the kernel does not inject @Use on a hand-built instance),
  * composes the user channel lookup over the server's channel hub and the user channel key,
  * and re-exports the moved shapes for the server's own import paths.
  */
 import { Module, Provide, Use } from "@prismshadow/penguin-core/kernel";
-import type {
-  Channels,
-  Clock,
-  Config,
-  Hmr,
-  Log,
-  ReassemblyChange,
-} from "../hmr/capabilities.js";
-import type { PluginMachineId } from "@prismshadow/penguin-library-plugin/ports";
+import type { Channels, Clock, Config, Hmr, Log, ReassemblyChange } from "../hmr/capabilities.js";
+import type { PluginMachineId } from "@penguinharness/plugin-webui/ports";
 import { userChannelKey } from "../http/user-channel.js";
-import { assemblePluginModulesService } from "@prismshadow/penguin-library-plugin/plugin-modules-service";
+import { assemblePluginModulesService } from "@penguinharness/plugin-webui/plugin-modules-service";
 import type { PluginLibrary } from "@prismshadow/penguin-library-plugin/library-module";
 import type { PluginModules } from "@prismshadow/penguin-library-plugin/mechanisms";
 import type {
@@ -27,7 +19,7 @@ import type {
 import type { Members, ProjectConfigStore, Projects } from "@prismshadow/penguin-library-project";
 import type { Users } from "@prismshadow/penguin-library-auth";
 
-export * from "@prismshadow/penguin-library-plugin/plugin-modules-service";
+export * from "@penguinharness/plugin-webui/plugin-modules-service";
 
 /** The plugin-modules assembly: binds the service's ports by hand, then runs its setup. */
 @Module({ name: "PluginModulesService" })

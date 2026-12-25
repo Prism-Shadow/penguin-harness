@@ -1,0 +1,108 @@
+{
+  "name": "@penguinharness/plugin-webui",
+  "version": "0.2.23",
+  "description": "WebUI plugin management surface: curated plugin marketplace, server-module governance service, plugin management HTTP routes, and browser management pages.",
+  "license": "Apache-2.0",
+  "author": {
+    "name": "Prism-Shadow",
+    "url": "https://github.com/Prism-Shadow"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Prism-Shadow/penguin-harness.git",
+    "directory": "plugins/webui/plugin"
+  },
+  "files": [
+    "dist",
+    "ifaces.json",
+    "LICENSE",
+    "src/web",
+    "tsconfig.web.json"
+  ],
+  "type": "module",
+  "main": "./dist/index.js",
+  "exports": {
+    "./package.json": "./package.json",
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./market": {
+      "types": "./dist/market.d.ts",
+      "import": "./dist/market.js"
+    },
+    "./market-pictures": {
+      "types": "./dist/market-pictures.d.ts",
+      "import": "./dist/market-pictures.js"
+    },
+    "./plugin-modules": {
+      "types": "./dist/plugin-modules.d.ts",
+      "import": "./dist/plugin-modules.js"
+    },
+    "./plugin-modules-service": {
+      "types": "./dist/plugin-modules-service.d.ts",
+      "import": "./dist/plugin-modules-service.js"
+    },
+    "./plugin-tables": {
+      "types": "./dist/plugin-tables.d.ts",
+      "import": "./dist/plugin-tables.js"
+    },
+    "./ports": {
+      "types": "./dist/ports.d.ts",
+      "import": "./dist/ports.js"
+    },
+    "./routes/admin-plugins": {
+      "types": "./dist/routes/admin-plugins.d.ts",
+      "import": "./dist/routes/admin-plugins.js"
+    },
+    "./routes/plugin-market": {
+      "types": "./dist/routes/plugin-market.d.ts",
+      "import": "./dist/routes/plugin-market.js"
+    },
+    "./routes/plugin-modules": {
+      "types": "./dist/routes/plugin-modules.d.ts",
+      "import": "./dist/routes/plugin-modules.js"
+    },
+    "./routes/plugins": {
+      "types": "./dist/routes/plugins.d.ts",
+      "import": "./dist/routes/plugins.js"
+    },
+    "./routes/plugins-installed": {
+      "types": "./dist/routes/plugins-installed.d.ts",
+      "import": "./dist/routes/plugins-installed.js"
+    },
+    "./web": "./src/web/index.ts",
+    "./web/*": "./src/web/*"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run --passWithNoTests",
+    "build": "pek build --sources src --exclude \"src/web/**\" && tsup"
+  },
+  "dependencies": {
+    "@prismshadow/penguin-core": "workspace:*",
+    "@prismshadow/penguin-library-agent": "workspace:*",
+    "@prismshadow/penguin-library-auth": "workspace:*",
+    "@prismshadow/penguin-library-http": "workspace:*",
+    "@prismshadow/penguin-library-plugin": "workspace:*",
+    "@prismshadow/penguin-library-project": "workspace:*",
+    "@prismshadow/penguin-library-setting": "workspace:*",
+    "@prismshadow/penguin-library-workbench": "workspace:*",
+    "hono": "^4.13.24"
+  },
+  "devDependencies": {
+    "@prismshadow/penguin-ui": "workspace:*",
+    "@types/react": "^19.1.0",
+    "@types/react-dom": "^19.1.0",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "react-router": "^8.5.3",
+    "tsup": "^8.3.0",
+    "typescript": "^5.9.3",
+    "vitest": "^4.1.12"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "private": true
+}

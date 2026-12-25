@@ -104,7 +104,7 @@ import {
 } from "@prismshadow/penguin-library-plugin/unsatisfied";
 import { ensurePluginPlatformPorts } from "../plugin/platform-ports.js";
 import { listPreinstalledOnce } from "../services/preinstall-once.js";
-import { relistSystemAppModules } from "@prismshadow/penguin-library-plugin/system-app-relist";
+import { relistSystemAppModules } from "../services/system-app-relist.js";
 import { PluginModulePreinstallsRepo } from "@prismshadow/penguin-library-setting/repos/plugin-module-preinstalls";
 import { ProjectDataMigrationsRepo } from "@prismshadow/penguin-library-setting/repos/project-data-migrations";
 import { migrateToRsiWorkbench } from "@prismshadow/penguin-library-workbench/rsi-workbench-migration";

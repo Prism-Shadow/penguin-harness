@@ -14,7 +14,10 @@ import path from "node:path";
 import { HotResources } from "@prismshadow/penguin-hmr";
 import { PLUGINS_RESOURCE_ID, PluginHost, pluginHostFrom } from "../src/host.js";
 import { loadPluginHost } from "../src/loader.js";
-import { bindPluginPlatformPorts, type PluginPlatformPorts } from "../src/ports.js";
+import {
+  bindPluginPlatformPorts,
+  type PluginPlatformPorts,
+} from "@prismshadow/penguin-library-http/plugin-ports";
 import { writeClassPackage } from "./fixtures/plugin-fixtures.js";
 import type { LoadedPlugin } from "../src/host.js";
 

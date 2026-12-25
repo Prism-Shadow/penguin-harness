@@ -3,11 +3,7 @@
  * Kept separate from `./config.ts` so consumers reading table rows do not pull in
  * `PluginConfigProvider`, `PluginConfigStore`, or the plugin host.
  */
-import type {
-  PluginConfigField,
-  PluginConfigTableColumn,
-  PluginConfigTableRow,
-} from "./types.js";
+import type { PluginConfigField, PluginConfigTableColumn, PluginConfigTableRow } from "./types.js";
 
 /** A table row's id: what its stored cells are keyed by. */
 export const ROW_ID = /^[a-z][a-z0-9-]*$/;

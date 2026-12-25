@@ -87,10 +87,8 @@ const CHECK_TIMEOUT_MS = 12_000;
  */
 const lastGoodAsset = new Map<string, string>();
 
-/** `<root>/plugins`: the npm prefix this deployment installs plugins into. */
-export function pluginsPrefix(root: string): string {
-  return path.join(root, "plugins");
-}
+import { pluginsPrefix } from "./workspace-prefix.js";
+export { pluginsPrefix };
 
 /** `<prefix>/archives`: the tarballs packed from uploaded zips, which the prefix's manifest names. */
 export const ARCHIVES_DIR = "archives";

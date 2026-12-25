@@ -40,7 +40,7 @@ import { shippedImage } from "@prismshadow/penguin-library-machine/install-serve
 import { readPushedBuild, writePushedBuild } from "../hmr/pushed-build.js";
 import type { Channels, Db, Hmr, Paths, ResourceGroups } from "../hmr/capabilities.js";
 import type { StartupHooks } from "../runtime/startup-hooks.js";
-import type { PluginMachineId } from "@prismshadow/penguin-library-plugin/ports";
+import type { PluginMachineId } from "@penguinharness/plugin-webui/ports";
 import type { Errors } from "@prismshadow/penguin-library-observability";
 import type { LiveStreams } from "@prismshadow/penguin-library-auth/live-streams";
 import { streamRevocation } from "../http/sse.js";

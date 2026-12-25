@@ -160,6 +160,15 @@ export function pluginWebRoots(repoRoot: string): Record<string, string> {
       roots[`plugin:${entry.name}`] = web;
     }
   }
+  const webui = join(plugins, "webui");
+  if (existsSync(webui) && statSync(webui).isDirectory()) {
+    for (const entry of readdirSync(webui, { withFileTypes: true })) {
+      const web = join(webui, entry.name, "src", "web");
+      if (entry.isDirectory() && existsSync(web) && statSync(web).isDirectory()) {
+        roots[`plugin:webui/${entry.name}`] = web;
+      }
+    }
+  }
   return roots;
 }
 

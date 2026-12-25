@@ -44,16 +44,23 @@ import type {
   Resources,
 } from "@prismshadow/penguin-core/kernel";
 import { moduleDefOf } from "@prismshadow/penguin-core/kernel";
-import { pluginsPrefix } from "./install.js";
-import { workspacePrefixManifest } from "./workspace-prefix.js";
+import { pluginsPrefix, workspacePrefixManifest } from "./workspace-prefix.js";
 import { readManifest } from "@prismshadow/penguin-hmr/manifest";
-import { pluginPlatformPorts } from "./ports.js";
+import { pluginPlatformPorts } from "@prismshadow/penguin-library-http/plugin-ports";
 import type { Plugin } from "@prismshadow/penguin-core/plugin";
 import type { LoadedPlugin } from "./host.js";
 import { PluginHost, pluginHostFrom } from "./host.js";
-import { checkIfaces, ifaceQuestions, packageOf } from "./iface-check.js";
+import {
+  checkIfaces,
+  ifaceQuestions,
+  packageOf,
+} from "@prismshadow/penguin-library-http/iface-check";
 import { isInsideRoot, resolveConfinedPackageEntry } from "./vet.js";
-import { loadTypeScript, TypeScriptUnavailable, type TypeScript } from "./typescript.js";
+import {
+  loadTypeScript,
+  TypeScriptUnavailable,
+  type TypeScript,
+} from "@prismshadow/penguin-library-http/typescript";
 
 /**
  * Where a Project's list lives, for a surface that has to name the file. The data root's

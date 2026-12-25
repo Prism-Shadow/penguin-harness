@@ -1,8 +1,7 @@
 /**
- * The installed-plugins routes moved to the plugin domain package
- * (@prismshadow/penguin-library-plugin/routes/plugins-installed); this file keeps the platform
- * component that binds that package's port set to the server's capabilities, and re-exports the
- * moved vocabulary so the server's own import paths keep working.
+ * The installed-plugins routes live in `@penguinharness/plugin-webui/routes/plugins-installed`;
+ * this file keeps the platform component that binds that package's port set to the server's
+ * capabilities, and re-exports the moved vocabulary so the server's own import paths keep working.
  */
 import type { DatabaseSync } from "node:sqlite";
 import { Hono } from "hono";
@@ -26,17 +25,17 @@ import type { Access, ProjectConfigStore } from "@prismshadow/penguin-library-pr
 import {
   installNamedOrChanneled,
   installedPluginRoutes,
-} from "@prismshadow/penguin-library-plugin/routes/plugins-installed";
+} from "@penguinharness/plugin-webui/routes/plugins-installed";
 export {
   installNamedOrChanneled,
   installedPluginRoutes,
-} from "@prismshadow/penguin-library-plugin/routes/plugins-installed";
+} from "@penguinharness/plugin-webui/routes/plugins-installed";
 export type {
   InstallProgress,
   InstallSource,
   InstallStage,
   InstalledPluginsDeps,
-} from "@prismshadow/penguin-library-plugin/routes/plugins-installed";
+} from "@penguinharness/plugin-webui/routes/plugins-installed";
 
 @Component({
   contributes: {

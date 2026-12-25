@@ -175,7 +175,7 @@ import { isThemeId } from "@prismshadow/penguin-ui";
 import { taskRunState } from "@prismshadow/amsp/records";
 // The catalog decides which groups publish a balance, as it does on the server.
 import { catalogEntryFor, providerInfo } from "../../../../server/dist/model-catalog.js";
-import { agentPluginGroups } from "@prismshadow/penguin-library-plugin/web/agent-plugin-groups";
+import { agentPluginGroups } from "@penguinharness/plugin-webui/web/agent-plugin-groups";
 import { declaredServerModules } from "../../../../web/src/lib/module-gate";
 import { benchmarkWorkbenchRoutes } from "./benchmark-workbench";
 import { MESSAGING_CHANNELS } from "@prismshadow/penguin-library-messaging/web/channels/channel-ids";

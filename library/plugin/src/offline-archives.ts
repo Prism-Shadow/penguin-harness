@@ -28,7 +28,7 @@ import builtinIndex from "./builtin-index.json" with { type: "json" };
 import { packPackageDirectory } from "./install.js";
 import { resolvePluginPackage, type PluginBase } from "./loader.js";
 import { checkoutRoot } from "./checkout-root.js";
-import { pluginPlatformPorts } from "./ports.js";
+import { pluginPlatformPorts } from "@prismshadow/penguin-library-http/plugin-ports";
 
 /** The folder under a builtin prefix that holds the archives, and its index. */
 export const OFFLINE_DIR = "offline";

@@ -73,7 +73,7 @@ const TITLED_BY_HAND: Readonly<Record<string, readonly string[]>> = {
 
 /** Checkboxes with a visible hint, by file: one reason per box. */
 const HINTED_CHECKBOXES: Readonly<Record<string, readonly string[]>> = {
-  "library/plugin/src/web/plugin-card.tsx": [
+  "plugins/webui/plugin/src/web/plugin-card.tsx": [
     "the uninstall dialog's 'also remove from the library' box: what it deletes",
   ],
   "library/machine/src/web/machines-page.tsx": [

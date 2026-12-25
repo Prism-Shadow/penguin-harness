@@ -42,7 +42,7 @@ import {
 import { AgentsWebModule } from "@prismshadow/penguin-library-agent/web";
 import { ModelsModule, MainSidebarBadgesModule } from "@prismshadow/penguin-library-model/web";
 import { AppCenterModule, WorkbenchesModule } from "@prismshadow/penguin-library-workbench/web";
-import { PluginsModule } from "@prismshadow/penguin-library-plugin/web";
+import { PluginsModule } from "@penguinharness/plugin-webui/web";
 import { MachinesModule } from "@prismshadow/penguin-library-machine/web";
 import { UsageModule } from "@prismshadow/penguin-library-observability/web/usage/module";
 import { TerminalModule } from "@prismshadow/penguin-library-terminal/web";

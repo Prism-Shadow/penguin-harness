@@ -35,7 +35,10 @@ import { streamSSE } from "hono/streaming";
 import type { ServerEvent } from "../api/types.js";
 import type { ChannelEvent } from "@prismshadow/penguin-library-session";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
-import type { Channel, ChannelListener } from "@prismshadow/penguin-library-session/runtime/channel";
+import type {
+  Channel,
+  ChannelListener,
+} from "@prismshadow/penguin-library-session/runtime/channel";
 import type { StreamImages } from "@prismshadow/penguin-library-session/runtime/stream-images";
 import type { LiveStreams } from "@prismshadow/penguin-library-auth/live-streams";
 import type { Auth } from "@prismshadow/penguin-library-auth";

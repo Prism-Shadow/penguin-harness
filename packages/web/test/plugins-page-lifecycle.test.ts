@@ -52,20 +52,20 @@ vi.mock("../src/state/sessions", () => ({
 vi.mock("../src/lib/use-update-badges", () => ({
   useUpdateBadges: () => ({ todos: {} }),
 }));
-vi.mock("@prismshadow/penguin-library-plugin/web/plugin-repair", () => ({
+vi.mock("@penguinharness/plugin-webui/web/plugin-repair", () => ({
   usePluginRepair: () => ({ repair: vi.fn(), modal: null }),
 }));
 vi.mock("@prismshadow/penguin-library-setting/web/settings-dialog", () => ({
   SettingsDialog: () => null,
 }));
-vi.mock("@prismshadow/penguin-library-plugin/web/plugin-import-modal", () => ({
+vi.mock("@penguinharness/plugin-webui/web/plugin-import-modal", () => ({
   ImportPluginModal: () => null,
 }));
 vi.mock("@prismshadow/penguin-library-session/web/chat/chat-page", () => ({
   DRAFT_SESSION_ID: "draft",
 }));
 // The header's overflow menu, flattened: its machines as plain buttons.
-vi.mock("@prismshadow/penguin-library-plugin/web/market-overflow-menu", () => ({
+vi.mock("@penguinharness/plugin-webui/web/market-overflow-menu", () => ({
   MarketOverflowMenu: (props: {
     machines: { choices: { value: string }[]; onPick: (id: string) => void } | null;
   }) =>
@@ -81,12 +81,10 @@ vi.mock("@prismshadow/penguin-library-plugin/web/market-overflow-menu", () => ({
       ),
     ),
 }));
-vi.mock("@prismshadow/penguin-library-plugin/web/plugin-card", () => ({
+vi.mock("@penguinharness/plugin-webui/web/plugin-card", () => ({
   libraryQuickStart: () => null,
   ModuleApplyBody: () => null,
-  PluginCard: (
-    props: import("@prismshadow/penguin-library-plugin/web/plugin-card").PluginCardProps,
-  ) =>
+  PluginCard: (props: import("@penguinharness/plugin-webui/web/plugin-card").PluginCardProps) =>
     h(
       "div",
       {
@@ -131,10 +129,7 @@ vi.mock("../src/api/endpoints", () => ({
   modelScopeAuthEndpoints: vi.fn(),
 }));
 import * as api from "../src/api/endpoints";
-import {
-  INDEX_RECHECK_MS,
-  PluginsPage,
-} from "@prismshadow/penguin-library-plugin/web/plugins-page";
+import { INDEX_RECHECK_MS, PluginsPage } from "@penguinharness/plugin-webui/web/plugins-page";
 
 function deferred<T>() {
   let resolve!: (value: T) => void;

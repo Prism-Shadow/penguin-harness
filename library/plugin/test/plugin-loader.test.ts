@@ -20,7 +20,10 @@ import {
   readProjectPluginList,
   listProjectIds,
 } from "../src/loader.js";
-import { bindPluginPlatformPorts, type PluginPlatformPorts } from "../src/ports.js";
+import {
+  bindPluginPlatformPorts,
+  type PluginPlatformPorts,
+} from "@prismshadow/penguin-library-http/plugin-ports";
 import { writeClassPackage } from "./fixtures/plugin-fixtures.js";
 
 /**

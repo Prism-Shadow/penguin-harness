@@ -29,7 +29,7 @@ import type { SemanticIdKind, SemanticIdSuggestResponse } from "../types.js";
  * (@prismshadow/penguin-library-plugin mechanisms) and re-exported here — the server's
  * own satisfies it too.
  */
-import type { ModuleActor } from "@prismshadow/penguin-library-plugin/mechanisms";
+import type { ModuleActor } from "@prismshadow/penguin-library-http/plugin-ports";
 export type { ModuleActor };
 
 /** The session manager as the runtime sees it: is a session busy, and start a Task on it. */
