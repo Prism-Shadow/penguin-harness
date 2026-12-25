@@ -1270,3 +1270,35 @@ export const UPDATE_REFUSAL_MARKERS: readonly string[] = [
   "does not run on Windows", // windowsUnsupported
   "cannot run your package manager for you", // windowsGlobalInstall
 ];
+
+/**
+ * POST /api/errors/browser — what a browser reports that the server cannot see: a render
+ * error, an unhandled rejection, a network-level failure (status 0), the API socket's
+ * timeouts and silences. JSON only; accepted whether telemetry is on or off. At most
+ * {@link BROWSER_ERRORS_MAX_BATCH} reports per request.
+ */
+export interface BrowserErrorReport {
+  /** What happened, as the browser names it: `render`, `rejection`, `window`, `network`, `socket`. */
+  kind: string;
+  /** A lower-case code (`[a-z0-9_]`, at most 64 characters): `network_error`, `socket_call_no_answer`, … */
+  code: string;
+  message: string;
+  stack?: string;
+  /** Kept only when the caller can enter that Project; otherwise the row is unattributed (admin-only). */
+  projectId?: string;
+  /** Kept only together with a kept projectId. */
+  sessionId?: string;
+}
+
+export interface BrowserErrorsRequest {
+  reports: BrowserErrorReport[];
+}
+
+export interface BrowserErrorsResponse {
+  /** Reports handed to the recorder (which may still drop a repeat, see UsageErrorsPage.suppressed). */
+  accepted: number;
+  /** Reports refused because this user is over the per-minute cap. */
+  dropped: number;
+}
+
+export const BROWSER_ERRORS_MAX_BATCH = 20;
