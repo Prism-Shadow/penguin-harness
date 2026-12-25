@@ -740,6 +740,14 @@ export class StreamRenderer {
     redraw?.();
   }
 
+  /** One line about the connection, beside what is being typed or asked, which stays. A locked screen stays locked. */
+  note(text: string): void {
+    const redraw = this.hideInput?.();
+    this.finishLine();
+    this.out.write(`${dim(text, this.c)}\n`);
+    redraw?.();
+  }
+
   /** User interaction ends: unlocks the screen, first renders approval results deferred during the lock, then drains the queue. */
   endUserPrompt(): void {
     this.promptActive = false;

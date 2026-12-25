@@ -84,13 +84,18 @@
  * - Given a change to the core sources that speak to the model providers, when planning CI, then
  *   the live provider e2e runs — and a package that merely resolves core, or the packaging path,
  *   does not run it.
+ * - Given this suite runs in a git hook, whose environment names the repository being committed to,
+ *   when it makes its fixture, then that repository's configuration, history and files stay as
+ *   they were.
  */
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import {
+  existsSync,
   mkdtempSync,
   mkdirSync,
   readFileSync,
+  readdirSync,
   realpathSync,
   renameSync,
   rmSync,
@@ -102,6 +107,13 @@ import { fileURLToPath } from "node:url";
 import { after, before, beforeEach, describe, it } from "node:test";
 import { lockfileImporters } from "../ci-lockfile.mjs";
 import { planCI } from "../ci-plan.mjs";
+
+// Git reads GIT_DIR and its like before the directory it runs in, and sets them for a hook: with
+// them, the fixture's `git init`, `config` and `reset --hard` reach the caller's repository.
+const repositoryVariables = execFileSync("git", ["rev-parse", "--local-env-vars"], {
+  encoding: "utf8",
+});
+for (const variable of repositoryVariables.trim().split("\n")) delete process.env[variable];
 
 const name = (short) => `@prismshadow/penguin-${short}`;
 /**
@@ -1873,5 +1885,30 @@ describe("lockfile changes that reach every package", () => {
   });
   it("an unchanged lockfile reaches no package", () => {
     assert.deepEqual(lockfileImporters(LOCKFILE, LOCKFILE), { importers: [] });
+  });
+});
+
+describe("in a git hook", () => {
+  it("the repository the hook runs for stays as it was", () => {
+    const hooked = realpathSync(mkdtempSync(join(tmpdir(), "penguin-ci-plan-hook-")));
+    try {
+      execFileSync("git", ["init", "--quiet"], { cwd: hooked });
+      const config = () => readFileSync(join(hooked, ".git", "config"), "utf8");
+      const before = config();
+      const env = { ...process.env, GIT_DIR: join(hooked, ".git"), GIT_WORK_TREE: hooked };
+      // Set for a test's own process, and a nested run that sees it reports nothing.
+      delete env.NODE_TEST_CONTEXT;
+      const pattern = "--test-name-pattern=^an unchanged tree need no package jobs$";
+      const run = execFileSync(process.execPath, [pattern, fileURLToPath(import.meta.url)], {
+        env,
+        encoding: "utf8",
+      });
+      assert.match(run, /pass 1\b/, "the scenario that makes the fixture ran");
+      assert.equal(config(), before);
+      assert.deepEqual(readdirSync(hooked), [".git"]);
+      assert.equal(existsSync(join(hooked, ".git", "logs")), false, "no commit was made");
+    } finally {
+      rmSync(hooked, { recursive: true, force: true });
+    }
   });
 });

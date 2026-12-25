@@ -218,6 +218,10 @@ Under **Available placeholders (click to insert)**, select a placeholder to inse
 
 The switches and prompts for the vault, Skills, memory and scheduled tasks sections are on their own tabs. See also [System prompt placeholders](/configuration#system-prompt-placeholders).
 
+When a new model context opens, PenguinHarness keeps the agent's Agent State prompt and appends workspace instruction files. It walks from the nearest Git root (including a worktree) down through the Session's Workspace, or checks only the Workspace when outside a Git repository. In each directory, it loads at most one file: the first non-empty match among `AGENTS.override.md`, `AGENTS.md` and `CLAUDE.md`, within a cumulative 32 KiB project budget. Resuming an open context keeps the prompt recorded in its Trace.
+
+For example, suppose a Git repository at `/repo` has `/repo/AGENTS.md` and a Session opens in `/repo/packages/api` with both `AGENTS.override.md` and `AGENTS.md`. PenguinHarness checks `/repo`, `/repo/packages` and `/repo/packages/api` in order. It appends `/repo/AGENTS.md` and `/repo/packages/api/AGENTS.override.md`, and skips `/repo/packages/api/AGENTS.md`.
+
 ## Runtime tab
 
 | Field | Meaning |

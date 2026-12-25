@@ -37,6 +37,10 @@ export interface ClientText {
   sessionAmbiguous(ref: string, candidates: string[]): string;
   /** The SSE stream dropped and reconnecting gave up. */
   streamLost(detail: string): string;
+  /** The chat's stream dropped, and the chat goes on asking for it (said once). */
+  streamWaiting(detail: string): string;
+  /** That stream is back. */
+  streamBack(): string;
   /** resync_required: the reconnect fell off the server's replay buffer (a display gap, not data loss). */
   streamResynced(): string;
   /** Invalid --timeout value (names the accepted shapes). */
