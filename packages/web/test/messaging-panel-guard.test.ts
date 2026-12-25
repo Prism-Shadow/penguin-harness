@@ -7,8 +7,8 @@
  * - The dock tab's ×, the gesture that unmounts the panel, asks while a form holds edits:
  *   "keep editing" keeps the tab and the typing, "discard" lets it close. A clean panel's tab
  *   closes without a question.
- * - Save waits for an edit that can be sent: an App ID alone, with no secret stored, is not.
  * - Turning the bot off leaves what was typed and switched on the form, still to be saved.
+ * - Save waits for an edit that can be sent: an App ID alone, with no secret stored, is not.
  * - The dialog's Close asks while it holds edits, through the app's one prompt.
  * - The two hosts keep separate scopes: edits in the panel do not make the dialog ask.
  */
@@ -111,22 +111,6 @@ describe("the messaging dock panel", () => {
     expect(closed.ok).toBe(true);
   });
 
-  it("lets a clean panel's tab close without a question", async () => {
-    await openPanel();
-    const closed = await askToCloseTab();
-    expect(promptOpen()).toBe(false);
-    expect(closed.ok).toBe(true);
-  });
-
-  it("waits for an edit that can be sent before Save goes live", async () => {
-    await openPanel();
-    expect(button(en.common.save).disabled).toBe(true);
-    await type(field(en.feishu.appId), "cli_a1b2");
-    expect(button(en.common.save).disabled).toBe(true);
-    await type(field(en.feishu.appSecret), "s3cret");
-    expect(button(en.common.save).disabled).toBe(false);
-  });
-
   it("turns the bot off without touching unsaved edits", async () => {
     const binding = (enabled: boolean) => ({
       channel: "feishu",
@@ -167,6 +151,22 @@ describe("the messaging dock panel", () => {
     expect(field(en.feishu.appSecret).value).toBe("half");
     expect(field(en.feishu.baseDomain).value).toBe("https://open.example.test");
     expect(switchNamed(en.messaging.renderMarkdown).getAttribute("aria-checked")).toBe("false");
+    expect(button(en.common.save).disabled).toBe(false);
+  });
+
+  it("lets a clean panel's tab close without a question", async () => {
+    await openPanel();
+    const closed = await askToCloseTab();
+    expect(promptOpen()).toBe(false);
+    expect(closed.ok).toBe(true);
+  });
+
+  it("waits for an edit that can be sent before Save goes live", async () => {
+    await openPanel();
+    expect(button(en.common.save).disabled).toBe(true);
+    await type(field(en.feishu.appId), "cli_a1b2");
+    expect(button(en.common.save).disabled).toBe(true);
+    await type(field(en.feishu.appSecret), "s3cret");
     expect(button(en.common.save).disabled).toBe(false);
   });
 });
