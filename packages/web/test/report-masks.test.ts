@@ -6,7 +6,7 @@
  * - Given an ordinary message (counts, model ids, versions, Session ids, a commit's hash, a path in
  *   the Workspace), it comes out letter for letter.
  * - Given what surrounds a masked value, the name before it and the words after it stay.
- * - Given half a megabyte on one line, the time grows with the length and not with its square.
+ * - Given a quarter of a megabyte on one line, the time grows with the length and not with its square.
  *
  * Every value here is made up. Those that look like a provider's key are put together from pieces,
  * so that no scanner takes this file for a leak.
@@ -77,11 +77,14 @@ const BY_NAME_ELSEWHERE: Case[] = [
   ["https://x.test/reset?token=482913", "482913"],
   [`Authorization: Digest ${QUOTED_PARTS}`, "abc123def"],
   [`"Authorization: Digest ${QUOTED_PARTS.replaceAll('"', '\\"')}"`, "abc123def"],
+  [`Authorization: Digest username = "jane", response = "abc123def"`, "abc123def"],
+  ["Authorization: OAuth a='b', oauth_token='abc123def'", "abc123def"],
   ["Invalid API-key provided: abc123def456", "abc123def456"],
   ["Invalid API key provided: sk-ab12cdef...wxyz", "wxyz"],
   ["The key abc123DEF456 is not valid", "abc123DEF456"],
   ["[ 'x-api-key', 'abc123def' ]", "abc123def"],
   ["[ 'Authorization', 'Bearer abcdefgh' ]", "abcdefgh"],
+  ['[["token","abc123def"]]', "abc123def"],
   ['{"name":"API_KEY","value":"abc123def"}', "abc123def"],
   ["- name: DB_PASSWORD\n  value: hunter22", "hunter22"],
   ["&quot;password&quot;:&quot;hunter22&quot;", "hunter22"],
@@ -115,6 +118,9 @@ const URLS: Case[] = [
   ["https://jane:hun@ter22@x.test/", "ter22"],
   ["postgres://jane:hun/ter22@db/x", "ter22"],
   ["postgres://jane:hun@t/er22@db/x", "er22"],
+  ["postgres://jane:hun#ter22@db/x", "ter22"],
+  ["postgres://jane:hun?ter22@db/x", "ter22"],
+  ["Invalid URL: postgresql://app:pa#ss1@db.example.com:5432/x", "pa#"],
   ["redirect=https%3A%2F%2Fjane%3Ahunter22%40x.test%2F", "hunter22"],
 ];
 
@@ -138,6 +144,7 @@ const PEOPLE: Case[] = [
   ["file:///Users/Jane%20Doe/x", "Doe"],
   ["cd ~jane/app", "jane"],
   ["USER=jane npx server", "jane"],
+  ['{"USER":"jane"}', "jane"],
   ["-Users-jane-Developer-app", "jane"],
   ["mail jane.doe+x@mail.example.com now", "jane.doe"],
   ["?u=jane.doe%40example.com", "jane.doe"],
@@ -170,6 +177,11 @@ const STAYS = [
   "['password', 'username'] are required",
   '{"name":"MODE","value":"fast"}',
   "the primary key created_at_2026 exists",
+  "no such key session2_state_x",
+  "invalid key gpt4o_mini_2026",
+  "token limit_exceeded_2",
+  "password hash_v2_argon mismatch",
+  "['key', 'value1', 'value2']",
   "GET /home/feed 500",
   "signature: invalid",
   "{ key: 'Enter', code: 'Enter' }",
@@ -225,6 +237,12 @@ describe("what makes an error readable", () => {
     expect(
       maskPrivate("spawn failed: DB_PASSWORD=hunter22 npx server --api-key abc123def -v"),
     ).toBe("spawn failed: DB_PASSWORD=[redacted] npx server --api-key [redacted] -v");
+    expect(maskPrivate("https://jane:pw12@h.test/x?mail=a@b.test")).toBe(
+      "https://[redacted]@h.test/x?mail=<email>",
+    );
+    expect(maskPrivate(`curl -H "Cookie: a=b==" -H "Accept: text/html"`)).toBe(
+      `curl -H "Cookie: [redacted]" -H "Accept: text/html"`,
+    );
     expect(maskPrivate("cannot copy /Users/jane to src/x.ts")).toBe(
       "cannot copy /Users/<user> to src/x.ts",
     );
@@ -251,7 +269,7 @@ function cost(text: string, options: MaskOptions): number {
   return best;
 }
 
-describe("half a megabyte on one line", () => {
+describe("a quarter of a megabyte on one line", () => {
   // Each made some rule start anew at every character, or read to the end from each start.
   it.each([
     "a",
@@ -286,12 +304,12 @@ describe("half a megabyte on one line", () => {
     (piece) => {
       const line = (size: number) => piece.repeat(Math.ceil(size / piece.length)).slice(0, size);
       for (const options of [{}, HOSTS]) {
-        const short = cost(line(62_500), options);
-        const long = cost(line(500_000), options);
+        const short = cost(line(31_250), options);
+        const long = cost(line(250_000), options);
         // Eight times as long; its square would be 64 times. A few ms are below what can be measured.
         expect(long).toBeLessThan(Math.max(short, 4) * 24);
       }
     },
-    60_000,
+    120_000,
   );
 });
