@@ -11,9 +11,10 @@
               "@prismshadow/penguin-kit/**",
               "!@prismshadow/penguin-kit/boot",
               "!@prismshadow/penguin-kit/themes",
-              "!@prismshadow/penguin-kit/credits"
+              "!@prismshadow/penguin-kit/credits",
+              "!@prismshadow/penguin-kit/formula-styles"
             ],
-            "message": "Use the public Penguin Kit entry. Only the themes' code has entries of its own: boot, themes and credits."
+            "message": "Use the public Penguin Kit entry. Only the themes' code has entries of its own: boot, themes and credits. So has KaTeX's sheet, for a host's own Markdown grammar: formula-styles."
           }
         ]
       }

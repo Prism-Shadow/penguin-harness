@@ -6,7 +6,8 @@
   "description": "PenguinHarness component kit: Base UI components with a shadcn/ui-compatible API and the PenguinHarness design language.",
   "license": "Apache-2.0",
   "sideEffects": [
-    "**/*.css"
+    "**/*.css",
+    "**/formula-styles.ts"
   ],
   "exports": {
     ".": "./src/index.ts",
@@ -31,7 +32,8 @@
       "default": "./src/fonts/index.css"
     },
     "./boot": "./src/themes/boot.ts",
-    "./credits": "./src/fonts/credits.ts"
+    "./credits": "./src/fonts/credits.ts",
+    "./formula-styles": "./src/lib/formula-styles.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",
