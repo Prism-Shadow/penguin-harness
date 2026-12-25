@@ -28,7 +28,7 @@
  * theme fades it in (stream-arrivals.ts). Pacing is untouched by it — what is on screen is on
  * screen at once, and only its ink rises.
  */
-import type { StreamReveal } from "@prismshadow/penguin-ui";
+import type { StreamReveal } from "@prismshadow/penguin-kit/themes";
 import type { RevealArrival } from "./stream-arrivals";
 
 /** The most the reveal may trail the stream: text that arrived this long ago is on screen. */

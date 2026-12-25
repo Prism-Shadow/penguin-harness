@@ -20,7 +20,7 @@
  * two signals the theme CSS honours beside the media query.
  */
 import { useSyncExternalStore } from "react";
-import type { StreamReveal } from "@prismshadow/penguin-ui";
+import type { StreamReveal } from "@prismshadow/penguin-kit/themes";
 
 export interface StreamStyle {
   /** How new text comes in. */

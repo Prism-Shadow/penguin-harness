@@ -46,8 +46,11 @@ export const TERMINAL_THEME_KEY = "penguin.terminal.theme";
 export const TOOL_ALIASES_KEY = "penguin.toolAliases";
 /** The conversation activity display mode's cached key. */
 export const ACTIVITY_DISPLAY_MODE_KEY = "penguin.activityDisplayMode";
+/** How a conversation shows what the Agent did between two texts: folded to one line by default. */
+export type ActivityDisplayMode = "standard" | "expanded" | "compact";
+export const DEFAULT_ACTIVITY_DISPLAY_MODE: ActivityDisplayMode = "compact";
 /** A cached or synced display mode; anything this build does not know (a newer build's) reads as null. */
-export function activityDisplayModeValue(value: unknown) {
+export function activityDisplayModeValue(value: unknown): ActivityDisplayMode | null {
   return value === "standard" || value === "expanded" || value === "compact" ? value : null;
 }
 
