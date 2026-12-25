@@ -1896,8 +1896,7 @@
     @apply flex min-w-0 flex-col gap-2;
   }
 
-  /* The control's end stands on the line the rows' controls end on. The line is as tall as a small
-     button also without one, so a control that goes moves nothing under it. */
+  /* As tall as a small button also without one, so a control that goes moves nothing under it. */
   .pk-inset-group-header {
     @apply min-h-7;
   }
