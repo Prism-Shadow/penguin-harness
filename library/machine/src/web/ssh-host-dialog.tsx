@@ -48,9 +48,11 @@ import {
   Segmented,
   SegmentedItem,
   Spinner,
+  toast,
+  useFormDraft,
+  useGuardedClose,
 } from "@prismshadow/penguin-kit";
 import { TriangleAlertIcon } from "lucide-react";
-import { toastSuccess, useFormDraft, useGuardedClose } from "@prismshadow/penguin-ui";
 import {
   api,
   ApiError,
@@ -405,7 +407,7 @@ export function SshHostDialog({
         ? { ...hostRequest({ ...hostForm(host), signIn: "key" }), ...passwordChange(form, saved) }
         : hostRequest(form, saved);
       const state = await api.updateSshHost(projectId, alias, rest);
-      toastSuccess(m.saved(alias));
+      toast.success(m.saved(alias));
       onSaved(state);
       onClose();
     } catch (err) {

@@ -50,10 +50,8 @@ export function renderMainGroupByTime(scope: MainSidebarState) {
           if (rows === null || rows === undefined) return null;
           const collapsed = !searching && collapsedGroups.has(group.key);
           /** Manual sort only: a drop commits the bucket's whole ordered partition, not the windowed slice. */
-          const dragCtx =
-            effectiveSortMode === "manual" && !searching
-              ? { scope: group.key, fullRows: ordered[i] ?? [] }
-              : undefined;
+          const sorted =
+            effectiveSortMode === "manual" && !searching ? { fullRows: ordered[i] ?? [] } : {};
           return (
             // A time bucket is a plain label ("Today"), as the kit's session-list block groups by time.
             <GroupBlock
@@ -66,10 +64,7 @@ export function renderMainGroupByTime(scope: MainSidebarState) {
               rows={rows.length}
             >
               {() => (
-                <SessionRows
-                  from={rowsFrom}
-                  shown={{ rows, withAgentHint: true, ...(dragCtx ? { drag: dragCtx } : {}) }}
-                />
+                <SessionRows from={rowsFrom} shown={{ rows, withAgentHint: true, ...sorted }} />
               )}
             </GroupBlock>
           );

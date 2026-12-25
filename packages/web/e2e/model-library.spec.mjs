@@ -4,6 +4,7 @@
  * - A Project with no key shows the usual providers to connect. A press without a key says so at the
  *   field; with one, the provider moves to those that can be used.
  * - What is open is open again after a reload, a search aside.
+ * - A provider's row is dragged to another place in its part of the list, and stays there.
  * - A provider added by its address and key, from the header's menu, joins the list.
  * - What was opened stays on screen when the page gets narrow, with what was typed in it.
  * - On a narrow page there is the list, then the provider with the way back, and the keyboard goes
@@ -72,6 +73,63 @@ test("a provider is connected by its key, and stays open after a reload", async 
   await expect(deepSeek).toHaveCount(0);
   await search.fill("");
   await expect(deepSeek).toBeVisible();
+});
+
+test("a provider's row is put in order by hand, within its part", async ({ page }) => {
+  await provisionAndLogin(page.request, "modelorder", "password123");
+  await setAccountPrefs(page.request, { lang: "en", initialPasswordBannerDismissed: true });
+  await page.goto("/models");
+  const rows = part(page, "Not connected yet").locator('[data-part="open"]');
+  const ids = () => rows.evaluateAll((all) => all.map((row) => row.dataset.group));
+  const hand = page.locator(".pk-drag-picture");
+  await expect(rows.nth(2)).toBeVisible();
+  const [first, second, third, ...more] = await ids();
+  const shown = page.locator('[data-group] [aria-current="true"]');
+  const chosen = await shown.count();
+  /** Takes a row by its middle to a height, one step at a time. */
+  const take = async (row, y) => {
+    const box = await row.boundingBox();
+    const x = box.x + box.width / 2;
+    await page.mouse.move(x, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(x, y, { steps: 8 });
+    await expect(hand).toHaveCount(1);
+  };
+  const top = await rows.nth(0).boundingBox();
+  await take(rows.nth(2), top.y + 2);
+  await page.mouse.up();
+  await expect.poll(ids).toEqual([third, first, second, ...more]);
+  await expect(hand).toHaveCount(0);
+  // The release opened nothing.
+  await expect(shown).toHaveCount(chosen);
+
+  await take(rows.nth(0), top.y + top.height * 2.6);
+  await page.keyboard.press("Escape");
+  await expect(hand).toHaveCount(0);
+  await page.mouse.up();
+  await page.reload();
+  await expect(rows.nth(2)).toBeVisible();
+  expect(await ids()).toEqual([third, first, second, ...more]);
+
+  // At the very end, below the ones that are no favourites, it is still in the list.
+  const all = part(page, "Not connected yet");
+  const list = await all.boundingBox();
+  await take(rows.nth(0), list.y + list.height + 20);
+  await page.mouse.up();
+  await expect(hand).toHaveCount(0);
+  await expect.poll(ids).toHaveLength(more.length + 3);
+  expect((await ids()).at(-1)).toBe(third);
+
+  // While a search runs, its answer is no order to arrange.
+  await page.getByRole("searchbox").first().fill(third);
+  const found = page.locator(`[data-group="${third}"]`).first();
+  await expect(found).toBeVisible();
+  const box = await found.boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2, box.y + 60, { steps: 6 });
+  await expect(hand).toHaveCount(0);
+  await page.mouse.up();
 });
 
 test("a provider added by its address joins the list", async ({ page }) => {

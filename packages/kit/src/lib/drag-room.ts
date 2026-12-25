@@ -51,6 +51,12 @@ export class DragRoom {
   get index() {
     return this.shown.indexOf(this.dragged)
   }
+  /** Where the first item starts and the last one ends, in the window. */
+  get ends() {
+    const { y } = this.list.getBoundingClientRect()
+    const last = this.spots.at(-1)!
+    return { top: y + this.spots[0]!.y, bottom: y + last.y + last.height }
+  }
   get home() {
     return this.items.indexOf(this.dragged)
   }
@@ -69,6 +75,16 @@ export class DragRoom {
     if (index < 0) return null
     const p = this.spots[index]!
     return { element: this.shown[index]!, index, across: (px - p.x) / p.width, down: (py - p.y) / p.height }
+  }
+
+  /** Where a drop at a point would put the item in one column: under each it has passed the middle of. */
+  below(x: number, y: number): number {
+    const from = this.list.getBoundingClientRect()
+    if (x < from.x || x > from.right) return this.home
+    const passed = this.spots.filter(
+      (p, i) => this.shown[i] !== this.dragged && p.y + p.height / 2 < y - from.y
+    )
+    return passed.length
   }
 
   /** Makes the room at `index` of the order. */

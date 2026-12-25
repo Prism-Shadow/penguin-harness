@@ -34,6 +34,7 @@ describe("the open pages in a browser window", () => {
     const next = reorderPage(state, b.id, a.id);
     expect(next.pages).toMatchObject([b, a]);
     expect(next.visible).toEqual([b.id]);
+    expect(reorderPage(state, a.id, b.id, true).pages).toMatchObject([b, a]);
   });
   it("closing the active page chooses a visible neighbor and excludes minimized pages", () => {
     let state = visitPage(visitPage(visitPage(emptyLayout, a), x), y);

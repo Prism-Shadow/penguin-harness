@@ -558,7 +558,7 @@ function DockDropTarget({
   children,
   ...props
 }: React.ComponentProps<"div"> & {
-  /** The place, in px of the window. */
+  /** The place, in px of the window; a measured rectangle too. */
   box: { left: number; top: number; width: number; height: number }
   /** The pointer is over it: letting go moves the panel here. */
   over?: boolean
@@ -569,7 +569,8 @@ function DockDropTarget({
       data-slot="dock-drop-target"
       data-over={over ? "" : undefined}
       className={cn("group/dock-drop pointer-events-none fixed z-[calc(var(--layer-drag-preview,140)-1)] p-2 motion-safe:animate-in motion-safe:fade-in-0", className)}
-      style={{ ...box, ...style }}
+      // Named one by one: a DOMRect spreads to nothing.
+      style={{ left: box.left, top: box.top, width: box.width, height: box.height, ...style }}
       {...props}
     >
       <div className="border-foreground/20 group-data-over/dock-drop:border-ring group-data-over/dock-drop:bg-ring/15 flex size-full items-start justify-center rounded-xl border-2 p-6 transition-colors">

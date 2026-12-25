@@ -34,10 +34,9 @@ import {
   CardTitle,
   FieldDescription,
   QRCode,
+  toast,
 } from "@prismshadow/penguin-kit";
 import { QrCodeIcon } from "lucide-react";
-// The app's toasts still render through the UI package's toaster (p4.md).
-import { toastError, toastSuccess } from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
 import { apiErrorText, S, toastApiError } from "@prismshadow/penguin-web/internal";
 
@@ -224,7 +223,7 @@ export function QQScanConnect({
         }
         setPhase({ kind: "idle" });
         if (step.kind === "bound") {
-          toastSuccess(S.qq.scanDone(step.appId));
+          toast.success(S.qq.scanDone(step.appId));
           if (step.binding !== undefined) onBound(step.binding);
           return;
         }
@@ -233,7 +232,7 @@ export function QQScanConnect({
         // holding its key until the sweep.
         if (step.releaseTask) void api.cancelQQScan(sessionId, taskId).catch(() => {});
         if ("error" in step) toastApiError(step.error, { text: step.notice });
-        else toastError(step.notice);
+        else toast.error(step.notice);
       })();
     }, pollMs);
     return () => {
