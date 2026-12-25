@@ -1,5 +1,5 @@
 /**
- * The limits an administrator sets for everyone, on Settings › Network & limits.
+ * The limits an administrator sets for everyone, on Settings › Server.
  *
  * - Given the stored limits, each field shows its own; a value out of range is said on Save, which
  *   sends nothing while one stands.
@@ -15,7 +15,7 @@ import { setAccountPrefs } from "./account-prefs.mjs";
 
 async function openLimits(page) {
   await setAccountPrefs(page.request, { lang: "en" });
-  await page.goto("/settings/network#limits");
+  await page.goto("/settings/server#limits");
 }
 
 test("an administrator edits independent limits and restores the defaults", async ({ page }) => {
@@ -99,9 +99,9 @@ test("a member cannot reach server resource limits", async ({ page }) => {
   const user = "resourcelimitmember";
   await provisionAndLogin(page.request, user, "password123");
   await openLimits(page);
-  await expect(page).toHaveURL(/\/settings\/account$/);
+  await expect(page).toHaveURL(/\/settings\/appearance$/);
   await expect(page.getByRole("link", { name: "Appearance", exact: true })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Network & limits" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Server", exact: true })).toHaveCount(0);
   expect(
     (await page.request.put("/api/admin/settings", { data: { terminalMaxOpen: 2 } })).status(),
   ).toBe(403);

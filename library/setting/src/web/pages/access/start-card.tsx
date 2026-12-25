@@ -4,7 +4,7 @@
  * for them, and is told who decides. Above all of it stands the warning that
  * nothing here can enforce the default, so that every command is refused.
  */
-import { useId, useState, type ReactNode } from "react";
+import { useId, useLayoutEffect, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router";
 import { TriangleAlertIcon } from "lucide-react";
 import {
@@ -240,8 +240,12 @@ export function StartCard({
   );
 }
 
-/** The list's place while the server answers. */
-export function StartWaiting() {
+/** The list's place while the server answers; the page is told, and shows the rest once it has. */
+export function StartWaiting({ onWait }: { onWait: (waits: boolean) => void }) {
+  useLayoutEffect(() => {
+    onWait(true);
+    return () => onWait(false);
+  }, [onWait]);
   return (
     <SettingsCard title={T.title}>
       <SettingsBlock className="flex flex-col gap-4 py-4">

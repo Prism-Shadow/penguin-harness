@@ -1,0 +1,69 @@
+---
+title: App Title Row
+description: "The title and the buttons of an app’s page, on the window’s top row where there is one."
+descriptionZh: "应用页面的标题和按钮；窗口有顶栏时放在顶栏上。"
+base: base
+component: true
+---
+
+<ComponentPreview name="app-title-row-demo" frame="strip" />
+
+An app’s page is a document of its own inside the PenguinHarness window. This part tells the window what belongs on its top row and hears what is pressed there. In a dock, on a phone or in a browser tab of its own there is no such row: the same row is then drawn on the page.
+
+## Installation
+
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
+
+The tab asks for the row in its manifest: `"titleRow": true` beside `src`.
+
+## Usage
+
+```tsx showLineNumbers
+import { AppTitleRow, toast } from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<AppTitleRow
+  title="Fourth quarter plan"
+  status="Saved"
+  back={{ id: "all", label: "All decks", onPress: () => history.back() }}
+  buttons={[
+    {
+      id: "file",
+      label: "File",
+      menu: [[{ id: "save", label: "Save", shortcut: "⌘S", onPress: () => toast("Saved") }]],
+    },
+    { id: "present", label: "Present", icon: "play", primary: true, onPress: () => toast("Present") },
+  ]}
+/>
+```
+
+Put it first on the page, once. Give the page no header of its own beside it.
+
+## API Reference
+
+### AppTitleRow
+
+| Prop | Type | Default |
+| --- | --- | --- |
+| `title` | `string` | |
+| `status` | `string` | |
+| `back` | `{ id, label, onPress, disabled? }` | |
+| `buttons` | `AppTitleRowButton[]` | `[]` |
+| `disabled` | `boolean` | `false` |
+
+`status` is a word or two beside the title. `disabled` holds the whole row while a dialog of the page’s is open.
+
+### AppTitleRowButton
+
+| Field | Type | |
+| --- | --- | --- |
+| `id` | `string` | Used once on the row |
+| `label` | `string` | |
+| `onPress` | `() => void` | Not on a button with a `menu` |
+| `menu` | `{ id, label, onPress, shortcut?, disabled? }[][]` | Its entries, in groups |
+| `icon` | `"panel" \| "play"` | |
+| `primary` | `boolean` | The page’s one main action |
+| `pressed` | `boolean` | Makes it a switch, pressed while what it shows is open |
+| `hint` | `string` | Its tooltip, where the label alone doesn’t say what a press does |
+| `disabled` | `boolean` | |

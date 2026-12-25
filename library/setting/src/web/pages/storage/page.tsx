@@ -4,9 +4,11 @@
  * import of a conversation, and what each Project and folder takes, folded. The archived chats are a
  * sub-page; the storage plugin's reviews are its own sub-pages (`storage/storage/<review>`).
  */
-import { ArchivedCard } from "../../conversations-page";
+import { useProjectIfAny } from "@prismshadow/penguin-web/internal";
+import { ArchivedCard } from "../../archived-card";
 import { contributedVisible } from "../../settings-model";
 import { TraceImportCard } from "../../trace-import-row";
+import { Arriving } from "../arriving";
 import { ContributedPart } from "../contributed";
 import { SettingsFold } from "../fold";
 import type { PageProps } from "../page";
@@ -21,6 +23,8 @@ export const SUB_PAGES: readonly string[] = ["archived"];
 export function StoragePage({ model }: PageProps) {
   const has = (name: string) =>
     model.contributed.some((s) => s.data.key === name && contributedVisible(s, model.viewer));
+  // The import has a place only for someone who owns a Project, which the list of them says.
+  const reading = useProjectIfAny()?.projectsLoading === true;
   return (
     <>
       <ContributedPart page="storage" name="storage" model={model} />
@@ -29,9 +33,11 @@ export function StoragePage({ model }: PageProps) {
       <ContributedPart page="storage" name="backup" model={model} />
       <TraceImportCard />
       {has("storageByProject") && (
-        <SettingsFold id="storage-by-project" title={T.byProject}>
-          <ContributedPart page="storage" name="storageByProject" model={model} />
-        </SettingsFold>
+        <Arriving waits={reading}>
+          <SettingsFold id="storage-by-project" title={T.byProject}>
+            <ContributedPart page="storage" name="storageByProject" model={model} />
+          </SettingsFold>
+        </Arriving>
       )}
     </>
   );

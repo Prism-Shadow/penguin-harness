@@ -443,8 +443,9 @@ export function computerUseStatus(
         });
         return {
           ok: true,
-          message: "Installing agent-desktop: its progress shows on the card.",
-          messageZh: "正在安装 agent-desktop：进度显示在卡片上。",
+          message:
+            "Installing agent-desktop: its progress shows under Plugins › Computer Use › Options.",
+          messageZh: "正在安装 agent-desktop：进度显示在 插件市场 › 电脑操作 › 选项 中。",
           settled,
         };
       }

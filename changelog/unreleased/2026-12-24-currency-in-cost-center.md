@@ -12,4 +12,4 @@ The currency prices are shown in could only be changed in Settings. The Cost Cen
 
 - The entry that follows the language names the sign it uses now.
 - The address `/usage#currency` opens the page with the currency focused.
-- The choice in Settings stays, and both places show the same.
+- The choice is no longer in Settings; the search there leads to the Cost Center.

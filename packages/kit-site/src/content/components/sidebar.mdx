@@ -453,7 +453,9 @@ A placeholder row while the menu loads.
 
 ## SidebarTrigger
 
-A button that toggles the sidebar. For your own button, call `toggleSidebar` from `useSidebar`:
+A button that toggles the sidebar. An icon you pass as its child replaces the default one. In right-to-left text it is mirrored by itself.
+
+For your own button, call `toggleSidebar` from `useSidebar`:
 
 ```tsx showLineNumbers
 import { Button, useSidebar } from "@prismshadow/penguin-kit"

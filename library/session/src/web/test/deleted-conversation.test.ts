@@ -5,7 +5,8 @@
  *
  * - Deleted in another window: the page stays at its address and says that the conversation was
  *   deleted; what was typed is in a box with the keyboard, where typing goes on. It is there after
- *   a reload too, and nothing is sent.
+ *   a reload too, and nothing is sent. The same when the other window has cleared the draft they
+ *   share before this page hears of the deletion.
  * - The deletion is announced, and the list read again without the conversation: whichever the page
  *   hears first, it says that the conversation was deleted. Also where the page was opened by its
  *   address, and has read its conversation itself.
@@ -40,6 +41,8 @@ import {
   PageArrival,
   S,
   ThemeProvider,
+  forgetDraft,
+  isDraftKnown,
   useSessionsStore,
 } from "@prismshadow/penguin-web/internal";
 import type { CompanyContextValue } from "@prismshadow/penguin-web/internal";
@@ -403,9 +406,28 @@ describe("a conversation that goes while it is open", () => {
     await run(() => deleteConversation(place, row));
     expect(address()).toBe("/chat/session-2");
     expect(loadDraft(sessionDraftKey(USER, "session-1")).text ?? "").toBe("");
+    // Not cleared as by the person: another window or device would clear its box as well.
+    expect(isDraftKnown(sessionDraftKey(USER, "session-1"))).toBe(false);
     await run(() => place.navigate("/chat/session-1"));
     await waitForMotion(() => says(S.chat.sessionDeleted));
     expect(kept()).toBe(TYPED);
+  });
+
+  it("keeps the words when another window clears the draft before the page hears of the deletion", async () => {
+    const key = sessionDraftKey(USER, "session-1");
+    await type(box()!, TYPED);
+    // The box saves a moment after the last key: real time, not a number of rounds.
+    await waitForMotion(() => loadDraft(key).text === TYPED);
+    // What the other window's deletion does to this browser (session-list/conversation-acts.tsx).
+    await run(() => {
+      forgetDraft(key);
+      window.dispatchEvent(new StorageEvent("storage", { key, newValue: null }));
+    });
+    expect(box()!.value).toBe(TYPED);
+    await type(box()!, `${TYPED} and the lamps`);
+    await run(() => inOtherWindow("session-1"));
+    await waitForMotion(() => says(S.chat.sessionDeleted));
+    expect(kept()).toBe(`${TYPED} and the lamps`);
   });
 
   it("stays as it was when the server refuses the deletion", async () => {
