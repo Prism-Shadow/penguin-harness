@@ -15,7 +15,7 @@ import { SubagentTree, SubagentTreeItem, SubagentTreeMeta, SubagentTreeRow } fro
 
 // At 390 the description beside the name was cut to a stub ("Readi…", 「正在读取 …」). A chip
 // under 22rem wraps its row and puts the description on its own line (V3R9-cc-001).
-const css = readFileSync(fileURLToPath(new URL("../src/styles/style-penguin.css", import.meta.url)), "utf8")
+const css = readFileSync(fileURLToPath(new URL("../src/styles/style-penguin.css", import.meta.url)), "utf8").replace(/\/\*[\s\S]*?\*\/\s*/g, "")
 
 function rule(selector: string) {
   const m = css.match(new RegExp(`\\n\\s*${selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} \\{\\n\\s*@apply ([^;]+);`))

@@ -19,7 +19,7 @@ import { POPUP_COLLISION_PADDING, PopupAnchorProvider, PopupAnchorReset, usePopu
 // jsdom lays nothing out: these pin the recipes and the measurements behind the d4 K3 fixes
 // (measured with Playwright in .review/d4/fix/K3.md).
 const read = (rel: string) => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), "utf8")
-const css = read("../src/styles/style-penguin.css")
+const css = read("../src/styles/style-penguin.css").replace(/\/\*[\s\S]*?\*\/\s*/g, "")
 const base = read("../src/styles/base.css")
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
