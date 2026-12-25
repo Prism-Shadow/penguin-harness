@@ -9,8 +9,7 @@ import type {
   AgentApiUpdateRequest,
   ModelsResponse,
 } from "@prismshadow/penguin-server/api";
-import { Button, Input } from "@prismshadow/penguin-kit";
-import { useFormDraft, useSaving } from "@prismshadow/penguin-ui";
+import { Button, Input, useFormDraft, useSaving } from "@prismshadow/penguin-kit";
 import {
   SettingsCard,
   SettingsFormFooter,

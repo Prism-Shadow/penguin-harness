@@ -23,6 +23,7 @@ and copy `../starts/<start>/` for a whole page.
 - a question answered by one press on a row: option-list
 - one of up to about ten: select, native-select
 - one of many, found by typing: a customer, a product: combobox
+- one of hundreds, too many to draw at once: listbox
 - yes or no: switch, checkbox
 - several labels or tags: tag-input, toggle-group
 - a value on a scale, stars, a color: slider, rating, color-picker
@@ -46,19 +47,21 @@ and copy `../starts/<start>/` for a whole page.
 - folders, files, things inside things: tree, file-icon
 - who reports to whom: people or teams joined by lines: org-chart
 - a state such as running, done, failed: status, badge; flow `status`
+- a count or a dot on an icon: corner-mark
 - a picture, several pictures, a film: image, carousel, video, aspect-ratio
 - a person, an app, an icon: avatar, app-icon, icon
 - the time as a dial: clock-face
 - text from a model or a file: markdown, typography, math-formula, mermaid
 - code, a change to it, a log: code-block, code-editor, diff, log-view
-- HTML to preview, a QR code: html-preview, qr-code
+- HTML to preview, a whole document, a QR code: html-preview, qr-code, document-frame
 - long text or names: clamped-text, truncate, scroll-area; flow `long-content`
 - text changed where it stands: editable-text, emoji-picker
 
 **Things that happen**
 
 - a press: button, link, copy: button, button-group, link, copy-button, toggle
-- deleting something: alert-dialog, toast; flow `destructive-actions`
+- words that change without anything moving: keep-room
+- deleting something: confirm-dialog, alert-dialog, toast; flow `destructive-actions`
 - several ways to make one new thing: create-menu
 - more actions on one thing: dropdown-menu, context-menu; flow `choosing-a-surface`
 - a short task over the page: dialog, sheet, drawer, popover; flow `choosing-a-surface`
@@ -70,7 +73,7 @@ and copy `../starts/<start>/` for a whole page.
 - a hint, an explanation: tooltip, info-popover, hover-card; flow `onboarding`
 - shortcuts, a list of commands: kbd, command, menubar; flow `keyboard-shortcuts`
 - putting things in order by hand: sortable-list
-- finding a word on the page: find-bar
+- finding a word on the page: find-bar, match-text
 
 **Finding one's way**
 

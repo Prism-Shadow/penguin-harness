@@ -1,6 +1,5 @@
 /**
- * chart-view.ts unit tests: the tone an employee's live state takes. The canvas's pan and
- * zoom arithmetic is covered by canvas-view.test.ts.
+ * chart-view.ts unit tests: the tone an employee's live state takes.
  */
 import { describe, expect, it } from "vitest";
 import { employeeStateTone } from "@prismshadow/penguin-library-organization/web/company/chart-view";

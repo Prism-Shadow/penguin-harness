@@ -11,8 +11,8 @@ import {
   AlertDialogTitle,
   Button,
   Spinner,
+  toast,
 } from "@prismshadow/penguin-kit";
-import { toastInfo, toastSuccess } from "@prismshadow/penguin-ui";
 import { RotateCwIcon } from "lucide-react";
 import type { PluginIndexEntry } from "@prismshadow/penguin-library-plugin/types";
 import * as api from "@prismshadow/penguin-web/internal";
@@ -121,14 +121,14 @@ export function PackageUpdateDialog({
         onClose();
         return;
       }
-      if (result.loading) toastSuccess(S.plugins.installModel.loadingToast(title));
-      else toastSuccess(S.plugins.packageUpdated(title, release.to));
+      if (result.loading) toast.success(S.plugins.installModel.loadingToast(title));
+      else toast.success(S.plugins.packageUpdated(title, release.to));
       onUpdated?.();
       onClose();
     } catch (error) {
       if (api.isInstallCancelled(error)) {
         // Rolled back: the old version is still the one installed.
-        toastInfo(S.plugins.packageUpdateCancelled(title, release.from));
+        toast.info(S.plugins.packageUpdateCancelled(title, release.from));
         onClose();
         return;
       }

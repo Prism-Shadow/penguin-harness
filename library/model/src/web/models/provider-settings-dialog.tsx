@@ -61,8 +61,10 @@ import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
+  toast,
+  useFormDraft,
+  useGuardedClose,
 } from "@prismshadow/penguin-kit";
-import { toastInfo, toastSuccess, useFormDraft, useGuardedClose } from "@prismshadow/penguin-ui";
 import {
   fixedClientType,
   providerCalledKeyless,
@@ -410,7 +412,7 @@ export function ProviderSettingsDialog({
   const detect = async (mode: "manual" | "save"): Promise<ProbeFound | null> => {
     const failed = (miss: DetectMiss) => {
       setDetectFailed(true);
-      if (mode === "save") toastInfo(S.models.detectFellBack);
+      if (mode === "save") toast.info(S.models.detectFellBack);
       else toastDetectFailed(miss);
     };
     const seq = ++detectSeq.current;
@@ -437,7 +439,7 @@ export function ProviderSettingsDialog({
     const found = await detect("manual");
     if (found === null) return;
     const name = S.models.protocolNames[found.clientType] ?? found.clientType;
-    toastSuccess(
+    toast.success(
       found.baseUrl === undefined
         ? S.models.detectedProtocol(name)
         : S.models.detectedProtocolAndUrl(name, found.baseUrl),
@@ -464,7 +466,7 @@ export function ProviderSettingsDialog({
       // probe that settled the draft on what the group already stores — nothing to write, done.
       if (result.kind === "unchanged") close();
       else if (result.kind === "saved") {
-        toastSuccess(S.common.saved);
+        toast.success(S.common.saved);
         // Taken down mid-write (the page switched Project): the write landed, but the table it
         // answered with is not the one on screen now.
         if (!dismissed.current) onSaved(result.res);

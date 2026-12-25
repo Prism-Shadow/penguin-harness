@@ -53,7 +53,7 @@
  * like is drawn on the kit in files/ — the tree pane (`TreePane` over `FileTree`), the preview pane
  * (`PreviewPane`, with `FileEditor` in it while a file is edited), the resizable split
  * between them and the path strip (`FilesPanes`, `FilesToolbar`), the drop feedback
- * (`DropOverlay`), the file menus' entries (`fileMenu`) and the dialogs (`ConfirmDialog`,
+ * (the kit's `FileUploadOverlay`), the file menus' entries (`fileMenu`) and the dialogs (`ConfirmDialog`,
  * `FormDialog`).
  */
 import {
@@ -82,6 +82,7 @@ import {
   Field,
   FieldDescription,
   FieldLabel,
+  FileUploadOverlay,
   Input,
   Segmented,
   SegmentedItem,
@@ -90,6 +91,7 @@ import {
   TooltipContent,
   TooltipTrigger,
   cn,
+  toast,
   useCopyToClipboard,
 } from "@prismshadow/penguin-kit";
 import {
@@ -99,13 +101,13 @@ import {
   ExternalLinkIcon,
   FolderOpenIcon,
   MoreHorizontalIcon,
+  PaperclipIcon,
   PenLineIcon,
   PlusIcon,
   RefreshCwIcon,
   TriangleAlertIcon,
   WrapTextIcon,
 } from "lucide-react";
-import { toastError, toastInfo, toastSuccess } from "@prismshadow/penguin-ui";
 import type { Components } from "react-markdown";
 
 import type {
@@ -207,7 +209,6 @@ import type {
 
 import { WorkspaceTreeView } from "./workspace-tree-view";
 import { ConfirmDialog, FormDialog } from "./files/confirm-dialog";
-import { DropOverlay } from "./files/covers";
 import {
   fileMenu,
   newMenu,
@@ -1181,7 +1182,7 @@ export function WorkspaceBrowser({
           else if (stashed !== undefined) {
             editorOpening.current = undefined;
             setEditor({ path: filePath, baseline: content, draft: stashed, version });
-            toastInfo(S.files.unsavedRestored(name));
+            toast.info(S.files.unsavedRestored(name));
           }
         }
       } catch (err) {
@@ -1357,9 +1358,9 @@ export function WorkspaceBrowser({
    */
   const reportFileActionError = (err: unknown, path: string, to?: string): void => {
     if (err instanceof ApiError && err.code === "file_changed") {
-      toastError(S.files.changedBeforeAction(baseName(path)));
+      toast.error(S.files.changedBeforeAction(baseName(path)));
     } else if (err instanceof ApiError && err.code === "target_exists" && to !== undefined) {
-      toastError(S.files.targetExists(to));
+      toast.error(S.files.targetExists(to));
     } else {
       toastApiError(err, privacyRef.current);
     }
@@ -1418,7 +1419,7 @@ export function WorkspaceBrowser({
       });
       setRenameTarget(null);
       followMove(target.path, to);
-      toastSuccess(S.files.renamed(baseName(to)));
+      toast.success(S.files.renamed(baseName(to)));
     } catch (err) {
       reportFileActionError(err, target.path, to);
     } finally {
@@ -1435,7 +1436,7 @@ export function WorkspaceBrowser({
       setRemoveTarget(null);
       if (selectedPath === target.path) setSelectedPath(null);
       refreshAll();
-      toastSuccess(S.files.deleted(baseName(target.path)));
+      toast.success(S.files.deleted(baseName(target.path)));
     } catch (err) {
       reportFileActionError(err, target.path);
     } finally {
@@ -1963,7 +1964,7 @@ export function WorkspaceBrowser({
       try {
         const result = await fetchTextPreview(files.fileUrl(current.path), false);
         if (result === null || result.truncated) {
-          toastError(S.files.editTooLarge(TEXT_PREVIEW_LIMIT / 1024));
+          toast.error(S.files.editTooLarge(TEXT_PREVIEW_LIMIT / 1024));
           return;
         }
         ({ content, version } = result);
@@ -2038,7 +2039,7 @@ export function WorkspaceBrowser({
     if (!isDirty(current)) {
       // Nothing to write: ✓ is done all the same, while the shortcut says why nothing happened.
       if (leave) leaveEditor();
-      else toastInfo(S.common.noChangesToSave);
+      else toast.info(S.common.noChangesToSave);
       return;
     }
     leaveOnSave.current = leave;
@@ -2071,7 +2072,7 @@ export function WorkspaceBrowser({
     const sent = current.draft;
     const blob = new Blob([sent]);
     if (blob.size > WORKSPACE_UPLOAD_LIMIT_MB * MB_BYTES) {
-      toastError(S.files.saveTooLarge(WORKSPACE_UPLOAD_LIMIT_MB));
+      toast.error(S.files.saveTooLarge(WORKSPACE_UPLOAD_LIMIT_MB));
       return;
     }
     const key = scopeKey;
@@ -2114,7 +2115,7 @@ export function WorkspaceBrowser({
         }),
       );
       void loadDir(dir);
-      toastSuccess(S.common.saved);
+      toast.success(S.common.saved);
     } catch (err) {
       if (scopeKeyRef.current !== key) return;
       // The write precondition refused it: the file is no longer the one that was opened.
@@ -2155,7 +2156,7 @@ export function WorkspaceBrowser({
         );
         setUploading({ done: i + 1, total: picked.length });
       }
-      toastSuccess(S.files.uploadedCount(uploaded.length));
+      toast.success(S.files.uploadedCount(uploaded.length));
     } catch (err) {
       toastApiError(err, privacyRef.current);
     } finally {
@@ -2179,7 +2180,7 @@ export function WorkspaceBrowser({
     if (uploadingRef.current !== null) return;
     const { accepted, rejected } = splitBySize(picked, WORKSPACE_UPLOAD_LIMIT_MB);
     if (rejected.length > 0) {
-      toastError(
+      toast.error(
         S.files.uploadTooLarge(rejected.map((f) => f.name).join(", "), WORKSPACE_UPLOAD_LIMIT_MB),
       );
     }
@@ -2236,7 +2237,7 @@ export function WorkspaceBrowser({
       await files.create({ path, kind: target.kind });
       if (scopeKeyRef.current !== key) return;
       setCreateTarget(null);
-      toastSuccess(S.files.created(baseName(path)));
+      toast.success(S.files.created(baseName(path)));
       if (target.kind === "dir") {
         setCurrentDir(path);
         setExpanded((s) => withExpanded(s, path, true));
@@ -2252,7 +2253,7 @@ export function WorkspaceBrowser({
       openFile(path, { locate: true });
     } catch (err) {
       if (err instanceof ApiError && err.code === "target_exists") {
-        toastError(S.files.targetExists(path));
+        toast.error(S.files.targetExists(path));
       } else {
         toastApiError(err, privacyRef.current);
       }
@@ -2438,7 +2439,7 @@ export function WorkspaceBrowser({
     const { accept, targetDir } = applyDrag("drop", e, true);
     if (!accept) return;
     const dropped = pickDroppedFiles(e.dataTransfer);
-    if (dropped.dirs.length > 0) toastError(S.files.folderDropSkipped(dropped.dirs.join(", ")));
+    if (dropped.dirs.length > 0) toast.error(S.files.folderDropSkipped(dropped.dirs.join(", ")));
     if (dropped.files.length > 0) void stageUpload(dropped.files, targetDir);
   };
 
@@ -3153,7 +3154,12 @@ export function WorkspaceBrowser({
           {/* Drop feedback: a dashed frame over the panel and a label naming the directory the
             files will land in. Pure feedback — it keeps the hit test on the rows underneath,
             which is how a folder row can be the target. */}
-          {drag.active && <DropOverlay title={S.files.dropToUpload(dirLabel(drag.targetDir))} />}
+          <FileUploadOverlay
+            open={drag.active}
+            variant="frame"
+            icon={<PaperclipIcon />}
+            title={S.files.dropToUpload(dirLabel(drag.targetDir))}
+          />
         </FilesPanes>
 
         {/* The pickers: the toolbar's (the current directory) and the menu's (the folder it was

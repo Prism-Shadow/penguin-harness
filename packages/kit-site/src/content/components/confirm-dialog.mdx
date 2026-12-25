@@ -1,0 +1,60 @@
+---
+title: Confirm Dialog
+description: One question before a step with a consequence, with its two answers.
+descriptionZh: "有后果的操作执行前先问一句，给出两个选择。"
+base: base
+component: true
+---
+
+<ComponentPreview name="confirm-dialog-demo" />
+
+- The title is the question and names the thing. The action says what happens ("Delete"), never "OK".
+- Ask only where the step can't be undone or costs something. For the rest, do it and offer Undo in a [toast](/docs/components/toast).
+- For another arrangement of the same parts, build on [Alert Dialog](/docs/components/alert-dialog). For a dialog with fields, use [Dialog](/docs/components/dialog).
+
+## Installation
+
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
+
+## Usage
+
+```tsx showLineNumbers
+import { ConfirmDialog } from "@prismshadow/penguin-kit"
+```
+
+```tsx fragment showLineNumbers
+<ConfirmDialog
+  open={open}
+  title="Delete “website”?"
+  description="Its 12 files are deleted from this computer. This can’t be undone."
+  confirmLabel="Delete"
+  variant="destructive"
+  busy={deleting}
+  onClose={close}
+  onConfirm={remove}
+/>
+```
+
+It doesn't close on its action. Close it when the step is done, or leave it open and show the error as its `children`.
+
+## API Reference
+
+### ConfirmDialog
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `open` | `boolean` | - | Whether the question stands. |
+| `title` | `React.ReactNode` | - | The question. |
+| `description` | `React.ReactNode` | - | What it leads to, in a sentence. |
+| `icon` | `React.ReactNode` | - | A mark before the title. |
+| `confirmLabel` | `React.ReactNode` | - | What the action does. |
+| `cancelLabel` | `React.ReactNode` | "Cancel" | The way out. |
+| `variant` | `"default" \| "destructive"` | `"default"` | `destructive` for what can't be undone. |
+| `busy` | `boolean` | `false` | The step is running: a spinner on the action, and nothing closes the dialog. |
+| `confirmDisabled` | `boolean` | `false` | The action waits for something in `children`. |
+| `secondaryAction` | `{ label, onClick }` | - | A third answer, between the two. |
+| `onConfirm` | `() => void` | - | Runs the step. |
+| `onClose` | `() => void` | - | Cancel or Escape. |
+| `onOpenChangeComplete` | `(open: boolean) => void` | - | After the opening or closing has ended. |
+| `className` | `string` | - | On the dialog's box, for its width. |
+| `children` | `React.ReactNode` | - | What the answer depends on: a list, a checkbox, an error. |

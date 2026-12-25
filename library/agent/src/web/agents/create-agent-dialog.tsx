@@ -41,7 +41,6 @@ import type {
   PluginItem,
   SkillMetadataItem,
 } from "@prismshadow/penguin-library-plugin/types";
-import { discardUnsaved, useFormDraft, useGuardedClose } from "@prismshadow/penguin-ui";
 import {
   Button,
   Dialog,
@@ -65,6 +64,9 @@ import {
   Spinner,
   Textarea,
   toast,
+  discardUnsaved,
+  useFormDraft,
+  useGuardedClose,
 } from "@prismshadow/penguin-kit";
 import { SquareTerminalIcon } from "lucide-react";
 import { ConfirmDialog, PickerField } from "./kit-parts";

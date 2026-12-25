@@ -3120,9 +3120,9 @@ export const zh = {
       keptParts: (parts: string): string => `你改过的部分没有变：${parts}`,
       /** The Instructions row: how much its AGENTS.md says. */
       instructionsHint: (lines: number): string =>
-        lines === 0 ? "AGENTS.md 是空的" : `AGENTS.md · ${lines} 行`,
+        lines === 0 ? "AGENTS.md 是空的" : `AGENTS.md，${lines} 行`,
       toolsHint: (n: number, mcp: number): string =>
-        `${n} 个内置${mcp > 0 ? ` · ${mcp} 个 MCP` : ""}`,
+        `${n} 个内置${mcp > 0 ? `，${mcp} 个 MCP` : ""}`,
       /** How many plugins and updates; without a plugin, the first kind of what it has. */
       pluginsHint: (p: number | undefined, s: number, h: number, w: number, u: number): string =>
         [
@@ -3138,7 +3138,7 @@ export const zh = {
           u > 0 ? `${u} 个更新` : "",
         ]
           .filter(Boolean)
-          .join(" · ") || (p === undefined ? "" : "还没有"),
+          .join("，") || (p === undefined ? "" : "还没有"),
       appsHint: (n: number): string => `${n} 个系统应用`,
       /** The two rows in a card too narrow for the whole of it. */
       instructionsShort: (lines: number): string => (lines === 0 ? "空的" : `${lines} 行`),
@@ -3150,7 +3150,7 @@ export const zh = {
           turns === undefined || turns < 0 ? "轮数不限" : `单次任务最多 ${turns} 轮`,
         ]
           .filter(Boolean)
-          .join(" · "),
+          .join("，"),
       memoryHint: (n: number): string => (n === 0 ? "还没有" : `${n} 条`),
       off: "已关闭",
       keysHint: (n: number): string => (n === 0 ? "还没有" : `${n} 个`),
@@ -7534,10 +7534,6 @@ export const zh = {
     nextTurn: "下一轮",
     latestTurn: "最新一轮",
     topologyLabel: "调用关系",
-    zoom: "缩放",
-    zoomIn: "放大",
-    zoomOut: "缩小",
-    zoomFit: "适应窗口",
     mainSessionNote: "主对话请在对话区查看",
     empty: "这个对话还没有子 Agent",
     nodeRunning: "运行中",

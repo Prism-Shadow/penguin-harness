@@ -37,8 +37,8 @@ import {
   ItemMedia,
   ItemTitle,
   Skeleton,
+  toast,
 } from "@prismshadow/penguin-kit";
-import { toastSuccess } from "@prismshadow/penguin-ui";
 import * as api from "./api";
 import { apiErrorText, formatDateTime, toastApiError } from "@prismshadow/penguin-web-plugin";
 import { S } from "./strings";
@@ -67,7 +67,7 @@ const revokeChrome = async (record: BrowserExtensionRecord): Promise<boolean> =>
     toastApiError(err, { text: S.browserSettings.revokeFailed(apiErrorText(err)) });
     return false;
   }
-  toastSuccess(S.browserSettings.revoked(record.name));
+  toast.success(S.browserSettings.revoked(record.name));
   return true;
 };
 

@@ -116,6 +116,18 @@ An interactive card has its hairline and no shadow. Under the pointer its ground
   previewClassName="h-64"
 />
 
+## Floating
+
+With `variant="floating"` the card is a panel over the page that stays while the work goes on, such as find or downloads. It has a popover's surface and no inner spacing, and it never grows past the window.
+
+Place it with `fixed` or `absolute`. For something that closes on a press outside, use a [Popover](/docs/components/popover).
+
+```tsx showLineNumbers
+<Card variant="floating" className="fixed end-3 bottom-3 w-80">
+  …
+</Card>
+```
+
 ## API Reference
 
 ### Card
@@ -124,6 +136,7 @@ An interactive card has its hairline and no shadow. Under the pointer its ground
 | ------------- | ------------------- | ----------- |
 | `size`        | `"default" \| "sm"` | `"default"` |
 | `interactive` | `boolean`           | `false`     |
+| `variant`     | `"default" \| "floating"` | `"default"` |
 | `flush`       | `boolean`           | `false`     |
 | `className` | `string`            | -           |
 

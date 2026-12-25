@@ -71,6 +71,7 @@ For a folder that loads its contents when opened, pass `branch` and fetch the ch
 | `expanded`         | `string[]`                     | -       | The open branches. Pass it with `onExpandedChange`. |
 | `defaultExpanded`  | `string[]`                     | `[]`    | The branches open at first.                    |
 | `onExpandedChange` | `(expanded: string[]) => void` | -       | Called when a branch opens or closes.          |
+| `foldable`         | `boolean`                      | `true`  | `false` keeps every group open, with no chevrons; a click on a parent only selects it. |
 | `aria-label`       | `string`                       | -       | The tree's accessible name.                    |
 
 ### TreeItem
@@ -86,6 +87,8 @@ For a folder that loads its contents when opened, pass `branch` and fetch the ch
 The row. Accepts the props of a `<div>`; call `event.preventDefault()` in `onClick` to stop it selecting.
 
 Set `dropTarget` on the destination row while dragging and clear it on drop or cancel. The highlight leaves selection and expansion unchanged.
+
+Set `marked` on the row whose context menu is open.
 
 ### TreeGroup
 

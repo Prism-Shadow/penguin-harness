@@ -419,7 +419,7 @@ test("archiving a conversation that waits for an approval says that it still doe
   // Folded, the sidebar shows no conversations: a dot on its button says so, and how much waits is in
   // the button's name.
   const toggle = page.locator("[data-sidebar-toggle]");
-  const dot = toggle.locator("[data-corner-dot]");
+  const dot = toggle.locator("[data-slot=corner-dot]");
   await expect(dot).toHaveCount(0);
   await page.keyboard.press("ControlOrMeta+b");
   await expect(dot).toBeVisible();
@@ -453,12 +453,12 @@ test("archiving a conversation that waits for an approval says that it still doe
   await expect(archived).toBeVisible();
 
   await page.goto(`${BASE}/chat/${ids[QUIET]}`);
-  await expect(archived.locator("[data-corner-count]")).toHaveText("1");
+  await expect(archived.locator("[data-slot=corner-count]")).toHaveText("1");
   await expect(row).toHaveCount(0);
   await page.keyboard.press("ControlOrMeta+b");
   await expect(page.locator('.ui-shell[data-sidebar="collapsed"]')).toHaveCount(1);
   // Its icon is there in the folded sidebar too, and says it itself.
-  await expect(archived.locator("[data-corner-dot]")).toBeVisible();
+  await expect(archived.locator("[data-slot=corner-dot]")).toBeVisible();
   await expect(dot).toHaveCount(0);
   await page.keyboard.press("ControlOrMeta+b");
   await sidebarOf(page).getByRole("button", { name: "New chat", exact: true }).first().click();

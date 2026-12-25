@@ -279,65 +279,62 @@ function App() {
                 </EmptyContent>
               </Empty>
             ) : (
-              // Out by a row's own padding, so that names stand under the title.
-              <div className="-mx-3">
-                <ItemGroup>
-                  {shown.map((order, i) => (
-                    <Fragment key={order.id}>
-                      {i > 0 ? <ItemSeparator /> : null}
-                      <Item>
-                        <ItemContent>
-                          <ItemTitle>{order.name}</ItemTitle>
-                          <ItemDescription>
-                            {[order.due && t.due(day(order.due)), order.note]
-                              .filter(Boolean)
-                              .join(" · ")}
-                          </ItemDescription>
-                        </ItemContent>
-                        <ItemContent className="items-end">
-                          <span className="tabular-nums">{money(order.amount)}</span>
-                          {order.done ? <Status status="success">{t.done}</Status> : null}
-                        </ItemContent>
-                        <ItemActions>
-                          <DropdownMenu>
-                            <DropdownMenuTrigger
-                              render={
-                                <Button
-                                  variant="ghost"
-                                  size="icon"
-                                  aria-label={t.actions(order.name)}
-                                />
+              <ItemGroup flush>
+                {shown.map((order, i) => (
+                  <Fragment key={order.id}>
+                    {i > 0 ? <ItemSeparator /> : null}
+                    <Item>
+                      <ItemContent>
+                        <ItemTitle>{order.name}</ItemTitle>
+                        <ItemDescription>
+                          {[order.due && t.due(day(order.due)), order.note]
+                            .filter(Boolean)
+                            .join(" · ")}
+                        </ItemDescription>
+                      </ItemContent>
+                      <ItemContent className="items-end">
+                        <span className="tabular-nums">{money(order.amount)}</span>
+                        {order.done ? <Status status="success">{t.done}</Status> : null}
+                      </ItemContent>
+                      <ItemActions>
+                        <DropdownMenu>
+                          <DropdownMenuTrigger
+                            render={
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                aria-label={t.actions(order.name)}
+                              />
+                            }
+                          >
+                            <MoreHorizontalIcon />
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end">
+                            <DropdownMenuItem onClick={() => setDraft(order)}>
+                              {t.change}
+                            </DropdownMenuItem>
+                            <DropdownMenuItem
+                              onClick={() =>
+                                void save({ ...order, done: !order.done }).catch(() =>
+                                  toast.add({ title: t.notSaved }),
+                                )
                               }
                             >
-                              <MoreHorizontalIcon />
-                            </DropdownMenuTrigger>
-                            <DropdownMenuContent align="end">
-                              <DropdownMenuItem onClick={() => setDraft(order)}>
-                                {t.change}
-                              </DropdownMenuItem>
-                              <DropdownMenuItem
-                                onClick={() =>
-                                  void save({ ...order, done: !order.done }).catch(() =>
-                                    toast.add({ title: t.notSaved }),
-                                  )
-                                }
-                              >
-                                {order.done ? t.openAgain : t.markDone}
-                              </DropdownMenuItem>
-                              <DropdownMenuItem
-                                variant="destructive"
-                                onClick={() => setLeaving(order)}
-                              >
-                                {t.remove}
-                              </DropdownMenuItem>
-                            </DropdownMenuContent>
-                          </DropdownMenu>
-                        </ItemActions>
-                      </Item>
-                    </Fragment>
-                  ))}
-                </ItemGroup>
-              </div>
+                              {order.done ? t.openAgain : t.markDone}
+                            </DropdownMenuItem>
+                            <DropdownMenuItem
+                              variant="destructive"
+                              onClick={() => setLeaving(order)}
+                            >
+                              {t.remove}
+                            </DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      </ItemActions>
+                    </Item>
+                  </Fragment>
+                ))}
+              </ItemGroup>
             )}
           </div>
         )}

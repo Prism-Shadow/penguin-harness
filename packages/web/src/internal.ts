@@ -99,7 +99,7 @@ export * from "./lib/project-settings-location";
 export * from "./lib/project-create-location";
 export { NoProjectState } from "./components/ui/no-project-state";
 export { mayPass, useAskAgain } from "./lib/use-ask-again";
-export { ListFailedAlert, ListFailedState } from "./components/ui/list-failed";
+export { ListFailedAlert, ListFailedNotice, ListFailedState } from "./components/ui/list-failed";
 export { ReadFailed, useFocusAround } from "./components/ui/read-failed";
 export * from "./lib/protocol-client-types";
 export * from "./lib/read-store";
@@ -112,7 +112,6 @@ export * from "./lib/status-tone";
 export * from "./lib/strings";
 export * from "./lib/system-app-notes";
 export * from "./lib/nav-note";
-export * from "./components/ui/corner-mark";
 export * from "./lib/system-apps";
 export { LucideByName } from "./lib/lucide-mark";
 export { markHueOf } from "./lib/app-mark-hue";
@@ -347,7 +346,6 @@ export {
 export { pageSessionId } from "./lib/page-layout";
 export * from "./lib/page-drop";
 export type { OpenPage } from "./lib/page-layout";
-export * from "./lib/canvas-view";
 export {
   noteSessionPressed,
   settleOverlays,

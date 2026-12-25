@@ -1,0 +1,74 @@
+---
+title: Listbox
+description: The look and roles of a list that one search box drives.
+descriptionZh: "由一个搜索框驱动的列表，提供外观和语义。"
+base: base
+component: true
+---
+
+<ComponentPreview name="listbox-demo" />
+
+Use it only for hundreds of lines or more, where you draw just the ones in sight. For shorter lists, use [Command](/docs/components/command) or [Combobox](/docs/components/combobox): they handle filtering, the highlight and the keys for you.
+
+## Installation
+
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
+
+## Usage
+
+```tsx showLineNumbers
+import { Listbox, listboxField, ListboxLabel, ListboxOption } from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<Listbox id="models" aria-label="Models">
+  <ListboxLabel>DeepSeek</ListboxLabel>
+  <ListboxOption id="models-1" place={1} of={400} selected>
+    DeepSeek V4
+  </ListboxOption>
+</Listbox>
+```
+
+## Drawing the Lines in Sight
+
+Give the list a child as tall as all its lines, and each line its `top` and `height`. `place` and `of` tell a screen reader which line it is, since the others aren't on the page.
+
+```tsx showLineNumbers fragment
+<Listbox className="max-h-72 overflow-y-auto" aria-label="Models">
+  <div className="relative" style={{ height: `${lines.length * 2}rem` }}>
+    {inSight.map((i) => (
+      <ListboxOption key={i} place={i + 1} of={lines.length} top={`${i * 2}rem`} height="2rem">
+        {lines[i]}
+      </ListboxOption>
+    ))}
+  </div>
+</Listbox>
+```
+
+## Accessibility
+
+- The keys stay with the search field. Spread `listboxField(list, active)` on it, with the `id` of the list and of the highlighted line: `<Input {...listboxField("models", "models-1")} />`. It says which list the field drives and which line is lit.
+- Set `empty` when there is nothing to choose: a listbox without options is invalid.
+
+## API Reference
+
+### Listbox
+
+| Prop    | Type      | Default | Description                                      |
+| ------- | --------- | ------- | ------------------------------------------------ |
+| `empty` | `boolean` | `false` | Nothing to choose: it holds a message instead.   |
+
+### ListboxOption
+
+| Prop          | Type      | Default | Description                                                          |
+| ------------- | --------- | ------- | -------------------------------------------------------------------- |
+| `place`       | `number`  | -       | Which line it is, from 1.                                            |
+| `of`          | `number`  | -       | How many lines there are in all.                                     |
+| `selected`    | `boolean` | `false` | It is the chosen line. Also lit, unless you pass `highlighted`.      |
+| `highlighted` | `boolean` | -       | The keys are on it, in a list where that isn't the same as chosen.   |
+| `top`         | `string`  | -       | Where it stands from the top of the list, such as `"4rem"`.          |
+| `height`      | `string`  | -       | How tall it is.                                                      |
+
+### ListboxLabel
+
+A heading over some lines. It takes `top` and `height` too.

@@ -27,15 +27,16 @@ import { PairedChromes, RevokeConfirm } from "../../src/web/browser-section";
 import { ExtensionsOffConfirm } from "../../src/web/chrome-extension-section";
 import { S as B } from "../../src/web/strings";
 import { apiError, json, stubFetch } from "@prismshadow/penguin-web/test-helpers/fetch";
+import { hearToasts } from "@prismshadow/penguin-web/test-helpers/toasts";
 
-const toasts = vi.hoisted(() => [] as string[]);
+/** What is said in a toast during a test: the kit's, and the failures `toastApiError` says. */
+let toasts: ReturnType<typeof hearToasts>;
 
 vi.mock("@prismshadow/penguin-ui", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@prismshadow/penguin-ui")>();
   return {
     ...actual,
-    toastSuccess: (text: string) => toasts.push(`success: ${text}`),
-    toastError: (text: string) => toasts.push(`error: ${text}`),
+    toastError: (text: string) => toasts.push(["error", text]),
   };
 });
 
@@ -78,7 +79,7 @@ function find(node: ReactNode, type: unknown): ReactElement<Record<string, unkno
 }
 
 beforeEach(() => {
-  toasts.length = 0;
+  toasts = hearToasts();
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -146,7 +147,7 @@ describe("revoking a Chrome", () => {
     expect(fetch.requests.map((r) => `${r.method} ${r.path}`)).toEqual([
       "DELETE /api/builtin-browser/extension/ext-mac",
     ]);
-    expect(toasts).toEqual([`success: ${B.browserSettings.revoked(MAC.name)}`]);
+    expect(toasts).toEqual([["success", B.browserSettings.revoked(MAC.name)]]);
   });
 
   it("says why a refused revoke failed, and reloads nothing", async () => {
@@ -156,7 +157,7 @@ describe("revoking a Chrome", () => {
     const onRevoked = vi.fn();
     (RevokeConfirm({ record: MAC, onClose: () => {}, onRevoked }) as Confirm).props.onConfirm();
     await vi.waitFor(() => expect(toasts).toHaveLength(1));
-    expect(toasts[0]).toMatch(/^error: /);
+    expect(toasts[0]![0]).toBe("error");
     expect(onRevoked).not.toHaveBeenCalled();
   });
 });

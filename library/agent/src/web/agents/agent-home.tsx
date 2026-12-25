@@ -73,17 +73,15 @@ const day = (ago: number): string => {
   return at.toLocaleDateString("sv-SE");
 };
 
-/** Facts joined by " · ": a line ends only between two of them, never inside "3 updates". */
+/** Facts joined by commas: a line ends only between two of them, never inside "3 updates". */
 function Facts({ text }: { text: string }) {
-  const facts = text.split(" · ");
+  const facts = text.split(/(?<=，)|(?<=,) /);
   return (
     <span>
       {facts.map((fact, i) => (
         <Fragment key={i}>
-          <span className="whitespace-nowrap">
-            {i < facts.length - 1 ? `${fact}\u00a0·` : fact}
-          </span>
-          {i < facts.length - 1 && " "}
+          <span className="whitespace-nowrap">{fact}</span>
+          {i < facts.length - 1 && (fact.endsWith(",") ? " " : <wbr />)}
         </Fragment>
       ))}
     </span>

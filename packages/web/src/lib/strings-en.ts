@@ -2886,9 +2886,9 @@ export const en: Strings = {
       instructionsHint: (lines: number): string =>
         lines === 0
           ? "AGENTS.md is empty"
-          : `AGENTS.md · ${lines} ${lines === 1 ? "line" : "lines"}`,
+          : `AGENTS.md, ${lines} ${lines === 1 ? "line" : "lines"}`,
       toolsHint: (n: number, mcp: number): string =>
-        `${n} built-in${mcp > 0 ? ` · ${mcp} MCP` : ""}`,
+        `${n} built-in${mcp > 0 ? `, ${mcp} MCP` : ""}`,
       /** How many plugins and updates; without a plugin, the first kind of what it has. */
       pluginsHint: (p: number | undefined, s: number, h: number, w: number, u: number): string =>
         [
@@ -2904,7 +2904,7 @@ export const en: Strings = {
           u > 0 ? `${u} ${u === 1 ? "update" : "updates"}` : "",
         ]
           .filter(Boolean)
-          .join(" · ") || (p === undefined ? "" : "None"),
+          .join(", ") || (p === undefined ? "" : "None"),
       appsHint: (n: number): string => `${n} ${n === 1 ? "system app" : "system apps"}`,
       /** The two rows in a card too narrow for the whole of it. */
       instructionsShort: (lines: number): string =>
@@ -2921,7 +2921,7 @@ export const en: Strings = {
           turns === undefined || turns < 0 ? "no turn limit" : `up to ${turns} turns a task`,
         ]
           .filter(Boolean)
-          .join(" · "),
+          .join(", "),
       memoryHint: (n: number): string => (n === 0 ? "None" : `${n}`),
       off: "Off",
       keysHint: (n: number): string => (n === 0 ? "None" : `${n}`),
@@ -7144,10 +7144,6 @@ Example: Optimize the current app's interface so complete beginners with no tech
     nextTurn: "Next turn",
     latestTurn: "Latest turn",
     topologyLabel: "Call graph",
-    zoom: "Zoom",
-    zoomIn: "Zoom in",
-    zoomOut: "Zoom out",
-    zoomFit: "Fit to window",
     mainSessionNote: "The main conversation stays in the chat area",
     empty: "No subagents in this conversation yet",
     nodeRunning: "running",
@@ -7722,9 +7718,9 @@ Example: Optimize the current app's interface so complete beginners with no tech
       unsupported: "This kind of file has no preview. Download it to read it.",
       failed: (detail: string): string => `The file did not open: ${detail}`,
     },
-    /** Spend against a budget, and the unbounded case. */
+    /** Spend against a budget, and the case without a limit. */
     spendOfBudget: (spend: string, budget: string): string => `${spend} / ${budget}`,
-    noBudget: "Unbounded",
+    noBudget: "No limit",
     budgetUnit: (symbol: string): string => `${symbol} / month`,
     budgetStoredAs: (amount: string): string => `Stored as ${amount} / month`,
     /** The 工位 group under the company sidebar's channel list: one row per employee. */
@@ -8093,7 +8089,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
       unpriced: "Some models have no price, so the real spend is higher.",
       budget: "Budget",
       editBudget: "Edit budget",
-      budgetPlaceholder: "Unbounded",
+      budgetPlaceholder: "No limit",
       clearBudget: "Clear",
       budgetSaved: "Budget updated",
       own: "Own spend",

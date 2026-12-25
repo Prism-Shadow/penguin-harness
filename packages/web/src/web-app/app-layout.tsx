@@ -48,9 +48,10 @@ import {
   AlertDescription,
   AppShell,
   AppShellBody,
-  AppShellSkipLink,
   AppShellHeader,
+  AppShellSkipLink,
   Button,
+  CornerCount,
   Sidebar as KitSidebar,
   SidebarColumn,
   SidebarInset,
@@ -90,7 +91,6 @@ import { fadeIn, leaveInPlace, usePresence } from "../lib/swap-fade";
 import { ShellCard, ShellGround } from "./shell-fold";
 import { useTrafficLightsGrowth, WindowNav } from "./window-chrome";
 import { useWindowMaterial } from "./window-material";
-import { CornerCount } from "../components/ui/corner-mark";
 import { useDesktopMenu } from "./desktop-menu";
 import { ControlIcon } from "./sidebar/nav-icon";
 
@@ -697,7 +697,7 @@ function PhoneTopBar({ label, waiting }: { label: string; waiting: number }) {
         {waiting > 0 && (
           <CornerCount
             count={waiting}
-            className="static min-w-7 transition-opacity duration-(--duration-spring-effects-fast) ease-(--ease-spring-effects-fast) starting:opacity-0"
+            className="static ms-0 min-w-7 transition-opacity duration-(--duration-spring-effects-fast) ease-(--ease-spring-effects-fast) starting:opacity-0"
           />
         )}
       </SidebarTrigger>

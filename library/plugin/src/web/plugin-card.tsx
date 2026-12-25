@@ -329,6 +329,8 @@ export interface PluginCardProps {
    * install guide cannot say where the plugin goes yet, and its Install waits for the answer.
    */
   locating?: boolean;
+  /** This server's Agents could not be listed, in words: nobody says "no Agent" then. */
+  agentsUnread?: string;
   /** Whether there is a current Agent for quick start to open a draft on. */
   canQuickStart: boolean;
   /** Only an admin changes what the server runs. */
@@ -1189,6 +1191,14 @@ export function PluginCard(props: PluginCardProps) {
                     afterAbout: (
                       <InstalledOnSection
                         rows={installedOnRows}
+                        pending={props.pending === true}
+                        unread={
+                          props.agentsUnread ??
+                          targets
+                            .filter((t) => t.machine === null)
+                            .map((t) => props.failed?.get(t.key))
+                            .find((reason) => reason !== undefined)
+                        }
                         isOwner={props.isOwner}
                         {...(!props.blocked ? { onInstall: () => setInstallOpen(true) } : {})}
                         onUpdate={(key) => setPendingUpdate([key])}
@@ -1252,6 +1262,7 @@ export function PluginCard(props: PluginCardProps) {
           onAsk={() => props.onAskAdmin?.() ?? Promise.resolve()}
           libraryReady={plugin !== undefined}
           locating={props.locating === true}
+          {...(props.agentsUnread !== undefined ? { agentsUnread: props.agentsUnread } : {})}
           {...(props.onRefreshLibrary !== undefined
             ? { refreshLibrary: props.onRefreshLibrary }
             : {})}

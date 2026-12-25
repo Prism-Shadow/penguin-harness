@@ -13,6 +13,8 @@ interface TreeContextValue {
   setExpanded: (value: string, open: boolean) => void
   active: string | null
   setActive: (value: string) => void
+  /** Off: every group is open for good, with no chevrons. */
+  foldable: boolean
   /** Whether the tree has painted: a group mounted after that (children that loaded) grows in. */
   painted: React.RefObject<boolean>
 }
@@ -56,6 +58,7 @@ function Tree({
   expanded: expandedProp,
   defaultExpanded = [],
   onExpandedChange,
+  foldable = true,
   className,
   onKeyDown,
   ref,
@@ -69,6 +72,11 @@ function Tree({
   expanded?: string[]
   defaultExpanded?: string[]
   onExpandedChange?: (expanded: string[]) => void
+  /**
+   * `false` for a tree that is always open: no chevrons and no room for them, and a press on a
+   * parent only selects it.
+   */
+  foldable?: boolean
 }) {
   const [selected, setSelected] = useControllableState(valueProp, defaultValue)
   const [expanded, setExpandedState] = useControllableState(expandedProp, defaultExpanded)
@@ -117,9 +125,10 @@ function Tree({
       setExpanded,
       active,
       setActive,
+      foldable,
       painted,
     }),
-    [selected, select, expandedSet, setExpanded, active]
+    [selected, select, expandedSet, setExpanded, active, foldable]
   )
 
   function focusItem(el: HTMLElement | undefined) {
@@ -192,8 +201,11 @@ function Tree({
           const now = Date.now()
           t.text = now - t.at < 500 ? t.text + event.key.toLowerCase() : event.key.toLowerCase()
           t.at = now
-          const label = (el: HTMLElement) =>
-            el.querySelector('[data-slot="tree-item-label"]')?.textContent?.trim().toLowerCase() ?? ""
+          // A row that holds more than its name (an avatar, a status) marks the name.
+          const label = (el: HTMLElement) => {
+            const row = el.querySelector(":scope > [data-tree-row]")
+            return (row?.querySelector("[data-tree-name]") ?? row)?.textContent?.trim().toLowerCase() ?? ""
+          }
           const ordered = [...items.slice(index + (t.text.length > 1 ? 0 : 1)), ...items.slice(0, index + 1)]
           focusItem(ordered.find((el) => label(el).startsWith(t.text)))
         } else handled = false
@@ -254,7 +266,7 @@ function TreeItem({
 }) {
   const tree = useTree()
   const depth = React.useContext(DepthContext)
-  const isBranch = branch ?? React.Children.toArray(props.children).some(isGroup)
+  const isBranch = tree.foldable && (branch ?? React.Children.toArray(props.children).some(isGroup))
   const expanded = isBranch && tree.isExpanded(value)
   const selected = tree.selected === value
   const item = React.useMemo(
@@ -287,23 +299,26 @@ function TreeItem({
 /**
  * The item's row: what is drawn and clicked. A click selects the item and opens or closes a
  * branch. A branch draws a chevron at its start; a leaf keeps the same space, so names line up.
+ * `marked` keeps the fill it has under the pointer, for the row whose menu is open.
  */
 function TreeItemLabel({
   dropTarget,
+  marked,
   className,
   children,
   onClick,
   style,
   ...props
-}: React.ComponentProps<"div"> & { dropTarget?: boolean }) {
+}: React.ComponentProps<"div"> & { dropTarget?: boolean; marked?: boolean }) {
   const tree = useTree()
   const item = React.useContext(TreeItemContext)
   if (!item) throw new Error("TreeItemLabel must be used inside <TreeItem>.")
   return (
     <div
       data-slot="tree-item-label"
+      data-tree-row=""
       data-drop-target={dropTarget ? "" : undefined}
-      className={cn("pk-tree-item-label flex min-w-0 items-center", className)}
+      className={cn("pk-tree-item-label flex min-w-0 items-center", marked && "bg-muted", className)}
       style={{ "--tree-depth": item.depth, ...style } as React.CSSProperties}
       onClick={(event) => {
         onClick?.(event)
@@ -314,9 +329,11 @@ function TreeItemLabel({
       }}
       {...props}
     >
-      <span data-slot="tree-item-indicator" aria-hidden="true" className="pk-tree-item-indicator flex shrink-0 items-center justify-center">
-        {item.branch ? <ChevronRightIcon /> : null}
-      </span>
+      {tree.foldable && (
+        <span data-slot="tree-item-indicator" aria-hidden="true" className="pk-tree-item-indicator flex shrink-0 items-center justify-center">
+          {item.branch ? <ChevronRightIcon /> : null}
+        </span>
+      )}
       {children}
     </div>
   )
@@ -338,7 +355,7 @@ function TreeGroup(
   const tree = React.useContext(TreeContext)
   const item = React.useContext(TreeItemContext)
   const depth = React.useContext(DepthContext)
-  const requested = openProp ?? (item ? item.expanded : true)
+  const requested = openProp ?? (item && tree?.foldable !== false ? item.expanded : true)
   // A group that mounts open after the tree painted (children that just loaded) opens a moment
   // after it mounts, so it grows in like any other; groups there on load draw settled.
   const [late] = React.useState(() => tree?.painted.current ?? false)

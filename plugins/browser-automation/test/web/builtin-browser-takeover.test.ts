@@ -61,7 +61,6 @@ vi.mock("@prismshadow/penguin-ui", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@prismshadow/penguin-ui")>();
   return {
     ...actual,
-    toastSuccess: (text: string) => toasts.push(`success: ${text}`),
     toastError: (text: string) => toasts.push(`error: ${text}`),
   };
 });

@@ -65,10 +65,10 @@ import {
   TabsContent,
   TabsList,
   TabsTrigger,
+  useUnsavedChanges,
 } from "@prismshadow/penguin-kit";
 import { PlusIcon, TriangleAlertIcon } from "lucide-react";
 import { KeyRoundIcon } from "kubai-icons-react/line";
-import { useUnsavedChanges } from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
 import {
   formatDateTime,
@@ -383,9 +383,9 @@ function KeyRow({
         <ItemTitle className="font-normal">{record.name}</ItemTitle>
         <ItemDescription>
           <span className="font-mono">{record.prefix}…</span>
-          {" · "}
+          {S.todo.listSeparator}
           <KeyDay at={record.createdAt} say={S.agent.apiKeyCreated} locale={locale} />
-          {" · "}
+          {S.todo.listSeparator}
           {record.lastUsedAt === null ? (
             S.agent.apiKeyNever
           ) : (
