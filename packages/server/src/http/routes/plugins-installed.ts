@@ -18,10 +18,10 @@ import {
   linkPluginDirectory,
 } from "@prismshadow/penguin-library-plugin/install";
 import { indexChannelLookup } from "@prismshadow/penguin-library-plugin/registry";
-import { IndexSources } from "@prismshadow/penguin-library-plugin/index-config";
+import type { IndexSources } from "@prismshadow/penguin-library-plugin/index-config";
 import { offlineArchives } from "@prismshadow/penguin-library-plugin/offline-archives";
 import { pluginHostFrom } from "@prismshadow/penguin-library-plugin/host";
-import { Access, ProjectConfigStore } from "@prismshadow/penguin-library-project";
+import type { Access, ProjectConfigStore } from "@prismshadow/penguin-library-project";
 
 import {
   installNamedOrChanneled,

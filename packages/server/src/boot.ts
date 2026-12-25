@@ -13,7 +13,7 @@ import path from "node:path";
 import type { Instance } from "@prismshadow/penguin-core/kernel";
 import { HmrHost, hmrMain, type Hmr } from "@prismshadow/penguin-hmr";
 import type { Auth } from "@prismshadow/penguin-library-auth";
-import { openDatabase } from "@prismshadow/penguin-library-db";
+import { openDatabase } from "@prismshadow/penguin-library-db/database";
 import { originRule } from "@prismshadow/penguin-library-http/public-origin";
 import type { Errors } from "@prismshadow/penguin-library-observability";
 import { loopbackHostRoles } from "@prismshadow/penguin-library-platform/preview-token";

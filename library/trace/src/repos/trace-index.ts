@@ -3,7 +3,7 @@
  * services/trace-index.ts for the cache rules). Pure row access — reconciliation
  * policy (mtime gates, head-reads) lives in the service.
  */
-import { normalizeSessionSource } from "@prismshadow/penguin-core";
+import { normalizeSessionSource } from "@prismshadow/amsp/records";
 import type { SessionSource } from "@prismshadow/amsp";
 
 import type { RecordedSource } from "@prismshadow/penguin-library-session/listing";

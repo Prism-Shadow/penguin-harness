@@ -14,3 +14,4 @@
  * - `./vocabulary` - the HTTP wire shapes (the API contract re-exports them).
  */
 export { MessagingBindings, MessagingConversations } from "./messaging.js";
+export { default } from "./plugin.js";

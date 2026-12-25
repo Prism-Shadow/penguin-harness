@@ -21,9 +21,6 @@
   "main": "./dist/index.js",
   "exports": {
     "./package.json": "./package.json",
-    "./plugin": {
-      "import": "./dist/plugin.js"
-    },
     "./agent": {
       "types": "./dist/agent.d.ts",
       "import": "./dist/agent.js"
@@ -323,7 +320,7 @@
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run --passWithNoTests",
-    "build": "tsup && node ../../scripts/lib/app-plugins.mjs ."
+    "build": "pek build --sources src --exclude \"src/web/**\" && tsup"
   },
   "dependencies": {
     "@prismshadow/amsp": "workspace:*",

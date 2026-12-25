@@ -12,11 +12,8 @@ import { PluginConfig } from "@prismshadow/penguin-library-plugin/config";
 import type { SettingsGroupStatus } from "@prismshadow/penguin-library-plugin/config-page";
 import { PluginModules } from "@prismshadow/penguin-library-plugin/mechanisms";
 import type { PluginConfigNotice } from "@prismshadow/penguin-library-plugin/types";
-import {
-  AgentStateEngines,
-  AgentStateHistoryModule,
-  DEFAULT_PREFERRED_ENGINE,
-} from "@prismshadow/penguin-library-workbench/engines";
+import type { AgentStateEngines } from "@prismshadow/penguin-library-workbench/engines";
+import { DEFAULT_PREFERRED_ENGINE } from "@prismshadow/penguin-library-workbench/ports";
 
 export const AGENT_STATE_HISTORY_GROUP = "agent-state-history";
 
@@ -73,7 +70,7 @@ function cleanEngineVersion(label: string): string {
 })
 export class AgentStateHistorySettings {
   @Use() private readonly pluginConfig!: PluginConfig;
-  @Use(AgentStateHistoryModule) private readonly engines!: AgentStateEngines;
+  @Use() private readonly engines!: AgentStateEngines;
 
   setup(): void {
     const apply = (values: Record<string, unknown>): void => {
@@ -90,7 +87,7 @@ export class AgentStateHistorySettings {
   },
 })
 export class AgentStateHistorySettingsStatus {
-  @Use(AgentStateHistoryModule) private readonly engines!: AgentStateEngines;
+  @Use() private readonly engines!: AgentStateEngines;
   @Use() private readonly pluginModules!: PluginModules;
   @Bind("agent-state-history.status") status!: SettingsGroupStatus;
 

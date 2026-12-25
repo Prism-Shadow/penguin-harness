@@ -11,3 +11,4 @@
 export * from "./machine.js";
 export * from "./browser-extensions.js";
 export * from "./builtin-browser-vocab.js";
+export { default } from "./plugin.js";

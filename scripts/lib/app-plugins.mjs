@@ -1,41 +1,48 @@
 /**
- * Build and staging helpers for ordinary `./plugin` entries exported by first-party workspace
- * library packages selected solely via `packages/server/package.json`.
+ * Selection and dev/release staging helpers for first-party workspace library packages that
+ * contribute Penguin Modules via their standard ESM default export (`dist/index.js` +
+ * `ifaces.json`), selected solely via `packages/server/package.json` and each package's generated
+ * `ifaces.json` declaration (the same rule as `packages/core/src/plugin/kinds.ts`).
+ *
+ * Package compilation belongs to each package's own `build` script (`pnpm --dir <dir> build`),
+ * and tarball packing belongs to stock `npm pack --json --pack-destination <outDir>`.
  */
-import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import fsp from "node:fs/promises";
-import { createRequire } from "node:module";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
-import { ESM_CJS_BANNER } from "../esm-cjs-banner.mjs";
 
 export const APP_PLUGINS_DIR = "app-plugins";
 export const APP_PLUGINS_MANIFEST = path.join("packages", "server", "package.json");
 export const REQUIRED_APP_PLUGINS_DEFINE = "__PENGUIN_REQUIRED_APP_PLUGINS__";
 
 const LIBRARY_PREFIX = "@prismshadow/penguin-library-";
+const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 
-function pluginExportEntry(exp) {
-  const raw =
-    typeof exp === "string"
-      ? exp
-      : exp && typeof exp === "object" && !Array.isArray(exp)
-        ? (exp.import ?? exp.default ?? null)
-        : null;
-  if (typeof raw !== "string") return null;
-  const rel = raw.replace(/^\.\//, "").replace(/\\/g, "/");
-  if (
-    !rel ||
-    rel.startsWith("/") ||
-    rel.split("/").some((s) => s === ".." || s === "node_modules")
-  ) {
-    throw new Error(`Invalid ./plugin export path '${raw}'`);
+/** Whether `dir/ifaces.json` declares Penguin Modules (matches `core/src/plugin/kinds.ts`). */
+function declaresRuntimeModules(dir, { name, files }) {
+  const shipsTable =
+    files === undefined || files.includes("ifaces.json") || files.includes("./ifaces.json");
+  if (!shipsTable) return false;
+  const tablePath = path.join(dir, "ifaces.json");
+  let raw;
+  try {
+    raw = fs.readFileSync(tablePath, "utf8");
+  } catch (err) {
+    if (err?.code !== "ENOENT") throw err;
+    // The pack list promises an artifact; only its contents can declare modules.
+    if (files === undefined) return false;
+    throw new Error(
+      `${name} is missing generated ifaces.json (${tablePath}): run pnpm --filter ${name} build first`,
+    );
   }
-  return rel;
+  const table = JSON.parse(raw);
+  const plugin = table?.plugin;
+  const modules = Array.isArray(plugin?.modules) ? plugin.modules.length : 0;
+  const replaces = Array.isArray(plugin?.replaces) ? plugin.replaces.length : 0;
+  return modules + replaces > 0;
 }
 
-/** Direct first-party library workspace deps of `packages/server/package.json` exposing `./plugin`. */
+/** Direct first-party library workspace deps of `packages/server/package.json` declaring modules in `ifaces.json`. */
 export function libraryPluginPackages(root) {
   const manifestPath = path.join(root, APP_PLUGINS_MANIFEST);
   if (!fs.existsSync(manifestPath)) return [];
@@ -59,9 +66,8 @@ export function libraryPluginPackages(root) {
     }
     const pkg = JSON.parse(fs.readFileSync(pkgFile, "utf8"));
     if (pkg.name !== name) throw new Error(`Expected ${name} at ${pkgFile}, found ${pkg.name}`);
-    const entry = pluginExportEntry(pkg.exports?.["./plugin"]);
-    if (entry === null) continue;
-    out.push({ name: pkg.name, version: pkg.version, dir, entry, files: [entry, "ifaces.json"] });
+    if (!declaresRuntimeModules(dir, pkg)) continue;
+    out.push({ name: pkg.name, version: pkg.version, dir, entry: "dist/index.js" });
   }
   return out;
 }
@@ -76,100 +82,49 @@ export function buildAppPluginsDefine(root) {
   return { [REQUIRED_APP_PLUGINS_DEFINE]: JSON.stringify(declaredAppPluginNames(root)) };
 }
 
-/** Compiles a library package's `./plugin` artifact: `penguin-kit` (`ifaces.json`) + esbuild ESM bundle. */
-export function buildLibraryPlugin(pluginDir, root, env = process.env) {
-  const dir = path.resolve(pluginDir);
-  const pkg = JSON.parse(fs.readFileSync(path.join(dir, "package.json"), "utf8"));
-  const entry = pluginExportEntry(pkg.exports?.["./plugin"]);
-  if (entry === null) throw new Error(`${pkg.name} does not expose a ./plugin export`);
-
-  const kit = spawnSync(
-    process.execPath,
-    [
-      path.join(root, "scripts", "penguin-kit.mjs"),
-      "build",
-      "--project",
-      "tsconfig.json",
-      "--sources",
-      "src",
-      "--exclude",
-      "src/web/**",
-      "--out",
-      "ifaces.json",
-    ],
-    { cwd: dir, stdio: "inherit", env },
+/** Container `app-plugins/package.json` declaring exact library names and versions (no bodies). */
+export function appPluginsContainerManifest(plugins) {
+  const dependencies = Object.fromEntries(
+    [...plugins].sort((a, b) => cmp(a.name, b.name)).map((p) => [p.name, p.version]),
   );
-  if (kit.status !== 0) {
-    throw new Error(`penguin-kit build failed for ${pkg.name} (exit ${kit.status ?? 1})`);
-  }
-
-  const esbuild = createRequire(path.join(root, "package.json"))("esbuild");
-  const result = esbuild.buildSync({
-    entryPoints: [path.join(dir, "src", "plugin.ts")],
-    outfile: path.join(dir, entry),
-    bundle: true,
-    format: "esm",
-    platform: "node",
-    target: "node24",
-    tsconfig: path.join(dir, "tsconfig.json"),
-    sourcemap: "external",
-    metafile: true,
-    banner: { js: ESM_CJS_BANNER },
-    absWorkingDir: dir,
-  });
-  fs.writeFileSync(path.join(dir, "dist", "metafile-plugin.json"), JSON.stringify(result.metafile));
+  return { private: true, dependencies };
 }
 
-/** Stages built library plugins into flat `destDir/<name>/` with minimal metadata and `destDir/package.json`. */
-export async function stageAppPlugins(destDir, plugins) {
-  await fsp.rm(destDir, { recursive: true, force: true });
-  await fsp.mkdir(destDir, { recursive: true });
-  const dependencies = {};
+/** Verifies every plugin in `plugins` has its built manifest, entry, and `ifaces.json` on disk. */
+export function assertAppPluginsBuilt(plugins) {
   for (const plugin of plugins) {
-    const entry = plugin.entry ?? plugin.files.find((f) => f !== "ifaces.json") ?? "dist/plugin.js";
-    const target = path.join(destDir, ...plugin.name.split("/"));
-    await fsp.mkdir(path.join(target, "dist"), { recursive: true });
-    for (const [srcRel, dstRel] of [
-      [entry, path.join("dist", "index.js")],
-      ["ifaces.json", "ifaces.json"],
-    ]) {
-      if (srcRel.split(/[\\/]/).includes("node_modules")) {
-        throw new Error(`${plugin.name} artifact '${srcRel}' must not reference node_modules`);
+    const entry = plugin.entry ?? "dist/index.js";
+    for (const rel of ["package.json", entry, "ifaces.json"]) {
+      if (rel.split(/[\\/]/).includes("node_modules")) {
+        throw new Error(`${plugin.name} artifact '${rel}' must not reference node_modules`);
       }
-      const from = path.join(plugin.dir, srcRel);
+      const from = path.join(plugin.dir, rel);
       if (!fs.existsSync(from)) {
         throw new Error(
-          `${plugin.name} is missing built artifact '${srcRel}' (${from}): run its build first`,
+          `${plugin.name} is missing built artifact '${rel}' (${from}): run pnpm --filter ${plugin.name} build first`,
         );
       }
-      await fsp.copyFile(from, path.join(target, dstRel));
     }
-    const manifest = {
-      name: plugin.name,
-      version: plugin.version,
-      type: "module",
-      main: "./dist/index.js",
-      exports: { ".": { import: "./dist/index.js" }, "./package.json": "./package.json" },
-    };
-    await fsp.writeFile(
-      path.join(target, "package.json"),
-      `${JSON.stringify(manifest, null, 2)}\n`,
-    );
-    dependencies[plugin.name] = plugin.version;
   }
-  await fsp.writeFile(
-    path.join(destDir, "package.json"),
-    `${JSON.stringify({ private: true, dependencies }, null, 2)}\n`,
-  );
-  return dependencies;
 }
 
-const SCRIPT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const target = process.argv[2];
-  if (!target) {
-    console.error("Usage: node scripts/lib/app-plugins.mjs <library-dir>");
-    process.exit(2);
+/** Verify the complete set before replacing the host's installed app plugins. */
+export async function stageAppPlugins(destDir, plugins) {
+  assertAppPluginsBuilt(plugins);
+  await fsp.rm(destDir, { recursive: true, force: true });
+  await fsp.mkdir(destDir, { recursive: true });
+  for (const plugin of plugins) {
+    const target = path.join(destDir, ...plugin.name.split("/"));
+    await fsp.mkdir(target, { recursive: true });
+    for (const rel of ["package.json", "ifaces.json", "dist"]) {
+      const from = path.join(plugin.dir, rel);
+      await fsp.cp(from, path.join(target, rel), { recursive: true });
+    }
   }
-  buildLibraryPlugin(path.resolve(target), SCRIPT_ROOT);
+  const container = appPluginsContainerManifest(plugins);
+  await fsp.writeFile(
+    path.join(destDir, "package.json"),
+    `${JSON.stringify(container, null, 2)}\n`,
+  );
+  return container.dependencies;
 }

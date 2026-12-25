@@ -14,6 +14,7 @@
   },
   "files": [
     "dist",
+    "ifaces.json",
     "LICENSE",
     "src/web",
     "tsconfig.web.json",
@@ -24,6 +25,10 @@
   "type": "module",
   "exports": {
     "./package.json": "./package.json",
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
     "./builtin": {
       "types": "./dist/builtin.d.ts",
       "import": "./dist/builtin.js"
@@ -47,6 +52,10 @@
     "./config": {
       "types": "./dist/config.d.ts",
       "import": "./dist/config.js"
+    },
+    "./config-table": {
+      "types": "./dist/config-table.d.ts",
+      "import": "./dist/config-table.js"
     },
     "./config-page": {
       "types": "./dist/config-page.d.ts",
@@ -308,7 +317,7 @@
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run --passWithNoTests",
-    "build": "tsup"
+    "build": "pek build --sources src --exclude \"src/web/**\" && tsup"
   },
   "dependencies": {
     "@prismshadow/penguin-core": "workspace:*",
@@ -345,5 +354,6 @@
   "engines": {
     "node": ">=24"
   },
-  "private": true
+  "private": true,
+  "main": "./dist/index.js"
 }

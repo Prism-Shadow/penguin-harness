@@ -110,14 +110,16 @@ const BOOT_FAILED =
 export class PluginModulesService implements PluginModules {
   readonly #apply: (change: ReassemblyChange) => Promise<boolean>;
 
-  constructor(apply: (change: ReassemblyChange) => Promise<boolean>) {
+  constructor(
+    apply: (change: ReassemblyChange) => Promise<boolean>,
+    private readonly machineId: string,
+  ) {
     this.#apply = apply;
   }
 
   @Use() private readonly config!: PluginProcessConfig;
   @Use() private readonly hmr!: PluginHmr;
   @Use() private readonly projectConfig!: ProjectConfigStore;
-  @Use() private readonly machineIdSource!: PluginMachineId;
   @Use() private readonly library!: PluginLibrary;
   @Use() private readonly ledger!: PluginModuleRequests;
   /** Which Projects each preinstalled module was handled for (PRFC-0030). */
@@ -128,11 +130,9 @@ export class PluginModulesService implements PluginModules {
   @Use() private readonly channels!: PluginChannels;
   @Use() private readonly log!: PluginLog;
   @Use() private readonly clock!: PluginClock;
-  private machineId = "";
   private tables!: PluginTableEdits;
 
   setup() {
-    this.machineId = this.machineIdSource.ownId();
     this.tables = pluginTableEdits({
       machineId: this.machineId,
       projectConfig: this.projectConfig,

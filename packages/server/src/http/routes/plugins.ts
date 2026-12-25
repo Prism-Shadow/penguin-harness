@@ -24,7 +24,7 @@ import type { PluginLibrary } from "@prismshadow/penguin-library-plugin/library-
 import { pluginBases } from "@prismshadow/penguin-library-plugin/loader";
 import { offlineArchives } from "@prismshadow/penguin-library-plugin/offline-archives";
 import { pluginsPrefix } from "@prismshadow/penguin-library-plugin/install";
-import { IndexSources } from "@prismshadow/penguin-library-plugin/index-config";
+import type { IndexSources } from "@prismshadow/penguin-library-plugin/index-config";
 import type { CachedRegistry, IndexSnapshot } from "@prismshadow/penguin-library-plugin/registry";
 import { agentHooksRoutes } from "@prismshadow/penguin-library-plugin/routes/hooks";
 import {

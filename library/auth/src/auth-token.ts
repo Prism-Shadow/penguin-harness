@@ -7,7 +7,7 @@
 import path from "node:path";
 import fs from "node:fs";
 import type { DatabaseSync } from "node:sqlite";
-import { openExistingDatabase } from "@prismshadow/penguin-library-db";
+import { openExistingDatabase } from "@prismshadow/penguin-library-db/database";
 import { AuthSessionsRepo } from "./repos/auth-sessions.js";
 import type { SessionViaValue } from "./repos/auth-sessions.js";
 import { UsersRepo } from "./repos/users.js";

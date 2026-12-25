@@ -34,14 +34,16 @@ export * from "@prismshadow/penguin-library-plugin/plugin-modules-service";
 export class PluginModulesServiceProvider {
   readonly #apply: (change: ReassemblyChange) => Promise<boolean>;
 
-  constructor(apply: (change: ReassemblyChange) => Promise<boolean>) {
+  constructor(
+    apply: (change: ReassemblyChange) => Promise<boolean>,
+    private readonly machineId: string,
+  ) {
     this.#apply = apply;
   }
 
   @Use() private readonly config!: Config;
   @Use() private readonly hmr!: Hmr;
   @Use() private readonly projectConfig!: ProjectConfigStore;
-  @Use() private readonly machineId!: PluginMachineId;
   @Use() private readonly library!: PluginLibrary;
   @Use() private readonly ledger!: PluginModuleRequests;
   @Use() private readonly preinstalls!: PluginModulePreinstalls;
@@ -55,18 +57,12 @@ export class PluginModulesServiceProvider {
 
   setup() {
     const channels = this.channels;
-    const machineId = this.machineId;
     this.pluginModules = assemblePluginModulesService({
       config: this.config,
       hmr: this.hmr,
       apply: this.#apply,
       projectConfig: this.projectConfig,
-      // This server's machine id, over the machines domain (which owns the repo and the
-      // mint-on-first-boot): the plugin service reads it through the port, it never
-      // touches the database itself.
-      machineIdSource: {
-        ownId: () => machineId.ownId(),
-      },
+      machineId: this.machineId,
       library: this.library,
       ledger: this.ledger,
       preinstalls: this.preinstalls,

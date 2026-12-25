@@ -20,3 +20,4 @@ export type { SessionVia, UserInfo } from "./auth.js";
 export { UserDraftsStore, BackgroundImageStore } from "./account-data.js";
 export type { DraftWrite } from "./account-data.js";
 export type { UserRow } from "./repos/users.js";
+export { default } from "./plugin.js";

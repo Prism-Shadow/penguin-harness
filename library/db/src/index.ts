@@ -12,16 +12,6 @@
  * - `./schema` — the table-creation SQL (SCHEMA_SQL), importable without opening anything.
  * - `./migrations` — the ledger: MIGRATIONS, migrate, rollbackTo, the Migration shape.
  */
-import type { DatabaseSync } from "node:sqlite";
-import {
-  Interface,
-  Module,
-  Opaque,
-  Provide,
-  type ClassCtx,
-  type Slot,
-} from "@prismshadow/penguin-core/kernel";
-
 export {
   openBareDatabase,
   openDatabase,
@@ -31,33 +21,6 @@ export {
 export { ensureColumn } from "./migrations/migration.js";
 export type { Migration } from "./migrations/migration.js";
 export { withSavepoint } from "./savepoint.js";
-
-/** The SQLite handle (single-writer, one per process). Statements are host objects. */
-@Interface()
-export abstract class Db {
-  abstract prepare(sql: string): Opaque<"StatementSync", ReturnType<DatabaseSync["prepare"]>>;
-  abstract exec(sql: string): void;
-}
-
-export interface DbSlots {
-  /** Idempotent table and index creation SQL, independent of contribution order. */
-  schemas: Slot<{}, string>;
-}
-
-/** Contribute schemas to the host connection before publishing its query capability. */
-@Module()
-export class DbModule {
-  @Provide() db!: Db;
-  constructor(private readonly raw: DatabaseSync) {}
-
-  setup(ctx: ClassCtx) {
-    for (const { id, code } of ctx.contributions.schemas ?? []) {
-      if (typeof code !== "string") throw new TypeError(`Expected SQL for schema '${id}'`);
-      this.raw.exec(code);
-    }
-    this.db = {
-      prepare: this.raw.prepare.bind(this.raw),
-      exec: this.raw.exec.bind(this.raw),
-    };
-  }
-}
+export { Db, DbModule, PLATFORM_DB_RESOURCE_ID } from "./module.js";
+export type { DbSlots } from "./module.js";
+export { default } from "./plugin.js";

@@ -32,7 +32,7 @@ export interface PluginModulesServiceDeps {
   hmr: PluginHmr;
   apply: (change: ReassemblyChange) => Promise<boolean>;
   projectConfig: ProjectConfigStore;
-  machineIdSource: PluginMachineId;
+  machineId: string;
   library: PluginLibrary;
   ledger: PluginModuleRequests;
   /** Which Projects each preinstalled module was handled for (PRFC-0030). */
@@ -48,8 +48,8 @@ export interface PluginModulesServiceDeps {
 
 /** Builds the service: keeps `apply` private on the instance, writes the remaining ports, then runs setup. */
 export function assemblePluginModulesService(deps: PluginModulesServiceDeps): PluginModulesService {
-  const { apply, ...ports } = deps;
-  const service: PluginModulesService = new PluginModulesService(apply);
+  const { apply, machineId, ...ports } = deps;
+  const service = new PluginModulesService(apply, machineId);
   Object.assign(service, ports);
   service.setup();
   return service;
