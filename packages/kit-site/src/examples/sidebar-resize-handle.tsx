@@ -63,7 +63,7 @@ export default function SidebarResizeHandleDemo() {
       <SidebarInset>
         <header className="flex h-12 items-center gap-2 border-b px-3">
           <SidebarTrigger>
-            <NavIcon icon={SidebarIcon} className="pk-rtl-flip" />
+            <NavIcon icon={SidebarIcon} />
           </SidebarTrigger>
           <span className="text-muted-foreground text-sm">
             {width ? `Sidebar width: ${width}px` : "Drag the sidebar’s edge"}

@@ -10,6 +10,7 @@ export const componentZh: Record<string, string> = {
   alert: "提示",
   "animated-number": "动态数字",
   "app-shell": "应用外壳",
+  "app-title-row": "应用标题行",
   "aspect-ratio": "宽高比",
   attachment: "附件",
   avatar: "头像",

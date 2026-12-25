@@ -305,7 +305,7 @@ async function sync() {
   }
   if (ids.length === 0) {
     report.note =
-      "The install wrote no workbench: check that src/index.ts declares it and that penguin plugin build printed no warning about it.";
+      "The install wrote no workbench: check that src/index.ts declares it, that penguin plugin build printed no warning about it, and that the name isn't the name of a plugin that is there already.";
     ok = false;
   }
   console.log(JSON.stringify(report, null, 2));

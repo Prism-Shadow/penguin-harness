@@ -202,6 +202,8 @@ function files() {
   const tracked = execFileSync("git", ["ls-files", "-z"], { cwd: ROOT, encoding: "utf8" });
   return tracked.split("\0").filter((file) => {
     if (/(^|\/)(test|tests|e2e|vendor|dist)\/|CHANGELOG|\.gen\.|\.test\./.test(file)) return false;
+    // Copies of the component kit's own pages, whose examples tell of made-up apps.
+    if (file.startsWith("plugins/agent-development/skills/penguin-plugin/kit/")) return false;
     if (/^packages\/docs\/content\/.*\.md$|^README[^/]*\.md$/.test(file)) return true;
     if (/^plugins\/.*(\.md|\/package\.json)$/.test(file)) return true;
     if (/^\.agents\/skills\/penguin-[^/]*\/.*\.md$/.test(file)) return true;
