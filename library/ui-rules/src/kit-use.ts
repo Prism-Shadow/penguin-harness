@@ -110,6 +110,11 @@ const NAMED = /var\(--|--spacing\(|^--/;
 const SHAPED = /^rounded(?!-none)(-|$)/;
 const GROUND =
   /^(bg-(?!transparent|none|clip|origin|cover|center|no-repeat|\[length)|shadow(-|$)|ring(-|$)|border(-[trblxyse])?(-\d)?$|border-(border|input|line|muted|primary))/;
+/** A line, a ring or a shadow all around: a box, also where its corners are square. */
+const FRAMED = /^(border(-[1-9])?|ring(-[1-9])?|shadow(-(?!none)\w+)?)$/;
+const FILLED = /^bg-(?!transparent|none|clip|origin|cover|center|no-repeat|\[length)/;
+/** As thin as a bar, a line, a mark or a dot. */
+const THIN = /^(h|w|size)-(px|[0-6](\.5)?|\[.*\])$/;
 /** What a part has from the library: a line, a shadow, a ground. How round it is, the screen may say. */
 const FRAME =
   /^(border(-[trblxy])?(-[1-9])?|border-dashed|ring(-[1-9])?|shadow(-(?!none)\w+)?|bg-(?!transparent|none|clip|origin|cover|center|no-repeat|\[length)\S+)$/;
@@ -140,6 +145,20 @@ export const MAKES_A_PART: ReadonlySet<HandKind> = new Set([
   "frame",
   "reach",
 ]);
+
+/**
+ * A part without round corners: a frame all around, a bar or a mark in a colour of its own, a row
+ * that lights up. The ground of a whole page or of one side of it is no part.
+ */
+function square(own: readonly ClassToken[], tag: string): boolean {
+  const at = (c: ClassToken) => !c.variants.some((v) => /^(before|after|placeholder)$/.test(v));
+  const has = (pattern: RegExp, still = false) =>
+    own.some((c) => pattern.test(c.utility) && at(c) && (!still || c.variants.length === 0));
+  if (has(FRAMED, true) && !has(/^(border|ring|shadow)-transparent$/, true)) return true;
+  if (has(/^bg-accent(-|\/|$)/)) return true;
+  const painted = /\bstyle=\{\{[^}]*\bbackground(Color)?\b/.test(tag);
+  return (has(FILLED) && has(THIN)) || (painted && (has(THIN) || has(SHAPED)));
+}
 
 /** The part a box by hand most looks like, from its tag and what it wears. */
 function nearest(tag: string, own: readonly ClassToken[]): string {
@@ -377,7 +396,8 @@ export function kitUse(
       const looks = own.some((c) => LOOK.test(c.utility));
       const still = own.filter((c) => c.variants.length === 0);
       const box =
-        still.some((c) => SHAPED.test(c.utility)) && own.some((c) => GROUND.test(c.utility));
+        (still.some((c) => SHAPED.test(c.utility)) && own.some((c) => GROUND.test(c.utility))) ||
+        square(own, source.text.slice(element.at, element.open));
       // A `role="alert"` that is no box only speaks: the text says how it looks.
       if (typeof role === "string" && Object.hasOwn(ROLES, role) && (role !== "alert" || box))
         put("role", element.at, `role="${role}"`, ROLES[role]);
@@ -408,9 +428,11 @@ export function kitUse(
     // A box kept in a constant, or handed to a part for something inside it.
     for (const { classes, element } of source.classes) {
       const still = classes.filter((c) => c.variants.length === 0);
-      if (element !== null || source.kind === "style" || !still.some((c) => SHAPED.test(c.utility)))
-        continue;
-      if (!classes.some((c) => GROUND.test(c.utility))) continue;
+      if (element !== null || source.kind === "style") continue;
+      const round = still.some((c) => SHAPED.test(c.utility));
+      // One or two words may be anything: `"ring"` is also the name of a chart.
+      const edged = classes.length > 2 && square(classes, "");
+      if (!(round && classes.some((c) => GROUND.test(c.utility))) && !edged) continue;
       const near = nearest("div", classes);
       const known = library.components.has(near) ? near : undefined;
       put("box", classes[0]!.at, classes.map((c) => c.token).join(" "), known);

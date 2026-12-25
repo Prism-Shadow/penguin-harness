@@ -36,6 +36,7 @@ import {
   Listbox,
   ListboxOption,
   MatchText,
+  Separator,
   Tooltip,
   TooltipContent,
   cn,
@@ -319,7 +320,7 @@ export function PickerList({
               style={line(index)}
               className="absolute inset-x-2.5 flex items-center"
             >
-              <span className="h-px flex-1 bg-border" />
+              <Separator className="flex-1" />
             </div>
           ) : null,
         )}

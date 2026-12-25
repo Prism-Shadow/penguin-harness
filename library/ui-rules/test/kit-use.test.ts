@@ -62,6 +62,28 @@ describe("what is made by hand", () => {
     expect(kinds(text)).toEqual(["box", "box"]);
   });
 
+  it.each([
+    ["a frame with square corners", '<div className="border p-3" />'],
+    ["a bar", '<div className="h-1 w-full bg-muted" />'],
+    ["a line", '<span className="h-px flex-1 bg-border" />'],
+    ["a row that lights up", '<li className="px-2 hover:bg-accent" />'],
+    [
+      "a bar in a colour of its own",
+      '<i className="h-2 rounded-full" style={{ background: c }} />',
+    ],
+  ])("finds a part without round corners: %s", (_, text) => {
+    expect(kinds(wrap(text))).toEqual(["box"]);
+  });
+
+  it.each([
+    ["the ground of a page", '<main className="h-full bg-background p-4" />'],
+    ["a bar across a page", '<div className="border-b bg-background px-4 py-2" />'],
+    ["a frame nobody sees", '<div className="border border-transparent p-2" />'],
+    ["a line before a word", '<p className="before:h-px before:bg-border" />'],
+  ])("leaves alone: %s", (_, text) => {
+    expect(kinds(wrap(text))).toEqual([]);
+  });
+
   it("finds own CSS over a part, and leaves other CSS alone", () => {
     const css = '[data-slot="item-content"] { color: red }\n.mine { color: red }\n';
     const { hands } = kitUse([{ path: "library/x/src/web/a.css", text: css }], KIT);

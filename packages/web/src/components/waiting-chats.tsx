@@ -58,11 +58,10 @@ export function WaitingChats({
   const label = chats.length === 1 ? S.chat.start.waiting : S.chat.start.waitingCount(chats.length);
   const row = {
     type: "button",
-    variant: "ghost",
-    className: cn(
-      "h-10 w-full min-w-0 justify-start gap-3 px-3 font-normal ring-1 ring-edge-soft",
-      className,
-    ),
+    variant: "outline",
+    size: "lg",
+    align: "start",
+    className: cn("min-w-0 gap-3", className),
     "aria-label": `${label}: ${title(first)}`,
   } as const;
   const body = (menu: boolean) => (
