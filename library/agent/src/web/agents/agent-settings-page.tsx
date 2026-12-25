@@ -47,9 +47,9 @@ import {
   EmptyMedia,
   EmptyTitle,
   cn,
+  toast,
 } from "@prismshadow/penguin-kit";
 import { BotOffIcon } from "lucide-react";
-import { toastSuccess } from "@prismshadow/penguin-ui";
 
 import * as api from "@prismshadow/penguin-web/internal";
 import {
@@ -307,7 +307,7 @@ export function AgentSettingsPage() {
 
   /** Config reset succeeded: the whole system_config.yaml was replaced, so reload every tab's data (and the list's tool counts). */
   const onConfigReset = useCallback(() => {
-    toastSuccess(S.agent.resetConfigDone);
+    toast.success(S.agent.resetConfigDone);
     void load();
     void reloadAgents();
   }, [load, reloadAgents]);
@@ -343,7 +343,7 @@ export function AgentSettingsPage() {
           update.agentsMd === undefined &&
           Object.keys(changed).length === 1 &&
           changed.compaction !== undefined;
-        toastSuccess(compactionOnly ? S.agent.savedTakesEffectNow : S.agent.savedTakesEffect);
+        toast.success(compactionOnly ? S.agent.savedTakesEffectNow : S.agent.savedTakesEffect);
         // Name/description changes affect the breadcrumb and list display, an author change
         // moves the card to another group, and a builtin-tools change moves its tool count.
         if (
@@ -651,7 +651,7 @@ function OverviewTab({
       const res = await api.kernelUpdateAgentConfig(projectId, agentId, machineId);
       setKernelOpen(false);
       setKernelResult(res);
-      toastSuccess(S.agent.kernelUpdateDone(res.kernelVersion, res.advanced.length));
+      toast.success(S.agent.kernelUpdateDone(res.kernelVersion, res.advanced.length));
       onKernelUpdated();
     } catch (e) {
       toastApiError(e);

@@ -22,14 +22,8 @@
 import { useId, useState, type ReactNode } from "react";
 
 import {
-  discardUnsaved,
-  useCopied,
-  useFormDraft,
-  useGuardedClose,
-  useUiStrings,
-} from "@prismshadow/penguin-ui";
-import {
   Button,
+  CopyButton,
   Dialog,
   DialogBody,
   DialogContent,
@@ -48,8 +42,11 @@ import {
   SegmentedItem,
   Spinner,
   Textarea,
+  discardUnsaved,
+  useFormDraft,
+  useGuardedClose,
 } from "@prismshadow/penguin-kit";
-import { CheckIcon, CopyIcon, UploadIcon } from "lucide-react";
+import { UploadIcon } from "lucide-react";
 import { ConfirmDialog } from "./kit-parts";
 import { ApiError, useAgentLocation, S, failureNode } from "@prismshadow/penguin-web/internal";
 import { useAiBridge } from "@prismshadow/penguin-web/internal-hub";
@@ -157,10 +154,6 @@ export function ChatOrZipImportDialog<T>({
   const trimmedSource = source.trim();
   const chatPrompt = buildPrompt(trimmedSource || strings.importSourceToken);
 
-  // Copy feedback lives at the button (the shared copy convention): its glyph flips to the check
-  // while copied — no toast, and the button label never changes.
-  const promptCopy = useCopied();
-  const uiStrings = useUiStrings();
   const sourceId = useId();
   const sourceHintId = useId();
   const promptId = useId();
@@ -349,20 +342,15 @@ export function ChatOrZipImportDialog<T>({
           </DialogBody>
           <DialogFooter>
             {way === "chat" && (
-              <>
-                <Button
-                  variant="outline"
-                  className="sm:me-auto"
-                  disabled={trimmedSource === ""}
-                  onClick={() => promptCopy.flash(buildPrompt(trimmedSource))}
-                >
-                  {promptCopy.copied ? <CheckIcon aria-hidden /> : <CopyIcon aria-hidden />}
-                  {strings.importCopyPrompt}
-                </Button>
-                <span className="sr-only" aria-live="polite" aria-atomic="true">
-                  {promptCopy.copied ? uiStrings.copied : ""}
-                </span>
-              </>
+              <CopyButton
+                variant="outline"
+                size="default"
+                className="sm:me-auto"
+                disabled={trimmedSource === ""}
+                value={() => buildPrompt(trimmedSource)}
+              >
+                {strings.importCopyPrompt}
+              </CopyButton>
             )}
             <Button variant="outline" disabled={uploading} onClick={requestClose}>
               {S.common.cancel}

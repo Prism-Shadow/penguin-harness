@@ -24,7 +24,7 @@ import { createElement, isValidElement, type ReactElement, type ReactNode } from
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router";
 import { describe, expect, it, vi } from "vitest";
-import { Button } from "@prismshadow/penguin-ui";
+import { Button } from "@prismshadow/penguin-kit";
 import {
   AgentCard,
   AgentNameLink,

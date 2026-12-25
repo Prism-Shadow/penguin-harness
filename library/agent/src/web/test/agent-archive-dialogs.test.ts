@@ -22,7 +22,6 @@
 import { createElement as h } from "react";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PluginItem } from "@prismshadow/penguin-server/api";
-import { toastStore } from "@prismshadow/penguin-ui";
 import { AgentsPage } from "@prismshadow/penguin-library-agent/web/agents/agents-page";
 import { AgentSettingsPage } from "@prismshadow/penguin-library-agent/web/agents/agent-settings-page";
 import { draftKey, loadDraft } from "@prismshadow/penguin-library-session/web/chat/draft-cache";
@@ -54,6 +53,7 @@ import {
   pressAll,
   pressCardMenu,
 } from "@prismshadow/penguin-web/test-helpers/agent-card";
+import { hearToasts } from "@prismshadow/penguin-web/test-helpers/toasts";
 
 const IMPORT = `/api/projects/${PROJECT_ID}/agents/import`;
 const PLUGINS = `/api/projects/${PROJECT_ID}/agents/${AGENT_ID}/plugins`;
@@ -102,11 +102,8 @@ const pick = (name: string) =>
     new File(["PK"], name),
   );
 
-const successToasts = () =>
-  toastStore
-    .getState()
-    .items.filter((item) => item.kind === "success")
-    .map((item) => item.text);
+let heard: ReturnType<typeof hearToasts>;
+const successToasts = () => heard.filter(([kind]) => kind === "success").map(([, text]) => text);
 
 /** What each upload asked for, as its query. */
 const uploads = (server: ReturnType<typeof agentServer>) =>
@@ -115,7 +112,9 @@ const uploads = (server: ReturnType<typeof agentServer>) =>
 describe("the Agent export and import dialogs", () => {
   beforeAll(() => setActiveStrings(en));
   afterAll(() => setActiveStrings(zh));
-  beforeEach(() => toastStore.setState({ items: [] }));
+  beforeEach(() => {
+    heard = hearToasts();
+  });
   afterEach(async () => {
     await unmountAll();
     vi.restoreAllMocks();

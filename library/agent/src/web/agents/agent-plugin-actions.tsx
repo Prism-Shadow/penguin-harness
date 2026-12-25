@@ -29,9 +29,15 @@ import type {
   PluginDataFolder,
   PluginModuleStatus,
 } from "@prismshadow/penguin-library-plugin/types";
-import { toastSuccess } from "@prismshadow/penguin-ui";
 import { BookOpenIcon, FishingHookIcon, PlugIcon, SquareTerminalIcon } from "lucide-react";
-import { Item, ItemContent, ItemGroup, ItemMedia, ItemTitle } from "@prismshadow/penguin-kit";
+import {
+  Item,
+  ItemContent,
+  ItemGroup,
+  ItemMedia,
+  ItemTitle,
+  toast,
+} from "@prismshadow/penguin-kit";
 import { ConfirmDialog, type IconComponent } from "./kit-parts";
 import {
   ApiError,
@@ -203,7 +209,7 @@ export function useAgentPluginActions({
         );
       } else {
         const kept = outcome.kind === "removed" && outcome.keptData.length > 0;
-        toastSuccess(
+        toast.success(
           `${S.plugins.uninstalledToast(title, agentName)}${S.agent.takesEffectSuffix}${kept ? S.agentPlugins.keptDataToast : ""}`,
         );
       }

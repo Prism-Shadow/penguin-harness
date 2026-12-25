@@ -77,6 +77,7 @@ import {
   Spinner,
   cn,
   InfoPopover,
+  toast,
 } from "@prismshadow/penguin-kit";
 import {
   Building2Icon,
@@ -92,7 +93,6 @@ import {
   UnplugIcon,
   XIcon,
 } from "lucide-react";
-import { toastSuccess } from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
 import {
   ApiError,
@@ -548,7 +548,7 @@ export function AgentsPage() {
       targets.map((agentId) => api.kernelUpdateAgentConfig(projectId, agentId, null)),
     );
     const outcome = bulkOutcome(labels, results);
-    if (outcome.allOk) toastSuccess(S.todo.bulkDone(outcome.ok));
+    if (outcome.allOk) toast.success(S.todo.bulkDone(outcome.ok));
     else {
       const failure = firstFailure(results);
       toastApiError(failure, {
