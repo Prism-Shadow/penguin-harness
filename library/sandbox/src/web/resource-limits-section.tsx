@@ -20,7 +20,6 @@ import {
 } from "@prismshadow/penguin-kit";
 import { TriangleAlertIcon } from "lucide-react";
 import { AppWindowIcon, SquareTerminalIcon } from "kubai-icons-react/line";
-// The app's toasts still render through the UI package's toaster (p4.md).
 import {
   SettingsCard,
   SettingsFormFooter,

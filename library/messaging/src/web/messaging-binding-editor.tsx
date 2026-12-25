@@ -98,7 +98,6 @@ import {
   toast,
 } from "@prismshadow/penguin-kit";
 import { TriangleAlertIcon } from "lucide-react";
-// The app's toasts still render through the UI package's toaster (p4.md).
 import * as api from "@prismshadow/penguin-web/internal";
 import {
   S,

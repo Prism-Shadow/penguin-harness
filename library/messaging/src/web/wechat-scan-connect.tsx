@@ -30,7 +30,6 @@ import type {
   WeChatScanPollResponse,
 } from "@prismshadow/penguin-library-messaging/vocabulary";
 import { Button, Field, FieldError, FieldLabel, Input, toast } from "@prismshadow/penguin-kit";
-// The app's toasts still render through the UI package's toaster (p4.md).
 import * as api from "@prismshadow/penguin-web/internal";
 import { apiErrorText, S, toastApiError } from "@prismshadow/penguin-web/internal";
 import { ScanCard, ScanStartButton } from "./qq-scan-connect";
