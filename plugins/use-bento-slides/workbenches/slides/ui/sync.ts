@@ -212,8 +212,10 @@ export function rebase(
   base: DeckDoc | undefined,
 ): { doc: DeckDoc; clashes: Clash[] } {
   const doc = structuredClone(theirs);
-  const clashes: Clash[] = [];
+  let clashes: Clash[] = [];
   setProps(doc, edits.props, base, {}, clashes);
+  // Bento writes these at every edit: nobody's words went over anybody's.
+  clashes = clashes.filter(({ key }) => key !== "modified" && key !== "docId");
   if (edits.assets.length > 0) {
     doc.assets = { ...(doc.assets ?? {}) };
     for (const { key, value } of edits.assets) doc.assets[key] = value;

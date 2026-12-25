@@ -144,6 +144,21 @@ describe("a person and the Agent editing one deck", () => {
     expect(doc.slides[0].elements[0]).toMatchObject({ x: 300, rotation: 15 });
     expect(clashes).toEqual([]);
   });
+
+  it("does not call it a clash that the editor stamped both", () => {
+    const stamped = (at: string, title: string) => {
+      const doc = { ...base(), modified: at, docId: at };
+      doc.slides[0].elements[0].html = title;
+      return doc;
+    };
+    const mine = { ...base(), modified: "9:01", docId: "mine" };
+    const { doc, clashes } = merge(base(), mine, stamped("9:02", "Theirs"));
+    expect(doc.slides[0].elements[0].html).toBe("Theirs");
+    expect(clashes).toEqual([]);
+    expect(merge(base(), stamped("9:01", "Mine"), stamped("9:02", "Theirs")).clashes).toEqual([
+      { slide: "cover", element: "title", key: "html", theirs: "Theirs", mine: "Mine" },
+    ]);
+  });
 });
 
 describe("a deck as a file", () => {

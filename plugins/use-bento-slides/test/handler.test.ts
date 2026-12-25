@@ -254,6 +254,44 @@ describe("a page listening for changes", () => {
   });
 });
 
+describe("two windows on one deck", () => {
+  it("tells the other window of a save, and keeps the version whose words were written over", async () => {
+    const { host } = await fakeHost();
+    const { call, dispose } = mount(host);
+    const first = (await call("POST", "/decks", { id: "q4", text: deckText("start") })).body.rev;
+    const streams = [];
+    for (let window = 0; window < 2; window++) {
+      const events = (await call("GET", "/events")).stream![Symbol.asyncIterator]();
+      expect((await events.next()).value).toBe(": open\n\n");
+      streams.push(events);
+    }
+    const save = (title: string, base: string, clashed = false) =>
+      call("PUT", "/decks/q4", { text: deckText(title), base, clashed });
+    const kept = async () => {
+      const { versions } = (await call("GET", "/decks/q4/history")).body;
+      const texts = versions.map(({ name }: { name: string }) =>
+        call("GET", `/decks/q4/history/${name}`).then(({ body }) => body.text),
+      );
+      return Promise.all(texts);
+    };
+
+    const one = await save("one's words", first);
+    for (const events of streams)
+      expect((await events.next()).value).toBe(
+        `event: decks\ndata: ${JSON.stringify({ changed: ["q4"], removed: [], rev: one.body.rev })}\n\n`,
+      );
+    expect(await kept()).toEqual([]);
+
+    const refused = await save("two's words", first);
+    expect(refused.status).toBe(409);
+    expect(refused.body).toEqual({ rev: one.body.rev, text: deckText("one's words") });
+    expect((await save("two's words", refused.body.rev, true)).status).toBe(200);
+    expect(await kept()).toEqual([deckText("one's words")]);
+    for (const events of streams) await events.return?.();
+    dispose();
+  });
+});
+
 describe("asking the Agent", () => {
   it("does not attach the previous abort to a retry while the host is admitting it", async () => {
     const { host, status } = await fakeHost();

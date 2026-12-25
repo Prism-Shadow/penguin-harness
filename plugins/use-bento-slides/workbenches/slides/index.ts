@@ -283,6 +283,11 @@ export default {
         const listeners = new Set<Listener>();
         let seen: Map<string, string> | null = null;
         let watching: ReturnType<typeof setInterval> | null = null;
+        /** `rev`: of a page's own save, which that page need not read again. */
+        const announce = (changed: string[], removed: string[] = [], rev?: string) => {
+          const data = JSON.stringify({ changed, removed, rev });
+          for (const send of listeners) send(`event: decks\ndata: ${data}\n\n`);
+        };
         const stamps = async () =>
           new Map((await deckFiles()).map((file) => [file.id, `${file.mtimeMs}:${file.size}`]));
         const look = async () => {
@@ -310,8 +315,7 @@ export default {
               written.delete(id);
             }
           }
-          const data = JSON.stringify({ changed, removed });
-          for (const send of listeners) send(`event: decks\ndata: ${data}\n\n`);
+          announce(changed, removed);
         };
         const listen = (send: Listener) => {
           listeners.add(send);
@@ -557,12 +561,15 @@ export default {
                       if (rev !== body.base) return json({ rev, text: current }, 409);
                       const next = await revisionOf(text);
                       if (next === rev) return json({ rev });
-                      // A version the Agent wrote is kept before the editor's replaces it.
+                      // Kept before this one replaces it: what the Agent wrote, and what another
+                      // window saved when this one's words went over the same place.
                       if (written.get(deck)?.rev !== rev) await keep(deck, current, "agent");
+                      else if (body.clashed === true) await keep(deck, current, "editor");
                       await writeDeck(deck, text);
                       written.set(deck, { rev: next, text });
-                      // The stream is about what others wrote: this write is not news to the page.
+                      // Another window may have this deck open: it hears of this now, once.
                       if (seen !== null) seen = await stamps().catch(() => seen);
+                      announce([deck], [], next);
                       return json({ rev: next });
                     });
                   }
