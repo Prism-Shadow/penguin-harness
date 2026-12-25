@@ -44,6 +44,7 @@ function ContextMenuPortal({ ...props }: ContextMenuPrimitive.Portal.Props) {
 function ContextMenuTrigger({
   className,
   popups = false,
+  showsOpen = false,
   onContextMenu,
   onKeyDown,
   onMouseDown,
@@ -53,12 +54,19 @@ function ContextMenuTrigger({
 }: ContextMenuPrimitive.Trigger.Props & {
   /** The menu is also for what lies in the area's popups, such as the apps in an open folder. */
   popups?: boolean
+  /** The area keeps a wash while its menu is open, also one that a "…" button in it opened. */
+  showsOpen?: boolean
 }) {
   const wasOpen = React.useRef(false)
   return (
     <ContextMenuPrimitive.Trigger
       data-slot="context-menu-trigger"
-      className={cn("pk-context-menu-trigger select-none", className)}
+      className={cn(
+        "pk-context-menu-trigger select-none",
+        showsOpen &&
+          "data-popup-open:bg-muted/50 has-[[aria-haspopup=menu][aria-expanded=true]]:bg-muted/50",
+        className
+      )}
       onMouseDown={(event) => {
         holdFocus(event)
         onMouseDown?.(event)

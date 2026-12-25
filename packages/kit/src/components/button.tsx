@@ -1,5 +1,6 @@
 import { Button as ButtonPrimitive } from "@base-ui/react/button"
 import { cva, type VariantProps } from "class-variance-authority"
+import { AT_START, FOR_A_FINGER } from "../lib/control-place"
 import { cn } from "../lib/utils"
 
 const buttonVariants = cva(
@@ -31,6 +32,15 @@ const buttonVariants = cva(
         default: "",
         pill: "pk-button-shape-pill",
       },
+      /** `start` is a row of words: as wide as its place, regular weight, and it wraps and grows. */
+      align: {
+        center: "",
+        start: AT_START,
+      },
+      /** At least 40px under a finger. */
+      touch: {
+        true: FOR_A_FINGER,
+      },
     },
     defaultVariants: {
       variant: "default",
@@ -44,6 +54,8 @@ function Button({
   variant = "default",
   size = "default",
   shape,
+  align,
+  touch,
   unchanged = false,
   disabled,
   ...props
@@ -57,7 +69,7 @@ function Button({
       data-slot="button"
       // Off for want of an edit needs no reason beside it; the lint tells it from the others by this.
       data-unchanged={unchanged ? "" : undefined}
-      className={cn(buttonVariants({ variant, size, shape, className }))}
+      className={cn(buttonVariants({ variant, size, shape, align, touch, className }))}
       disabled={unchanged || disabled}
       {...props}
     />

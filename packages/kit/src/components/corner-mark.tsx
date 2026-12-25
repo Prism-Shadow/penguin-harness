@@ -4,6 +4,8 @@ import { cn } from "../lib/utils"
 /** In a folded row: inside its corner, whose rounding cuts, and beside the icon, however tall the row is. */
 const IN_ROW = "end-0.5 top-1/2 -mt-2.75"
 
+const CORNERS = { "top-end": "end-0 top-0", "bottom-end": "end-0 bottom-0", "top-start": "start-0 top-0" }
+
 const MARK =
   "pointer-events-none absolute rounded-full transition-colors duration-(--duration-spring-effects-fast) ease-(--ease-spring-effects-fast)"
 
@@ -17,20 +19,26 @@ const mark = (slot: string, ...classes: (string | undefined)[]) => ({
 /**
  * A small icon on the corner of what stands in the same `relative` box: an avatar, a tile, a
  * button. A round ground of the page's colour parts the two. `on="row"` is for a row folded to its
- * icon. Hidden from assistive technology: what wears it says the same in its own name.
+ * icon. `size="lg"` tells how something stands, such as a running install: a whole icon, half outside. Hidden from assistive technology: what wears it says the same in its own name.
  */
 function CornerMark({
   corner = "top-end",
   on = "box",
+  size = "default",
   className,
   ...props
-}: React.ComponentProps<"span"> & { corner?: "top-end" | "bottom-end"; on?: "box" | "row" }) {
+}: React.ComponentProps<"span"> & {
+  corner?: keyof typeof CORNERS
+  on?: "box" | "row"
+  size?: "default" | "lg"
+}) {
   return (
     <span
       {...mark(
         "corner-mark",
-        "flex bg-background p-px [&>svg]:size-2.75",
-        on === "row" ? IN_ROW : corner === "bottom-end" ? "end-0 bottom-0" : "end-0 top-0",
+        "flex bg-background",
+        size === "lg" ? "-m-1.5 [&>svg]:size-4" : "p-px [&>svg]:size-2.75",
+        on === "row" ? IN_ROW : CORNERS[corner],
         className
       )}
       {...props}

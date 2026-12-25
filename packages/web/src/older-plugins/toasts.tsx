@@ -7,7 +7,9 @@
  */
 import { useEffect } from "react";
 import { toast } from "@prismshadow/penguin-kit";
+// ui-allow hand-before: only for plugins built with the old library, which goes when they do
 import { toastStore } from "@prismshadow/penguin-ui";
+// ui-allow hand-before: only for plugins built with the old library, which goes when they do
 import type { ToastItem } from "@prismshadow/penguin-ui";
 import { openReport } from "../lib/report";
 import { S } from "../lib/strings";

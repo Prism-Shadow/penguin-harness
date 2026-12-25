@@ -19,6 +19,17 @@ const badgeVariants = cva(
         ghost: "pk-badge-variant-ghost",
         link: "pk-badge-variant-link",
       },
+      /** `lg` holds an `icon-xs` button at its end, which it makes round: a chip that can be taken away. */
+      size: {
+        default: "",
+        sm: "h-4 px-1.5",
+        lg: "h-6 has-[>button]:pe-0.5 [&>button]:size-5 [&>button]:rounded-full",
+      },
+      /** `circle` is for one or two digits, such as a day. */
+      shape: {
+        default: "",
+        circle: "size-6 p-0",
+      },
     },
     defaultVariants: {
       variant: "default",
@@ -29,6 +40,8 @@ const badgeVariants = cva(
 function Badge({
   className,
   variant = "default",
+  size,
+  shape,
   render,
   children,
   ...props
@@ -37,7 +50,7 @@ function Badge({
     defaultTagName: "span",
     props: mergeProps<"span">(
       {
-        className: cn(badgeVariants({ variant }), className),
+        className: cn(badgeVariants({ variant, size, shape }), className),
         // A badge never grows past its container: its text ends in an ellipsis, with a tooltip.
         children: truncateText(children, undefined, { titled: props.title == null }),
       },
