@@ -516,7 +516,9 @@ export function DetailPanel({
             {art && <AppTileIcon art={art} size={32} />}
             {icon && <MapIcon name={icon} />}
             <span>{node.title[locale]}</span>
-            {node.short && node.kind === "capability" && <small>{node.short[locale]}</small>}
+            {node.kind === "capability" && node.short?.[locale] && (
+              <small>{node.short[locale]}</small>
+            )}
             {node.status !== "shipped" && (
               <span className="map-status">{S.map.status[node.status]}</span>
             )}

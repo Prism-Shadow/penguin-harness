@@ -36,7 +36,7 @@ function Tile({ node, words }: { node: NodeSummary; words: readonly string[] }) 
       <span className="ft-name">
         <FeatureIcon node={node} />
         <strong id={`ft-${node.id}`}>{node.title[locale]}</strong>
-        {node.short && <small>{node.short[locale]}</small>}
+        {node.short?.[locale] && <small>{node.short[locale]}</small>}
         {steps && <span className="map-mark">{steps}</span>}
       </span>
       <span id={`ft-${node.id}-line`} className="ft-line">

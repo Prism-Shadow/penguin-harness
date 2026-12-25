@@ -156,13 +156,15 @@
 }
 /* The number of an example's step, at the place it happens. */
 .map-mark {
-  margin-left: 0.5ch;
+  min-width: 1.25rem;
   padding: 0 0.375em;
   border-radius: 1em;
   background: var(--map-ink);
   color: var(--map-land);
   font-size: 0.75rem;
   font-weight: 600;
+  line-height: 1.25rem;
+  text-align: center;
 }
 
 /* ---------- The panel ---------- */
