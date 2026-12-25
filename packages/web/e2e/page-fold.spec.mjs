@@ -928,6 +928,15 @@ test("a conversation's title goes one way to its place in a browser window, the 
           .map(box)
           .filter(({ width, top, bottom }) => width > 0 && top < at.bottom && bottom > at.top);
         lefts.push(at.left);
+        // Nor does an open find bar reach over the buttons after it.
+        const find = row.querySelector('[role="search"]');
+        if (find !== null) {
+          const after = [...row.querySelectorAll('[data-slot="chat-header-actions"] button')]
+            .filter((el) => el.checkVisibility({ visibilityProperty: true }))
+            .map(box)
+            .filter(({ top, bottom }) => top < box(find).bottom && bottom > box(find).top);
+          over.push(box(find).right - Math.min(...after.map(({ left }) => left)));
+        }
         over.push(
           at.right - Math.min(...beside.map(({ left }) => left)),
           Math.max(...buttons.map((el) => box(el).right)) - at.left,
@@ -968,6 +977,20 @@ test("a conversation's title goes one way to its place in a browser window, the 
       }
     }
   }
+  // On a machine so slow that the page is there some frames after the press.
+  const machine = await page.context().newCDPSession(page);
+  await machine.send("Emulation.setCPUThrottlingRate", { rate: 4 });
+  for (let time = 1; time <= 6; time += 1) {
+    for (const way of ["folding", "unfolding"]) {
+      const { over } = await turn();
+      expect
+        .soft(over, `${way} at 1300, slow, time ${time}: over what is beside it`)
+        .toBeLessThanOrEqual(STILL);
+      await expect(page.locator(".ui-shell[data-folding]")).toHaveCount(0);
+      await page.waitForTimeout(150);
+    }
+  }
+  await machine.send("Emulation.setCPUThrottlingRate", { rate: 1 });
   // Here the open bar has the title's place beside the open sidebar: the title is back when that is free.
   await page.setViewportSize({ width: 1240, height: 860 });
   await foldSidebar(page, false);

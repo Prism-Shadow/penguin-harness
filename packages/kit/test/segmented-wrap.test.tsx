@@ -21,6 +21,8 @@ let resized: Array<{ run: () => void; watched: Set<Element> }> = []
 let advance = 10
 /** How far the raised chip reaches: it keeps its place of before until it is moved. */
 let chip = 0
+/** What whole pixels take from the well: each option is rounded up and the well down. */
+let lost = 0
 
 const isWell = (el: Element) => el.getAttribute("data-slot") === "segmented"
 const items = (el: Element) => [...el.querySelectorAll("[data-slot=segmented-item]")]
@@ -43,7 +45,7 @@ beforeAll(() => {
   Object.defineProperty(Element.prototype, "clientWidth", {
     configurable: true,
     get(this: Element) {
-      return isWell(this) ? Math.min(room, this.hasAttribute("data-wrap") ? room : oneRow(this)) : 0
+      return isWell(this) ? Math.min(room, this.hasAttribute("data-wrap") ? room : oneRow(this) - lost) : 0
     },
   })
   Object.defineProperty(Element.prototype, "scrollWidth", {
@@ -83,6 +85,7 @@ beforeEach(() => {
   resized = []
   advance = 10
   chip = 0
+  lost = 0
   vi.stubGlobal(
     "ResizeObserver",
     class {
@@ -133,6 +136,12 @@ describe("a Segmented too narrow for its options", () => {
   it("stays on one row while every label fits", () => {
     room = 1000
     expect(cols(show(["Light", "Dark", "System"]))).toBeNull()
+  })
+
+  it("stays on one row when only the rounding to whole pixels says it is too wide", () => {
+    room = 1000
+    lost = 1.24
+    expect(cols(show(["All", "Blocked", "Overdue", "Waiting"]))).toBeNull()
   })
 
   it("wraps between options, into rows as even as they come", () => {

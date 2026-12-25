@@ -31,6 +31,18 @@ export function kitMenuOpen(): boolean {
   return document.querySelector(MENU) !== null;
 }
 
+/** Resolves when no menu is open: at once, as a rule. One that only fades out is not open. */
+export async function menusClosed(): Promise<void> {
+  if (!kitMenuOpen()) return;
+  await new Promise<void>((done) => {
+    const stop = watchKitLayers(() => {
+      if (kitMenuOpen()) return;
+      stop();
+      done();
+    });
+  });
+}
+
 /** The same without popovers: what an open one holds is worked in like the page beside it. */
 export function kitLayerOverPage(): boolean {
   return document.querySelector(OVER_THE_PAGE) !== null;
