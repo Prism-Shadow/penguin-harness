@@ -127,7 +127,7 @@ function FactRow({
           {name}
         </ItemTitle>
         {has(children) && (
-          <div className="flex min-w-0 flex-wrap items-center gap-1.5 text-xs text-muted-foreground [&>*:last-child]:min-w-0 [&>*:last-child]:truncate">
+          <div className="flex min-w-0 flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
             {children}
           </div>
         )}
@@ -242,7 +242,9 @@ export function AgentPartsSection({
           <PartKind kind="skills" onManage={onManage}>
             {skills.map((skill) => (
               <FactRow key={skill.name} icon={BookOpenIcon} name={skill.name} mono>
-                {skill.version && <span className="font-mono">{skill.version}</span>}
+                {skill.version && (
+                  <span className="min-w-0 truncate font-mono">{skill.version}</span>
+                )}
               </FactRow>
             ))}
             {missing.skills.map((name) => (
@@ -259,7 +261,7 @@ export function AgentPartsSection({
                     {event}
                   </Badge>
                 ))}
-                {hook.version && <span className="font-mono">{hook.version}</span>}
+                {hook.version && <span className="min-w-0 truncate font-mono">{hook.version}</span>}
               </FactRow>
             ))}
             {missing.hooks && <MissingRow icon={FishingHookIcon} name={entry.name} />}
@@ -293,7 +295,7 @@ export function AgentPartsSection({
                   </>
                 }
               >
-                <span className="font-mono">{server.target}</span>
+                <span className="min-w-0 truncate font-mono">{server.target}</span>
               </FactRow>
             ))}
             {missing.mcpServers.map((name) => (
@@ -311,7 +313,9 @@ export function AgentPartsSection({
                   app={{ ...workbench, workbenchId: workbench.id, plugin: entry.name }}
                   name={first ? localizedText(locale, first.title, first.titleZh) : workbench.name}
                 >
-                  {workbench.version && <span className="font-mono">v{workbench.version}</span>}
+                  {workbench.version && (
+                    <span className="min-w-0 truncate font-mono">v{workbench.version}</span>
+                  )}
                 </FactRow>
               );
             })}

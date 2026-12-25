@@ -12,7 +12,7 @@
  * Drawn as the detail's other sections are: a kit `Section` with its title, the Agents as an
  * outlined `ItemGroup` of `Item` rows (avatar, name, machine, marks, actions).
  */
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import {
   AgentAvatar,
   Button,
@@ -22,6 +22,7 @@ import {
   ItemDescription,
   ItemGroup,
   ItemMedia,
+  ItemSeparator,
   ItemTitle,
   Section,
   SectionContent,
@@ -132,69 +133,68 @@ export function InstalledOnSection({
             )}
           </p>
         ) : (
-          <ItemGroup className="rounded-lg border" data-installed-on="">
-            {rows.map((row) => {
+          <ItemGroup variant="outline" data-installed-on="">
+            {rows.map((row, i) => {
               const who =
                 row.machine === null ? row.name : `${row.name} ${S.chat.machineTag(row.machine)}`;
               return (
-                <Item
-                  key={row.key}
-                  size="sm"
-                  className={cn(
-                    "rounded-none",
-                    row.held !== null && row.machine !== null && "opacity-60",
-                  )}
-                >
-                  <ItemMedia>
-                    <AgentAvatar id={row.agentId} size={22} src={row.avatarSrc} />
-                  </ItemMedia>
-                  <ItemContent className="gap-0">
-                    <ItemTitle className="w-full flex-wrap">
-                      <span className="truncate">{row.name}</span>
-                      {row.mcp !== null && (
-                        <McpServerMarks
-                          keys={row.mcp.missingKeys}
-                          where={isOwner ? S.plugins.mcpSetUpWhere : S.plugins.mcpSetUpByOwner}
-                          signIn={row.mcp.signIn}
+                <Fragment key={row.key}>
+                  {i > 0 && <ItemSeparator />}
+                  <Item
+                    size="sm"
+                    className={cn(row.held !== null && row.machine !== null && "opacity-60")}
+                  >
+                    <ItemMedia>
+                      <AgentAvatar id={row.agentId} size={22} src={row.avatarSrc} />
+                    </ItemMedia>
+                    <ItemContent className="gap-0">
+                      <ItemTitle className="w-full flex-wrap">
+                        <span className="truncate">{row.name}</span>
+                        {row.mcp !== null && (
+                          <McpServerMarks
+                            keys={row.mcp.missingKeys}
+                            where={isOwner ? S.plugins.mcpSetUpWhere : S.plugins.mcpSetUpByOwner}
+                            signIn={row.mcp.signIn}
+                          />
+                        )}
+                      </ItemTitle>
+                      {row.machine !== null && (
+                        <ItemDescription className="truncate">
+                          {S.chat.machineTag(row.machine)}
+                        </ItemDescription>
+                      )}
+                    </ItemContent>
+                    <ItemActions>
+                      {row.outdated && (
+                        <RowAction
+                          label={S.skills.updateAction}
+                          name={`${S.skills.updateAction} ${who}`}
+                          variant="outline"
+                          held={row.held}
+                          onClick={() => onUpdate(row.key)}
                         />
                       )}
-                    </ItemTitle>
-                    {row.machine !== null && (
-                      <ItemDescription className="truncate">
-                        {S.chat.machineTag(row.machine)}
-                      </ItemDescription>
-                    )}
-                  </ItemContent>
-                  <ItemActions>
-                    {row.outdated && (
-                      <RowAction
-                        label={S.skills.updateAction}
-                        name={`${S.skills.updateAction} ${who}`}
-                        variant="outline"
-                        held={row.held}
-                        onClick={() => onUpdate(row.key)}
-                      />
-                    )}
-                    {isOwner && row.mcp !== null && row.mcp.missingKeys.length > 0 && (
-                      <RowAction
-                        label={S.plugins.setUp}
-                        name={`${S.plugins.setUp} ${who}`}
-                        variant="ghost"
-                        held={row.held}
-                        onClick={() => onSetUp(row.key)}
-                      />
-                    )}
-                    {isOwner && (
-                      <RowAction
-                        label={S.plugins.uninstallRun.fromAgent}
-                        name={`${S.plugins.uninstallRun.fromAgent} · ${who}`}
-                        variant="ghost"
-                        held={row.held}
-                        onClick={() => onUninstall(row.key)}
-                      />
-                    )}
-                  </ItemActions>
-                </Item>
+                      {isOwner && row.mcp !== null && row.mcp.missingKeys.length > 0 && (
+                        <RowAction
+                          label={S.plugins.setUp}
+                          name={`${S.plugins.setUp} ${who}`}
+                          variant="ghost"
+                          held={row.held}
+                          onClick={() => onSetUp(row.key)}
+                        />
+                      )}
+                      {isOwner && (
+                        <RowAction
+                          label={S.plugins.uninstallRun.fromAgent}
+                          name={`${S.plugins.uninstallRun.fromAgent} · ${who}`}
+                          variant="ghost"
+                          held={row.held}
+                          onClick={() => onUninstall(row.key)}
+                        />
+                      )}
+                    </ItemActions>
+                  </Item>
+                </Fragment>
               );
             })}
           </ItemGroup>

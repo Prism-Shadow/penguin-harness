@@ -50,6 +50,7 @@
  * card's status and "used by" are placeholders (plugin-card.tsx).
  */
 import {
+  Fragment,
   Activity,
   memo,
   useCallback,
@@ -94,7 +95,6 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
   AlertTitle,
-  Spinner,
   Badge,
   Button,
   Empty,
@@ -113,23 +113,25 @@ import {
   ItemContent,
   ItemGroup,
   ItemMedia,
+  ItemSeparator,
   ItemTitle,
   PageFrame,
   PageHeader,
   PageHeaderActions,
-  PageHeaderMore,
   PageHeaderContent,
+  PageHeaderMore,
   PageHeaderTitle,
   SearchInput,
   Skeleton,
+  Spinner,
   Tabs,
   TabsList,
   TabsTrigger,
   Toggle,
-  cn,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
+  cn,
   toast,
 } from "@prismshadow/penguin-kit";
 import * as api from "@prismshadow/penguin-web/internal";
@@ -2660,13 +2662,18 @@ function Market({
               <div className="space-y-3">
                 <p className="text-sm">{S.todo.pluginsConfirmBody}</p>
                 <p className="text-xs text-muted-foreground">{S.todo.willTouch}</p>
-                <ul className="max-h-60 divide-y divide-border overflow-y-auto rounded-md border border-border">
-                  {pendingBulk.plugins.map((name) => (
-                    <li key={name} className="px-3 py-1.5 text-sm">
-                      {titleOf(name)}
-                    </li>
+                <ItemGroup variant="outline" className="max-h-60">
+                  {pendingBulk.plugins.map((name, i) => (
+                    <Fragment key={name}>
+                      {i > 0 && <ItemSeparator />}
+                      <Item size="xs">
+                        <ItemContent>
+                          <ItemTitle className="font-normal">{titleOf(name)}</ItemTitle>
+                        </ItemContent>
+                      </Item>
+                    </Fragment>
                   ))}
-                </ul>
+                </ItemGroup>
                 {/* The reinstalls write each plugin's stdio servers again: what they run here is
                   said before they do, as a single install says it. */}
                 <StdioDisclosure

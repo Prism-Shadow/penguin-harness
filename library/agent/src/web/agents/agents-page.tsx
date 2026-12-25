@@ -754,7 +754,7 @@ export function AgentsPage() {
         <ItemMedia>
           <AgentAvatar id={a.agentId} size="sm" src={avatarSrc(a.agentId, machineId)} />
         </ItemMedia>
-        <ItemContent className="min-w-[min(100%,16rem)] gap-1">
+        <ItemContent className="basis-64 gap-1">
           {/* The name comes first: what no longer fits beside it goes to a line of its own. */}
           <ItemTitle className="flex-wrap gap-x-2 gap-y-1">
             <AgentNameLink
@@ -828,7 +828,7 @@ export function AgentsPage() {
       }
     }
     return (
-      <ItemGroup className={cn(framed && "rounded-xl border bg-card", "gap-0 overflow-hidden")}>
+      <ItemGroup variant={framed ? "outline" : "default"} className="gap-0 overflow-hidden">
         {groups.map(({ head, copies }, i) => (
           <Fragment key={agentKey(head.on?.machine.machineId ?? null, head.agent.agentId)}>
             {i > 0 && <ItemSeparator />}
@@ -846,7 +846,7 @@ export function AgentsPage() {
    * filtered).
    */
   const firstAgentCall = !searching && agents.every(isBuiltinAgent) && (
-    <Empty className="border border-dashed">
+    <Empty variant="outline">
       <EmptyHeader>
         <EmptyTitle>{S.agent.firstAgentTitle}</EmptyTitle>
         <EmptyDescription>{S.agent.firstAgentDesc}</EmptyDescription>
@@ -987,7 +987,7 @@ export function AgentsPage() {
           ))}
         </Loading>
       ) : shownAgents.length === 0 && agentsFailure !== null ? null : shownAgents.length === 0 ? (
-        <Empty className="border">
+        <Empty variant="outline">
           <EmptyHeader>
             <EmptyTitle>{query.trim() === "" ? S.common.none : S.agent.searchEmpty}</EmptyTitle>
           </EmptyHeader>
@@ -1107,16 +1107,23 @@ export function AgentsPage() {
         <div className="flex flex-col gap-3">
           <p>{S.agent.kernelUpdateConfirmBody}</p>
           <p>{S.todo.willTouch}</p>
-          <ul className="max-h-60 divide-y overflow-y-auto rounded-lg border text-foreground">
-            {(kernelTodo?.items ?? []).map((id) => {
+          <ItemGroup variant="outline" className="max-h-60">
+            {(kernelTodo?.items ?? []).map((id, i) => {
               const agent = agents.find((a) => a.agentId === id);
               return (
-                <li key={id} className="px-3 py-1.5 text-sm">
-                  {agent ? agentDisplayName(agent) : id}
-                </li>
+                <Fragment key={id}>
+                  {i > 0 && <ItemSeparator />}
+                  <Item size="xs">
+                    <ItemContent>
+                      <ItemTitle className="font-normal">
+                        {agent ? agentDisplayName(agent) : id}
+                      </ItemTitle>
+                    </ItemContent>
+                  </Item>
+                </Fragment>
               );
             })}
-          </ul>
+          </ItemGroup>
         </div>
       </ConfirmDialog>
 
