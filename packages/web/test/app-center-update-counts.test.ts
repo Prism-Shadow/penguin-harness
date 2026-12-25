@@ -108,7 +108,7 @@ const tile = (key: string) =>
   document.querySelector<HTMLButtonElement>(`li[data-app="${key}"] > button`)!;
 const folder = () => document.querySelector<HTMLButtonElement>('li[data-folder="tools"] > button')!;
 /** Whether a card says that something waits behind it. */
-const marked = (el: Element) => el.querySelector('[data-tile-badge="update"]') !== null;
+const marked = (el: Element) => el.querySelector("[data-tile-words]") !== null;
 /** The count and its word at the open entry's end. */
 const words = () => appCenterEntry().querySelector("[data-nav-count]")?.textContent ?? null;
 /** What the sidebar's entry names: its label, then what waits behind its count. */

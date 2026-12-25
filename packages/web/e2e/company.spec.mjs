@@ -93,7 +93,8 @@ test("company mode: create the organization, meet the CEO, see the board and the
   await page.getByRole("textbox", { name: /^显示名/ }).fill("Plugin Marketplace");
   await page.getByRole("textbox", { name: /^使命/ }).fill(MISSION);
   // The CEO's budget is the whole company's, and the dialog offers the default it would send.
-  await expect(page.getByRole("textbox", { name: /^CEO 预算/ })).toHaveValue("100");
+  // $100, which a Chinese page counts in ¥.
+  await expect(page.getByRole("textbox", { name: /^CEO 预算/ })).toHaveValue("700");
   await page.getByRole("button", { name: "创建", exact: true }).click();
 
   // Creation opens the CEO's desk conversation: an ordinary chat page that renders while the
@@ -381,8 +382,10 @@ test("company mode: create the organization, meet the CEO, see the board and the
   // id here, the sidebar gains a row, and the view opens on it.
   await page.getByRole("button", { name: "新建频道", exact: true }).first().click();
   await expect(page.getByRole("heading", { name: "新建频道" })).toBeVisible();
-  await page.getByRole("textbox", { name: /^频道 id/ }).fill("site");
   await page.getByRole("textbox", { name: /^显示名/ }).fill("Site launch");
+  // The id is made from the name; this one is written, under its own heading.
+  await page.getByRole("button", { name: "自定频道 id" }).click();
+  await page.getByRole("textbox", { name: /^频道 id/ }).fill("site");
   await page.getByRole("textbox", { name: /^主题/ }).fill("站点从零到上线的一切");
   await page.getByRole("button", { name: "创建", exact: true }).click();
   await expect(page).toHaveURL(/channels\/site/);

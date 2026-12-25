@@ -1715,6 +1715,18 @@ export async function mountAgentApp(
 export const whereIs = (router: { state: { location: { pathname: string; search: string } } }) =>
   `${router.state.location.pathname}${router.state.location.search}`;
 
+/** The address the browser shows: an app in full screen has its own there, whatever the router's is. */
+export const shownAddress = ({
+  state: { location },
+}: {
+  state: {
+    location: { pathname: string; search: string; mask?: { pathname: string; search: string } };
+  };
+}) => {
+  const { pathname, search } = location.mask ?? location;
+  return `${pathname}${search}`;
+};
+
 /** The topmost open dialog. */
 export function topDialog(): HTMLElement {
   // A confirmation drawn by the kit is an alert dialog.

@@ -7,6 +7,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { inflateSync } from "node:zlib";
+import { design } from "./look-design.mjs";
 import { inPage } from "./look-in-page.mjs";
 
 const USAGE =
@@ -21,6 +22,8 @@ const dialogScript = option("--dialog")?.[0];
 const pictures = option("--pictures")?.[0];
 // For a page the app doesn't frame: a screen of this repository, a page of its own.
 const plainUrl = option("--url")?.[0];
+// The rules about how a page is designed: tried on people first, so an Agent isn't told of them.
+const designToo = option("--design", 0) !== undefined;
 const {
   PENGUIN_API_URL: base,
   PENGUIN_API_TOKEN: token,
@@ -277,7 +280,7 @@ async function wontLoad() {
   const route = `/api/projects/${encodeURIComponent(project)}/agents/${encodeURIComponent(agentId)}/workbenches`;
   const res = await fetch(new URL(route, base), {
     headers: { authorization: `Bearer ${token}` },
-    signal: AbortSignal.timeout(60_000),
+    signal: AbortSignal.timeout(300_000),
   });
   if (!res.ok) return `the server answered HTTP ${res.status} for Agent ${agentId}.`;
   const { workbenches = [] } = await res.json();
@@ -348,11 +351,40 @@ if (answer !== "yes") {
   process.exit(2);
 }
 const problems = new Map();
+/** What a message is known by, in its last brackets: one name for good, whatever its sentence says. */
+const IDS = {
+  outside: "outside-the-page",
+  cut: "cut-off",
+  torn: "torn-value",
+  bars: "uneven-bars",
+  example: "example-cut-off",
+  narrow: "field-too-narrow",
+  below: "button-below-dialog",
+  edge: "title-off-its-edge",
+  label: "uneven-label-gap",
+  sideways: "page-scrolls-sideways",
+  ink: "faint-text",
+  ring: "no-focus-ring",
+  error: "page-throws",
+  empty: "empty-page",
+  typed: "typed-text-changed",
+  emptied: "typing-empties-page",
+};
+/** What the rules about design had before them, for each time they looked. */
+const judged = [];
+/** Measures the design of the page as it stands. */
+const designed = async (state, inFrame) => {
+  if (!designToo) return;
+  const { found, looked, waiting } = await inFrame(`(${design})()`);
+  judged.push({ state, looked, waiting, count: found.length });
+  for (const { key, text, more } of found) add(state, key, text, more);
+};
 /** One line per problem, however many sizes and elements of one kind show it. */
-const add = (state, key, text) => {
+const add = (state, key, text, more = 0) => {
   const kind = key.replace(/ “[^]*$/, "");
-  const known = problems.get(kind) ?? { text, states: new Set(), all: new Set() };
+  const known = problems.get(kind) ?? { text, states: new Set(), all: new Set(), more: 0 };
   known.states.add(state);
+  known.more = Math.max(known.more, more);
   known.all.add(key);
   problems.set(kind, known);
 };
@@ -577,7 +609,12 @@ async function look() {
         document.documentElement.classList.toggle("light", ${!on}), 0`);
   };
 
-  if (script) await run(script);
+  // Filled, a page may no longer show what it opened with: an Add on every card, say.
+  if (script) {
+    await inFrame("__look.still()");
+    await designed("as it opens", inFrame);
+    await run(script);
+  }
 
   await inFrame("__look.atOnce()");
 
@@ -625,6 +662,7 @@ async function look() {
     if (state !== "low") await save(state === "narrow" ? "phone" : state, width, height);
     for (const { key, text } of await inFrame(`__look.layout(${JSON.stringify(state)})`))
       add(state, key, text);
+    if (state === "wide") await designed(state, inFrame);
     if (state === "narrow") {
       // The app's largest text size, set on the root as the app sets it.
       const root = "document.documentElement.style.fontSize";
@@ -711,6 +749,7 @@ async function look() {
       await save("dialog", 1440, 900);
       for (const { key, text } of await inFrame('__look.layout("dialog")'))
         add("dialog", key, text);
+      await designed("dialog", inFrame);
       await paint("dialog");
       inForm = await inFrame("__look.fields().length");
     } catch (e) {
@@ -778,7 +817,8 @@ async function tryTyping(known, opener) {
         await page("Input.insertText", { text: typed });
         await wait(200);
         if (await inFrame("__look.landed()")) typing.tried++;
-        if (await emptied()) return blame(who);
+        // On a slow machine the field before may only now have had its effect.
+        if (await emptied()) return blame([...last.slice(-1), who].join(" or "));
         const problem = await inFrame(`__look.typed(${JSON.stringify(typed)})`);
         if (problem) add("typing", problem.key, problem.text);
       }
@@ -822,15 +862,23 @@ try {
       found.length === 0
         ? missed
           ? "No problem so far, but not every field was tried."
-          : "Nothing wrong found."
+          : "Nothing found in the states it was seen in."
         : `${found.length} to repair:`
     }`,
   );
-  found.forEach(({ text, states, all }, i) =>
+  found.forEach(({ text, states, all, more }, i) => {
+    const [id] = [...all][0].split(" ");
+    const others = Math.max(all.size - 1, more);
     console.log(
-      `${i + 1}. [${[...states].join("; ")}] ${text}${all.size > 1 ? ` The same for ${all.size - 1} more like it.` : ""}`,
-    ),
-  );
+      `${i + 1}. [${[...states].join("; ")}] ${text}${others > 0 ? ` The same for ${others} more like it.` : ""} [${IDS[id] ?? id}]`,
+    );
+  });
+  for (const { state, looked, waiting, count } of judged)
+    console.log(
+      waiting
+        ? `Design not judged [${state}]: ${waiting}.`
+        : `Design [${state}]: ${count || "nothing"} found in this state: ${looked}.`,
+    );
   if (note) console.log(note);
   for (const said of typing.notes) console.log(said);
   if (typing.tried < typing.fields)
