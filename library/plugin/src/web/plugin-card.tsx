@@ -1367,6 +1367,11 @@ export function PluginCard(props: PluginCardProps) {
                     afterAbout: (
                       <InstalledOnSection
                         rows={installedOnRows}
+                        pending={props.pending === true}
+                        unread={targets
+                          .filter((t) => t.machine === null)
+                          .map((t) => props.failed?.get(t.key))
+                          .find((reason) => reason !== undefined)}
                         isOwner={props.isOwner}
                         {...(!props.blocked ? { onInstall: () => setInstallOpen(true) } : {})}
                         onUpdate={(key) => setPendingUpdate([key])}

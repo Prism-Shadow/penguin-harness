@@ -991,7 +991,7 @@ const DRAG_POINTER_QUERY = "(hover: hover) and (pointer: fine)";
 
 export function ModelsPage() {
   useDocumentTitle(S.models.title);
-  const { currentProject, agents } = useProject();
+  const { currentProject } = useProject();
   const projectId = currentProject?.projectId ?? null;
   const isOwner = currentProject?.role === "owner";
   /** The Models trail's raised badge, or undefined — "Add new models" and the notice appear with it. */
@@ -2237,7 +2237,6 @@ export function ModelsPage() {
             icon: <ProviderMark id={example.key} label={example.key} className="size-5" />,
           }))}
           tail={S.models.aiAddTail(projectId)}
-          agents={agents}
         />
       )}
 

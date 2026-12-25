@@ -47,6 +47,21 @@ describe("AiCreatePanel", () => {
     expect(html).toContain(S.aiCreate.fullPrompt);
   });
 
+  it("says that there is no Agent for an empty list, and nothing for one not read yet", () => {
+    const lead = (listed: readonly AgentSummary[] | null) =>
+      renderToStaticMarkup(
+        createElement(AiCreatePanel, {
+          value: "",
+          onChange: () => undefined,
+          examples,
+          agents: listed,
+          agentId: null,
+        }),
+      );
+    expect(lead([])).toContain(S.aiCreate.noAgent);
+    expect(lead(null)).not.toContain(S.aiCreate.noAgent);
+  });
+
   it("says a caller's error under the prompt box and marks the box invalid", () => {
     const html = renderToStaticMarkup(
       createElement(AiCreatePanel, {

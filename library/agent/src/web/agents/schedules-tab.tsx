@@ -57,7 +57,6 @@ import {
   formatDateTime,
   useProject,
   useAgentLocation,
-  useAgentsOn,
   toastApiError,
   ReadFailed,
   ThingMenu,
@@ -104,9 +103,8 @@ export function SchedulesTab({
   const { currentProject } = useProject();
   const projectId = currentProject?.projectId ?? null;
   const isOwner = currentProject?.role === "owner";
-  /** The machine the Agent lives on (null: this server), and the Agents that server runs. */
+  /** The machine the Agent lives on (null: this server). */
   const machineId = useAgentLocation();
-  const agents = useAgentsOn(machineId);
   const reloadAgents = useAgentListReload(machineId);
   // Prompt-injection controls follow the tab's existing gate: owner-only edits.
   const { applyConfig, toggleCard, alertStrip, promptSection } = usePromptInjection({
@@ -425,7 +423,6 @@ export function SchedulesTab({
         initialValue={ai?.initial ?? ""}
         examples={scheduleExamples("agent")}
         tail={S.schedule.aiCreateTail(agentId)}
-        agents={agents}
         machineId={machineId}
       />
 

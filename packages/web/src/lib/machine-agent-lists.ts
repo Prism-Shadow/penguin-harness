@@ -16,8 +16,11 @@
  * would read as Agents lost rather than as a machine out of reach.
  */
 import { useCallback, useEffect, useMemo, useRef } from "react";
+import type { ReactNode } from "react";
 import type { AgentSummary, MachinesResponse } from "@prismshadow/penguin-server/api";
 import * as api from "../api/endpoints";
+import { failureNode } from "./failure";
+import { S } from "./strings";
 import { cachedMachineAgents, rememberMachineAgents } from "./machine-cache";
 import { isSystemAgent } from "./builtin-agents";
 import { machineLink, remoteAgentsEmpty } from "./machine-link";
@@ -25,7 +28,7 @@ import type { MachineLink } from "./machine-link";
 import { createReadStore, readKey, useRead, useReads } from "./read-store";
 import type { ReadState, ReadStorage, ReadStore } from "./read-store";
 import { useMachines } from "../state/machines";
-import { useProject } from "../state/project";
+import { useProject, useProjectIfAny } from "../state/project";
 
 /** The Project and machine each list key is about, as {@link agentListKey} made it. */
 const keyOwners = new Map<string, { projectId: string; machineId: string }>();
@@ -411,4 +414,68 @@ export function useAgentsOn(machineId: string | null): readonly AgentSummary[] {
     { enabled: false },
   );
   return onMachine ? (state.value ?? NO_AGENTS) : agents;
+}
+
+/** One server's Agents as a dialog needs them: what is known, and why the rest isn't. */
+export interface AgentsRead {
+  /** Null until the server has answered: only an empty list means that there is no Agent. */
+  agents: readonly AgentSummary[] | null;
+  /** Why there is no list, as a page says it; null while it is read, and once it is there. */
+  failure: ReactNode;
+  /** Reads it again now; settles once that read has, whatever it brought. */
+  retry: () => Promise<void>;
+}
+
+/**
+ * The Agents of the server a request is handed to: this server's (the Project's list), or the
+ * machine's, which is read here when nothing has read it yet.
+ */
+export function useAgentsRead(machineId: string | null): AgentsRead {
+  const { currentProject, agents, agentsLoading, agentsFailure, reloadAgents } = useProject();
+  const projectId = currentProject?.projectId ?? null;
+  const onMachine = machineId !== null && projectId !== null;
+  const key = onMachine ? agentListKey(projectId, machineId) : null;
+  const run = () => fetchMachineAgents(projectId!, machineId!);
+  const state = useRead(agentLists, key, run);
+  if (key === null) {
+    const unread = agentsLoading || agentsFailure !== null;
+    return {
+      agents: unread ? null : agents,
+      failure:
+        agentsFailure === null
+          ? null
+          : failureNode(agentsFailure.cause, {
+              text: S.listFailed.agents,
+              what: "the list of Agents could not be loaded",
+            }),
+      retry: () => reloadAgents().catch(() => undefined),
+    };
+  }
+  // An empty list out of storage is what was there once: the machine is asked before it counts.
+  const known = state.value !== null && (state.value.length > 0 || state.fresh);
+  return {
+    agents: known ? state.value : null,
+    failure: known ? null : state.failure,
+    retry: () =>
+      agentLists.read(key, run).then(
+        () => undefined,
+        () => undefined,
+      ),
+  };
+}
+
+/**
+ * For a press that hands work to an Agent: the Agents of the server it is about, from the list in
+ * hand, or read now when there is none yet. Rejects when they cannot be read, so that nobody is
+ * told there is no Agent.
+ */
+export function useAgentsToAsk(): (machineId: string | null) => Promise<readonly AgentSummary[]> {
+  const project = useProjectIfAny();
+  return async (machineId) => {
+    const projectId = project?.currentProject?.projectId;
+    if (projectId === undefined) return NO_AGENTS;
+    if (machineId !== null) return readMachineAgents(projectId, machineId);
+    if (!project!.agentsLoading && project!.agentsFailure === null) return project!.agents;
+    return (await api.listAgents(projectId, null)).agents;
+  };
 }

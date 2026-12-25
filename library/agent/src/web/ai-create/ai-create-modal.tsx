@@ -18,7 +18,13 @@ import {
   DialogTitle,
 } from "@prismshadow/penguin-kit";
 import { WandSparklesIcon } from "lucide-react";
-import { S, pickDefaultAgent, inOpenDialog } from "@prismshadow/penguin-web/internal";
+import {
+  ListFailedNotice,
+  S,
+  inOpenDialog,
+  pickDefaultAgent,
+  useAgentsRead,
+} from "@prismshadow/penguin-web/internal";
 import { useAiBridge } from "./ai-bridge";
 import { AiCreatePanel, type AiCreatePanelProps } from "./ai-create-panel";
 
@@ -26,7 +32,7 @@ import { composeAiPrompt } from "./ai-create-prompt";
 
 export interface AiCreateModalProps extends Omit<
   AiCreatePanelProps,
-  "value" | "onChange" | "agentId" | "onAgentChange"
+  "value" | "onChange" | "agents" | "agentsFailed" | "agentId" | "onAgentChange"
 > {
   open: boolean;
   onClose: () => void;
@@ -35,13 +41,13 @@ export interface AiCreateModalProps extends Omit<
   description?: string;
   /** Seeds the draft each time the dialog opens. */
   initialValue?: string;
-  /** The preselected agent; defaults to pickDefaultAgent(agents). */
+  /** The preselected agent; defaults to pickDefaultAgent of the server's. */
   agentId?: string | null;
   /** Pins the new conversation's Workspace ("" is the temporary Workspace). */
   workspace?: string;
   /** Skills to preselect in the new conversation's composer. */
   skills?: string[];
-  /** The machine `agents` live on: the conversation opens there (see AiChatRequest). */
+  /** The machine whose Agents do the work: the conversation opens there (see AiChatRequest). */
   machineId?: string | null;
 }
 
@@ -78,15 +84,15 @@ function AiCreateBody({
   skills,
   machineId,
   tail,
-  agents,
   ...panel
 }: AiCreateModalProps) {
   const { openAiChat } = useAiBridge();
+  const { agents, failure, retry } = useAgentsRead(machineId ?? null);
   const [value, setValue] = useState(initialValue ?? "");
   const [picked, setPicked] = useState<string | null>(null);
   // An explicit pick wins, then the caller's choice, then the Project's default agent — resolved
   // on every render, so an agent list that loads after the dialog opened still yields one.
-  const agentId = picked ?? initialAgentId ?? pickDefaultAgent(agents)?.agentId ?? null;
+  const agentId = picked ?? initialAgentId ?? pickDefaultAgent(agents ?? [])?.agentId ?? null;
   // The exit checks the prompt when pressed (the kit's Forms pattern); with no Agent at all
   // there is nothing the form can fix, and the panel's lead line says so.
   const [tried, setTried] = useState(false);
@@ -119,6 +125,15 @@ function AiCreateBody({
         <AiCreatePanel
           {...panel}
           agents={agents}
+          {...(failure !== null
+            ? {
+                agentsFailed: (
+                  <ListFailedNotice of="agents" onRetry={retry}>
+                    {failure}
+                  </ListFailedNotice>
+                ),
+              }
+            : {})}
           value={value}
           onChange={setValue}
           agentId={agentId}
