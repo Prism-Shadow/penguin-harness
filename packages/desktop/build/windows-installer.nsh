@@ -102,17 +102,36 @@ Var PHPathErrorText
   Var PHProgramEdit
   Var PHProgramPreview
   Var PHInvalidText
+  Var PHProgramDialog
+  Var PHWizardBusy
 
   ; The builder's assisted-installer header supplies MUI and its plugins.
   !macro PHProgramPages
+  ; The install-mode page skips itself after UAC elevation or when a command-line
+  ; mode flag selects the scope. When this page is the first visible step, Back
+  ; must stay hidden and blocked so clicking it cannot dismiss Setup.
+  Function PHProgramHasPreviousPage
+    Push $R9
+    StrCpy $0 0
+    !ifndef INSTALL_MODE_PER_ALL_USERS
+      ${IfNot} ${UAC_IsInnerInstance}
+      ${AndIfNot} ${isForAllUsers}
+      ${AndIfNot} ${isForCurrentUser}
+        StrCpy $0 1
+      ${EndIf}
+    !endif
+    Pop $R9
+  FunctionEnd
+
   Function PHProgramPage
     ${If} ${isUpdated}
       Call PHCheckRegisteredTargets
       !ifmacrodef PHCheckExistingDataLocation
-        !insertmacro PHCheckExistingDataLocation
+        !insertmacro PHCheckExistingDataLocation fatal
       !endif
       Abort
     ${EndIf}
+    StrCpy $PHWizardBusy ""
     StrCpy $0 "Program files"
     StrCpy $1 "Choose where to install PenguinHarness."
     StrCpy $2 "Program folder"
@@ -129,10 +148,11 @@ Var PHPathErrorText
     ${EndIf}
     !insertmacro MUI_HEADER_TEXT "$0" "$1"
     nsDialogs::Create 1018
-    Pop $0
-    ${If} $0 == error
+    Pop $PHProgramDialog
+    ${If} $PHProgramDialog == error
       !insertmacro PHPathError
     ${EndIf}
+    ${NSD_OnBack} PHProgramOnBack
     ${NSD_CreateLabel} 0 0 100% 12u "$2"
     Pop $0
     ${NSD_CreateDirRequest} 0 15u 73% 14u "$INSTDIR"
@@ -146,7 +166,25 @@ Var PHPathErrorText
     ${NSD_CreateLabel} 0 58u 100% 35u ""
     Pop $PHProgramPreview
     Call PHProgramPreviewPath
+    Call PHProgramHasPreviousPage
+    ${If} $0 == 0
+      GetDlgItem $0 $HWNDPARENT 3
+      ${If} $0 != 0
+        EnableWindow $0 0
+        ShowWindow $0 ${SW_HIDE}
+      ${EndIf}
+    ${EndIf}
     nsDialogs::Show
+  FunctionEnd
+
+  Function PHProgramOnBack
+    ${If} $PHWizardBusy == "1"
+      Abort
+    ${EndIf}
+    Call PHProgramHasPreviousPage
+    ${If} $0 == 0
+      Abort
+    ${EndIf}
   FunctionEnd
 
   Function PHProgramChanged
@@ -182,6 +220,9 @@ Var PHPathErrorText
   FunctionEnd
 
   Function PHProgramLeave
+    ${If} $PHWizardBusy == "1"
+      Abort
+    ${EndIf}
     ${NSD_GetText} $PHProgramEdit $0
     Push $0
     Push "typed"
@@ -197,7 +238,14 @@ Var PHPathErrorText
     IfErrors 0 +2
     Abort
     !ifmacrodef PHCheckExistingDataLocation
-      !insertmacro PHCheckExistingDataLocation
+      Push $PHProgramDialog
+      Call PHWizardBusyBegin
+      !insertmacro PHCheckExistingDataLocation interactive
+      Call PHWizardBusyEnd
+      ${If} $0 != "0"
+        MessageBox MB_OK|MB_ICONEXCLAMATION "$4" /SD IDOK
+        Abort
+      ${EndIf}
     !endif
   FunctionEnd
   !macroend
@@ -280,7 +328,7 @@ accepted:
       SetErrorLevel 2
       Quit
       !ifmacrodef PHCheckExistingDataLocation
-        !insertmacro PHCheckExistingDataLocation
+        !insertmacro PHCheckExistingDataLocation fatal
       !endif
     ${EndIf}
   !macroend
