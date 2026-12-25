@@ -125,6 +125,7 @@ import {
   SIDEBAR_PAGE_SIZE,
   activityKeyOf,
   activityWatermark,
+  compareActivityDesc,
   isOrgSession,
   isOwnArchived,
   isSidebarRow,
@@ -559,6 +560,12 @@ interface SessionsStoreState {
   searchFor: (query: string, signal?: AbortSignal) => Promise<SearchOutcome>;
   endSearch: () => void;
   add: (session: SessionInfo) => void;
+  /**
+   * Puts a conversation in its place that was just created, here or elsewhere, as the notice of
+   * its creation tells it. `source` is the machine that said so. A notice that comes twice, late or
+   * for a conversation deleted meanwhile changes nothing.
+   */
+  addCreated: (session: SessionInfo, source: string | null) => void;
   remove: (sessionId: string) => void;
   archiveGroup: (groupKey: string, kept?: readonly string[]) => void;
   replace: (session: SessionInfo) => void;
@@ -779,8 +786,16 @@ export function createSessionsStore() {
     string,
     { done: Promise<void>; latest: { status: SessionStatus; row: LiveRowFields } }
   >();
+  /** Adds an id to a set that is kept short: the oldest is out first. */
+  const remember = (ids: Set<string>, sessionId: string) => {
+    ids.delete(sessionId);
+    ids.add(sessionId);
+    while (ids.size > DECLINED_IDS_MAX) ids.delete(ids.values().next().value!);
+  };
   /** Ids looked up and found not to be this list's — never asked about again (DECLINED_IDS_MAX). */
   const declined = new Set<string>();
+  /** Ids last heard to be archived: the notice of a creation that comes after that is late. */
+  const putAway = new Set<string>();
   /**
    * Adoption order: each adopted id → its sequence number. A reload that STARTED before an
    * adoption may have been answered before that Session ran, so its pages can lack the row: it
@@ -832,6 +847,11 @@ export function createSessionsStore() {
   };
   /** Rows only the open search holds: no page serves them, so a reload carries them over. */
   const found = new Set<string>();
+  /**
+   * Active rows put in the list that its totals may lack: their stream has more than was read, so
+   * a row handed in may be one it counted already. The notice of its creation says it was not.
+   */
+  const uncounted = new Set<string>();
   /** The conversation last handed in by the page that opened it: no page of the list may serve it either. */
   let opened: string | null = null;
   /** Per search under way, the ids whose listing changed since it asked: its answer is out of date about them. */
@@ -839,6 +859,9 @@ export function createSessionsStore() {
   /** Listing changes gathered for the next flush, by Session id: the last word on an id wins. */
   const pendingListing = new Map<string, ListingChange>();
   let listingTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Conversations said to be created, gathered for the next flush, with the machine that said so. */
+  const created = new Map<string, { session: SessionInfo; source: string | null }>();
+  let createdTimer: ReturnType<typeof setTimeout> | null = null;
   /** Reloads started and not yet settled: a flush that invalidates one asks again. */
   let reloadsInFlight = 0;
   /** Consecutive reloads this server answered nothing to (the retry backs off on it). */
@@ -945,24 +968,94 @@ export function createSessionsStore() {
       // stream (scope "") is the one the totals were fetched against.
       const source = machineForSession(session.sessionId);
       const category = sessionCategory(session);
-      if (
-        !existed &&
-        category === "active" &&
-        get().pageState.get(pageKey(session.agentId, "", source))?.hasMore === false
-      ) {
-        adjustCount(session, category, 1);
+      if (!existed && category === "active") {
+        if (get().pageState.get(pageKey(session.agentId, "", source))?.hasMore === false)
+          adjustCount(session, category, 1);
+        else uncounted.add(session.sessionId);
       }
       set({
         sessions: [session, ...get().sessions.filter((s) => s.sessionId !== session.sessionId)],
       });
     };
 
-    /** Remembers an id as not this list's (DECLINED_IDS_MAX bounds the set, oldest out first). */
-    const decline = (sessionId: string) => {
-      declined.delete(sessionId);
-      declined.add(sessionId);
-      while (declined.size > DECLINED_IDS_MAX) declined.delete(declined.values().next().value!);
+    /** Its Workspace group's newest stamps with a conversation just created in it, as a fetch brings them. */
+    const stampGroup = ({ agentId, workspace, createdAt, sessionId }: SessionInfo) => {
+      const group = workspaceGroupKey(workspace, machineForSession(sessionId));
+      const stamped = (byAgent: ReadonlyMap<string, Readonly<Record<string, string>>>) => {
+        const groups = byAgent.get(agentId);
+        if ((groups?.[group] ?? "") >= createdAt) return byAgent;
+        return new Map(byAgent).set(agentId, { ...groups, [group]: createdAt });
+      };
+      set({
+        workspaceLatestByAgent: stamped(get().workspaceLatestByAgent),
+        workspaceLatestActiveByAgent: stamped(get().workspaceLatestActiveByAgent),
+      });
     };
+
+    /** Puts one conversation in the list that a notice said was created (addCreated). */
+    const joinCreated = (given: SessionInfo, source: string | null, readAgain: () => void) => {
+      const { sessionId, agentId } = given;
+      const { projectId, agentIds, agentIdsByMachine, deletedSessionIds } = get();
+      // The row is as it was at its creation: whatever was heard of it is newer, also what
+      // came before this notice.
+      const session = withNews(given, { asked: 0, sets: [] });
+      if (!ofProject(session, projectId) || !isSidebarRow(session)) return;
+      if (
+        putAway.has(sessionId) ||
+        deletedSessionIds.has(sessionId) ||
+        pendingListing.get(sessionId)?.kind === "deleted"
+      )
+        return;
+      // An Agent no page of this list is asked about has no group to show it in.
+      const listed =
+        agentIds.includes(agentId) ||
+        (source !== null && (agentIdsByMachine[source] ?? []).includes(agentId));
+      if (!listed) return;
+      // One on its way may have been read before this: read again.
+      if (reloadsInFlight > 0) readAgain();
+      if (get().loading) return;
+      rememberSessionMachine(sessionId, source);
+      declined.delete(sessionId);
+      // A row held already is this window's own, or this notice came before.
+      if (!get().sessions.some((s) => s.sessionId === sessionId)) {
+        insert(session);
+        if (source !== null && projectId !== null) {
+          const known = cachedMachineSessions(projectId, source);
+          rememberMachineSessions(projectId, source, [
+            session,
+            ...known.filter((s) => s.sessionId !== sessionId),
+          ]);
+        }
+      }
+      // Below what its stream was read to, the answer that was read had it, and counted it.
+      const read = get().pageState.get(pageKey(agentId, "", source));
+      if (uncounted.delete(sessionId) && read !== undefined) {
+        if (read.cursor === null || compareActivityDesc(given, read.cursor) < 0)
+          adjustCount(session, "active", 1);
+      }
+      stampGroup(session);
+    };
+
+    /**
+     * The conversations created since the last flush join the list, in one draw. A chat mostly
+     * starts as it is made: its state comes right behind, and brings the flush with it
+     * (adoptLiveSession), so its row is drawn once and is running from the start.
+     */
+    const flushCreated = () => {
+      if (createdTimer !== null) clearTimeout(createdTimer);
+      createdTimer = null;
+      const joining = [...created.values()];
+      created.clear();
+      let asked = false;
+      const readAgain = () => {
+        if (!asked) void get().reload();
+        asked = true;
+      };
+      for (const { session, source } of joining) joinCreated(session, source, readAgain);
+    };
+
+    /** Remembers an id as not this list's (DECLINED_IDS_MAX bounds the set, oldest out first). */
+    const decline = (sessionId: string) => remember(declined, sessionId);
 
     /** `deleted` with `ids` added, the oldest falling out past DELETED_IDS_MAX. */
     const withTombstones = (deleted: ReadonlySet<string>, ids: Iterable<string>) => {
@@ -1575,6 +1668,7 @@ export function createSessionsStore() {
             .map((s) =>
               settled(s) ? { ...s, status: "idle" as const, pendingApprovalCount: 0 } : s,
             );
+          uncounted.clear();
           set({
             sessions: keepRows(
               get().sessions,
@@ -1829,9 +1923,23 @@ export function createSessionsStore() {
         gen += 1;
         opened = session.sessionId;
         insert(session);
+        // What that reload was asked for still has to be read: nothing else asks again.
+        if (reloadsInFlight > 0) void get().reload();
+      },
+
+      addCreated: (session, source) => {
+        // No list yet: the one on its way may have been read before this.
+        if (get().loading) {
+          void get().reload();
+          return;
+        }
+        created.set(session.sessionId, { session, source });
+        createdTimer ??= setTimeout(flushCreated, LISTING_CHANGE_DELAY_MS);
       },
 
       adoptLiveSession: (sessionId, source, status, row) => {
+        // Its row is here already, and knows the flip (withNews).
+        if (created.has(sessionId)) flushCreated();
         const running = adopting.get(sessionId);
         if (running !== undefined) {
           running.latest = { status, row };
@@ -1979,6 +2087,8 @@ export function createSessionsStore() {
       },
 
       noteListingChange: (change) => {
+        putAway.delete(change.sessionId);
+        if (change.kind === "archived") remember(putAway, change.sessionId);
         pendingListing.set(change.sessionId, change);
         listingTimer ??= setTimeout(flushListing, LISTING_CHANGE_DELAY_MS);
       },
@@ -2160,11 +2270,11 @@ export function applyUserEvent(
     return;
   }
   // A Session now exists that this list did not create — `penguin chat`, another tab, on this
-  // server or on a machine. Nothing short of a fetch can put the row in place with everything a
-  // row needs (title, workspace, counts), so reload; the same answer schedule_fired gives below,
-  // for the same reason. Only a person's conversation can land in this list: what a program
-  // opens (the Agent API, a schedule, `penguin run`) is archived until kept, and a subagent or
-  // company Session is in no list, so their creation leaves the list as it is.
+  // server or on a machine. The event carries its row, which joins the list as it is; an older
+  // server's does not, and nothing short of a fetch can then put the row in place. Only a
+  // person's conversation can land in this list: what a program opens (the Agent API, a
+  // schedule, `penguin run`) is archived until kept, and a subagent or company Session is in no
+  // list, so their creation leaves the list as it is.
   //
   // The Project is compared whatever the event came from. A machine's Projects carry THIS
   // server's ids — installing one creates the same Project over there, and every list call
@@ -2174,7 +2284,8 @@ export function applyUserEvent(
   // the whole list, Agents × sources.
   if (ev.type === "session_created") {
     if (ev.source === "user" && ev.projectId === store.getState().projectId) {
-      void store.getState().reload();
+      if (ev.session === undefined) void store.getState().reload();
+      else store.getState().addCreated(ev.session, source);
     }
     return;
   }

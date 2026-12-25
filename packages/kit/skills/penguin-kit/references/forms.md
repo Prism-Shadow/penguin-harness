@@ -346,6 +346,8 @@ const items = [
 </Select>
 ```
 
+As it closes, the focus goes to its own trigger. For a picker beside a message box use a [Popover](overlays.md#popover), which gives it back to the box.
+
 ### Composition
 
 Use the following composition to build a `Select`:
@@ -1054,6 +1056,8 @@ export function AgentDialog({ agent }: { agent: { name: string } }) {
 Save and Reset take `unchanged={!dirty}`: they are off until there is an edit. A save under way goes beside it, `disabled={busy}`; the button is off while either holds.
 
 Give `close` to Cancel too. After a successful save, close the dialog directly.
+
+`UnsavedChangesPrompt` asks the question. An app mounts it once at its root; a Workbench page has it already and mounts none.
 
 Send the draft inside `save`, and return what the server stored:
 

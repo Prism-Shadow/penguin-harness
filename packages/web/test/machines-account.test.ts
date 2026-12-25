@@ -303,8 +303,9 @@ describe("the machines account", () => {
     ];
     server.lists.alpha = { ...one, machines: [...one.machines, ...other.machines] };
     await mountAccount();
-    await waitForMotion(() => server.reads().length === 2);
-    await waitForMotion(() => server.reads().length === 3);
+    // One read at the mounting and one for each moment. A mounting that took longer finds both
+    // moments behind it and reads for them back to back, so two reads may never be seen.
+    await waitForMotion(() => server.reads().length === 3, 4_000);
     await pass(300);
     expect(server.reads()).toHaveLength(3);
   });
