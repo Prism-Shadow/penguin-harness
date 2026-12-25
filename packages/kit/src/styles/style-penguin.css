@@ -34,12 +34,13 @@
   /* The focus ring of a control: outside it, over a gap in the page's colour; inside one that is cut or
      that has a neighbour; and inside the edge of a region that scrolls. Written once for all of them, first,
      so that a part's own rule still wins. */
-  :is(.pk-button, .pk-checkbox, .pk-navigation-menu-trigger, .pk-navigation-menu-link, .pk-native-select, .pk-info-popover-trigger, .pk-radio-group-item, .pk-select-trigger, .pk-rating-item, .pk-file-upload-dropzone, .pk-color-picker-trigger, .pk-color-picker-area-thumb, .pk-color-swatch, .pk-link-variant-standalone, .pk-floating-ball-trigger, .pk-image-lightbox-trigger):focus-visible,
+  :is(.pk-button, .pk-checkbox, .pk-navigation-menu-trigger, .pk-navigation-menu-link, .pk-native-select, .pk-info-popover-trigger, .pk-radio-group-item, .pk-select-trigger, .pk-rating-item, .pk-file-upload-dropzone, .pk-color-picker-trigger, .pk-color-swatch, .pk-link-variant-standalone, .pk-floating-ball-trigger, .pk-image-lightbox-trigger):focus-visible,
   .pk-confirmation[data-requested]:focus-visible,
   .pk-calendar-dropdown-root:has(:focus),
   .pk-slider-thumb:has(:focus-visible),
   .pk-bubble-content:is(button, a):focus-visible,
   .pk-questionnaire-choice:has(> input:focus-visible),
+  .pk-color-picker-area-thumb:focus-visible,
   .pk-color-picker-hue-thumb:has(:focus-visible),
   .pk-color-picker-input:has(input:focus-visible),
   .pk-subagent-chip:is(button, a):focus-visible,
