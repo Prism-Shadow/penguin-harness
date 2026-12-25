@@ -7,7 +7,7 @@ description: 所有 penguin 命令和子命令的选项、默认值、输出结�
 
 CLI 以 npm 包 `@prismshadow/penguin-cli` 发布，命令名为 `penguin`。直接运行 `penguin` 会打印帮助。`-v, --version` 打印当前构建的一行标识信息，`penguin version --json` 则打印完整信息。启动时，CLI 会从工作目录加载 `.env` 文件。
 
-CLI 是服务器的瘦客户端。所有面向会话的命令（`run`、`chat`、`session`、`agent`、`project`、`cost`、`schedule`、`org`、`browser`）都向 PenguinHarness 服务器发送 HTTP 请求，并渲染返回结果。Task 在服务器上运行，Session 存放在服务器的索引里；CLI 创建的一切 Web App 都能看到，反过来也一样。只有 `config` 仍直接编辑 Project 的文件，`server` / `web` 则负责启动服务本身。
+CLI 是服务器的瘦客户端。所有面向会话的命令（`run`、`chat`、`tui`、`session`、`agent`、`project`、`cost`、`schedule`、`org`、`browser`）都向 PenguinHarness 服务器发送 HTTP 请求，并渲染返回结果。Task 在服务器上运行，Session 存放在服务器的索引里；CLI 创建的一切 Web App 都能看到，反过来也一样。只有 `config` 仍直接编辑 Project 的文件，`server` / `web` 则负责启动服务本身。
 
 ## 服务器连接
 
@@ -26,10 +26,10 @@ CLI 使用本地 API token 认证。服务器每次启动都会把一个新 toke
 
 ## 全局约定
 
-- 模型引用：模型的标识始终是 `(provider, model_id)` 这一对。`--model-id` 接收上游模型 id，`--provider` 接收模型所属的分组。CLI 从不推断、猜测或默认指定供应商。在 `run` 和 `chat` 上，这一对参数整体可选：两个都传即可选择模型，两个都不传则使用 Project 的默认模型；只传一个是错误。
+- 模型引用：模型的标识始终是 `(provider, model_id)` 这一对。`--model-id` 接收上游模型 id，`--provider` 接收模型所属的分组。CLI 从不推断、猜测或默认指定供应商。在 `run`、`chat` 和 `tui` 上，这一对参数整体可选：两个都传即可选择模型，两个都不传则使用 Project 的默认模型；只传一个是错误。
 - Project 与 Agent 默认值：`--project-id` 依次回退到 `PENGUIN_PROJECT_ID`，再回退到 `default_project`；`--agent-id` 依次回退到 `PENGUIN_AGENT_ID`，再回退到 `default_agent`。在服务器驱动的会话里，这些环境变量指向会话所属的 Project 和 Agent。
-- Session 引用：凡是接受 session id 的命令（`session log`、`session input`、`session rename`、`session subagents`、`run --session`、`chat --resume`），完整 id 或任何唯一的片段都有效；与某个 Session 完全一致的 id 优先于包含它的更长 id。`penguin session ls` 打印的 8 位十六进制尾部就是为此准备的简写。片段有歧义时报错，并列出所有候选。
-- 默认使用最近的 Session：session id 可选的命令（`session log`、`session input`、`chat --resume`）在省略 id 时，指向 Agent 最近活跃的一个 Session（子 Agent 与公司模式的 Session 不计在内），由 `--agent-id` 指定是哪个 Agent（`session rename` 与 `session subagents` 先取调用它的 Session，见 [penguin session rename](#penguin-session-rename)）。`session log` 和 `session input` 会在 stderr 上用一行暗色的 `[latest]` 标注选中的 Session，目标始终明确，stdout 上的 `--json` 输出也保持可解析。如果这个 Agent 一个 Session 都没有，命令会打印一行提示指向 `penguin run` / `penguin chat`，然后以非零码退出。
+- Session 引用：凡是接受 session id 的命令（`session log`、`session input`、`session rename`、`session subagents`、`run --session`、`chat --resume`、`tui --resume`），完整 id 或任何唯一的片段都有效；与某个 Session 完全一致的 id 优先于包含它的更长 id。`penguin session ls` 打印的 8 位十六进制尾部就是为此准备的简写。片段有歧义时报错，并列出所有候选。
+- 默认使用最近的 Session：session id 可选的命令（`session log`、`session input`、`chat --resume`、`tui --resume`）在省略 id 时，指向 Agent 最近活跃的一个 Session（子 Agent 与公司模式的 Session 不计在内），由 `--agent-id` 指定是哪个 Agent（`session rename` 与 `session subagents` 先取调用它的 Session，见 [penguin session rename](#penguin-session-rename)）。`session log` 和 `session input` 会在 stderr 上用一行暗色的 `[latest]` 标注选中的 Session，目标始终明确，stdout 上的 `--json` 输出也保持可解析。如果这个 Agent 一个 Session 都没有，命令会打印一行提示指向 `penguin run` / `penguin chat`，然后以非零码退出。
 - JSON 输出：`--json` 打印原始 JSON，取代渲染后的或表格形式的输出。
 - 目标服务器：`--server <url>` 指定要连接的服务器。参见[服务器连接](#服务器连接)。
 - 调用方上下文默认值：在 harness Agent 内部（`PENGUIN_SESSION_ID` 已设置）时，`run` 或 `chat` 创建的 Session 会从调用方 Session 的实时取值继承每一个未指定的字段：Workspace、模型对、审批模式和思考等级。`run_subagent` 对它派生的子 Agent 采用同样的继承，两个入口遵循同一条约定。对每个字段，显式传入的选项优先于调用方的值，调用方的值又优先于普通回退值。查找失败时打印一条暗色警告，并改用普通回退值。在 Agent 之外，行为不变：`--project-id` / `--agent-id` 仍按环境变量取默认值。
@@ -79,7 +79,7 @@ penguin run -m "long job" --background                # returns the session id i
 
 ## penguin chat
 
-启动交互式 REPL，每行输入都会启动一个 Task。
+启动逐行交互式 REPL，每行输入都会启动一个 Task。传入 `--tui`（或直接运行 [`penguin tui`](#penguin-tui)）可打开原生终端界面。
 
 ```bash
 penguin chat [options]
@@ -98,6 +98,7 @@ penguin chat [options]
 | `--thinking <level>` | 固定 Session 的思考等级，同 `run`。 | Session 已固定的等级，否则用 Agent 配置 |
 | `--resume [sessionId]` | 恢复一个 Session（完整 id 或唯一片段）。不带 id 时，恢复 Agent 最近的 Session。 | — |
 | `--verbose` | 显示完整工具输出，而不是折叠长输出；见[工具输出折叠](#工具输出折叠)。 | 长输出折叠 |
+| `--tui` | 打开原生终端界面，取代逐行 REPL。与 [`penguin tui`](#penguin-tui) 完全一致。 | — |
 | `--server <url>` | 目标服务器；见[服务器连接](#服务器连接)。 | — |
 
 使用 `--resume` 时，原 Session 已固定 Workspace 和模型，`--workspace`、`--model-id` 和 `--provider` 无法覆盖它们；要换模型，在恢复后的对话里使用 `/switch-model`。`--thinking` 仍然有效：它重新固定现有 Session，从下一次 LLM 请求起生效。在上下文中途更改等级会使供应商的上下文缓存失效，所以请先压缩。退出时，如果 Session 已有历史，REPL 会打印一条可直接复制运行的 `penguin chat --resume <sessionId>` 命令。
@@ -139,6 +140,133 @@ Ctrl-C 的行为取决于 REPL 当时的状态：
 | Task 运行中 | 中止当前 Task，回到输入。 |
 | 输入缓冲区非空 | 清空当前输入。 |
 | 空闲且缓冲区为空 | 显示退出确认（y/N）。 |
+
+## penguin tui
+
+启动全屏原生终端界面 (TUI)，与 PenguinHarness 服务器上的 Agent 交互式对话。`penguin tui` 是主命令，`penguin cli` 是别名，`penguin chat --tui` 打开的是同一套全屏界面。
+
+该命令需要交互式终端 (TTY)。逐行交互式 REPL 继续由 [`penguin chat`](#penguin-chat) 提供，单次执行与脚本调用继续由 [`penguin run`](#penguin-run) 提供。
+
+```bash
+penguin tui [options]
+penguin cli [options]
+penguin chat --tui [options]
+```
+
+`penguin tui` 沿用 [`penguin chat`](#penguin-chat) 的全部选项（含 `--verbose`），默认值与 `--resume` 规则一致。
+
+TUI 默认以全屏方式运行，输入框与底栏固定在底部，退出时恢复原来的终端屏幕。用鼠标滚轮或 `PageUp` / `PageDown` 只滚动对话记录；流式输出默认自动跟随底部，向上翻阅时不会把视图拉回底部，按 `Ctrl+Home` 跳到顶部，按 `Ctrl+End` 回到最新输出。当一轮对话超出视图顶部、且当前用户提示词（或插话消息）已完全滚出视野时，只要正文区还能保留至少三行，顶部就会固定显示一行该提示词；只要提示词仍有任意部分在视野内，这一固定行就不会出现。
+
+默认情况下，Markdown 会随终端宽度自适应排版，模型提供思考内容时会默认显示。代码块（`ts`、`python`、`shell`、`json`、`diff`）以及工具标题、命令、路径、差异和输出采用线性时间高亮，展示前会清除不安全的终端控制序列并遮蔽工具文本中的常见密钥格式，遇到超长行或达到单帧时间预算时回退为纯文本。对工具文本中常见密钥格式的遮蔽仅属于尽力而为的展示脱敏，并不保护粘贴的提示词、对话记录或日志。设置 `NO_COLOR` 可关闭着色。菜单与选择器将选中项的详情固定显示在列表下方，键盘切换选项时列表行不会上下跳动。
+
+工具调用显示精简摘要，只有连续成功的已识别读取、列表或搜索调用才会合并展示。命令以 `$` 开头；精简视图下，空间允许时指标会直接显示在简短命令旁。下方默认显示最近五行输出，失败时优先显示报错，有 diff 时优先显示关键改动行。支持颜色的终端会加上轻微底色，不支持时直接显示纯文本。审批仍留在独立的提示区里。按 `Ctrl+O`（或加 `--verbose`）展开或收起更多工具输出与详情，并把合并的调用逐条展开。按 `Ctrl+T` 显示或隐藏思考过程，按 `F1`（或输入 `/help`、`/hotkeys`）打开可滚动的快捷键与指标说明。
+
+每次工具调用单独展示自身的状态与运行指标，与整轮任务的耗时分开（按 `Ctrl+O` 查看完整详情）。单个工具的运行耗时从批准后实际开始执行起算（不含参数流式生成和等待审批时间）。工具实时流式输出时，显示近 1 秒客户端收到的 UTF-8 输出速率（`B/s` / `KiB/s`）与距上次输出的时间，区分「未收到输出」（从未收到）与 `0 B/s`（曾有输出但当前停顿）及 `—`（未知）；历史回放或断线重连追赶期间不显示实时速率与实时输出间隔。当服务端在 `exec_command` 或 `input_command` 上附带可选的结构化 `command` 元数据时，状态行会展示进程退出码、终止信号或 `background` 后台接管（可用时附进程句柄和截断前字节数），缺失时按未知处理而不默认 `exit 0`。对已识别的搜索命令（`rg`、`grep`、`git grep`），无输出时的退出码 `1` 按中性样式显示为零匹配而非报错；文件与搜索结果计数仅在未截断且可确认时展示。耗时较长的轮次会单独显示耗时，复制成功或启动 Session 前选择模型时的临时提示会显示在控制行右侧。
+
+### 首次启动与模型配置
+
+空白对话打开 `penguin tui`，纯文本欢迎区显示 CLI 版本、当前模型（远程 `--server` 下带远程标记）和起始命令。发出第一条消息后，欢迎区收起为单行顶栏。未配置可用模型时，欢迎区会提示 `/login`、`/model` 或 `/default`，不弹出阻断窗口，也不写入服务器。
+
+1. 运行 `/login`，或指定 `/login <provider>`、`/login <provider>/<model_id>`。选择**账号登录**即可在浏览器授权受支持供应商（SSH 或无界面主机支持链接与手动授权码）。也可选择 **API Key 或本地端点**，配置 API Key、**自定义 OpenAI 兼容端点**或**本机 Ollama（免密钥）**。
+2. 输入密钥或保存前，先核对界面显示的服务器（本机或远程）、端点地址和作用范围（Project 供应商分组或单个模型）。
+3. 仅在掩码输入框（显示为 `•`）中填入 API Key 与授权码。不要把 API Key 作为 `/login` 参数传入，CLI 本地不保存供应商密钥。
+4. 使用 `/model` 或 `Ctrl+L` 为当前 Session 切换模型。要更改 Project 默认模型，可在 `/login` 后设为默认，或在 `/model` 中按 `Ctrl+S`（不切换当前会话）。也可运行 `/default [provider/model_id]`，确认后更新默认模型并在当前 Session 启用。
+5. 运行 `/logout` 选中已保存的 Project API Key 并确认（默认取消），只清除该项，不改动服务端环境变量。
+
+只有 Project 所有者能保存或清除 Project 凭证，或更改 Project 默认模型。
+
+### 底栏与指标
+
+子 Agent 活动显示在输入框上方，展示子 Agent 的任务与实时进度（附 `/tasks` 入口提示），下方底栏将身份信息、控制项与单独一行全局用量指标分开排列。在常规高度终端中，第一行左侧显示模型、思考等级与 Workspace 路径，右侧在可用时显示 Session 标题和本地 Git 分支；第二行左侧显示权限模式、待审批数、远程标记与状态，右侧显示上下文快捷键或临时提示；最后一行专门用于全局用量指标，不会被临时提示顶掉。较矮终端会把前两行合并到该单行用量指标上方，极矮终端或浮层模式下则折叠为单行（内联审批面板弹出时会替换整个输入框与底栏）。尚未收到用量数据时，最后一行只精简显示 `ctx—` 与 `$—`。空间允许时各指标分组之间以 `|` 分隔，缺失的次要指标通常直接隐藏而非以占位横线填满，终端较窄时还会按优先级隐藏次要细节（依次省略 `μ` / `p10` / `p95`、速度折线图、`R` / `W`，以及 `↑` / `↓` 与 `TTFT`），确保核心字段保持单行显示。
+
+随时可按 `F1`（`/help`、`/hotkeys`）查看内置指标图例。界面中出现 `—` 时表示未知（绝不代表 `0`）：
+
+- `↑`、`↓`、`R`、`W`：主 Session 累计 Token。`↑` 为总输入（`R` 缓存读取 + `W` 未缓存/缓存写入，`R + W = ↑`），`↓` 为输出（含推理）。
+- `CH`（`上次 CH`）：仅按**最近一次**正常（非压缩）主请求计算的提示缓存命中率 `R / (R + W)`，不同于整场会话的累计均值。
+- `ctx`：主 Session 当前上下文窗口占用（子 Agent 运行期间保持主会话数值）。压缩完成后在下次正常请求回报前以 `~` 标为估算，未知时显示 `ctx—`。
+- `ctx ~… tok`（工具状态行）：由 Penguin Core 启发式规则估算的单次工具输出文本 Token 数，独立于底栏的主 Session `ctx`、供应商计费用量与当前留存上下文占比。估算不含图片和参数，随输出到达更新（最终结果文本可能不同），合并调用按 `Ctrl+O` 展开后逐条显示，状态行较窄时可省略。
+- `$`、`$…+`、`未定价`（英文 `unpriced`）：服务端计价的 Session 总费用，在接入会话、进入空闲以及后台子 Agent 结束时刷新。费用**包含子 Agent** 及其他已记录的会话用量，运行中可能短暂滞后；`$…+` 表示部分计价，缺少价格时显示未定价；过长的极小服务端费用会压缩为 `<$0.001`（保留 `+`）以保持在 8 列以内。
+- `TTFT`：最近一次正常主请求至首个非空流式有效载荷（含推理或工具参数）的延迟，已排除审批等待。不含流式增量的回放会省略 `TTFT`，不伪造首包延迟。
+- `tok/s`、`上次 …/s`、`~`、`μ`、`p10`、`p95`、`n20` 与速度折线图 (sparkline)：单位为 `tok/s`、已排除审批等待的输出速度。实时流式阶段先按收到的 UTF-8 字节估算并显示 `~… tok/s`，完成后改用供应商回报的输出 Token；已完成请求的速度显示为 `上次 290/s`（单位 `tok/s`），估算值（如无流式增量的回放）显示为 `上次 ~50/s`。`μ`（均值）、`p10` / `p95`（累计满 20 次实测实时请求 `n20` 后显示）与折线图只统计已完成的实测实时请求，不计入估算回放。
+- 符号约定：`~` 表示估算值或压缩后待更新上下文，`+` 表示部分计费，`—` 表示未知（区别于 `0`），`上次` / `last` 表示最近一次已完成请求而非当前流式解码。
+
+### 会话生命周期
+
+新对话在发出第一条消息时才在服务器上创建 Session。未发消息就离开界面，服务器上不会留下任何 Session 或 Trace。
+
+TUI 作为瘦客户端接入服务器，连接规则见[服务器连接](#服务器连接)。Session 与运行中的 Task 归服务器所有，在 Web App 中同样可见。你也可以用 [`penguin session`](#penguin-session) 或 [`penguin chat --resume`](#penguin-chat) 查看并接续这些会话。
+
+Task 运行期间要离开 TUI，可输入 `/exit`（或 `/quit`），或在草稿为空时按 `Ctrl+D`。空闲且草稿为空时，连按两次 `Ctrl+C` 也会离开。离开只断开本地连接，Task 仍在服务器上继续执行。之后可用 `penguin tui --resume` 重新接回，或用 [`penguin session log`](#penguin-session-log) 跟踪进度。
+
+按 `Escape` 从不退出 TUI。它用于中断运行、取消补全或历史搜索、从嵌套设置选择器返回 `/settings` 或从任务详情返回 `/tasks` 列表、关闭弹层，在审批提示处只拒绝这一次工具调用。需要工具审批时，内联审批面板会暂时替换输入框与底栏（含运行提示），同时保留已有草稿。即使父会话处于空闲状态，TUI 仍会处理后台子 Agent 的审批请求。审批面板会将项目规则原因、模型说明与实际执行的完整命令及参数分开标注。
+
+审批内容较长时，按 `PgUp` 或 `PgDn` 翻页查看末尾参数后再决定。可用方向键（或 `j`、`k`、`Tab`）加 `Enter` / `Space` 确认，也可按 `y` 允许，或按 `n`、`Escape`、`Ctrl+C` 拒绝。审批期间 `Ctrl+O` 与 `Ctrl+T` 仍可展开查看，而 `Ctrl+D`、选择器、`/help` 与 `Ctrl+G` 暂不可用。
+
+### 快捷键与命令
+
+| 按键 | 作用 |
+| --- | --- |
+| `Enter` | 提交消息，或在 Task 运行期间插话。 |
+| `Alt+Enter` | 将后续消息排入队列，待当前运行结束后发送。 |
+| `Shift+Enter` | 插入换行（也支持 `Ctrl+J` 或行尾 `\`）。 |
+| `Alt+Up` | 撤回最新一条排队消息到草稿，或调回上一条历史输入。 |
+| `Escape` | 中断当前运行、取消补全或历史搜索、从 `/settings` 嵌套选择器或 `/tasks` 详情返回上一级、关闭弹层，或在审批时只拒绝这一次工具调用。 |
+| `PgUp` / `PgDn` | 滚动对话记录（也支持鼠标滚轮，输入框与底栏保持固定）；审批内容较长时翻页查看末尾参数后再决定。 |
+| `Ctrl+Home` / `Ctrl+End` | 跳到对话记录顶部（`Ctrl+Home`）或回到最新输出（`Ctrl+End`）。 |
+| `Ctrl+C` | 清空草稿、取消历史搜索、中断运行、拒绝审批、关闭弹层，或空闲时连按两次离开。 |
+| `Ctrl+D` | 草稿为空时退出并断开连接（审批期间忽略）。 |
+| `Ctrl+G` | 暂停 TUI 并在 `$VISUAL` 或 `$EDITOR` 中编辑当前草稿。 |
+| `Ctrl+L` | 打开模型选择器（列出可用对话模型与配置入口）。选中可用模型后按 `Ctrl+S` 可保存为 Project 默认模型，不切换当前会话。 |
+| `Ctrl+P` / `Shift+Ctrl+P` | 在可用对话模型（或本次会话通过 `/scoped-models` 限定的子集）之间向前或向后轮换。 |
+| `Shift+Tab` | 按当前模型列出的等级（至少两档）循环切换 Session 的思考等级；否则回退到全部六档（`none`、`low`、`medium`、`high`、`xhigh`、`max`）。 |
+| `Ctrl+O` | 展开或收起更多工具输出与详情，并将合并的读取、列表或搜索调用逐条展开。 |
+| `Ctrl+R` | 搜索本次运行已提交的提示词，并将选中内容放回草稿。 |
+| `Ctrl+T` | 显示或隐藏模型提供的思考过程（有内容时默认显示）。 |
+| `Ctrl+X` | 草稿为空且无弹层、输入框、审批或补全菜单时，将最新一条可见助手回复复制到本地剪贴板。 |
+| `F1` | 打开或关闭可滚动的快捷键与指标说明浮层。 |
+| `/` / `@` | 补全斜杠命令，或插入本地 Workspace 路径（远程 `--server` 下关闭）。 |
+
+除 [REPL 内命令](#repl-内命令)（及已安装的插件输入模式）外，TUI 另提供配置、会话管理与交互式选择器命令。
+
+| 命令 | 行为 |
+| --- | --- |
+| `/login [provider]`、`/login <provider>/<model_id>` | 打开模型与凭证配置（选择**账号登录**，或选择 **API Key 或本地端点**），按已知 `<provider>` 进入对应流程，或配置单个 `<provider>/<model_id>`。不要将 API Key 作为参数传入，仅在掩码输入框中填写。Task 运行期间不可用。 |
+| `/logout` | 选择并清除 Project 配置中保存的单项 API Key（确认默认选中取消），不改动服务端环境变量。Task 运行期间不可用。 |
+| `/default [provider/model_id]` | 选择或指定可用对话模型为 Project 默认模型（支持 `<provider>/<model_id>` 或 `<provider> <model_id>`，需确认）并在当前 Session 中启用。Task 运行期间不可用。 |
+| `/model [provider/model_id]` | 打开当前 Session 的可用对话模型选择器（`Ctrl+L`），按 `Ctrl+S` 可保存为 Project 默认模型而不切换当前会话，也可从中进入 `/login`。选择器搜索和提交前的 `/model` 参数补全支持跨供应商与模型按词匹配。直接切换时需传入 `<provider>/<model_id>` 或 `<provider> <model_id>`，目标未配置时会转入 `/login`。Task 运行期间不可用。 |
+| `/scoped-models [reset]` | 勾选本次 TUI 进程中参与 `Ctrl+P` 与 `Shift+Ctrl+P` 轮换的可用对话模型（仅按 Project 存在内存中，不写入磁盘）。传入 `reset`（或 `clear`、`all`）恢复全部可用模型。 |
+| `/settings` | 打开快捷设置菜单，集中调整模型、配置状态、Project 默认模型、移除 API Key、思考等级、权限模式、工具输出展开、思考过程显示与切换 Session。在模型、思考等级、权限与会话的嵌套选择器中按 `Esc` 返回 `/settings`。登录与配置向导独立运行。 |
+| `/permissions [mode]` | 为新草稿或空闲 Session 打开权限模式选择器，或直接指定模式如 `/permissions read-only`（见[审批模式（--approve）](#审批模式--approve)）。选择 `allow-all` 需要明确确认，且 Project 策略仍会生效。 |
+| `/session` | 显示当前 Session 详情（Session id、标题、状态、Project、Agent、模型、思考等级、审批模式、Workspace、服务连接、已启用的输入模式、Token 与上下文用量以及恢复命令）。 |
+| `/thinking [level]` | 不带参数时打开思考等级选择器，按当前模型列出的等级（至少两档）展示，否则回退到含 `none` 在内的全部六档。带参数时可直接固定六档中的任意等级；若模型未列出该等级，提示会注明实际按哪一档生效。 |
+| `/agent [agent_id]` | 打开 Project 的 Agent 选择器（或按 id 切换），并在所选 Agent 下开启新对话。 |
+| `/tasks` | 打开当前 Session 的只读可搜索子 Agent 列表（运行期间也可用），按完整子 Session id 标识并按活跃优先排序（`等待审批`、`运行中`、`空闲`）；子 Agent 行显示任务与实时进度，按 `Enter` 查看单个子 Agent 详情（`Enter` 刷新、`Esc` 返回列表，不提供终止或发消息操作）。逐项展示该子 Agent 自身的状态（不从空闲推断成功）、待审批项、工具次数、耗时与实时活跃间隔（回放时省略）、自身 Token / `最近 CH` / 上下文（嵌套子 Agent 用量单列）、实测模型速度（非解码中标 `上次`，不足 `n20` 时隐藏 `p10`/`p95`）、可用时的服务端费用与最近活动记录。与切换当前 Agent 的 `/agent` 不同。 |
+| `/resume [session_id]` | 打开当前 Agent 的近期 Session 选择器，或按完整 id、唯一片段切换。 |
+| `/new` | 原地开启全新空白对话（`/clear` 别名）。Task 运行期间不可用。 |
+| `/fork [turn]` | 从当前 Session 已完成的助手回复中选择节点，在服务器上分叉出截至该轮的新 Session 并切换过去。Task 运行期间不可用。 |
+| `/clone` | 立即从最近一次已完成的助手回复分叉出新 Session 并切换过去。Task 运行期间不可用。 |
+| `/tree [query]` | 打开当前 Agent 的会话切换器（按 Workspace 优先，同 Workspace 会话排前并按活跃时间排序）并切换。分叉作为独立 Session 保存且无父子关联，不展示精确谱系。 |
+| `/name [title]` | 为当前 Session 设置手动标题（1–120 个字符，不能含控制字符或双向覆盖字符）。省略参数时打开内联输入框。 |
+| `/copy` | 将最新一条可见主会话助手回复复制到本地剪贴板（支持 `pbcopy`、`wl-copy`、`xclip`、`xsel`、`clip.exe` 或 PowerShell）。 |
+| `/export [path]` | 将可见对话记录（思考过程仅在当前可见时包含）导出为当前本地目录内的新 `.md` 或 `.html` 文件，不覆盖已有文件。导出时会尽力清理常见凭证格式，分享前请自行检查文件内容。 |
+| `/reload` | 从运行中的服务器重新加载 Project 模型列表与当前 Agent 已安装的插件命令，无需重启即可刷新补全和界面状态。 |
+| `/help`、`/hotkeys` | 打开可滚动的快捷键与指标说明浮层（同 `F1`）。 |
+
+`/compact`、`/clear`、`/new`、`/goal`、模型配置与切换模型需等当前运行结束或中断后再执行。`Ctrl+G` 需要先设置 `$VISUAL` 或 `$EDITOR`，编辑器正常退出后将保存的内容写回草稿。
+
+### 排队撤回与纯文本限制
+
+服务器上有排队消息时，`Alt+Up` 会撤回最新一条（优先续发，其次插话），并放在当前草稿上方，不覆盖已写内容。若该消息已开始执行，草稿保持不变。没有排队消息时，`Alt+Up` 从本地历史调回上一条输入。按 `Ctrl+R` 可搜索本次运行已提交的提示词（跳过带参数的 `/login`）。用方向键选择匹配项，按 `Enter` 放回草稿继续编辑而不发送，按 `Escape` 或 `Ctrl+C` 取消并保留原草稿和光标位置。
+
+TUI 只支持纯文本输入与编辑，不支持上传图片或文件附件。`@` 补全只插入路径文本，连接远程 `--server` 时关闭。若最新排队消息带图片、文件附件或中断标记（如从 Web App 排入），`Alt+Up` 会拒绝撤回以免丢弃这些数据。这类消息请在 Web App 中撤回或编辑，或等待其执行。如果终端不会标记粘贴的文本，Penguin 会检查快速连续输入，减少误发送。设置 `PENGUIN_TUI_PASTE_GUARD=0` 可关闭这项检查。
+
+```bash
+penguin tui                                       # 在当前目录打开 TUI
+penguin cli --workspace ./repo --agent-id helper  # 使用别名并指定目录与 Agent
+penguin tui --resume                              # 恢复 Agent 最近的会话
+penguin tui --resume 402a2e24                     # 按 id 片段恢复会话
+penguin chat --tui --server http://127.0.0.1:7364 # 通过 chat --tui 启动同一界面
+```
 
 ## penguin session
 

@@ -332,6 +332,29 @@ export interface ToolCallPayload {
   fidelity?: Fidelity;
 }
 
+/**
+ * Structured outcome metadata of a command-execution tool call (`exec_command` / `input_command`),
+ * optionally carried on `tool_call_output.command`. Observation-only: never sent to the LLM, never
+ * alters prompt prefixes, and omitted on non-command tools and legacy Traces.
+ *
+ * Exception to the closed-vocabulary rule: structured exit status (telling a real `exit 0` apart
+ * from unknown/legacy `completed` and from literal `[exit code: N]` stdout text), terminating
+ * signal, background handoff, and pre-truncation UTF-8 output byte count cannot be reliably
+ * derived from truncated `output` text.
+ */
+export interface ToolOutputCommandMeta {
+  /** Process exit code when the foreground process exited normally (including `0`); `null` when signaled or unknown; omitted while still running in background. */
+  exit_code?: number | null;
+  /** POSIX signal name (e.g. `"SIGTERM"`, `"SIGINT"`) when terminated by signal; `null` on normal exit; omitted while still running in background. */
+  signal?: string | null;
+  /** True when the command is running in the background (launched in background, promoted past yield, detached, or still running after poll). */
+  background?: boolean;
+  /** Background command registry handle (`proc-...`), when associated with a background session. */
+  process_id?: string;
+  /** Pre-truncation UTF-8 bytes emitted by the subprocess during this call (stdout + stderr after runner-line filtering, before buffer eviction or Environment truncation). */
+  raw_output_bytes?: number;
+}
+
 export interface ToolCallOutputPayload {
   type: "tool_call_output";
   role: "user";
@@ -347,6 +370,12 @@ export interface ToolCallOutputPayload {
   tool_call_id: string;
   /** What the result is (see ToolStatus). Records written before the field read as `completed`. */
   status: ToolStatus;
+  /**
+   * Optional structured outcome metadata for command-execution tools (observation-only: never
+   * sent to the provider). Absent on non-command tools and older Traces; readers must treat
+   * absence as unknown rather than assuming `exit_code: 0`.
+   */
+  command?: ToolOutputCommandMeta;
 }
 
 // ---------------------------------------------------------------------------

@@ -17,8 +17,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cli } from "../src/index.js";
 import { getMessages } from "@prismshadow/penguin-server/cli";
-import { FakeServer } from "./fake-server.js";
-import type { FakeSubagentChild } from "./fake-server.js";
+import { FakeServer } from "@prismshadow/penguin-cli-runtime/testing";
+import type { FakeSubagentChild } from "@prismshadow/penguin-cli-runtime/testing";
 
 const t = getMessages("en");
 

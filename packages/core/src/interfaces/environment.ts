@@ -491,6 +491,14 @@ export interface BackgroundCommandInfo {
   cwd: string;
   startedAt: number;
   running: boolean;
+  /** Terminal timestamp (epoch ms) once the foreground process has exited or failed to spawn. */
+  endedAt?: number;
+  /** Process exit code once settled (null when signaled or unknown); absent while running. */
+  exitCode?: number | null;
+  /** Terminating signal name once settled (null on normal exit); absent while running. */
+  signal?: string | null;
+  /** Cumulative pre-eviction UTF-8 bytes emitted by stdout/stderr across the session's lifetime. */
+  rawOutputBytes?: number;
   /**
    * The service the process serves, when one was detected: the last local URL its output
    * printed (may carry a path), else `http://localhost:<port>` synthesized from a listen-port

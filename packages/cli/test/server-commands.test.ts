@@ -32,8 +32,8 @@ import {
 import { apiTokenPath, getMessages } from "@prismshadow/penguin-server/cli";
 import { cli } from "../src/index.js";
 
-import { SESSION_TITLE_MAX } from "../src/server-session.js";
-import { FakeServer } from "./fake-server.js";
+import { SESSION_TITLE_MAX } from "@prismshadow/penguin-cli-runtime/server-session";
+import { FakeServer } from "@prismshadow/penguin-cli-runtime/testing";
 
 /** What the engine really streams for one text reply: the partial stream, then the complete message. */
 function streamedText(text: string): AmspRecord[] {

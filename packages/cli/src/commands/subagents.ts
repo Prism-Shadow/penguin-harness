@@ -32,7 +32,7 @@ import {
   ServerClient,
   shortSessionId,
 } from "@prismshadow/penguin-server/cli";
-import { resolveSessionTarget } from "../server-session.js";
+import { resolveSessionTarget } from "@prismshadow/penguin-cli-runtime/server-session";
 
 const enc = encodeURIComponent;
 

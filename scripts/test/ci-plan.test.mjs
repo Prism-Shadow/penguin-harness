@@ -78,12 +78,17 @@
  *   an OS-coupled package's own sources, an OS-named or OS-branched file, a lockfile change, the
  *   installer or runtime paths — and its summary says how to run macOS and Windows on the branch.
  * - Given an installer-relevant input, when planning CI, then the installer jobs run only for
- *   direct CLI changes and CLI relocks, the lockfile, the packaging scripts that stage what it
- *   bundles, the download page's rules, and the install scripts — not for the packaging path at
- *   large, nor for packages that merely resolve the CLI transitively.
+ *   direct CLI, tui, or cli-runtime changes and CLI relocks, the lockfile, the packaging scripts
+ *   that stage what it bundles, the download page's rules, and the install scripts — not for the
+ *   packaging path at large, nor for packages that merely resolve the CLI transitively.
  * - Given a change to the core sources that speak to the model providers, when planning CI, then
  *   the live provider e2e runs — and a package that merely resolves core, or the packaging path,
  *   does not run it.
+ * - Given private tui and cli-runtime packages consumed as CLI devDependencies, when planning CI,
+ *   then editing either checks its dependents whole in Linux web-cli (splitting across web halves
+ *   when web is affected) and natively on macOS and Windows, marks pull requests OS-sensitive,
+ *   triggers the installer (and packaging on manifest edits), and a CLI-only edit never selects
+ *   tui or cli-runtime.
  */
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -1847,6 +1852,165 @@ describe("affected CI", { concurrency: false }, () => {
       commit();
       const plan = planCI({ cwd, base, event: "pull_request" });
       assert.equal(plan.os_sensitive, true);
+    });
+  });
+
+  describe("private cli-runtime and tui packages", () => {
+    let subBase;
+    const changedSub = (file, options = {}) => {
+      write(file, "changed\n");
+      commit();
+      return planCI({ cwd, base: subBase, ...options });
+    };
+
+    before(() => {
+      git("reset", "--hard", "--quiet", base);
+      addPackage("cli-runtime", ["core", "server"], "packages", false, {
+        exports: { "./session": "./src/session.js" },
+        scripts: { test: "node --version", typecheck: "node --version" },
+      });
+      addPackage("tui", ["core", "server", "cli-runtime"], "packages", true, {
+        exports: { ".": "./src/index.js" },
+      });
+      const cliManifest = JSON.parse(readFileSync(join(cwd, "packages/cli/package.json"), "utf8"));
+      cliManifest.devDependencies = {
+        ...(cliManifest.devDependencies ?? {}),
+        [name("tui")]: "workspace:*",
+        [name("cli-runtime")]: "workspace:*",
+      };
+      write("packages/cli/package.json", JSON.stringify(cliManifest));
+      subBase = commit();
+    });
+
+    beforeEach(() => {
+      git("reset", "--hard", "--quiet", subBase);
+    });
+
+    it("a tui edit tests tui and cli whole in Linux web-cli and natively on macOS and Windows, without running server or cli-runtime", () => {
+      const pr = changedSub("packages/tui/src/index.js", { event: "pull_request" });
+      assert.equal(pr.full, false);
+      assert.deepEqual(new Set(pr.packages), names("tui", "cli", "desktop"));
+      assert.equal(pr.os_sensitive, true);
+      assert.equal(pr.typecheck, true);
+      assert.ok(pr.typecheck_command.includes(`'${name("tui")}'`));
+      assert.ok(pr.typecheck_command.includes(`'${name("cli")}'`));
+      assert.equal(pr.e2e, false);
+      assert.equal(pr.installer, true);
+      assert.equal(pr.packaging, false);
+      assert.equal(pr.runtime, false);
+
+      const webCliShard = pr.linux.include.find((entry) => entry.shard === "web-cli");
+      assert.ok(webCliShard);
+      assert.deepEqual(new Set(webCliShard.packages), names("tui", "cli"));
+      assert.ok(!webCliShard.tests.includes("--shard"));
+      const restShard = pr.linux.include.find((entry) => entry.shard === "rest");
+      assert.deepEqual(restShard.packages, [name("desktop")]);
+      assert.ok(!pr.linux.include.some((entry) => entry.shard.startsWith("server")));
+
+      const crossOS = planCI({ cwd, base: subBase, platforms: "all" });
+      for (const matrix of [crossOS.macos, crossOS.windows]) {
+        const rest = matrix.include.find((entry) => entry.shard === "rest");
+        assert.deepEqual(new Set(rest.packages), names("tui", "cli", "desktop"));
+      }
+    });
+
+    it("a cli-runtime edit tests cli-runtime, tui and cli whole in Linux web-cli and natively on macOS and Windows", () => {
+      const pr = changedSub("packages/cli-runtime/src/index.js", { event: "pull_request" });
+      assert.equal(pr.full, false);
+      assert.deepEqual(new Set(pr.packages), names("cli-runtime", "tui", "cli", "desktop"));
+      assert.equal(pr.os_sensitive, true);
+      assert.equal(pr.typecheck, true);
+      assert.ok(pr.typecheck_command.includes(`'${name("cli-runtime")}'`));
+      assert.ok(pr.typecheck_command.includes(`'${name("tui")}'`));
+      assert.ok(pr.typecheck_command.includes(`'${name("cli")}'`));
+      assert.equal(pr.e2e, false);
+      assert.equal(pr.installer, true);
+      assert.equal(pr.packaging, false);
+
+      const webCliShard = pr.linux.include.find((entry) => entry.shard === "web-cli");
+      assert.ok(webCliShard);
+      assert.deepEqual(new Set(webCliShard.packages), names("cli-runtime", "tui", "cli"));
+      assert.ok(!webCliShard.tests.includes("--shard"));
+      const restShard = pr.linux.include.find((entry) => entry.shard === "rest");
+      assert.deepEqual(restShard.packages, [name("desktop")]);
+      assert.ok(!pr.linux.include.some((entry) => entry.shard.startsWith("server")));
+
+      const crossOS = planCI({ cwd, base: subBase, platforms: "all" });
+      for (const matrix of [crossOS.macos, crossOS.windows]) {
+        const rest = matrix.include.find((entry) => entry.shard === "rest");
+        assert.deepEqual(new Set(rest.packages), names("cli-runtime", "tui", "cli", "desktop"));
+      }
+    });
+
+    it("a cli-only edit never selects tui or cli-runtime", () => {
+      const plan = changedSub("packages/cli/src/index.js", { event: "pull_request" });
+      assert.equal(plan.full, false);
+      assert.deepEqual(new Set(plan.packages), names("cli", "desktop"));
+      assert.ok(!plan.packages.includes(name("tui")));
+      assert.ok(!plan.packages.includes(name("cli-runtime")));
+      assert.equal(plan.installer, true);
+    });
+
+    it("when the web is also affected, tui and cli-runtime split across Linux web halves and stay out of rest and OS site shards", () => {
+      const corePlan = changedSub("packages/core/src/index.js", { platforms: "all" });
+      const halves = corePlan.linux.include.filter((entry) => entry.shard.startsWith("web-"));
+      assert.deepEqual(
+        halves.map((entry) => entry.shard),
+        ["web-1", "web-2"],
+      );
+      for (const half of halves) {
+        for (const pkg of ["web", "ui", "cli", "tui", "cli-runtime"]) {
+          assert.ok(half.packages.includes(name(pkg)), `${half.shard} includes ${pkg}`);
+        }
+      }
+      assert.ok(halves[0].tests.includes(`'${name("tui")}'`));
+      assert.ok(halves[0].tests.includes(`'${name("cli-runtime")}'`));
+      assert.ok(halves[0].tests.includes("--shard=1/2"));
+      assert.ok(halves[1].tests.includes("--shard=2/2"));
+
+      const linuxRest = corePlan.linux.include.find((entry) => entry.shard === "rest");
+      assert.ok(!linuxRest.packages.includes(name("tui")));
+      assert.ok(!linuxRest.packages.includes(name("cli-runtime")));
+
+      for (const serverJob of corePlan.linux.include.filter((entry) =>
+        entry.shard.startsWith("server-"),
+      )) {
+        const builtSet = built(serverJob.build);
+        assert.ok(builtSet.has(name("tui")), `${serverJob.shard} builds tui with cli`);
+        assert.ok(
+          builtSet.has(name("cli-runtime")),
+          `${serverJob.shard} builds cli-runtime with cli`,
+        );
+        assert.ok(!serverJob.packages.includes(name("tui")));
+        assert.ok(!serverJob.packages.includes(name("cli-runtime")));
+      }
+
+      const fullPlan = planCI({ cwd, base: subBase, full: true, platforms: "all" });
+      for (const matrix of [fullPlan.macos, fullPlan.windows]) {
+        const rest = matrix.include.find((entry) => entry.shard === "rest");
+        assert.ok(rest.packages.includes(name("tui")));
+        assert.ok(rest.packages.includes(name("cli-runtime")));
+        for (const siteShard of matrix.include.filter((entry) => entry.shard.startsWith("sites"))) {
+          assert.ok(!siteShard.packages.includes(name("tui")));
+          assert.ok(!siteShard.packages.includes(name("cli-runtime")));
+        }
+      }
+    });
+
+    it("editing a tui or cli-runtime manifest triggers npm packaging and the installer", () => {
+      for (const short of ["tui", "cli-runtime"]) {
+        git("reset", "--hard", "--quiet", subBase);
+        const manifestPath = `packages/${short}/package.json`;
+        const manifest = JSON.parse(readFileSync(join(cwd, manifestPath), "utf8"));
+        write(manifestPath, JSON.stringify({ ...manifest, description: "updated" }));
+        commit();
+        const plan = planCI({ cwd, base: subBase, event: "pull_request" });
+        assert.equal(plan.full, false, short);
+        assert.equal(plan.packaging, true, `${short} manifest feeds what npm packs`);
+        assert.equal(plan.installer, true, `${short} is bundled into the CLI the installer tests`);
+        assert.ok(plan.packages.includes(name(short)), short);
+        assert.ok(plan.packages.includes(name("cli")), `${short} manifest checks cli`);
+      }
     });
   });
 });

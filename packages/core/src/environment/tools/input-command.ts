@@ -35,6 +35,7 @@ import type { BuiltinTool, ToolExecutionContext, ToolResult } from "./types.js";
 import {
   DEFAULT_EMPTY_POLL_YIELD_MS,
   DEFAULT_WRITE_YIELD_MS,
+  commandMetaForExit,
   isStopSignal,
   resultForExit,
 } from "./command/index.js";
@@ -88,7 +89,7 @@ export function createInputCommandTool(
       // Termination path (kill: true): disarm the report, drain, kill the group, drop the row.
       if (args["kill"] === true) {
         session.clearExitWatchers();
-        const pending = session.drainPending();
+        const { text: pending, rawBytes } = session.drainPendingWithBytes();
         if (pending) yield delta(pending);
         const wasRunning = session.running;
         const exit = session.exit;
@@ -97,6 +98,11 @@ export function createInputCommandTool(
           return {
             status: "completed",
             note: `[process ${processId} killed (SIGTERM to the process group, SIGKILL after a grace period)]`,
+            command: {
+              background: false,
+              process_id: processId,
+              raw_output_bytes: rawBytes,
+            },
           };
         }
         // Same vocabulary the completion report uses: a stop signal ended it on purpose,
@@ -109,6 +115,9 @@ export function createInputCommandTool(
         return {
           status: "completed",
           note: `[process ${processId} had already exited (${status}); session removed]`,
+          command: session.error
+            ? { background: false, process_id: processId, raw_output_bytes: rawBytes }
+            : commandMetaForExit(exit, { processId, rawOutputBytes: rawBytes }),
         };
       }
 
@@ -120,7 +129,16 @@ export function createInputCommandTool(
         definition.timeoutMs,
       );
 
-      if (signal?.aborted) return { status: "aborted" };
+      if (signal?.aborted) {
+        return {
+          status: "aborted",
+          command: {
+            background: session.running,
+            process_id: processId,
+            raw_output_bytes: 0,
+          },
+        };
+      }
 
       // Write / interrupt (empty chars just polls). U+0003 mixed with other content errors out
       // rather than being written silently (same as codex): a pipe has no terminal line
@@ -141,33 +159,60 @@ export function createInputCommandTool(
         yield delta(chunk);
       }
 
-      if (signal?.aborted) return { status: "aborted" };
-      if (session.running && detachSignal?.aborted) {
-        // Moved to the background by the user mid-poll: nobody is going to poll again, so the
-        // exit has to report itself. A process that already carries a report keeps it — a
-        // second one would announce the same exit twice.
-        if (!session.hasExitReport) armCommandDoneReport(session, processId, services);
+      if (signal?.aborted) {
         return {
-          status: "completed",
-          note:
-            `${DETACHED_TOOL_NOTE_PREFIX} with process_id ${processId}; leave it running unattended: ` +
-            `do not poll it or send it input — its completion will arrive on its own as a ` +
-            `[background_task_done] user message. Move on to other work, or end the turn if ` +
-            `nothing else is pending; input_command with kill: true still stops it if the user asks]`,
+          status: "aborted",
+          command: {
+            background: session.running,
+            process_id: processId,
+            raw_output_bytes: session.lastCollectedOutputBytes,
+          },
         };
       }
       if (session.running) {
+        const bgCommand = {
+          background: true,
+          process_id: processId,
+          raw_output_bytes: session.lastCollectedOutputBytes,
+        };
+        if (detachSignal?.aborted) {
+          // Moved to the background by the user mid-poll: nobody is going to poll again, so the
+          // exit has to report itself. A process that already carries a report keeps it — a
+          // second one would announce the same exit twice.
+          if (!session.hasExitReport) armCommandDoneReport(session, processId, services);
+          return {
+            status: "completed",
+            note:
+              `${DETACHED_TOOL_NOTE_PREFIX} with process_id ${processId}; leave it running unattended: ` +
+              `do not poll it or send it input — its completion will arrive on its own as a ` +
+              `[background_task_done] user message. Move on to other work, or end the turn if ` +
+              `nothing else is pending; input_command with kill: true still stops it if the user asks]`,
+            command: bgCommand,
+          };
+        }
         return {
           status: "completed",
           note: `[process still running with process_id ${processId}]`,
+          command: bgCommand,
         };
       }
       // Already exited: clean up the registry and report the exit status.
       manager.remove(processId);
       if (session.error) {
-        return { status: "fatal", note: `[spawn error: ${session.error.message}]` };
+        return {
+          status: "fatal",
+          note: `[spawn error: ${session.error.message}]`,
+          command: {
+            background: false,
+            process_id: processId,
+            raw_output_bytes: session.lastCollectedOutputBytes,
+          },
+        };
       }
-      return resultForExit(session.exit);
+      return resultForExit(session.exit, {
+        processId,
+        rawOutputBytes: session.lastCollectedOutputBytes,
+      });
     },
   };
 }

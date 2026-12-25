@@ -2,7 +2,7 @@
  * Environment module barrel — exports the environment interface implementation and builtin tool abstractions.
  */
 export { Environment } from "./environment.js";
-export type { BuiltinTool, ToolExecutionContext } from "./tools/types.js";
+export type { BuiltinTool, ToolExecutionContext, ToolResult } from "./tools/types.js";
 export { localFsPort } from "./tools/fs-port.js";
 export type { FsDirent, FsFetchResult, FsPort, FsStat } from "./tools/fs-port.js";
 export { BUILTIN_TOOL_FACTORIES } from "./tools/registry.js";
@@ -18,10 +18,14 @@ export {
   CommandSessionManager,
   ManagedSession,
   bundledRipgrepDir,
+  commandMetaForExit,
+  isStopSignal,
   resolveBundledRipgrepDir,
+  resultForExit,
   setRipgrepAssetsSource,
 } from "./tools/command/index.js";
 export type {
+  CommandExitMetaOptions,
   ProcessExit,
   ResolveBundledRipgrepOptions,
   SpawnOptions,

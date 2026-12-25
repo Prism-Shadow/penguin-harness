@@ -12,7 +12,7 @@ import { Command } from "commander";
 import { partialToolCall, partialToolCallOutput, type AmspRecord } from "@prismshadow/penguin-core";
 import { registerChatCommand } from "../src/commands/chat.js";
 import { getMessages } from "@prismshadow/penguin-server/cli";
-import { FakeServer } from "./fake-server.js";
+import { FakeServer } from "@prismshadow/penguin-cli-runtime/testing";
 
 const t = getMessages("en");
 

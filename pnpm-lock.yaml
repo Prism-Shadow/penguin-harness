@@ -1419,6 +1419,9 @@ importers:
 
   packages/cli:
     dependencies:
+      '@earendil-works/pi-tui':
+        specifier: ^1.10.0
+        version: 1.10.0
       '@modelcontextprotocol/client':
         specifier: ^2.3.1
         version: 2.3.1
@@ -1512,6 +1515,11 @@ importers:
       yaml:
         specifier: ^2.5.0
         version: 2.9.0
+    dependenciesMeta:
+      '@prismshadow/penguin-cli-runtime':
+        injected: false
+      '@prismshadow/penguin-tui':
+        injected: false
     devDependencies:
       '@penguinharness/a2ui':
         specifier: https://github.com/Prism-Shadow/penguin-harness-apps/releases/download/v2026.11.25/a2ui-0.2.19.tgz
@@ -1531,6 +1539,12 @@ importers:
       '@penguinharness/use-firecrawl':
         specifier: https://github.com/Prism-Shadow/penguin-harness-apps/releases/download/v2026.11.28/use-firecrawl-0.2.20.tgz
         version: https://github.com/Prism-Shadow/penguin-harness-apps/releases/download/v2026.11.28/use-firecrawl-0.2.20.tgz
+      '@prismshadow/penguin-cli-runtime':
+        specifier: workspace:*
+        version: link:../cli-runtime
+      '@prismshadow/penguin-tui':
+        specifier: workspace:*
+        version: link:../tui
       '@types/node':
         specifier: ^24.0.0
         version: 24.13.3
@@ -1543,6 +1557,34 @@ importers:
       tsup:
         specifier: ^8.3.0
         version: 8.5.1(jiti@2.7.0)(postcss@8.5.23)(supports-color@10.2.2)(tsx@4.22.4)(typescript@5.9.3)(yaml@2.9.0)
+      tsx:
+        specifier: ^4.20.0
+        version: 4.22.4
+      typescript:
+        specifier: ^5.6.0
+        version: 5.9.3
+      vitest:
+        specifier: ^4.1.12
+        version: 4.1.12(@types/node@24.13.3)(@vitest/coverage-v8@4.1.12)(jsdom@30.1.2(@noble/hashes@1.8.0))(vite@7.3.7(@types/node@24.13.3)(jiti@2.7.0)(lightningcss@1.32.0)(tsx@4.22.4)(yaml@2.9.0))
+
+  packages/cli-runtime:
+    dependencies:
+      '@prismshadow/a2ui':
+        specifier: workspace:*
+        version: link:../a2ui
+      '@prismshadow/mmsp':
+        specifier: ^0.6.1
+        version: 0.6.1(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
+      '@prismshadow/penguin-core':
+        specifier: workspace:*
+        version: link:../core
+      '@prismshadow/penguin-server':
+        specifier: workspace:*
+        version: file:packages/server(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(supports-color@10.2.2)(zod@4.6.7)
+    devDependencies:
+      '@types/node':
+        specifier: ^24.0.0
+        version: 24.13.3
       tsx:
         specifier: ^4.20.0
         version: 4.22.4
@@ -2331,6 +2373,46 @@ importers:
       tsup:
         specifier: ^8.3.0
         version: 8.5.1(jiti@2.7.0)(postcss@8.5.23)(supports-color@10.2.2)(tsx@4.22.4)(typescript@5.9.3)(yaml@2.9.0)
+      typescript:
+        specifier: ^5.6.0
+        version: 5.9.3
+      vitest:
+        specifier: ^4.1.12
+        version: 4.1.12(@types/node@24.13.3)(@vitest/coverage-v8@4.1.12)(jsdom@30.1.2(@noble/hashes@1.8.0))(vite@7.3.7(@types/node@24.13.3)(jiti@2.7.0)(lightningcss@1.32.0)(tsx@4.22.4)(yaml@2.9.0))
+
+  packages/tui:
+    dependencies:
+      '@earendil-works/pi-tui':
+        specifier: ^1.10.0
+        version: 1.10.0
+      '@prismshadow/a2ui':
+        specifier: workspace:*
+        version: link:../a2ui
+      '@prismshadow/mmsp':
+        specifier: ^0.6.1
+        version: 0.6.1(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)
+      '@prismshadow/penguin-cli-runtime':
+        specifier: workspace:*
+        version: link:../cli-runtime
+      '@prismshadow/penguin-core':
+        specifier: workspace:*
+        version: link:../core
+      '@prismshadow/penguin-server':
+        specifier: workspace:*
+        version: file:packages/server(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(supports-color@10.2.2)(zod@4.6.7)
+    dependenciesMeta:
+      '@prismshadow/penguin-cli-runtime':
+        injected: false
+    devDependencies:
+      '@types/node':
+        specifier: ^24.0.0
+        version: 24.13.3
+      tsup:
+        specifier: ^8.3.0
+        version: 8.5.1(jiti@2.7.0)(postcss@8.5.23)(supports-color@10.2.2)(tsx@4.22.4)(typescript@5.9.3)(yaml@2.9.0)
+      tsx:
+        specifier: ^4.20.0
+        version: 4.22.4
       typescript:
         specifier: ^5.6.0
         version: 5.9.3
@@ -3685,6 +3767,10 @@ packages:
 
   '@deepseek-ai/schemastery@3.18.1':
     resolution: {integrity: sha512-Qn0FCSwCQnpnj6SB31I6i2sIKgKWnkbJM8O0EU91Gv2UsYVvtZTl6IA0sCwk2e2MZf5S8w5hpq9QkeVvK9qwxg==}
+
+  '@earendil-works/pi-tui@1.10.0':
+    resolution: {integrity: sha512-EGXnXCExtIJ8Zl0VjSyeFz64rJ7Zu4Myheknr53R2AsfcPOrnoKbC1NlrNFK5H92B8S9SInXbOQVCMOWcsPIdg==}
+    engines: {node: '>=22.19.0'}
 
   '@electron-internal/extract-zip@1.0.5':
     resolution: {integrity: sha512-+bqFCP98pLI0Tt0XQo1TmlXtwjWchISndDOxCkEcIuUgXWpBnLyRI+2DU+mesvnMMX6L1XDqYNA0lXNDHd/yiA==}
@@ -6814,8 +6900,19 @@ packages:
   markdown-table@3.0.4:
     resolution: {integrity: sha512-wiYz4+JrLyb/DqW2hkFJxP7Vd7JuTDm77fvbM8VfEQdmSMqcImWeeRbHwZjBjIFki/VaMK2BhFi7oUUZeM5bqw==}
 
+  marked-cjk-friendly@0.1.2:
+    resolution: {integrity: sha512-GUj8HjiEbur9yhgUo52FBgKizggF1QtT6gVdrYdWW6ZB4lVVjgS3EyyXPyfyRD0V4ghGRPlO7MO80rgSWbm0eA==}
+    engines: {node: '>=18'}
+    peerDependencies:
+      marked: '>=15.0.0'
+
   marked@16.4.2:
     resolution: {integrity: sha512-TI3V8YYWvkVf3KJe1dRkpnjs68JUPyEa5vjKrp1XEEJUAOaQc+Qj+L1qWbPd0SJuAdQkFU0h73sXXqwDYxsiDA==}
+    engines: {node: '>= 20'}
+    hasBin: true
+
+  marked@18.0.11:
+    resolution: {integrity: sha512-HnslJfsZkRPBDJRHvVtAaWlZHEpSu7u8LgQuJCELjRKuWR+hpq4A7sLq3p8HaI9ypVoXDXxV34CsQJEe1+J5Aw==}
     engines: {node: '>= 20'}
     hasBin: true
 
@@ -8820,6 +8917,12 @@ snapshots:
       '@deepseek-ai/cosmokit': 1.8.2
       '@standard-schema/spec': 1.1.0
 
+  '@earendil-works/pi-tui@1.10.0':
+    dependencies:
+      get-east-asian-width: 1.6.0
+      marked: 18.0.11
+      marked-cjk-friendly: 0.1.2(marked@18.0.11)
+
   '@electron-internal/extract-zip@1.0.5': {}
 
   '@electron/asar@3.4.1':
@@ -9379,6 +9482,7 @@ snapshots:
 
   '@prismshadow/penguin-cli@file:packages/cli':
     dependencies:
+      '@earendil-works/pi-tui': 1.10.0
       '@modelcontextprotocol/client': 2.3.1
       '@napi-rs/triples': 2.2.1
       '@penguinharness/agent-company': file:plugins/agent-company
@@ -9424,6 +9528,7 @@ snapshots:
 
   '@prismshadow/penguin-cli@file:packages/cli(bare-url@2.5.8)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(supports-color@10.2.2)':
     dependencies:
+      '@earendil-works/pi-tui': 1.10.0
       '@modelcontextprotocol/client': 2.3.1
       '@napi-rs/triples': 2.2.1
       '@penguinharness/agent-company': file:plugins/agent-company
@@ -15617,7 +15722,13 @@ snapshots:
 
   markdown-table@3.0.4: {}
 
+  marked-cjk-friendly@0.1.2(marked@18.0.11):
+    dependencies:
+      marked: 18.0.11
+
   marked@16.4.2: {}
+
+  marked@18.0.11: {}
 
   matcher@3.0.0:
     dependencies:

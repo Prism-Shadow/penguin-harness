@@ -33,7 +33,7 @@ import {
   renderExec,
 } from "@penguinharness/browser-automation/cli";
 import { getMessages } from "@prismshadow/penguin-server/cli";
-import { FakeServer } from "./fake-server.js";
+import { FakeServer } from "@prismshadow/penguin-cli-runtime/testing";
 
 // The bundle the browser's commands receive: the host's, with the browser module's own group.
 const t = { ...browserEn, ...getMessages("en") };

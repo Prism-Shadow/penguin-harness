@@ -26,6 +26,7 @@
  *   leftover background child processes; idempotent.
  */
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
+import type { ToolOutputCommandMeta } from "@prismshadow/amsp/records";
 import type { ToolResult } from "../types.js";
 import type { ConfinedSpawn } from "../../../interfaces/index.js";
 import { runnerLineFilter } from "./runner-lines.js";
@@ -121,6 +122,10 @@ export class ManagedSession {
   private readonly buffer = new CappedTextBuffer(OUTPUT_BUFFER_CAP, "earlier output");
   private exited = false;
   private exitInfo: ProcessExit | null = null;
+  private endedAtMs: number | null = null;
+  private totalOutputBytes = 0;
+  private undeliveredOutputBytes = 0;
+  private lastCollectBytes = 0;
   private spawnError: Error | null = null;
   private killed = false;
   private killTimer: ReturnType<typeof setTimeout> | null = null;
@@ -250,6 +255,9 @@ export class ManagedSession {
   }
 
   private handleData(chunk: string): void {
+    const bytes = Buffer.byteLength(chunk, "utf8");
+    this.totalOutputBytes += bytes;
+    this.undeliveredOutputBytes += bytes;
     this.urlScanner.push(chunk);
     this.buffer.append(chunk);
     this.wakeSignal.notify();
@@ -257,6 +265,7 @@ export class ManagedSession {
   private handleExit(exit: ProcessExit): void {
     if (this.exited) return;
     this.exited = true;
+    this.endedAtMs = Date.now();
     this.exitInfo = exit;
     this.wakeSignal.notify();
     this.fireExitWatchers();
@@ -264,6 +273,7 @@ export class ManagedSession {
   private handleError(err: Error): void {
     if (this.exited) return;
     this.spawnError = err;
+    this.endedAtMs = Date.now();
     this.exited = true; // A spawn failure is also treated as a terminal state
     this.wakeSignal.notify();
     this.fireExitWatchers();
@@ -312,9 +322,16 @@ export class ManagedSession {
     if (this.exited) queueMicrotask(listener);
   }
 
+  /** Synchronously drains the yet-undelivered output along with the raw pre-eviction UTF-8 byte count since the previous drain. */
+  drainPendingWithBytes(): { text: string; rawBytes: number } {
+    const rawBytes = this.undeliveredOutputBytes;
+    this.undeliveredOutputBytes = 0;
+    return { text: this.buffer.drain(), rawBytes };
+  }
+
   /** Synchronously drains the yet-undelivered output (the same buffer `collect` serves) — used to build completion reports without an async window. */
   drainPending(): string {
-    return this.buffer.drain();
+    return this.drainPendingWithBytes().text;
   }
 
   // Service-URL detection, two sources with a fixed priority: the URL the process itself
@@ -381,6 +398,22 @@ export class ManagedSession {
   get error(): Error | null {
     return this.spawnError;
   }
+  /** Cumulative pre-eviction UTF-8 bytes emitted by stdout/stderr across this session's lifetime. */
+  get rawOutputBytes(): number {
+    return this.totalOutputBytes;
+  }
+  /** Pre-eviction UTF-8 bytes drained during the most recent `collect()` invocation. */
+  get lastCollectedOutputBytes(): number {
+    return this.lastCollectBytes;
+  }
+  /** Terminal timestamp (epoch ms) when the foreground process exited or failed to spawn; null while running. */
+  get endedAt(): number | null {
+    return this.endedAtMs;
+  }
+  /** Pure foreground process span (ms) from spawn to exit/error; null while running. */
+  get durationMs(): number | null {
+    return this.endedAtMs !== null ? Math.max(0, this.endedAtMs - this.startedAt) : null;
+  }
 
   /**
    * Streams output deltas within `yieldMs` (data is yielded as soon as it arrives). Once done,
@@ -391,17 +424,23 @@ export class ManagedSession {
    */
   async *collect(yieldMs: number, signal?: AbortSignal): AsyncGenerator<string> {
     const start = Date.now();
+    this.lastCollectBytes = 0;
+    const drain = (): string => {
+      const { text, rawBytes } = this.drainPendingWithBytes();
+      this.lastCollectBytes += rawBytes;
+      return text;
+    };
     const onAbort = (): void => this.wakeSignal.notify();
     signal?.addEventListener("abort", onAbort, { once: true });
     try {
       // Phase one: running, data is yielded as soon as it arrives, until exit / abort / yield expires.
       while (!this.exited) {
-        const chunk = this.buffer.drain();
+        const chunk = drain();
         if (chunk) yield chunk;
         if (signal?.aborted) return;
         const remaining = yieldMs - (Date.now() - start);
         if (remaining <= 0) {
-          const tail = this.buffer.drain();
+          const tail = drain();
           if (tail) yield tail;
           return; // Still running -> yield
         }
@@ -411,12 +450,12 @@ export class ManagedSession {
         await this.wakeSignal.wait(remaining);
       }
       // Phase two: already exited (or spawn failed) -> drain the trailing output, with a cap.
-      const head = this.buffer.drain();
+      const head = drain();
       if (head) yield head;
       const drainStart = Date.now();
       for (;;) {
         if (!this.buffer.isEmpty) {
-          yield this.buffer.drain();
+          yield drain();
           continue;
         }
         const left = POST_EXIT_DRAIN_MS - (Date.now() - drainStart);
@@ -424,7 +463,7 @@ export class ManagedSession {
         await this.wakeSignal.wait(left);
         if (this.buffer.isEmpty) break; // Woke with no new data (or timed out) -> draining is done
       }
-      const tail = this.buffer.drain();
+      const tail = drain();
       if (tail) yield tail;
     } finally {
       signal?.removeEventListener("abort", onAbort);
@@ -481,18 +520,44 @@ export function isStopSignal(signal: NodeJS.Signals | null | undefined): boolean
   return signal != null && STOP_SIGNALS.has(signal);
 }
 
+/** Optional context attached alongside exit facts when building structured `ToolOutputCommandMeta`. */
+export interface CommandExitMetaOptions {
+  processId?: string;
+  rawOutputBytes?: number;
+}
+
+/** Builds structured command metadata for a settled foreground process exit (usable independently of `cli-runtime`). */
+export function commandMetaForExit(
+  exit: ProcessExit | null,
+  opts: CommandExitMetaOptions = {},
+): ToolOutputCommandMeta {
+  return {
+    exit_code: exit ? exit.code : null,
+    signal: exit ? exit.signal : null,
+    background: false,
+    ...(opts.processId !== undefined ? { process_id: opts.processId } : {}),
+    ...(opts.rawOutputBytes !== undefined ? { raw_output_bytes: opts.rawOutputBytes } : {}),
+  };
+}
+
 /**
  * Converts exit info into a tool result. A command that ran is a completed tool call whatever its
  * exit status: the status is the command's result, not the tool's failure — `grep` exits 1 when
  * nothing matches, `test -f` when the file is absent, and a process killed by a signal still ran.
  * The status reaches the model and the reader as a note on the output's last line (appended via
- * `note`, outside the truncation, so it isn't lost with long output). `fatal` belongs to the
- * Environment's own failures — a timeout, a throw, a spawn error — and never comes from here.
+ * `note`, outside the truncation, so it isn't lost with long output), while structured `command`
+ * metadata carries exact exit code, signal, and pre-truncation UTF-8 byte count without altering
+ * model-visible text. `fatal` belongs to the Environment's own failures — a timeout, a throw, a
+ * spawn error — and never comes from here.
  */
-export function resultForExit(exit: ProcessExit | null): ToolResult {
-  if (!exit) return { status: "completed" };
-  if (exit.signal) return { status: "completed", note: `[terminated by signal ${exit.signal}]` };
-  if (exit.code !== 0)
-    return { status: "completed", note: `[exit code: ${exit.code ?? "unknown"}]` };
-  return { status: "completed" };
+export function resultForExit(exit: ProcessExit | null, opts?: CommandExitMetaOptions): ToolResult {
+  const command = commandMetaForExit(exit, opts);
+  if (!exit) return { status: "completed", command };
+  if (exit.signal) {
+    return { status: "completed", note: `[terminated by signal ${exit.signal}]`, command };
+  }
+  if (exit.code !== 0) {
+    return { status: "completed", note: `[exit code: ${exit.code ?? "unknown"}]`, command };
+  }
+  return { status: "completed", command };
 }

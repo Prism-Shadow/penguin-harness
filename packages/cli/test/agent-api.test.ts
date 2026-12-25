@@ -29,7 +29,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { writeSession, getMessages } from "@prismshadow/penguin-server/cli";
 import { cli } from "../src/index.js";
 
-import { FakeServer } from "./fake-server.js";
+import { FakeServer } from "@prismshadow/penguin-cli-runtime/testing";
 
 const t = getMessages("en");
 const REF = "default_project/default_agent";

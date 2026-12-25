@@ -115,6 +115,14 @@ interface ToolCallPayload {
   fidelity?: Fidelity;
 }
 
+interface ToolOutputCommandMeta {
+  exit_code?: number | null;       // foreground exit code (0 included); null when signaled/unknown; omitted while backgrounded
+  signal?: string | null;          // POSIX signal name (e.g. "SIGTERM"); null on normal exit; omitted while backgrounded
+  background?: boolean;            // true while running in background (started bg, past yield, detached, or still running)
+  process_id?: string;             // background command handle (proc-...), when associated with one
+  raw_output_bytes?: number;       // pre-truncation UTF-8 bytes emitted by the subprocess during this call
+}
+
 interface ToolCallOutputPayload {
   type: "tool_call_output";
   role: "user";
@@ -122,6 +130,7 @@ interface ToolCallOutputPayload {
   images?: string[];          // data:<mime>;base64,… URLs (e.g. read_file's image results)
   tool_call_id: string;
   status: ToolStatus;         // completed / aborted (denied, or interrupted while running) / fatal
+  command?: ToolOutputCommandMeta; // observation-only command outcome; omitted on non-command tools and older Traces
 }
 
 interface ImageUrlPayload {
@@ -146,6 +155,8 @@ interface InlineDataPayload {
 For a streamed thinking block or tool call, `started_at` is the UTC timestamp of its first fragment. The complete record’s timestamp closes the interval. A complete item received without fragments has no recorded start.
 
 `tool_call` and `tool_call_output` pair strictly via `tool_call_id`. The calls of a turn form one batch, and outputs are re-fed in the original call order (see [The Agent Loop](/agent-loop)).
+
+On `exec_command` and `input_command` results, `tool_call_output.command` optionally carries structured outcome metadata (`exit_code`, `signal`, `background`, `process_id`, and pre-truncation `raw_output_bytes`) that cannot be reliably reconstructed from truncated `output` text. The field is observation-only: it is never sent to the provider and never changes prompt prefixes. Non-command tools and older Traces omit it, and readers must treat absence as unknown rather than assuming `exit_code: 0`.
 
 ## model_msg: streaming partials
 
@@ -221,7 +232,7 @@ Fifteen event payloads record the runtime events outside the model context:
 | `subagent` | A pointer in the parent Trace to a direct child Session |
 | `hook` | A hook's answer: the hook point, name, decision and the hook's own record |
 
-The vocabulary is closed: a record or field is added only when no existing record carries the fact and no reader can derive it. `task_begin` / `task_end` are one of its four stated exceptions (the others are `request_begin.thinking_level`, `session_update` and `compaction_end.handoff`). Before them no record said where a Task starts or whether it reached its end, and every reader derived both from the user's prompts.
+The vocabulary is closed: a record or field is added only when no existing record carries the fact and no reader can derive it. `task_begin` / `task_end` are one of its five stated exceptions (the others are `request_begin.thinking_level`, `session_update`, `compaction_end.handoff`, and `tool_call_output.command`). Before them no record said where a Task starts or whether it reached its end, and every reader derived both from the user's prompts.
 
 The Session writes one pair around each Task: one prompt's run, followed by the `hook` records of the stop hooks it consults. A Task that a stop hook's `continue` drives, such as a goal round, gets a pair of its own. A manual compaction and a model switch are not Tasks and get none. The payload is the type alone. How the Task ended is read from the records inside the pair (`abort`, a terminal `request_end` or `compaction_end`), and who started it from its input. Every Task that begins is closed: a Task that throws writes an `abort` carrying the error's message, then `task_end`, before the error propagates, so only a process exit leaves a `task_begin` unclosed. Whether a Session is running is read the same way: it runs while its last `task_begin` has no `task_end` or `abort` behind it (`taskRunState(records)` in `@prismshadow/amsp`, which also returns `taskBeganAt` and `lastTaskEnd`). A Task that a process exit left open is closed by the server that next loads the Session, with an `abort` whose `error_code` is `server_shutdown` and a `task_end`. Where the records sit in the Trace is covered under [Trace design](/sessions-and-traces#trace-design).
 

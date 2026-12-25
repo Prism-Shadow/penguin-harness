@@ -106,6 +106,8 @@ case "$cmd" in
     pnpm --dir packages/ui exec vitest run test/chat-markdown.test.ts
     pnpm --filter @prismshadow/penguin-core test
     pnpm --filter @prismshadow/penguin-server test
+    pnpm --filter @prismshadow/penguin-cli-runtime test
+    pnpm --filter @prismshadow/penguin-tui test
     pnpm --filter @prismshadow/penguin-cli test
     ;;
   test-smoke)

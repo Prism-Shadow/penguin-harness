@@ -29,7 +29,12 @@
  */
 import path from "node:path";
 import { partialToolCallOutput, toolCallOutput, userText } from "@prismshadow/amsp/records";
-import type { McpServerConnectResult, AmspRecord, ToolStatus } from "@prismshadow/amsp/records";
+import type {
+  McpServerConnectResult,
+  AmspRecord,
+  ToolOutputCommandMeta,
+  ToolStatus,
+} from "@prismshadow/amsp/records";
 import type {
   ApproveFn,
   BackgroundCommandInfo,
@@ -435,6 +440,11 @@ export class Environment implements EnvironmentInterface {
       cwd: session.cwd,
       startedAt: session.startedAt,
       running: session.running,
+      rawOutputBytes: session.rawOutputBytes,
+      ...(session.endedAt !== null ? { endedAt: session.endedAt } : {}),
+      ...(!session.running && session.exit !== null
+        ? { exitCode: session.exit.code, signal: session.exit.signal }
+        : {}),
       ...(session.serviceUrl !== null ? { serviceUrl: session.serviceUrl } : {}),
     }));
   }
@@ -804,6 +814,7 @@ export class Environment implements EnvironmentInterface {
     let selfReported: ToolStatus | undefined; // Tool's self-reported status (return value takes priority over the full message)
     let selfNote: string | null = null; // Tool's self-reported end marker (e.g. exit code), appended outside truncation
     let selfImages: string[] | undefined; // Tool's self-reported images (data URL), carried via a single streamed delta and the full message
+    let selfCommand: ToolOutputCommandMeta | undefined; // Tool's structured command execution facts (observation-only)
     let thrown: unknown = null;
     // Created lazily on the first delta that takes the total past the budget when this
     // Environment has a Session scratchpad. It captures the tool's complete text before the
@@ -837,6 +848,7 @@ export class Environment implements EnvironmentInterface {
           if (result?.status) selfReported = result.status;
           if (result?.note) selfNote = result.note;
           if (result?.images && result.images.length > 0) selfImages = result.images;
+          if (result?.command) selfCommand = result.command;
           break;
         }
         const out = res.value;
@@ -849,6 +861,7 @@ export class Environment implements EnvironmentInterface {
           event_type?: string;
           status?: string;
           output?: string;
+          command?: ToolOutputCommandMeta;
         };
         if (p.type === "partial_tool_call_output") {
           // Only takes delta content; start/stop are ignored (framing is uniformly handled by Environment).
@@ -926,6 +939,9 @@ export class Environment implements EnvironmentInterface {
           }
           if (selfReported === undefined && p.status) {
             selfReported = p.status as ToolStatus;
+          }
+          if (selfCommand === undefined && p.command) {
+            selfCommand = p.command;
           }
         } else {
           // Other message types without origin: protocol misuse, ignore and warn (keep the parent stream clean).
@@ -1064,6 +1080,7 @@ export class Environment implements EnvironmentInterface {
       toolCallId,
       status,
       ...(images ? { images } : {}),
+      ...(selfCommand ? { command: selfCommand } : {}),
     });
   }
 }

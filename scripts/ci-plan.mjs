@@ -63,6 +63,8 @@ const OS_SENSITIVE_CONTENT =
 const OS_COUPLED_PACKAGES = new Set([
   `${prefix}core`,
   `${prefix}cli`,
+  `${prefix}tui`,
+  `${prefix}cli-runtime`,
   `${prefix}desktop`,
   `${prefix}hmr`,
 ]);
@@ -1044,7 +1046,9 @@ export function planCI({
   // build, so a shard running the server's tests builds the CLI alongside the server.
   const cli = `${prefix}cli`;
   const serverBuild = build(server.length && byName.has(cli) ? [...server, cli] : server);
-  const webCli = tests.filter((name) => ["web", "ui", "cli"].some((p) => name === `${prefix}${p}`));
+  const webCli = tests.filter((name) =>
+    ["web", "ui", "cli", "tui", "cli-runtime"].some((p) => name === `${prefix}${p}`),
+  );
   const rest = tests.filter((name) => !core.includes(name) && !server.includes(name));
   // The library packages run in a shard of their own, ahead of the rest shard: their suites are
   // small and carry none of the sandbox must-runs the rest shard keeps.
@@ -1060,8 +1064,9 @@ export function planCI({
   const nativeRest = rest.filter((name) => !isSite(name) && (full || nativeAffected.has(name)));
   const sites = full ? rest.filter(isSite) : [];
   // The web suite is the longest on Linux (over 300 files, each importing the app graph afresh),
-  // so it runs there in two halves; ui and cli ride along, half of their files each. Windows
-  // splits its full-run sites the same way: as one job they were the longest job of a full run.
+  // so it runs there in two halves; ui, cli, tui and cli-runtime ride along, half of their files
+  // each. Windows splits its full-run sites the same way: as one job they were the longest job of
+  // a full run.
   // The server suite runs in two halves on Linux too, dealt by weight like the Windows shards: whole,
   // with coverage on two workers, it was the longest Linux job of a server change (4.5-6 min).
   const linux = [
@@ -1137,10 +1142,10 @@ export function planCI({
           file,
         ),
     );
-  // The installer exercises the CLI the app ships: it runs for direct CLI changes and CLI
-  // relocks, the install scripts, the packaging scripts that stage what it bundles, and the
-  // inputs of the download page it is served from — not for packages that merely resolve the
-  // CLI transitively.
+  // The installer exercises the CLI the app ships: it runs for direct changes to the CLI or the
+  // private packages bundled into it (tui, cli-runtime), CLI relocks, the install scripts, the
+  // packaging scripts that stage what it bundles, and the inputs of the download page it is
+  // served from — not for packages that merely resolve the CLI transitively.
   const installer =
     full ||
     relocked.has(`${prefix}cli`) ||
@@ -1149,7 +1154,12 @@ export function planCI({
     files.includes("packages/landing/src/lib/download-source.ts") ||
     files.includes("packages/core/src/index.ts") ||
     files.includes("packages/core/src/internal/version.ts") ||
-    files.some((file) => file.startsWith("packages/cli/")) ||
+    files.some(
+      (file) =>
+        file.startsWith("packages/cli/") ||
+        file.startsWith("packages/tui/") ||
+        file.startsWith("packages/cli-runtime/"),
+    ) ||
     files.some((file) => /(^|\/)install\.(sh|ps1)$/.test(file));
   // The app electron-builder packs is the desktop with the dependencies it resolves.
   const runtime =

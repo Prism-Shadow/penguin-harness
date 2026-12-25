@@ -34,6 +34,7 @@ import {
   resolveRoot,
 } from "@prismshadow/penguin-core/runtime-env";
 import { liveServerLock } from "@prismshadow/penguin-server/lock";
+import { browserCommand } from "@prismshadow/penguin-cli-runtime/browser-command";
 import type { Command } from "commander";
 import type { CliMessages, WebProbeFailureKind } from "../messages/index.js";
 import { Bind, Component } from "@prismshadow/penguin-core/kernel";
@@ -72,16 +73,7 @@ export function resolvePort(option: string | undefined, env: string | undefined)
   return port;
 }
 
-/**
- * Picks the command to open a browser per-platform. On win32, `start` treats the first
- * quoted argument as the window title, so an extra empty title placeholder is passed.
- * Exported for unit tests.
- */
-export function browserCommand(platform: string, url: string): { command: string; args: string[] } {
-  if (platform === "darwin") return { command: "open", args: [url] };
-  if (platform === "win32") return { command: "cmd", args: ["/c", "start", "", url] };
-  return { command: "xdg-open", args: [url] };
-}
+export { browserCommand };
 
 /** URL used for the readiness probe and browser access: when listening on a wildcard address (0.0.0.0 / ::), access via 127.0.0.1 instead. Exported for unit tests. */
 export function browserUrl(host: string, port: number): string {

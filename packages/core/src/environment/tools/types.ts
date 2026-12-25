@@ -7,7 +7,7 @@
  * retrieval) only requires implementing this interface and registering it with the registry, with
  * no changes needed to Environment.
  */
-import type { AmspRecord, ToolStatus } from "@prismshadow/amsp/records";
+import type { AmspRecord, ToolOutputCommandMeta, ToolStatus } from "@prismshadow/amsp/records";
 import type { ApproveFn, ToolDefinitionConfig } from "../../interfaces/index.js";
 import type { ToolFs } from "./fs-port.js";
 
@@ -75,6 +75,12 @@ export interface ToolResult {
    * count toward text truncation).
    */
   images?: string[];
+  /**
+   * Optional structured outcome metadata for command-execution tools (`exec_command` /
+   * `input_command`): attached by Environment onto the final `tool_call_output.command`
+   * (observation-only, never sent to the LLM, omitted for non-command tools).
+   */
+  command?: ToolOutputCommandMeta;
 }
 
 /**

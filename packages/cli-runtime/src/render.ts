@@ -82,6 +82,23 @@ import { A2uiStreamFilter } from "./a2ui-stream.js";
 import { renderFileToolApprovalPayload, renderPartialToolCall } from "./tool-render.js";
 import { ToolOutputCollapser, collapseLines } from "./output-collapse.js";
 import { ImagePlaceholders } from "./image-placeholders.js";
+import type { SessionRenderer } from "./transcript/port.js";
+import {
+  CompactionSpanTracker,
+  DIFF_OUTPUT_TOOLS,
+  callKey,
+  callTag,
+  classifyRequestEnd,
+  compactionDegradedInfo,
+  humanizeDuration,
+  isContextSummaryOpening,
+  mcpConnectFailures,
+  originKey,
+  signedDelta,
+  updateDescribedTools,
+  type ReconnectStatus,
+} from "./transcript/shared.js";
+import { UsageTracker } from "./transcript/usage.js";
 import type { Messages } from "@prismshadow/penguin-server/cli";
 import { defaultMessages, humanizeTokens } from "@prismshadow/penguin-server/cli";
 
@@ -136,9 +153,6 @@ export function dim(text: string, c: Palette = STDOUT_PALETTE): string {
   return `${c.dim}${text}${c.reset}`;
 }
 
-/** The two file tools whose outputs carry git-style diffs; their `+`/`-`/`@@` lines get colored. */
-const DIFF_OUTPUT_TOOLS = new Set(["edit_file", "write_file"]);
-
 /** Color for one diff-output line, picked from its first character (null = plain; a colorless palette yields "", equally falsy for callers). */
 function diffLineColor(firstChar: string | undefined, c: Palette): string | null {
   if (firstChar === "+") return c.green;
@@ -150,43 +164,6 @@ function diffLineColor(firstChar: string | undefined, c: Palette): string | null
 /** Colors a tool call line cyan, distinguishing it from body text/thinking (review comment #5). */
 function cyan(text: string, c: Palette): string {
   return `${c.cyan}${text}${c.reset}`;
-}
-
-/** Takes the last 3 characters of an id as the on-screen pairing number. */
-function shortId(id: string): string {
-  return id.slice(-3);
-}
-
-/**
- * On-screen pairing tag for a tool call/output: main-session tools ->
- * `tool-<last 3 chars of id>`; nested (subagent) tools ->
- * `agent-<last 3 chars of direct child Session>-tool-<last 3 chars of id>`.
- */
-function callTag(toolCallId: string, origin?: readonly MessageOrigin[]): string {
-  const tid = `tool-${shortId(toolCallId)}`;
-  return origin && origin.length > 0 ? `agent-${shortId(origin[origin.length - 1]!)}-${tid}` : tid;
-}
-
-/** Keeps one decimal place but drops a trailing `.0`. */
-function trimZero(v: number): string {
-  const s = v.toFixed(1);
-  return s.endsWith(".0") ? s.slice(0, -2) : s;
-}
-
-/** Adds an explicit sign to a delta string: non-negative gets a `+` prefix, negative already has its own `-` (context can go negative after compaction shrinks it). */
-function signedDelta(formatted: string): string {
-  return formatted.startsWith("-") ? formatted : `+${formatted}`;
-}
-
-/** Converts milliseconds into a human-readable duration: `820ms`, `2.3s`, `1m3s`. */
-function humanizeDuration(ms: number): string {
-  if (ms < 1000) return `${Math.round(ms)}ms`;
-  const s = ms / 1000;
-  if (s < 60) return `${trimZero(s)}s`;
-  // The minute form rounds the total before splitting it: rounding the remainder while
-  // flooring the minutes lets 119.7s print as `1m60s` instead of `2m0s`.
-  const whole = Math.round(s);
-  return `${Math.floor(whole / 60)}m${whole % 60}s`;
 }
 
 export function formatAbort(p: AbortPayload, t: Messages, c: Palette = STDOUT_PALETTE): string {
@@ -238,42 +215,34 @@ export function renderHistory(
   // tool_call_id -> tool name (keyed with the origin chain: parent/child ids may collide),
   // so output lines can be labeled with the tool name of their preceding call.
   const toolNames = new Map<string, string>();
-  const originKey = (msg: AmspRecord): string => msg.origin?.join("/") ?? "";
-  const nameKey = (msg: AmspRecord, id: string): string => `${originKey(msg)}:${id}`;
   // A successful summary rotates the Trace. Its new file starts with metadata, bootstrap
   // events and the generated opening, before the first real input. Read boundaries even
   // before --tail's display cutoff, so a tail beginning inside a span inherits its state.
-  const compactions = new Map<string, "active" | "rotating" | "opening">();
+  const compactions = new CompactionSpanTracker();
   // Per conversation (the parent's, each subagent's): an image its user text names by a line.
   const placeholders = new Map<string, ImagePlaceholders>();
   for (const [index, msg] of messages.entries()) {
-    const origin = originKey(msg);
+    const origin = originKey(msg.origin);
     if (msg.type === "session_meta") {
       if (origin === "") sessionId = (msg.payload as SessionMetaPayload).session_id;
-      if (compactions.get(origin) === "rotating") compactions.set(origin, "opening");
-      else compactions.delete(origin);
+      compactions.onSessionMeta(msg.origin);
       continue;
     }
     if (isEventMessage(msg)) {
       const p = msg.payload;
-      if (p.type === "compaction_begin") compactions.set(origin, "active");
-      else if (p.type === "compaction_end") {
-        if (p.mode === "summarize" && p.status === "completed") compactions.set(origin, "rotating");
-        else compactions.delete(origin);
-      } else if (p.type === "request_begin" && compactions.get(origin) === "rotating") {
-        // A request in the old file reopens that context. An input alone can be left there
-        // by a run stopped during bootstrap, before the pending rotation took place.
-        compactions.delete(origin);
-      } else if (p.type === "abort" && index >= first)
+      if (p.type === "compaction_begin") compactions.onCompactionBegin(msg.origin);
+      else if (p.type === "compaction_end")
+        compactions.onCompactionEnd(p.mode, p.status, msg.origin);
+      else if (p.type === "request_begin") compactions.onRequestBegin(msg.origin);
+      else if (p.type === "abort" && index >= first)
         out.write(`${formatAbort(p as AbortPayload, t, c)}\n`);
       continue;
     }
-    if (!isModelMessage(msg) || compactions.get(origin) === "active") continue;
+    if (!isModelMessage(msg) || compactions.isActive(msg.origin)) continue;
     let images = placeholders.get(origin);
     if (images === undefined) placeholders.set(origin, (images = new ImagePlaceholders()));
     const unnamedImage = images.next(msg);
-    const opening = compactions.get(origin) === "opening";
-    if (opening) compactions.delete(origin);
+    const opening = compactions.consumeOpening(msg.origin);
     if (index < first) continue;
     const p = msg.payload as {
       type?: string;
@@ -291,12 +260,7 @@ export function renderHistory(
       case "text":
         if (p.role === "user") {
           const text = p.text ?? "";
-          if (
-            opening &&
-            ((text.startsWith("[context_summary]") && text.endsWith("[/context_summary]")) ||
-              (text.startsWith("<context_summary>") && text.endsWith("</context_summary>")))
-          )
-            break;
+          if (opening && isContextSummaryOpening(text)) break;
           // In-place model switch Trace handoff: render the same single line as streaming,
           // rather than echoing the raw [model_switch_from] prompt block.
           const handover = origin === "" ? parseInPlaceModelSwitch(text, sessionId) : null;
@@ -325,7 +289,7 @@ export function renderHistory(
         out.write(`${dim(p.thinking ?? "", c)}\n`);
         break;
       case "tool_call": {
-        if (p.name) toolNames.set(nameKey(msg, p.tool_call_id ?? ""), p.name);
+        if (p.name) toolNames.set(callKey(p.tool_call_id ?? "", msg.origin), p.name);
         const preview =
           renderPartialToolCall(p.name ?? "", p.arguments ?? "", { final: true }) ??
           `${p.name} ${p.arguments}`;
@@ -336,7 +300,7 @@ export function renderHistory(
         // Output lines carry the pairing tag plus the tool name (the bare tag when the
         // transcript has no matching call); file-tool diff lines are colored like git's.
         const tag = `[${callTag(p.tool_call_id ?? "")}]`;
-        const name = toolNames.get(nameKey(msg, p.tool_call_id ?? ""));
+        const name = toolNames.get(callKey(p.tool_call_id ?? "", msg.origin));
         const label = name ? `${tag} ${name}` : tag;
         const colorDiff = name !== undefined && DIFF_OUTPUT_TOOLS.has(name);
         const writeLine = (line: string): void => {
@@ -394,7 +358,7 @@ function writeSteeringLines(
  * text for tool calls is decided locally by `tool-render.ts`; it no longer accepts a
  * tool-render callback from core (rendering has moved down into the CLI).
  */
-export class StreamRenderer {
+export class StreamRenderer implements SessionRenderer {
   private readonly out: NodeJS.WritableStream;
   private readonly t: Messages;
   /** This renderer's palette, decided once at construction from the output stream and NO_COLOR/FORCE_COLOR/TERM (see supportsColor). */
@@ -489,56 +453,10 @@ export class StreamRenderer {
   >();
   /** The partial_tool_call currently being rendered as a stream. */
   private partialToolCallLineId: string | null = null;
-  /** This task's accumulated request tokens, the parent session's cumulative Session tokens, and whether this task has seen any usage. */
-  private taskTokens = 0;
-  private sessionTotal = 0;
-  private hasUsage = false;
-  /**
-   * Session-level accumulation of sub-session (subagent) request tokens: persists across
-   * tasks, never reset by endTask. The Token total shown to the user =
-   * sessionTotal + subagentTotal, using the same accounting as this task's delta
-   * (parent + child), guaranteeing the sum of per-task deltas never exceeds the
-   * cumulative increase.
-   */
-  private subagentTotal = 0;
-  /** Current context (= input+output = total of the most recent request), the context at the end of the previous task, and cumulative Session elapsed time (ms). */
-  private contextWindow: number | undefined;
-  private contextNow = 0;
-  private contextAtTaskStart = 0;
-  private sessionElapsedMs = 0;
-  /**
-   * Compaction in progress (between a pair of parent-session compaction events): any
-   * parent-session token_usage arriving during this window is compaction-request usage —
-   * it does not update the context accounting (the actual usage after compaction is
-   * reported by the next normal request); it's accumulated into compactionTokens so the
-   * compaction-completion line can show "usage this time", and also staged into
-   * pendingCompactionTokens pending final attribution (see below).
-   */
-  private compactionActive = false;
-  private compactionTokens = 0;
-  /**
-   * Staged compaction usage: when a compaction event arrives, it's not yet known whether
-   * it happened **mid-turn** (a normal request_end still follows in this turn ->
-   * attribute to this turn) or **after the turn ended** (nothing follows -> don't
-   * attribute to this turn). Mid-turn compaction is folded into taskTokens at the next
-   * non-compaction request_end; compaction after the turn ended is discarded when
-   * endTask/endCompact settles up. Uses the same accounting as the Web side
-   * (stream-model / task-stats).
-   */
-  private pendingCompactionTokens = 0;
-  /**
-   * Timestamps (ms) of this task's first (non-session_meta) message and its last
-   * **non-compaction** request_end: the elapsed time shown in the stats line = the
-   * latter minus the former. A mid-turn compaction naturally falls within this span and
-   * is counted; one after the turn ends falls after it and is naturally excluded
-   * (consistent with "the last request_end before stats were queried"). The degenerate
-   * case of a turn with no request_end at all falls back to the externally supplied
-   * wall-clock elapsed time.
-   */
-  private taskFirstTsMs: number | null = null;
-  private taskLastReqEndMs: number | null = null;
+  /** Per-task and cumulative session token/context/elapsed accounting (shared with Transcript, O(1) memory). */
+  private readonly usage = new UsageTracker();
   /** Retryable terminal state of the previous request (legacy Traces carry the finer pre-convergence spellings): the next request_begin is a retry, at which point a notice is printed. */
-  private pendingRetry: "retryable" | "failed" | "timeout" | "malformed" | null = null;
+  private pendingRetry: ReconnectStatus | null = null;
   /** The pending failure's classified cause (request_end.error_code), for the retry line's wording. */
   private pendingRetryCode: string | undefined;
   /** The pending failure's attempt ordinal (request_end.attempt — the core's authoritative count, printed on the retry line). */
@@ -587,14 +505,13 @@ export class StreamRenderer {
    * the next message — a chat that resumed a Session and has sent nothing yet has seen none.
    */
   followSession(sessionId: string): void {
-    if (this.sessionId !== sessionId) this.contextWindow = undefined;
+    if (this.sessionId !== sessionId) this.usage.clearContextWindow();
     this.sessionId = sessionId;
   }
 
   /** Adopt the effective window of the parent context, including a move to an unknown model. */
   setContextWindow(raw: number | string): void {
-    const window = typeof raw === "number" ? raw : Number(raw);
-    this.contextWindow = Number.isFinite(window) && window > 0 ? window : undefined;
+    this.usage.setContextWindow(raw);
   }
 
   /**
@@ -662,7 +579,7 @@ export class StreamRenderer {
 
   /** Call-line dedup key: origin chain + tool_call_id (parent/child session ids may collide, so the chain is needed to disambiguate). */
   private callLineKey(id: string, origin?: readonly MessageOrigin[]): string {
-    return `${origin?.join("/") ?? ""}:${id}`;
+    return callKey(id, origin);
   }
 
   /**
@@ -839,9 +756,8 @@ export class StreamRenderer {
     // the stats-line elapsed time. session_meta can predate this turn by a long time (a
     // session may sit idle for a day before the first question), so it is excluded,
     // matching Web / Trace accounting.
-    if (this.taskFirstTsMs === null && msg.type !== "session_meta") {
-      const ms = Date.parse(msg.timestamp);
-      if (Number.isFinite(ms)) this.taskFirstTsMs = ms;
+    if (msg.type !== "session_meta") {
+      this.usage.noteTaskTimestamp(msg.timestamp);
     }
     if (msg.type === "session_meta") {
       const meta = msg.payload as SessionMetaPayload;
@@ -922,7 +838,7 @@ export class StreamRenderer {
       // A compaction's own requests and tool-round decisions print nothing (no retry, error or
       // decision line); a decision an approval prompt already printed is forgotten as below.
       if (
-        this.compactionActive &&
+        this.usage.isCompacting &&
         (payload.type === "request_begin" ||
           payload.type === "request_end" ||
           payload.type === "approval_decision")
@@ -937,20 +853,7 @@ export class StreamRenderer {
       if (payload.type === "token_usage") {
         // Accumulate this task's usage, printed together when the task ends (endTask),
         // not shown after every tool call/round.
-        const p = payload as TokenUsagePayload;
-        this.sessionTotal = p.session.total;
-        if (this.compactionActive) {
-          // Usage of a compaction request: staged first (final attribution depends on
-          // whether a normal request_end still follows in this turn), and accumulated
-          // into compactionTokens so the compaction-completion line can show "usage this
-          // time"; does not update context accounting (see the compactionActive comment).
-          this.pendingCompactionTokens += p.request.total;
-          this.compactionTokens += p.request.total;
-        } else {
-          this.taskTokens += p.request.total;
-          this.contextNow = p.request.total; // current context = total of the most recent normal request
-          this.hasUsage = true;
-        }
+        this.usage.trackMainUsage(payload as TokenUsagePayload);
       } else if (payload.type === "approval_decision") {
         // The approval result has usually already been rendered in place at the
         // approval callback (noteApprovalDecision, guaranteeing three consecutive
@@ -990,31 +893,18 @@ export class StreamRenderer {
         }
       } else if (payload.type === "request_end") {
         const p = payload as RequestEndPayload;
-        if (!this.compactionActive) {
-          // A non-compaction request_end = the end of the turn so far: records the
-          // timestamp (the end point for elapsed time), and settles any previously
-          // staged compaction usage — reaching here means that compaction was followed
-          // by a normal Request in this turn (mid-turn compaction), so its usage is
-          // attributed to this turn.
-          const ms = Date.parse(msg.timestamp);
-          if (Number.isFinite(ms)) this.taskLastReqEndMs = ms;
-          if (this.pendingCompactionTokens > 0) {
-            this.taskTokens += this.pendingCompactionTokens;
-            this.pendingCompactionTokens = 0;
-            this.hasUsage = true;
-          }
-        }
-        const endStatus = p.status as string;
-        if (endStatus === "fatal") {
+        this.usage.noteRequestEnd(msg.timestamp);
+        const classified = classifyRequestEnd(p);
+        if (classified.kind === "fatal") {
           // A fatal end stops the run; no abort event follows — this request_end is the
           // terminal record, printed here.
           this.pendingRetry = null;
           this.pendingRetryAttempt = undefined;
           this.pendingRetryCode = undefined;
           this.finishLine();
-          this.out.write(`${dim(this.t.llmFatalLabel(p.error_message), this.c)}\n`);
+          this.out.write(`${dim(this.t.llmFatalLabel(classified.errorMessage), this.c)}\n`);
           this.lastLineKey = null;
-        } else if (endStatus === "retryable" && p.retry_in_ms === undefined) {
+        } else if (classified.kind === "exhausted") {
           // A live-protocol retryable with no planned wait is the ladder giving up — the
           // run ends on it. The legacy spellings never take this branch: their era stamped
           // no retry_in_ms mid-ladder, and their exhaustion printed from the abort event.
@@ -1023,21 +913,16 @@ export class StreamRenderer {
           this.pendingRetryCode = undefined;
           this.finishLine();
           this.out.write(
-            `${dim(this.t.reconnectGaveUpLabel(p.attempt ?? 1, p.error_message), this.c)}\n`,
+            `${dim(this.t.reconnectGaveUpLabel(classified.attempt, classified.errorMessage), this.c)}\n`,
           );
           this.lastLineKey = null;
-        } else if (
-          endStatus === "retryable" ||
-          endStatus === "failed" ||
-          endStatus === "timeout" ||
-          endStatus === "malformed"
-        ) {
+        } else if (classified.kind === "retryable") {
           // Every status the engine reconnects on gets the retry notice (printed when the
           // retry actually starts); the legacy spellings keep pre-convergence Traces
           // printing the same way.
-          this.pendingRetry = endStatus;
-          this.pendingRetryAttempt = p.attempt;
-          this.pendingRetryCode = p.error_code;
+          this.pendingRetry = classified.status;
+          this.pendingRetryAttempt = classified.attempt;
+          this.pendingRetryCode = classified.errorCode;
         } else {
           this.pendingRetry = null;
           this.pendingRetryAttempt = undefined;
@@ -1047,21 +932,16 @@ export class StreamRenderer {
         // Paired compaction events: begin signals compaction is in progress.
         const p = payload as CompactionBeginPayload;
         this.finishLine();
-        this.compactionActive = true;
-        this.compactionTokens = 0;
+        this.usage.beginCompaction();
         this.out.write(`${dim(this.t.compactionStart(p.mode, p.reason), this.c)}\n`);
         this.lastLineKey = null;
       } else if (payload.type === "compaction_end") {
         // end signals the result and shows the tokens consumed by the compaction request (if any).
         const p = payload as CompactionEndPayload;
         this.finishLine();
-        this.compactionActive = false;
         // Completed with the error pair: no full summary. A refusal or a summary cut off at the
         // output limit means too little room was left for it.
-        const degraded =
-          p.status === "completed" && (p.error_code !== undefined || p.error_message !== undefined)
-            ? { room: p.error_code === "rejected" || p.error_code === "output_truncated" }
-            : undefined;
+        const degraded = compactionDegradedInfo(p);
         // A refused request's announced resend that its hand-off then prevented never goes out.
         if (p.status === "fatal") {
           this.pendingRetry = null;
@@ -1069,14 +949,14 @@ export class StreamRenderer {
           this.pendingRetryCode = undefined;
         }
         // Same accounting as the stats line: total = Session cumulative (parent + child), delta = usage of this compaction.
+        const used = this.usage.endCompaction(p.status);
         const tokens =
-          this.compactionTokens > 0
+          used !== undefined
             ? {
-                total: humanizeTokens(this.sessionTotal + this.subagentTotal),
-                delta: signedDelta(humanizeTokens(this.compactionTokens)),
+                total: humanizeTokens(used.totalTokens),
+                delta: signedDelta(humanizeTokens(used.compactionTokens)),
               }
             : undefined;
-        this.compactionTokens = 0;
         this.out.write(
           `${dim(this.t.compactionStop(p.mode, p.status, tokens, p.error_message, degraded), this.c)}\n`,
         );
@@ -1103,13 +983,7 @@ export class StreamRenderer {
             : 0;
         // One line, reasons included: the failure reason (spawn error, timeout, HTTP
         // status) otherwise never reaches the terminal — only the server-side stderr warning.
-        const failures = p.results
-          .filter((r) => r.status === "fatal" || (r.status as string) === "failed")
-          .map((r) => ({
-            server: r.server,
-            // Live results carry the unified pair; legacy Traces spell the detail `error`.
-            error: r.error_message ?? (r as { error?: string }).error ?? "unknown error",
-          }));
+        const failures = mcpConnectFailures(p);
         this.out.write(
           `${dim(this.t.mcpConnectStop(durationMs, failures, p.status === "aborted"), this.c)}\n`,
         );
@@ -1137,13 +1011,7 @@ export class StreamRenderer {
    * for the main session and sub-sessions alike.
    */
   useToolSchemas(tools: readonly ToolDefinition[]): void {
-    for (const tool of tools) {
-      const properties = (tool.parameters as { properties?: Record<string, unknown> } | undefined)
-        ?.properties;
-      if (properties && Object.hasOwn(properties, "description"))
-        this.describedTools.add(tool.name);
-      else this.describedTools.delete(tool.name);
-    }
+    updateDescribedTools(tools, this.describedTools);
   }
 
   /**
@@ -1179,10 +1047,7 @@ export class StreamRenderer {
         this.lastLineKey = null;
       } else if (msg.payload.type === "token_usage") {
         // Child-session usage counts toward this task's Token delta and the Session total (parent and child use the same accounting); context still follows parent-session accounting.
-        const req = (msg.payload as TokenUsagePayload).request.total;
-        this.taskTokens += req;
-        this.subagentTotal += req;
-        this.hasUsage = true;
+        this.usage.trackSubagentUsage(msg.payload as TokenUsagePayload);
       }
     }
   }
@@ -1191,7 +1056,7 @@ export class StreamRenderer {
     // Between the paired compaction events the stream carries the summary being written as
     // ordinary partial_text (issue #290): the CLI keeps its one-line compaction progress and
     // stays quiet — the Web banner is where the streamed text shows.
-    if (this.compactionActive) return;
+    if (this.usage.isCompacting) return;
     if (p.event_type === "stop") {
       this.writeReply(this.replyBlocks.flush());
       this.finishLine();
@@ -1214,7 +1079,7 @@ export class StreamRenderer {
     // Between the paired compaction events the stream carries the compaction request's
     // thinking as ordinary partial_thinking, beside its summary (see handlePartialText): the
     // CLI keeps its one-line compaction progress and prints none of it.
-    if (this.compactionActive) return;
+    if (this.usage.isCompacting) return;
     if (p.event_type === "stop") {
       this.finishLine();
       return;
@@ -1252,7 +1117,7 @@ export class StreamRenderer {
   private handlePartialToolCall(p: PartialToolCallPayload): void {
     // A compaction's tool round prints nothing (an approval prompt still renders the call it
     // asks about, through beginUserPrompt).
-    if (this.compactionActive) return;
+    if (this.usage.isCompacting) return;
     // The call line was already rendered in place from the complete message at approval time: skip the whole late-arriving streaming copy (clean up the buffer on stop).
     if (this.ensuredCallLines.has(this.callLineKey(p.tool_call_id))) {
       if (p.event_type === "stop") this.partialToolCalls.delete(p.tool_call_id);
@@ -1308,7 +1173,7 @@ export class StreamRenderer {
   }
 
   private handlePartialToolOutput(p: PartialToolCallOutputPayload): void {
-    if (this.compactionActive) return; // a compaction tool round's output: see above
+    if (this.usage.isCompacting) return; // a compaction tool round's output: see above
     const label = this.outputLabel(p.tool_call_id);
     const name = this.toolNames.get(p.tool_call_id);
     const colorDiff = name !== undefined && DIFF_OUTPUT_TOOLS.has(name);
@@ -1458,43 +1323,24 @@ export class StreamRenderer {
     // request_end at all (e.g. aborted before the first Request even ran) falls back to
     // the externally supplied wall-clock elapsedMs. Any staged but unsettled compaction
     // usage is discarded here (compaction after the turn ended isn't attributed to it).
-    const elapsed =
-      this.taskFirstTsMs !== null && this.taskLastReqEndMs !== null
-        ? Math.max(0, this.taskLastReqEndMs - this.taskFirstTsMs)
-        : elapsedMs;
-    this.sessionElapsedMs += elapsed;
-    if (this.hasUsage) {
-      const contextDelta = this.contextNow - this.contextAtTaskStart;
+    const summary = this.usage.endTask(elapsedMs);
+    if (summary !== null) {
       this.out.write(
         `${dim(
           this.t.taskStats({
-            context: humanizeTokens(this.contextNow),
-            contextDelta: signedDelta(humanizeTokens(contextDelta)),
-            contextPercent:
-              this.contextWindow === undefined
-                ? undefined
-                : Math.round((this.contextNow / this.contextWindow) * 100),
-            tokens: humanizeTokens(this.sessionTotal + this.subagentTotal),
-            tokensDelta: signedDelta(humanizeTokens(this.taskTokens)),
-            elapsed: humanizeDuration(this.sessionElapsedMs),
-            elapsedDelta: signedDelta(humanizeDuration(elapsed)),
+            context: humanizeTokens(summary.context),
+            contextDelta: signedDelta(humanizeTokens(summary.contextDelta)),
+            contextPercent: summary.contextPercent,
+            tokens: humanizeTokens(summary.tokens),
+            tokensDelta: signedDelta(humanizeTokens(summary.tokensDelta)),
+            elapsed: humanizeDuration(summary.elapsedMs),
+            elapsedDelta: signedDelta(humanizeDuration(summary.elapsedDeltaMs)),
           }),
           this.c,
         )}\n`,
       );
-      this.contextAtTaskStart = this.contextNow;
       this.lastLineKey = null;
     }
-    this.taskTokens = 0;
-    this.pendingCompactionTokens = 0;
-    this.taskFirstTsMs = null;
-    this.taskLastReqEndMs = null;
-    this.hasUsage = false;
-    // Compaction always closes within run/compact (stop is always reached); this is a
-    // defensive reset to prevent state from leaking into the next task on an
-    // exceptional path.
-    this.compactionActive = false;
-    this.compactionTokens = 0;
     // Dedup/buffer registrations are only meaningful within this task: clear them to prevent unbounded growth in long sessions (chat).
     this.ensuredCallLines.clear();
     this.renderedDecisions.clear();
@@ -1511,14 +1357,7 @@ export class StreamRenderer {
    * settled at all if the user exits right after).
    */
   endCompact(elapsedMs = 0): void {
-    this.sessionElapsedMs += elapsedMs;
-    this.taskTokens = 0;
-    this.pendingCompactionTokens = 0;
-    this.taskFirstTsMs = null;
-    this.taskLastReqEndMs = null;
-    this.hasUsage = false;
-    this.compactionActive = false;
-    this.compactionTokens = 0;
+    this.usage.endCompact(elapsedMs);
   }
 
   private closeDim(): void {

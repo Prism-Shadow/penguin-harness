@@ -1,0 +1,64 @@
+{
+  "name": "@prismshadow/penguin-cli-runtime",
+  "version": "0.2.23",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "description": "Shared UI-agnostic session and transcript runtime for PenguinHarness CLI and TUI.",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Prism-Shadow/penguin-harness.git",
+    "directory": "packages/cli-runtime"
+  },
+  "exports": {
+    "./a2ui-stream": "./src/a2ui-stream.ts",
+    "./approval-liveness": "./src/approval-liveness.ts",
+    "./browser-command": "./src/browser-command.ts",
+    "./composer-mode-command": "./src/composer-mode-command.ts",
+    "./goal-command": "./src/goal-command.ts",
+    "./interactive/approval": "./src/interactive/approval.ts",
+    "./interactive/bootstrap": "./src/interactive/bootstrap.ts",
+    "./interactive/session": "./src/interactive/session.ts",
+    "./interactive/slash-commands": "./src/interactive/slash-commands.ts",
+    "./interactive/types": "./src/interactive/types.ts",
+    "./model-readiness": "./src/model-readiness.ts",
+    "./output-collapse": "./src/output-collapse.ts",
+    "./render": "./src/render.ts",
+    "./server-session": "./src/server-session.ts",
+    "./server-task": "./src/server-task.ts",
+    "./session-view": "./src/session-view.ts",
+    "./switch-model-command": "./src/switch-model-command.ts",
+    "./task-outcome": "./src/task-outcome.ts",
+    "./testing": "./test/fake-server.ts",
+    "./thinking-command": "./src/thinking-command.ts",
+    "./tool-render": "./src/tool-render.ts",
+    "./transcript": "./src/transcript/index.ts",
+    "./transcript/port": "./src/transcript/port.ts",
+    "./transcript/shared": "./src/transcript/shared.ts",
+    "./transcript/speed": "./src/transcript/speed.ts",
+    "./transcript/tool-metrics": "./src/transcript/tool-metrics.ts",
+    "./transcript/tool-output": "./src/transcript/tool-output.ts",
+    "./transcript/turn-timing": "./src/transcript/turn-timing.ts",
+    "./transcript/types": "./src/transcript/types.ts",
+    "./transcript/usage": "./src/transcript/usage.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@prismshadow/a2ui": "workspace:*",
+    "@prismshadow/mmsp": "^0.6.1",
+    "@prismshadow/penguin-core": "workspace:*",
+    "@prismshadow/penguin-server": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "tsx": "^4.20.0",
+    "typescript": "^5.6.0",
+    "vitest": "^4.1.12"
+  }
+}

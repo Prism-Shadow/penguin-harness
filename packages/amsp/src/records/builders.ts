@@ -47,6 +47,7 @@ import type {
   TokenUsagePayload,
   ToolCallOutputPayload,
   ToolListReadyPayload,
+  ToolOutputCommandMeta,
   ToolStatus,
   ToolCallPayload,
   ToolDefinition,
@@ -160,6 +161,41 @@ export function toolCall(args: {
   });
 }
 
+function normalizeToolOutputCommandMeta(
+  meta: ToolOutputCommandMeta | undefined,
+): ToolOutputCommandMeta | undefined {
+  if (meta === undefined) return undefined;
+  const out: ToolOutputCommandMeta = {};
+  if (meta.exit_code !== undefined) {
+    if (meta.exit_code === null) {
+      out.exit_code = null;
+    } else if (typeof meta.exit_code === "number" && Number.isFinite(meta.exit_code)) {
+      out.exit_code = Math.trunc(meta.exit_code);
+    }
+  }
+  if (meta.signal !== undefined) {
+    if (meta.signal === null) {
+      out.signal = null;
+    } else if (typeof meta.signal === "string" && meta.signal.length > 0) {
+      out.signal = meta.signal;
+    }
+  }
+  if (typeof meta.background === "boolean") {
+    out.background = meta.background;
+  }
+  if (typeof meta.process_id === "string" && meta.process_id.length > 0) {
+    out.process_id = meta.process_id;
+  }
+  if (
+    typeof meta.raw_output_bytes === "number" &&
+    Number.isFinite(meta.raw_output_bytes) &&
+    meta.raw_output_bytes >= 0
+  ) {
+    out.raw_output_bytes = Math.floor(meta.raw_output_bytes);
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
 /** A complete tool result; `status` says what it is (see ToolStatus) and every caller names it. */
 export function toolCallOutput(args: {
   output: string;
@@ -167,7 +203,10 @@ export function toolCallOutput(args: {
   status: ToolStatus;
   /** Images carried by the tool output (array of data URLs); images aren't incremental — a single delta carries the whole set in the streaming path, and the complete message carries them too. */
   images?: string[];
+  /** Optional structured command execution metadata (observation-only: never sent to the provider). */
+  command?: ToolOutputCommandMeta;
 }): AmspRecord<ToolCallOutputPayload> {
+  const command = normalizeToolOutputCommandMeta(args.command);
   return model({
     type: "tool_call_output",
     role: "user",
@@ -175,6 +214,7 @@ export function toolCallOutput(args: {
     ...(args.images !== undefined && args.images.length > 0 ? { images: args.images } : {}),
     tool_call_id: args.toolCallId,
     status: args.status,
+    ...(command !== undefined ? { command } : {}),
   });
 }
 

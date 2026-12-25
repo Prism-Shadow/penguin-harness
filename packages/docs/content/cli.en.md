@@ -7,7 +7,7 @@ This page documents every `penguin` command. It opens with how the CLI reaches a
 
 The CLI ships as the npm package `@prismshadow/penguin-cli`, and the command is `penguin`. Bare `penguin` prints help. `-v, --version` prints the running build's one-line identity, and `penguin version --json` prints all of it. On startup the CLI loads a `.env` file from the working directory.
 
-The CLI is a thin client of the server. Every session-facing command (`run`, `chat`, `session`, `agent`, `project`, `cost`, `schedule`, `org`, `browser`) sends HTTP requests to a PenguinHarness server and renders the replies. Tasks run on the server, Sessions live in its index, and the Web App sees everything the CLI creates, and the other way round. Only `config` still edits the Project's files directly, and `server` / `web` start the service itself.
+The CLI is a thin client of the server. Every session-facing command (`run`, `chat`, `tui`, `session`, `agent`, `project`, `cost`, `schedule`, `org`, `browser`) sends HTTP requests to a PenguinHarness server and renders the replies. Tasks run on the server, Sessions live in its index, and the Web App sees everything the CLI creates, and the other way round. Only `config` still edits the Project's files directly, and `server` / `web` start the service itself.
 
 ## Server connection
 
@@ -26,10 +26,10 @@ A few writes take a person's sign-in instead, such as those that change an agent
 
 ## Global conventions
 
-- Model references: a model's identity is always the `(provider, model_id)` pair. `--model-id` takes the upstream model id and `--provider` the group it belongs to. The CLI never infers, guesses or defaults the provider. On `run` and `chat` the pair as a whole is optional: pass both to pick a model, or neither to use the Project's default model. Passing only one is an error.
+- Model references: a model's identity is always the `(provider, model_id)` pair. `--model-id` takes the upstream model id and `--provider` the group it belongs to. The CLI never infers, guesses or defaults the provider. On `run`, `chat` and `tui` the pair as a whole is optional: pass both to pick a model, or neither to use the Project's default model. Passing only one is an error.
 - Project and agent defaults: `--project-id` falls back to `PENGUIN_PROJECT_ID`, then `default_project`. `--agent-id` falls back to `PENGUIN_AGENT_ID`, then `default_agent`. Inside a server-driven session, those variables name the session's own Project and agent.
-- Session references: wherever a command takes a session id (`session log`, `session input`, `session rename`, `session subagents`, `run --session`, `chat --resume`), the full id or any unique fragment works, and an id that matches a Session exactly wins over longer ids containing it. The 8-hex tail that `penguin session ls` prints is the intended shorthand. An ambiguous fragment is an error that lists the candidates.
-- Latest-session default: where the session id is optional (`session log`, `session input`, `chat --resume`), omitting it means the agent's most recently active Session, and `--agent-id` picks the agent. Subagent and company Sessions are never picked. (`session rename` and `session subagents` take the calling Session first; see [penguin session rename](#penguin-session-rename).) `session log` and `session input` name the Session they picked in a dim `[latest]` line on stderr, so the target is always clear and `--json` output on stdout stays parseable. When the agent has no Session at all, they print one line pointing at `penguin run` / `penguin chat` and exit non-zero.
+- Session references: wherever a command takes a session id (`session log`, `session input`, `session rename`, `session subagents`, `run --session`, `chat --resume`, `tui --resume`), the full id or any unique fragment works, and an id that matches a Session exactly wins over longer ids containing it. The 8-hex tail that `penguin session ls` prints is the intended shorthand. An ambiguous fragment is an error that lists the candidates.
+- Latest-session default: where the session id is optional (`session log`, `session input`, `chat --resume`, `tui --resume`), omitting it means the agent's most recently active Session, and `--agent-id` picks the agent. Subagent and company Sessions are never picked. (`session rename` and `session subagents` take the calling Session first; see [penguin session rename](#penguin-session-rename).) `session log` and `session input` name the Session they picked in a dim `[latest]` line on stderr, so the target is always clear and `--json` output on stdout stays parseable. When the agent has no Session at all, they print one line pointing at `penguin run` / `penguin chat` and exit non-zero.
 - JSON output: `--json` prints raw JSON instead of rendered or tabular output.
 - Target server: `--server <url>` targets a specific server. See [Server connection](#server-connection).
 - Caller-context defaults: inside a harness agent (`PENGUIN_SESSION_ID` is set), a Session created by `run` or `chat` takes each unspecified field from the calling Session's live values: the Workspace, the model pair, the approval mode and the thinking level. `run_subagent` applies the same inheritance to the children it spawns, so both surfaces follow one convention. For each field, an explicit flag wins over the caller's value, which wins over the plain fallback. A failed lookup prints a dim warning and uses the plain fallback. Outside an agent nothing changes, and `--project-id` / `--agent-id` keep their environment-variable defaults.
@@ -79,7 +79,7 @@ penguin run -m "long job" --background                # returns the session id i
 
 ## penguin chat
 
-Starts an interactive REPL, where each input line starts a Task.
+Starts an interactive, line-oriented REPL, where each input line starts a Task. Pass `--tui` (or run [`penguin tui`](#penguin-tui)) to open the native terminal UI instead.
 
 ```bash
 penguin chat [options]
@@ -98,6 +98,7 @@ When a new chat opens, it reads the Project's models and checks the model the Se
 | `--thinking <level>` | Pins the Session's thinking level, as on `run`. | The Session's pinned level, else the agent config |
 | `--resume [sessionId]` | Resumes a Session (full id or unique fragment). Without an id, resumes the agent's latest Session. | — |
 | `--verbose` | Shows full tool output instead of collapsing long outputs; see [Tool output collapsing](#tool-output-collapsing). | Long outputs collapsed |
+| `--tui` | Opens the native terminal UI instead of the line-oriented REPL. Identical to [`penguin tui`](#penguin-tui). | — |
 | `--server <url>` | Target server; see [Server connection](#server-connection). | — |
 
 With `--resume`, the original Session fixes the Workspace and model, so `--workspace`, `--model-id` and `--provider` cannot override them; to change the model, use `/switch-model` inside the resumed chat. `--thinking` is still accepted: it re-pins the existing Session from its next LLM request. Changing the level mid-context costs the provider's cached context, so compact first. On exit, if the Session has any history, the REPL prints a copy-pastable `penguin chat --resume <sessionId>` command.
@@ -139,6 +140,133 @@ What Ctrl-C does depends on the REPL's state:
 | Task running | Aborts the current Task and returns to input. |
 | Input buffer not empty | Clears the current input. |
 | Idle with an empty buffer | Shows an exit confirmation (y/N). |
+
+## penguin tui
+
+Opens the fullscreen native terminal UI (TUI) for interactive conversations over the PenguinHarness server. `penguin tui` is the canonical command, `penguin cli` is an alias, and `penguin chat --tui` starts the same fullscreen interface.
+
+The TUI requires an interactive terminal (TTY). Plain [`penguin chat`](#penguin-chat) keeps the line-oriented REPL, and [`penguin run`](#penguin-run) stays available for single-shot and scripted runs.
+
+```bash
+penguin tui [options]
+penguin cli [options]
+penguin chat --tui [options]
+```
+
+`penguin tui` accepts every option listed under [`penguin chat`](#penguin-chat) (including `--verbose`), with the same defaults and `--resume` rules.
+
+The TUI runs fullscreen by default with the editor and footer pinned at the bottom, and restores your original terminal screen on exit. Use the mouse wheel or `PageUp` / `PageDown` to scroll the transcript only. Streaming output follows the bottom automatically without pulling you away while you scroll up to read; press `Ctrl+Home` to jump to the top and `Ctrl+End` to return to the latest output. When a turn scrolls past the top and the current user prompt (or steering message) is completely above the viewport, a single-line header pins that prompt at the top while at least three transcript rows remain; it stays hidden while any part of the prompt is still in view.
+
+By default, Markdown renders to fit the terminal width and model-provided thinking is shown when available. Fenced code blocks (`ts`, `python`, `shell`, `json`, `diff`) and tool headers, commands, paths, diffs, and outputs use linear-time highlighting that strips unsafe terminal sequences and masks common secret patterns in tool text before display, falling back to plain text on very long lines or when the per-frame time budget is reached. Secret masking in tool text is best-effort display redaction only and does not protect pasted prompts, transcripts, or logs. `NO_COLOR` disables color styling. Menus and pickers show the selected item's details in a fixed area below the list, so rows do not shift during keyboard navigation.
+
+Tool calls show compact summaries, and only consecutive successful calls to recognized read, list, or search tools are grouped. Look for the `$` prefix to find a command; in compact view, metrics appear alongside short commands where space permits. Underneath, Penguin shows up to five recent lines of output, prioritizing error lines on failures and key lines in diffs. Terminals with color support shade the block lightly and fall back to plain text otherwise. Approvals still appear in their own separate prompt. Press `Ctrl+O` (or pass `--verbose`) to expand or collapse tool output and details and show each grouped call, `Ctrl+T` to show or hide thinking, and `F1` (or `/help`, `/hotkeys`) for the scrollable shortcuts and metrics reference.
+
+Each tool call reports its own status and runtime separately from turn elapsed time (press `Ctrl+O` for full details). Per-tool runtime elapsed starts after approval when execution begins (excluding argument streaming and approval waits). While a tool streams live output, it shows the recent client-received UTF-8 rate (`B/s` / `KiB/s` over the last 1 second) and time since the last output, distinguishing `no output` (never received yet) from `0 B/s` (paused after earlier output) and `—` (unknown); live rates and output ages are suppressed during history replay or reconnect catch-up. When the server attaches structured optional `command` metadata on `exec_command` or `input_command`, the row shows process exit code, terminating signal, or `background` handoff (plus handle and pre-truncation bytes when present), treating absence as unknown rather than assuming `exit 0`. For recognized search commands (`rg`, `grep`, `git grep`), exit `1` with no output renders neutrally as zero matches rather than an error, and file or search result counts appear only when verified without truncation. Long-running turns display elapsed time separately, and successful copies or pre-session model picks show temporary notices in the controls row.
+
+### First launch and model setup
+
+On a blank conversation, the text-only welcome header shows the CLI version, active model (plus a remote tag under `--server`), and starting commands, then collapses to a one-line banner after your first message. When no ready model is set, the header points to `/login`, `/model`, or `/default` without opening a blocking dialog or writing to the server.
+
+1. Run `/login` (or `/login <provider>` for a known provider, or `/login <provider>/<model_id>` for one model). Choose **Sign in with account** for browser sign-in on supported providers, with a URL and manual-code fallback over SSH or headless hosts. Or choose **API key or local endpoint** to enter an API key, **Local Ollama (keyless)**, or **Custom OpenAI-compatible endpoint**.
+2. Check the target server (local or remote), endpoint URL, and scope (the Project's provider group or that single model) shown before entering a secret or saving changes.
+3. Enter API keys and authorization codes only at the masked prompt (`•`). Never pass an API key as a `/login` argument. The CLI stores no provider secrets locally.
+4. Pick a model for this Session with `/model` (`Ctrl+L`). To set the Project default for new Sessions, accept the default option after `/login` or press `Ctrl+S` on a ready model in `/model` without switching this Session. You can also run `/default [provider/model_id]` to confirm, update the Project default, and activate it in this Session.
+5. Remove a saved Project API key with `/logout` by selecting the entry and confirming (defaulting to cancel). Server environment variables are not changed.
+
+Only the Project owner can save or clear Project credentials or change the Project default model.
+
+### Footer and metrics
+
+Subagent activity appears above the input with child task and live progress (and a `/tasks` pointer), while the footer below separates session identity, controls, and one dedicated last row of global usage metrics. On full-height terminals, the first row shows model, thinking effort, and Workspace path on the left with Session title and local Git branch on the right when available; the second row shows permission mode, pending approvals, remote tag, and status on the left with contextual shortcuts (or temporary notices) on the right; the last row holds global usage alone and is never displaced by notices. Short terminals merge identity and controls above that single usage row, and very short terminals or overlays collapse to one compact line (an active inline approval panel replaces the composer and footer). Before usage arrives, the last row stays minimal with `ctx—` and `$—`. Metric groups use `|` when room allows, missing secondary metrics are generally omitted rather than padded with dashes, and narrow widths progressively hide secondary details (`μ` / `p10` / `p95`, then sparkline, then `R` / `W`, then `↑` / `↓` and `TTFT`) so core fields stay on one row.
+
+Press `F1` (`/help`, `/hotkeys`) at any time to view the in-TUI metrics legend. Where `—` appears, it marks an unknown value (never `0`):
+
+- `↑`, `↓`, `R`, `W`: Cumulative main-Session tokens. `↑` is total input (`R` cache read + `W` uncached / cache write, `R + W = ↑`), and `↓` is output including reasoning.
+- `CH` (`last CH`): Prompt cache hit rate `R / (R + W)` for the **last** normal (non-compaction) main request alone, not a Session-wide cumulative average.
+- `ctx`: Current main-Session context window occupancy (kept while subagents run). Prefixed with `~` as an estimate after compaction until the next normal request reports updated occupancy, or `ctx—` when unknown.
+- `ctx ~… tok` (on tool status rows): Heuristic estimate of one tool's output text from Penguin Core, separate from the footer's main-Session `ctx`, provider-billed usage, and current retained context share. It excludes images and arguments, updates as output arrives (the final result text may differ), appears per call when grouped calls expand with `Ctrl+O`, and can be omitted on narrow rows.
+- `$`, `$…+`, `unpriced`: Server-priced Session total refreshed on attach, when idle, and when a background subagent finishes. It includes subagents and other recorded Session usage and may briefly lag active runs; `$…+` marks partial pricing, `unpriced` means pricing is missing, and long tiny server-reported costs compress to `<$0.001` (retaining `+`) to stay within 8 columns.
+- `TTFT`: Time to first non-empty streamed payload (including reasoning or tool-call arguments) for the last normal main request, excluding approval waits. Replays without streaming deltas omit `TTFT` rather than fabricating latency.
+- `tok/s`, `last …/s`, `~`, `μ`, `p10`, `p95`, `n20`, sparkline: Output speed in `tok/s`, excluding approval waits. Live streaming shows `~… tok/s` estimated from streamed UTF-8 bytes before settling to completed provider output tokens; settled speeds display as `last 290/s` (units `tok/s`), or `last ~50/s` for an estimate such as a replay without streaming deltas. `μ` (mean), `p10` / `p95` (shown once 20 measured live runs are collected, `n20`), and the sparkline include only completed live measured requests and exclude estimated replays.
+- Markers: `~` marks an estimate or stale post-compaction context, `+` partial pricing, `—` unknown (distinct from `0`), and `last` the latest settled request rather than live decoding.
+
+### Session lifecycle
+
+A new TUI conversation creates its Session on the server when you send the first message. Leaving before sending writes no Session or Trace on the server.
+
+The TUI connects as a thin client using [Server connection](#server-connection). The server owns every Session and its running Tasks, so conversations appear in the Web App and work with [`penguin session`](#penguin-session) and [`penguin chat --resume`](#penguin-chat).
+
+To leave while a Task keeps running on the server, run `/exit` (or `/quit`), or press `Ctrl+D` with an empty draft. When idle with an empty draft, pressing `Ctrl+C` twice also leaves. Leaving detaches without aborting the Task, so you can reattach with `penguin tui --resume` or follow progress with [`penguin session log`](#penguin-session-log).
+
+`Escape` never exits the TUI. It interrupts an active run, cancels completion or history search, returns to `/settings` from nested settings pickers or to the `/tasks` list from a task detail, closes an open overlay, or denies just that tool call during approval. When a tool call asks for approval, the inline approval panel replaces the composer and footer (including busy hints) while preserving your draft. Even when the parent Session is idle, the TUI still handles pending approvals from background subagents. The prompt labels any project-rule reason separately from the model's explanation and from the actual full command and arguments.
+
+For long approval payloads, press `PgUp` or `PgDn` to page through the prompt and review the last arguments before deciding. Choose with arrow keys (`j`, `k`, or `Tab`) and confirm with `Enter` or `Space`, or press `y` to allow and `n`, `Escape`, or `Ctrl+C` to deny. `Ctrl+O` and `Ctrl+T` keep working during approval so you can inspect outputs first, while `Ctrl+D`, pickers, `/help`, and `Ctrl+G` stay blocked until you answer.
+
+### Keys and commands
+
+| Key | Action |
+| --- | --- |
+| `Enter` | Submit a message, or steer an active run. |
+| `Alt+Enter` | Queue a follow-up message for after the active run. |
+| `Shift+Enter` | Insert a newline (also `Ctrl+J` or a trailing `\`). |
+| `Alt+Up` | Withdraw the latest queued message into the draft, or recall the previous prompt. |
+| `Escape` | Interrupt the active run, cancel completion or history search, return from a nested `/settings` picker or `/tasks` detail, close an overlay, or deny just the pending tool call during approval. |
+| `PgUp` / `PgDn` | Scroll the transcript (or use the mouse wheel, leaving the editor and footer pinned); during approval, page through a long payload to review the last arguments before deciding. |
+| `Ctrl+Home` / `Ctrl+End` | Jump to the top of the transcript (`Ctrl+Home`) or return to the latest output (`Ctrl+End`). |
+| `Ctrl+C` | Clear a non-empty draft, cancel history search, interrupt an active run, deny approval, close an overlay, or press twice while idle to leave. |
+| `Ctrl+D` | Exit and detach when the draft is empty (ignored during approval). |
+| `Ctrl+G` | Edit the current draft in `$VISUAL` or `$EDITOR` while the TUI suspends. |
+| `Ctrl+L` | Open the model picker (ready chat models plus setup entry). Press `Ctrl+S` on a ready model to save it as the Project default without switching this Session. |
+| `Ctrl+P` / `Shift+Ctrl+P` | Cycle forward or backward across ready chat models (or the current session's `/scoped-models` subset). |
+| `Shift+Tab` | Cycle the Session's thinking level across the active model's levels when it lists two or more, falling back to all six (`none`, `low`, `medium`, `high`, `xhigh`, `max`). |
+| `Ctrl+O` | Expand or collapse tool output and details, and show each call in grouped read, list, or search summaries. |
+| `Ctrl+R` | Search prompts submitted during this run and restore a match into the draft. |
+| `Ctrl+T` | Show or hide model-provided thinking (shown by default when available). |
+| `Ctrl+X` | Copy the latest visible assistant reply to the local clipboard when the draft is empty and no overlay, prompt, approval, or completion menu is open. |
+| `F1` | Toggle the scrollable keyboard shortcuts and metrics reference overlay. |
+| `/` / `@` | Complete slash commands, or insert local Workspace file paths (disabled on a remote `--server`). |
+
+The TUI supports the shared commands under [In-REPL commands](#in-repl-commands) (plus installed plugin composer modes) and adds interactive pickers and setup commands.
+
+| Command | Behavior |
+| --- | --- |
+| `/login [provider]`, `/login <provider>/<model_id>` | Open model and credential setup (**Sign in with account** or **API key or local endpoint**), route directly for a known `<provider>`, or configure `<provider>/<model_id>`. Never pass an API key as an argument. Enter keys only at the masked prompt. Unavailable while a run is active. |
+| `/logout` | Pick and clear one API key saved in the Project config after confirmation (defaulting to cancel), leaving server environment variables untouched. Unavailable while a run is active. |
+| `/default [provider/model_id]` | Pick or set a ready chat model as the Project default (accepts `<provider>/<model_id>` or `<provider> <model_id>`, asks for confirmation) and activate it in this Session. Unavailable while a run is active. |
+| `/model [provider/model_id]` | Open the searchable picker of ready chat models for this Session (`Ctrl+L`), where `Ctrl+S` saves the Project default without switching and an entry opens `/login`. Picker search and `/model` argument completions match words across provider and model before submitting. Direct switching requires `<provider>/<model_id>` or `<provider> <model_id>` and opens `/login` if the target needs setup. Unavailable while a run is active. |
+| `/scoped-models [reset]` | Toggle which ready chat models `Ctrl+P` and `Shift+Ctrl+P` cycle through for this TUI process only (kept in memory per Project, never written to disk). Pass `reset` (`clear` or `all`) to restore all ready models. |
+| `/settings` | Open the quick settings menu for model, setup status, Project default, API key removal, thinking level, permission mode, tool output display, reasoning visibility, and Session switching. `Esc` returns to `/settings` from nested pickers for model, thinking, permissions, and sessions. The login/setup wizard is separate. |
+| `/permissions [mode]` | Open the permission mode selector for a new draft or idle Session, or pass a mode such as `/permissions read-only` (see [Approval modes (--approve)](#approval-modes---approve)). Choosing `allow-all` asks for explicit confirmation, and Project policy still applies. |
+| `/session` | Show current Session details (Session id, title, status, Project, Agent, model, thinking level, approval mode, Workspace, server connection, active composer modes, token and context usage, and resume command). |
+| `/thinking [level]` | Open the thinking-level picker using the active model's levels when it lists two or more, falling back to all six (including `none`). Passing `<level>` pins any of the six levels directly and notes the level it applies as when the model does not list it. |
+| `/agent [agent_id]` | Open a searchable picker of the Project's Agents (or switch by id) and start a fresh conversation on that Agent. |
+| `/tasks` | Open a read-only searchable list of subagents for the current Session (available while busy), ordered active-first (`waiting approval`, `running`, `idle`) by full child Session id; child rows show task and live progress, and `Enter` inspects a child (`Enter` refreshes, `Esc` returns to the list; no kill or message actions). Shows each child's own status (without inferring success from `idle`), pending approvals, tool counts, elapsed time and live activity age (omitted on replay), own tokens / `last CH` / `ctx` (nested descendants shown separately), measured speed (`last` when not decoding; `p10`/`p95` hidden below `n20`), server cost when available, and recent activity. Distinct from `/agent`. |
+| `/resume [session_id]` | Open a searchable picker of the current Agent's recent Sessions, or switch by full id or unique fragment. |
+| `/new` | Start a fresh blank conversation in place (alias for `/clear`). Unavailable while a run is active. |
+| `/fork [turn]` | Pick a completed assistant reply in the current Session, fork through that turn into a new Session on the server, and switch to it. Unavailable while a run is active. |
+| `/clone` | Fork immediately from the latest completed assistant reply into a new Session and switch to it. Unavailable while a run is active. |
+| `/tree [query]` | Open a workspace-first Session switcher for the current Agent (same-Workspace Sessions first, ordered by activity) and switch to one. Forks are separate Sessions without parent links, so this is not an exact genealogy tree. |
+| `/name [title]` | Set a manual title for the current Session (1–120 characters, no control or bidirectional-override characters). Opens an inline prompt when omitted. |
+| `/copy` | Copy the latest visible root assistant reply to the local clipboard (`pbcopy`, `wl-copy`, `xclip`, `xsel`, `clip.exe`, or PowerShell). |
+| `/export [path]` | Export visible transcript entries (including thinking only while shown) to a new `.md` or `.html` file inside the current local directory without overwriting existing files. Common credential patterns are scrubbed on a best-effort basis. Review the file before sharing. |
+| `/reload` | Reload Project models and the current Agent's installed plugin commands from the live server, refreshing completions and UI state without restarting. |
+| `/help`, `/hotkeys` | Open the scrollable keyboard shortcuts and metrics reference overlay (same as `F1`). |
+
+`/compact`, `/clear`, `/new`, `/goal`, model setup, and model switching wait until an active run finishes or is interrupted. `Ctrl+G` requires `$VISUAL` or `$EDITOR` to be set and loads the saved file back into the draft when the editor exits cleanly.
+
+### Queue recall and text-only limits
+
+When messages are queued on the server, `Alt+Up` withdraws the most recent one (latest follow-up first, else latest pending steering) and places it above any text already in your draft. If that item has already started running, the draft stays untouched. When nothing is queued on the server, `Alt+Up` recalls the previous submitted prompt from local history. Press `Ctrl+R` to search prompts submitted during this run (excluding `/login` with arguments). Select a match with arrow keys and press `Enter` to load it into the draft without sending, or press `Escape` or `Ctrl+C` to cancel and keep your draft and cursor intact.
+
+The TUI sends and edits plain text only, without image or file attachments. `@` completion inserts path text into the prompt and stays off on a remote `--server`. If the latest queued message carries images, file attachments, or a pending interrupt from another client such as the Web App, `Alt+Up` refuses to withdraw it rather than drop that metadata. Recall or edit it in the Web App, or let it run. If the terminal does not mark pasted text, Penguin checks rapid input to reduce accidental sends. Set `PENGUIN_TUI_PASTE_GUARD=0` to disable this check.
+
+```bash
+penguin tui                                       # open the TUI in the current directory
+penguin cli --workspace ./repo --agent-id helper  # alias with explicit workspace and agent
+penguin tui --resume                              # resume the agent's latest session
+penguin tui --resume 402a2e24                     # resume a session by id fragment
+penguin chat --tui --server http://127.0.0.1:7364 # open the same TUI via chat --tui
+```
 
 ## penguin session
 

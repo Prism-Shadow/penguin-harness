@@ -125,8 +125,7 @@ export const chatEn: ChatText = {
     desc: "Open the interactive REPL",
     resume:
       "Resume an existing Session (defaults to the agent's most recent one); workspace and model follow the original Session (/switch-model changes the model inside the chat, compacting first)",
-    verbose:
-      "Show full tool output (by default long tool outputs are collapsed to their first and last lines; /verbose toggles it mid-chat)",
+    verbose: "Show full tool output (collapsed by default). Use /verbose to toggle.",
   },
 
   chatThinkingConfigured: () => "agent default",
@@ -221,7 +220,7 @@ export const chatZh: ChatText = {
     desc: "打开交互式 REPL",
     resume:
       "恢复既有 Session 继续对话（缺省恢复当前 Agent 最近一次）；Workspace 与模型沿用原 Session（会话内可用 /switch-model 切换模型，会先压缩上下文）",
-    verbose: "显示完整工具输出（缺省折叠过长的工具输出、只保留首尾数行；/verbose 可随时切换）",
+    verbose: "显示完整工具输出（默认折叠）。可以用 /verbose 切换。",
   },
 
   chatThinkingConfigured: () => "Agent 配置值",

@@ -29,6 +29,7 @@ const KEYS = [
   "schedule",
   "auth",
   "chat",
+  "tui",
   "exec",
   "plugin",
   "run",

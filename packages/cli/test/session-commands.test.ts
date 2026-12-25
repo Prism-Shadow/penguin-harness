@@ -22,8 +22,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cli } from "../src/index.js";
 import { getMessages } from "@prismshadow/penguin-server/cli";
-import { SESSION_TITLE_MAX } from "../src/server-session.js";
-import { FakeServer } from "./fake-server.js";
+import { SESSION_TITLE_MAX } from "@prismshadow/penguin-cli-runtime/server-session";
+import { FakeServer } from "@prismshadow/penguin-cli-runtime/testing";
 
 const t = getMessages("en");
 

@@ -27,6 +27,7 @@
     "penguin": "node ../../scripts/run-with-env.mjs --unset=PENGUIN_CLI_ENTRY PENGUIN_HOME=~/.penguin/dev-data-cli PENGUIN_PROFILE=dev PORT=7369 -- tsx src/penguin.ts"
   },
   "dependencies": {
+    "@earendil-works/pi-tui": "^1.10.0",
     "@modelcontextprotocol/client": "^2.3.1",
     "@napi-rs/triples": "^2.2.1",
     "@penguinharness/agent-company": "workspace:*",
@@ -66,6 +67,8 @@
     "@penguinharness/rsi-workbench": "https://github.com/Prism-Shadow/penguin-harness-rsi-platform/releases/download/v0.2.1/penguinharness-rsi-workbench-0.2.1.tgz",
     "@penguinharness/skill-porting": "https://github.com/Prism-Shadow/penguin-harness-apps/releases/download/v2026.11.25/skill-porting-0.2.19.tgz",
     "@penguinharness/use-firecrawl": "https://github.com/Prism-Shadow/penguin-harness-apps/releases/download/v2026.11.28/use-firecrawl-0.2.20.tgz",
+    "@prismshadow/penguin-cli-runtime": "workspace:*",
+    "@prismshadow/penguin-tui": "workspace:*",
     "@types/node": "^24.0.0",
     "electron": "^43.7.6",
     "node-pty": "^1.1.0",
@@ -73,6 +76,14 @@
     "tsx": "^4.20.0",
     "typescript": "^5.6.0",
     "vitest": "^4.1.12"
+  },
+  "dependenciesMeta": {
+    "@prismshadow/penguin-cli-runtime": {
+      "injected": false
+    },
+    "@prismshadow/penguin-tui": {
+      "injected": false
+    }
   },
   "files": [
     "dist",
