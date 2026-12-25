@@ -79,7 +79,12 @@ export function RsiLoopTrack({ lines, versions, reached }: LoopView) {
             </End>
             <line className={tone(4)} x1={RIGHT} x2={MIDDLE} y1={HEIGHT} y2={HEIGHT} />
           </g>
-          {([[UP, up], [STAY, stay]] as const).map(([x, stroke]) => (
+          {(
+            [
+              [UP, up],
+              [STAY, stay],
+            ] as const
+          ).map(([x, stroke]) => (
             <g key={x} className={stroke} strokeLinecap="square">
               <line x1={MIDDLE} x2={x} y1={FORK} y2={FORK} />
               <line x1={x} x2={x} y1={FORK} y2={EXIT + 8} />
@@ -155,7 +160,12 @@ export function RsiLoopTrack({ lines, versions, reached }: LoopView) {
         {(
           [
             { x: UP, words: T.exits.passed, version: versions.up, taken: versions.took !== "stay" },
-            { x: STAY, words: T.exits.failed, version: versions.stay, taken: versions.took === "stay" },
+            {
+              x: STAY,
+              words: T.exits.failed,
+              version: versions.stay,
+              taken: versions.took === "stay",
+            },
           ] as const
         ).map(({ x, words, version, taken }) => (
           <p key={x} style={{ left: x }} className="absolute top-[68px] w-60 -translate-x-1/2">
@@ -164,7 +174,9 @@ export function RsiLoopTrack({ lines, versions, reached }: LoopView) {
             >
               {version}
             </span>
-            <span className="block text-sm leading-6 text-gray-600 dark:text-gray-400">{words}</span>
+            <span className="block text-sm leading-6 text-gray-600 dark:text-gray-400">
+              {words}
+            </span>
           </p>
         ))}
       </div>
