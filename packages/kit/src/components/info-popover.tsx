@@ -74,7 +74,7 @@ function InfoPopover({
   const composedTriggerRef = useComposedRefs(ref, triggerRef)
   // Focus goes back to the "?" only from inside the panel, never from a field the reader moved on to
   // while a hover-opened panel closed.
-  const focus = useCloseFocus(popupRef, () => !!popupRef.current?.contains(document.activeElement), true)
+  const focus = useCloseFocus(popupRef, () => !!popupRef.current?.contains(document.activeElement))
   const panelId = React.useId()
   const waits = React.useRef({ open: delay, close: closeDelay })
   waits.current = { open: delay, close: closeDelay }

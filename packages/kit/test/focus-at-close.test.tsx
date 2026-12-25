@@ -271,6 +271,41 @@ describe("a popover", () => {
     expect(document.activeElement).toBe(by("opens"))
   })
 
+  it("goes back to its button also when that was drawn anew while it was open", async () => {
+    let redraw = () => {}
+    function Page() {
+      const [round, next] = React.useReducer((n: number) => n + 1, 0)
+      redraw = next
+      return (
+        <>
+          <button id="older">Older</button>
+          <Popover>
+            <PopoverTrigger key={round} id="opens">
+              Period
+            </PopoverTrigger>
+            <PopoverContent>
+              <button id="inside">Previous</button>
+            </PopoverContent>
+          </Popover>
+        </>
+      )
+    }
+    await React.act(async () => root.render(<Page />))
+    await React.act(async () => by("older").focus())
+    await keyboard(by("opens"))
+    await vi.waitFor(async () => {
+      await settle()
+      expect(isInside()).toBe(true)
+    }, 4000)
+    const was = by("opens")
+    await React.act(async () => redraw())
+    await settle()
+    expect(by("opens")).not.toBe(was)
+    expect(isInside(), "it is still open").toBe(true)
+    await key("Escape")
+    expect(document.activeElement).toBe(by("opens"))
+  })
+
   it("closed by a press lets the next Escape through", async () => {
     await open("popover", mouse, "message")
     await mouse(by("opens"))
