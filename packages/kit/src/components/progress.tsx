@@ -4,17 +4,23 @@ import type * as React from "react"
 import { Progress as ProgressPrimitive } from "@base-ui/react/progress"
 import { cn } from "../lib/utils"
 
+/**
+ * How far something got. `variant` colors the bar when the share itself is the news: `success` for
+ * done, `warning` for nearly full, `destructive` for too full. Say so in words beside it too.
+ */
 function Progress({
   className,
   children,
   value,
+  variant = "default",
   ...props
-}: ProgressPrimitive.Root.Props) {
+}: ProgressPrimitive.Root.Props & { variant?: "default" | "success" | "warning" | "destructive" }) {
   return (
     <ProgressPrimitive.Root
       value={value}
       data-slot="progress"
-      className={cn("pk-progress-root flex flex-wrap gap-3", className)}
+      data-variant={variant}
+      className={cn("pk-progress-root group/progress flex flex-wrap gap-3", className)}
       {...props}
     >
       {children}
@@ -69,7 +75,7 @@ function ProgressIndicator({
     <ProgressPrimitive.Indicator
       data-slot="progress-indicator"
       className={cn(
-        "pk-progress-indicator h-full",
+        "pk-progress-indicator h-full group-data-[variant=success]/progress:bg-success group-data-[variant=warning]/progress:bg-warning group-data-[variant=destructive]/progress:bg-destructive",
         !render &&
           "w-full shrink-0 transition-[translate] duration-(--duration-spring-spatial-default) ease-(--ease-spring-spatial-default) ltr:-translate-x-(--progress-offset) rtl:translate-x-(--progress-offset)",
         className

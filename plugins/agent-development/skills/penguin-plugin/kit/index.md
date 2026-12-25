@@ -19,6 +19,8 @@ and copy `../starts/<start>/` for a whole page.
 - a number, an amount, a count: number-input
 - a day, a span of days, a time: date-picker, calendar
 - one of 2 to 5, in sight: segmented, radio-group
+- one of a few, chosen by its look; where a picture stands: picture-choice, alignment-picker
+- a question answered by one press on a row: option-list
 - one of up to about ten: select, native-select
 - one of many, found by typing: a customer, a product: combobox
 - one of hundreds, too many to draw at once: listbox
@@ -37,7 +39,7 @@ and copy `../starts/<start>/` for a whole page.
 - columns of data, wider than a phone too: table; flow `long-content`
 - many rows to sort, filter and page through: data-table, pagination; flow `search-and-filter`
 - label and value pairs, short facts: description-list, meta-line, icon-text
-- one figure with its change: stat, animated-number
+- one figure with its change: stat, sparkline, animated-number
 - figures over time or parts of a whole: chart, usage-bar
 - one subject in a box: card, entity-card
 - what happened, in order: timeline
@@ -46,6 +48,7 @@ and copy `../starts/<start>/` for a whole page.
 - a count or a dot on an icon: corner-mark
 - a picture, several pictures, a film: image, carousel, video, aspect-ratio
 - a person, an app, an icon: avatar, app-icon, icon
+- the time as a dial: clock-face
 - text from a model or a file: markdown, typography, math-formula, mermaid
 - code, a change to it, a log: code-block, code-editor, diff, log-view
 - HTML to preview, a whole document, a QR code: html-preview, qr-code, document-frame
@@ -60,7 +63,7 @@ and copy `../starts/<start>/` for a whole page.
 - several ways to make one new thing: create-menu
 - more actions on one thing: dropdown-menu, context-menu; flow `choosing-a-surface`
 - a short task over the page: dialog, sheet, drawer, popover; flow `choosing-a-surface`
-- loading, a long wait: spinner, skeleton, progress, staged-progress, elapsed-time; flow `loading`
+- loading, a long wait: spinner, skeleton, keep-room, progress, staged-progress, elapsed-time; flow `loading`
 - nothing there yet, no hit: empty; flow `empty-states`
 - a save or an action failed: alert, toast; flow `forms`, `notification-hierarchy`
 - a part of the page is down: alert, empty, covered-pane; flow `degraded-service`

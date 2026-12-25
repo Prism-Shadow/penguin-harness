@@ -205,27 +205,6 @@ CREATE TABLE IF NOT EXISTS user_drafts ( -- a user's unsent drafts (composer tex
   PRIMARY KEY (user_id, draft_key)
 );
 CREATE INDEX IF NOT EXISTS idx_user_drafts_session ON user_drafts(session_id);
-CREATE TABLE IF NOT EXISTS user_parked_drafts ( -- the draft conversations of the sidebar, one row each; user_drafts holds a copy of them as the list an earlier build reads
-  user_id    TEXT NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
-  draft_key  TEXT NOT NULL,                   -- parked:<projectId>:<draftId>
-  session_id TEXT,                            -- always NULL: the columns are those of user_drafts
-  project_id TEXT NOT NULL,
-  value_json TEXT NOT NULL,                   -- { savedAt, draft } as the Web App wrote it
-  updated_at TEXT NOT NULL,                   -- last write (ISO); counts towards the user's bound
-  PRIMARY KEY (user_id, draft_key)
-);
-CREATE TABLE IF NOT EXISTS user_draft_states ( -- which state each draft is in, so that a save replaces only what its page has seen; apart from user_drafts, whose rows an earlier build writes whole
-  user_id    TEXT NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
-  draft_key  TEXT NOT NULL,
-  chain      TEXT NOT NULL,                   -- a random name for a row of states of which each was written by one who knew the one before
-  number     INTEGER NOT NULL,                -- counts the states of the chain
-  mark       TEXT NOT NULL,                   -- a digest of the stored value, '' for an emptied draft: another build has written since when it does not fit
-  words      TEXT NOT NULL,                   -- a digest of the last words it had
-  over       TEXT,                            -- the chain whose words were written over by a page that did not know them
-  tries_json TEXT NOT NULL,                   -- { browser: { name, number, messages } }: its last save that was taken, and the messages it sent
-  updated_at TEXT NOT NULL,
-  PRIMARY KEY (user_id, draft_key)
-);
 CREATE INDEX IF NOT EXISTS idx_user_drafts_project ON user_drafts(project_id);
 CREATE TABLE IF NOT EXISTS user_background_images ( -- the custom background image of a user's appearance settings, apart from ui_prefs so the megabyte it may hold is read only by the one route that serves it
   user_id    TEXT PRIMARY KEY REFERENCES users(user_id) ON DELETE CASCADE,

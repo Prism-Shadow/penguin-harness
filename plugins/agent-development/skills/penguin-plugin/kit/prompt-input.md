@@ -6,7 +6,7 @@ Import from `@prismshadow/penguin-kit`: `PromptInput`, `PromptInputDock`, `Promp
 
 ## Props
 
-- **PromptInput** `variant?: "filled" | "raised"`, `inline?: boolean`, `expanded?: boolean`, `defaultExpanded?: boolean`, `onExpandedChange?: (expanded: boolean) => void`, `globalDrop?: boolean`, `defaultFiles?: File[]`, `defaultHasText?: boolean`, `onSubmit?: (message: PromptInputMessage) => void | Promise<void>`, `accept?: string`, `multiple?: boolean`, `maxFiles?: number`, `onFilesRejected?: (files: File[]) => void`
+- **PromptInput** `variant?: "filled" | "raised"`, `inline?: boolean`, `expanded?: boolean`, `defaultExpanded?: boolean`, `onExpandedChange?: (expanded: boolean) => void`, `globalDrop?: boolean`, `defaultFiles?: File[]`, `defaultHasText?: boolean`, `onSubmit?: (message: PromptInputMessage) => boolean | void | Promise<boolean | void>`, `accept?: string`, `multiple?: boolean`, `maxFiles?: number`, `onFilesRejected?: (files: File[]) => void`
 - **PromptInputDetailsHint** `anchor?`, `align?: "center" | "end" | "start"`, `alignOffset?: OffsetFunction | number`, `side?: "bottom" | "inline-end" | "inline-start" | "left" | "right" | "top"`, `sideOffset?: OffsetFunction | number`, `collisionPadding?`, `collisionAvoidance?: SideFlipMode | SideShiftMode`
 - **PromptInputExpand** `variant?: "default" | "destructive" | "field" | "ghost" | "link" | "outline" | "secondary"`, `focusableWhenDisabled?: boolean`, `unchanged?: boolean`, `size?: "icon-sm" | "icon-xs" | "sm" | "xs"`, `type?: "button" | "reset" | "submit"`
 - **PromptInputTextarea** `hints?: readonly string[]`, `sends?: (event: KeyboardEvent<HTMLTextAreaElement>) => boolean`
@@ -49,7 +49,7 @@ import {
 </PromptInput>
 ```
 
-`onSubmit` gets `{ text, files }`. When it returns or its promise resolves, the text and files are cleared. If you control the text with `value`, clear it yourself.
+`onSubmit` gets `{ text, files }`. When it returns or its promise resolves, the text and files are cleared, or kept if the result is `false`. If you control the text with `value`, clear it yourself.
 
 ## Composition
 

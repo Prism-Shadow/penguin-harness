@@ -112,7 +112,11 @@ See the [Data Table](/docs/components/data-table) documentation for more informa
 
 ### Row dragging \{#row-dragging\}
 
-While a row is dragged, set `drop="before"` or `drop="after"` on the `TableRow` beside which it would land. The line is drawn over the rule between the rows, so no row moves.
+While a row is dragged, set `drop="before"` or `drop="after"` on the `TableRow` beside which it would land. The line is drawn over the rule between the rows, so no row moves. Give the row in the hand `dragBy`, the distance it has followed the pointer in pixels: it stands above the others.
+
+### Chosen column \{#chosen-column\}
+
+Set `data-state="selected"` on the `TableHead` and the `TableCell`s of a column to tint it.
 
 ### Scroll labels \{#scroll-labels\}
 

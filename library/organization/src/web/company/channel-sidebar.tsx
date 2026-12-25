@@ -123,10 +123,11 @@ function NewChannelButton({
         orgId={orgId}
         taken={taken}
         onClose={() => setOpen(false)}
-        onCreated={(channel) => {
-          setOpen(false);
+        onCreated={(channel, away) => {
           toast.success(S.company.channels.created);
           void company.reloadChannels();
+          if (away) return;
+          setOpen(false);
           navigate(orgChannelPath(projectId, orgId, channel.channelId));
           onNavigate?.();
         }}
@@ -407,5 +408,5 @@ function RailUnread({ show, mention }: { show: boolean; mention: boolean }) {
   const ref = useRef<HTMLSpanElement>(null);
   const warn = useLastWhile(mention, show);
   if (!usePresence(ref, show)) return null;
-  return <CornerDot on="box" ref={ref} tone={warn ? "attention" : "neutral"} />;
+  return <CornerDot on="row" ref={ref} tone={warn ? "attention" : "neutral"} />;
 }

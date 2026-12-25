@@ -2,14 +2,14 @@
 
 A row with media, a title, a description and actions.
 
-Import from `@prismshadow/penguin-kit`: `Item`, `ItemMedia`, `ItemContent`, `ItemActions`, `ItemGroup`, `ItemSeparator`, `ItemTitle`, `ItemDescription`, `ItemHeader`, `ItemFooter`, `itemVariants`, `itemMediaVariants`.
+Import from `@prismshadow/penguin-kit`: `Item`, `ItemButton`, `ItemMedia`, `ItemContent`, `ItemActions`, `ItemNext`, `ItemGroup`, `ItemSeparator`, `ItemTitle`, `ItemDescription`, `ItemHeader`, `ItemFooter`, `itemVariants`, `itemMediaVariants`.
 
 ## Props
 
 - **Item** `variant?: "default" | "muted" | "outline"`, `size?: "default" | "sm" | "xs"`, `interactive?: boolean`
+- **ItemButton** `variant?: "default" | "muted" | "outline"`, `size?: "default" | "sm" | "xs"`
 - **ItemMedia** `variant?: "default" | "icon" | "image"`
 - **ItemActions** `beside?: boolean`
-- **ItemGroup** `variant?: "default" | "outline"`
 - **ItemSeparator** `orientation?: "horizontal" | "vertical"`
 - **ItemTitle** `lines?: 1 | 2`
 
@@ -24,6 +24,7 @@ import {
   ItemContent,
   ItemDescription,
   ItemMedia,
+  ItemNext,
   ItemTitle,
   Button,
   ItemFooter,
@@ -61,27 +62,45 @@ ItemGroup
     │   ├── ItemTitle
     │   └── ItemDescription
     ├── ItemActions
+    ├── ItemNext
     └── ItemFooter
 ```
 
 ## A whole example
 
 ```tsx
-import { Item, ItemContent, ItemGroup, ItemTitle } from "@prismshadow/penguin-kit"
+import { CircleDotIcon, CircleSlashIcon } from "lucide-react"
 
-const files = ["notes/release.md", "src/upload.ts", "src/upload.test.ts", "assets/cover.png", "README.md", "package.json"]
+import {
+  GlideHighlight,
+  ItemActions,
+  ItemButton,
+  ItemContent,
+  ItemGroup,
+  ItemMedia,
+  ItemTitle,
+} from "@prismshadow/penguin-kit"
 
-export function ItemGroupOutline() {
+const issues = [
+  { title: "Fix the sign-in page", state: "In progress", icon: CircleDotIcon },
+  { title: "Renew the certificate", state: "Blocked", icon: CircleSlashIcon },
+]
+
+export function ItemButtonDemo() {
   return (
-    <ItemGroup variant="outline" aria-label="Files that will be replaced" className="max-h-40 max-w-sm">
-      {files.map((file) => (
-        <Item key={file} size="xs">
+    <GlideHighlight render={<ItemGroup className="w-full max-w-md gap-1" />}>
+      {issues.map(({ title, state, icon: Icon }) => (
+        <ItemButton key={title} size="sm">
+          <ItemMedia variant="icon">
+            <Icon />
+          </ItemMedia>
           <ItemContent>
-            <ItemTitle className="font-mono font-normal">{file}</ItemTitle>
+            <ItemTitle>{title}</ItemTitle>
           </ItemContent>
-        </Item>
+          <ItemActions className="text-muted-foreground">{state}</ItemActions>
+        </ItemButton>
       ))}
-    </ItemGroup>
+    </GlideHighlight>
   )
 }
 ```

@@ -34,7 +34,6 @@ import type {
   BackgroundImageRequest,
   BackgroundImageResponse,
   DraftsPatchRequest,
-  DraftsPatchResponse,
   DraftsResponse,
   ApprovalDecisionRequest,
   AuthLoginRequest,
@@ -335,15 +334,12 @@ export const getPrefs = () => apiFetch<PrefsResponse>("/api/me/prefs");
 export const putPrefs = (prefs: UiPrefs) =>
   apiFetch<PrefsResponse>("/api/me/prefs", { method: "PUT", body: prefs });
 
-/** Every unsent draft the account keeps, or the one named (lib/account-sync caches them in the browser). */
-export const getDrafts = (browser: string, key?: string) =>
-  apiFetch<DraftsResponse>(
-    `/api/me/drafts?${new URLSearchParams({ browser, ...(key === undefined ? {} : { key }) })}`,
-  );
+/** Every unsent draft the account keeps (lib/account-sync caches them in the browser). */
+export const getDrafts = () => apiFetch<DraftsResponse>("/api/me/drafts");
 
-/** Saves drafts, each judged by itself: one that did not know the stored state changes nothing. */
+/** Writes drafts by key; `null` removes one. */
 export const patchDrafts = (body: DraftsPatchRequest) =>
-  apiFetch<DraftsPatchResponse>("/api/me/drafts", { method: "PATCH", body });
+  apiFetch<void>("/api/me/drafts", { method: "PATCH", body });
 
 /** The account's background image; its id also rides on the prefs, so a browser asks only when it changed. */
 export const getBackgroundImage = () =>
@@ -1539,9 +1535,8 @@ export const getMessages = (
 
 // Task execution, approval, abort, compaction ------------------------------------------------------
 
-/** `draft`: the saved draft the message leaves once it is accepted (`leaveDraft`). */
-export const postTask = (sessionId: string, body: TaskCreateRequest, draft = "") =>
-  apiFetch<TaskCreateResponse>(`/api/sessions/${encodeURIComponent(sessionId)}/tasks${draft}`, {
+export const postTask = (sessionId: string, body: TaskCreateRequest) =>
+  apiFetch<TaskCreateResponse>(`/api/sessions/${encodeURIComponent(sessionId)}/tasks`, {
     method: "POST",
     body,
   });
@@ -1620,8 +1615,8 @@ export const removeSessionProcess = (sessionId: string, processId: string) =>
   );
 
 /** Mid-run steering: queues a message for the running Task (delivered between turns as a standalone `[user_steering]` user message); 409 not_running when no Task is in progress. */
-export const postSteer = (sessionId: string, body: SteerRequest, draft = "") =>
-  apiFetch<void>(`/api/sessions/${encodeURIComponent(sessionId)}/steer${draft}`, {
+export const postSteer = (sessionId: string, body: SteerRequest) =>
+  apiFetch<void>(`/api/sessions/${encodeURIComponent(sessionId)}/steer`, {
     method: "POST",
     body,
   });
@@ -3176,9 +3171,8 @@ export const sendOrgChannelMessage = (
   orgId: string,
   channelId: string,
   body: OrgChannelMessageSendRequest,
-  draft = "",
 ) =>
-  apiFetch<OrgChannelMessage>(`${channelBase(projectId, orgId, channelId)}/messages${draft}`, {
+  apiFetch<OrgChannelMessage>(`${channelBase(projectId, orgId, channelId)}/messages`, {
     method: "POST",
     body,
   });

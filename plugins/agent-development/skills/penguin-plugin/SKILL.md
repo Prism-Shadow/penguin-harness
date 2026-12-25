@@ -1,7 +1,7 @@
 ---
 name: penguin-plugin
 description: Use whenever the user wants an app, tool, page or other UI inside PenguinHarness, the web-design Skill's Workbench answer included — by default built as a plugin package with a workbench (the tabs and pages beside the chat, with server code behind them), installed on an Agent and shown on the App Center — and to change it, show it as the whole app, restore an earlier version, or remove it when the user wants it gone. Also covers what a plugin package is and how to build, test, share and submit one, and a bare workbench kept in one Agent's State when the user asks for only that.
-version: 2026.12.25.7
+version: 2026.12.25.11
 ---
 
 # Penguin Plugins
@@ -98,6 +98,8 @@ The server sets up stylesheet, fonts, theme, language, tooltips and the place fo
 - a number, an amount, a count: number-input
 - a day, a span of days, a time: date-picker, calendar
 - one of 2 to 5, in sight: segmented, radio-group
+- one of a few, chosen by its look; where a picture stands: picture-choice, alignment-picker
+- a question answered by one press on a row: option-list
 - one of up to about ten: select, native-select
 - one of many, found by typing: a customer, a product: combobox
 - one of hundreds, too many to draw at once: listbox
@@ -116,7 +118,7 @@ The server sets up stylesheet, fonts, theme, language, tooltips and the place fo
 - columns of data, wider than a phone too: table; flow `long-content`
 - many rows to sort, filter and page through: data-table, pagination; flow `search-and-filter`
 - label and value pairs, short facts: description-list, meta-line, icon-text
-- one figure with its change: stat, animated-number
+- one figure with its change: stat, sparkline, animated-number
 - figures over time or parts of a whole: chart, usage-bar
 - one subject in a box: card, entity-card
 - what happened, in order: timeline
@@ -125,6 +127,7 @@ The server sets up stylesheet, fonts, theme, language, tooltips and the place fo
 - a count or a dot on an icon: corner-mark
 - a picture, several pictures, a film: image, carousel, video, aspect-ratio
 - a person, an app, an icon: avatar, app-icon, icon
+- the time as a dial: clock-face
 - text from a model or a file: markdown, typography, math-formula, mermaid
 - code, a change to it, a log: code-block, code-editor, diff, log-view
 - HTML to preview, a whole document, a QR code: html-preview, qr-code, document-frame
@@ -139,7 +142,7 @@ The server sets up stylesheet, fonts, theme, language, tooltips and the place fo
 - several ways to make one new thing: create-menu
 - more actions on one thing: dropdown-menu, context-menu; flow `choosing-a-surface`
 - a short task over the page: dialog, sheet, drawer, popover; flow `choosing-a-surface`
-- loading, a long wait: spinner, skeleton, progress, staged-progress, elapsed-time; flow `loading`
+- loading, a long wait: spinner, skeleton, keep-room, progress, staged-progress, elapsed-time; flow `loading`
 - nothing there yet, no hit: empty; flow `empty-states`
 - a save or an action failed: alert, toast; flow `forms`, `notification-hierarchy`
 - a part of the page is down: alert, empty, covered-pane; flow `degraded-service`

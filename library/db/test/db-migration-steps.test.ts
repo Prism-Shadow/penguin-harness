@@ -319,7 +319,6 @@ describe("2026-09-23-machines-columns → current: 2026-10-04-browser-extensions
         "2026-12-22-sessions-parent",
         "2026-12-22-queued-messages",
         "2026-12-24-user-fonts",
-        "2026-12-24-user-draft-states",
       ]);
       db.exec("PRAGMA foreign_keys = ON");
       db.exec(
@@ -393,7 +392,6 @@ describe("a sessions table from before the sidebar mark: 2026-10-12-sessions-kep
         "2026-12-22-sessions-parent",
         "2026-12-22-queued-messages",
         "2026-12-24-user-fonts",
-        "2026-12-24-user-draft-states",
       ]);
       expect(db.prepare("SELECT session_id, kept_at FROM sessions").all()).toEqual([
         { session_id: "s1", kept_at: null },
@@ -433,7 +431,6 @@ describe("a sessions table from before rows named a subagent's parent: 2026-12-2
         "2026-12-22-sessions-parent",
         "2026-12-22-queued-messages",
         "2026-12-24-user-fonts",
-        "2026-12-24-user-draft-states",
       ]);
       expect(db.prepare("SELECT approval_mode, parent_session_id FROM sessions").all()).toEqual([
         { approval_mode: "allow-all", parent_session_id: null },
@@ -486,7 +483,6 @@ describe("an agent_api table from before the session settings: 2026-10-14-agent-
         "2026-12-22-sessions-parent",
         "2026-12-22-queued-messages",
         "2026-12-24-user-fonts",
-        "2026-12-24-user-draft-states",
       ]);
       expect(db.prepare("SELECT * FROM agent_api").get()).toMatchObject({
         enabled: 1,
@@ -557,7 +553,6 @@ describe("an agent_api table from before the concurrency limit: 2026-10-14-agent
         "2026-12-22-sessions-parent",
         "2026-12-22-queued-messages",
         "2026-12-24-user-fonts",
-        "2026-12-24-user-draft-states",
       ]);
       expect(db.prepare("SELECT * FROM agent_api").get()).toMatchObject({
         enabled: 1,
@@ -616,7 +611,6 @@ describe("a machines table from before the adoption times: 2026-10-16-machines-a
         "2026-12-22-sessions-parent",
         "2026-12-22-queued-messages",
         "2026-12-24-user-fonts",
-        "2026-12-24-user-draft-states",
       ]);
       expect(db.prepare("SELECT address, adopted_at FROM machines").all()).toEqual([
         { address: "ssh:nas", adopted_at: null },
@@ -672,7 +666,6 @@ describe("a database from before the account's drafts: 2026-10-26-user-drafts", 
         "2026-12-22-sessions-parent",
         "2026-12-22-queued-messages",
         "2026-12-24-user-fonts",
-        "2026-12-24-user-draft-states",
       ]);
       db.exec("PRAGMA foreign_keys = ON");
       db.exec(
@@ -745,7 +738,6 @@ describe("a usage table from before the purpose column: 2026-11-19-usage-records
         "2026-12-22-sessions-parent",
         "2026-12-22-queued-messages",
         "2026-12-24-user-fonts",
-        "2026-12-24-user-draft-states",
       ]);
       expect(db.prepare("SELECT session_id, purpose FROM usage_records").all()).toEqual([
         { session_id: "s1", purpose: null },
@@ -798,7 +790,6 @@ describe("a usage table from before the modality split: 2026-12-09-usage-records
         "2026-12-22-sessions-parent",
         "2026-12-22-queued-messages",
         "2026-12-24-user-fonts",
-        "2026-12-24-user-draft-states",
       ]);
       expect(db.prepare("SELECT session_id, modalities FROM usage_records").all()).toEqual([
         { session_id: "s1", modalities: null },
@@ -847,7 +838,6 @@ describe("a database from before the module requests: 2026-11-19-plugin-module-r
         "2026-12-22-sessions-parent",
         "2026-12-22-queued-messages",
         "2026-12-24-user-fonts",
-        "2026-12-24-user-draft-states",
       ]);
       db.exec("PRAGMA foreign_keys = ON");
       db.exec(
@@ -907,7 +897,6 @@ describe("a database from before the preinstall record: 2026-11-19-plugin-module
         "2026-12-22-sessions-parent",
         "2026-12-22-queued-messages",
         "2026-12-24-user-fonts",
-        "2026-12-24-user-draft-states",
       ]);
       const record = db.prepare(
         "INSERT OR IGNORE INTO plugin_module_preinstalls (package, project_id, listed_at) VALUES (?, ?, ?)",
@@ -963,7 +952,6 @@ describe("a database from before the project data migrations record: 2026-11-26-
         "2026-12-22-sessions-parent",
         "2026-12-22-queued-messages",
         "2026-12-24-user-fonts",
-        "2026-12-24-user-draft-states",
       ]);
       const begin = db.prepare(
         "INSERT OR IGNORE INTO project_data_migrations (name, project_id, begun_at) VALUES (?, ?, ?)",
@@ -1028,7 +1016,6 @@ describe("a database from before platform off-peak schedules: 2026-12-14-model-o
         "2026-12-22-sessions-parent",
         "2026-12-22-queued-messages",
         "2026-12-24-user-fonts",
-        "2026-12-24-user-draft-states",
       ]);
       db.exec("PRAGMA foreign_keys = ON");
       db.exec(
@@ -1070,7 +1057,7 @@ describe("a database from before the queues' rows: 2026-12-22-queued-messages", 
   function openPreQueuedMessages(): DatabaseSync {
     const db = openFresh();
     db.exec("DROP INDEX idx_queued_messages_session; DROP TABLE queued_messages;");
-    db.exec("DROP TABLE user_fonts; DROP TABLE user_draft_states; DROP TABLE user_parked_drafts");
+    db.exec("DROP TABLE user_fonts");
     stampThrough(db, "2026-12-22-sessions-parent");
     return db;
   }
@@ -1081,7 +1068,6 @@ describe("a database from before the queues' rows: 2026-12-22-queued-messages", 
       expect(migrate(db, { swapPath: true }).applied).toEqual([
         "2026-12-22-queued-messages",
         "2026-12-24-user-fonts",
-        "2026-12-24-user-draft-states",
       ]);
       db.exec("PRAGMA foreign_keys = ON");
       const session = db.prepare(
@@ -1147,12 +1133,9 @@ describe("a database from before the fonts' files: 2026-12-24-user-fonts", () =>
   it("adds the table, whose rows go with their user, and down drops it", () => {
     const db = openFresh();
     try {
-      db.exec("DROP TABLE user_fonts; DROP TABLE user_draft_states; DROP TABLE user_parked_drafts");
+      db.exec("DROP TABLE user_fonts");
       stampThrough(db, "2026-12-22-queued-messages");
-      expect(migrate(db, { swapPath: true }).applied).toEqual([
-        "2026-12-24-user-fonts",
-        "2026-12-24-user-draft-states",
-      ]);
+      expect(migrate(db, { swapPath: true }).applied).toEqual(["2026-12-24-user-fonts"]);
       db.exec("PRAGMA foreign_keys = ON");
       db.exec(
         "INSERT INTO users (user_id, password_hash, created_at) VALUES ('ann', 'x', '2026-12-24T00:00:00.000Z')," +
@@ -1170,45 +1153,6 @@ describe("a database from before the fonts' files: 2026-12-24-user-fonts", () =>
       expect(hasTable(db, "user_fonts")).toBe(false);
       migrate(db);
       expect(shape(db)).toBe(after);
-    } finally {
-      db.close();
-    }
-  });
-});
-
-// Given a database with drafts from before their states, the upgrade adds the two tables on the swap
-// path and touches no draft, their rows go with their user, and down takes the tables away.
-describe("a database from before the drafts' states: 2026-12-24-user-draft-states", () => {
-  it("adds the tables beside the drafts, and down drops them", () => {
-    const db = openFresh();
-    try {
-      db.exec("DROP TABLE user_draft_states; DROP TABLE user_parked_drafts");
-      stampThrough(db, "2026-12-24-user-fonts");
-      const at = "'2026-12-24T00:00:00.000Z'";
-      db.exec(`INSERT INTO users (user_id, password_hash, created_at) VALUES ('ann', 'x', ${at})`);
-      db.exec(
-        `INSERT INTO user_drafts (user_id, draft_key, value_json, updated_at) VALUES ('ann', 'chat:p', '{"text":"kept"}', ${at})`,
-      );
-      expect(migrate(db, { swapPath: true }).applied).toEqual(["2026-12-24-user-draft-states"]);
-      const drafts = () => db.prepare("SELECT draft_key, value_json FROM user_drafts").all();
-      expect(drafts()).toEqual([{ draft_key: "chat:p", value_json: '{"text":"kept"}' }]);
-      const after = shape(db);
-      rollbackTo(db, "2026-12-24-user-fonts");
-      expect(hasTable(db, "user_draft_states") || hasTable(db, "user_parked_drafts")).toBe(false);
-      expect(drafts()).toHaveLength(1);
-      migrate(db);
-      expect(shape(db)).toBe(after);
-
-      db.exec("PRAGMA foreign_keys = ON");
-      db.exec(
-        `INSERT INTO user_parked_drafts (user_id, draft_key, project_id, value_json, updated_at) VALUES ('ann', 'parked:p:draft-1', 'p', '{}', ${at})`,
-      );
-      db.exec(
-        `INSERT INTO user_draft_states VALUES ('ann', 'chat:p', 'c', 1, 'm', 'w', NULL, '{}', ${at})`,
-      );
-      db.exec("DELETE FROM users WHERE user_id = 'ann'");
-      expect(db.prepare("SELECT * FROM user_parked_drafts").all()).toEqual([]);
-      expect(db.prepare("SELECT * FROM user_draft_states").all()).toEqual([]);
     } finally {
       db.close();
     }

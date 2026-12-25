@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
  * An Agent's author on the Agents page and in Agent settings (the agents feature's agents-page.tsx,
- * agent-groups.ts, the Overview tab of agent-settings-page.tsx).
+ * agent-groups.ts, agent-home.tsx).
  *
  * - Given Agents made by people, by agents and by company mode, the page groups them by author
  *   by default: people's first, then agents', then company mode's, whatever order the list came
@@ -11,8 +11,7 @@
  * - A folded group stays folded on the next visit, and a search opens it.
  * - Given "No grouping", the page is one list with the employees in a section of their own,
  *   and the next visit opens it the same way.
- * - Given an author picked on the Overview tab, nothing is written until Save; Save writes the
- *   author, and the tab shows it saved.
+ * - Given an author picked on an Agent's own page, it is written at once and shown.
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { createElement as h } from "react";
@@ -29,6 +28,7 @@ import {
 import {
   button,
   click,
+  hasButton,
   type,
   unmountAll,
   waitFor,
@@ -138,38 +138,26 @@ describe("the Agents page's grouping by author", () => {
   });
 });
 
-describe("the Overview tab's author", () => {
+describe("the author on an Agent's page", () => {
   beforeAll(() => setActiveStrings(en));
   afterAll(() => setActiveStrings(zh));
   afterEach(async () => {
     await unmountAll();
   });
 
-  /** The Author select's trigger, which its label names. */
-  const authorSelect = (): HTMLButtonElement => {
-    const label = [...document.querySelectorAll("label")].find(
-      (l) => l.textContent?.trim() === en.agent.authorLabel,
-    );
-    return document.getElementById(label!.htmlFor) as HTMLButtonElement;
-  };
+  const shown = () =>
+    button(en.agent.authorLabel).querySelector('[data-slot="select-value"]')?.textContent;
 
-  it("writes a picked author on Save, and not before", async () => {
+  it("writes the author as it is picked", async () => {
     const server = agentServer();
     await mountAgentApp(h(AgentSettingsPage), { at: `/agents/${AGENT_ID}?tab=overview` });
-    await waitFor(() => document.querySelector("label") !== null);
+    await waitFor(() => hasButton(en.agent.home.edit));
     const configPath = `/api/projects/${PROJECT_ID}/agents/${AGENT_ID}/config`;
-    expect(authorSelect().querySelector('[data-slot="select-value"]')?.textContent).toBe(
-      en.agent.authors.user,
-    );
+    expect(shown()).toBe(en.agent.authors.user);
 
-    await pickOption(authorSelect(), en.agent.authors.agent);
-    expect(server.writes(configPath)).toEqual([]);
-
-    await click(button(en.common.save));
+    await pickOption(button(en.agent.authorLabel), en.agent.authors.agent);
     await waitFor(() => server.writes(configPath).length === 1);
     expect(server.writes(configPath)[0]!.body).toEqual({ config: { author: "agent" } });
-    expect(authorSelect().querySelector('[data-slot="select-value"]')?.textContent).toBe(
-      en.agent.authors.agent,
-    );
+    expect(shown()).toBe(en.agent.authors.agent);
   });
 });
