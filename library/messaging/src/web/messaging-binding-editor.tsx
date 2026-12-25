@@ -556,14 +556,15 @@ export function useMessagingBinding(
     if (built === null) return null;
     setSubmitted(true);
     if (!built.ok) {
-      // The fields mark themselves invalid on this render; put the caret in the first.
-      requestAnimationFrame(() =>
-        document
-          .querySelector<HTMLElement>(
-            `[data-messaging-form="${saveButtonId}"] [aria-invalid="true"]`,
-          )
-          ?.focus(),
-      );
+      // The fields mark themselves invalid on this render; put the caret in the first, and show it
+      // with its label: the focus alone would leave the box cut at the panel's edge.
+      requestAnimationFrame(() => {
+        const first = document.querySelector<HTMLElement>(
+          `[data-messaging-form="${saveButtonId}"] [aria-invalid="true"]`,
+        );
+        first?.focus({ preventScroll: true });
+        first?.closest('[data-slot="field"]')?.scrollIntoView?.({ block: "center" });
+      });
       return null;
     }
     setBusy(true);
