@@ -190,20 +190,21 @@ function viaProvider(stored: Record<string, string | null>, systemDark: boolean)
 }
 
 describe("BOOT_SCRIPT", () => {
-  it("paints what the provider will, and leaves the store as the provider does, for every combination", () => {
-    const modes = [null, "light", "dark", "sepia"];
-    const themes = [null, ...THEME_IDS, "retro"];
-    // One preset of each theme's list, so a Frost preset stored under Primer is exercised too.
-    const accents = [null, "neutral", ...THEME_IDS.map((id) => THEME_ACCENT_PRESETS[id][0]!)];
-    // Stored sizes and the retired scale beside them: absent, valid, junk, and the names of
-    // Object.prototype members, which a map lookup would find and an array lookup does not.
-    const sizes = [null, "xs", "m", "huge", "toString"];
-    const legacy = [null, "sm", "md", "lg", "xl", "hasOwnProperty"];
-    const latins = [null, "theme", "misans", "comic-sans"];
-    const cjks = [null, "noto-sans-sc", "valueOf"];
-    const mismatches: string[] = [];
-    let cases = 0;
-    for (const mode of modes)
+  // A case for each mode: all of them in one took more than the 5 s a case has on a busy machine.
+  it.each([null, "light", "dark", "sepia"])(
+    "paints what the provider will, and leaves the store as the provider does, for every combination with the mode %s",
+    (mode) => {
+      const themes = [null, ...THEME_IDS, "retro"];
+      // One preset of each theme's list, so a Frost preset stored under Primer is exercised too.
+      const accents = [null, "neutral", ...THEME_IDS.map((id) => THEME_ACCENT_PRESETS[id][0]!)];
+      // Stored sizes and the retired scale beside them: absent, valid, junk, and the names of
+      // Object.prototype members, which a map lookup would find and an array lookup does not.
+      const sizes = [null, "xs", "m", "huge", "toString"];
+      const legacy = [null, "sm", "md", "lg", "xl", "hasOwnProperty"];
+      const latins = [null, "theme", "misans", "comic-sans"];
+      const cjks = [null, "noto-sans-sc", "valueOf"];
+      const mismatches: string[] = [];
+      let cases = 0;
       for (const themeId of themes)
         for (const accent of accents)
           for (const size of sizes)
@@ -236,9 +237,10 @@ describe("BOOT_SCRIPT", () => {
                       }
                     }
                   }
-    expect(cases).toBeGreaterThan(10_000);
-    expect(mismatches.slice(0, 5)).toEqual([]);
-  });
+      expect(cases).toBeGreaterThan(2_500);
+      expect(mismatches.slice(0, 5)).toEqual([]);
+    },
+  );
 
   it("migrates the retired three-step scale by pixels, once, and drops its key", () => {
     // sm was 16px, md 18px, lg 20px: the size with the same pixels, written under the new key so
