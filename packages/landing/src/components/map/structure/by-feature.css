@@ -349,7 +349,7 @@
   }
   .sf .sf-feature > :is(th, td),
   .sf :is(.sf-feature, tfoot) .sf-number:nth-child(2),
-  .sf tfoot tr > :is(th, td) {
+  .sf tfoot tr > :is(th, td):nth-child(n) {
     padding: 0;
     border: 0;
     text-align: left;
@@ -404,9 +404,9 @@
   .sf tfoot tr {
     justify-content: space-between;
   }
-  .sf tfoot tr:first-child > :is(th, td) {
-    padding: 0;
-    border: 0;
+  .sf tfoot tr + tr {
+    padding-top: 0;
+    border-top: 0;
   }
   .sf tfoot td:last-child {
     display: none;
