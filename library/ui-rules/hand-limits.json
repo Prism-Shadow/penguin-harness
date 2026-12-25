@@ -79,9 +79,9 @@
     "svg": 1
   },
   "library/workspace": {
-    "box": 9,
+    "box": 8,
     "forced": 9,
-    "frame": 6,
+    "frame": 5,
     "reach": 13,
     "resized": 2,
     "size": 14,
@@ -92,10 +92,10 @@
     "reach": 1
   },
   "packages/kit": {
+    "excused-forced": 8,
     "excused-resized": 1,
     "excused-shadow": 2,
     "excused-size": 17,
-    "forced": 61,
     "resized": 2,
     "size": 6,
     "width": 10
@@ -160,7 +160,7 @@
     "fixed-color": 37,
     "fixed-font": 3,
     "forced": 5,
-    "frame": 10,
+    "frame": 9,
     "kit-class": 3,
     "page-background": 1,
     "px-text": 13,
@@ -175,17 +175,17 @@
     "width": 4
   },
   "packages/web": {
-    "box": 10,
-    "color": 8,
+    "box": 7,
+    "color": 6,
     "css": 74,
     "excused-raw-control": 1,
     "excused-role": 1,
-    "forced": 8,
+    "forced": 7,
     "frame": 12,
     "reach": 1,
     "resized": 7,
     "size": 19,
-    "twin": 2,
+    "twin": 1,
     "width": 17
   },
   "plugins/browser-automation": {
