@@ -54,9 +54,15 @@ const isGone = (stored: unknown, mark: unknown): boolean => {
 const isAnother = (was: Fields, mine: Fields): boolean =>
   was.id !== undefined && mine.id !== undefined && mine.id !== was.id;
 
+/** Whether the account's is another one, not what a message left of `was`: that is the end of it. */
+const isBegunThere = (was: Fields, theirs: Fields): boolean =>
+  isAnother(was, theirs) && !textOf(was).trimEnd().endsWith(textOf(theirs).trim());
+
 /** The words of a box, by what both sides did since `was`. */
 function joinWords(was: Fields | undefined, theirs: Fields, mine: Fields): JoinedText {
   if (was === undefined) return joinUnknown(textOf(theirs), textOf(mine));
+  // Emptying this box took nothing out of that one.
+  if (textOf(mine) === "" && isBegunThere(was, theirs)) return joinText("", textOf(theirs), "");
   if (!isAnother(was, mine)) return joinText(textOf(was), textOf(theirs), textOf(mine));
   const added = joinText(textOf(was), textOf(theirs), "").text.trim();
   return theirs.id === mine.id
