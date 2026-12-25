@@ -220,6 +220,7 @@ function SelectField({
   items,
   onChange,
   disabled = false,
+  placeholder,
   description,
   error,
 }: {
@@ -229,6 +230,8 @@ function SelectField({
   items: readonly { value: string; label: string }[];
   onChange: (value: string) => void;
   disabled?: boolean;
+  /** What the box says while nothing is chosen. */
+  placeholder?: string;
   description?: string;
   error?: ReactNode;
 }) {
@@ -242,7 +245,7 @@ function SelectField({
       </FieldLabel>
       <Select
         items={items}
-        value={value}
+        value={value === "" ? null : value}
         disabled={disabled}
         onValueChange={(next) => onChange(String(next ?? ""))}
       >
@@ -252,7 +255,7 @@ function SelectField({
           {...(invalid || description !== undefined ? { "aria-describedby": under } : {})}
           className="w-full"
         >
-          <SelectValue />
+          <SelectValue placeholder={placeholder} />
         </SelectTrigger>
         <SelectContent>
           {items.map((item) => (
@@ -1000,6 +1003,7 @@ function EmployeeEditForm({
     // The reading is the opening's: a re-read of the chart does not take the list away.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [employee.agentId, projectId, orgId, deskId, missing]);
+  const noLevels = levels !== null && !offersThinkingChoice(pickerLevels(levels.row));
   const storedLevel = levels === null ? "" : menuLevel(levels.row, levels.effective);
   const levelDirty = picked !== null && picked !== storedLevel;
   useUnsavedChanges(levelDirty, { scope: form.scope, discard: () => setPicked(null) });
@@ -1130,19 +1134,15 @@ function EmployeeEditForm({
             </Button>
           }
         />
-        {/* A model with fewer than two levels has nothing to choose: say so instead of a menu. */}
-        {!missing &&
-          (levels !== null && !offersThinkingChoice(pickerLevels(levels.row)) ? (
-            <Field>
-              <FieldLabel>{S.chat.thinkingLevel}</FieldLabel>
-              <FieldDescription>{chart.thinkingLevelNoChoice}</FieldDescription>
-            </Field>
-          ) : (
+        {!missing && (
             <SelectField
               label={S.chat.thinkingLevel}
               info={chart.thinkingLevelInfo}
-              value={picked ?? storedLevel}
-              disabled={busy || levels === null}
+              value={noLevels ? "" : (picked ?? storedLevel)}
+              disabled={busy || levels === null || noLevels}
+              // A model with fewer than two levels has nothing to choose: its box says so, as wide
+              // and as high as the list, so the form keeps its size when the answer arrives.
+              {...(noLevels ? { placeholder: chart.thinkingLevelNoChoice } : {})}
               items={pickerLevels(levels?.row).map((level) => ({
                 value: level,
                 // Nothing set for this employee: the level in effect is the Project's.
@@ -1157,7 +1157,7 @@ function EmployeeEditForm({
                 : {})}
               onChange={setPicked}
             />
-          ))}
+        )}
         <FieldError>{failure?.of === "save" ? failure.text : null}</FieldError>
       </FieldGroup>
     </FormDialog>
