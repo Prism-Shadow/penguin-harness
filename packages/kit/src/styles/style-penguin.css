@@ -5407,6 +5407,60 @@
     }
   }
 
+  /* MARK: SidebarColumn */
+  /* What only the open sidebar shows is laid out at its open width, so nothing in it wraps anew; the
+     sidebar's edge passes over it. What only the folded one shows lies over that place. */
+  [data-slot="sidebar-column"] {
+    /* As long as a row is in the open sidebar: what it holds is laid out at that length. */
+    --sidebar-row-width: calc(var(--sidebar-width) - var(--spacing) * 4);
+
+    & [data-only="open"],
+    & [data-keep-rows] {
+      width: var(--sidebar-width);
+    }
+
+    & [data-keep-rows] [data-only="open"] {
+      width: auto;
+    }
+
+    /* A long list has no such rows, and there can be thousands of elements: the length stops here,
+       or the start and the end of a drag of the edge would restyle them all. */
+    & [data-list] {
+      --sidebar-row-width: 0px;
+    }
+
+    &[data-fold="open"] [data-only="rail"],
+    &[data-fold="folded"] [data-only="open"] {
+      opacity: 0;
+    }
+
+    /* It lies over the lists until the fold is over: the rows seen there take the press. */
+    &[data-fold="open"] [data-only="rail"] {
+      pointer-events: none;
+    }
+
+    &[data-fold="open"]:not([data-folding]) [data-only="rail"],
+    &[data-fold="folded"]:not([data-folding]) [data-only="open"]:not([data-list]) {
+      visibility: hidden;
+    }
+
+    /* `visibility` is inherited: turning it restyles every element of the list. Skipping them hides
+       them as well, from the keyboard and from a screen reader too, and touches the one box. It
+       keeps their scroll. */
+    &[data-fold="folded"]:not([data-folding]) [data-list] {
+      content-visibility: hidden;
+    }
+  }
+
+  [data-slot="sidebar-wrapper"][data-resizing] [data-slot="sidebar-column"] {
+    --sidebar-row-width: 0px;
+  }
+
+  /* On a phone the sidebar is a sheet, which is never folded. */
+  [data-only="rail"]:not([data-slot="sidebar-column"] *) {
+    display: none;
+  }
+
   /* MARK: Dock */
   /* Opening and closing animate the box's height (bottom) or width (right): the page beside it has
      to move, as with the sidebar (DESIGN.md §Motion exceptions). The inside keeps its open size.
