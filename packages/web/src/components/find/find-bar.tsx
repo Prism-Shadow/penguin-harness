@@ -793,7 +793,7 @@ export function FindBar() {
       <Command {...command} variant="plain" className="overflow-visible">
         {row}
         {results && (
-          <Card variant="floating" className="absolute inset-x-0 top-full mt-1 max-h-96">
+          <Card variant="floating" className="absolute inset-x-0 top-full mt-1">
             {results}
           </Card>
         )}

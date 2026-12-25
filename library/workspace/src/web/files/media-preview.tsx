@@ -47,14 +47,15 @@ function Player({ kind, src, title, unplayable, className }: MediaPreviewProps) 
   }
   // max-h-full: the preview body is a fixed-height scroll box, and a tall video should fit
   // inside it with its controls on screen rather than make the body scroll to reach them.
+  // A small clip keeps its own size, down to the width its controls need.
   return (
-    <Video className={cn("max-h-full", className)}>
+    <Video className={cn("max-h-full w-fit max-w-full min-w-80", className)}>
       <VideoMedia
         preload="metadata"
         src={src}
         aria-label={title}
         onError={onError}
-        className="min-h-0"
+        className="min-h-0 w-auto"
       />
       <VideoControls />
     </Video>

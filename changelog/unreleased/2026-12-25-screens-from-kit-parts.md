@@ -14,4 +14,5 @@ The find bar, the command palette, the files panel, the folder chooser, the term
 - Warning, success and error texts on a pale ground of their own hue share one ink each.
 - Counts and dots on icons have one size and place.
 - Questions before a deletion in the files panel and the browser's settings share one dialog.
+- A video in the files panel plays in the kit's player: play, position, sound, speed and full screen, also with the keyboard.
 - When a machine is offline, the line about the last attempt to reconnect stands in the middle, with its icon, above the buttons.

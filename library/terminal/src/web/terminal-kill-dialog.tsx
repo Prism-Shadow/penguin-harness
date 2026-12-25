@@ -31,7 +31,7 @@ export function KillShellDialog({
     <AlertDialog open={shell !== null} onOpenChange={(open) => !open && onCancel()}>
       <AlertDialogContent size="sm">
         <AlertDialogHeader>
-          <AlertDialogMedia>
+          <AlertDialogMedia variant="destructive">
             <TerminalSquareIcon />
           </AlertDialogMedia>
           <AlertDialogTitle>{S.dock.killConfirmTitle}</AlertDialogTitle>
