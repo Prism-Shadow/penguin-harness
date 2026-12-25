@@ -39,6 +39,9 @@ const IMAGE_ID = /^[0-9a-f]{16}$/;
 export class ShippedImage {
   /** The shipped body's id, read once: the program on disk does not change under a process. */
   #id: string | null | undefined;
+  /** The version the body names, read once at the first ask: what runs, also when an update has
+   * put another program in its place since. */
+  #named: string | null | undefined;
   #laying: Promise<{ ok: true; plan: PushPlan } | { ok: false; detail: string }> | null = null;
 
   constructor(
@@ -63,7 +66,8 @@ export class ShippedImage {
 
   /** The version an install would leave, laid down or not; null when the body doesn't say it unread. */
   version(): string | null {
-    return shippedVersion(this.baseVersion, this.body) ?? this.plan()?.version ?? null;
+    if (this.#named === undefined) this.#named = shippedVersion(this.baseVersion, this.body);
+    return this.#named ?? this.plan()?.version ?? null;
   }
 
   /**
@@ -72,16 +76,14 @@ export class ShippedImage {
    */
   async dropOlder(): Promise<void> {
     const names = await fsp.readdir(this.dir).catch(() => [] as string[]);
-    const own = `.staging-${process.pid}-`;
-    const found = names.filter(
-      (name) => IMAGE_ID.test(name) || (name.startsWith(".staging-") && !name.startsWith(own)),
-    );
+    const found = names.filter((name) => IMAGE_ID.test(name) || name.startsWith(".staging-"));
     // The body is read for its id only when there is something to compare it with.
     if (found.length === 0) return;
     const id = this.#bodyId();
     if (id === null) return;
     for (const name of found) {
-      if (name === id) continue;
+      // Its own, and the one it may be laying down now.
+      if (name === id || name === `.staging-${process.pid}-${id}`) continue;
       await fsp.rm(path.join(this.dir, name), { recursive: true, force: true }).catch(() => {});
     }
   }
