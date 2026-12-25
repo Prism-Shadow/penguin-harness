@@ -30,12 +30,6 @@ import {
   AlertDescription,
   Badge,
   Button,
-  Card,
-  CardAction,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
   CopyButton,
   Empty,
   EmptyDescription,
@@ -64,6 +58,7 @@ import {
   toastApiError,
   useAgentLocation,
 } from "@prismshadow/penguin-web/internal";
+import { SettingsBlock, SettingsCard } from "@prismshadow/penguin-library-setting/web/settings-kit";
 import { Tip } from "./kit-parts";
 import { TryApproval, TryCaret } from "./api-try-parts";
 import {
@@ -346,19 +341,8 @@ export function ApiTryView(p: ApiTryViewProps) {
   const reason = p.disabled ? p.disabledReason : undefined;
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>{S.agent.apiTry}</CardTitle>
-        <CardDescription>{S.agent.apiTryHint}</CardDescription>
-        {p.sessionId !== null && (
-          <CardAction>
-            <Button size="sm" variant="outline" disabled={p.running} onClick={p.onNewSession}>
-              {S.agent.apiTryNewSession}
-            </Button>
-          </CardAction>
-        )}
-      </CardHeader>
-      <CardContent className="flex flex-col gap-3">
+    <SettingsCard title={S.agent.apiTry} description={S.agent.apiTryHint}>
+      <SettingsBlock className="flex flex-col gap-3">
         <PromptInput
           {...TEXT_ONLY_BOX}
           onSubmit={() => {
@@ -492,8 +476,19 @@ export function ApiTryView(p: ApiTryViewProps) {
             </p>
           )
         )}
-      </CardContent>
-    </Card>
+        {p.sessionId !== null && (
+          <Button
+            size="sm"
+            variant="outline"
+            className="self-start"
+            disabled={p.running}
+            onClick={p.onNewSession}
+          >
+            {S.agent.apiTryNewSession}
+          </Button>
+        )}
+      </SettingsBlock>
+    </SettingsCard>
   );
 }
 
