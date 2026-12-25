@@ -245,11 +245,21 @@ type WorkerRes = { id: number; tokens?: WorkerTok[][]; from?: number; grammars?:
 const HIGHLIGHT_CACHE_LIMIT = 512
 const highlightedCache = new Map<string, React.ReactNode[]>()
 
+// Long codes hashed lately: one still being written goes on from its last hash.
+const hashed: { code: string; h: number }[] = []
+const LONG_CODE = 2000
+
 function hashCode(s: string): string {
-  let h = 2166136261
-  for (let i = 0; i < s.length; i++) {
+  const at = s.length < LONG_CODE ? -1 : hashed.findIndex(({ code }) => s.startsWith(code))
+  let h = hashed[at]?.h ?? 2166136261
+  for (let i = hashed[at]?.code.length ?? 0; i < s.length; i++) {
     h ^= s.charCodeAt(i)
     h = Math.imul(h, 16777619)
+  }
+  if (s.length >= LONG_CODE) {
+    if (at >= 0) hashed.splice(at, 1)
+    hashed.unshift({ code: s, h })
+    if (hashed.length > 8) hashed.pop()
   }
   return `${s.length}:${(h >>> 0).toString(36)}`
 }
