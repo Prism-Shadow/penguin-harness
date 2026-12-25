@@ -8,16 +8,7 @@
     "twin": 1
   },
   "library/model": {
-    "box": 5,
-    "color": 1,
-    "excused-role": 5,
-    "forced": 10,
-    "frame": 3,
-    "reach": 5,
-    "resized": 4,
-    "size": 4,
-    "svg": 1,
-    "width": 1
+    "excused-role": 2
   },
   "library/observability": {
     "box": 1,
@@ -61,14 +52,7 @@
     "frame": 1,
     "size": 1
   },
-  "library/workbench": {
-    "frame": 4,
-    "resized": 1,
-    "size": 3
-  },
   "library/workspace": {
-    "frame": 1,
-    "resized": 2,
     "excused-forced": 2,
     "excused-reach": 3,
     "excused-width": 4

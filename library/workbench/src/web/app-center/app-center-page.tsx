@@ -964,7 +964,7 @@ export function AppCenterPage() {
 
   /** Says what a workbench is and offers to have one built: no app yet, or no Agent's app yet. */
   const emptyState = (title: string) => (
-    <Empty className="border">
+    <Empty variant="outline">
       <EmptyHeader>
         <EmptyMedia variant="icon">
           <LayoutGridIcon />

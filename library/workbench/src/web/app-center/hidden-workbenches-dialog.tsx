@@ -1,4 +1,4 @@
-import { Fragment, useState } from "react";
+import { useState } from "react";
 import type { AppCenterShortcut } from "@prismshadow/penguin-library-workbench";
 import {
   Alert,
@@ -17,7 +17,6 @@ import {
   ItemContent,
   ItemDescription,
   ItemGroup,
-  ItemSeparator,
   ItemTitle,
   Skeleton,
   Spinner,
@@ -111,36 +110,33 @@ export function HiddenWorkbenchesDialog({
             </div>
           )
         ) : shortcuts.length === 0 ? (
-          <Empty className="border">
+          <Empty variant="outline">
             <EmptyHeader>
               <EmptyDescription>{S.appCenter.noHiddenWorkbenches}</EmptyDescription>
             </EmptyHeader>
           </Empty>
         ) : (
-          <ItemGroup className="rounded-lg border">
-            {shortcuts.map((app, i) => (
-              <Fragment key={appKeyOf(app)}>
-                {i > 0 && <ItemSeparator />}
-                <Item size="sm">
-                  <ItemContent>
-                    <ItemTitle className="break-words">{titleOf(app)}</ItemTitle>
-                    <ItemDescription>
-                      {[app.agentName, app.machineLabel].filter(Boolean).join(" · ")}
-                    </ItemDescription>
-                  </ItemContent>
-                  <ItemActions>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      disabled={app.unavailable || saving !== null}
-                      onClick={() => void restore(app)}
-                    >
-                      {saving === appKeyOf(app) && <Spinner />}
-                      {S.appCenter.restoreWorkbench}
-                    </Button>
-                  </ItemActions>
-                </Item>
-              </Fragment>
+          <ItemGroup variant="outline">
+            {shortcuts.map((app) => (
+              <Item key={appKeyOf(app)} size="sm">
+                <ItemContent>
+                  <ItemTitle className="break-words">{titleOf(app)}</ItemTitle>
+                  <ItemDescription>
+                    {[app.agentName, app.machineLabel].filter(Boolean).join(" · ")}
+                  </ItemDescription>
+                </ItemContent>
+                <ItemActions>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={app.unavailable || saving !== null}
+                    onClick={() => void restore(app)}
+                  >
+                    {saving === appKeyOf(app) && <Spinner />}
+                    {S.appCenter.restoreWorkbench}
+                  </Button>
+                </ItemActions>
+              </Item>
             ))}
           </ItemGroup>
         )}

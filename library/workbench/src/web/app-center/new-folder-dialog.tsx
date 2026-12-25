@@ -168,7 +168,7 @@ function NewFolderForm({
         if (!open) requestClose();
       }}
     >
-      <DialogContent className="max-h-[min(40rem,100dvh-2rem)] sm:max-w-md" finalFocus={finalFocus}>
+      <DialogContent className="sm:max-w-md" finalFocus={finalFocus}>
         <DialogHeader>
           <DialogTitle>{S.appCenter.newFolderTitle}</DialogTitle>
         </DialogHeader>
@@ -180,7 +180,7 @@ function NewFolderForm({
             submit();
           }}
         >
-          <DialogBody className="flex flex-col gap-6">
+          <DialogBody className="flex max-h-108 flex-col gap-6">
             <Field data-invalid={nameError !== undefined || undefined}>
               <FieldLabel htmlFor={id}>{S.appCenter.folderNameLabel}</FieldLabel>
               <Input

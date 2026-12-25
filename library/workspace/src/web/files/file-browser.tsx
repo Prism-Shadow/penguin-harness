@@ -246,7 +246,7 @@ export function FileBrowser<Row extends FileTreeRow>({
   };
 
   return (
-    <Card className="grid grid-cols-1 gap-0 py-0 md:grid-cols-[14rem_minmax(0,1fr)]">
+    <Card flush className="grid grid-cols-1 md:grid-cols-[14rem_minmax(0,1fr)]">
       {/* Both panes scroll on their own inside fixed heights, so whatever the host draws above
           the browser stays put while a file is read. */}
       <aside className="border-b md:border-e md:border-b-0">

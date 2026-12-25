@@ -36,7 +36,7 @@ import {
   siZdotai,
   type SimpleIcon,
 } from "simple-icons";
-import { ModelSelectorLogo, cn } from "@prismshadow/penguin-kit";
+import { ModelSelectorLogo } from "@prismshadow/penguin-kit";
 import { PENGUIN_LOGO_URL } from "@prismshadow/penguin-web/internal";
 
 /** What a mark needs of an icon. */
@@ -162,24 +162,21 @@ export function brandColor(icon: Mark): string | null {
   return color;
 }
 
-function drawn(icon: Mark, ink = false): React.ReactElement {
-  const fill = ink ? "currentColor" : (brandColor(icon) ?? "currentColor");
-  return (
-    <svg viewBox="0 0 24 24" style={{ fill }} aria-hidden>
-      <path d={icon.path} />
-    </svg>
-  );
-}
+/** A mark as the kit's logo draws it: in its colour, or in the text's. */
+const drawn = (icon: Mark, ink: boolean): ModelMarkData => ({
+  path: icon.path,
+  color: ink ? null : brandColor(icon),
+});
 
-/** The Simple Icons mark of a group as an svg, or null when Simple Icons has none. */
-export function brandMark(providerId: string, ink = false): React.ReactElement | null {
-  const icon = Object.hasOwn(MARKS, providerId) ? MARKS[providerId] : undefined;
-  return icon === undefined ? null : drawn(icon, ink);
+/** Where a mark stands: as it is, on a tile of its own, or in the ink of the words beside it. */
+interface MarkLook {
+  /** In the model picker: on the ground every mark there has. */
+  tile?: boolean;
+  /** On a button or in a line that names a chosen model: one ink with the words, no tile. */
+  ink?: boolean;
+  className?: string;
 }
-
-/** On a button: no tile, the ink of the words beside the mark and the height of their letters. */
-const INK =
-  "size-[1.15em] rounded-none bg-transparent text-inherit [&_svg[data-slot=model-selector-logo-glyph]]:size-full";
+const variantOf = ({ tile, ink }: MarkLook) => (ink ? "ink" : tile ? "tile" : "default");
 
 /**
  * A group's mark in the kit's logo slot: its brand mark, the product's logo for its own group, or
@@ -188,28 +185,21 @@ const INK =
 export function ProviderMark({
   id,
   label,
-  ink = false,
   className,
-}: {
+  ...look
+}: MarkLook & {
   /** The group id (`anthropic`, `custom`, a user-defined id). */
   id: string;
   /** The group's name, for the slot's `data-provider`; it is never drawn. */
   label: string;
-  /** Drawn for a button that names a chosen model ({@link ModelMark}). */
-  ink?: boolean;
-  className?: string;
 }) {
-  const mark = brandMark(id, ink);
-  if (mark !== null)
-    return (
-      <ModelSelectorLogo provider={label} className={cn(ink && INK, className)}>
-        {mark}
-      </ModelSelectorLogo>
-    );
+  const icon = Object.hasOwn(MARKS, id) ? MARKS[id] : undefined;
   return (
     <ModelSelectorLogo
       provider={label}
-      className={cn(ink && INK, OWN_GROUPS.has(id) && "rounded-[22%]", className)}
+      variant={variantOf(look)}
+      className={className}
+      {...(icon !== undefined && { mark: drawn(icon, look.ink === true) })}
       {...(OWN_GROUPS.has(id) && { src: PENGUIN_LOGO_URL })}
     />
   );
@@ -262,24 +252,24 @@ export function ModelMark({
   provider,
   modelId,
   name,
-  ink = false,
   className,
-}: {
+  ...look
+}: MarkLook & {
   provider: string;
   modelId: string;
   /** The name it is shown by. */
   name: string;
-  /** On a button that names the chosen model: one ink with the words, no tile. */
-  ink?: boolean;
-  className?: string;
 }) {
   const maker = makerFor(name, modelId);
   if (maker === undefined)
-    return <ProviderMark id={provider} label={provider} ink={ink} className={cn(className)} />;
+    return <ProviderMark id={provider} label={provider} className={className} {...look} />;
   return (
-    <ModelSelectorLogo provider={maker?.title ?? provider} className={cn(ink && INK, className)}>
-      {maker === null ? null : drawn(maker, ink)}
-    </ModelSelectorLogo>
+    <ModelSelectorLogo
+      provider={maker?.title ?? provider}
+      variant={variantOf(look)}
+      className={className}
+      mark={maker && drawn(maker, look.ink === true)}
+    />
   );
 }
 

@@ -33,6 +33,9 @@ import type { ModelInfo, ModelRefDto } from "@prismshadow/penguin-server/api";
 import {
   Badge,
   Button,
+  Listbox,
+  ListboxOption,
+  MatchText,
   Tooltip,
   TooltipContent,
   cn,
@@ -56,9 +59,6 @@ import {
   type PickerItem,
 } from "./model-picker-logic";
 import type { ModelPicker } from "./use-model-picker";
-
-/** The tile a mark stands on, in the list and on the left side. */
-export const MARK_TILE = "size-4.5 rounded-[22%] bg-foreground/6 [&_svg]:size-3!";
 
 export interface PickerListHandle {
   /** How many lines a page holds. */
@@ -323,10 +323,8 @@ export function PickerList({
             </div>
           ) : null,
         )}
-        <div
+        <Listbox
           id={id}
-          // ui-allow raw-control: only the lines in sight are here, which the kit's lists cannot do.
-          role="listbox"
           aria-label={S.chat.model}
           onClick={(e) => {
             const at = indexAt(e.target);
@@ -376,7 +374,7 @@ export function PickerList({
               />
             ),
           )}
-        </div>
+        </Listbox>
       </div>
       <span role="status" className="sr-only">
         {searching
@@ -452,39 +450,6 @@ function Explained({
       ))}
     </>
   );
-}
-
-/** A text with the parts a search matched marked. */
-function Found({ text, words }: { text: string; words: readonly string[] }): ReactNode {
-  if (words.length === 0) return text;
-  const lower = text.toLowerCase();
-  const hit = new Array<boolean>(text.length).fill(false);
-  // A letter whose lower case is longer than itself (İ) would shift every place after it.
-  if (lower.length === text.length) {
-    for (const word of words) {
-      for (let at = lower.indexOf(word); at >= 0; at = lower.indexOf(word, at + 1)) {
-        hit.fill(true, at, at + word.length);
-      }
-    }
-  }
-  const parts: ReactNode[] = [];
-  for (let from = 0; from < text.length;) {
-    let to = from + 1;
-    while (to < text.length && hit[to] === hit[from]) to++;
-    const part = text.slice(from, to);
-    // As the command palette marks what it found.
-    parts.push(
-      hit[from] ? (
-        <mark key={from} className="rounded-xs bg-ring/15 font-medium text-foreground">
-          {part}
-        </mark>
-      ) : (
-        part
-      ),
-    );
-    from = to;
-  }
-  return parts;
 }
 
 /** About how wide a text is: a letter takes half an em, a Chinese character a whole one. */
@@ -567,7 +532,7 @@ const Line = memo(function Line({
     const small = under && "@max-sm/list:order-1";
     body = (
       <>
-        <ModelMark provider={item.group.id} modelId={m.modelId} name={name} className={MARK_TILE} />
+        <ModelMark provider={item.group.id} modelId={m.modelId} name={name} tile />
         <span
           className={cn(
             "flex min-w-0 flex-1 items-center gap-x-2",
@@ -582,11 +547,11 @@ const Line = memo(function Line({
               current && "font-medium",
             )}
           >
-            <Found text={name} words={words} />
+            <MatchText match={words}>{name}</MatchText>
           </span>
           {byId && (
             <span className={cn("min-w-0 truncate font-mono text-xs text-muted-foreground", small)}>
-              <Found text={m.modelId} words={words} />
+              <MatchText match={words}>{m.modelId}</MatchText>
             </span>
           )}
           {spelled.map((tag) => (
@@ -613,9 +578,11 @@ const Line = memo(function Line({
             </span>
           )}
         </span>
-        <span className="flex shrink-0 items-center gap-2 text-muted-foreground *:size-3.5">
-          {keys && <span>{!keyed && <KeyRoundIcon className="size-full" />}</span>}
-          <span>{vision && <ImageIcon className="size-full" />}</span>
+        <span className="flex shrink-0 items-center gap-2 text-muted-foreground">
+          {keys && (
+            <span className="size-3.5">{!keyed && <KeyRoundIcon className="size-full" />}</span>
+          )}
+          <span className="size-3.5">{vision && <ImageIcon className="size-full" />}</span>
           <Tick on={current} />
         </span>
       </>
@@ -653,32 +620,28 @@ const Line = memo(function Line({
     );
   }
   return (
-    <div
+    <ListboxOption
       id={id}
-      // ui-allow raw-control: a line of the listbox above.
-      role="option"
       data-index={index}
       data-model={model === null ? undefined : item.key}
       aria-label={label}
-      aria-selected={current && (model !== null || item.kind === "clear")}
+      selected={current && (model !== null || item.kind === "clear")}
+      highlighted={active}
       aria-disabled={disabled || undefined}
-      aria-posinset={place}
-      aria-setsize={count}
-      style={{ top, height }}
-      className={cn(
-        "absolute inset-x-0 flex cursor-default items-center gap-2 rounded-md px-2.5 text-sm select-none",
-        active && "bg-accent text-accent-foreground",
-        disabled && "opacity-50",
-      )}
+      place={place}
+      of={count}
+      top={top}
+      height={height}
+      className="gap-2"
     >
       {body}
-    </div>
+    </ListboxOption>
   );
 });
 
 function Tick({ on }: { on: boolean }) {
   return (
-    <span aria-hidden className="size-4! shrink-0 text-foreground">
+    <span aria-hidden className="size-4 shrink-0 text-foreground">
       {on && <CheckIcon className="size-full" />}
     </span>
   );
