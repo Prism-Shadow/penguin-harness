@@ -33,37 +33,27 @@
   font-weight: 600;
   line-height: 1.75rem;
 }
-.take-copy {
-  display: inline-flex;
-  gap: 0.5rem;
-  height: 2.75rem;
-  align-items: center;
+.take .take-copy {
   margin-top: 1rem;
-  padding: 0 1.25rem;
-  border-radius: 8px;
+  border-color: var(--map-ink);
   background: var(--map-ink);
   color: var(--map-land);
-  font-weight: 600;
 }
-.take-copy svg {
-  width: 1rem;
-  height: 1rem;
-}
-.take-copy:hover {
+.take .take-copy:hover {
   opacity: 0.88;
 }
 .take-preview {
   display: flex;
   align-items: center;
   gap: 0.25rem;
-  margin: 0.875rem 0 0 2.625rem;
+  margin-top: 0.75rem;
   color: var(--map-muted);
   font-size: 0.875rem;
 }
 .take-preview:hover {
   color: var(--map-ink);
 }
-.take svg {
+.take :is(.take-preview, .take-more) svg {
   width: 1rem;
   height: 1rem;
   transition: rotate 150ms;
@@ -71,8 +61,7 @@
 .take [aria-expanded="true"] svg {
   rotate: 180deg;
 }
-.take-prompt {
-  margin-top: 0.75rem;
+.take-prompt pre {
   padding: 1.25rem 1.5rem;
   border-radius: 12px;
   background: var(--map-tile);
@@ -85,35 +74,13 @@
 .take-skills {
   margin-top: 3.5rem;
 }
-.take .take-readers {
-  gap: 0.25rem 1.75rem;
+.take [role="tablist"] {
   margin: 1.25rem 0 1rem;
-  border-color: var(--map-line);
-}
-.take .take-readers [role="tab"] {
-  margin: 0;
-  padding: 0.625rem 0.125rem;
-  border-bottom: 2px solid transparent;
-  color: var(--map-muted);
-  font-size: 1rem;
-  font-weight: 500;
-}
-.take .take-readers [role="tab"]:hover {
-  color: var(--map-ink);
-}
-.take .take-readers [role="tab"][aria-selected="true"] {
-  border-color: var(--map-lit);
-  color: var(--map-ink);
-}
-.take .take-readers [role="tab"]:focus-visible {
-  outline-offset: -2px;
 }
 .take-tasks {
   margin-top: 0.75rem;
-  columns: 1;
 }
 .take-task {
-  break-inside: avoid;
   border-bottom: 1px solid var(--map-line);
 }
 .take-task > div:first-child {
@@ -126,16 +93,18 @@
   position: relative;
 }
 .take-task > div:first-child > span {
-  flex: 1 1 14rem;
+  flex: 1 1 100%;
 }
 .take-skill {
-  color: var(--map-lit-ink);
+  color: var(--map-ink);
   font-family: var(--map-mono);
   font-size: 0.8125rem;
+  text-decoration: underline;
+  text-decoration-color: var(--map-line-strong);
+  text-underline-offset: 3px;
 }
 .take-skill:hover {
-  text-decoration: underline;
-  text-underline-offset: 3px;
+  text-decoration-color: currentColor;
 }
 .take-skill[aria-pressed="true"] {
   font-weight: 700;
@@ -173,8 +142,17 @@
     grid-template-columns: repeat(3, 1fr);
     gap: 2.5rem;
   }
+  .take-steps .take-prompt {
+    grid-column: 1 / -1;
+    order: 1;
+  }
   .take-tasks {
-    columns: 2;
+    display: grid;
+    align-items: start;
     column-gap: 3rem;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .take-task > div:first-child > span {
+    flex-basis: 0;
   }
 }

@@ -51,8 +51,8 @@ export interface RunRoute {
   /** The computer whose Agent does the work. */
   on: Computer;
   steps: readonly RunStep[];
-  /** What to remember of it. */
-  gist: Text;
+  /** What to remember of it: the one sentence, and what goes with it. */
+  gist: { main: Text; rest: Text };
   /** Lines it uses that carry no number of their own. */
   also?: readonly RunLine[];
 }
@@ -125,8 +125,8 @@ const PARTS = {
   },
   forward: {
     more: t(
-      "两台电脑之间是一条 SSH 连接，那台机器不用另开端口，运行的也是同一版本的 PenguinHarness。模型和密钥、安全策略、插件表会送过去；Agent 不会，每台机器有自己的 Agent。\n\n只有管理员能使用远程机器。",
-      "An SSH connection joins the two computers. The other machine opens no further port and runs the same version of PenguinHarness. The models with their keys, the security policy and the list of plugins are sent over. Agents are not: every machine has its own.\n\nRemote machines are for admins only.",
+      "两台电脑之间是一条 SSH 连接，那台机器不用另开端口，运行的也是同一版本的 PenguinHarness。模型和你填的密钥、安全策略、插件表会送过去；Agent 不会，每台机器有自己的 Agent。\n\n只有管理员能使用远程机器。",
+      "An SSH connection joins the two computers. The other machine opens no further port and runs the same version of PenguinHarness. The models with the keys you entered, the security policy and the list of plugins are sent over. Agents are not: every machine has its own.\n\nRemote machines are for admins only.",
     ),
     code: [
       at(
@@ -263,8 +263,8 @@ const PARTS = {
   },
   answer: {
     more: t(
-      "回答里提到的文件随后送到。也可以设成只发最后一条回答。",
-      "Files the answer mentions follow it. You can also choose to get the last answer only.",
+      "回答里提到的、这次做出或改过的文件随后送到，最多五个。也可以设成只发最后一条回答。",
+      "Files that the answer mentions and this run made or changed follow it, at most five. You can also choose to get the last answer only.",
     ),
     code: [
       at("library/messaging/src/bridge.ts", "发回回答", "Passes the answers on", "MessagingBridge"),
@@ -278,48 +278,42 @@ const PARTS = {
   },
 } satisfies Record<string, Part>;
 
-const COMPUTER: Record<Computer, { on: Text; own: Text }> = {
-  here: {
-    on: t(
-      "在你的电脑上运行命令、读写文件。你也可以要求它先问你。",
-      "It runs commands and works on files, on your computer. You can have it ask you first.",
-    ),
-    own: t("你的电脑", "your computer"),
-  },
-  there: {
-    on: t(
-      "在远程机器上运行命令、读写文件。你自己电脑里的文件不会动。",
-      "It runs commands and works on files, on the remote machine. The files on your own computer stay as they are.",
-    ),
-    own: t("远程机器", "the remote machine"),
-  },
+const ACTS: Record<Computer, Text> = {
+  here: t(
+    "在你的电脑上运行命令、读写文件。你也可以要求它先问你。",
+    "It runs commands and works on files, on your computer. You can have it ask you first.",
+  ),
+  there: t(
+    "在远程机器上运行命令、读写文件。你自己电脑里的文件不会动。",
+    "It runs commands and changes files there. The files on your own computer stay as they are.",
+  ),
 };
 
 /** Round the circle: the same three steps on every route, on the computer they happen on. */
 const loop = (on: Computer): RunStep[] => [
   {
     id: "think",
-    title: t("想", "Think"),
+    title: t("AI 想一想", "The AI thinks"),
     line: t(
-      "Agent 把对话交给你选的 AI 模型，问它下一步该做什么。",
-      "The Agent gives the conversation to the AI model you chose and asks what to do next.",
+      "它把对话发给你选的 AI 模型，问下一步该做什么。",
+      "It sends the conversation to the AI model you chose and asks what to do next.",
     ),
     where: "model",
     spot: { station: "think" },
   },
   {
     id: "act",
-    title: t("动手", "Act"),
-    line: COMPUTER[on].on,
+    title: t("AI 动手做", "The AI acts"),
+    line: ACTS[on],
     where: on,
     spot: { station: "act" },
   },
   {
     id: "check",
-    title: t("看结果", "Check"),
+    title: t("AI 看结果", "The AI checks"),
     line: t(
-      "把结果拿回去再问模型。没做完，就再想、再动手，一圈接一圈。",
-      "It takes the result back to the model. Not done yet? Then it thinks and acts again, round after round.",
+      "它带着结果再问一次。没做完，就再想、再动手，一圈接一圈。",
+      "It asks again, with the result. More to do? Then it thinks and acts once more.",
     ),
     where: on,
     spot: { station: "check" },
@@ -329,7 +323,7 @@ const loop = (on: Computer): RunStep[] => [
 export const RUN_ROUTES: readonly RunRoute[] = [
   {
     id: "page",
-    title: t("在页面上说一句话", "You write on the page"),
+    title: t("在页面上说一句话", "Write on the page"),
     on: "here",
     also: ["page>here"],
     steps: [
@@ -355,22 +349,25 @@ export const RUN_ROUTES: readonly RunRoute[] = [
         spot: { line: "here>page" },
       },
     ],
-    gist: t(
-      "事情都在你的电脑上做，AI 模型只负责想。关掉页面，它照样继续；对话留着，下次接着说。",
-      "The work is done on your computer; the AI model only does the thinking. Close the page and it goes on. The conversation stays, so you can pick it up later.",
-    ),
+    gist: {
+      main: t("关掉页面，它照样继续。", "Close the page, and it goes on."),
+      rest: t(
+        "事情都在你的电脑上做，AI 模型只负责想。对话会留着，下次接着说。",
+        "The work is done on your computer; the model only does the thinking. The conversation stays for next time.",
+      ),
+    },
   },
   {
     id: "chat",
-    title: t("从飞书发一条消息", "You write in Feishu"),
+    title: t("从飞书发一条消息", "Write in Feishu"),
     on: "here",
     steps: [
       {
         id: "write",
         title: t("你给机器人发消息", "You write to a bot"),
         line: t(
-          "在手机上打开飞书，像和同事说话一样。",
-          "Open Feishu on your phone and write as you would to a colleague.",
+          "在手机上打开飞书，像和同事说话一样。Telegram、QQ、微信也行。",
+          "Open Feishu on your phone and write as you would to a colleague. Telegram, QQ and WeChat work too.",
         ),
         where: "phone",
         spot: { box: "chat" },
@@ -379,8 +376,8 @@ export const RUN_ROUTES: readonly RunRoute[] = [
         id: "fetch",
         title: t("你的电脑收到它", "Your computer gets it"),
         line: t(
-          "你的电脑一直连着飞书，自己把消息取回来，交给 Agent。",
-          "Your computer stays connected to Feishu, fetches the message itself and hands it to the Agent.",
+          "你的电脑一直连着飞书，自己把消息取回来，交给 AI。",
+          "Your computer stays connected to Feishu, fetches the message itself and hands it to the AI.",
         ),
         where: "here",
         spot: { line: "chat>here" },
@@ -390,21 +387,24 @@ export const RUN_ROUTES: readonly RunRoute[] = [
         id: "answer",
         title: t("回答发回飞书", "The answer goes back"),
         line: t(
-          "你在手机上读到回答，提到的文件也会送到。",
-          "You read it on your phone, and the files it mentions arrive with it.",
+          "你在手机上读到回答，它做好的文件也会送到。",
+          "You read it on your phone, and the files it made for you arrive too.",
         ),
         where: "phone",
         spot: { line: "here>chat" },
       },
     ],
-    gist: t(
-      "你人不用在电脑前，但电脑要开着，PenguinHarness 要在运行。",
-      "You need not be at your computer, but it has to be on, with PenguinHarness running.",
-    ),
+    gist: {
+      main: t(
+        "人不在电脑前也行，但电脑要开着。",
+        "You can be anywhere, but your computer has to be on.",
+      ),
+      rest: t("PenguinHarness 也要在上面运行。", "PenguinHarness has to be running on it."),
+    },
   },
   {
     id: "remote",
-    title: t("让远程机器干活", "A remote machine does it"),
+    title: t("让远程机器干活", "Use a remote machine"),
     on: "there",
     steps: [
       {
@@ -419,10 +419,10 @@ export const RUN_ROUTES: readonly RunRoute[] = [
       },
       {
         id: "forward",
-        title: t("你的电脑转过去", "Your computer passes it on"),
+        title: t("你的电脑转过去", "It is passed on"),
         line: t(
-          "通过一条加密连接，把这句话交给远程机器上的 Agent。",
-          "Over an encrypted connection it reaches the Agent on the remote machine.",
+          "通过一条加密连接，把这句话交给远程机器上的 AI。",
+          "Over an encrypted connection it reaches the AI on the remote machine.",
         ),
         where: "here",
         spot: { line: "page>there" },
@@ -439,14 +439,17 @@ export const RUN_ROUTES: readonly RunRoute[] = [
         spot: { line: "there>page" },
       },
     ],
-    gist: t(
-      "你的电脑只负责转达和显示，事情都在远程机器上做，文件也留在那里。",
-      "Your computer only passes things on and shows them. The work is done on the remote machine, and the files stay there.",
-    ),
+    gist: {
+      main: t("你的电脑只负责转达和显示。", "Your computer only passes things on and shows them."),
+      rest: t(
+        "事情都在远程机器上做，文件也留在那里。",
+        "The work is done on the remote machine, and the files stay there.",
+      ),
+    },
   },
   {
     id: "chat-remote",
-    title: t("从飞书指挥远程机器", "From Feishu to a remote machine"),
+    title: t("从飞书指挥远程机器", "Feishu to remote machine"),
     on: "there",
     steps: [
       {
@@ -461,10 +464,10 @@ export const RUN_ROUTES: readonly RunRoute[] = [
       },
       {
         id: "fetch",
-        title: t("远程机器收到它", "The remote machine gets it"),
+        title: t("远程机器收到它", "The machine gets it"),
         line: t(
           "远程机器自己连着飞书，直接把消息取回来，不经过你的电脑。",
-          "The remote machine is connected to Feishu itself and fetches the message. Your computer is not on the way.",
+          "It is connected to Feishu itself and fetches the message. Your computer is not on the way.",
         ),
         where: "there",
         spot: { line: "chat>there" },
@@ -481,14 +484,17 @@ export const RUN_ROUTES: readonly RunRoute[] = [
         spot: { line: "there>chat" },
       },
     ],
-    gist: t(
-      "你的电脑关着也行。只要远程机器开着，PenguinHarness 在上面运行。",
-      "Your computer may be off. Only the remote machine has to be on, with PenguinHarness running there.",
-    ),
+    gist: {
+      main: t("你的电脑关着也行。", "Your own computer may be off."),
+      rest: t(
+        "只要远程机器开着，PenguinHarness 在上面运行。",
+        "Only the remote machine has to be on, with PenguinHarness running there.",
+      ),
+    },
   },
   {
     id: "clock",
-    title: t("到点自动开始", "It starts by itself"),
+    title: t("到点自动开始", "Start on a schedule"),
     on: "here",
     steps: [
       {
@@ -505,8 +511,8 @@ export const RUN_ROUTES: readonly RunRoute[] = [
         id: "clock",
         title: t("时间到了", "The time comes"),
         line: t(
-          "电脑自己把这件事交给 Agent，没有人在也一样。",
-          "The computer hands it to the Agent by itself, whether anybody is there or not.",
+          "电脑自己把这件事交给 AI，不用你动手。",
+          "The computer hands it to the AI by itself. There is nothing for you to do.",
         ),
         where: "here",
         spot: { line: "clock>here" },
@@ -523,10 +529,16 @@ export const RUN_ROUTES: readonly RunRoute[] = [
         spot: { line: "here>page" },
       },
     ],
-    gist: t(
-      "到点时电脑要开着，PenguinHarness 要在运行。错过的那一次不会补做。",
-      "At that time the computer has to be on, with PenguinHarness running. A missed time is not made up.",
-    ),
+    gist: {
+      main: t(
+        "没有人在也会开始，但电脑要开着。",
+        "It starts without you, but the computer has to be on.",
+      ),
+      rest: t(
+        "PenguinHarness 也要在上面运行。错过的那一次不会补做。",
+        "PenguinHarness has to be running on it. A missed time is not made up.",
+      ),
+    },
   },
 ];
 
