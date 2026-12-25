@@ -1,11 +1,9 @@
 const overflowOf = (el: Element) => getComputedStyle(el).overflowY
 
-/**
- * The scroller an element stands in: the nearest box with more in it than it shows, or the page
- * where the page has more. A box that only scrolls sideways computes to `auto` here too, so the
- * style alone doesn't tell. Null while nothing has more in it, and in a fixed box (a dialog), which
- * no page moves.
- */
+// The scroller an element stands in: the nearest box with more in it than it shows, or the page
+// where the page has more. A box that only scrolls sideways computes to `auto` here too, so the
+// style alone doesn't tell. Null while nothing has more in it, and in a fixed box (a dialog), which
+// no page moves.
 function scrollerOf(el: Element): Element | null {
   const page = document.scrollingElement
   for (let at = el.parentElement; at && at !== page && at !== document.body; at = at.parentElement) {
@@ -16,16 +14,14 @@ function scrollerOf(el: Element): Element | null {
   return page && page.scrollHeight > page.clientHeight && !held ? page : null
 }
 
-/** Longer than any opening takes. */
+// Longer than any opening takes.
 const OPENING_MS = 1000
 
-/**
- * Keeps what a press on `trigger` opens in view: where it ends below its scroller's lower edge, the
- * scroller goes along while it grows, at most until the head it belongs to (the row the trigger
- * stands in) is at the top. What can't be shown whole goes up by half the scroller at most: its
- * beginning is in view, and the row doesn't fly from under the pointer to the top. What fits moves
- * nothing, and the person's own scroll or press ends it.
- */
+// Keeps what a press on `trigger` opens in view: where it ends below its scroller's lower edge, the
+// scroller goes along while it grows, at most until the head it belongs to (the row the trigger
+// stands in) is at the top. What can't be shown whole goes up by half the scroller at most: its
+// beginning is in view, and the row doesn't fly from under the pointer to the top. What fits moves
+// nothing, and the person's own scroll or press ends it.
 export function showOpened(trigger: HTMLElement) {
   requestAnimationFrame(() => {
     const panel = document.getElementById(trigger.getAttribute("aria-controls") ?? "")
