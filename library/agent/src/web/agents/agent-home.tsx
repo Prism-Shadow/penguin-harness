@@ -147,24 +147,19 @@ export function AgentHome({
   const instructionLines = instructions === "" ? 0 : instructions.split("\n").length;
   /** Holds the room of a value of the Agents' list until that is read: then it comes, and no row moves. */
   const coming = <Skeleton className="w-14">0</Skeleton>;
-  const parts =
-    summary &&
-    T.pluginsHint(
-      summary.pluginCount,
-      summary.skillCount,
-      summary.hookCount,
-      summary.workbenchCount,
-      summary.pluginUpdates.length,
-    );
-  const plugins =
-    parts !== undefined && summary?.pluginCount ? (
-      <ByRoom
-        whole={parts}
-        short={T.pluginsShort(summary.pluginCount, summary.pluginUpdates.length)}
-      />
-    ) : (
-      (parts ?? coming)
-    );
+  const plugins = summary ? (
+    <span className="whitespace-nowrap">
+      {T.pluginsHint(
+        summary.pluginCount,
+        summary.skillCount,
+        summary.hookCount,
+        summary.workbenchCount,
+        summary.pluginUpdates.length,
+      )}
+    </span>
+  ) : (
+    coming
+  );
   const row = (tab: string, icon: RowIcon, label: string, value?: ReactNode) => (
     <SettingsLinkRow chevron icon={icon} label={label} value={value} to={partPath(tab)} />
   );

@@ -3114,23 +3114,28 @@ export const zh = {
       keptParts: (parts: string): string => `你改过的部分没有变：${parts}`,
       /** The Instructions row: how much its AGENTS.md says. */
       instructionsHint: (lines: number): string =>
-        lines === 0 ? "AGENTS.md 是空的" : `AGENTS.md，${lines} 行`,
+        lines === 0 ? "AGENTS.md 是空的" : `AGENTS.md · ${lines} 行`,
       toolsHint: (n: number, mcp: number): string =>
-        `${n} 个内置${mcp > 0 ? `，${mcp} 个 MCP` : ""}`,
+        `${n} 个内置${mcp > 0 ? ` · ${mcp} 个 MCP` : ""}`,
+      /** How many plugins and updates; without a plugin, the first kind of what it has. */
       pluginsHint: (p: number | undefined, s: number, h: number, w: number, u: number): string =>
         [
-          !p ? "" : `${p} 个插件`,
-          s > 0 ? `${s} 个技能` : "",
-          h > 0 ? `${h} 个钩子包` : "",
-          w > 0 ? `${w} 个工作台` : "",
+          p
+            ? `${p} 个插件`
+            : s > 0
+              ? `${s} 个技能`
+              : h > 0
+                ? `${h} 个钩子包`
+                : w > 0
+                  ? `${w} 个工作台`
+                  : "",
           u > 0 ? `${u} 个更新` : "",
         ]
           .filter(Boolean)
-          .join("、") || (p === undefined ? "" : "还没有"),
+          .join(" · ") || (p === undefined ? "" : "还没有"),
       appsHint: (n: number): string => `${n} 个系统应用`,
-      /** The three rows in a card too narrow for the whole of it. */
+      /** The two rows in a card too narrow for the whole of it. */
       instructionsShort: (lines: number): string => (lines === 0 ? "空的" : `${lines} 行`),
-      pluginsShort: (p: number, u: number): string => `${p} 个插件${u > 0 ? `，${u} 个更新` : ""}`,
       turnsShort: (turns: number | undefined): string =>
         turns === undefined || turns < 0 ? "轮数不限" : `最多 ${turns} 轮`,
       limitsHint: (thinking: string | undefined, turns: number | undefined): string =>
@@ -3139,7 +3144,7 @@ export const zh = {
           turns === undefined || turns < 0 ? "轮数不限" : `单次任务最多 ${turns} 轮`,
         ]
           .filter(Boolean)
-          .join("，"),
+          .join(" · "),
       memoryHint: (n: number): string => (n === 0 ? "还没有" : `${n} 条`),
       off: "已关闭",
       keysHint: (n: number): string => (n === 0 ? "还没有" : `${n} 个`),
