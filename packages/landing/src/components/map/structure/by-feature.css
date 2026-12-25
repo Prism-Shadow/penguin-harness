@@ -86,6 +86,10 @@
 .sf-col-reader {
   width: 5rem;
 }
+/* Its head is the longest. */
+.sf-col-reader:last-child {
+  width: 6rem;
+}
 .sf :is(th, td) {
   padding: 0.5rem;
   font-weight: 400;
@@ -323,7 +327,7 @@
     width: 4.5rem;
   }
   .sf-col-reader:last-child {
-    width: 5.25rem;
+    width: 5.875rem;
   }
   .sf-detail > td > div {
     grid-template-columns: minmax(0, 1fr) 18rem;
