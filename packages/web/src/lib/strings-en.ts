@@ -2801,6 +2801,7 @@ export const en: Strings = {
     priceOutput: "Output price",
     priceBlankHint: "Empty = not costed",
     modalityPricesToggle: "Price by modality",
+    modalityText: "Text",
     modalityImage: "Image",
     modalityVideo: "Video",
     modalityAudio: "Audio",

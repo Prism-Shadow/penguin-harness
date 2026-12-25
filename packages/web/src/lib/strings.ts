@@ -2986,6 +2986,7 @@ export const zh = {
     priceBlankHint: "留空则不计算费用",
     /** The model dialog's fold under the three (text) price fields: per-modality and per-call prices. */
     modalityPricesToggle: "按模态定价",
+    modalityText: "文本",
     modalityImage: "图像",
     modalityVideo: "视频",
     modalityAudio: "音频",
