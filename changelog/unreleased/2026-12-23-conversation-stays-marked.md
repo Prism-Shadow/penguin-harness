@@ -3,7 +3,7 @@
 - **Date:** 2026-12-23
 - **Type:** fix
 - **Scope:** `web`
-- **PR:** [#2402](https://github.com/Prism-Shadow/penguin-harness/pull/2402), [#2383](https://github.com/Prism-Shadow/penguin-harness/pull/2383)
+- **PR:** [#2522](https://github.com/Prism-Shadow/penguin-harness/pull/2522), [#2402](https://github.com/Prism-Shadow/penguin-harness/pull/2402), [#2383](https://github.com/Prism-Shadow/penguin-harness/pull/2383)
 
 [中文版](2026-12-23-conversation-stays-marked.zh.md)
 

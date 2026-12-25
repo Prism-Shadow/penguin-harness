@@ -3,7 +3,7 @@
 - **Date:** 2026-12-24
 - **Type:** fix
 - **Scope:** `packages/web`
-- **PR:** [#2454](https://github.com/Prism-Shadow/penguin-harness/pull/2454)
+- **PR:** [#2522](https://github.com/Prism-Shadow/penguin-harness/pull/2522), [#2454](https://github.com/Prism-Shadow/penguin-harness/pull/2454)
 
 [English](2026-12-24-unread-from-first-look.md)
 

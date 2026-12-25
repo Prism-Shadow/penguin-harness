@@ -3,7 +3,7 @@
 - **Date:** 2026-12-23
 - **Type:** fix
 - **Scope:** `web`
-- **PR:** [#2345](https://github.com/Prism-Shadow/penguin-harness/pull/2345)
+- **PR:** [#2522](https://github.com/Prism-Shadow/penguin-harness/pull/2522), [#2345](https://github.com/Prism-Shadow/penguin-harness/pull/2345)
 
 [中文版](2026-12-23-panel-tabs-reload.zh.md)
 

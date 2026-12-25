@@ -3,7 +3,7 @@
 - **Date:** 2026-12-25
 - **Type:** fix
 - **Scope:** `session`
-- **PR:** [#2491](https://github.com/Prism-Shadow/penguin-harness/pull/2491)
+- **PR:** [#2522](https://github.com/Prism-Shadow/penguin-harness/pull/2522), [#2491](https://github.com/Prism-Shadow/penguin-harness/pull/2491)
 
 [English](2026-12-25-chat-keeps-open-dialog.md)
 

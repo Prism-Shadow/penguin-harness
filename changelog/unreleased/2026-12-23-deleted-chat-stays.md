@@ -3,7 +3,7 @@
 - **Date:** 2026-12-23
 - **Type:** fix
 - **Scope:** `web`, `session`
-- **PR:** [#2401](https://github.com/Prism-Shadow/penguin-harness/pull/2401)
+- **PR:** [#2522](https://github.com/Prism-Shadow/penguin-harness/pull/2522), [#2401](https://github.com/Prism-Shadow/penguin-harness/pull/2401)
 
 [中文版](2026-12-23-deleted-chat-stays.zh.md)
 

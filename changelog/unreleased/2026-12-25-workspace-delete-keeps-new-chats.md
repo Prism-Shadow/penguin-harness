@@ -3,7 +3,7 @@
 - **Date:** 2026-12-25
 - **Type:** fix
 - **Scope:** `web`, `server`, `session`, `workspace`, `docs`
-- **PR:** [#2484](https://github.com/Prism-Shadow/penguin-harness/pull/2484)
+- **PR:** [#2522](https://github.com/Prism-Shadow/penguin-harness/pull/2522), [#2484](https://github.com/Prism-Shadow/penguin-harness/pull/2484)
 
 [中文版](2026-12-25-workspace-delete-keeps-new-chats.zh.md)
 

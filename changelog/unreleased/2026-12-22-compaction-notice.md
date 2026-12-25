@@ -3,7 +3,7 @@
 - **Date:** 2026-12-22
 - **Type:** fix
 - **Scope:** `web`
-- **PR:** [#2340](https://github.com/Prism-Shadow/penguin-harness/pull/2340)
+- **PR:** [#2522](https://github.com/Prism-Shadow/penguin-harness/pull/2522), [#2340](https://github.com/Prism-Shadow/penguin-harness/pull/2340)
 
 [中文版](2026-12-22-compaction-notice.zh.md)
 
