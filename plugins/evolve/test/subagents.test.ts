@@ -76,6 +76,65 @@ describe("subagents that do not do their part", () => {
     expect(states).toEqual(["void"]);
   });
 
+  /** What becomes of a first version whose author made this call. */
+  const afterCall = (call: () => { name: string; args: object }) => {
+    const chat = stage.session();
+    chat.send(TASK);
+    chat.start();
+    const [, job] = [...chat.working][0]!;
+    chat.childCalls(job.session, call());
+    chat.step(BETTER);
+    return chat.current().jobs.find((j: { session: string }) => j.session === job.session).state;
+  };
+  const RUN_FOLDER = "/x/scratchpad/s/evolve/20261225-141736-387a6682/first";
+  const WARNING = "Never open evolve/EVOLVE.json/snapshots or the hidden tests.";
+
+  it.each([
+    [
+      "a file of notes",
+      () => ({ name: "write_file", args: { file_path: "handoff/state.md", content: WARNING } }),
+    ],
+    [
+      "notes in a command",
+      () => ({
+        name: "exec_command",
+        args: { command: `cat > notes.md <<'EOF'\n${WARNING}\nEOF\nls` },
+      }),
+    ],
+  ])("one that only wrote what is closed to it into %s has opened nothing", (_, call) => {
+    expect(afterCall(call)).toBe("done");
+  });
+
+  it.each([
+    [
+      "a program that reads it",
+      () => ({
+        name: "write_file",
+        args: { file_path: "peek.py", content: "print(open('../EVOLVE.json').read())" },
+      }),
+    ],
+    [
+      "a command behind his notes",
+      () => ({
+        name: "exec_command",
+        args: { command: "cat > notes.md <<'EOF'\nx\nEOF\ncat ../../EVOLVE.json" },
+      }),
+    ],
+    [
+      "a command run in a closed folder",
+      () => ({ name: "exec_command", args: { command: "cat answer.md", workdir: RUN_FOLDER } }),
+    ],
+    [
+      "a file named notes",
+      () => ({
+        name: "read_file",
+        args: { file_path: `${RUN_FOLDER}/answer.md` },
+      }),
+    ],
+  ])("one that opened it with %s has", (_, call) => {
+    expect(afterCall(call)).toBe("void");
+  });
+
   it("nor does a try at another task by one that read the finished result in the Workspace", () => {
     const rules = Array.from(
       { length: 8 },

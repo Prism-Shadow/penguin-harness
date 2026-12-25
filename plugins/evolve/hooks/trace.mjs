@@ -158,7 +158,7 @@ export function toolCalls(records) {
 }
 
 /** The arguments of a call; none when they cannot be read. */
-const argumentsOf = (args) => {
+export const argumentsOf = (args) => {
   try {
     return JSON.parse(args) ?? {};
   } catch {

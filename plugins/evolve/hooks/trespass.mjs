@@ -4,7 +4,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { readText } from "./files.mjs";
-import { readSession, toolCalls } from "./trace.mjs";
+import { argumentsOf, readSession, toolCalls } from "./trace.mjs";
 
 /** `jobs` is the folder all jobs lie in, `delivered` the files this run has handed over. */
 export function trespassed(run, job, jobs, delivered) {
@@ -22,8 +22,8 @@ export function trespassed(run, job, jobs, delivered) {
     /\W/.test(id) || (!own.has(id) && fs.existsSync(at));
   // Beside the conversation's own folder lie those of the people who do a task.
   const chats = path.resolve(jobs, "../../..");
-  return calls.some(({ args }) => {
-    const text = args.replace(/\\+/g, "/");
+  return calls.some((call) => {
+    const text = reachOf(call).replace(/\\+/g, "/");
     if (/evolve\/jobs\/+\w+\/+\.\.|\.\.\/+(\*|[0-9a-f]{8}\b)/.test(text)) return true;
     // A run's own folder holds the trials, too.
     if (/EVOLVE\.json|snapshots\/evolve-|evolve\/+\d{8}-\d{6}-/.test(text)) return true;
@@ -37,6 +37,33 @@ export function trespassed(run, job, jobs, delivered) {
       id ? closed(id) : deep,
     );
   });
+}
+
+/** A file that is read, never run. */
+const NOTES = /\.(md|markdown|txt)$/i;
+/**
+ * What a call can have opened. Whoever writes into his notes what he must not open has opened
+ * nothing; a program he writes may do so as soon as it runs.
+ */
+function reachOf({ args }) {
+  const given = argumentsOf(args);
+  if (NOTES.test(given.file_path)) return JSON.stringify(given.file_path);
+  if (typeof given.command !== "string") return args;
+  return JSON.stringify({ ...given, command: withoutNotes(given.command) });
+}
+/** A command without the text that it writes into notes, as in `cat > notes.md <<'EOF'`. */
+function withoutNotes(command) {
+  let end = null;
+  const kept = command.split("\n").filter((line) => {
+    if (end !== null) {
+      if (line.trim() === end) end = null;
+      return false;
+    }
+    const [, target] = />\s*["']?([^\s"';|&<>]+)/.exec(line) ?? [];
+    if (NOTES.test(target)) end = /<<-?\s*["']?(\w+)/.exec(line)?.[1] ?? null;
+    return true;
+  });
+  return kept.join("\n");
 }
 
 /** Lines this long are nobody else's by chance, and so many of them in one place still less. */
