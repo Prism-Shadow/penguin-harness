@@ -21,21 +21,22 @@ vi.mock("../e2e/owner-sees.mjs", () => ({
 
 const JUMPS = { message: "Error: calendar at 1280, folding\n\nexpect(received).toEqual(expected)" };
 
-type Outcome = "expected" | "unexpected" | "flaky";
+type Outcome = "expected" | "unexpected" | "flaky" | "skipped";
 const made = (spec: string, title: string, outcome: Outcome, tries: { message: string }[][]) => ({
   title,
   location: { file: `/e2e/${spec}.spec.mjs`, line: 1, column: 1 },
+  expectedStatus: "passed",
   outcome: () => outcome,
   results: tries.map((errors) => ({ status: errors.length > 0 ? "failed" : "passed", errors })),
 });
 
 let printed = "";
 /** Whether the job ends green, and what it says. */
-function run(tests: ReturnType<typeof made>[]) {
+function run(tests: ReturnType<typeof made>[], ended?: string) {
   const reporter = new OwnerSeesReporter();
   reporter.onBegin({}, { allTests: () => tests });
   const red = tests.some((test) => test.outcome() === "unexpected");
-  const status = red ? "failed" : "passed";
+  const status = ended ?? (red ? "failed" : "passed");
   const ends = reporter.onEnd({ status }) ?? { status };
   return { green: ends.status === "passed", says: printed };
 }
@@ -83,4 +84,30 @@ it("ends red with a fault in another test, and names a repaired one and one that
   expect(green).toBe(false);
   expect(says).toContain("Not seen this time: what kit/calendar repairs");
   expect(says).toContain('Passed only when repeated: menus, "closes" (still there)');
+});
+
+it("names what was running and what had no turn when the time of the whole run is over", () => {
+  // As Playwright hands them over: both are "skipped", and only the one that was running has a result.
+  const left = (title: string, results: { status: string; errors: never[] }[]) => ({
+    ...made("menus", title, "skipped", []),
+    results,
+  });
+  const tests = [
+    made("menus", "opens", "expected", [[]]),
+    left("hangs", [{ status: "skipped", errors: [] }]),
+    left("waits for its turn", []),
+    { ...left("is left out on purpose", []), expectedStatus: "skipped" },
+  ];
+  const { green, says } = run(tests, "timedout");
+  expect(green).toBe(false);
+  expect(says).toContain("The run stopped before its end (timedout)");
+  expect(says).toContain('### Was running when the time ran out\n\n- menus: "hangs"\n');
+  expect(says).toContain('### Had no turn\n\n- menus: "waits for its turn"\n');
+  expect(says).not.toContain("on purpose");
+  // A known fault beside it does not make such a run green.
+  const known = made("fold", "nothing jumps at all", "unexpected", [[JUMPS]]);
+  expect(run([known, ...tests], "timedout").green).toBe(false);
+  // Nothing of it in a run that came to its end.
+  printed = "";
+  expect(run(tests, "passed").says).not.toContain("Had no turn");
 });

@@ -43,9 +43,12 @@ import {
   typeInto,
   useTypeAhead,
 } from "@prismshadow/penguin-library-session/web/chat/type-ahead";
+import type { HeldDraft } from "@prismshadow/penguin-library-session/web/chat/session-box-draft";
 import { mount, run, unmountAll, waitFor } from "@prismshadow/penguin-web/test-helpers/dom";
 
 const SESSION = "session-new";
+/** The Session's draft, of which only its saves matter here (draft-words-elsewhere.test.ts). */
+const draftSaving = (save: (text: string) => unknown) => ({ save }) as unknown as HeldDraft;
 const standIn = () => document.querySelector<HTMLTextAreaElement>("textarea[data-next-message]");
 
 function pointer(coarse: boolean) {
@@ -130,7 +133,12 @@ describe("typing on after a send from home", () => {
     const saved: string[] = [];
     const home = homeBox("and more");
     home.setSelectionRange(home.value.length - 4, home.value.length - 4);
-    holdTyping(home, SESSION, "and more", (text) => saved.push(text));
+    holdTyping(
+      home,
+      SESSION,
+      "and more",
+      draftSaving((text) => saved.push(text)),
+    );
     expect(document.activeElement).toBe(standIn());
     expect(standIn()!.value).toBe("and more");
     expect(standIn()!.selectionStart).toBe("and ".length);
@@ -151,7 +159,12 @@ describe("typing on after a send from home", () => {
     pointer(false);
     await mount(h(Conversation));
     const saved: string[] = [];
-    holdTyping(homeBox("and more"), SESSION, "and more", (text) => saved.push(text));
+    holdTyping(
+      homeBox("and more"),
+      SESSION,
+      "and more",
+      draftSaving((text) => saved.push(text)),
+    );
     key(standIn()!, "Enter");
     type(standIn()!, "and then");
     expect(saved).toEqual(["and more\nand then"]);
@@ -166,7 +179,12 @@ describe("typing on after a send from home", () => {
     // The composer starts with what was saved as the Session's draft: the same words.
     draft = "and more";
     await mount(h(Conversation));
-    holdTyping(homeBox("and more"), SESSION, "and more", () => {});
+    holdTyping(
+      homeBox("and more"),
+      SESSION,
+      "and more",
+      draftSaving(() => {}),
+    );
     endTyping(() => true);
     holdWords(SESSION);
     expect(standIn()!.value).toBe("and more");
@@ -181,7 +199,12 @@ describe("typing on after a send from home", () => {
   it("waits for a word being composed", async () => {
     pointer(false);
     await mount(h(Conversation));
-    holdTyping(homeBox(""), SESSION, "", () => {});
+    holdTyping(
+      homeBox(""),
+      SESSION,
+      "",
+      draftSaving(() => {}),
+    );
     const box = standIn()!;
     box.dispatchEvent(new Event("compositionstart"));
     type(box, "ni hao");
@@ -202,7 +225,12 @@ describe("typing on after a send from home", () => {
   it("leaves the focus where the person clicked meanwhile", async () => {
     pointer(false);
     await mount(h(Conversation));
-    holdTyping(homeBox(""), SESSION, "", () => {});
+    holdTyping(
+      homeBox(""),
+      SESSION,
+      "",
+      draftSaving(() => {}),
+    );
     type(standIn()!, "for later");
     const elsewhere = document.body.appendChild(document.createElement("button"));
     elsewhere.focus();
@@ -218,7 +246,12 @@ describe("typing on after a send from home", () => {
   ])("gives the keyboard up when %s, and keeps the text", async (_, leave) => {
     pointer(false);
     await mount(h(Conversation));
-    holdTyping(homeBox(""), SESSION, "", () => {});
+    holdTyping(
+      homeBox(""),
+      SESSION,
+      "",
+      draftSaving(() => {}),
+    );
     endTyping((id) => id !== SESSION);
     expect(document.activeElement).toBe(standIn());
     type(standIn()!, "for later");
@@ -233,10 +266,20 @@ describe("typing on after a send from home", () => {
     pointer(false);
     const home = homeBox("");
     home.blur();
-    holdTyping(home, SESSION, "", () => {});
+    holdTyping(
+      home,
+      SESSION,
+      "",
+      draftSaving(() => {}),
+    );
     expect(standIn()).toBeNull();
     pointer(true);
-    holdTyping(homeBox(""), SESSION, "", () => {});
+    holdTyping(
+      homeBox(""),
+      SESSION,
+      "",
+      draftSaving(() => {}),
+    );
     expect(standIn()).toBeNull();
   });
 });

@@ -1,0 +1,77 @@
+---
+title: Option List
+description: Answers to pick from, one to a full-width row, in a card that asks something.
+descriptionZh: "可选的答案，每行一个，占满卡片宽度，用在提问的卡片里。"
+base: base
+component: true
+---
+
+{/* en: sha256:e0bcb849ee20 */}
+
+<ComponentPreview name="option-list-demo" />
+
+按下即选中；方向键只在各行之间移动，所以经过列表时不会发出任何内容。在表单里用[单选组](/docs/components/radio-group)或[复选框](/docs/components/checkbox)；连续问几个问题用[问卷](/docs/components/questionnaire)。
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含它。安装组件库见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx showLineNumbers
+import {
+  OptionList,
+  OptionListDescription,
+  OptionListItem,
+  OptionListTitle,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<OptionList aria-label="Store" onValueChange={(value) => console.log(value)}>
+  <OptionListItem value="file">
+    <OptionListTitle>One file</OptionListTitle>
+    <OptionListDescription>No server to run.</OptionListDescription>
+  </OptionListItem>
+</OptionList>
+```
+
+## 组合 \{#composition\}
+
+```text
+OptionList
+└── OptionListItem
+    ├── OptionListTitle
+    └── OptionListDescription
+```
+
+直接放在[卡片](/docs/components/card)的标题之后，不用 `CardContent`：各行会一直延伸到卡片边缘。它会收掉自己下面的空隙，在卡片末尾和 `CardFooter` 之前都是这样。
+
+## 多选 \{#multiple\}
+
+加上 `multiple` 后，每按一次就选中或取消一个答案。卡片最后放一个使用这些答案的按钮。
+
+<ComponentPreview name="option-list-multiple" />
+
+## API 参考 \{#api-reference\}
+
+### OptionList
+
+| 属性            | 类型                                  | 默认值  | 说明                             |
+| --------------- | ------------------------------------- | ------- | -------------------------------- |
+| `value`         | `readonly string[]`                   | -       | 选中的答案，默认最多一个。       |
+| `defaultValue`  | `readonly string[]`                   | -       | 一开始选中的答案。               |
+| `onValueChange` | `(value: string[]) => void`           | -       | 每次按下时调用。                 |
+| `multiple`      | `boolean`                             | `false` | 可以选中多个答案。               |
+| `disabled`      | `boolean`                             | `false` | 问题已结束，选中的答案仍然清楚。 |
+
+### OptionListItem
+
+| 属性    | 类型              | 默认值 | 说明                                 |
+| ------- | ----------------- | ------ | ------------------------------------ |
+| `value` | `string`          | -      | 这个答案的值。                       |
+| `icon`  | `React.ReactNode` | -      | 在“其他…”这样的行里，代替选择标记。  |
+
+### OptionListTitle, OptionListDescription
+
+都接受 `<span>` 的属性。
