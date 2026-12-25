@@ -4,7 +4,6 @@ import { CircleCheckIcon, InfoIcon, Loader2Icon, OctagonXIcon, TriangleAlertIcon
 import * as React from "react"
 import { Toast as ToastPrimitive } from "@base-ui/react/toast"
 import { useAncestorFlag } from "../lib/dom-flag"
-import { getStyleEpoch } from "../lib/env"
 import { useOverflowTitle } from "../lib/text"
 import { cn } from "../lib/utils"
 import { useKitStrings } from "./kit-provider"
@@ -12,9 +11,9 @@ import { useKitStrings } from "./kit-provider"
 import { Button } from "./button"
 import { Progress } from "./progress"
 
-const manager = ToastPrimitive.createToastManager()
+const toastManager = ToastPrimitive.createToastManager()
 
-type ToastOptions = Parameters<typeof manager.add>[0]
+type ToastOptions = Parameters<typeof toastManager.add>[0]
 type ToastMessage = ToastOptions["title"]
 
 /**
@@ -42,77 +41,6 @@ interface ToastPromiseOptions<Value> {
   success: ToastPromiseState<Value>
   error?: ToastPromiseState<unknown>
 }
-
-let count = 0
-const newId = () => `pk-toast-${++count}`
-
-/** The longest a toast waits for its letters, ms: that it comes matters more than how. */
-const LETTERS_MS = 100
-const waiting = new Map<string, { options: ToastOptions }>()
-
-let family = { epoch: -1, name: "" }
-function fontFamily() {
-  const epoch = getStyleEpoch()
-  if (family.epoch !== epoch) family = { epoch, name: getComputedStyle(document.body).fontFamily }
-  return family.name
-}
-
-/**
- * Loads the letters of a toast the page has not shown yet; null when it has them all. Without them
- * the browser first looks for others to draw, and lays the page out again as they come.
- */
-function lettersOf({ title, description, actionProps }: ToastOptions): Promise<unknown> | null {
-  const fonts = typeof document === "undefined" ? undefined : document.fonts
-  if (!fonts?.check) return null
-  try {
-    const missing = ([[500, title], [400, description], [500, actionProps?.children]] as const).flatMap(
-      ([weight, text]) => {
-        if (typeof text !== "string") return []
-        const font = `${weight} 14px ${fontFamily()}`
-        return fonts.check(font, text) ? [] : [fonts.load(font, text)]
-      }
-    )
-    return missing.length ? Promise.all(missing) : null
-  } catch {
-    // A family the browser can't read.
-    return null
-  }
-}
-
-/** Base UI's manager, for toasts that come once their letters are there. */
-const toastManager = {
-  ...manager,
-  add: (options: ToastOptions) => {
-    const id = options.id || newId()
-    const letters = lettersOf(options)
-    waiting.delete(id)
-    if (!letters) return manager.add({ ...options, id })
-    const entry = { options }
-    const come = () => {
-      if (waiting.get(id) !== entry) return
-      waiting.delete(id)
-      manager.add({ ...entry.options, id })
-    }
-    waiting.set(id, entry)
-    setTimeout(come, LETTERS_MS)
-    letters.then(come, come)
-    return id
-  },
-  update: (id: string, changes: ToastOptions | ((now: ToastOptions) => ToastOptions)) => {
-    const entry = waiting.get(id)
-    if (entry) entry.options = { ...entry.options, ...(typeof changes === "function" ? changes(entry.options) : changes) }
-    else manager.update(id, changes as ToastOptions)
-  },
-  close: (id?: string) => {
-    for (const [key, { options }] of [...waiting]) {
-      if (id !== undefined && id !== key) continue
-      waiting.delete(key)
-      options.onClose?.()
-      options.onRemove?.()
-    }
-    manager.close(id)
-  },
-} as typeof manager
 
 /** Marks a toast added with `toast.custom`; ToastList renders its `render` instead of the default layout. */
 const CUSTOM = Symbol.for("penguin-kit.toast.custom")
@@ -153,6 +81,8 @@ function typed(type: string) {
     toastManager.add({ ...toBaseOptions(options), title, type })
 }
 
+let customCount = 0
+
 /**
  * The toast manager. Call it Sonner-style (`toast("Saved")`, `toast.success("Saved", { description,
  * duration, action: { label, onClick } })`, `toast.promise(p, { loading, success, error? })`,
@@ -168,7 +98,7 @@ const toast = Object.assign(show, toastManager, {
   loading: typed("loading"),
   /** Renders your own content inside the toast frame (Sonner's `toast.custom`). Returns the id. */
   custom: (render: (id: string) => React.ReactNode, options?: ToastCallOptions) => {
-    const id = options?.id ?? newId()
+    const id = options?.id ?? `pk-custom-toast-${++customCount}`
     return toastManager.add({
       ...toBaseOptions(options),
       id,
