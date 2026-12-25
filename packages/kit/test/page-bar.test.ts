@@ -25,12 +25,12 @@ it("notes the bar's room, and holds it while a veil has taken the bar away", () 
   measure()
   expect(noted()).toEqual([true, "15px"])
 
-  root.style.overflow = "hidden"
+  root.style.overflowY = "hidden"
   wide(window.innerWidth)
   measure()
   expect(noted()).toEqual([true, "15px"])
 
-  root.style.overflow = ""
+  root.style.overflowY = ""
   measure()
   expect(noted()).toEqual([false, "0px"])
 })
