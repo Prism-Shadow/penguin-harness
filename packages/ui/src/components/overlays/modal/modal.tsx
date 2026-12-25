@@ -134,7 +134,11 @@ export function Modal({
         {bare ? (
           children
         ) : (
-          <div data-slot="body" className="max-h-[70vh] overflow-y-auto px-4 py-4">
+          <div
+            data-slot="body"
+            data-dialog-body=""
+            className="max-h-[70vh] overflow-y-auto px-4 py-4"
+          >
             {children}
           </div>
         )}

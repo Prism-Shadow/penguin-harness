@@ -68,6 +68,7 @@ export const componentGroups: { id: string; title: { en: string; zh: string }; s
       "toc",
       "sortable-list",
       "destination-grid",
+      "list-detail",
       "covered-pane",
     ],
   },

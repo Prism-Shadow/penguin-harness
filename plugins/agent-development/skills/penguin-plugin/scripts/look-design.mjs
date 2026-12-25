@@ -3,9 +3,10 @@
 // after look-in-page.mjs, whose helpers it takes; it reads the page and changes nothing.
 // It answers { found, looked, waiting }: `looked` says what stood on the page in this state, since
 // a rule that is silent about one state says nothing of the next, and `waiting` says why a page
-// can't be judged yet.
-export function design() {
-  const { style, shown, rgba, name, words, behind, top, forReaders } = window.__look.tools;
+// can't be judged yet. With the id of an open menu or popup it judges that alone.
+export function design(opened) {
+  const { style, shown, rgba, name, words, behind, forReaders } = window.__look.tools;
+  const top = opened ? () => document.getElementById(opened) : window.__look.tools.top;
   const found = [];
   const add = (id, el, text, more = 0) =>
     found.push({ key: `${id} ${name(el)}`, text: `${name(el)} ${text}`, more });
@@ -53,7 +54,7 @@ export function design() {
     ? "it still shows the place of content that is loading"
     : all.some((el) => el.matches("[aria-busy=true]") && area(el) > (innerWidth * innerHeight) / 3)
       ? "most of it says it is busy"
-      : (top().innerText ?? "").trim().length < 20
+      : (top().innerText ?? "").trim().length < (opened ? 1 : 20)
         ? "it has hardly a word on it"
         : null;
 

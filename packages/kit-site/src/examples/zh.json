@@ -2750,5 +2750,15 @@
  "Present": "放映",
  "Saved": "已保存",
  "Hide the AI chat": "隐藏 AI 对话",
- "Show the AI chat": "显示 AI 对话"
+ "Show the AI chat": "显示 AI 对话",
+ "Providers": "Provider",
+ "Drag a tab off its strip to move the dock to the other side.": "把标签页拖出标签栏，即可把 Dock 移到另一侧。",
+ "Move to the bottom": "移到下方",
+ "Move to the right": "移到右侧",
+ "Check the links": "检查链接",
+ "Draft the notes": "起草说明",
+ "Report": "报告问题",
+ "Run now": "立即运行",
+ "Runs every weekday at 9:00": "工作日每天 9:00 运行",
+ "The server hit an internal error.": "服务器内部错误。"
 }

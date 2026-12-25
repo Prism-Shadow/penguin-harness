@@ -85,7 +85,7 @@
         { "meet": "parts of one page", "parts": ["section", "separator", "toc"] },
         { "meet": "two or more views of one thing", "parts": ["tabs", "tab-bar"] },
         { "meet": "details that open on demand", "parts": ["fold", "collapsible", "accordion"] },
-        { "meet": "a list beside the page, panes to drag", "parts": ["sidebar", "resizable"] },
+        { "meet": "a list beside the page, panes to drag", "parts": ["list-detail", "sidebar", "resizable"] },
         { "meet": "a way back, places to go", "parts": ["breadcrumb", "navigation-menu", "destination-grid"] },
         { "meet": "a frame for a whole app of ours", "parts": ["app-shell", "title-bar", "dock", "floating-panel", "floating-ball", "direction"] }
       ]

@@ -9,6 +9,8 @@
  * - Given a line saved inside an open group, a row drawn with the group folded gives the group's
  *   head, at the place it had; a row drawn with it open gives the line itself; a row that no
  *   longer has it gives nothing.
+ * - A reply that has left out some of its elements for now gives the line that was meant, or nothing
+ *   when it is one of those.
  * - Given a line deep in a long group that folds, what stands after the group keeps its place in
  *   every frame, until the group's head has come to where it was seen; from then on the head does.
  *   A group that ends below the screen holds nothing: the view goes to its head at once.
@@ -82,6 +84,23 @@ describe("the line a reader was at", () => {
       top: 5,
     });
     expect(lineAgain(document.createElement("div"), saved)).toBeNull();
+  });
+
+  it("is found among elements that a long reply has left out, by their number", () => {
+    const reply = (inside: string) => {
+      const el = document.createElement("div");
+      el.innerHTML = `<div data-slot="markdown">${inside}</div>`;
+      return el;
+    };
+    const whole = reply("<p>1</p><p>2</p><p>3</p><p>4</p><p>5</p>");
+    const inPart = reply('<div data-reply-spacer="3"></div><p>4</p><p>5</p>');
+    const fourth = (row: Element) =>
+      [...row.querySelectorAll("p")].find((p) => p.textContent === "4")!;
+    const save = (row: Element) => saveLine(row, { line: fourth(row), top: 40, groups: [] });
+    expect(lineAgain(inPart, save(whole))?.line).toBe(fourth(inPart));
+    expect(lineAgain(whole, save(inPart))?.line).toBe(fourth(whole));
+    const second = saveLine(whole, { line: whole.querySelectorAll("p")[1]!, top: 40, groups: [] });
+    expect(lineAgain(inPart, second), "a line that is left out").toBeNull();
   });
 
   it("stays while its group folds, and its head stands for it at the end", () => {

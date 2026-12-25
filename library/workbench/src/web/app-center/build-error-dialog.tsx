@@ -22,9 +22,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@prismshadow/penguin-kit";
-import { ReportIssueAction, toldReport } from "@prismshadow/penguin-ui";
 import { WandSparklesIcon } from "lucide-react";
-import { S } from "@prismshadow/penguin-web/internal";
+import { ReportIssueAction, toldReport, S } from "@prismshadow/penguin-web/internal";
 import { useWorkbenchRepair } from "@prismshadow/penguin-library-agent/web/ai-create";
 import { workbenchLoadFailure } from "../workbenches";
 

@@ -60,15 +60,6 @@ export function groupKeyFromEnv(rows: readonly EnvKeyedRowLike[]): boolean {
   return rows.some((row) => Boolean(row.envKeyMasked));
 }
 
-/** The group's connection status, or null for a group that has no connect flow. */
-export function connectionStatus(
-  provider: ModelProviderInfo,
-  group: ProviderConnectionDto | undefined,
-): "connected" | "notConnected" | null {
-  if (!hasConnectFlow(provider)) return null;
-  return groupKeyStored(group) ? "connected" : "notConnected";
-}
-
 export interface GroupHeaderFacts {
   isOwner: boolean;
   /** The group holds its own key (groupKeyStored). */

@@ -11,10 +11,12 @@
  * otherwise the kit's own timer closes it, which waits while the pointer is on it. Mount it once,
  * beside the kit `Toaster`.
  */
-import { useEffect, useRef } from "react";
+import { useEffect } from "react";
 import { toast } from "@prismshadow/penguin-kit";
-import { openReport, toastStore, useUiStrings } from "@prismshadow/penguin-ui";
+import { toastStore } from "@prismshadow/penguin-ui";
 import type { ToastItem } from "@prismshadow/penguin-ui";
+import { openReport } from "./report";
+import { S } from "./strings";
 
 /** How long each kind stays, ms: the UI package's lifetimes, so a toast reads as long as before. */
 const DURATION: Readonly<Record<ToastItem["kind"], number>> = {
@@ -35,9 +37,6 @@ const KIT_TYPE: Readonly<Record<ToastItem["kind"], "success" | "info" | "warning
 
 /** Forwards the app's toasts to the kit toaster. Renders nothing. */
 export function AppToasts() {
-  // Read when a toast is raised, so a language switch neither re-sends the stack nor goes stale.
-  const reportLabel = useRef("");
-  reportLabel.current = useUiStrings().report.action;
   useEffect(() => {
     /** The kit's toast for each of the store's, by the store's id. */
     const forwarded = new Map<number, string>();
@@ -51,7 +50,7 @@ export function AppToasts() {
           report === undefined
             ? item.action
             : {
-                label: reportLabel.current,
+                label: S.report.action,
                 onPress: () => openReport(typeof report === "function" ? report() : report),
               };
         const id = toast.add({

@@ -10,7 +10,6 @@
  * keeps "Open links in" at the in-app browser (the default); otherwise the click keeps its new
  * tab, which the desktop app hands to the system's default browser.
  */
-import { ICONS } from "@prismshadow/penguin-ui";
 import type { BrowserBackend } from "@prismshadow/penguin-server/api";
 import type { LinkAction, LinkRow } from "@prismshadow/penguin-web-plugin";
 import { openLinkInBrowser } from "./browser-actions";
@@ -21,7 +20,7 @@ import { S } from "./strings";
 export function browserLinkRow(target: BrowserBackend | null, href: string): LinkRow | null {
   if (target === null) return null;
   return {
-    glyph: ICONS.globe,
+    icon: "globe",
     label: target === "chrome" ? S.linkMenu.openInChromeTab : S.linkMenu.openInBuiltinBrowser,
     onSelect: () => openLinkInBrowser(href),
   };

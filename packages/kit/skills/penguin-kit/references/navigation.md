@@ -341,7 +341,7 @@ NavigationMenu
 
 The app’s side navigation, which collapses to icons or slides off-canvas.
 
-- Exports: `Sidebar`, `SidebarContent`, `SidebarFooter`, `SidebarGroup`, `SidebarGroupAction`, `SidebarGroupContent`, `SidebarGroupLabel`, `SidebarHeader`, `SidebarInput`, `SidebarInset`, `SidebarMenu`, `SidebarMenuAction`, `SidebarMenuBadge`, `SidebarMenuButton`, `SidebarMenuIcon`, `SidebarMenuItem`, `SidebarMenuSkeleton`, `SidebarMenuSub`, `SidebarMenuSubButton`, `SidebarMenuSubItem`, `SidebarProvider`, `SidebarRail`, `SidebarSeparator`, `SidebarTrigger`, `useSidebar`, `sidebarMenuButtonVariants`, `SidebarResizeHandle`
+- Exports: `Sidebar`, `SidebarColumn`, `SidebarContent`, `SidebarFooter`, `SidebarGroup`, `SidebarGroupAction`, `SidebarGroupContent`, `SidebarGroupLabel`, `SidebarHeader`, `SidebarInput`, `SidebarInset`, `SidebarMenu`, `SidebarMenuAction`, `SidebarMenuBadge`, `SidebarMenuButton`, `SidebarMenuIcon`, `SidebarMenuItem`, `SidebarMenuSkeleton`, `SidebarMenuSub`, `SidebarMenuSubButton`, `SidebarMenuSubItem`, `SidebarOpenOnly`, `SidebarProvider`, `SidebarRail`, `SidebarRailOnly`, `SidebarSeparator`, `SidebarTrigger`, `useSidebar`, `sidebarMenuButtonVariants`, `SidebarResizeHandle`
 - Full page, every example's source inline: `/docs/components/sidebar.md` on the kit site
 
 ### Usage
@@ -546,7 +546,7 @@ import { AspectRatio } from "@prismshadow/penguin-kit"
 
 ```tsx
 <AspectRatio ratio={16 / 9}>
-  <img src="/photo.jpg" alt="Photo" className="size-full rounded-md object-cover" />
+  <img src="/harbour.jpg" alt="The harbour at low tide" className="size-full rounded-md object-cover" />
 </AspectRatio>
 ```
 
@@ -788,28 +788,44 @@ Use it where every item is a place to open, named in a few words. A list with de
 
 The grid shows a cut name whole in a tooltip, so do not wrap a card in a `Tooltip` of your own.
 
-## Covered Pane
+## List Detail
 
-A cover over a pane that can’t be used now, such as a panel of an offline machine.
+A list of places and the chosen one beside it, or one of the two on a narrow page.
 
-- Exports: `CoveredPane`
-- Full page, every example's source inline: `/docs/components/covered-pane.md` on the kit site
+- Exports: `ListDetail`, `ListDetailList`, `ListDetailContent`, `ListDetailBack`
+- Full page, every example's source inline: `/docs/components/list-detail.md` on the kit site
 
 ### Usage
 
 ```tsx
-import { Button, CoveredPane } from "@prismshadow/penguin-kit"
+import {
+  ListDetail,
+  ListDetailBack,
+  ListDetailContent,
+  ListDetailList,
+} from "@prismshadow/penguin-kit"
 ```
 
-```tsx fragment
-<CoveredPane
-  className="h-64"
-  cover={offline ? <Button variant="outline">Reconnect</Button> : null}
->
-  <Terminal />
-</CoveredPane>
+```tsx
+<ListDetail open={open} onOpenChange={setOpen}>
+  <ListDetailList aria-label="Providers">…</ListDetailList>
+  <ListDetailContent>
+    <ListDetailBack>Providers</ListDetailBack>
+    …
+  </ListDetailContent>
+</ListDetail>
 ```
 
-A screen reader announces the cover when it comes and when its words change. Focus that was in the pane moves to the cover’s first control, and goes back when the cover leaves.
+### Composition
 
-For files dragged over a region, use the overlay of [File Upload](forms.md#file-upload).
+```text
+ListDetail
+├── ListDetailList
+│   └── SidebarMenu
+└── ListDetailContent
+    └── ListDetailBack
+```
+
+The two columns depend on the component’s own width, not the window’s. From 48rem they stand side by side, and the list stays in view while the page scrolls.
+
+Below that, choosing a row opens it in place of the list, and `ListDetailBack` leads back. Focus moves with it: to the way back, then to the row it left from.
