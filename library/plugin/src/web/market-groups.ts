@@ -7,16 +7,25 @@
  *   not looking for something (All, no search) and there are more offers than those.
  * - **offers**: what can be installed, the ones that cannot run here last.
  * - **installed**: everything else that is here.
+ * - **elsewhere**: made for another operating system than this machine's. Nothing to install, so it
+ *   stands under a heading that says so, below everything of use here.
  * - **later**: what is offered since a slow source answered, or was just imported. At the end, since
  *   nothing may push down what the reader looks at; with the reader's next choice it is an offer.
  *
  * A plugin keeps the group it was first shown in until the reader changes the tab, the search or a
  * filter: installing one answers in its own row, and the install dialog over it stays open
- * (`useStableGroups`).
+ * (`useStableGroups`). A search that is cleared again brings the groups back as they were.
  */
-import { useRef } from "react";
+import { useShown } from "./stable-order";
 
-export const MARKET_GROUPS = ["updates", "featured", "offers", "installed", "later"] as const;
+export const MARKET_GROUPS = [
+  "updates",
+  "featured",
+  "offers",
+  "installed",
+  "elsewhere",
+  "later",
+] as const;
 export type MarketGroupId = (typeof MARKET_GROUPS)[number];
 
 /** How many the featured group shows: one line of cards. */
@@ -32,6 +41,8 @@ export interface MarketGroupFacts {
   selected: boolean;
   /** This build cannot run it, or it failed. */
   troubled: boolean;
+  /** It is made for another operating system than this machine's. */
+  elsewhere: boolean;
 }
 
 /** Each key's group, for `rows` in the market's order. */
@@ -39,7 +50,7 @@ export function marketGroups(
   rows: readonly (MarketGroupFacts & { key: string })[],
   { featured }: { featured: boolean },
 ): Map<string, MarketGroupId> {
-  const offers = rows.filter((row) => !row.installed);
+  const offers = rows.filter((row) => !row.installed && !row.elsewhere);
   const picks = featured
     ? offers.filter((row) => row.selected && !row.troubled).slice(0, FEATURED_MAX)
     : [];
@@ -52,9 +63,11 @@ export function marketGroups(
         ? row.updatable
           ? "updates"
           : "installed"
-        : picked.has(row.key)
-          ? "featured"
-          : "offers",
+        : row.elsewhere
+          ? "elsewhere"
+          : picked.has(row.key)
+            ? "featured"
+            : "offers",
     ]),
   );
 }
@@ -81,14 +94,13 @@ export function stableGroups(
   );
 }
 
-/** The groups as first shown; a new `reset` (the reader's choices) lets them be decided again. */
+/** The groups as first shown; `reset` and `search` as for `useStableOrder`. */
 export function useStableGroups(
   next: ReadonlyMap<string, MarketGroupId>,
   reset: string,
+  search: string,
 ): ReadonlyMap<string, MarketGroupId> {
-  const last = useRef<{ reset: string; groups: ReadonlyMap<string, MarketGroupId> } | null>(null);
-  const shown = last.current !== null && last.current.reset === reset ? last.current.groups : null;
-  const groups = stableGroups(shown, next);
-  last.current = { reset, groups };
-  return groups;
+  return useShown(reset, search, (shown: ReadonlyMap<string, MarketGroupId> | null) =>
+    stableGroups(shown, next),
+  );
 }

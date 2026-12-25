@@ -9,6 +9,8 @@
  * - Given one of three updated by its own row, which stays where it stood, it still reads Update all
  *   and takes the other two.
  * - Given a search, it takes what the search shows.
+ * - Given the reader dismisses the updates, the count goes from the navigation, and the group keeps
+ *   its button.
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { Fragment, createElement as h } from "react";
@@ -21,13 +23,15 @@ import { PluginsPage } from "@prismshadow/penguin-library-plugin/web/plugins-pag
 import { AGENT_ID, PROJECT_ID, agentServer, mountAgentApp } from "./helpers/agent-app";
 import { button, click, hasButton, type, unmountAll, waitFor } from "./helpers/dom";
 
+const titleOf = (name: string) => `The ${name}`;
 const plugin = (name: string) =>
   ({
     name,
     description: `The ${name} plugin`,
     version: "1.0.0",
     package: `@example/${name}`,
-    title: name,
+    // Not the package's name, so that a list of names shows.
+    title: titleOf(name),
     category: "office-productivity",
     skills: [{ name: `${name}-skill`, description: "", version: "2026.10.01.1" }],
     hooks: [],
@@ -100,7 +104,16 @@ describe("the updates group's button", () => {
     await waitFor(() => hasButton(en.plugins.market.updateAll), 60);
     expect(updates()).toEqual(["charts", "maps"]);
     await click(button(en.plugins.market.updateAll));
-    expect(named()).toEqual(["charts", "maps"]);
+    expect(named()).toEqual(["charts", "maps"].map(titleOf));
+  });
+
+  it("stays once the updates are dismissed", async () => {
+    await open(["charts", "maps"], ["charts", "maps"], []);
+    await waitFor(() => hasButton(en.todo.dismiss), 60);
+    await click(button(en.todo.dismiss));
+    await waitFor(() => !hasButton(en.todo.dismiss), 60);
+    expect(updates()).toEqual(["charts", "maps"]);
+    expect(hasButton(en.plugins.market.updateAll)).toBe(true);
   });
 
   it("says how many it takes beside a newer server package", async () => {
@@ -109,7 +122,7 @@ describe("the updates group's button", () => {
     expect(updates()).toEqual(["charts", "maps", "notes"]);
     expect(hasButton(en.plugins.market.updateAll)).toBe(false);
     await click(button(en.plugins.market.updateAgents(2)));
-    expect(named()).toEqual(["charts", "maps"]);
+    expect(named()).toEqual(["charts", "maps"].map(titleOf));
   });
 
   it("still reads Update all once a row was updated by itself, and takes the others", async () => {
@@ -127,7 +140,7 @@ describe("the updates group's button", () => {
     );
     expect(updates()).toEqual(["charts", "maps", "notes"]);
     await click(button(en.plugins.market.updateAll));
-    expect(named()).toEqual(["maps", "notes"]);
+    expect(named()).toEqual(["maps", "notes"].map(titleOf));
   });
 
   it("takes what the search shows, and leaves one to its own row", async () => {
@@ -139,6 +152,6 @@ describe("the updates group's button", () => {
     await type(search, "chart");
     await waitFor(() => updates().length === 2, 40);
     await click(button(en.plugins.market.updateAll));
-    expect(named()).toEqual(["chart-bar", "chart-pie"]);
+    expect(named()).toEqual(["chart-bar", "chart-pie"].map(titleOf));
   });
 });

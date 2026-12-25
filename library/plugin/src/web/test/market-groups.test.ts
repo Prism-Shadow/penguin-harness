@@ -7,6 +7,7 @@ const row = (key: string, facts: Partial<MarketGroupFacts> = {}) => ({
   updatable: false,
   selected: false,
   troubled: false,
+  elsewhere: false,
   ...facts,
 });
 const groups = (rows: ReturnType<typeof row>[], featured = true) =>
@@ -66,6 +67,17 @@ describe("the market's groups", () => {
       late: "later",
     });
     expect(stableGroups(null, next).get("a")).toBe("installed");
+  });
+
+  it("keeps what another system needs out of the offers and the picks, unless it is installed", () => {
+    expect(
+      groups([
+        row("away", { elsewhere: true, selected: true }),
+        row("kept", { elsewhere: true, installed: true }),
+        row("pick", { selected: true }),
+        row("other"),
+      ]),
+    ).toEqual({ away: "elsewhere", kept: "installed", pick: "featured", other: "offers" });
   });
 
   it("puts what cannot run here at the end of the offers, and moves nothing else", () => {

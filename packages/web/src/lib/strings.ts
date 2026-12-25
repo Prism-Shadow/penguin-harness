@@ -4272,6 +4272,7 @@ export const zh = {
         featured: "精选",
         offers: "可以安装",
         installed: "已安装",
+        elsewhere: "不能在本机使用",
         later: "刚加入的",
       },
       updateAll: "全部更新",
@@ -4550,6 +4551,10 @@ export const zh = {
         reasonUpdate: (from: string, to: string) => cjk`更新 ${from} → ${to}`,
         selectMode: "批量下载",
         exitSelectMode: "退出批量",
+        /** On a row: a choice, off and on. */
+        select: "选择",
+        selected: "已选",
+        selectNamed: (title: string) => cjk`选择 ${title}`,
         selectedCount: (count: number) => cjk`已选 ${count} 个插件`,
         selectAllDownloadable: (count: number) => cjk`全选可下载 (${count})`,
         clearSelection: "清空选择",

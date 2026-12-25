@@ -34,6 +34,7 @@ import {
   ItemMedia,
   ItemTitle,
   Skeleton,
+  Toggle,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
@@ -76,6 +77,8 @@ interface MarketAction {
   /** Its own server install is running: it reopens the guide to watch. */
   busy?: boolean | undefined;
   disabled: boolean;
+  /** Whether a choice is on: the action then is a toggle, named the same in both states. */
+  pressed?: boolean | undefined;
   onClick: () => void;
   hint?: string | undefined;
   /** The bar of the server install the action started, while it runs. */
@@ -102,9 +105,23 @@ interface MarketPluginCardProps {
   menu?: (() => RowActionItem[]) | undefined;
 }
 
-/** The card's one action: the outlined button, its reason on hover when it is held. */
+/** The card's one action: the outlined button, its reason on hover when it is held; a toggle for a choice. */
 function MarketActionButton({ action, title }: { action: MarketAction; title: string }) {
   const hint = action.hint;
+  if (action.pressed !== undefined)
+    return (
+      <Toggle
+        size="sm"
+        variant="outline"
+        data-market-action={action.kind}
+        pressed={action.pressed}
+        disabled={action.disabled}
+        aria-label={action.ariaLabel}
+        onPressedChange={action.onClick}
+      >
+        {action.label}
+      </Toggle>
+    );
   const button = (
     <Button
       size="sm"

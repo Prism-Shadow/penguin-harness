@@ -1612,23 +1612,20 @@ function Market({
     return { sections: nextSections, tab: nextTab, sortedTabRows: nextSorted };
   }, [rows, usages, deployment, machineMarkets, categories, tabParam, query, locale, market]);
   const activeTab = tab.active;
-  // The curation's order: the selected plugins first, the rest by name — decided when the list
-  // first shows and when the reader changes the tab, the search or the filter; rows that arrive
-  // later join at the end, so nothing moves under the reader (stable-order.ts).
-  const visible = useStableOrder(
-    sortedTabRows,
-    rowIdentity,
-    `${activeTab}\n${query.trim()}\n${compatibleOnly}\n${allMachines ? "*" : viewMachine}\n${locale}`,
-  );
   /** Some row's state is still unread: nobody can say yet which group it belongs to. */
-  const undecided = visible.some(
+  const undecided = sortedTabRows.some(
     (row) =>
       row.origin === undefined &&
       ((row.module !== undefined && tablesPending) ||
         (row.library !== undefined && libraryPending)),
   );
-  const cannotRunHere = (row: PluginRow) =>
-    statusOf(row) === "incompatible" || rowElsewhere(row) !== undefined;
+  // The curation's order: the selected plugins first, the rest by name — decided when the list
+  // first shows and when the reader changes the tab, the search or the filter; rows that arrive
+  // later join at the end, so nothing moves under the reader (stable-order.ts).
+  // While undecided the list isn't shown, so no order is held either.
+  const choices = `${undecided}\n${activeTab}\n${compatibleOnly}\n${allMachines ? "*" : viewMachine}\n${projectId}`;
+  const visible = useStableOrder(sortedTabRows, rowIdentity, `${choices}\n${locale}`, query.trim());
+  const cannotRunHere = (row: PluginRow) => statusOf(row) === "incompatible";
   const nextGroups = marketGroups(
     visible.map((row) => {
       const status = statusOf(row);
@@ -1644,14 +1641,12 @@ function Market({
           (isAdmin && offersPackageUpdate(row) && packageUpdate(row.module?.entry) !== null),
         selected: isSelected(market, row),
         troubled: status === "failed" || cannotRunHere(row),
+        elsewhere: rowElsewhere(row) !== undefined,
       };
     }),
     { featured: activeTab === ALL_TAB && !searching },
   );
-  const groupsOf = useStableGroups(
-    nextGroups,
-    `${undecided}\n${activeTab}\n${query.trim()}\n${compatibleOnly}\n${allMachines ? "*" : viewMachine}\n${projectId}`,
-  );
+  const groupsOf = useStableGroups(nextGroups, choices, query.trim());
   // Only attribute an empty result to compatibility when an excluded row matches this tab + query.
   const hiddenMatchingHere =
     visible.length === 0 && tab.elsewhere === 0 && compatibleOnly && hiddenIncompatible > 0
@@ -1918,6 +1913,7 @@ function Market({
     !r.module.shipped &&
     r.module.state === "none" &&
     r.library === undefined &&
+    rowElsewhere(r) === undefined &&
     moduleTarget(r, viewMachine) !== undefined;
   const latestRowPropsRef = useRef(new Map<string, PluginCardProps>());
   const nextRowPropsByKey = new Map<string, PluginCardProps>();
@@ -1981,6 +1977,11 @@ function Market({
           : "none",
   );
 
+  /** What the list calls a plugin of this server. */
+  const titleOf = (name: string) => {
+    const row = allRows.find((r) => r.origin === undefined && r.name === name);
+    return row === undefined ? name : rowTitle(row, locale);
+  };
   /** One group with its heading, or nothing while it has no row. */
   const groupOf = (id: MarketGroupId) => {
     const own = visible.filter(
@@ -2003,31 +2004,30 @@ function Market({
       <InsetGroup key={id} data-market-group={id}>
         <InsetGroupHeader>
           <InsetGroupLabel>{S.plugins.market.groups[id]}</InsetGroupLabel>
+          {/* It takes the count off the navigation. The updates stay, and so do their buttons. */}
           {id === "updates" && todo && (
-            <>
-              <Button
-                size="sm"
-                variant="ghost"
-                disabled={bulkRunning}
-                onClick={() => dismissTodo(projectId, "plugins", todo.signature)}
-              >
-                {S.todo.dismiss}
-              </Button>
-              {/* With one to take, its row's button is this one. */}
-              {together !== null && together.plugins.length > 1 && (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={bulkRunning}
-                  onClick={() => setPendingBulk(together)}
-                >
-                  {bulkRunning && <Spinner />}
-                  {leavesSome
-                    ? S.plugins.market.updateAgents(together.plugins.length)
-                    : S.plugins.market.updateAll}
-                </Button>
-              )}
-            </>
+            <Button
+              size="sm"
+              variant="ghost"
+              disabled={bulkRunning}
+              onClick={() => dismissTodo(projectId, "plugins", todo.signature)}
+            >
+              {S.todo.dismiss}
+            </Button>
+          )}
+          {/* With one to take, its row's button is this one. */}
+          {together !== null && together.plugins.length > 1 && (
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={bulkRunning}
+              onClick={() => setPendingBulk(together)}
+            >
+              {bulkRunning && <Spinner />}
+              {leavesSome
+                ? S.plugins.market.updateAgents(together.plugins.length)
+                : S.plugins.market.updateAll}
+            </Button>
           )}
         </InsetGroupHeader>
         {id === "featured" ? (
@@ -2300,7 +2300,7 @@ function Market({
             </div>
           ) : visible.length > 0 ? (
             <div className="flex flex-col gap-8">
-              {MARKET_GROUPS.filter((id) => id !== "later").map(groupOf)}
+              {MARKET_GROUPS.filter((id) => id !== "elsewhere" && id !== "later").map(groupOf)}
               {/* Another machine's plugins that say something this server's do not, under its name. */}
               {machineSections(visible.filter((row) => row.origin !== undefined)).map((section) => (
                 <InsetGroup
@@ -2311,6 +2311,7 @@ function Market({
                   <InsetGroupContent>{cards(section.rows)}</InsetGroupContent>
                 </InsetGroup>
               ))}
+              {groupOf("elsewhere")}
               {groupOf("later")}
             </div>
           ) : tab.elsewhere > 0 ? (
@@ -2652,8 +2653,8 @@ function Market({
                 <p className="text-xs text-muted-foreground">{S.todo.willTouch}</p>
                 <ul className="max-h-60 divide-y divide-border overflow-y-auto rounded-md border border-border">
                   {pendingBulk.plugins.map((name) => (
-                    <li key={name} className="px-3 py-1.5 font-mono text-xs">
-                      {name}
+                    <li key={name} className="px-3 py-1.5 text-sm">
+                      {titleOf(name)}
                     </li>
                   ))}
                 </ul>

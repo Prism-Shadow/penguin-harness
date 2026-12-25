@@ -1454,8 +1454,8 @@ export function PluginCard(props: PluginCardProps) {
     ? {
         kind: "batch",
         label: props.batchSelected
-          ? `✓ ${S.plugins.installModel.batch.selectedCount(1)}`
-          : S.plugins.installModel.batch.selectMode,
+          ? S.plugins.installModel.batch.selected
+          : S.plugins.installModel.batch.select,
         disabled: false,
         onClick: openGuide,
       }
@@ -1502,7 +1502,9 @@ export function PluginCard(props: PluginCardProps) {
       ? S.plugins.market.openNamed(title)
       : main.kind === "install"
         ? S.plugins.market.installNamed(title)
-        : `${main.label} · ${title}`;
+        : main.kind === "batch"
+          ? S.plugins.installModel.batch.selectNamed(title)
+          : `${main.label} · ${title}`;
   /** What differs from the others: the versions of an update, its machine. */
   const metaWords = [
     release !== null ? S.plugins.updateVersions(release.from, release.to) : null,
@@ -1545,6 +1547,7 @@ export function PluginCard(props: PluginCardProps) {
                     ariaLabel: named,
                     disabled: main.disabled,
                     busy: main.kind === "busy",
+                    ...(batch ? { pressed: props.batchSelected === true } : {}),
                     ...(main.hint !== undefined ? { hint: main.hint } : {}),
                     ...(state.kind === "busy" && !batch ? { progress: compactProgress } : {}),
                     onClick: main.onClick,

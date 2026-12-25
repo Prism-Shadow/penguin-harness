@@ -258,7 +258,7 @@ test("a batch download goes on when the market is left", async ({ page }) => {
   await page.getByRole("button", { name: /^More/ }).last().click();
   await page.getByText("Batch download", { exact: true }).click();
   for (const { title } of offers)
-    await page.getByRole("button", { name: `Batch download · ${title}`, exact: true }).click();
+    await page.getByRole("button", { name: `Select ${title}`, exact: true }).click();
   await page.getByTestId("batch-download-open").click();
   await page.getByTestId("batch-install-confirm").click();
   const dock = page.getByTestId("batch-plugin-install-modal");

@@ -44,3 +44,26 @@ it("offers nothing where nothing can be done, and still opens the details", asyn
   await click(document.querySelector<HTMLElement>("[data-store-open]")!);
   expect(props.onOpen).toHaveBeenCalledTimes(1);
 });
+
+it("a choice for a batch is a toggle: one name in both states, and its state told", async () => {
+  const onClick = vi.fn();
+  const action = (label: string, pressed: boolean) => ({
+    kind: "batch",
+    label,
+    ariaLabel: "Select Step Notes",
+    disabled: false,
+    pressed,
+    onClick,
+  });
+  const page = await mount(
+    createElement(MarketPluginCard, shown({ action: action("Select", false) })),
+  );
+  const choice = () => document.querySelector<HTMLElement>('[data-market-action="batch"]')!;
+  expect(choice().getAttribute("aria-pressed")).toBe("false");
+  await click(choice());
+  expect(onClick).toHaveBeenCalledTimes(1);
+  await page.rerender(createElement(MarketPluginCard, shown({ action: action("Selected", true) })));
+  expect(choice().getAttribute("aria-pressed")).toBe("true");
+  expect(choice().getAttribute("aria-label")).toBe("Select Step Notes");
+  expect(choice().textContent).toBe("Selected");
+});

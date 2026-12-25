@@ -4,11 +4,12 @@
  *
  * - Given a source still loading, when it answers late with a plugin while another one fails, then
  *   no row the reader sees has moved: the late plugin and both notices stand after the list.
- * - When the reader asks the list for something else, then the late plugin is among the others.
+ * - When a search is cleared again, then the list is the one from before it; when the reader picks
+ *   a category and comes back, then the late plugin is among the others.
  * - Given a source that failed, when a search finds nothing, then the empty state names it, and its
  *   Retry asks the server to read the source again.
- * - A package for another system stands last among the offers, with that system as its line and
- *   nothing to press.
+ * - A package for another system stands under a heading that says so, with that system as its line
+ *   and nothing to press.
  */
 import { test, expect } from "@playwright/test";
 import { ADMIN_ID, ADMIN_PASSWORD, login } from "./auth.mjs";
@@ -55,20 +56,11 @@ test("what a slow source brings, and what a failed one says, moves no row of the
   await expect(group("offers").locator(row("early-letters"))).toBeVisible();
   await expect(page.getByText(/still loading|Loading/i).first()).toBeAttached();
 
-  // Another system's package: after all that can run here, its system as the line, no button. The
-  // server may ship one of its own.
-  const away = group("offers").locator(row("alpha-away"));
-  const order = await group("offers")
-    .locator("[data-plugin]")
-    .evaluateAll((rows) =>
-      rows.map((el) => [
-        el.dataset.plugin,
-        el.querySelector("[data-market-action='install']") !== null,
-      ]),
-    );
-  expect(order.findIndex(([name]) => name === "alpha-away")).toBeGreaterThan(
-    order.findLastIndex(([, install]) => install),
-  );
+  // Another system's package: not among the offers, its system as the line, no button.
+  await expect(group("offers").locator(row("alpha-away"))).toHaveCount(0);
+  await expect(group("elsewhere")).toContainText("Not for this machine");
+  await expect(group("elsewhere").locator("[data-market-action]")).toHaveCount(0);
+  const away = group("elsewhere").locator(row("alpha-away"));
   await expect(away).toContainText(/Runs only on/);
   await expect(away.locator("[data-market-action]")).toHaveCount(0);
   // Nor in its details.
@@ -114,8 +106,13 @@ test("what a slow source brings, and what a failed one says, moves no row of the
   await retry.click();
   await expect.poll(() => asked).toContain(REGISTRY + "?retry=1");
 
-  // The reader changed what is listed: the late one is an offer like the others now.
+  // Cleared, the list is as it was. After another category the late one is an offer like the others.
   await search.fill("");
+  await expect(group("later").locator(row("aa-late-letters"))).toBeAttached();
+  expect((await places()).map(([name]) => name)).toEqual(after.map(([name]) => name));
+  await page.getByRole("tab").nth(1).click();
+  await expect(row("aa-late-letters")).toHaveCount(0);
+  await page.getByRole("tab").first().click();
   await expect(group("offers").locator(row("aa-late-letters"))).toBeAttached();
   await expect(group("later")).toHaveCount(0);
 });
