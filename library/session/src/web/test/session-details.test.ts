@@ -6,7 +6,8 @@
  * - Given the Agents are not read yet, a bar holds the place; the name takes it once they are.
  * - Given they are read and this one is not among them, the place is given up.
  * - Given the conversation runs on a machine, the Agent has the name it was last seen with there.
- * - Given an employee's desk, it has the employee's name at once, before the Agents are read.
+ * - Given a conversation of the open organization, a desk or a ticket's, it has the employee's name
+ *   at once, before the Agents are read.
  */
 import { createElement as h } from "react";
 import { afterEach, expect, it } from "vitest";
@@ -84,12 +85,15 @@ it("gives the place up when the Agents are read and this one is not among them",
   expect(words()).not.toContain("left_us");
 });
 
-it("names the employee whose desk it is without waiting for the Agents", async () => {
+it("names the organization's employee without waiting for the Agents", async () => {
   const list = held();
   draftWorld({ agents: () => list.read.then(() => undefined) as never });
-  const employees = [{ agentId: AGENT_ID, name: "Ada", desk: { sessionId: "session-here" } }];
-  const value = { orgChart: { employees } } as unknown as CompanyContextValue;
-  await mountInWorld(h(CompanyContext.Provider, { value }, h(Row, { of: session({}) })));
+  const value = {
+    currentOrg: { orgId: "harbour" },
+    orgChart: { employees: [{ agentId: AGENT_ID, name: "Ada" }] },
+  } as unknown as CompanyContextValue;
+  const of = session({ orgId: "harbour" });
+  await mountInWorld(h(CompanyContext.Provider, { value }, h(Row, { of })));
   await waitFor(() => words().includes("Ada"));
   expect(bar()).toBeNull();
   await run(list.arrives);

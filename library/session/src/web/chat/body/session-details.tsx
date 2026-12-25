@@ -47,10 +47,12 @@ export function SessionDetails({
     (machineId === null ? [] : cachedMachineAgents(session.projectId, machineId)).find(
       (a) => a.agentId === session.agentId,
     );
-  // On an employee's desk it is the employee, whom the page names before the Agents are read.
-  const employee = useContext(CompanyContext)?.orgChart?.employees.find(
-    (e) => e.desk?.sessionId === session.sessionId,
-  );
+  // In an organization it is the employee, whom the sidebar names before the Agents are read.
+  const company = useContext(CompanyContext);
+  const ours = session.orgId !== undefined && session.orgId === company?.currentOrg?.orgId;
+  const employee = ours
+    ? company?.orgChart?.employees.find((e) => e.agentId === session.agentId)
+    : undefined;
   const agentName = employee?.name ?? (known ? agentDisplayName(known) : null);
   const path = session.workspace.trim();
   const folder = isTempWorkspace(path)
