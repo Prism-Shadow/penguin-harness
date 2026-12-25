@@ -109,7 +109,7 @@ describe("saving the group settings sends what changed, and only that", () => {
     expect(providerSettingsUpdate(STORED, { ...draft, clientType: "ant-messages" })).toEqual({
       clientType: "ant-messages",
     });
-    // Back to "Not set": the group sets none.
+    // Back to none: each model decides.
     expect(providerSettingsUpdate(STORED, { ...draft, clientType: null })).toEqual({
       clientType: null,
     });

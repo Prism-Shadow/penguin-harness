@@ -46,6 +46,7 @@ import {
 } from "kubai-icons-react/line";
 
 import { S } from "../../lib/strings";
+import { holdsUnsaved } from "../../lib/frame-unsaved";
 import { requestSettings } from "../../lib/settings-request";
 import { openAppInfo, useUpdateFlow } from "../../lib/use-update-flow";
 import { useAuth } from "../../state/auth";
@@ -231,7 +232,9 @@ export function UserMenu({
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>{S.auth.logoutConfirmTitle}</AlertDialogTitle>
-            <AlertDialogDescription>{S.auth.logoutConfirmBody}</AlertDialogDescription>
+            <AlertDialogDescription>
+              {S.auth.logoutConfirmBody(holdsUnsaved())}
+            </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>{S.common.cancel}</AlertDialogCancel>

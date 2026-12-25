@@ -14,7 +14,8 @@
  * determined is the one it shows. The words for either outcome go in a toast.
  *
  * It is drawn as an `InputGroupButton`, so it goes inside an `InputGroupAddon` at the field's
- * end; the menu is the kit's, portalled, so a dialog at phone width never clips it.
+ * end; the menu is the kit's, portalled, so a dialog at phone width never clips it. On a phone the
+ * path stands under the address (`useSuffixAlign`): beside it, it left room for one letter.
  */
 import {
   DropdownMenu,
@@ -25,6 +26,7 @@ import {
   InputGroupButton,
   Spinner,
   cn,
+  useIsMobile,
 } from "@prismshadow/penguin-kit";
 import { ChevronDownIcon, TriangleAlertIcon } from "lucide-react";
 import { S } from "@prismshadow/penguin-web/internal";
@@ -53,6 +55,11 @@ export interface ProtocolFollowOption {
 
 /** The radio value of the follow row: no protocol id can take this form. */
 const FOLLOW = "\u0000follow";
+
+/** Where the path stands in the address field: at its end, or on a phone under the address. */
+export function useSuffixAlign(): "inline-end" | "block-end" {
+  return useIsMobile() ? "block-end" : "inline-end";
+}
 
 export function ProtocolSuffixMenu({
   value,
@@ -90,7 +97,9 @@ export function ProtocolSuffixMenu({
   // is something to follow, which is then what null chose.
   const name =
     value === null
-      ? (follow?.label ?? S.models.protocolUnset)
+      ? path === S.models.protocolUnset
+        ? path
+        : (follow?.label ?? S.models.protocolUnset)
       : (S.models.protocolNames[value] ?? value);
   // With nothing chosen and nothing to follow, no row is checked.
   const checked = value === null ? (follow !== undefined ? FOLLOW : "") : value;

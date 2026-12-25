@@ -10,6 +10,7 @@
  * - Given an update, the older release's image goes when the new one is unpacked, in both forms,
  *   and at a start that unpacks none.
  * - Given two needs at the same moment, it is unpacked once.
+ * - Given one that was cleaned away, as Settings offers it, the next need unpacks it again.
  * - Given an unpacking that breaks off, what it left is never taken for an image, and the next need
  *   unpacks a whole one.
  */
@@ -141,6 +142,19 @@ it("goes on saying the version that runs when an update replaces the program und
   );
   expect(image.version()).toBe(version);
   expect(imageAt(path.join(temp(), "release-image"), file).version()).not.toBe(version);
+});
+
+it("is unpacked again for the next need after someone has cleaned it away", async () => {
+  const dir = path.join(temp(), "release-image");
+  const image = imageAt(dir, body("export const cli = 1;\n"));
+  await image.ready();
+  const version = image.version();
+  fs.rmSync(path.join(dir, fs.readdirSync(dir)[0]!), { recursive: true });
+  expect(image.plan()).toBeNull();
+  expect(image.version()).toBe(version);
+
+  expect((await image.ready()).ok).toBe(true);
+  expect(image.plan()?.version).toBe(version);
 });
 
 it("is unpacked once for two needs at the same moment", async () => {
