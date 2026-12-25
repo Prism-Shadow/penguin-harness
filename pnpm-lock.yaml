@@ -1294,6 +1294,9 @@ importers:
       '@prismshadow/penguin-library-trace':
         specifier: workspace:*
         version: file:library/trace(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))
+      '@prismshadow/penguin-library-ui-rules':
+        specifier: workspace:*
+        version: link:../ui-rules
       '@prismshadow/penguin-ui':
         specifier: workspace:*
         version: link:../../packages/ui
@@ -1315,6 +1318,9 @@ importers:
       react-router:
         specifier: ^8.5.3
         version: 8.5.3(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
+      tailwindcss:
+        specifier: 4.3.2
+        version: 4.3.2
     devDependencies:
       '@penguinharness/agent-state-gitcl':
         specifier: workspace:*
@@ -1419,9 +1425,27 @@ importers:
       '@types/chrome':
         specifier: ^0.3.4
         version: 0.3.4
+      '@types/react':
+        specifier: ^19.1.0
+        version: 19.2.17
+      '@types/react-dom':
+        specifier: ^19.1.0
+        version: 19.2.3(@types/react@19.2.17)
       esbuild:
         specifier: ^0.28.1
         version: 0.28.1
+      jsdom:
+        specifier: ^30.1.2
+        version: 30.1.2(@noble/hashes@1.8.0)
+      lucide-react:
+        specifier: ^1.0.0
+        version: 1.92.0(@types/react@19.2.17)(react@19.2.7)
+      react:
+        specifier: ^19.1.0
+        version: 19.2.7
+      react-dom:
+        specifier: ^19.1.0
+        version: 19.2.7(react@19.2.7)
       typescript:
         specifier: ^5.6.0
         version: 5.9.3
@@ -1983,6 +2007,12 @@ importers:
       react-dom:
         specifier: ^19.1.0
         version: 19.2.7(react@19.2.7)
+      rollup:
+        specifier: ^4.40.0
+        version: 4.62.0
+      rollup-plugin-dts:
+        specifier: ^6.2.1
+        version: 6.5.1(rollup@4.62.0)(typescript@5.9.3)
       stylelint:
         specifier: ^16.26.1
         version: 16.26.1(supports-color@10.2.2)(typescript@5.9.3)
@@ -2268,6 +2298,48 @@ importers:
         specifier: ^2.5.0
         version: 2.9.0
 
+  packages/outer-pages:
+    devDependencies:
+      '@tailwindcss/node':
+        specifier: ^4.1.0
+        version: 4.3.2
+      '@types/node':
+        specifier: ^24.0.0
+        version: 24.13.3
+      '@types/react':
+        specifier: ^19.1.0
+        version: 19.2.17
+      '@types/react-dom':
+        specifier: ^19.1.0
+        version: 19.2.3(@types/react@19.2.17)
+      esbuild:
+        specifier: ^0.28.1
+        version: 0.28.1
+      jsdom:
+        specifier: ^30.1.2
+        version: 30.1.2(@noble/hashes@1.8.0)
+      lucide-react:
+        specifier: ^1.0.0
+        version: 1.92.0(@types/react@19.2.17)(react@19.2.7)
+      postcss:
+        specifier: ^8.5.23
+        version: 8.5.23
+      postcss-selector-parser:
+        specifier: ^7.2.1
+        version: 7.2.1
+      react:
+        specifier: ^19.1.0
+        version: 19.2.7
+      react-dom:
+        specifier: ^19.1.0
+        version: 19.2.7(react@19.2.7)
+      typescript:
+        specifier: ^5.6.0
+        version: 5.9.3
+      vitest:
+        specifier: ^4.1.12
+        version: 4.1.12(@types/node@24.13.3)(@vitest/coverage-v8@4.1.12)(jsdom@30.1.2(@noble/hashes@1.8.0))(vite@7.3.7(@types/node@24.13.3)(jiti@2.7.0)(lightningcss@1.32.0)(tsx@4.22.4)(yaml@2.9.0))
+
   packages/server:
     dependencies:
       '@hono/node-server':
@@ -2520,6 +2592,9 @@ importers:
       '@prismshadow/penguin-library-trace':
         specifier: workspace:*
         version: file:library/trace(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)(zod@4.6.7)
+      '@prismshadow/penguin-library-ui-rules':
+        specifier: workspace:*
+        version: link:../../library/ui-rules
       '@prismshadow/penguin-library-workbench':
         specifier: workspace:*
         version: file:library/workbench(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)(zod@4.6.7)
@@ -2875,6 +2950,9 @@ importers:
       '@penguinharness/task-manager':
         specifier: workspace:*
         version: link:../../plugins/task-manager
+      '@prismshadow/a2ui':
+        specifier: workspace:*
+        version: link:../a2ui
       '@prismshadow/amsp':
         specifier: workspace:*
         version: link:../amsp
@@ -4860,6 +4938,11 @@ packages:
   '@prismshadow/penguin-library-trace@file:library/trace':
     resolution: {directory: library/trace, type: directory}
     engines: {node: '>=24'}
+
+  '@prismshadow/penguin-library-ui-rules@file:library/ui-rules':
+    resolution: {directory: library/ui-rules, type: directory}
+    engines: {node: '>=24'}
+    hasBin: true
 
   '@prismshadow/penguin-library-workbench@file:library/workbench':
     resolution: {directory: library/workbench, type: directory}
@@ -13907,6 +13990,8 @@ snapshots:
       - ws
       - zod
 
+  '@prismshadow/penguin-library-ui-rules@file:library/ui-rules': {}
+
   '@prismshadow/penguin-library-workbench@file:library/workbench(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))':
     dependencies:
       '@prismshadow/amsp': file:packages/amsp
@@ -13916,6 +14001,7 @@ snapshots:
       '@prismshadow/penguin-library-session': file:library/session(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))
       '@prismshadow/penguin-library-setting': file:library/setting(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))
       '@prismshadow/penguin-library-trace': file:library/trace(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))
+      '@prismshadow/penguin-library-ui-rules': file:library/ui-rules
       '@prismshadow/penguin-ui': file:packages/ui(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))
       fflate: 0.8.3
       hono: 4.13.24
@@ -13923,6 +14009,7 @@ snapshots:
       react: 19.2.7
       react-dom: 19.2.7(react@19.2.7)
       react-router: 8.5.3(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
+      tailwindcss: 4.3.2
     transitivePeerDependencies:
       - '@modelcontextprotocol/sdk'
       - '@types/react'
@@ -13946,6 +14033,7 @@ snapshots:
       '@prismshadow/penguin-library-session': file:library/session(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)
       '@prismshadow/penguin-library-setting': file:library/setting(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)
       '@prismshadow/penguin-library-trace': file:library/trace(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)
+      '@prismshadow/penguin-library-ui-rules': file:library/ui-rules
       '@prismshadow/penguin-ui': file:packages/ui(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))
       fflate: 0.8.3
       hono: 4.13.24
@@ -13953,6 +14041,7 @@ snapshots:
       react: 19.2.7
       react-dom: 19.2.7(react@19.2.7)
       react-router: 8.5.3(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
+      tailwindcss: 4.3.2
     transitivePeerDependencies:
       - '@modelcontextprotocol/sdk'
       - '@types/react'
@@ -13976,6 +14065,7 @@ snapshots:
       '@prismshadow/penguin-library-session': file:library/session(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)(zod@4.6.7)
       '@prismshadow/penguin-library-setting': file:library/setting(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)(zod@4.6.7)
       '@prismshadow/penguin-library-trace': file:library/trace(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)(zod@4.6.7)
+      '@prismshadow/penguin-library-ui-rules': file:library/ui-rules
       '@prismshadow/penguin-ui': file:packages/ui(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))
       fflate: 0.8.3
       hono: 4.13.24
@@ -13983,6 +14073,7 @@ snapshots:
       react: 19.2.7
       react-dom: 19.2.7(react@19.2.7)
       react-router: 8.5.3(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
+      tailwindcss: 4.3.2
     transitivePeerDependencies:
       - '@modelcontextprotocol/sdk'
       - '@types/react'
@@ -14006,6 +14097,7 @@ snapshots:
       '@prismshadow/penguin-library-session': file:library/session(supports-color@10.2.2)
       '@prismshadow/penguin-library-setting': file:library/setting(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))
       '@prismshadow/penguin-library-trace': file:library/trace(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))
+      '@prismshadow/penguin-library-ui-rules': file:library/ui-rules
       '@prismshadow/penguin-ui': file:packages/ui(@types/react@19.2.17)(immer@11.2.14)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))
       fflate: 0.8.3
       hono: 4.13.24
@@ -14013,6 +14105,7 @@ snapshots:
       react: 19.2.7
       react-dom: 19.2.7(react@19.2.7)
       react-router: 8.5.3(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
+      tailwindcss: 4.3.2
     transitivePeerDependencies:
       - '@modelcontextprotocol/sdk'
       - '@types/react'
@@ -14036,6 +14129,7 @@ snapshots:
       '@prismshadow/penguin-library-session': file:library/session(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)
       '@prismshadow/penguin-library-setting': file:library/setting(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)
       '@prismshadow/penguin-library-trace': file:library/trace(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)
+      '@prismshadow/penguin-library-ui-rules': file:library/ui-rules
       '@prismshadow/penguin-ui': file:packages/ui(@types/react@19.2.17)(immer@11.2.14)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))
       fflate: 0.8.3
       hono: 4.13.24
@@ -14043,6 +14137,7 @@ snapshots:
       react: 19.2.7
       react-dom: 19.2.7(react@19.2.7)
       react-router: 8.5.3(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
+      tailwindcss: 4.3.2
     transitivePeerDependencies:
       - '@modelcontextprotocol/sdk'
       - '@types/react'
@@ -14066,6 +14161,7 @@ snapshots:
       '@prismshadow/penguin-library-session': file:library/session(supports-color@10.2.2)
       '@prismshadow/penguin-library-setting': file:library/setting(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))
       '@prismshadow/penguin-library-trace': file:library/trace(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))
+      '@prismshadow/penguin-library-ui-rules': file:library/ui-rules
       '@prismshadow/penguin-ui': file:packages/ui(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))
       fflate: 0.8.3
       hono: 4.13.24
@@ -14073,6 +14169,7 @@ snapshots:
       react: 19.2.7
       react-dom: 19.2.7(react@19.2.7)
       react-router: 8.5.3(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
+      tailwindcss: 4.3.2
     transitivePeerDependencies:
       - '@modelcontextprotocol/sdk'
       - '@types/react'
@@ -14096,6 +14193,7 @@ snapshots:
       '@prismshadow/penguin-library-session': file:library/session(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)
       '@prismshadow/penguin-library-setting': file:library/setting(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)
       '@prismshadow/penguin-library-trace': file:library/trace(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)
+      '@prismshadow/penguin-library-ui-rules': file:library/ui-rules
       '@prismshadow/penguin-ui': file:packages/ui(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))
       fflate: 0.8.3
       hono: 4.13.24
@@ -14103,6 +14201,7 @@ snapshots:
       react: 19.2.7
       react-dom: 19.2.7(react@19.2.7)
       react-router: 8.5.3(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
+      tailwindcss: 4.3.2
     transitivePeerDependencies:
       - '@modelcontextprotocol/sdk'
       - '@types/react'
@@ -14126,6 +14225,7 @@ snapshots:
       '@prismshadow/penguin-library-session': file:library/session(supports-color@10.2.2)
       '@prismshadow/penguin-library-setting': file:library/setting(supports-color@10.2.2)
       '@prismshadow/penguin-library-trace': file:library/trace(supports-color@10.2.2)
+      '@prismshadow/penguin-library-ui-rules': file:library/ui-rules
       '@prismshadow/penguin-ui': file:packages/ui(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(supports-color@10.2.2)
       fflate: 0.8.3
       hono: 4.13.24
@@ -14133,6 +14233,7 @@ snapshots:
       react: 19.2.7
       react-dom: 19.2.7(react@19.2.7)
       react-router: 8.5.3(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
+      tailwindcss: 4.3.2
     transitivePeerDependencies:
       - '@modelcontextprotocol/sdk'
       - '@types/react'
@@ -14156,6 +14257,7 @@ snapshots:
       '@prismshadow/penguin-library-session': file:library/session(supports-color@10.2.2)(ws@8.23.1)
       '@prismshadow/penguin-library-setting': file:library/setting(supports-color@10.2.2)(ws@8.23.1)
       '@prismshadow/penguin-library-trace': file:library/trace(supports-color@10.2.2)(ws@8.23.1)
+      '@prismshadow/penguin-library-ui-rules': file:library/ui-rules
       '@prismshadow/penguin-ui': file:packages/ui(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(supports-color@10.2.2)
       fflate: 0.8.3
       hono: 4.13.24
@@ -14163,6 +14265,7 @@ snapshots:
       react: 19.2.7
       react-dom: 19.2.7(react@19.2.7)
       react-router: 8.5.3(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
+      tailwindcss: 4.3.2
     transitivePeerDependencies:
       - '@modelcontextprotocol/sdk'
       - '@types/react'

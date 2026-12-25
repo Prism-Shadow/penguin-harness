@@ -49,6 +49,13 @@ export interface WorkbenchInfo {
    */
   hints: string[];
   /**
+   * What its pages make by hand though the component kit has a part for it, the worst first, each
+   * with the place and the part to write: for the Agent that writes them, never for the user. The
+   * page runs all the same. Looked for after a load that compiled them: null until then, absent
+   * where nobody looked.
+   */
+  pageHints?: string[] | null;
+  /**
    * What the current package.json declares for the App Center, with `show` as it takes effect: a
    * manifest that declares nothing, or no `show`, reads `show: true`. Absent when the declaration
    * does not hold up (a hint says why), and from a server that predates the default.
@@ -232,7 +239,12 @@ export interface AppCenterShortcut {
 export interface WorkbenchUiRuntime {
   /** Bare specifier → the runtime file it loads. */
   imports: Record<string, string>;
-  stylesheet: string;
+  /** In the order they are linked. */
+  stylesheets: string[];
+  /** The sheet of the pages' own classes, by its path under `ui/`; null when they have none. */
+  classes: string | null;
+  /** The runtime's modules the pages load, named so the browser needn't find them one by one. */
+  preload: string[];
 }
 
 /** A file of this server's page runtime, with a strong validator of its bytes. */

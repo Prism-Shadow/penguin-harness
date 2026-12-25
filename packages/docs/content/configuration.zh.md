@@ -43,7 +43,7 @@ CLI 和服务器启动时会从工作目录加载 `.env` 文件。
 Agent 用 `exec_command` 运行的命令继承宿主环境，但有以下改动：
 
 - **移除：** `PORT`、`HOST`、`FORCE_COLOR`、`CLICOLOR_FORCE` 以及所有 `PENGUIN_*` 变量。这些变量配置的是 PenguinHarness 本身，不是命令。如果不移除，`exec_command` 启动的开发服务器会读到 `PORT`，试图绑定本应留给 PenguinHarness 的端口，而不是自己另选。
-- **代理：** 在服务器运行的 Session 中，由[设置](/settings#代理选项)里的 **Agent 环境使用代理** 开关决定代理变量。关闭时移除 `HTTP_PROXY`、`HTTPS_PROXY` 和 `ALL_PROXY`；开启时注入已配置的代理地址，没有配置地址时透传宿主的变量。
+- **代理：** 在服务器运行的 Session 中，由[设置 › 服务端](/settings#代理)里的 **Agent 的命令走代理** 开关决定代理变量。关闭时移除 `HTTP_PROXY`、`HTTPS_PROXY` 和 `ALL_PROXY`；开启时注入已配置的代理地址，没有配置地址时透传宿主的变量。
 - **密钥保险柜：** 之后再叠加 Agent 的[密钥保险柜](#vault)，所以在保险柜里设置的 `PORT` 或 `PENGUIN_*` 变量确实能传给命令。
 - **控制变量：** 由服务器驱动的 Session 随后注入 `PENGUIN_API_URL`、`PENGUIN_API_TOKEN`、`PENGUIN_PROJECT_ID`、`PENGUIN_AGENT_ID` 和 `PENGUIN_SESSION_ID`（公司模式下还有 `PENGUIN_ORG_ID`），Agent 自己发起的 `penguin` 调用因此能到达运行它的服务器。这些变量会覆盖密钥保险柜里的同名条目。见 [CLI 参考](/cli)。
 - **强制：** `GIT_EDITOR`、`GIT_TERMINAL_PROMPT`、`TERM`、`PAGER` 和 `GIT_PAGER` 始终取固定值，命令不会因为等待编辑器、凭证提示或分页器而卡住。任何来源都无法覆盖它们，密钥保险柜也不例外。 命令继承已设置的 `NO_COLOR`。
@@ -630,7 +630,7 @@ frontmatter 就只有这三个字段。记忆属于哪个作用域由所在目�
 - 删除记忆时连同文件夹一起删除
 - 运行一个不是本 Session 写的脚本之前先读它的内容；密钥放在 vault 里，绝不写进文件
 
-脚本没有专用工具。运行脚本就是一次普通的 `exec_command`，和其他命令一样显示在对话中，也同样受该 Session 的沙盒、审批模式与命令策略约束。写入脚本与写入记忆的任何内容一样需要完全访问：受限的[沙盒](/settings#沙盒)会让 Agent State 保持只读。
+脚本没有专用工具。运行脚本就是一次普通的 `exec_command`，和其他命令一样显示在对话中，也同样受该 Session 的沙箱、审批模式与命令策略约束。写入脚本与写入记忆的任何内容一样需要完全访问：受限的[沙箱](/settings#沙箱)会让 Agent State 保持只读。
 
 脚本与 Agent 为自己写的 Skill 处于同一信任级别。该 Agent 此后的每个 Session 都可能运行它，能访问该 Agent 的每位 Project 成员都能在 **记忆** 标签页、附带它的那条记忆下读到它。旁边没有同名记忆的文件夹不属于任何记忆，标签页把其中的文件单独列在 **不属于任何记忆的文件** 下。
 

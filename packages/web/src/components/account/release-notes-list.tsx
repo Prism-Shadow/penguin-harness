@@ -1,5 +1,5 @@
 /**
- * Settings › About's release notes: every released version's lines, newest first, with only the
+ * Settings › General's release notes: every released version's lines, newest first, with only the
  * newest shown — the page is opened to see what this release brought, and the rest of the
  * history is one click away. The earlier versions sit behind the kit's `Fold` (`aria-expanded`,
  * `aria-controls`). Its panel stays mounted (`keepMounted`, hidden) while folded, so

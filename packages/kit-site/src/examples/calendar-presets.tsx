@@ -14,7 +14,7 @@ export function CalendarWithPresets() {
   )
 
   return (
-    <Card className="mx-auto w-fit max-w-[300px]" size="sm">
+    <Card className="mx-auto w-fit max-w-xs" size="sm">
       <CardContent>
         <Calendar
           mode="single"
@@ -26,7 +26,7 @@ export function CalendarWithPresets() {
           className="p-0 [--cell-size:--spacing(9.5)]"
         />
       </CardContent>
-      <CardFooter className="flex flex-wrap gap-2 border-t">
+      <CardFooter className="flex flex-wrap gap-2">
         {[
           { label: "Today", value: 0 },
           { label: "Tomorrow", value: 1 },

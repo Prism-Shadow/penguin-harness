@@ -28,12 +28,15 @@ export function AccessSettings({
   group,
   fold,
   onNamed,
+  onWait,
 }: {
   group: MachineGroupLayout;
   /** Where the settings for experts stand; null until the page has it. */
   fold: HTMLElement | null;
   /** Which backends' pages the checks link to. */
   onNamed: (pages: readonly string[]) => void;
+  /** Whether the list is still being read. */
+  onWait: (waits: boolean) => void;
 }) {
   const { entry, live, machine, apply, disabled } = group;
   const { read, project, reload } = useStart(machine);
@@ -70,7 +73,7 @@ export function AccessSettings({
 
   return (
     <>
-      {read.state === "reading" && <StartWaiting />}
+      {read.state === "reading" && <StartWaiting onWait={onWait} />}
       {read.state === "failed" && (
         <SettingsUnread
           name={S.plugins.thisServer}

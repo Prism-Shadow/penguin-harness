@@ -13,12 +13,8 @@
  *   press leads to where that is set, for the model the message was for.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  buildReport,
-  setReportRoute,
-  toastStore,
-  UNKNOWN_ENVIRONMENT,
-} from "@prismshadow/penguin-ui";
+import { UNKNOWN_ENVIRONMENT, buildReport, setReportRoute } from "../src/lib/report";
+import { toastStore } from "@prismshadow/penguin-ui";
 import { ApiError } from "../src/api/client";
 import { apiErrorText } from "../src/lib/api-error";
 import { toldFailure } from "../src/lib/failure";

@@ -3,13 +3,18 @@
  * user event stream (`/api/events`).
  *
  * Supports two views, defaulting to `flat`:
- * - `flat`: running/compacting sessions first, followed by the most recent idle sessions (5 by
- *   default, loaded on demand from `/api/me/tasks?idleLimit=…`).
- * - `tree`: grouped as `machine > user` → `app / direct sessions` → `session` → `process`.
+ * - `flat`: what runs first, each row with what it does now and a Stop; the idle sessions folded
+ *   under it (5 by default, more loaded on demand from `/api/me/tasks?idleLimit=…`).
+ * - `tree`: grouped as `user` → `app / direct sessions` → `session` → `process`.
+ *
+ * A row says only what differs from row to row: the Agent while there are several, where a session
+ * came from when no person started it. Ids and pids are copied from its menu. Stop ends what runs
+ * and keeps the conversation; Kill & archive, in the menu, is the other one, and asks first.
  *
  * Clicking column headers (`Status`, `Tokens`, `CPU`, `Memory`) sorts sessions. A row is a line
  * of a process list, not a link: clicking it (or focusing it) only selects it, and nothing on the
- * page leaves for another page by itself. Opening a conversation is always an explicit action —
+ * page leaves for another page by itself. The one exception is a row that waits for an approval: a
+ * click opens its question. Opening any other conversation is an explicit action —
  * the row's open button (shown on hover, focus and selection), Enter on the selected row, or
  * 「打开会话」 in its context menu (right-click, Shift+F10 or a long press). The same holds
  * for a subagent's process row and the subagent's conversation. Up and Down move the selection
@@ -22,36 +27,30 @@
  *
  * CPU and memory are sampled only while an administrator has turned collection on (the plugin's
  * setting, off by default; `systemUsage` in the answer). While it is off the two columns are not
- * drawn, and a card under the summary has an administrator's switch; a member is told who has it.
- * While it is on, stopping it is in the header's "…" menu.
+ * drawn. An administrator turns it on and off in the header's "…" menu; the title's "?" tells a
+ * member who has it.
  *
- * Composition (the kit's dashboard block): PageHeader with a Segmented view switch and the
- * refresh button, a StatGroup of outline Stats for the machine, and a Card per table: a Table
- * with sortable heads, Status in the status column, ContextMenus on the rows, and a CardFooter
- * for more idle sessions.
+ * Composition: a PageFrame; PageHeader with a Segmented view switch and the refresh button; one
+ * line of numbers; an InsetGroup for what runs and a Fold for the idle ones, each a Table in a
+ * Card, with sortable heads and ContextMenus on the rows.
  *
- * The table answers the width the page is given, not the window's (`@container/main`): under
- * 42rem — a phone, or a tablet with the navigation open — the status and figure columns fold into
+ * The table answers the width the page is given, not the window's (the PageFrame's container): under
+ * 56rem — a phone, a small window, or the largest text in a usual one — the status and figure columns fold into
  * each row (STACKED / WIDE below), so nothing the row is for is ever off-screen.
  */
 import {
-  Fragment,
   createContext,
   useCallback,
   useContext,
   useEffect,
-  useId,
   useLayoutEffect,
   useRef,
   useState,
-  type CSSProperties,
   type KeyboardEvent,
   type ReactNode,
   type Ref,
 } from "react";
 import {
-  Alert,
-  AlertDescription,
   AlertDialog,
   AlertDialogAction,
   AlertDialogCancel,
@@ -77,17 +76,19 @@ import {
   EmptyDescription,
   EmptyHeader,
   EmptyTitle,
+  Fold,
+  FoldContent,
+  FoldTrigger,
+  InsetGroup,
+  InsetGroupDescription,
+  InsetGroupLabel,
+  PageFrame,
   PageHeader,
   PageHeaderActions,
   PageHeaderContent,
   PageHeaderMore,
   PageHeaderTitle,
   InfoPopover,
-  Item,
-  ItemActions,
-  ItemContent,
-  ItemDescription,
-  ItemTitle,
   Segmented,
   SegmentedItem,
   Select,
@@ -97,15 +98,9 @@ import {
   SelectValue,
   Skeleton,
   Spinner,
-  Stat,
-  StatDescription,
-  StatGroup,
-  StatLabel,
-  StatValue,
   Status,
   StatusIcon,
   StatusLabel,
-  Switch,
   Table,
   TableBody,
   TableCell,
@@ -135,6 +130,7 @@ import {
 import {
   apiErrorText,
   formatBytes,
+  formatRelativeShort,
   navigate,
   subscribeUserEvents,
   toastApiError,
@@ -150,17 +146,20 @@ import type {
   TaskTreeResponse,
   TaskUserInfo,
 } from "../types";
-import { getTaskTree, killTaskSession, setSystemUsage, signalTaskProcess } from "./api";
+import {
+  abortSession,
+  getTaskTree,
+  killTaskSession,
+  setSystemUsage,
+  signalTaskProcess,
+} from "./api";
 import { S } from "./strings";
 import { formatCost, formatCpu, formatMemory, formatTokens, touchesTaskTree } from "./task-format";
 
 /** Shown only while the page is narrower than the table's columns need (stacked rows). */
-const STACKED = "@2xl/main:hidden";
+const STACKED = "@4xl/page-frame:hidden";
 /** Shown only while the page holds the table's columns. */
-const WIDE = "@max-2xl/main:hidden";
-
-/** The summary row: four tiles while each has 9rem, fewer columns under that. */
-const STAT_GROUP = { "--stat-min": "9rem" } as CSSProperties;
+const WIDE = "@max-4xl/page-frame:hidden";
 
 const DEFAULT_IDLE_LIMIT = 5;
 const IDLE_LIMIT_STEP = 10;
@@ -186,6 +185,25 @@ export interface SortState {
 const UsageShown = createContext(true);
 
 /**
+ * Which table a row stands in. `running` and `tree` rows can be stopped, in a column of their own;
+ * `idle` rows have nothing to stop and nothing to measure, so they have neither that column nor the
+ * CPU and memory ones.
+ */
+type TableKind = "running" | "idle" | "tree";
+const Kind = createContext<TableKind>("tree");
+
+/** Whether the rows name their Agent: only while the page lists more than one. */
+const AgentsDiffer = createContext(false);
+
+/**
+ * A session that runs: it replies, compacts or waits for an approval, or a command or a subagent of
+ * its works on in the background. The server counts by the same rule (`sessionRuns`, tree.ts).
+ */
+export function isActive(session: TaskSessionInfo): boolean {
+  return session.status !== "idle" || session.processes.some((p) => p.status !== "exited");
+}
+
+/**
  * The selected row, one across the whole page (flat or tree): a session's key is
  * `session:<sessionId>`, a process's `process:<sessionId>/<processId>`. Selecting never leaves the
  * page; it only marks the row an Enter would open.
@@ -205,6 +223,33 @@ function stepRowFocus(from: HTMLElement, step: 1 | -1): void {
   if (list === null) return;
   const rows = Array.from(list.querySelectorAll<HTMLElement>(`[${ROW_ATTRIBUTE}]`));
   rows[rows.indexOf(from) + step]?.focus();
+}
+
+/**
+ * A row that leaves the list with the keyboard's focus in it (its session was stopped, or came to
+ * its end) hands the focus to the next one, else to the one before, else to the idle ones' fold.
+ */
+function useHandsFocusOn() {
+  const row = useRef<HTMLTableRowElement>(null);
+  useLayoutEffect(() => {
+    const own = row.current;
+    return () => {
+      const list = own?.closest("[data-task-rows]");
+      if (!own || !list || !own.contains(document.activeElement)) return;
+      if (!document.activeElement?.matches(":focus-visible")) return;
+      const rows = Array.from(list.querySelectorAll<HTMLElement>(`[${ROW_ATTRIBUTE}]`));
+      const at = rows.indexOf(own);
+      const heirs = [...rows.slice(at + 1), ...rows.slice(0, at).reverse()];
+      // Once the page has drawn itself without the row, so that only what stays is asked.
+      queueMicrotask(() => {
+        const heir =
+          heirs.find((one) => one.isConnected) ??
+          list.querySelector<HTMLElement>('[data-slot="fold-trigger"]');
+        if (document.activeElement === document.body) heir?.focus();
+      });
+    };
+  }, []);
+  return row;
 }
 
 /**
@@ -238,10 +283,12 @@ function OpenRowAction({
   label,
   shown,
   onOpen,
+  className,
 }: {
   label: string;
   shown: boolean;
   onOpen: () => void;
+  className?: string;
 }) {
   return (
     <span
@@ -249,6 +296,7 @@ function OpenRowAction({
       className={cn(
         "inline-flex shrink-0 transition-opacity duration-(--duration-state) group-hover/row:opacity-100 group-focus-within/row:opacity-100 [@media(hover:none)]:opacity-100",
         shown ? "opacity-100" : "opacity-0",
+        className,
       )}
     >
       <Tooltip>
@@ -305,46 +353,21 @@ function RefreshButton({ busy, onRefresh }: { busy: boolean; onRefresh: () => vo
 
 /** The address of the switch on this page (`/tasks#collect`), for a link or an old bookmark of it. */
 const COLLECT_HASH = "#collect";
-/** How long the control an address named stays ringed. */
-const LIT_MS = 1600;
 
 /**
- * Whether the server collects CPU and memory, and an administrator's way to change it. It is the
- * plugin's own setting, so wherever else its options are drawn, the same value stands. There is one
- * control at a time: a card that says what it does while collection is off, and an entry of the
- * header's "…" menu while it is on, when the figures themselves say it. The focus goes from the one
- * to the other as they change places, and `/tasks#collect` lands on the one that is there.
+ * Whether the server collects CPU and memory, and an administrator's way to change it: an entry of
+ * the header's "…" menu. It is the plugin's own setting, so wherever else its options are drawn, the
+ * same value stands. `/tasks#collect` opens the menu it is in.
  */
 function useCollecting(
   usage: TaskSystemUsage | undefined,
   /** Reads the page again; resolves with its answer on screen. */
   refresh: () => Promise<void>,
 ) {
-  /** The value being written, until the page's own answer has it. */
-  const [writing, setWriting] = useState<boolean | null>(null);
-  const card = useRef<HTMLDivElement>(null);
+  const writing = useRef(false);
   const header = useRef<HTMLElement>(null);
-  /** The control that was pressed goes as its answer comes, with the focus in it. */
-  const moved = useRef(false);
   const landed = useRef<unknown>(null);
-  const collecting = usage?.collecting;
   const canChange = usage?.canChange === true;
-
-  const control = () =>
-    card.current?.querySelector<HTMLElement>('[role="switch"]') ??
-    header.current?.querySelector<HTMLElement>(
-      '[data-slot="page-header-actions"] [aria-haspopup="dialog"]',
-    ) ??
-    null;
-
-  useEffect(() => {
-    if (!moved.current) return;
-    moved.current = false;
-    if (document.activeElement === null || document.activeElement === document.body) {
-      // The card may be below what is on screen; the header's menu needs no scrolling to.
-      control()?.focus({ preventScroll: card.current === null });
-    }
-  }, [collecting]);
 
   // The address can be given while the page is already on screen.
   const [hash, setHash] = useState(0);
@@ -373,82 +396,26 @@ function useCollecting(
     const entry = (window.history.state as { key?: string } | null)?.key ?? "first";
     if (landed.current === entry) return;
     landed.current = entry;
-    const at = control();
-    if (at === null) return;
-    const lit = card.current ?? at;
-    lit.scrollIntoView({ block: "nearest" });
-    at.focus({ preventScroll: true });
-    lit.setAttribute("data-highlight", "");
-    const unlit = window.setTimeout(() => lit.removeAttribute("data-highlight"), LIT_MS);
-    return () => {
-      clearTimeout(unlit);
-      lit.removeAttribute("data-highlight");
-    };
+    const more = header.current?.querySelector<HTMLElement>(
+      '[data-slot="page-header-actions"] [aria-haspopup="dialog"]',
+    );
+    more?.focus({ preventScroll: true });
+    if (more?.getAttribute("aria-expanded") !== "true") more?.click();
   }, [canChange, hash]);
 
   const write = async (collect: boolean) => {
-    if (writing !== null) return;
-    setWriting(collect);
-    moved.current = true;
+    if (writing.current) return;
+    writing.current = true;
     try {
       await setSystemUsage(collect);
       await refresh();
     } catch (err) {
-      moved.current = false;
       toastApiError(err, { text: S.tasks.usageFailed(collect, apiErrorText(err)) });
     } finally {
-      setWriting(null);
+      writing.current = false;
     }
   };
-  return { card, header, on: writing ?? collecting, write };
-}
-
-/** While CPU and memory are not collected: an administrator's switch, a member's note. */
-function UsageOffCard({
-  canChange,
-  on,
-  onChange,
-  ref,
-}: {
-  canChange: boolean;
-  /** The new value at once, while it is being written; it goes back when that is refused. */
-  on: boolean;
-  /** Absent while only the card's place is kept, as the page loads. */
-  onChange?: (collect: boolean) => void;
-  ref?: Ref<HTMLDivElement>;
-}) {
-  const words = S.tasks;
-  const id = useId();
-  if (!canChange) {
-    return (
-      <Alert>
-        <AlertDescription>{words.usageOffMember}</AlertDescription>
-      </Alert>
-    );
-  }
-  return (
-    <Item
-      ref={ref}
-      variant="outline"
-      size="sm"
-      className="flex-nowrap data-highlight:ring-2 data-highlight:ring-ring"
-    >
-      <ItemContent>
-        <ItemTitle id={`${id}-name`}>{words.usage}</ItemTitle>
-        <ItemDescription id={`${id}-info`} className="line-clamp-none">
-          {words.usageInfo}
-        </ItemDescription>
-      </ItemContent>
-      <ItemActions>
-        <Switch
-          checked={on}
-          aria-labelledby={`${id}-name`}
-          aria-describedby={`${id}-info`}
-          onCheckedChange={onChange}
-        />
-      </ItemActions>
-    </Item>
-  );
+  return { header, write };
 }
 
 /** What the page holds while it reads, and what it shows when the first read fails. */
@@ -486,40 +453,12 @@ function sumSessionResources(sessions: readonly TaskSessionInfo[]): {
   };
 }
 
-/** Short tail of a session id (`session-2026-11-25-16-15-22-9efce196` → `9efce196`). */
-/**
- * Counted phrases ('2 个应用', '1 idle') joined by a separator, each phrase unbroken: a line
- * may break only between phrases, never between a count's measure word and its noun.
- */
-function Phrases({ parts, sep }: { parts: readonly string[]; sep: string }) {
-  // A separator's trailing space (en ', ') stays outside the unbroken spans, as the break point;
-  // after zh '，' the line may break on its own.
-  const mark = sep.trimEnd();
-  const gap = sep.slice(mark.length);
-  return (
-    <>
-      {parts.map((part, i) => (
-        <Fragment key={i}>
-          {i > 0 && gap}
-          <span className="whitespace-nowrap">
-            {part}
-            {i < parts.length - 1 && mark}
-          </span>
-        </Fragment>
-      ))}
-    </>
-  );
-}
-
-function shortSessionId(sessionId: string): string {
-  const dash = sessionId.lastIndexOf("-");
-  return dash >= 0 && dash < sessionId.length - 1 ? sessionId.slice(dash + 1) : sessionId;
-}
+/** A session's place by its state: replying, compacting, only a command running, idle. */
+const rank = (s: TaskSessionInfo): number =>
+  s.status === "running" ? 0 : s.status === "compacting" ? 1 : isActive(s) ? 2 : 3;
 
 /** Default monitor order: running/compacting first, then most recently active. */
 export function compareSessions(a: TaskSessionInfo, b: TaskSessionInfo): number {
-  const rank = (s: TaskSessionInfo): number =>
-    s.status === "running" ? 0 : s.status === "compacting" ? 1 : 2;
   return (
     rank(a) - rank(b) ||
     b.lastActiveAt.localeCompare(a.lastActiveAt) ||
@@ -533,8 +472,6 @@ export function compareSessionsBySort(
   b: TaskSessionInfo,
   sort: SortState,
 ): number {
-  const rank = (s: TaskSessionInfo): number =>
-    s.status === "running" ? 0 : s.status === "compacting" ? 1 : 2;
   if (sort.key === "status") {
     const diff = sort.dir === "desc" ? rank(a) - rank(b) : rank(b) - rank(a);
     if (diff !== 0) return diff;
@@ -672,9 +609,7 @@ function useTaskTree(): Loaded & {
 
   const hasActiveSession =
     state.tree?.users.some(
-      (u) =>
-        u.apps.some((a) => a.sessions.some((s) => s.status !== "idle")) ||
-        u.sessions.some((s) => s.status !== "idle"),
+      (u) => u.apps.some((a) => a.sessions.some(isActive)) || u.sessions.some(isActive),
     ) ?? false;
 
   useEffect(() => {
@@ -724,7 +659,6 @@ function runStatus(
 function statusWord(status: TaskSessionInfo["status"] | TaskProcessInfo["status"]): string {
   const words = S.tasks;
   if (status === "running") return words.running;
-  if (status === "compacting") return words.compacting;
   if (status === "pending") return words.pending;
   if (status === "exited") return words.exited;
   return words.idle;
@@ -739,7 +673,8 @@ function TasksHeader({
   usageShown,
   refreshing,
   onRefresh,
-  onStopCollecting,
+  usage,
+  onCollect,
   ref,
 }: {
   viewMode: ViewMode;
@@ -750,8 +685,9 @@ function TasksHeader({
   usageShown: boolean;
   refreshing: boolean;
   onRefresh: () => void;
-  /** Turns the collection of CPU and memory off; null while it is off, and for a member. */
-  onStopCollecting: (() => void) | null;
+  /** Whether CPU and memory are collected, and whether this person may change it. */
+  usage: TaskSystemUsage | undefined;
+  onCollect: (collect: boolean) => void;
   ref: Ref<HTMLElement>;
 }) {
   const words = S.tasks;
@@ -788,7 +724,11 @@ function TasksHeader({
         <PageHeaderContent>
           <PageHeaderTitle className="flex items-center gap-1">
             {words.title}
-            <InfoPopover subject={words.title}>{words.info}</InfoPopover>
+            <InfoPopover subject={words.title}>
+              {words.info}
+              {usage?.canChange === true && ` ${words.usageInfo}`}
+              {usage?.canChange === false && !usage.collecting && ` ${words.usageOffMember}`}
+            </InfoPopover>
           </PageHeaderTitle>
         </PageHeaderContent>
         <PageHeaderActions>
@@ -848,11 +788,11 @@ function TasksHeader({
             <SegmentedItem value="tree">{words.viewTree}</SegmentedItem>
           </Segmented>
           <RefreshButton busy={refreshing} onRefresh={onRefresh} />
-          {onStopCollecting !== null && (
+          {usage?.canChange === true && (
             <PageHeaderMore>
-              <Button size="sm" variant="outline" onClick={onStopCollecting}>
+              <Button size="sm" variant="outline" onClick={() => onCollect(!usage.collecting)}>
                 <GaugeIcon />
-                {words.usageStop}
+                {usage.collecting ? words.usageStop : words.usage}
               </Button>
             </PageHeaderMore>
           )}
@@ -862,111 +802,138 @@ function TasksHeader({
   );
 }
 
-/** The counts that decide how the page wraps, and whether the usage card stands (0 none, 1 to a member, 2 to an administrator). */
+/** What the page's line of numbers counts. */
 interface Counts {
   users: number;
   apps: number;
   running: number;
-  shownIdle: number;
   idle: number;
   processes: number;
-  requests: number;
-  notice: number;
 }
-
-/** A first visit: collection is off until somebody turns it on. */
-const USUAL: Counts = {
-  users: 1,
-  apps: 0,
-  running: 0,
-  shownIdle: 5,
-  idle: 5,
-  processes: 0,
-  requests: 10,
-  notice: 2,
-};
 
 function countTree(tree: TaskTreeResponse): Counts {
   const shown = tree.users.flatMap((u) => [...u.apps.flatMap((a) => a.sessions), ...u.sessions]);
-  const running = shown.filter((s) => s.status !== "idle").length;
-  const shownIdle = shown.length - running;
-  const usage = tree.systemUsage;
+  const running = shown.filter(isActive).length;
   return {
     users: tree.users.length,
     apps: tree.users.reduce((n, u) => n + u.apps.length, 0),
     running,
-    shownIdle,
-    idle: tree.idleTotal ?? shownIdle,
-    processes: shown.reduce((n, s) => n + s.processes.length, 0),
-    requests: tree.tokens.requests,
-    notice: (usage?.collecting ?? true) ? 0 : usage?.canChange === true ? 2 : 1,
+    idle: tree.idleTotal ?? shown.length - running,
+    processes: shown.reduce(
+      (n, s) => n + s.processes.filter((p) => p.status !== "exited").length,
+      0,
+    ),
   };
 }
 
-/** This browser's last counts: the places kept while the page loads are as large as what stood there then. */
+/** This browser's last number of rows: the places kept while the page loads are as many. */
 const LAST_COUNTS_KEY = "penguin_tasks_counts";
-function lastCounts(): Counts {
-  const counts = { ...USUAL };
+function lastRows(): { running: number; idle: number } {
   try {
     const kept = JSON.parse(localStorage.getItem(LAST_COUNTS_KEY) ?? "{}") as Partial<Counts>;
-    for (const key of Object.keys(counts) as Array<keyof Counts>) {
-      const value = kept[key];
-      if (typeof value === "number" && Number.isFinite(value)) counts[key] = value;
-    }
+    const rows = (n: unknown): number =>
+      typeof n === "number" && Number.isFinite(n) ? Math.min(20, Math.max(0, n)) : 0;
+    return { running: rows(kept.running), idle: rows(kept.idle) };
   } catch {
-    // Nothing readable was kept: the usual counts.
+    // Nothing readable was kept.
+    return { running: 0, idle: 0 };
   }
-  return counts;
 }
 
-/** The machine's readings, as the dashboard block's row of stats; before the first answer, their places. */
-function Readings({ tree, counts }: { tree: TaskTreeResponse | null; counts: Counts }) {
+const NO_TOKENS: TaskTokens = {
+  cacheRead: 0,
+  cacheWrite: 0,
+  output: 0,
+  total: 0,
+  requests: 0,
+  cost: null,
+};
+
+/** The page's own parts with nothing in them, so the rows arrive where their places stood. */
+function LoadingRows() {
+  const [rows] = useState(lastRows);
+  const words = S.tasks;
+  const active = rows.running > 0;
+  const count = active ? rows.running : Math.min(DEFAULT_IDLE_LIMIT, rows.idle || 1);
+  const sessions = Array.from({ length: count }, (_, i): TaskSessionInfo => ({
+    sessionId: `loading-${i}`,
+    agentId: "",
+    agentName: "",
+    title: null,
+    status: active ? "running" : "idle",
+    source: "user",
+    createdAt: "",
+    lastActiveAt: new Date(0).toISOString(),
+    tokens: NO_TOKENS,
+    cpu: null,
+    memory: null,
+    processes: [],
+  }));
+  const table = (
+    <Skeleton className="rounded-xl">
+      <SessionTable
+        kind={active ? "running" : "idle"}
+        sort={{ key: "status", dir: "desc" }}
+        onSort={() => undefined}
+      >
+        {sessions.map((session) => (
+          <SessionRows key={session.sessionId} session={session} onRefresh={() => undefined} />
+        ))}
+      </SessionTable>
+    </Skeleton>
+  );
+  return (
+    <>
+      <Skeleton className="h-5 w-80 max-w-full" />
+      {active ? (
+        <InsetGroup>
+          <InsetGroupLabel>{words.runningCount(count)}</InsetGroupLabel>
+          {table}
+        </InsetGroup>
+      ) : (
+        <>
+          <Skeleton className="w-fit">
+            <InsetGroupDescription>{words.nothingRuns}</InsetGroupDescription>
+          </Skeleton>
+          <Fold open>
+            <Skeleton className="w-fit">
+              <FoldTrigger>{words.idleCount(count)}</FoldTrigger>
+            </Skeleton>
+            <FoldContent className="pt-2">{table}</FoldContent>
+          </Fold>
+        </>
+      )}
+    </>
+  );
+}
+
+/** The numbers over all the rows, in one quiet line: what was used, by how much, on which machine. */
+function Readings({ tree }: { tree: TaskTreeResponse }) {
   const formatMoney = useFormatMoney();
   const words = S.tasks;
-  const { users, apps, running, shownIdle, idle, processes, requests } = counts;
-  const tiles = [
-    <Stat key="machine" variant="outline">
-      <StatLabel>{words.machine}</StatLabel>
-      {/* A name among figures: the UI face, cut with its whole text a hover away. */}
-      <StatValue className="min-w-0">
-        <Truncate>{tree?.machine ?? "0"}</Truncate>
-      </StatValue>
-      <StatDescription>
-        <Phrases parts={words.machineSummary(users, apps)} sep={words.listSep} />
-      </StatDescription>
-    </Stat>,
-    <Stat key="tokens" variant="outline">
-      <StatLabel>{words.totalTokens}</StatLabel>
-      <StatValue className="tabular-nums">{formatTokens(tree?.tokens.total ?? 0)}</StatValue>
-      <StatDescription>{words.requestCount(requests)}</StatDescription>
-    </Stat>,
-    <Stat key="cost" variant="outline">
-      <StatLabel>{words.totalCost}</StatLabel>
-      <StatValue className="tabular-nums">
-        {formatCost(tree?.tokens.cost ?? null, formatMoney, words.unmeasured)}
-      </StatValue>
-    </Stat>,
-    <Stat key="sessions" variant="outline">
-      <StatLabel>{words.sessionCount}</StatLabel>
-      <StatValue className="tabular-nums">{running + idle}</StatValue>
-      <StatDescription className="flex flex-wrap gap-x-3 gap-y-1">
-        <span>
-          <Phrases parts={words.sessionBreakdown(running, shownIdle, idle)} sep={words.listSep} />
-        </span>
-        <span className="whitespace-nowrap">{words.processCount(processes)}</span>
-      </StatDescription>
-    </Stat>,
-  ];
+  const { users, apps, running, idle, processes } = countTree(tree);
+  const readings = [
+    words.figureTokens(formatTokens(tree.tokens.total)),
+    words.requestCount(tree.tokens.requests),
+    tree.tokens.cost !== null &&
+      words.costOf(formatCost(tree.tokens.cost, formatMoney, words.unmeasured)),
+    running + idle > 0 && words.userSessions(running + idle),
+    processes > 0 && words.processCount(processes),
+    apps > 0 && words.appCount(apps),
+    users > 1 && words.userCount(users),
+    tree.machine,
+  ].filter((reading): reading is string => typeof reading === "string");
   return (
-    <StatGroup columns={4} style={STAT_GROUP} aria-busy={tree === null || undefined}>
-      {tree === null
-        ? tiles.map((tile) => (
-            <Skeleton key={tile.key} className="rounded-xl">
-              {tile}
-            </Skeleton>
-          ))
-        : tiles}
-    </StatGroup>
+    <div
+      data-testid="task-readings"
+      className="flex flex-wrap gap-x-4 gap-y-1 px-4 text-sm text-muted-foreground tabular-nums"
+    >
+      {readings.map((reading) => (
+        <span key={reading} className="min-w-0 wrap-anywhere">
+          {reading}
+        </span>
+      ))}
+    </div>
   );
 }
 
@@ -981,16 +948,6 @@ export function TaskManagerPage() {
   const scroller = useRef<HTMLDivElement>(null);
   const words = S.tasks;
 
-  const manualRefresh = useCallback(() => {
-    setRefreshing(true);
-    const started = Date.now();
-    void refresh().then(() => {
-      const rest = Math.max(0, MIN_REFRESH_BUSY_MS - (Date.now() - started));
-      setTimeout(() => setRefreshing(false), rest);
-    });
-  }, [refresh]);
-
-  const [before] = useState(lastCounts);
   useEffect(() => {
     if (tree === null) return;
     try {
@@ -999,6 +956,24 @@ export function TaskManagerPage() {
       // Storage is full or shut: the next visit keeps the usual places.
     }
   }, [tree]);
+
+  // The idle ones are folded away while something runs. With nothing running as the page opens they
+  // are all there is; after that the fold is the person's own, whatever starts or ends.
+  const [idleOpen, setIdleOpen] = useState<boolean | null>(null);
+  if (tree !== null && idleOpen === null) setIdleOpen(countTree(tree).running === 0);
+  const openIdle = (open: boolean) => {
+    setIdleOpen(open);
+    if (!open && idleLimit > DEFAULT_IDLE_LIMIT) collapseIdle();
+  };
+
+  const manualRefresh = useCallback(() => {
+    setRefreshing(true);
+    const started = Date.now();
+    void refresh().then(() => {
+      const rest = Math.max(0, MIN_REFRESH_BUSY_MS - (Date.now() - started));
+      setTimeout(() => setRefreshing(false), rest);
+    });
+  }, [refresh]);
 
   const retryFirst = () => {
     if (retrying) return;
@@ -1034,30 +1009,25 @@ export function TaskManagerPage() {
       usageShown={tree?.systemUsage?.collecting ?? true}
       refreshing={refreshing}
       onRefresh={manualRefresh}
-      onStopCollecting={
-        usage?.collecting === true && usage.canChange ? () => void collecting.write(false) : null
-      }
+      usage={usage}
+      onCollect={(collect) => void collecting.write(collect)}
     />
   );
-  // The dashboard block's frame: the page scrolls, and its rows answer the width it is given.
-  const frame =
-    "@container/main flex h-full flex-col gap-4 overflow-y-auto p-4 outline-none *:shrink-0 md:gap-6 lg:p-6";
-
   // One frame, whatever stands in it: a header that was drawn anew as the first data came would close
   // its open menu and lose the focus.
   const page = (content: ReactNode, usageShown: boolean) => (
     <Selection.Provider value={{ selected, select: setSelected }}>
       <UsageShown.Provider value={usageShown}>
-        <div
+        <PageFrame
           ref={scroller}
           tabIndex={-1}
           data-pane-scroller
-          className={frame}
+          className="outline-none"
           data-task-rows={tree === null ? undefined : ""}
         >
           {header}
           {content}
-        </div>
+        </PageFrame>
       </UsageShown.Provider>
     </Selection.Provider>
   );
@@ -1086,13 +1056,7 @@ export function TaskManagerPage() {
           <span role="status" className="sr-only">
             {words.loading}
           </span>
-          <Readings tree={null} counts={before} />
-          {before.notice > 0 && (
-            <Skeleton className="rounded-lg">
-              <UsageOffCard canChange={before.notice === 2} on={false} />
-            </Skeleton>
-          )}
-          <Skeleton className="h-64 rounded-xl" />
+          <LoadingRows />
         </>
       ),
       true,
@@ -1102,14 +1066,15 @@ export function TaskManagerPage() {
   const allShownSessions = tree.users
     .flatMap((u) => [...u.apps.flatMap((a) => a.sessions), ...u.sessions])
     .sort((a, b) => compareSessionsBySort(a, b, sort));
+  const running = allShownSessions.filter(isActive);
+  const idle = allShownSessions.filter((s) => !isActive(s));
   /** The flat list has no app header: a page's Session says which app opened it. */
   const appNames = new Map(
     tree.users.flatMap((u) => u.apps.map((a) => [a.pageId, a.workbenchName] as const)),
   );
-  const shownIdleCount = allShownSessions.filter((s) => s.status === "idle").length;
-  const idleTotal = tree.idleTotal ?? shownIdleCount;
-  const remainingIdleCount = Math.max(0, idleTotal - shownIdleCount);
-  const canCollapseIdle = idleLimit > DEFAULT_IDLE_LIMIT && shownIdleCount > DEFAULT_IDLE_LIMIT;
+  const idleTotal = tree.idleTotal ?? idle.length;
+  const remainingIdleCount = Math.max(0, idleTotal - idle.length);
+  const canCollapseIdle = idleLimit > DEFAULT_IDLE_LIMIT && idle.length > DEFAULT_IDLE_LIMIT;
   const usageShown = tree.systemUsage?.collecting ?? true;
 
   const idleMore = (
@@ -1122,18 +1087,12 @@ export function TaskManagerPage() {
     />
   );
 
-  return page(
-    <>
-      <Readings tree={tree} counts={countTree(tree)} />
-      {usage?.collecting === false && (
-        <UsageOffCard
-          ref={collecting.card}
-          canChange={usage.canChange}
-          on={collecting.on === true}
-          onChange={(collect) => void collecting.write(collect)}
-        />
-      )}
+  const agentsDiffer = new Set(allShownSessions.map((s) => s.agentId)).size > 1;
 
+  return page(
+    <AgentsDiffer.Provider value={agentsDiffer}>
+      {/* What was spent stands also when its conversations are gone from the list. */}
+      {(allShownSessions.length > 0 || tree.tokens.requests > 0) && <Readings tree={tree} />}
       {allShownSessions.length === 0 ? (
         <Empty>
           <EmptyHeader>
@@ -1147,13 +1106,14 @@ export function TaskManagerPage() {
           </EmptyContent>
         </Empty>
       ) : viewMode === "flat" ? (
-        // The Sessions stat above already counts them, so the table's card has no header.
-        <Card>
-          <CardContent>
-            <Table className="@max-2xl/main:table-fixed">
-              <SessionTableHeader sort={sort} onSort={handleSort} />
-              <TableBody>
-                {allShownSessions.map((session) => (
+        <>
+          {running.length === 0 ? (
+            <InsetGroupDescription>{words.nothingRuns}</InsetGroupDescription>
+          ) : (
+            <InsetGroup>
+              <InsetGroupLabel>{words.runningCount(running.length)}</InsetGroupLabel>
+              <SessionTable kind="running" sort={sort} onSort={handleSort}>
+                {running.map((session) => (
                   <SessionRows
                     key={session.sessionId}
                     session={session}
@@ -1161,16 +1121,31 @@ export function TaskManagerPage() {
                     appNames={appNames}
                   />
                 ))}
-              </TableBody>
-            </Table>
-          </CardContent>
-          {idleMore}
-        </Card>
+              </SessionTable>
+            </InsetGroup>
+          )}
+          {idle.length > 0 && (
+            <Fold open={idleOpen ?? false} onOpenChange={openIdle}>
+              <FoldTrigger data-testid="idle-sessions">{words.idleCount(idleTotal)}</FoldTrigger>
+              <FoldContent className="pt-2">
+                <SessionTable kind="idle" sort={sort} onSort={handleSort} footer={idleMore}>
+                  {idle.map((session) => (
+                    <SessionRows
+                      key={session.sessionId}
+                      session={session}
+                      onRefresh={retry}
+                      appNames={appNames}
+                    />
+                  ))}
+                </SessionTable>
+              </FoldContent>
+            </Fold>
+          )}
+        </>
       ) : (
         tree.users.map((user, index) => (
           <UserCard
             key={user.userId}
-            machine={tree.machine}
             user={user}
             sort={sort}
             onSort={handleSort}
@@ -1179,20 +1154,60 @@ export function TaskManagerPage() {
           />
         ))
       )}
-    </>,
+    </AgentsDiffer.Provider>,
     usageShown,
   );
 }
 
+/** A table of sessions in its card, with what loads more of them under it. */
+function SessionTable({
+  kind,
+  sort,
+  onSort,
+  footer,
+  children,
+}: {
+  kind: TableKind;
+  sort: SortState;
+  onSort: (key: SortKey) => void;
+  footer?: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <Kind.Provider value={kind}>
+      <Card size="sm">
+        <CardContent>
+          <Table className="@max-4xl/page-frame:table-fixed">
+            <SessionTableHeader sort={sort} onSort={onSort} />
+            <TableBody>{children}</TableBody>
+          </Table>
+        </CardContent>
+        {footer}
+      </Card>
+    </Kind.Provider>
+  );
+}
+
+/** Whether the CPU and memory columns stand in this table. */
+function useUsageColumns(): boolean {
+  const shown = useContext(UsageShown);
+  return useContext(Kind) !== "idle" && shown;
+}
+
 /**
- * The session table's head: the session column, then the four sortable figures. A sortable head
- * is a ghost button inside the header cell, which carries `aria-sort`.
+ * The session table's head: the session column, then the sortable figures. A sortable head is a
+ * ghost button inside the header cell, which carries `aria-sort`.
  */
 function SessionTableHeader({ sort, onSort }: { sort: SortState; onSort: (key: SortKey) => void }) {
   const words = S.tasks;
-  const usageShown = useContext(UsageShown);
+  const kind = useContext(Kind);
+  const usageShown = useUsageColumns();
   const cols: readonly { key: SortKey; label: string; className: string }[] = [
-    { key: "status", label: words.colStatus, className: "w-28" },
+    {
+      key: "status",
+      label: kind === "idle" ? words.colLastActive : words.colStatus,
+      className: "w-28",
+    },
     { key: "tokens", label: words.colTokens, className: "w-24 text-end" },
     // While CPU and memory are not collected their columns are not drawn at all.
     ...(usageShown
@@ -1202,7 +1217,7 @@ function SessionTableHeader({ sort, onSort }: { sort: SortState; onSort: (key: S
         ]
       : []),
   ];
-  // Stacked, every column but the first folds into its row (RowStatus, RowFigures), so the head
+  // Stacked, every column but the first folds into its row (RowStatus, UsageLine), so the head
   // would name one column: it goes, and the header's select sorts.
   return (
     <TableHeader className={WIDE}>
@@ -1232,6 +1247,11 @@ function SessionTableHeader({ sort, onSort }: { sort: SortState; onSort: (key: S
             </TableHead>
           );
         })}
+        {kind !== "idle" && (
+          <TableHead className="w-32">
+            <span className="sr-only">{words.stop}</span>
+          </TableHead>
+        )}
       </TableRow>
     </TableHeader>
   );
@@ -1240,7 +1260,7 @@ function SessionTableHeader({ sort, onSort }: { sort: SortState; onSort: (key: S
 /** A row's CPU and memory cells (wide rows), or nothing while collection is off. */
 function UsageCells({ cpu, memory }: { cpu: number | null; memory: number | null }) {
   const words = S.tasks;
-  if (!useContext(UsageShown)) return null;
+  if (!useUsageColumns()) return null;
   return (
     <>
       <TableCell className={cn("text-end tabular-nums text-muted-foreground", WIDE)}>
@@ -1258,7 +1278,7 @@ function UsageCells({ cpu, memory }: { cpu: number | null; memory: number | null
  * 96 MB"), shown only while the rows are stacked. A figure nobody could take is left out, and a row
  * with none to show draws no line at all: a line of dashes would only spend a row on nothing.
  */
-function RowFigures({
+function UsageLine({
   tokens,
   cpu,
   memory,
@@ -1271,7 +1291,7 @@ function RowFigures({
 }) {
   const words = S.tasks;
   // While CPU and memory are not collected, their figures are not shown at all.
-  const usageShown = useContext(UsageShown);
+  const usageShown = useUsageColumns();
   const measured = (value: string) => value !== words.unmeasured;
   const figures = [
     measured(tokens) && words.figureTokens(tokens),
@@ -1282,20 +1302,121 @@ function RowFigures({
   return (
     <span
       data-testid="row-figures"
-      className={cn(
-        "block truncate text-xs text-muted-foreground tabular-nums",
-        STACKED,
-        className,
-      )}
+      className={cn("block min-w-0 text-xs text-muted-foreground tabular-nums", STACKED, className)}
     >
       {figures.join(" · ")}
     </span>
   );
 }
 
-/** A row's state at the end of its first line, shown only while the rows are stacked. */
-function RowStatus({ status }: { status: TaskSessionInfo["status"] | TaskProcessInfo["status"] }) {
-  return <StateMark status={status} className={cn("ms-auto shrink-0 text-xs", STACKED)} />;
+/** A stacked row's last line: its state, then its figures. */
+function RowReadings({ children, className }: { children: ReactNode; className?: string }) {
+  return (
+    <span
+      className={cn(
+        "flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs",
+        STACKED,
+        className,
+      )}
+    >
+      {children}
+    </span>
+  );
+}
+
+/**
+ * What a session is at: waiting for an approval, or running (what it does stands under its title);
+ * idle, when it last did something.
+ */
+function SessionState({ session, className }: { session: TaskSessionInfo; className?: string }) {
+  if (!isActive(session)) {
+    return (
+      <span className={cn("text-muted-foreground", className)}>
+        {formatRelativeShort(session.lastActiveAt)}
+      </span>
+    );
+  }
+  return (
+    <StateMark status={waitsForAnswer(session) ? "pending" : "running"} className={className} />
+  );
+}
+
+/** Whether a call of the session waits for its approval. */
+const waitsForAnswer = (session: TaskSessionInfo): boolean =>
+  session.processes.some((p) => p.status === "pending");
+
+/** Stops what a session does now; the conversation stays. */
+function useStopSession(session: TaskSessionInfo, onRefresh: () => void) {
+  const [stopping, setStopping] = useState(false);
+  const stop = async () => {
+    if (stopping) return;
+    setStopping(true);
+    try {
+      if (session.status !== "idle") await abortSession(session.sessionId);
+      else
+        await Promise.all(
+          session.processes
+            .filter((p) => p.status !== "exited")
+            .map((p) => signalTaskProcess(session.sessionId, p.id, "SIGTERM")),
+        );
+    } catch (err) {
+      toastApiError(err, { text: S.tasks.stopFailed(apiErrorText(err)) });
+    } finally {
+      setStopping(false);
+      onRefresh();
+    }
+  };
+  return { stopping, stop };
+}
+
+/** What Stop ends, in its own words: the reply, or between two replies what works on behind it. */
+function stopWord(session: TaskSessionInfo): string {
+  const words = S.tasks;
+  if (session.status !== "idle") return words.stop;
+  const left = session.processes.filter((p) => p.status !== "exited");
+  const commands = left.filter((p) => p.kind === "background").length;
+  if (commands === left.length) return words.stopCommands(commands);
+  return commands === 0 ? words.stopSubagents(left.length) : words.stopAll;
+}
+
+function StopButton({
+  word,
+  title,
+  stopping,
+  onStop,
+  className,
+  "data-testid": testId = "task-stop",
+}: {
+  word: string;
+  title: string;
+  stopping: boolean;
+  onStop: () => void;
+  className?: string;
+  "data-testid"?: string;
+}) {
+  return (
+    <Button
+      variant="outline"
+      size="sm"
+      data-testid={testId}
+      aria-label={S.tasks.stopNamed(word, title)}
+      aria-busy={stopping || undefined}
+      className={className}
+      onClick={(event) => {
+        event.stopPropagation();
+        onStop();
+      }}
+    >
+      {stopping && <Spinner data-icon="inline-start" />}
+      {word}
+    </Button>
+  );
+}
+
+/** The table's last cell: Stop, where something runs. A stacked row has it beside its figures. */
+function StopCell({ children }: { children?: ReactNode }) {
+  if (useContext(Kind) === "idle") return null;
+  return <TableCell className={cn("w-32 text-end", WIDE)}>{children}</TableCell>;
 }
 
 /**
@@ -1339,14 +1460,14 @@ function IdleMore({
     <CardFooter className="flex flex-wrap gap-2">
       {remainingIdleCount > 0 && (
         <Button
-          variant="outline"
+          variant="ghost"
           size="sm"
           data-testid="expand-idle-sessions"
           disabled={loadingMore}
           onClick={onExpandIdle}
         >
           {loadingMore && <Spinner />}
-          {words.showMoreIdle(remainingIdleCount)}
+          {words.showMoreIdle}
         </Button>
       )}
       {canCollapseIdle && (
@@ -1364,19 +1485,27 @@ function IdleMore({
   );
 }
 
+/** Whether another page of the same app stands beside this one. */
+const sameApp = (apps: readonly TaskAppInfo[], app: TaskAppInfo): boolean =>
+  apps.some(
+    (other) =>
+      other.pageId !== app.pageId &&
+      other.workbenchName === app.workbenchName &&
+      other.projectId === app.projectId &&
+      other.agentId === app.agentId,
+  );
+
 /**
- * One `machine > user` card of the tree view: its apps and its direct sessions, each a group row
+ * One user's card of the tree view: its apps and its direct sessions, each a group row
  * that folds the sessions under it.
  */
 function UserCard({
-  machine,
   user,
   sort,
   onSort,
   onRefresh,
   footer,
 }: {
-  machine: string;
   user: TaskUserInfo;
   sort: SortState;
   onSort: (key: SortKey) => void;
@@ -1389,20 +1518,16 @@ function UserCard({
   const sorted = (sessions: readonly TaskSessionInfo[]) =>
     [...sessions].sort((a, b) => compareSessionsBySort(a, b, sort));
   return (
-    <Card>
+    <Card size="sm">
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
           <UserIcon className="size-4 text-muted-foreground" />
-          <span className="font-mono">{user.userId}</span>
+          <span>{user.userId}</span>
         </CardTitle>
-        <CardDescription className="flex flex-wrap gap-x-3">
-          {/* The machine only where it says something the user's name does not. */}
-          {machine !== user.userId && <span>{machine}</span>}
-          <span>{words.userSessions(sessionCount)}</span>
-        </CardDescription>
+        <CardDescription>{words.userSessions(sessionCount)}</CardDescription>
       </CardHeader>
       <CardContent>
-        <Table className="@max-2xl/main:table-fixed">
+        <Table className="@max-4xl/page-frame:table-fixed">
           <SessionTableHeader sort={sort} onSort={onSort} />
           <TableBody>
             {user.apps.map((app) => (
@@ -1413,7 +1538,7 @@ function UserCard({
                 meta={words.appMeta(app.projectName ?? app.projectId, app.agentName)}
                 inApp
                 // Two pages of one app share its name, Project and Agent: the page tells them apart.
-                id={app.pageId}
+                {...(sameApp(user.apps, app) ? { id: app.pageId } : {})}
                 tokens={app.tokens}
                 sessions={sorted(app.sessions)}
                 onRefresh={onRefresh}
@@ -1461,14 +1586,15 @@ function SessionGroup({
   sessions: readonly TaskSessionInfo[];
   onRefresh: () => void;
 }) {
-  const [open, setOpen] = useState(true);
+  // Folded where nothing runs, as the page opens; after that it is the person's own.
+  const [open, setOpen] = useState(() => sessions.some(isActive));
   const words = S.tasks;
   const resources = sumSessionResources(sessions);
   return (
     <>
       <TableRow
         data-testid="task-group-row"
-        className="cursor-pointer bg-muted/50"
+        className="cursor-pointer"
         onClick={() => setOpen((prev) => !prev)}
       >
         <TableCell className="whitespace-normal">
@@ -1494,13 +1620,13 @@ function SessionGroup({
               {words.userSessions(sessions.length)}
             </span>
             {(meta !== undefined || id !== undefined) && (
-              <span className="flex min-w-0 items-center gap-x-2 text-xs text-muted-foreground @max-2xl/main:basis-full @max-2xl/main:ps-6">
+              <span className="flex min-w-0 items-center gap-x-2 text-xs text-muted-foreground @max-4xl/page-frame:basis-full @max-4xl/page-frame:ps-6">
                 {meta !== undefined && <Truncate className="min-w-0">{meta}</Truncate>}
-                {id !== undefined && <span className="shrink-0 font-mono">{id}</span>}
+                {id !== undefined && <span className="shrink-0">{id}</span>}
               </span>
             )}
           </div>
-          <RowFigures
+          <UsageLine
             className="mt-1 ps-6"
             tokens={formatTokens(tokens.total)}
             cpu={formatCpu(resources.cpu, words.unmeasured)}
@@ -1514,6 +1640,7 @@ function SessionGroup({
           {formatTokens(tokens.total)}
         </TableCell>
         <UsageCells cpu={resources.cpu} memory={resources.memory} />
+        <StopCell />
       </TableRow>
       {open &&
         sessions.map((session) => (
@@ -1529,15 +1656,14 @@ function SessionGroup({
 }
 
 /**
- * What opened a Session, in words, or null: a person (`user`), the CLI (`cli`), or in the flat
- * list the app whose page did. A raw source id is never shown: inside an app's group the header
+ * What opened a Session, in words, or null: the CLI (`cli`), or in the flat list the app whose page
+ * did. A person's own chat is the usual case, and says nothing. A raw source id is never shown: inside an app's group the header
  * is the page, and any other kind says nothing a reader can use.
  */
 function originWords(
   source: string,
   appNames: ReadonlyMap<string, string> | undefined,
 ): string | null {
-  if (source === "user") return S.tasks.startedByYou;
   if (source === "cli") return S.tasks.fromCli;
   const app = appNames?.get(source);
   return app === undefined ? null : S.tasks.fromApp(app);
@@ -1545,7 +1671,8 @@ function originWords(
 
 /**
  * One session's row and, while unfolded, its processes' rows.
- * - Clicking or focusing the row selects it; it never navigates.
+ * - Clicking or focusing the row selects it. Only a click on one that waits for an approval also
+ *   opens it, at the question.
  * - The open button after the title, Enter on the row, or 「打开会话」 in the context menu opens
  *   `/chat/<sessionId>` in this window; the menu also opens it in a new tab.
  * - Right-click, Shift+F10, the ContextMenu key or a long press opens the session's menu.
@@ -1569,14 +1696,23 @@ function SessionRows({
   // Kill & archive cannot be taken back (its processes stop, a reply is cut off): it confirms first.
   const [confirmKill, setConfirmKill] = useState(false);
   const longPress = useLongPressGuard();
+  const row = useHandsFocusOn();
   const words = S.tasks;
   const { selected, select } = useContext(Selection);
   const rowKey = `session:${session.sessionId}`;
   const isSelected = selected === rowKey;
   const hasProcesses = session.processes.length > 0;
+  const active = isActive(session);
+  const agentNamed = useContext(AgentsDiffer) && showAgent;
+  const { stopping, stop } = useStopSession(session, onRefresh);
   const sessionTitle = session.title ?? words.untitledSession;
   const origin = showAgent ? originWords(session.source, appNames) : null;
-  const sessionPath = `/chat/${encodeURIComponent(session.sessionId)}`;
+  const stopProps = active
+    ? { word: stopWord(session), title: sessionTitle, stopping, onStop: () => void stop() }
+    : null;
+  const waits = waitsForAnswer(session);
+  // One that waits opens at its question, wherever its transcript was left.
+  const sessionPath = `/chat/${encodeURIComponent(session.sessionId)}${waits ? "#question" : ""}`;
   const openSession = () => navigate(sessionPath);
 
   const setProcessesOpen = (next: boolean) => {
@@ -1600,6 +1736,7 @@ function SessionRows({
     <>
       <ContextMenu onOpenChange={longPress.onOpenChange}>
         <ContextMenuTrigger
+          ref={row}
           render={<TableRow />}
           // The row is the keyboard stop: focus selects it, Enter opens it, Shift+F10 its menu.
           tabIndex={0}
@@ -1608,13 +1745,14 @@ function SessionRows({
           data-session-id={session.sessionId}
           aria-current={isSelected || undefined}
           data-state={isSelected ? "selected" : undefined}
-          className="group/row cursor-default"
+          className={cn("group/row", waits ? "cursor-pointer" : "cursor-default")}
           onFocus={(e) => {
             if (e.target === e.currentTarget) select(rowKey);
           }}
           onClick={() => {
             if (longPress.consumed()) return;
             select(rowKey);
+            if (waits) openSession();
           }}
           onKeyDown={(e) => {
             if (e.defaultPrevented) return;
@@ -1656,34 +1794,42 @@ function SessionRows({
                 <span aria-hidden className="size-6 shrink-0" />
               )}
               <div className="flex min-w-0 items-center gap-2">
-                <span className="min-w-0 font-medium text-foreground">
-                  <Truncate>{sessionTitle}</Truncate>
+                {/* Whole at every width: on a phone it goes on in a second line. */}
+                <span className="min-w-0 font-medium wrap-anywhere text-foreground">
+                  {sessionTitle}
                 </span>
                 <OpenRowAction label={words.openSession} shown={isSelected} onOpen={openSession} />
-                <RowStatus status={session.status} />
               </div>
-              <span className="col-start-2 flex min-w-0 flex-wrap gap-x-3 text-xs text-muted-foreground">
-                <span className="font-mono">{shortSessionId(session.sessionId)}</span>
-                {showAgent && <span className="truncate">{session.agentName}</span>}
-                {origin !== null && <span className="truncate">{origin}</span>}
-                {hasProcesses && <span>{words.processCount(session.processes.length)}</span>}
-              </span>
-              <RowFigures
-                className="col-start-2"
-                tokens={formatTokens(session.tokens.total)}
-                cpu={formatCpu(session.cpu, words.unmeasured)}
-                memory={formatMemory(session.memory, formatBytes, words.unmeasured)}
+              <SessionFacts
+                activity={active ? activityOf(session) : null}
+                facts={[
+                  session.processes.length > 1 && words.processCount(session.processes.length),
+                  agentNamed && session.agentName,
+                  origin,
+                ]}
               />
+              <RowReadings className="col-start-2">
+                <SessionState session={session} className="text-xs" />
+                <UsageLine
+                  tokens={formatTokens(session.tokens.total)}
+                  cpu={formatCpu(session.cpu, words.unmeasured)}
+                  memory={formatMemory(session.memory, formatBytes, words.unmeasured)}
+                />
+                {stopProps !== null && (
+                  <StopButton {...stopProps} data-testid="task-stop-stacked" className="ms-auto" />
+                )}
+              </RowReadings>
             </div>
           </TableCell>
           {/* The status in the figures' own size, so its word sits on their line. */}
           <TableCell className={WIDE}>
-            <StateMark status={session.status} className="flex text-sm" />
+            <SessionState session={session} className="flex text-sm" />
           </TableCell>
-          <TableCell className={cn("text-end font-medium tabular-nums", WIDE)}>
+          <TableCell className={cn("text-end tabular-nums", WIDE)}>
             {formatTokens(session.tokens.total)}
           </TableCell>
           <UsageCells cpu={session.cpu} memory={session.memory} />
+          <StopCell>{stopProps !== null && <StopButton {...stopProps} />}</StopCell>
         </ContextMenuTrigger>
         <ContextMenuContent>
           <ContextMenuItem hotkey="o" onClick={openSession}>
@@ -1702,6 +1848,11 @@ function SessionRows({
           {hasProcesses && (
             <ContextMenuItem hotkey="p" onClick={toggleProcesses}>
               {open ? words.collapseProcesses : words.expandProcesses}
+            </ContextMenuItem>
+          )}
+          {active && (
+            <ContextMenuItem hotkey="s" onClick={() => void stop()}>
+              {stopWord(session)}
             </ContextMenuItem>
           )}
           <ContextMenuSeparator />
@@ -1755,6 +1906,43 @@ function SessionRows({
           />
         ))}
     </>
+  );
+}
+
+/** What a running session is at, for the line under its title: always something, so no row changes height. */
+function activityOf(session: TaskSessionInfo): string {
+  const words = S.tasks;
+  const current =
+    session.processes.find((p) => p.status === "pending") ??
+    session.processes.findLast((p) => p.status === "running");
+  if (current === undefined)
+    return session.status === "compacting" ? words.compactingNow : words.replyingNow;
+  const { label, code } = formatProcessDisplay(current, words);
+  return `${label} ${code}`;
+}
+
+/**
+ * The line under a session's title: only what differs from row to row. What it does now gives way
+ * to the others, which stand whole; a name of the person's own ends at 12rem.
+ */
+function SessionFacts({
+  activity,
+  facts,
+}: {
+  activity: string | null;
+  facts: readonly (string | false | null)[];
+}) {
+  const others = facts.filter((fact): fact is string => typeof fact === "string");
+  if (activity === null && others.length === 0) return null;
+  return (
+    <span className="col-start-2 flex min-w-0 gap-x-3 text-xs text-muted-foreground @max-4xl/page-frame:flex-wrap">
+      {activity !== null && <Truncate className="min-w-0">{activity}</Truncate>}
+      {others.map((fact) => (
+        <Truncate key={fact} className="max-w-48 shrink-0">
+          {fact}
+        </Truncate>
+      ))}
+    </span>
   );
 }
 
@@ -1856,7 +2044,7 @@ function ProcessRow({
           data-testid="task-process-row"
           data-process-id={process.id}
           data-subagent-session-id={subagentSessionId ?? undefined}
-          className="group/row cursor-default bg-muted/30 data-[state=selected]:bg-muted"
+          className="group/row cursor-default"
           onFocus={(e) => {
             if (e.target === e.currentTarget) select(rowKey);
           }}
@@ -1875,27 +2063,22 @@ function ProcessRow({
                 as the kit's TraceTarget cuts one, so its program and first arguments stay. Stacked, the command takes a line of its own and
                 the pid drops under it: the command is what the row is for, so it is set at the
                 figures' 14px and the words around it at 12px. */}
-            <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 ps-8 @2xl/main:flex-nowrap">
+            <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 ps-8 @4xl/page-frame:flex-nowrap">
               <span className="shrink-0 text-xs font-medium text-muted-foreground">
                 {display.label}
               </span>
-              {subagentSessionId !== null && (
-                <span className="shrink-0 font-mono text-xs text-muted-foreground">
-                  {shortSessionId(subagentSessionId)}
-                </span>
-              )}
               {openSubagentSession !== null && (
                 <OpenRowAction
                   label={words.openSession}
                   shown={isSelected}
                   onOpen={openSubagentSession}
+                  className="@4xl/page-frame:order-last"
                 />
               )}
-              <RowStatus status={process.status} />
               <Tooltip>
                 <TooltipTrigger
                   render={
-                    <span className="flex min-w-0 flex-1 items-center gap-2 @max-2xl/main:basis-full" />
+                    <span className="flex min-w-0 items-center gap-2 @max-4xl/page-frame:basis-full" />
                   }
                 >
                   <code className="flex min-w-0 font-mono text-sm text-foreground">
@@ -1904,25 +2087,25 @@ function ProcessRow({
                     </Truncate>
                   </code>
                   {display.subtitle !== undefined && (
-                    <span className="min-w-0 shrink-[2] truncate text-xs text-muted-foreground @max-2xl/main:hidden">
+                    <span className="min-w-0 shrink-[2] truncate text-xs text-muted-foreground @max-4xl/page-frame:hidden">
                       {display.subtitle}
                     </span>
                   )}
                 </TooltipTrigger>
-                <TooltipContent className="max-w-md break-all">{fullTitle}</TooltipContent>
+                <TooltipContent className="max-w-md break-all">
+                  {fullTitle}
+                  {process.pid !== null && ` (${words.pid(process.pid)})`}
+                </TooltipContent>
               </Tooltip>
-              {process.pid !== null && (
-                <span className="shrink-0 font-mono text-xs text-muted-foreground @max-2xl/main:basis-full">
-                  {words.pid(process.pid)}
-                </span>
-              )}
             </div>
-            <RowFigures
-              className="mt-1 ps-8"
-              tokens={words.unmeasured}
-              cpu={formatCpu(process.cpu, words.unmeasured)}
-              memory={formatMemory(process.memory, formatBytes, words.unmeasured)}
-            />
+            <RowReadings className="mt-1 ps-8">
+              <StateMark status={process.status} className="text-xs" />
+              <UsageLine
+                tokens={words.unmeasured}
+                cpu={formatCpu(process.cpu, words.unmeasured)}
+                memory={formatMemory(process.memory, formatBytes, words.unmeasured)}
+              />
+            </RowReadings>
           </TableCell>
           <TableCell className={WIDE}>
             <StateMark status={process.status} className="flex text-sm" />
@@ -1931,6 +2114,8 @@ function ProcessRow({
             {words.unmeasured}
           </TableCell>
           <UsageCells cpu={process.cpu} memory={process.memory} />
+          {/* Its session's row has the Stop for all of them; ending one alone is in the menu. */}
+          <StopCell />
         </ContextMenuTrigger>
         <ContextMenuContent>
           {subagentSessionPath !== null && (

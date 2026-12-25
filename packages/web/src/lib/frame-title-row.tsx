@@ -12,6 +12,7 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  type MouseEvent,
   type RefObject,
 } from "react";
 import {
@@ -30,6 +31,10 @@ import {
   PageHeaderContent,
   PageHeaderMedia,
   PageHeaderTitle,
+  Toggle,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
   Truncate,
 } from "@prismshadow/penguin-kit";
 import { ArrowLeftIcon, ChevronDownIcon, PanelRightIcon, PlayIcon } from "lucide-react";
@@ -190,17 +195,36 @@ function RowChoice({ button, off, press }: PartProps) {
 
 function RowButton({ button, off, press }: PartProps) {
   const Drawing = button.icon && ICONS[button.icon];
-  return (
-    <Button
-      type="button"
-      variant={button.primary ? "default" : "outline"}
-      disabled={off}
-      aria-pressed={button.pressed}
-      onClick={({ currentTarget }) => press(currentTarget, button.id)}
-    >
+  const content = (
+    <>
       {Drawing && <Drawing data-icon="inline-start" />}
       {button.label}
-    </Button>
+    </>
+  );
+  const onClick = ({ currentTarget }: MouseEvent<HTMLButtonElement>) =>
+    press(currentTarget, button.id);
+  const drawn =
+    button.pressed === undefined ? (
+      <Button
+        type="button"
+        variant={button.primary ? "default" : "outline"}
+        disabled={off}
+        onClick={onClick}
+      >
+        {content}
+      </Button>
+    ) : (
+      // The page says whether it is pressed, so a press here only tells the page.
+      <Toggle variant="outline" pressed={button.pressed} disabled={off} onClick={onClick}>
+        {content}
+      </Toggle>
+    );
+  if (button.hint === undefined) return drawn;
+  return (
+    <Tooltip>
+      <TooltipTrigger render={drawn} />
+      <TooltipContent>{button.hint}</TooltipContent>
+    </Tooltip>
   );
 }
 

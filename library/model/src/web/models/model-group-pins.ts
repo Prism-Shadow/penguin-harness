@@ -1,20 +1,18 @@
 /**
- * Which model groups stay in view on the models page (pure decisions, unit tested), on the
- * sidebar nav's model (lib/nav-group-collapse.ts): every group is either PINNED, always shown,
- * or COLLAPSIBLE, inside the area one full-width chevron bar under the pinned groups folds away.
- * The main gateways and first-party vendors are pinned by default; the user moves a group across
- * with the star on its header, or by dropping it on a header in the other area. Both areas keep
- * the page's group order. While a search is active both areas show and the bar is hidden.
+ * The favourite providers of the Models page, and the fold that hides the rest of those not
+ * connected yet (pure decisions, unit tested; the parts of the list are chosen-provider.ts). The
+ * main gateways and first-party vendors are favourites by default; the star beside a provider's
+ * name changes that, as does dropping it beside one of the other kind.
  *
- * Global storage keys, not per Project, like the nav's: which groups a user keeps in view is a
+ * Global storage keys, not per Project, like the nav's: which providers a user favours is a
  * preference of this browser, and the built-in groups are the same in every Project. A
- * user-defined group is pinned by its name, so the choice follows that name into any Project
- * that has a group of it, and is inert where none does. Storage is injectable (vitest runs in
+ * provider a person added is a favourite by its name, so the choice follows that name into any
+ * Project that has it, and is inert where none does. Storage is injectable (vitest runs in
  * Node, no localStorage); nothing stored, unrecognized values and throwing storage all fall back
  * to the defaults.
  */
 
-/** Groups pinned until the user says otherwise; every other group, a later or user-defined one included, starts collapsible. */
+/** The favourites until the person says otherwise. */
 export const DEFAULT_PINNED_MODEL_GROUPS: ReadonlySet<string> = new Set([
   "tokendance",
   "penguin-go",
@@ -26,51 +24,14 @@ export const DEFAULT_PINNED_MODEL_GROUPS: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * The user's pin choices that differ from the defaults, by group id: true = pinned, false =
- * collapsible. A group absent here takes its default, so a group added in a later release
+ * The user's pin choices that differ from the defaults, by group id: true = a favourite,
+ * false = none. A group absent here takes its default, so a group added in a later release
  * arrives where its own default puts it.
  */
 export type ModelGroupPins = Readonly<Record<string, boolean>>;
 
 export function isModelGroupPinned(id: string, pins: ModelGroupPins): boolean {
   return pins[id] ?? DEFAULT_PINNED_MODEL_GROUPS.has(id);
-}
-
-/** The two areas, each keeping the order `groups` has (the page's, whatever order the pins were made in). */
-export function splitModelGroups<T>(
-  groups: readonly T[],
-  idOf: (group: T) => string,
-  pins: ModelGroupPins,
-): { pinned: T[]; collapsible: T[] } {
-  const pinned: T[] = [];
-  const collapsible: T[] = [];
-  for (const group of groups) {
-    if (isModelGroupPinned(idOf(group), pins)) pinned.push(group);
-    else collapsible.push(group);
-  }
-  return { pinned, collapsible };
-}
-
-/**
- * What the page lays out: the groups shown above the bar, and the bar with the groups it folds —
- * or no bar at all, while a search is active (every match shows, in both areas, the pinned
- * first) or when nothing is collapsible.
- */
-export interface ModelGroupLayout<T> {
-  shown: T[];
-  fold: { groups: T[]; folded: boolean } | null;
-}
-
-export function modelGroupLayout<T>(
-  groups: readonly T[],
-  idOf: (group: T) => string,
-  pins: ModelGroupPins,
-  { searching, folded }: { searching: boolean; folded: boolean },
-): ModelGroupLayout<T> {
-  const { pinned, collapsible } = splitModelGroups(groups, idOf, pins);
-  if (searching) return { shown: [...pinned, ...collapsible], fold: null };
-  if (collapsible.length === 0) return { shown: pinned, fold: null };
-  return { shown: pinned, fold: { groups: collapsible, folded } };
 }
 
 /**

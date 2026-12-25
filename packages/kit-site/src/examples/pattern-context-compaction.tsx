@@ -38,7 +38,7 @@ export function PatternContextCompaction() {
           </CompactionContent>
         </Compaction>
       </Trace>
-      <div className="flex items-center gap-2 rounded-xl border bg-card px-3 py-2 text-sm">
+      <div className="flex items-center gap-2 text-sm">
         <span className="text-muted-foreground min-w-0 flex-1 truncate">Claude Opus 5.5</span>
         <Context usedTokens={23_900} maxTokens={200_000}>
           <ContextTrigger />

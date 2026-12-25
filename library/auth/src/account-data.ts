@@ -5,36 +5,56 @@
 import { Interface } from "@prismshadow/penguin-core/kernel";
 import type { FontFormat } from "./font-facts.js";
 
-/** One stored draft, as the drafts routes read it back. */
-export interface StoredDraft {
-  key: string;
-  valueJson: string;
+/** What a draft key names, so that the draft goes with it: a Session or a Project. */
+export interface DraftOwner {
+  sessionId: string | null;
+  projectId: string | null;
 }
 
-/** One draft write: the value to keep, or null to remove the key. */
-export interface DraftWrite {
-  key: string;
-  /** The draft's JSON text; null removes it. */
-  valueJson: string | null;
-  /** The Session the key names, so the draft goes with it; null when it names none. */
-  sessionId: string | null;
-  /** The Project the key names, so the draft goes with it; null when it names none. */
-  projectId: string | null;
+/** The state a draft is in (user_draft_states). What the fields mean is account-drafts.ts's. */
+export interface DraftStateRow {
+  chain: string;
+  number: number;
+  mark: string;
+  words: string;
+  over: string | null;
+  triesJson: string;
+}
+
+/** Which table a draft stands in: `parked` for a draft conversation of the sidebar. */
+export type DraftTable = "drafts" | "parked";
+
+/** One user's drafts while a transaction holds them. Values are JSON text, as stored. */
+export interface DraftRows {
+  get(table: DraftTable, key: string): string | null;
+  /** Every one, by key; `prefix` only those whose key begins so. */
+  list(table: DraftTable, prefix?: string): { key: string; valueJson: string }[];
+  /** All of them by size, the least recently written first. */
+  sizes(): { table: DraftTable; key: string; chars: number }[];
+  put(table: DraftTable, key: string, owner: DraftOwner, valueJson: string): void;
+  remove(table: DraftTable, key: string): void;
+  state(key: string): DraftStateRow | null;
+  /** By key, the ones changed last first. */
+  states(): (DraftStateRow & { key: string })[];
+  putState(key: string, state: DraftStateRow): void;
+  removeState(key: string): void;
+}
+
+/** Drafts that changed, with the state each is in now, for the pages that show them. */
+export type DraftsChanged = Record<string, { chain: string; number: number }>;
+
+/** What GET and PATCH /api/me/drafts do, which the workspace domain decides (account-drafts.ts). */
+export interface AccountDrafts {
+  read(userId: string, ask: { browser?: string; key?: string }): object;
+  /** Null when there is nothing to answer: a page of an earlier version asked. */
+  patch(userId: string, body: Record<string, unknown>): object | null;
 }
 
 /** UserDraftsStore: the mechanism UserDraftsRepo implements. */
 @Interface()
 export abstract class UserDraftsStore {
-  abstract list(userId: string): StoredDraft[];
-  /**
-   * Applies the writes together, then drops the user's least recently written drafts outside
-   * them until the user holds at most `maxCount` drafts of at most `maxChars` characters in all.
-   */
-  abstract apply(
-    userId: string,
-    writes: readonly DraftWrite[],
-    bounds: { maxCount: number; maxChars: number },
-  ): void;
+  /** Runs `work` over the user's drafts as one transaction; when it throws, nothing has changed. */
+  abstract change<T>(userId: string, work: (rows: DraftRows) => T): T;
   /** Every user's drafts of one Session (the Session is being deleted). */
   abstract deleteBySession(sessionId: string): void;
   /** Every user's drafts of one Project and of the Sessions indexed under it (the Project is being deleted). */

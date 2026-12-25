@@ -67,7 +67,7 @@ export class PluginMarketRoutes {
       this.config.pluginMarketUrl !== undefined
         ? this.config.pluginMarketUrl
         : resolvePluginMarketUrl(process.env.PENGUIN_PLUGIN_MARKET);
-    // The mirrors the plugin index fetches try after a source's own URL (Settings › Plugins).
+    // The mirrors the plugin index fetches try after a source's own URL (the plugin market's sources).
     const proxy = () => indexMirrorRules();
     const log = (line: string) => this.log.line(line);
     this.source = marketSource({

@@ -48,7 +48,7 @@ export function PatternStreamingFollow() {
   return (
     <div className="flex w-full max-w-md flex-col gap-3">
       <MessageScrollerProvider>
-        <MessageScroller className="h-72 rounded-xl border">
+        <MessageScroller className="h-72">
           <MessageScrollerViewport aria-label="Conversation">
             <MessageScrollerContent aria-busy={streaming} className="gap-4 p-4 text-sm">
               <MessageScrollerItem messageId="question" scrollAnchor>
@@ -75,7 +75,7 @@ export function PatternStreamingFollow() {
               ) : null}
             </MessageScrollerContent>
           </MessageScrollerViewport>
-          <MessageScrollerButton size="sm" variant="outline" className="rounded-full px-3">
+          <MessageScrollerButton size="sm" variant="outline">
             <ArrowDownIcon data-icon="inline-start" />
             Jump to latest
           </MessageScrollerButton>

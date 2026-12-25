@@ -41,6 +41,8 @@
       "@prismshadow/penguin-library-terminal/*": ["../../library/terminal/src/*"],
       "@prismshadow/penguin-library-trace": ["../../library/trace/src/index.ts"],
       "@prismshadow/penguin-library-trace/*": ["../../library/trace/src/*"],
+      "@prismshadow/penguin-library-ui-rules": ["../../library/ui-rules/src/index.ts"],
+      "@prismshadow/penguin-library-ui-rules/*": ["../../library/ui-rules/src/*"],
       "@prismshadow/penguin-library-workbench": ["../../library/workbench/src/index.ts"],
       "@prismshadow/penguin-library-workbench/*": ["../../library/workbench/src/*"],
       "@prismshadow/penguin-library-workspace": ["../../library/workspace/src/index.ts"],

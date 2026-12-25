@@ -167,13 +167,15 @@
     "@prismshadow/penguin-library-session": "workspace:*",
     "@prismshadow/penguin-library-setting": "workspace:*",
     "@prismshadow/penguin-library-trace": "workspace:*",
+    "@prismshadow/penguin-library-ui-rules": "workspace:*",
     "@prismshadow/penguin-ui": "workspace:*",
     "fflate": "^0.8.3",
     "hono": "4.13.24",
     "isomorphic-git": "1.44.10",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
-    "react-router": "^8.5.3"
+    "react-router": "^8.5.3",
+    "tailwindcss": "4.3.2"
   },
   "devDependencies": {
     "@penguinharness/agent-state-gitcl": "workspace:*",

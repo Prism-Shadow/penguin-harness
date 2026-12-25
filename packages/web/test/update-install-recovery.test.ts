@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /**
- * Settings › About's real desktop update card, actions and polling; only HTTP is replaced.
+ * Settings › General's real desktop update card, actions and polling; only HTTP is replaced.
  * - An install error before or after POST acknowledgement shows Retry without the 90s wait.
  * - Retry can check and download the same release again.
  * - An old POST failure cannot cancel a newer installation attempt.
@@ -61,14 +61,14 @@ async function fixture(withSeq = true) {
   const actions = await import("../src/lib/use-update-flow");
   const desktop = await import("../src/lib/use-desktop-update");
   vi.useFakeTimers();
-  /** Whether Settings › About is on screen; the owner stays mounted, as in the app layout. */
+  /** Whether Settings › General is on screen; the owner stays mounted, as in the app layout. */
   let showAbout: (shown: boolean) => void = () => {};
   function Shell() {
     const [shown, setShown] = useState(true);
     showAbout = setShown;
     return h("div", null, h(actions.UpdateFlowOwner), shown && h(AppInfoPanel));
   }
-  // Settings › About: the update flow's owner beside the page that shows it.
+  // Settings › General: the update flow's owner beside the page that shows it.
   await mount(h(LocaleProvider, null, h(AuthProvider, null, h(Shell))));
   await act(async () => {
     actions.openAppInfo();

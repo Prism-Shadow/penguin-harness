@@ -141,7 +141,7 @@ describe("model-oauth routes", () => {
     expect(cb.status).toBe(200);
     expect(cb.headers.get("content-type")).toContain("text/html");
     const page = await cb.text();
-    expect(page).toContain("Authorization received");
+    expect(page).toContain("Back to PenguinHarness");
     // The page tells the user where to look and nothing else.
     expect(page).not.toContain("sk-oauth-minted-key-9911");
     expect(page).not.toContain("auth-code-1");
@@ -227,7 +227,7 @@ describe("model-oauth routes", () => {
     // The redirect cannot know the exchange will fail — it deposits and says so.
     const cb = await owner.get(`${base()}/callback?flow=${started.flowId}&code=stale`);
     expect(cb.status).toBe(200);
-    expect(await cb.text()).toContain("Authorization received");
+    expect(await cb.text()).toContain("Back to PenguinHarness");
 
     // The failure surfaces where the dialog is looking, and the flow is left ended, not stuck.
     const status = (await (
@@ -298,7 +298,7 @@ describe("model-oauth routes", () => {
     const res = await owner.get(`${base()}/callback?flow=&code=`);
     expect(res.status).toBe(400);
     expect(res.headers.get("content-type")).toContain("text/html");
-    expect(await res.text()).toContain("Authorization failed");
+    expect(await res.text()).toContain("This link is incomplete.");
     expect(exchanges()).toHaveLength(0);
   });
 
@@ -435,7 +435,7 @@ describe("model-oauth callback without a session", () => {
     expect(desktop.status).toBe(200);
     expect(desktop.headers.get("content-type")).toContain("text/html");
     const page = await desktop.text();
-    expect(page).toContain("Authorization received");
+    expect(page).toContain("Back to PenguinHarness");
     // Says nothing but where to look, session or no session.
     expect(page).not.toContain("sk-oauth-minted-key-9911");
     expect(page).not.toContain("auth-code-1");
@@ -461,7 +461,7 @@ describe("model-oauth callback without a session", () => {
     const flowId = await startFlow();
     const browser = await owner.get(callback(flowId, "auth-code-2"));
     expect(browser.status).toBe(200);
-    expect(await browser.text()).toContain("Authorization received");
+    expect(await browser.text()).toContain("Back to PenguinHarness");
     expect(await poll(flowId)).toEqual({
       status: "done",
       provider: "tokendance",
@@ -490,7 +490,7 @@ describe("model-oauth callback without a session", () => {
     const res = await noSession(callback("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"));
     expect(res.status).toBe(400);
     // The same page an expired or foreign flow gets: a flow id is not a probe for what exists.
-    expect(await res.text()).toContain("Authorization failed");
+    expect(await res.text()).toContain("It took too long or was closed.");
     expect(exchange.calls).toHaveLength(0);
     expect(await groupHasKey()).toBe(false);
   });
@@ -536,7 +536,7 @@ describe("model-oauth callback without a session", () => {
     // A second redirect must not overwrite the deposited code nor re-arm the exchange.
     const replay = await noSession(callback(flowId, "auth-code-2"));
     expect(replay.status).toBe(400);
-    expect(await replay.text()).toContain("Authorization failed");
+    expect(await replay.text()).toContain("This link was used already.");
 
     expect((await poll(flowId)).status).toBe("done");
     expect((await noSession(callback(flowId))).status).toBe(400);
@@ -589,7 +589,7 @@ describe("model-oauth callback without a session", () => {
 
     const res = await noSession(callback(started.flowId));
     expect(res.status).toBe(400);
-    expect(await res.text()).toContain("Authorization failed");
+    expect(await res.text()).toContain("It took too long or was closed.");
     expect(exchange.calls).toHaveLength(0);
     expect(await groupHasKey()).toBe(false);
 
