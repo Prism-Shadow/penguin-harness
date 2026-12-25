@@ -370,7 +370,7 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
       { name: "初版", note: "按现在的水平做一遍" },
       { name: "打分", note: "标准在第一次打分前定好" },
       { name: "改进", note: "一轮轮改，每轮都打分" },
-      { name: "重考", note: "由新评委重新打分" },
+      { name: "重考", note: "新评委重新打分，再换一道题检验" },
       { name: "升级", note: "通过重考才升级，否则保持原版" },
     ],
     /** In the middle of the loop: what the last step does with the Agent's version. */
