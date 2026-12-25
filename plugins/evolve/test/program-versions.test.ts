@@ -177,6 +177,17 @@ describe("a program made several times at once", () => {
       expect(raised).toEqual(expect.arrayContaining(large));
     });
 
+    it("says of no more of them that the best one failed them than it says were added", () => {
+      // The tests kept from its author hold 11.25 as well, and are there before a third has
+      // worked out 10.5, so 11.25 is not added again.
+      const [mine, ...others] = authors(300);
+      const chat = play({
+        guard: [[{ ...trial(11.25), hard: "limit" }, ...mine!], ...others],
+        solve: ([line]) => (line === "10.5" ? "99" : right(Number(line))),
+      });
+      expect(own(chat).found).toMatchObject({ raised: 4, kept: 3, wrong: 3 });
+    });
+
     it("has them decided by somebody who is told neither which version printed what nor how many did", () => {
       const sheets: string[] = [];
       const files = new Set<string>();
