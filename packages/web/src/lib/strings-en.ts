@@ -7888,20 +7888,14 @@ Example: Optimize the current app's interface so complete beginners with no tech
       createTitle: "New calendar event",
       editTitle: (title: string): string => `Edit “${title}”`,
       employee: "Employee",
-      name: "File name",
-      nameHint: "The file name (without .toml); fixed once created",
-      prompt: "Prompt",
+      name: "File",
+      titlePlaceholder: "For example: Morning tide check",
+      prompt: "What to do",
       enabled: "Enabled",
-      startAt: "Start",
-      endAt: "End",
-      period: "Period",
-      periodHint: "30m / 12h / 7d, empty for a one-off; 5m at the shortest",
       /** The editor's checks on Save, each with its fix (the kit's Forms pattern). */
       errEmployee: "Choose the employee the event belongs to.",
-      errName: "Use letters, digits, _ or -, starting with a letter or digit (up to 64).",
+      errTitle: "Give the event a name.",
       errPrompt: "Enter what the employee should do at this time.",
-      errStart: "Pick when the event starts.",
-      errPeriod: "Use a number with m, h or d, at least 5m: 30m, 12h or 7d.",
       delete: "Delete event",
       deleteConfirm: (name: string): string => `Delete event “${name}”?`,
       outcome: "Outcome",
@@ -7913,7 +7907,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
       invalidFiles: "Calendar files that failed to parse",
       empty: "No events yet",
       emptyHint:
-        "Calendar events drive employees' desk sessions to check the board and push tickets on time; use New event, top right, to schedule one for an employee.",
+        "At an event’s time the employee starts work by itself, such as checking the board every morning.",
       moreEvents: (n: number): string => `${n} more`,
       /** The month cell's "+N more" is a button: its accessible name, and the day panel it opens. */
       moreEventsExpand: (n: number): string => `${n} more, expand`,
@@ -7925,8 +7919,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
       openDay: "Open the day",
       weekdays: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] as readonly string[],
       allDay: "All day",
-      promptHint:
-        "What the employee should sweep at this moment, e.g. check the board, push its tickets, report in a channel",
+      promptHint: "For example: check the board, push your tickets, report in the channel",
       monthTitle: (year: number, month: number): string =>
         `${
           [
@@ -7944,29 +7937,9 @@ Example: Optimize the current app's interface so complete beginners with no tech
             "December",
           ][month - 1] ?? month
         } ${year}`,
-      /** How an event recurs, for the legend: the period read as a cadence with the time of day. */
-      cadence: {
-        once: "One-off",
-        minutes: (n: number): string => `Every ${n} min`,
-        hours: (n: number): string => `Every ${n} h`,
-        daily: (time: string): string => `Daily ${time}`,
-        days: (n: number, time: string): string => `Every ${n} days ${time}`,
-        weekly: (time: string): string => `Weekly ${time}`,
-        weeks: (n: number, time: string): string => `Every ${n} weeks ${time}`,
-        invalid: "Invalid period",
-      },
-      /** A legend entry: the event and its schedule, and what parts two entries. */
-      legendEntry: (title: string, cadence: string): string =>
-        `${title} (${cadence.toLowerCase()})`,
-      legendSeparator: ", ",
-      legendEmpty: "No events yet",
-      legendFilter: (name: string): string => `Show only ${name}'s events`,
       createAt: (label: string): string => `New event at ${label}`,
       /** The "×" that puts the empty-calendar note away for good (the same sentence stays in the page's "?"). */
       dismissHint: "Got it",
-      /** Behind the start time's "?": why two employees should not share one minute. */
-      staggerHint:
-        "Stagger the rota: give every employee its own minute; desks that fire together compete for the same budget and tickets.",
       /** Heads the advisory lines a calendar write answers with (the lines themselves come from the server, in English). */
       warningsPrefix: "Rota notice",
     },

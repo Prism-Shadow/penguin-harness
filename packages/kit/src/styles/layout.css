@@ -23,6 +23,7 @@
 @source inline("*:min-h-0");
 @source inline("*:min-w-0");
 @source inline("*:w-full");
+@source inline("-bottom-1");
 @source inline("-bottom-12");
 @source inline("-bottom-px");
 @source inline("-left-12");
@@ -32,6 +33,7 @@
 @source inline("-mt-1");
 @source inline("-mt-4");
 @source inline("-mx-1");
+@source inline("-right-0.5");
 @source inline("-right-12");
 @source inline("-rotate-90");
 @source inline("-space-x-1.5");
