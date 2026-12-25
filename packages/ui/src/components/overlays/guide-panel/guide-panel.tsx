@@ -154,7 +154,10 @@ function StepRow({
           {step.description !== undefined && (
             <p className="text-xs leading-normal text-fg-muted">{step.description}</p>
           )}
-          <div className="mt-1.5 flex items-center gap-1">
+          {/* Skip alone has no fill to show its padding, so its word lines up with the text. */}
+          <div
+            className={`mt-1.5 flex items-center gap-1 ${step.action === undefined ? "-ml-3" : ""}`}
+          >
             {step.action !== undefined && (
               <Button size="sm" variant="primary" onClick={step.action.onClick}>
                 {step.action.label}
