@@ -15,7 +15,8 @@
  * one: the state names the last save of each browser that was taken.
  *
  * A MESSAGE LEAVES ITS DRAFT HERE (`sent`), once the server has accepted it: the page that sent it
- * can be gone by then. What stays in the draft is another one, with an id of its own.
+ * can be gone by then. What stays in the draft is another one, with an id of its own. Did New chat park
+ * the draft meanwhile, it leaves the parked one, which has the id still.
  *
  * PARKED DRAFTS have a row each, and none has a say about another. Builds up to 0.2.23 know them as
  * one list in one row. That row is kept as a copy, so that a person who goes back a version finds
@@ -63,9 +64,12 @@ interface Try {
 /** A message by its save. */
 interface Message {
   name: string;
-  /** Until it is accepted: its words, and the id of the draft they were written in. */
-  text?: string;
+  /** The draft it was written in. */
   id?: unknown;
+  /** Its words, until it is accepted; from then on their digest and their number of characters. */
+  text?: string;
+  words?: string;
+  length?: number;
 }
 type Tries = Record<string, Try>;
 
@@ -137,7 +141,8 @@ function withAct(row: DraftStateRow | null, number: number, act?: Act): Tries {
   const { browser, name, message, renamed } = act;
   if (renamed !== undefined) {
     // Other messages on their way out of it go with what is left.
-    const follow = (one: Message) => (one.id === renamed.from ? { ...one, id: renamed.to } : one);
+    const follow = (one: Message) =>
+      one.text !== undefined && one.id === renamed.from ? { ...one, id: renamed.to } : one;
     tries = Object.fromEntries(
       Object.entries(tries).map(([who, { messages, ...last }]) => [
         who,
@@ -237,7 +242,39 @@ class AccountDrafts {
     if (!isKnown) return answer(row, false);
     const words =
       message === undefined ? {} : { message: { name, text: message, id: boxOf(key, draft).id } };
-    return answer(this.put(key, draft, now, { browser, name, ...words }), true);
+    const taken = answer(this.put(key, draft, now, { browser, name, ...words }), true);
+    if (row === null && tableOf(key) === "parked") this.parkedLate(key, draft);
+    return taken;
+  }
+
+  /**
+   * New chat was asked for on two devices, or its draft was sent on one of them, before they heard
+   * of each other: the same draft, by its id, is not parked behind that.
+   */
+  private parkedLate(key: string, value: unknown): void {
+    const { id } = boxOf(key, value);
+    const text = textOf(key, value).trim();
+    if (id === undefined || text === "") return;
+    const list = listOf(key);
+    const { row } = this.current(`chat:${draftOwnerOf(key)!.projectId}`);
+    const messages = Object.values(row === null ? {} : triesOf(row)).flatMap(
+      (one) => one.messages ?? [],
+    );
+    const sent = messages.find(
+      (one) =>
+        one.id === id &&
+        one.words === digest(text.slice(0, one.length)) &&
+        /^(\s|$)/.test(text.slice(one.length)),
+    );
+    const isParked = this.parked(list).some(
+      (one) =>
+        one.key !== key &&
+        boxOf(one.key, one.value).id === id &&
+        textOf(one.key, one.value).trim() === text,
+    );
+    if (sent === undefined && !isParked) return;
+    const left = isParked ? "" : text.slice(sent!.length).trim();
+    this.put(key, restOf(key, value, left), this.current(key));
   }
 
   /**
@@ -259,7 +296,22 @@ class AccountDrafts {
     // what it saved before must not bring them back.
     const { id: to } = boxOf(key, value);
     const renamed = isThere && to !== undefined ? { renamed: { from: message.id, to } } : {};
-    this.put(key, value, now, { browser, message: { name }, ...renamed });
+    const text = message?.text?.trim() ?? "";
+    const left = { id: message?.id, words: digest(text), length: text.length };
+    const accepted = { name, ...(message === undefined ? {} : left) };
+    this.put(key, value, now, { browser, message: accepted, ...renamed });
+    if (message !== undefined && !isThere) this.sentParked(key, message);
+  }
+
+  /** New chat can have parked the message's draft meanwhile, on another device: it kept its id. */
+  private sentParked(from: string, { text, id }: Message): void {
+    if (!from.startsWith("chat:") || id === undefined) return;
+    const list = `parked:${draftOwnerOf(from)!.projectId}`;
+    const row = this.parked(list).find(({ key, value }) => boxOf(key, value).id === id);
+    if (row === undefined) return;
+    const now = this.current(row.key);
+    const left = joinText(text!, textOf(row.key, now.value), "").text.trim();
+    this.put(row.key, restOf(row.key, now.value, left), now);
   }
 
   /** What a page of an earlier version sends: it has not looked, and the last save wins. */
