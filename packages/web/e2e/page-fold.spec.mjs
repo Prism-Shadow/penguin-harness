@@ -258,6 +258,7 @@ function partsOfPage(STILL) {
       aboveRows = above;
       stood = standing();
       return stood.size;
+      return stood.size;
     },
     /** What stands higher or lower at rest than it did then: a way there may be even, and still be
      * one that nobody asked for. */
@@ -535,7 +536,10 @@ async function turnAtWidths(tab, name, widths) {
     // Every other page stands as high with the sidebar folded as with it open. The Cost Center's
     // rows have a second line where its columns have no room.
     const stands = !FLOWS.includes(name);
-    if (stands) await tab.evaluate((above) => window.__page.stand(above), name === "usage");
+    if (stands) {
+      const parts = await tab.evaluate((above) => window.__page.stand(above), name === "usage");
+      if (name === "usage") expect.soft(parts, `${name} at ${width}, at rest`).toBeGreaterThan(10);
+    }
     const turn = async (what) => {
       const { parts, off } = await tab.evaluate(() => window.__page.turn());
       const where = `${name} at ${width}, ${what}`;
