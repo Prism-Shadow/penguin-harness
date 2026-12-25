@@ -2661,6 +2661,7 @@
  "Label, deduplicate and answer what can be answered.": "打标签、去重，能答的先答。",
  "Write the 0.3 release notes": "撰写 0.3 发布说明",
  "What’s next?": "今天要做什么？",
+ "Collapse the sidebar: the whole window becomes the page.": "收起侧边栏，整个窗口都变成页面。",
  "docs-site": "docs-site",
  "build-server": "build-server",
  "Ask the agent to do something…": "让 Agent 做点什么…",
