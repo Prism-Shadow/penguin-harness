@@ -3,7 +3,7 @@
  * message goes while a run is under way, and whether pictures go as they were picked.
  */
 import { createStore, useStore } from "zustand";
-import { subscribeAccountApplied, writeCached } from "./account-sync/cache";
+import { watchCached, writeCached } from "./account-sync/cache";
 import { STEER_MODE_KEY, UPLOAD_ORIGINAL_KEY } from "./account-sync/prefs";
 
 /**
@@ -37,10 +37,11 @@ function readSteerMode(): SteerMode {
 
 const steerMode = createStore<SteerMode>(readSteerMode);
 const uploadOriginal = createStore<boolean>(() => read(UPLOAD_ORIGINAL_KEY) === "1");
-subscribeAccountApplied(() => {
-  steerMode.setState(readSteerMode(), true);
-  uploadOriginal.setState(read(UPLOAD_ORIGINAL_KEY) === "1", true);
-});
+// Chosen in another window, it holds in this one's open message boxes as well.
+watchCached(STEER_MODE_KEY, () => steerMode.setState(readSteerMode(), true));
+watchCached(UPLOAD_ORIGINAL_KEY, () =>
+  uploadOriginal.setState(read(UPLOAD_ORIGINAL_KEY) === "1", true),
+);
 
 export const useSteerMode = (): SteerMode => useStore(steerMode);
 export const steerModeNow = (): SteerMode => steerMode.getState();

@@ -6,16 +6,23 @@
  * - Given a fresh account, the page shows Steer and original images off; a choice takes effect at
  *   once, its line says what the chosen way does, and both reach the account.
  * - Given Queue or Interrupt, a message to a run nobody saw waits for its end.
+ * - Given a choice made in another window, this one shows it and sends by it, without a reload.
  * - Given original images on, a phone photo within what models accept is uploaded as picked; given
  *   them off, the same photo goes up as its 2000 px copy.
  * - The menu names what can be added, then the modes, and neither setting.
  */
-import { createElement as h } from "react";
+import { act, createElement as h } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { UiPrefs } from "@prismshadow/penguin-server/api";
 import { ifBusy } from "@prismshadow/penguin-library-session/web/chat/steer-mode";
 import { ChatPage } from "../../../library/setting/src/web/pages/chat/page";
 import { flushAccountSync } from "../src/lib/account-sync/sync";
+import {
+  SEND_SHORTCUT_KEY,
+  STEER_MODE_KEY,
+  UPLOAD_ORIGINAL_KEY,
+} from "../src/lib/account-sync/prefs";
+import { steerModeNow } from "../src/lib/sending-prefs";
 import { S } from "../src/lib/strings";
 import { BackgroundProvider } from "../src/state/background";
 import { ThemeProvider } from "../src/state/theme";
@@ -53,6 +60,10 @@ const row = (anchor: string) =>
   document.querySelector<HTMLElement>(`[data-settings-anchor="${anchor}"]`)!;
 const ways = () => [...row("send-mode").querySelectorAll<HTMLElement>('[role="radio"]')];
 const way = () => ways().find((el) => el.getAttribute("aria-checked") === "true")?.textContent;
+const sendKey = () =>
+  [...document.querySelectorAll<HTMLElement>('[role="radio"][aria-checked="true"]')]
+    .map((el) => el.textContent)
+    .find((text) => /Enter/.test(text ?? ""));
 const original = () => row("upload-original").querySelector<HTMLElement>('[role="switch"]')!;
 
 /** The draft page with the "+" menu open. */
@@ -128,6 +139,24 @@ describe("how messages are sent", () => {
     await openPage();
     expect(way()).toBe(S.chat.steerModeFollowUp);
     expect(original().getAttribute("aria-checked")).toBe("true");
+  });
+
+  it("follows a choice made in another window", async () => {
+    draftWorld();
+    await openPage();
+    const elsewhere = (key: string, value: string) =>
+      act(async () => {
+        localStorage.setItem(key, value);
+        window.dispatchEvent(new StorageEvent("storage", { key, newValue: value }));
+      });
+    await elsewhere(STEER_MODE_KEY, "followup");
+    expect(way()).toBe(S.chat.steerModeFollowUp);
+    expect(steerModeNow()).toBe("followup");
+    expect(ifBusy([])).toEqual({ queueIfBusy: true });
+    await elsewhere(UPLOAD_ORIGINAL_KEY, "1");
+    expect(original().getAttribute("aria-checked")).toBe("true");
+    await elsewhere(SEND_SHORTCUT_KEY, "mod-enter");
+    expect(sendKey()).toMatch(/⌘Enter|Ctrl\+Enter/);
   });
 
   it("is not in the message box's menu, which names what to add and then the modes", async () => {
