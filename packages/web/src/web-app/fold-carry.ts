@@ -694,7 +694,8 @@ export function carry(before: Snapshot, edge: Edge): Carried {
       opening = opening.filter(({ el, width }) => {
         if (![...resized].some((box) => box.contains(el))) return true;
         go(el, () => ({ minWidth: width, maxWidth: width }));
-        go(el.parentElement!, () => ({ overflow: "clip" }));
+        // It has nothing to scroll to: no bar, and no fade at its end.
+        go(el.parentElement!, () => ({ overflow: "clip", maskImage: "none" }));
         return false;
       });
       found = look();
