@@ -132,6 +132,8 @@ const TEXT = {
       `One judge held ${n === 1 ? "a statement" : `${n} statements`} in the better result for wrong; a third reader checked ${n === 1 ? "it and found it" : "them and found them"} right.`,
     firstWrong: (list) =>
       `Both judges found ${list.length === 1 ? "this statement" : "these statements"} in the first result to be wrong: ${list.map((s) => `"${s}"`).join(", ")}.`,
+    firstDoubted: (list) =>
+      `One of two reviewers doubted ${list.length === 1 ? "this statement" : "these statements"} in the first result: ${list.map((s) => `"${s}"`).join(", ")}.`,
     again: () =>
       "The scores in the card are those of the two judges who confirmed the gain. They scored every version anew, so the figures differ from the ones told after each round.",
     asked: (list) =>
@@ -257,6 +259,8 @@ const TEXT = {
     upheld: (n) => `更好的结果里有 ${n} 处说法被一名评委认为是错的，第三人核查后认为是对的。`,
     firstWrong: (list) =>
       `两名评委都认为第一版里${list.length === 1 ? "这句话" : "这几句话"}是错的：${list.map((s) => `“${s}”`).join("，")}。`,
+    firstDoubted: (list) =>
+      `两名评委中有一名对第一版里的${list.length === 1 ? "这句话" : "这几句话"}存疑：${list.map((s) => `“${s}”`).join("，")}。`,
     again: () =>
       "卡片里的得分由确认提高的两名新评委重新给出，每一版都重新打过，所以与每轮之后报告的分数不同。",
     asked: (list) =>
@@ -650,17 +654,29 @@ function settledIn(c, t) {
 
 /**
  * The user has had the first result before anybody read it. Where it is what he keeps, he is told
- * what both judges found wrong in it; empty when that is nothing.
+ * what judges found wrong in it: `{ wrong }`, the sentences both of a pair marked, and `{ doubted }`,
+ * those only one of them did and nobody has looked at since. No judge is asked again about them.
  */
-function wrongAtFirst(run, t) {
+function marksOnFirst(run) {
   const [own] = run.cases;
-  const answer = own.confirmations?.at(-1);
-  if (run.best !== own.base || !answer || isMeasured(own)) return "";
-  const wrong = wrongIn(run, answer, own.base).filter((p) => p.both);
-  const list = wrong.map(({ sentences, marks }) =>
-    (sentences[0] ?? marks[0].part).trim().replace(/^([-*+]|\d+[.)])\s+/, ""),
-  );
-  return list.length > 0 ? t.firstWrong(list) : "";
+  if (run.best !== own.base || !own.standard || isMeasured(own)) return { wrong: [], doubted: [] };
+  const places = (own.confirmations ?? []).flatMap((answer) => wrongIn(run, answer, own.base));
+  const quoted = (list) => [
+    ...new Set(
+      list
+        .flatMap(({ sentences, marks }) => (sentences.length > 0 ? sentences : [marks[0].part]))
+        .map((sentence) => sentence.trim().replace(/^([-*+]|\d+[.)])\s+/, "")),
+    ),
+  ];
+  const wrong = quoted(places.filter((p) => p.both));
+  const doubted = quoted(places.filter((p) => !p.both)).filter((s) => !wrong.includes(s));
+  return { wrong, doubted };
+}
+/** `said` of a first result the user keeps, with what was found wrong in it; doubts stand apart. */
+function firstStands(run, t, said) {
+  const { wrong, doubted } = marksOnFirst(run);
+  const line = [said, wrong.length > 0 && t.firstWrong(wrong)].filter(Boolean).join(t.join);
+  return [line, doubted.length > 0 && t.firstDoubted(doubted)].filter(Boolean).join("\n\n");
 }
 
 /** Every time a gain was to be confirmed, also the times it was refused; empty when it was one yes. */
@@ -778,7 +794,7 @@ export function stoppedText(run) {
       : c.best?.open && !seen
         ? t.stoppedTested(version, c.best.open)
         : t.stoppedBetter(version, from.total, to.total);
-  const text = [said, wrongAtFirst(run, t), placedText(run, t)].filter(Boolean).join(t.join);
+  const text = [firstStands(run, t, said), placedText(run, t)].filter(Boolean).join(t.join);
   return `${text}\n\n${button("onLabel", t.on)}`;
 }
 
@@ -794,7 +810,7 @@ function wordsOf(run, step, wrong = []) {
 export function answerText(run) {
   const t = TEXT[run.language];
   if (run.best === "base" && run.told?.includes("result"))
-    return [t.stands(run.delivered.files), wrongAtFirst(run, t)].filter(Boolean).join(t.join);
+    return firstStands(run, t, t.stands(run.delivered.files));
   const passages = run.cases[0].confirmations?.flatMap((x) => x.doubted[run.best] ?? []) ?? [];
   const wrong = passages.filter((p) => p.wrong);
   return wordsOf(run, run.best, wrong) || t.placed(run.delivered.files);

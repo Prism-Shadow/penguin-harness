@@ -116,6 +116,57 @@ describe("a sentence both judges of a better answer hold for false", () => {
   });
 });
 
+describe("a first result the user keeps", () => {
+  /** The judges who look into a gain turn it down, however often they are asked. */
+  const keeps = (line: string, more: Script = {}): Script => ({
+    ...BETTER,
+    rounds: [12, 16],
+    confirms: [-12],
+    concludes: (_, nth) => (nth === 0 ? `60.\n${line}` : "60"),
+    ...more,
+  });
+
+  it("is said to hold a doubted sentence where one of two judges marked it, not a wrong one", () => {
+    const chat = stage.session();
+    const report = chat.evolve(TASK, keeps("Disputed: the shop pays the parcel"));
+    expect(prop(report, "best")).toBe("First");
+    expect(report).toMatch(
+      /^One of two reviewers doubted this statement in the first result: "Disputed: the shop pays the parcel\."\.$/m,
+    );
+    expect(report).not.toContain("Both judges found");
+    expect(extra(chat)).toEqual([0, 0, 0]);
+  });
+
+  it("has wrong and doubted sentences told apart, in Chinese as well", () => {
+    const report = stage
+      .session()
+      .evolve("顾客退回三件商品，应退多少？", keeps("Disputed: 店家付运费。\nFalse: 店家付税"));
+    expect(prop(report, "best")).toBe("初版");
+    expect(report).toMatch(/两名评委都认为第一版里这句话是错的：“False: 店家付税\.”。$/m);
+    expect(report).toMatch(/^两名评委中有一名对第一版里的这句话存疑：“Disputed: 店家付运费。”。$/m);
+  });
+
+  it("is still said to be wrong in what an earlier pair of judges found and a later one missed", () => {
+    let judges = 0;
+    const chat = stage.session();
+    const report = chat.evolve(
+      TASK,
+      keeps("False: the shop pays the parcel", {
+        act: ({ kind, dir }) => {
+          if (kind !== "judge" || ++judges <= 2) return;
+          for (const letter of fs.readdirSync(dir).filter((name) => /^[A-H]$/.test(name))) {
+            const file = path.join(dir, letter, "answer.md");
+            fs.writeFileSync(file, fs.readFileSync(file, "utf8").replace("False:", "Now:"));
+          }
+        },
+      }),
+    );
+    expect(chat.current().cases[0].confirmations.length).toBeGreaterThan(1);
+    expect(report.match(/Both judges found/g)).toHaveLength(1);
+    expect(report).toContain('to be wrong: "False: the shop pays the parcel."');
+  });
+});
+
 describe("a sentence only one of the two judges holds for false", () => {
   it("stays when a third reader finds it right", () => {
     const chat = stage.session();
