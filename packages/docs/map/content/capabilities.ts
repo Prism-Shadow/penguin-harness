@@ -153,13 +153,13 @@ const talk: MapNodeInput[] = [
   ),
   part(
     "chat/steering",
-    t("插话、排队、打断", "Step in, queue, interrupt"),
+    t("插话、排队、打断", "Add to it, queue or interrupt"),
     t(
       "AI 正忙时也能发消息：插进去、排队等，或让它停下。",
       "Write while the AI is busy: slip it in, let it wait, or stop the work.",
     ),
     {
-      short: t("中途插话", "Step in"),
+      short: t("中途插话", "Interrupt"),
       more: t(
         "插话会在它的下一步送到；排队的消息等这次做完再发；打断会立即停下，再带着新消息继续。",
         "A message slipped in reaches it at its next step. A queued one waits until this run is done. An interrupt stops the run at once and goes on from your message.",
@@ -285,12 +285,12 @@ const talk: MapNodeInput[] = [
     {
       short: t("对话记录", "Saved chats"),
       more: t(
-        "对话都列在左边，点开哪段就接着哪段说，不用从头交代。想试另一种做法，就从之前的某条回答另开一段，原来的不动。\n\n聊得很长时，AI 会先把前面的内容写成摘要再继续，原文仍然完整保存。",
-        "Your chats are listed on the left. Open one and go on from there, with nothing to explain again. To try something else, branch off from an earlier answer and leave the original alone.\n\nWhen a chat gets very long, the AI writes a summary of it and goes on. The original text is kept.",
+        "对话都列在左边，点开哪段就接着哪段说，不用从头交代。想试别的做法，就把对话复制到之前的某条回答为止，从那里另说，原来的不动。\n\n聊得很长时，AI 会先把前面的内容写成摘要再继续，原文仍然完整保存。",
+        "Your chats are listed on the left. Open one and go on from there, with nothing to explain again. To try something else, copy the chat up to an earlier answer and leave the first one alone.\n\nWhen a chat gets very long, the AI writes a summary of it and goes on. The original text is kept.",
       ),
       caution: t(
-        "另开一段只复制对话，不会把文件变回去；两段对话用的是同一个文件夹。",
-        "Trying another way copies the chat, not the files: both chats go on in the same folder.",
+        "复制出来的对话和原来的用同一个文件夹；文件不会变回以前的样子。",
+        "A copied chat uses the same folder as the first one. The files do not go back to how they were.",
       ),
       wires: ["skill:agent-development/penguin-orchestration"],
       code: [
@@ -340,13 +340,13 @@ const talk: MapNodeInput[] = [
   ),
   part(
     "session/fork",
-    t("分叉：另开一段", "Fork: try another way"),
+    t("复制对话（分叉）", "Copy a chat (fork)"),
     t(
-      "从之前的一条回答另开一段，原对话不变。",
-      "Branch off from an earlier answer. The original chat stays as it was.",
+      "把对话复制到某条回答为止，另试一种做法，原来的不变。",
+      "Copy a chat up to an earlier answer and go on from there. The first one stays.",
     ),
     {
-      short: t("换个做法试", "Try another way"),
+      short: t("复制对话", "Copy a chat"),
       more: t(
         "分叉复制的是对话。文件夹里的文件两边共用，不会回到当时的样子。",
         "A fork copies the chat. Both sides share the files in the folder, which do not go back to how they were.",
@@ -545,14 +545,14 @@ const talk: MapNodeInput[] = [
     "talk",
     t("消息渠道", "World"),
     t(
-      "在飞书、微信、QQ、Telegram 里派活，电脑要开着。",
-      "Give it work from Feishu, WeChat, QQ or Telegram. Your computer must be on.",
+      "用飞书、微信、QQ 等派活。运行它的那台电脑要开着。",
+      "Use it from Feishu, WeChat, QQ or Telegram. The computer it runs on must be on.",
     ),
     {
       short: t("聊天软件", "Chat apps"),
       more: t(
-        "把一段对话接到聊天软件的机器人上，在手机里就能派活、收结果。\n\n这段对话所在的电脑要开着，PenguinHarness 也要在运行。",
-        "Connect a chat to a bot in your messaging app, then give it work and get the results on your phone.\n\nThe computer that holds the chat has to be on, with PenguinHarness running.",
+        "把一段对话接到聊天软件的机器人上，在手机里就能派活、收结果。\n\n这段对话在哪台电脑上运行，哪台就要开着：可以是你自己的，也可以是一台远程机器。",
+        "Connect a chat to a bot in your messaging app, then give it work and get the results on your phone.\n\nThe computer the chat runs on has to be on. That can be your own or a remote machine.",
       ),
       caution: t(
         "谁能给机器人发消息，谁就能指挥这段对话；别把它放进有陌生人的群。",
@@ -560,16 +560,16 @@ const talk: MapNodeInput[] = [
       ),
       begin: [
         t(
-          "先在对话里发一条消息，再右键点左边列表里的它，选「远程控制」。",
-          "Send a first message in a chat, then right-click it in the list and choose Remote control.",
+          "在对话里发过消息后，右键点左边的它，选「远程控制」（这个功能在应用里的名字）。",
+          "In Telegram, write /newbot to @BotFather. It makes a bot for you and answers with a long code, the token.",
         ),
         t(
           "选「微信」，点「扫码连接」，用手机微信扫一扫并确认。",
-          "Choose Telegram, paste the token that @BotFather gave your bot, and save.",
+          "Right-click a chat you have begun and choose Remote control, the app's name for this. Paste the token under Telegram.",
         ),
         t(
           "打开「启用连接」，然后在微信里给机器人发一句话。",
-          "Turn on Enable connection, then write to your bot in Telegram.",
+          "Save, turn on Enable connection, then write to your bot in Telegram.",
         ),
       ],
       code: [
@@ -969,8 +969,8 @@ const setup: MapNodeInput[] = [
     ),
     {
       more: t(
-        "模型是 AI 的大脑，由 DeepSeek、OpenAI、Google 这样的公司提供。填入一家给你的密钥，就能用它的模型；装在自己电脑上的模型也可以接。\n\n能力强的通常也更贵。小事选便宜的就好，对话进行到一半也能换。",
-        "A model is the brain of the AI, offered by companies such as OpenAI, Google and DeepSeek. Enter the key one of them gave you and its models are ready. A model on your own computer works too.\n\nThe most capable ones usually cost more. Take a cheaper one for small jobs, and change it in the middle of a chat if you like.",
+        "模型是 AI 的大脑，由 DeepSeek、OpenAI、Google 这样的公司提供。大多数公司会给你一个密钥：一长串字符，像密码一样。在那家公司的网站上注册后就能领到，复制过来便能用。\n\nTokenDance 和 Penguin Go 不用找密钥：点「连接」，登录就行。装在自己电脑上的模型也可以接。\n\n能力强的通常也更贵。小事选便宜的就好，对话进行到一半也能换。",
+        "A model is the brain of the AI, offered by companies such as OpenAI, Google and DeepSeek. Most of them give you a key: a long code that works like a password. You get it on the company's own website once you have signed up, and copy it here.\n\nTokenDance and Penguin Go need no key from you: select Connect and sign in. A model on your own computer works too.\n\nThe most capable ones usually cost more. Take a cheaper one for small jobs, and change it in the middle of a chat if you like.",
       ),
       caution: t(
         "用哪家的模型，对话内容就会发给哪家，费用也由它向你收。",
@@ -978,12 +978,12 @@ const setup: MapNodeInput[] = [
       ),
       begin: [
         t(
-          "打开「模型库」，在想用的那家旁边点「设置」，选「分组设置…」。",
-          "Open Models. Beside the company you want, select Settings, then Group settings…",
+          "打开「模型库」。有「未连接」字样的几家，点它登录就行，不用密钥。",
+          "Open Models. Where a company shows Not connected, select that and sign in; you need no key.",
         ),
         t(
-          "点「前往密钥管理」，到它的网站上领一个密钥，填回来保存。",
-          "Select Manage keys to get a key on its website, then paste it here and save.",
+          "别家点「设置」、「分组设置…」、「前往密钥管理」，注册后把密钥复制回来保存。",
+          "For the others: Settings, Group settings…, Manage keys. Sign up there, copy the key back here and save.",
         ),
         t(
           "在「默认模型设置」里选一个模型，新对话就会用它。",
@@ -1021,8 +1021,8 @@ const setup: MapNodeInput[] = [
     "model/connect",
     t("连接账号与密钥", "Accounts and keys"),
     t(
-      "填入密钥就能用，有几家还可以直接用账号登录。",
-      "Paste a key and it is ready. A few providers let you sign in instead.",
+      "填入密钥就能用；有几家不用密钥，登录就行。",
+      "Paste a key and it is ready. With a few companies you just sign in.",
     ),
     {
       short: t("连接账号", "Connect"),
@@ -1284,13 +1284,27 @@ const hands: MapNodeInput[] = [
     {
       short: t("工作文件夹", "Working folder"),
       more: t(
-        "开始对话前选好文件夹：资料放在那里，做出的文件也在那里。没想好可以不选，会给它一个临时的。对话开始后就不能换了。",
-        "Choose the folder before the chat begins: your material goes there, and so does what the AI makes. Choose none and it gets a temporary one. Once the chat has begun, the folder stays.",
+        "开始对话前选好文件夹：资料放在那里，做出的文件也在那里。没想好可以不选，会给它一个临时的。对话开始后就不能换了。\n\n想管得更严，可以打开「沙箱」，也就是给 AI 划定活动范围。打开后，它只能改这个文件夹里的文件；别处的文件仍然读得到，但改不了。",
+        "Choose the folder before the chat begins: your material goes there, and so does what the AI makes. Choose none and it gets a temporary one. Once the chat has begun, the folder stays.\n\nTo hold it tighter, turn on the sandbox, which sets limits to where the AI may work. With it on, the AI can change files in this folder only. It can still read files elsewhere, but not change them.",
       ),
       caution: t(
-        "文件夹不是围栏：AI 能读到电脑上别处的文件，没开沙箱时还能改。",
-        "The folder is not a fence: the AI can read files elsewhere and, unless the sandbox is on, change them.",
+        "没打开沙箱时（默认如此），AI 能读也能改电脑上别处的文件。",
+        "Until you turn on the sandbox, the AI can both read and change files elsewhere on the computer.",
       ),
+      begin: [
+        t(
+          "点「新建对话」，再点输入框上方的文件夹按钮，选一个文件夹。",
+          "Select New chat, then the folder button above the message box, and choose a folder.",
+        ),
+        t(
+          "想管得更严，就在「设置」的「Agent 运行沙箱」页打开开关。",
+          "To hold it tighter, open Settings, go to Agent Sandbox and turn on the switch.",
+        ),
+        t(
+          "沙箱只有管理员能开，自己一个人用时就是你；它只管之后新建的对话。",
+          "Only an admin can do that; on your own, that is you. It counts for chats you start afterwards.",
+        ),
+      ],
       code: [
         at(
           "library/workspace/src/workspace-guard.ts",
@@ -1342,15 +1356,15 @@ const hands: MapNodeInput[] = [
   ),
   part(
     "workspace/sandbox",
-    t("沙箱：限定活动范围", "Sandbox: limits on where it works"),
+    t("沙箱：给 AI 划定范围", "Sandbox: limits for the AI"),
     t(
-      "默认关闭。管理员打开后，可以让 AI 只改这个文件夹。",
-      "Off by default. An admin can turn it on to keep the AI to this folder.",
+      "默认关闭。打开后，别处的文件 AI 只能读，不能改。",
+      "Off by default. Once on, the AI can read files elsewhere but not change them.",
     ),
     {
       more: t(
-        "沙箱给 AI 划出活动范围：能改哪些文件、能不能上网。在「设置 › 插件」里打开。自己一个人用时，管理员就是你。\n\n这台电脑做不到的限制会直接报错，不会悄悄放行。",
-        "The sandbox sets limits: which files the AI may change and whether it may go online. Turn it on under Settings, Plugins. If you use it on your own, the admin is you.\n\nA limit this computer cannot enforce is refused, never quietly dropped.",
+        "它还能限制 AI 上网。在「设置」的「Agent 运行沙箱」页打开，要用管理员账号；自己一个人用时，管理员就是你。\n\n连读都不想让它读的地方，可以在那里列为屏蔽路径。电脑做不到的限制会直接报错，不会悄悄放行。",
+        "It can limit going online too. An admin turns it on under Agent Sandbox in Settings; if you use it on your own, the admin is you.\n\nPlaces the AI should not even read can be listed there as masked paths. A limit this computer cannot enforce is refused, never quietly dropped.",
       ),
       code: [
         at(
