@@ -56,8 +56,9 @@ export function RsiLoopTrack({ lines, versions, reached }: LoopView) {
   const last = T.steps.length;
   const tone = (step: number) => (reached > step ? WALKED : AHEAD);
   const done = reached >= last;
-  const up = done && versions.took !== "stay" ? WALKED : WAITS;
-  const stay = done && versions.took === "stay" ? WALKED : WAITS;
+  // A run marks the way it took. Without one, both ways count the same.
+  const exit = (way: "up" | "stay") =>
+    done && (versions.took ?? way) === way ? WALKED : versions.took ? WAITS : AHEAD;
   return (
     <div className="grid grid-cols-3 text-center">
       <div aria-hidden="true" className="relative col-span-full row-start-2 my-5 h-[300px]">
@@ -81,8 +82,8 @@ export function RsiLoopTrack({ lines, versions, reached }: LoopView) {
           </g>
           {(
             [
-              [UP, up],
-              [STAY, stay],
+              [UP, exit("up")],
+              [STAY, exit("stay")],
             ] as const
           ).map(([x, stroke]) => (
             <g key={x} className={stroke} strokeLinecap="square">
@@ -94,7 +95,7 @@ export function RsiLoopTrack({ lines, versions, reached }: LoopView) {
             </g>
           ))}
           <line
-            className={done ? WALKED : WAITS}
+            className={done ? WALKED : AHEAD}
             x1={MIDDLE}
             x2={MIDDLE}
             y1={HEIGHT - 20}
@@ -159,7 +160,7 @@ export function RsiLoopTrack({ lines, versions, reached }: LoopView) {
         </p>
         {(
           [
-            { x: UP, words: T.exits.passed, version: versions.up, taken: versions.took !== "stay" },
+            { x: UP, words: T.exits.passed, version: versions.up, taken: versions.took === "up" },
             {
               x: STAY,
               words: T.exits.failed,

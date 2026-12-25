@@ -73,7 +73,7 @@ export function RsiLoopList({ lines, reached }: LoopView) {
               </p>
               {lines && lines[i]!.length > 0 && (
                 <div
-                  className={`mt-1 text-base leading-7 break-keep tabular-nums transition-opacity duration-300 [overflow-wrap:break-word] ${i < reached ? "" : "opacity-0"} ${i === last - 1 ? "font-semibold text-brand-600 dark:text-brand-300" : ""}`}
+                  className={`mt-1 text-base leading-7 text-balance break-keep tabular-nums transition-opacity duration-300 [overflow-wrap:break-word] ${i < reached ? "" : "opacity-0"} ${i === last - 1 ? "font-semibold text-brand-600 dark:text-brand-300" : ""}`}
                 >
                   {lines[i]!.map((line) => (
                     <p key={line}>{line}</p>
