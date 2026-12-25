@@ -967,6 +967,67 @@ The title is cut at one line and the description at two; hover shows the full te
 
 The footer goes in one of two places. Inside `EntityCardContent` it sits under the text, indented by the media. As a direct child of `EntityCard` it is a line of its own across the whole card, under the media and the text, as in an org chart card with a fixed size.
 
+## Board
+
+Cards in columns, one column for each stage of a piece of work.
+
+- Exports: `Board`, `BoardColumn`, `BoardColumnHeader`, `BoardColumnTitle`, `BoardColumnCount`, `BoardColumnContent`, `BoardCard`, `BoardCardNotice`, `BoardCardTitle`, `BoardCardDescription`, `BoardCardFooter`, `BoardCardAsk`, `BoardCardMeta`, `BoardCardFact`
+- Full page, every example's source inline: `/docs/components/board.md` on the kit site
+
+### Usage
+
+```tsx
+import {
+  Board,
+  BoardCard,
+  BoardCardFooter,
+  BoardCardTitle,
+  BoardColumn,
+  BoardColumnContent,
+  BoardColumnCount,
+  BoardColumnHeader,
+  BoardColumnTitle,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx
+<Board>
+  <BoardColumn aria-label="In progress">
+    <BoardColumnHeader>
+      <BoardColumnTitle>In progress</BoardColumnTitle>
+      <BoardColumnCount>1</BoardColumnCount>
+    </BoardColumnHeader>
+    <BoardColumnContent>
+      <BoardCard>
+        <BoardCardTitle>Write the release notes</BoardCardTitle>
+        <BoardCardFooter>Mina</BoardCardFooter>
+      </BoardCard>
+    </BoardColumnContent>
+  </BoardColumn>
+</Board>
+```
+
+Give the board a height: each column scrolls by itself under its title. In a page, put it into a [PageFrameBleed](app-shell.md#page-header), which scrolls sideways where the columns do not all fit.
+
+### Composition
+
+```text
+Board
+└── BoardColumn
+    ├── BoardColumnHeader
+    │   ├── BoardColumnTitle
+    │   └── BoardColumnCount
+    └── BoardColumnContent
+        └── BoardCard
+            ├── BoardCardTitle
+            ├── BoardCardNotice
+            ├── BoardCardDescription
+            └── BoardCardFooter
+                ├── BoardCardAsk
+                └── BoardCardMeta
+                    └── BoardCardFact
+```
+
 ## Image
 
 An image with a loading placeholder, a failed state and a lightbox.

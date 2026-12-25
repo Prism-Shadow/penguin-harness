@@ -37,6 +37,7 @@ function MessageScroller({
   )
 }
 
+const STICKY_HEAD = "[data-sticky-head]"
 const STICKY_OPEN =
   '[data-sticky-head][aria-expanded="true"], .pk-trace-collapsible[data-open] > [data-sticky-head]'
 
@@ -51,19 +52,20 @@ function useStuckHeads<T extends HTMLElement>() {
     const viewport = ref.current
     if (!viewport || typeof ResizeObserver === "undefined") return
     let frame = 0
+    // The open heads, or null when they are to be looked for. A search goes through the whole
+    // conversation, so text that only grows must not start one.
+    let heads: Set<HTMLElement> | null = null
+    let marked = new Set<HTMLElement>()
+    let markedCovered = new Set<HTMLElement>()
     const update = () => {
       frame = 0
-      const open = new Set(viewport.querySelectorAll<HTMLElement>(STICKY_OPEN))
+      const open = (heads ??= new Set(viewport.querySelectorAll<HTMLElement>(STICKY_OPEN)))
       if (open.size === 0) {
-        if (viewport.hasAttribute("data-has-stuck")) {
-          for (const head of viewport.querySelectorAll<HTMLElement>("[data-stuck]")) {
-            head.removeAttribute("data-stuck")
-          }
-          for (const head of viewport.querySelectorAll<HTMLElement>("[data-child-stuck]")) {
-            head.removeAttribute("data-child-stuck")
-          }
-          viewport.removeAttribute("data-has-stuck")
-        }
+        for (const head of marked) head.removeAttribute("data-stuck")
+        for (const head of markedCovered) head.removeAttribute("data-child-stuck")
+        marked.clear()
+        markedCovered.clear()
+        viewport.removeAttribute("data-has-stuck")
         return
       }
       // Phase 1: batched layout/style reads before any DOM mutations.
@@ -85,14 +87,13 @@ function useStuckHeads<T extends HTMLElement>() {
         states.push({ head, stuck, bottom: rect.bottom })
       }
       // Phase 2: batched DOM attribute writes.
-      for (const head of viewport.querySelectorAll<HTMLElement>("[data-stuck]")) {
-        if (!open.has(head)) head.removeAttribute("data-stuck")
-      }
+      for (const head of marked) if (!open.has(head)) head.removeAttribute("data-stuck")
       const stuckHeads: HTMLElement[] = []
       for (const { head, stuck } of states) {
         if (head.hasAttribute("data-stuck") !== stuck) head.toggleAttribute("data-stuck", stuck)
         if (stuck) stuckHeads.push(head)
       }
+      marked = new Set(stuckHeads)
       if (viewport.hasAttribute("data-has-stuck") !== (stuckHeads.length > 0)) {
         viewport.toggleAttribute("data-has-stuck", stuckHeads.length > 0)
       }
@@ -103,12 +104,11 @@ function useStuckHeads<T extends HTMLElement>() {
         states.filter(({ stuck, bottom }) => stuck && bottom < lowest - 0.5).map(({ head }) => head)
       )
       // Only a change is written: each write restyles the head.
-      for (const head of viewport.querySelectorAll<HTMLElement>("[data-child-stuck]")) {
-        if (!covered.has(head)) head.removeAttribute("data-child-stuck")
-      }
+      for (const head of markedCovered) if (!covered.has(head)) head.removeAttribute("data-child-stuck")
       for (const head of covered) {
         if (!head.hasAttribute("data-child-stuck")) head.setAttribute("data-child-stuck", "")
       }
+      markedCovered = covered
     }
     const schedule = () => {
       if (!frame) frame = requestAnimationFrame(update)
@@ -117,11 +117,25 @@ function useStuckHeads<T extends HTMLElement>() {
     const observer = new ResizeObserver(schedule)
     observer.observe(viewport)
     if (viewport.firstElementChild) observer.observe(viewport.firstElementChild)
+    const holdsHead = (node: Node) =>
+      node instanceof Element && (node.matches(STICKY_HEAD) || node.querySelector(STICKY_HEAD) !== null)
+    const changes = new MutationObserver((records) => {
+      for (const { type, addedNodes, removedNodes } of records) {
+        if (!heads) return
+        if (type === "attributes" || [...addedNodes, ...removedNodes].some(holdsHead)) heads = null
+      }
+    })
+    changes.observe(viewport, {
+      childList: true,
+      subtree: true,
+      attributeFilter: ["data-sticky-head", "aria-expanded", "data-open"],
+    })
     schedule()
     return () => {
       cancelAnimationFrame(frame)
       viewport.removeEventListener("scroll", schedule)
       observer.disconnect()
+      changes.disconnect()
     }
   }, [])
   return ref
