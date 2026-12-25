@@ -6,7 +6,7 @@
 
 [中文版](2026-12-25-full-panel-follows.zh.md)
 
-When a panel of a conversation is in full screen and you hide or show the sidebar, its contents and its tabs now move together with the sidebar's edge. Before, they stayed behind and jumped about 240 px at the end, and as the sidebar came back, file names lay over the names of your conversations.
+When a panel of a conversation is in full screen and you hide or show the sidebar, its contents and its tabs now move together with the sidebar's edge. Before, each went its own way: on the way a tab was cut off by the sidebar or stood far from it, and a gap opened between the sidebar and the files.
 
 ## Details
 
