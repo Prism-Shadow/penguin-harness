@@ -43,7 +43,7 @@ export function DatePickerTime() {
             }
           >
             <CalendarIcon data-icon="inline-start" />
-            {date ? formatDate(date, locale) : "Pick a date"}
+            <span>{date ? formatDate(date, locale) : "Pick a date"}</span>
           </PopoverTrigger>
           <PopoverContent aria-label="Choose a date" className="w-auto overflow-hidden p-0" align="start">
             <Calendar

@@ -115,7 +115,7 @@ export default function LandingHero() {
             <ArrowUpRightIcon data-icon="inline-end" />
           </Button>
         </div>
-        <InputGroup className="max-w-md">
+        <InputGroup className="max-w-lg">
           <InputGroupAddon>
             <TerminalIcon />
           </InputGroupAddon>

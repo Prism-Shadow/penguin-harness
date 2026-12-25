@@ -21,7 +21,7 @@ export default function CarouselSize() {
     >
       <CarouselContent>
         {Array.from({ length: 5 }).map((_, index) => (
-          <CarouselItem key={index} className="basis-1/2 py-1 pe-1 lg:basis-1/3">
+          <CarouselItem key={index} className="basis-1/2 p-1 pl-5 lg:basis-1/3">
             <Card>
               <CardContent className="flex aspect-square items-center justify-center text-3xl font-semibold">
                 {index + 1}

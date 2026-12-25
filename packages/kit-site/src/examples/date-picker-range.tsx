@@ -64,7 +64,7 @@ export function DatePickerWithRange() {
         >
           <CalendarIcon data-icon="inline-start" />
           {date?.from ? (
-            formatRange(date.from, date.to, locale)
+            <span>{formatRange(date.from, date.to, locale)}</span>
           ) : (
             <span>Pick a date</span>
           )}
