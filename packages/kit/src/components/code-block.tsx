@@ -253,6 +253,70 @@ function CodeBlockLine({
   )
 }
 
+/** How many lines share a group. */
+const GROUP = 100
+const WIDE = /[\u1100-\u115f\u2e80-\ua4cf\uac00-\ud7a3\uf900-\ufaff\ufe30-\ufe6f\uff00-\uff60\uffe0-\uffe6]|\p{Emoji_Presentation}/gu
+
+function textOf(node: React.ReactNode): string {
+  if (Array.isArray(node)) return node.map(textOf).join("")
+  if (React.isValidElement<{ children?: React.ReactNode }>(node)) return textOf(node.props.children)
+  return node === null || node === undefined || typeof node === "boolean" ? "" : String(node)
+}
+
+/** The columns a line takes: a tab goes on to the next eighth, a wide character takes two. */
+function columnsOf(line: React.ReactNode) {
+  let columns = 0
+  textOf(line).split("\t").forEach((part, index) => {
+    if (index) columns += 8 - (columns % 8)
+    columns += part.length + (part.match(WIDE)?.filter((char) => char.length === 1).length ?? 0)
+  })
+  return columns
+}
+
+interface CodeGroupProps {
+  lines: readonly React.ReactNode[]
+  start: number
+}
+
+const CodeGroup = React.memo(
+  function CodeGroup({ lines, start }: CodeGroupProps) {
+    const own = lines.slice(start, start + GROUP)
+    const columns = own.reduce<number>((most, line) => Math.max(most, columnsOf(line)), 0)
+    return (
+      <span
+        data-slot="code-block-group"
+        className="pk-code-block-group block [content-visibility:auto] in-data-numbered:contents in-data-wrap:contents"
+        style={{ containIntrinsicSize: `auto ${columns}ch auto ${own.length}lh` }}
+      >
+        {own.map((line, index) => (
+          <CodeGroupLine key={index}>{line}</CodeGroupLine>
+        ))}
+      </span>
+    )
+  },
+  (before, after) => {
+    const end = after.start + GROUP
+    if (Math.min(before.lines.length, end) !== Math.min(after.lines.length, end)) return false
+    for (let i = after.start; i < Math.min(after.lines.length, end); i++) {
+      if (before.lines[i] !== after.lines[i]) return false
+    }
+    return true
+  }
+)
+
+/**
+ * Many lines, in groups. While a long code is written only its last group is drawn again, and the
+ * browser skips the groups out of view. Each of those holds its place: its lines' height, and the
+ * width of its longest line, so the block scrolls as far sideways as before.
+ */
+function CodeBlockLines({ lines }: { lines: readonly React.ReactNode[] }) {
+  const starts = Array.from({ length: Math.ceil(lines.length / GROUP) }, (_, index) => index * GROUP)
+  return starts.map((start) => <CodeGroup key={start} lines={lines} start={start} />)
+}
+
+/** A line that has not changed is not drawn again while its group grows. */
+const CodeGroupLine = React.memo(CodeBlockLine)
+
 function CodeBlockFooter(allProps: React.ComponentProps<"div">) {
   const { className, ref, ...props } = allProps
   const localRef = React.useRef<HTMLDivElement>(null)
@@ -279,6 +343,7 @@ export {
   CodeBlockCopyButton,
   CodeBlockContent,
   CodeBlockLine,
+  CodeBlockLines,
   CodeBlockFooter,
   codeBlockVariants,
   codeBlockLineVariants,

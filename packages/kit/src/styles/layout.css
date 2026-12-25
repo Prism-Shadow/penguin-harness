@@ -530,10 +530,12 @@
 @source inline("in-data-numbered:before:content-[counter(line)]");
 @source inline("in-data-numbered:before:select-none");
 @source inline("in-data-numbered:col-span-2");
+@source inline("in-data-numbered:contents");
 @source inline("in-data-numbered:grid");
 @source inline("in-data-numbered:grid-cols-[auto_1fr]");
 @source inline("in-data-numbered:grid-cols-subgrid");
 @source inline("in-data-numbered:supports-[content:counter(line)_/_'']:before:content-[counter(line)_/_'']");
+@source inline("in-data-wrap:contents");
 @source inline("in-data-wrap:min-w-0");
 @source inline("in-pointed:text-foreground");
 @source inline("inline");

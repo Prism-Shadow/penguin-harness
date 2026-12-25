@@ -26,7 +26,7 @@ import {
   CodeBlockContent,
   CodeBlockCopyButton,
   CodeBlockHeader,
-  CodeBlockLine,
+  CodeBlockLines,
   CodeBlockTitle,
 } from "./code-block"
 import { useKitStrings } from "./kit-provider"
@@ -251,9 +251,6 @@ function textOf(children: unknown): string {
   return ""
 }
 
-/** A line that has not changed is not drawn again while its block grows. */
-const MarkdownCodeLine = React.memo(CodeBlockLine)
-
 function MarkdownCode({
   code,
   language,
@@ -275,9 +272,7 @@ function MarkdownCode({
         </CodeBlockActions>
       </CodeBlockHeader>
       <CodeBlockContent>
-        {lines.map((line, index) => (
-          <MarkdownCodeLine key={index}>{line}</MarkdownCodeLine>
-        ))}
+        <CodeBlockLines lines={lines} />
       </CodeBlockContent>
     </CodeBlock>
   )
