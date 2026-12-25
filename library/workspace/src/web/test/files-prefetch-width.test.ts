@@ -443,10 +443,12 @@ describe("a drag of the panel's edge", () => {
       });
     await drag(700);
     // The reader still settles once after its text is there (its outline); the drag begins after that.
+    // Two widths without a commit: React draws a part once more at the first set that changes nothing.
     let before: number;
     do {
       before = commits;
       await drag(700);
+      await drag(701);
     } while (commits !== before);
     commits = 0;
     for (let px = 699; px >= 640; px -= 1) await drag(px);
