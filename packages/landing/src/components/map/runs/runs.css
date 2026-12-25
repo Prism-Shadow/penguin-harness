@@ -1,0 +1,346 @@
+/**
+ * How it runs. The drawing's places are in plan.ts, in pixels; here is how things look. One accent:
+ * the chosen route. What it does not use is faint.
+ */
+.runs {
+  container-type: inline-size;
+  --runs-accent: var(--map-lit);
+  --runs-tint: color-mix(in srgb, var(--map-lit) 5%, var(--map-land));
+  --runs-off: 0.32;
+  color: var(--map-ink);
+}
+
+/* ---------- The switch ---------- */
+.runs .runs-routes {
+  gap: 0.25rem 1.75rem;
+  border-color: var(--map-line);
+}
+.runs .runs-routes [role="tab"] {
+  margin: 0;
+  padding: 0.625rem 0.125rem;
+  border-bottom: 2px solid transparent;
+  color: var(--map-muted);
+  font-size: 1rem;
+  font-weight: 500;
+}
+.runs .runs-routes [role="tab"]:hover {
+  color: var(--map-ink);
+}
+.runs .runs-routes [role="tab"][aria-selected="true"] {
+  border-color: var(--runs-accent);
+  color: var(--map-ink);
+}
+.runs .runs-routes [role="tab"]:focus-visible {
+  outline-offset: -2px;
+}
+
+/* ---------- Drawing and steps ---------- */
+.runs-body {
+  display: grid;
+  margin-top: 2rem;
+  justify-items: center;
+  gap: 2rem;
+}
+.runs-wide {
+  display: none;
+}
+@container (min-width: 700px) {
+  .runs-body {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: start;
+    gap: 2.5rem;
+  }
+}
+@container (min-width: 832px) {
+  .runs-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .runs-wide {
+    display: block;
+  }
+  .runs-narrow {
+    display: none;
+  }
+  .runs-steps {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    column-gap: 2rem;
+  }
+}
+@container (min-width: 1190px) {
+  .runs-body {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .runs-steps {
+    display: block;
+  }
+}
+
+.runs-drawing {
+  position: relative;
+  flex-shrink: 0;
+}
+.runs-drawing > * {
+  position: absolute;
+}
+.runs-drawing [data-state="off"] {
+  opacity: var(--runs-off);
+}
+.runs-drawing button:not(:disabled):hover {
+  color: var(--runs-accent);
+}
+
+.runs-computer {
+  border: 1px solid var(--map-line-strong);
+  border-radius: 16px;
+}
+.runs-computer[data-state="works"] {
+  border-color: color-mix(in srgb, var(--runs-accent) 45%, transparent);
+  background: var(--runs-tint);
+}
+.runs-computer-name {
+  position: absolute;
+  top: 0.625rem;
+  left: 0.875rem;
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+.runs-wide [data-computer="there"] .runs-computer-name {
+  right: 0.875rem;
+  left: auto;
+}
+.runs-computer-name svg {
+  width: 1.125rem;
+  height: 1.125rem;
+}
+
+.runs-box {
+  border: 1px solid var(--map-line-strong);
+  border-radius: 12px;
+  background: var(--map-land);
+}
+.runs-box[data-state="on"] {
+  border-color: var(--map-muted);
+}
+.runs-box button {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  align-items: center;
+  justify-content: center;
+  gap: 0.625rem;
+  text-align: left;
+}
+.runs-box svg {
+  width: 1.375rem;
+  height: 1.375rem;
+  flex-shrink: 0;
+}
+.runs-box b,
+.runs-box small {
+  display: block;
+  white-space: nowrap;
+}
+.runs-box b {
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.35;
+}
+.runs-drawing small {
+  color: var(--map-muted);
+  font-size: 0.75rem;
+  line-height: 1.35;
+}
+.runs-box .runs-number {
+  position: absolute;
+  top: -0.6875rem;
+  left: -0.6875rem;
+}
+
+/* ---------- The Agent and its circle ---------- */
+.runs-agent {
+  border-radius: 50%;
+  background: var(--map-land);
+  box-shadow: inset 0 0 0 1px var(--map-line-strong);
+}
+.runs-agent[data-state="works"] {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--runs-accent) 35%, transparent);
+}
+.runs-agent > svg {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.runs-agent circle {
+  fill: none;
+  stroke: var(--map-muted);
+  stroke-width: 2.5;
+}
+.runs-agent path {
+  fill: var(--map-muted);
+  stroke: var(--map-muted);
+  stroke-linejoin: round;
+  stroke-width: 3;
+}
+.runs-agent[data-state="works"] circle {
+  stroke: var(--runs-accent);
+}
+.runs-agent[data-state="works"] path {
+  fill: var(--runs-accent);
+  stroke: var(--runs-accent);
+}
+.runs-agent p {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding-bottom: 0.75rem;
+}
+.runs-agent p b {
+  font-size: 1.0625rem;
+  font-weight: 650;
+}
+.runs-station {
+  position: absolute;
+  display: flex;
+  height: 2rem;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0 0.75rem;
+  border: 1px solid var(--map-muted);
+  border-radius: 1rem;
+  background: var(--map-land);
+  font-size: 0.875rem;
+  font-weight: 600;
+  transform: translate(-50%, -50%);
+  white-space: nowrap;
+}
+.runs-agent[data-state="works"] .runs-station {
+  padding-left: 0.3125rem;
+  border-color: var(--runs-accent);
+}
+
+/* ---------- Lines and numbers ---------- */
+.runs-lines {
+  overflow: visible;
+  pointer-events: none;
+}
+.runs-way {
+  fill: none;
+  stroke: var(--map-muted);
+  stroke-width: 1.5;
+}
+.runs-head {
+  fill: var(--map-muted);
+}
+[data-state="on"] > .runs-way {
+  stroke: var(--runs-accent);
+  stroke-width: 2.25;
+}
+[data-state="on"] > .runs-head {
+  fill: var(--runs-accent);
+}
+.runs-number {
+  display: grid;
+  width: 1.375rem;
+  height: 1.375rem;
+  flex-shrink: 0;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--runs-accent);
+  color: var(--map-land);
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  line-height: 1;
+}
+.runs-drawing .runs-number[data-pointed] {
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--runs-accent) 25%, transparent);
+}
+.runs-marks .runs-number {
+  position: absolute;
+  box-shadow: 0 0 0 3px var(--map-land);
+  transform: translate(-50%, -50%);
+}
+.runs-link {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  white-space: nowrap;
+}
+
+/* ---------- The steps ---------- */
+.runs-told {
+  width: 100%;
+}
+.runs-steps button {
+  display: grid;
+  width: 100%;
+  padding: 0.5rem 0.625rem;
+  border-radius: 8px;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 0.75rem;
+  text-align: left;
+}
+.runs-steps button:is(:hover, [data-pointed]) {
+  background: var(--map-tile);
+}
+.runs-steps button[aria-pressed="true"] {
+  background: var(--map-hover);
+}
+.runs-title {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+.runs-title b {
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.375rem;
+}
+.runs-title small {
+  flex-shrink: 0;
+  color: var(--map-muted);
+  font-size: 0.75rem;
+}
+.runs-line {
+  grid-column: 2;
+  margin-top: 0.125rem;
+  color: var(--map-muted);
+  font-size: 0.875rem;
+  line-height: 1.55;
+  text-wrap: pretty;
+}
+.runs-gist {
+  margin: 0.75rem 0.625rem 0;
+  padding-top: 0.875rem;
+  border-top: 1px solid var(--map-line);
+  font-size: 0.9375rem;
+  line-height: 1.6;
+  text-wrap: pretty;
+}
+
+/* ---------- A phone: all five under each other, none out of sight ---------- */
+@container (max-width: 699px) {
+  .runs .runs-routes {
+    display: grid;
+    overflow: visible;
+    border: 0;
+    gap: 0;
+  }
+  .runs .runs-routes [role="tab"] {
+    padding: 0.5rem 0.875rem;
+    border: 0;
+    border-left: 2px solid var(--map-line);
+    text-align: left;
+  }
+  .runs-body {
+    margin-top: 1.5rem;
+  }
+}

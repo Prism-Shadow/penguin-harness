@@ -850,6 +850,52 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
         limit: "24 / 24 is / limit",
       },
     },
+    runs: {
+      title: "How it runs",
+      line: "An Agent is an AI that does work for you. Pick a case to see what it does, step by step, and on which computer.",
+      routes: "Pick a case",
+      drawing: "Where this route goes",
+      again: "until it is done",
+      encrypted: "encrypted",
+      stations: { think: "Think", act: "Act", check: "Check" },
+      computers: { here: "Your computer", there: "Remote machine" },
+      boxes: {
+        page: { title: "The page", note: "talk to it here" },
+        clock: { title: "Schedule", note: "when, and what" },
+        chat: { title: "Feishu", note: "or Telegram, QQ, WeChat" },
+        model: { title: "AI model", note: "you choose, mostly online" },
+      },
+      where: {
+        phone: "your phone",
+        here: "your computer",
+        there: "remote machine",
+        model: "AI model",
+      },
+    },
+    takePart: {
+      title: "Take part",
+      line: "No setup by hand, no reading the code first: your coding agent does it.",
+      steps: {
+        copy: { title: "Copy this prompt", line: "It says how to set up a development copy." },
+        paste: {
+          title: "Paste it into your coding agent",
+          line: "Open Claude Code or another coding agent in an empty folder, paste it and send.",
+        },
+        say: {
+          title: "Say what you want to change",
+          line: "It installs, starts and tries a first change. Then it asks what you want to do.",
+        },
+      },
+      copy: "Copy setup prompt",
+      copied: "Copied",
+      preview: "See what it says",
+      tasks: "I want to …",
+      tasksLine:
+        "For each task there is a guide written for Agents, called a Skill. Say what you want, and the Agent follows it.",
+      readers: "Who does it",
+      similar: (name) => `What ${name} is easily taken for`,
+      unlike: "Easily mixed up with",
+    },
     know: {
       byHand: "by a person",
       defaults: {
