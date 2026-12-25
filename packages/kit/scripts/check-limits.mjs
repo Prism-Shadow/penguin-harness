@@ -55,8 +55,10 @@ budget("Kit CSS (gzip)", size(css), 77_482);
 // No page loads the declarations: our own type check does, and an Agent that writes a page reads the
 // same declarations in one file (build-workbench.mjs). 331,471 in use since lean-types.mjs leaves out
 // what says nothing to a reader (369,447 before), and 5 %.
-budget(
-  "Kit declarations",
-  declarations.reduce((sum, f) => sum + readFileSync(join(declRoot, f)).length, 0),
-  347_800,
-);
+const themes = declarations.filter((f) => /^(?:themes|fonts)[\\/]/.test(f));
+const bytes = (files) =>
+  files.reduce((sum, f) => sum + readFileSync(join(declRoot, f)).length, 0);
+budget("Kit declarations", bytes(declarations.filter((f) => !themes.includes(f))), 347_800);
+// The themes' code (`/boot`, `/themes`, `/credits`) is no part of the index: only the app's own shell
+// and its Appearance page import it, and no Agent's page gets it. 43,946 in use, and 5 %.
+budget("The themes' declarations", bytes(themes), 46_143);
