@@ -5218,6 +5218,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     slashHint: "Type / for commands",
     switchAgent: "Hand off to another agent — opens a new session on send",
     switchAgentTitle: "Choose agent",
+    commandListFailed: "Couldn't load the list. Choose to retry",
     agentSearchPlaceholder: "Search agents: id / name",
     agentsNoMatch: "No matching agents",
     handoffTargetTitle: (agent: string) => `Sending hands this conversation to ${agent}`,

@@ -24,6 +24,7 @@ import type { SessionInfo, SessionStatus } from "@prismshadow/penguin-server/api
 import { toastSuccess } from "@prismshadow/penguin-ui";
 
 import { latestTaskHasSubagent, taskStartCount } from "../agent-topology";
+import type { ListRead } from "../chat-input";
 import { DRAFT_SESSION_ID } from "../draft-sessions";
 import { routeSessionOutcome, sessionForProject } from "../session-project";
 import { RouteProbe } from "../route-probe";
@@ -70,7 +71,10 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
     bumpUsageStamp,
     setCredentialGuide,
     infoOpen,
+    models,
     setModels,
+    modelsFailed,
+    setModelsFailed,
     processes,
     setProcesses,
     procBusy,
@@ -787,6 +791,7 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
     if (!projectId) return;
     let cancelled = false;
     setModels(null);
+    setModelsFailed(false);
     void (async () => {
       try {
         const res = await api.getModels(projectId, null);
@@ -802,12 +807,33 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
         void api.putPrefs({ credentialGuideSeen: true }).catch(() => undefined);
       } catch {
         // A failed fetch doesn't affect the rest of the page.
+        if (!cancelled) setModelsFailed(true);
       }
     })();
     return () => {
       cancelled = true;
     };
   }, [projectId]);
+
+  /** While there are no models to list: they are being read, or that failed and can be repeated. */
+  const modelsRead = useMemo<ListRead | undefined>(
+    () =>
+      models !== null
+        ? undefined
+        : {
+            state: modelsFailed ? "failed" : "loading",
+            again: () => {
+              if (!projectId) return;
+              setModelsFailed(false);
+              api.getModels(projectId, null).then(
+                // For another Project by now, `scoped` keeps it from being used.
+                (res) => setModels(scoped(projectId, res)),
+                () => setModelsFailed(true),
+              );
+            },
+          },
+    [models, modelsFailed, projectId],
+  );
 
   // Project new-chat defaults saved in this tab (project-settings dialog) with a CHANGED
   // default model: refetch the model config so the "project default" marker and a later
@@ -823,12 +849,15 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
       const detail = chatDefaultsChangedDetail(e, projectId);
       if (!detail || detail.defaultModel === undefined) return;
       setModels(null);
+      setModelsFailed(false);
       api
         .getModels(projectId, null)
         .then((res) => {
           if (!cancelled) setModels(scoped(projectId, res));
         })
-        .catch(() => undefined);
+        .catch(() => {
+          if (!cancelled) setModelsFailed(true);
+        });
     };
     window.addEventListener(CHAT_DEFAULTS_CHANGED_EVENT, onEvent);
     return () => {
@@ -864,6 +893,7 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
     taskCount,
     liveSpawn,
     agentSkills,
+    modelsRead,
     agentThinkingLevel,
     setAgentThinkingLevel,
     compactionLimit,

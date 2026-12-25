@@ -5472,6 +5472,8 @@ export const zh = {
     /** `/agent` handoff: command description, picker title, search box, no-match hint, and the staged target's description and remove button. */
     switchAgent: "交给其他 Agent，发送时开启新会话",
     switchAgentTitle: "选择 Agent",
+    /** In the row of /agent or /model, in place of what it does, when its list could not be read. */
+    commandListFailed: "列表读取失败，选择这一项重试",
     agentSearchPlaceholder: "搜索 Agent：id / 名称",
     agentsNoMatch: "没有匹配的 Agent",
     handoffTargetTitle: (agent: string) => `发送后交接给 ${agent}`,
