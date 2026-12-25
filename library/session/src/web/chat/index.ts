@@ -18,10 +18,8 @@ export {
   draftKey,
   loadDraft,
   saveDraft,
-  storedDraft,
 } from "./draft-cache";
 export { onPageLeave } from "./on-page-leave";
-export { afterEdit } from "./sent-draft";
 export type { DraftCache, DraftStorage } from "./draft-cache";
 export { hasUnsentDraft, prepareNewChatDraft } from "./new-chat";
 export { dispatchChatDefaultsChanged } from "./chat-defaults-event";
@@ -55,8 +53,6 @@ export { removeDraftSession } from "./draft-sessions";
 export { APPROVAL_MODES } from "./approval-mode";
 
 export { useNewChat } from "./use-new-chat";
-
-export { STEER_MODE_KEY } from "./steer-mode";
 
 export { HistoryFileLoading } from "./history-loading";
 

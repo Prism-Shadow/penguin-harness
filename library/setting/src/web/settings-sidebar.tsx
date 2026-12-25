@@ -10,8 +10,6 @@
  * field is its icon, which opens the sidebar with the field focused. On a phone the column is the
  * sheet's, closing as a row is followed.
  */
-import { useRef, type ComponentProps } from "react";
-import { flushSync } from "react-dom";
 import { Link, useLocation, useNavigate } from "react-router";
 import {
   Avatar,
@@ -22,11 +20,9 @@ import {
   SidebarHeader,
   SidebarMenu,
   SidebarMenuButton,
-  SidebarMenuIcon,
   SidebarMenuItem,
   SidebarOpenOnly,
-  SearchInput,
-  useSidebar,
+  SidebarSearch,
 } from "@prismshadow/penguin-kit";
 import { ArrowLeftIcon, SearchIcon } from "kubai-icons-react/line";
 import {
@@ -35,14 +31,13 @@ import {
   parseSettingsPath,
   settingsPath,
   useAuth,
-  useSidebarFolded,
   type SettingsCategoryKey,
   type SidebarColumnProps,
 } from "@prismshadow/penguin-web/internal";
 import { PageIconMark } from "./settings-kit";
 import { pageTitle } from "./page-title";
 import { useSettingsModel } from "./settings-model";
-import { settingsReturnPath } from "./settings-runtime";
+import { leaveSettings } from "./settings-runtime";
 import { useSettingsSearchField } from "./settings-search-field";
 
 /** The category on screen, or null (`/settings` alone, or not Settings). */
@@ -71,7 +66,7 @@ export function AccountPicture({
 /** Leaves Settings for the address it was opened from (Esc does the same). */
 export function useLeaveSettings(): () => void {
   const navigate = useNavigate();
-  return () => void navigate(settingsReturnPath());
+  return () => leaveSettings(navigate);
 }
 
 /** The categories as the column lists them: the groups, each under its heading. */
@@ -138,45 +133,13 @@ export function SettingsNavList({
   );
 }
 
-/**
- * The search field in its row. Folded, the row is the field's icon and nothing of the field can be
- * reached; the icon unfolds the sidebar and puts the caret in the field.
- */
-function SearchRow(props: Omit<ComponentProps<typeof SearchInput>, "ref">) {
-  const folded = useSidebarFolded();
-  const { setOpen } = useSidebar();
-  const field = useRef<HTMLInputElement | null>(null);
-  return (
-    <div className="sidebar-search relative">
-      <SidebarOpenOnly>
-        <SearchInput ref={field} size="sm" {...props} />
-      </SidebarOpenOnly>
-      {folded && (
-        <SidebarMenuButton
-          size="compact"
-          className="absolute inset-0"
-          aria-label={S.settingsPage.searchLabel}
-          tooltip={S.settingsPage.searchLabel}
-          onClick={() => {
-            flushSync(() => setOpen(true));
-            field.current?.focus();
-          }}
-        />
-      )}
-      <SidebarMenuIcon className="pointer-events-none absolute start-0 top-0 text-muted-foreground peer-hover/menu-button:text-inherit">
-        <ControlIcon icon={SearchIcon} />
-      </SidebarMenuIcon>
-    </div>
-  );
-}
-
 export function SettingsSidebarColumn({ onNavigate }: SidebarColumnProps) {
   const current = useCurrentCategory();
   const leave = useLeaveSettings();
   const search = useSettingsSearchField(onNavigate);
   return (
     <div className="flex min-h-0 w-full flex-1 flex-col">
-      <SidebarHeader className="min-h-0! gap-2 md:pt-0">
+      <SidebarHeader className="min-h-0 gap-2 md:pt-0">
         <SidebarMenu>
           <SidebarMenuItem>
             <SidebarMenuButton
@@ -196,7 +159,7 @@ export function SettingsSidebarColumn({ onNavigate }: SidebarColumnProps) {
             </SidebarMenuButton>
           </SidebarMenuItem>
         </SidebarMenu>
-        <SearchRow {...search.field} />
+        <SidebarSearch {...search.field} icon={<ControlIcon icon={SearchIcon} />} />
       </SidebarHeader>
       <SidebarContent className="px-2 pb-3">
         {search.results ?? (

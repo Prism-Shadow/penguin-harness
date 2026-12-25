@@ -12,6 +12,7 @@
  *   the save has answered, it switches at once.
  * - The display name's Save waits for a name other than the stored one; typing the stored name
  *   back is no change.
+ * - A display name typed on while its save runs stays, unsaved, once the server has answered.
  * - The create dialog's Create is always pressable: pressed empty it says under the id what to
  *   type and creates nothing; a broken id is named on Create; Cancel asks before it drops what
  *   was typed.
@@ -175,6 +176,18 @@ describe("the Project settings dialog", () => {
     expect(heading()).toContain(en.project.settingsTabGeneral);
   });
 
+  it("keeps a name typed on while its save runs, unsaved", async () => {
+    const { server } = await openSettings();
+    await type(nameField(), "Research lab");
+    server.hold();
+    await click(button(en.common.save));
+    await type(nameField(), "Research lab 2");
+    await run(server.release);
+    await waitFor(() => !button(en.common.save).disabled);
+    expect(nameField().value).toBe("Research lab 2");
+    expect(hasUnsaved()).toBe(true);
+  });
+
   it("offers Save for the name only once it differs from the stored one", async () => {
     await openSettings();
     expect(button(en.common.save).disabled).toBe(true);
@@ -210,10 +223,12 @@ describe("the create Project dialog", () => {
     await waitFor(() => dialogs().length === 1);
     expect(button(en.common.create).disabled).toBe(false);
     await click(button(en.common.create));
-    expect(dialogs()[0]!.textContent).toContain(en.project.idRequired);
-    expect(idField().getAttribute("aria-invalid")).toBe("true");
+    expect(dialogs()[0]!.textContent).toContain(en.project.nameRequired);
+    // The id is folded away, under Details.
+    expect(dialogs()[0]!.textContent).not.toContain(en.project.id);
+    await click(button(en.semanticId.details));
     await type(idField(), "Bad Id");
-    expect(dialogs()[0]!.textContent).not.toContain(en.project.idRequired);
+    expect(dialogs()[0]!.textContent).not.toContain(en.project.nameRequired);
     expect(idField().getAttribute("aria-invalid")).toBe("true");
     await type(idField(), "lab_notes");
     expect(idField().getAttribute("aria-invalid")).toBeNull();

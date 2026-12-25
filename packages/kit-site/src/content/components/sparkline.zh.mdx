@@ -1,0 +1,34 @@
+---
+title: Sparkline
+description: How one figure moved lately, as a line with no axis.
+descriptionZh: "一个数值近期的变化，画成一条没有坐标轴的线。"
+base: base
+component: true
+---
+
+{/* en: sha256:f79f6fc8dc60 */}
+
+<ComponentPreview name="sparkline-demo" />
+
+放在 [Stat](/docs/components/stat) 的数值下面。它占满所给的宽度，画的是各个值之间的高低，不从零开始。需要读出具体数字时用[图表](/docs/components/chart)。
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含它。安装组件库见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx showLineNumbers
+import { Sparkline } from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<Sparkline values={[20, 24, 40, 38, 42]} label="Processor, the last 5 readings" />
+```
+
+## API 参考 \{#api-reference\}
+
+| 属性     | 类型                | 默认值 | 说明                         |
+| -------- | ------------------- | ------ | ---------------------------- |
+| `values` | `readonly number[]` | -      | 各次读数，最早的在前。       |
+| `label`  | `string`            | -      | 这条线表示什么，供屏幕阅读器读出。 |

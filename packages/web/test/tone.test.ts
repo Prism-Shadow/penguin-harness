@@ -30,6 +30,12 @@ const kit = new Map(
     .reverse()
     .map((m) => [m[1]!, m[2]!]),
 );
+/** The inks for a pale ground, `text-success-ink` and its like, are colours of the kit's own tokens. */
+for (const [, name, value] of readFileSync(
+  new URL("../../kit/src/styles/tokens.css", import.meta.url),
+  "utf8",
+).matchAll(/^\s*--color-([\w-]+-ink):\s*(color-mix[^;]+);/gm))
+  kit.set(`--${name}`, value!);
 const base = analyzePack(INITIAL_THEME_ID);
 const LOOKS = THEME_IDS.flatMap((id) => THEME_MODES.map((mode) => ({ id, mode })));
 

@@ -17,13 +17,10 @@ import {
   useMemo,
   useRef,
   useState,
-  type ComponentProps,
   type ReactNode,
   type RefObject,
 } from "react";
 
-// Trusted action dispatch stays scoped to this message's A2UI blocks.
-import { A2uiActionsProvider } from "@prismshadow/penguin-ui/a2ui";
 import {
   Marker,
   MarkerContent,
@@ -36,6 +33,7 @@ import {
 import { ArrowDownIcon, MessageSquareDashedIcon } from "lucide-react";
 import { useNavigate } from "react-router";
 import {
+  A2uiActionsProvider,
   exceptionReport,
   isReportable,
   FIND_LOAD_OLDER_EVENT,
@@ -56,6 +54,7 @@ import {
   TRANSCRIPT_SIDES,
 } from "./body/transcript-parts";
 import type {
+  A2uiActions,
   ChatItem,
   ComposerReference,
   MemoryChangeRow,
@@ -300,12 +299,6 @@ function captureAnchorBlock(
 }
 import { openLinkByContributor } from "./link-actions";
 import { stoppedTurnMessage, type StoppedMessage } from "./stopped-turn";
-
-/**
- * What a reply's rich blocks (```a2ui choices and forms) read from context: whether they take
- * input, where a pick goes, and the language of its text.
- */
-export type A2uiActions = ComponentProps<typeof A2uiActionsProvider>["value"];
 
 /** No reply yet: the read-only actions a first render starts from. */
 const NO_ACTIONS: ReadonlyMap<number, A2uiActions> = new Map();

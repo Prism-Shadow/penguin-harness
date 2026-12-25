@@ -19,7 +19,7 @@ Settings has eight pages, by purpose. On a phone, the list of pages comes first 
 | Page | Who sees it | What it holds |
 | --- | --- | --- |
 | [Appearance](#appearance) | Everyone | Theme, light or dark, accent, font size, background, fonts |
-| [Chat & notifications](#chat-notifications) | Everyone | How much of the work shows, the key that sends, notifications |
+| [Chat & notifications](#chat-notifications) | Everyone | How much of the work shows, how messages are sent, notifications |
 | [Keyboard](#keyboard) | Everyone | The key of every command |
 | [Account & users](#account-users) | Everyone, as **Account** for a member | Avatar, nickname, password; for an admin, the users and company mode |
 | [Agent access](#agent-access) | Everyone; an admin changes the default | What agents may do in a new conversation, and the browser they use |
@@ -64,6 +64,8 @@ A short conversation at the top shows what the choices do.
 | --- | --- |
 | **How much of the work shows** | **Compact** (default) shows only the current step; open it to see the others. **Standard** lists every step as it runs. **Expanded** also opens the thinking and the results. |
 | **Send with** | Whether Enter sends a message, or Ctrl+Enter (⌘Enter on a Mac), with Enter for a new line. |
+| **Mid-run send mode** | What a message does while a Task runs: **Steer** the run (default), **Queue** until it ends, or **Interrupt** it. See [Chat](/chat#steer-queue-or-interrupt). |
+| **Upload original images** | Pictures upload in their full size and quality instead of at most 2000 pixels on the long edge. Off by default. |
 | **Shortcuts launcher** | The round button at the conversation's right edge that fans out shortcuts to the panels and the terminal. The fan's **Hide launcher** turns it off too. |
 | **Open links in** | Where a click on a conversation's web link opens it. Only in the desktop app, while your agents use the built-in browser. |
 | **Task completion notifications** | A system notification when a Task finishes while the window is in the background. Selecting it opens the conversation. Archived conversations stay silent. |

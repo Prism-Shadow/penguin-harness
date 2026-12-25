@@ -44,9 +44,10 @@ export function IconToggle({
             pressed={pressed}
             disabled={disabled}
             onPressedChange={() => onPress()}
+            filled
             className={cn(
-              "size-7 min-w-7 p-0 align-middle text-muted-foreground hover:text-foreground [&_svg]:transition-[fill]",
-              pressed && "text-foreground [&_svg]:fill-current",
+              "size-7 min-w-7 p-0 align-middle text-muted-foreground hover:text-foreground",
+              pressed && "text-foreground",
             )}
           />
         }

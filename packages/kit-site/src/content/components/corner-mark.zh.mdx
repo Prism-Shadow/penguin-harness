@@ -51,6 +51,7 @@ import { Button, CornerCount, CornerDot, CornerMark, StatusIcon } from "@prismsh
 | -------- | -------------------------------------------------------------- | ----------- | ---------------------- |
 | `corner` | `"top-end" \| "top-start" \| "bottom-end" \| "bottom-start"`   | `"top-end"` | 所在的角。 |
 | `size`   | `"default" \| "sm" \| "lg"`                                    | `"default"` | 图标大小：11px、8px 或 16px。 |
+| `on` | `"box" \| "row"` | `"box"` | 在容器的角上，或在收起成图标的行里：不被圆角裁切，紧挨图标。 |
 
 ### CornerCount
 
@@ -65,4 +66,4 @@ import { Button, CornerCount, CornerDot, CornerMark, StatusIcon } from "@prismsh
 | 属性 | 类型 | 默认值 | 说明 |
 | ------ | -------------------------- | ----------- | ------------------------------------------------------- |
 | `tone` | `"neutral" \| "attention"` | `"neutral"` | 有人在找读者时用 `attention`。 |
-| `on`   | `"icon" \| "box"`          | `"icon"`    | 在中间图标的角上，或在容器的角上。 |
+| `on`   | `"icon" \| "row"`          | `"icon"`    | 在中间图标的角上，或在收起成图标的行里，避开彩色图标。 |

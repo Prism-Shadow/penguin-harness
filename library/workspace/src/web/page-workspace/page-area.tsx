@@ -28,6 +28,7 @@ import { useAppDockDrop } from "./app-dock-drop";
 import { WorkbenchDirectory } from "./workbench-directory";
 import { timing, usePresence } from "../motion";
 import { HOLDING } from "./composer-hold";
+import { giveKeyboard } from "./give-keyboard";
 import { pageOnScreen, usePageSwitch } from "./page-switch";
 import { MAX_MOUNTED_SESSIONS, selectMountedPages, staysOpen } from "./session-mount-cap";
 
@@ -184,35 +185,18 @@ export function PageArea({
   const ballShown = usePresence(ballBox, !!exitFullScreen);
   const leave = () => exitFullScreen?.();
   useEscapeLeaves(leave, !!exitFullScreen);
-  // The keyboard goes back with the page: to what held it before the way out was pressed, else to
-  // the page itself, and not to the conversation beside it.
+  // The keyboard is the app's as its full screen begins and as it ends: with what held it before the
+  // way out was pressed, else with the page itself, and not with the conversation beside it.
   const wholePage = exitFullScreen ? (current?.id ?? null) : null;
-  const wasWhole = useRef(wholePage);
+  const wasWhole = useRef<string | null>(null);
   const heldBefore = useRef<Element | null>(null);
   useLayoutEffect(() => {
-    const left = wholePage === null ? wasWhole.current : null;
+    const app = wholePage ?? wasWhole.current;
     wasWhole.current = wholePage;
-    const slot = left && document.getElementById(slotDomId(left));
-    if (!slot) return;
     const before = heldBefore.current;
     heldBefore.current = null;
-    let frame = 0;
-    /** `tries` frames for a panel that is laid out only after the shell is back: its page takes no
-     * focus until then. */
-    const giveBack = (tries: number) => {
-      // The page was alone on screen: a message box that has the keyboard by now took it on arriving.
-      const holder = document.activeElement;
-      if (slot.contains(holder) || holder?.closest('[role="dialog"]')) return;
-      if (before instanceof HTMLElement && slot.contains(before))
-        before.focus({ preventScroll: true });
-      if (slot.contains(document.activeElement)) return;
-      slot.tabIndex = -1;
-      slot.focus({ preventScroll: true });
-      if (document.activeElement !== slot && tries > 0)
-        frame = requestAnimationFrame(() => giveBack(tries - 1));
-    };
-    giveBack(10);
-    return () => cancelAnimationFrame(frame);
+    if (app === null) return;
+    return giveKeyboard(app, before);
   }, [wholePage]);
   // An app's window offers its own way out in the palette (app-center-window.tsx).
   usePaletteActions(useFullPageExit(current?.kind === "system" ? exitFullScreen : undefined));

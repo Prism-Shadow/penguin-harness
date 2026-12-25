@@ -1806,9 +1806,10 @@ export function ModelsPage() {
               onSettings={() => setSettingsFor(id)}
               onConnected={(res) => {
                 adopt(res);
-                toastSuccess(S.models.connectedNow(provider.label));
+                // A dialog that follows is the answer itself: a toast would lie over its buttons.
                 if (lacksPresets) setSyncConfirmOpen(true);
                 else if (res.defaultOffer !== undefined) offerDefault(res.defaultOffer);
+                else toastSuccess(S.models.connectedNow(provider.label));
               }}
             />
           )
@@ -1845,7 +1846,7 @@ export function ModelsPage() {
             value={query}
             onValueChange={search}
             placeholder={S.models.searchPlaceholder}
-            aria-label={S.models.searchPlaceholder}
+            aria-label={S.models.searchLabel}
           />
           <PageHeaderSecondary>
             {/* "Add new models" appears only while new presets are actually waiting; its

@@ -126,10 +126,6 @@ export interface AppInfoBodyProps {
   licensesPanelId: string;
 }
 
-/** A row that an address names is ringed for a moment, inside the card. */
-const LIT_ROW =
-  "scroll-mt-6 data-highlight:ring-2 data-highlight:ring-ring data-highlight:ring-inset";
-
 /** A row's icon in its soft tile. */
 function RowIcon({ icon }: { icon: KubaiIconComponent }) {
   return (
@@ -151,7 +147,7 @@ export function AppInfoBody(props: AppInfoBodyProps) {
       <InsetGroup>
         <InsetGroupLabel>{S.update.title}</InsetGroupLabel>
         <InsetGroupContent data-settings-anchor="version">
-          <Item size="sm" data-settings-anchor="updates" className={LIT_ROW}>
+          <Item size="sm" data-settings-anchor="updates" className="scroll-mt-6">
             <ItemMedia>
               <PenguinLogo className="size-8 rounded-lg" />
             </ItemMedia>

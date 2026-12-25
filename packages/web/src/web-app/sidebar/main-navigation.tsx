@@ -228,7 +228,7 @@ export function createMainSidebarNavigation(
                   <DestinationIcon name={icon} app={app} />
                   {note !== null && (
                     <SidebarRailOnly render={<span />} className="absolute inset-0">
-                      <CornerDot on="box" />
+                      <CornerDot on="row" />
                     </SidebarRailOnly>
                   )}
                 </>

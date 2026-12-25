@@ -10,6 +10,8 @@ import {
   SidebarOpenOnly,
   SidebarProvider,
   SidebarRailOnly,
+  SidebarSearch,
+  SidebarSplitRow,
   useSidebar,
 } from "../src/components/sidebar"
 
@@ -146,6 +148,39 @@ describe("collapsing the sidebar", () => {
     act(() => toggle())
     expect(column.getAttribute("data-fold")).toBe("folded")
     expect([...column.querySelectorAll("*")]).toEqual(held)
+  })
+
+  it("opens from the folded search row with the caret in the field, and keeps a row's buttons beside it", () => {
+    host = document.body.appendChild(document.createElement("div"))
+    root = createRoot(host)
+    act(() =>
+      root!.render(
+        <SidebarProvider>
+          <Toggle />
+          <Sidebar collapsible="icon" layout="expanded">
+            <SidebarColumn>
+              <SidebarSearch aria-label="Search settings" />
+              <SidebarSplitRow actions={<button type="button">Help</button>}>
+                <SidebarMenuButton icon={<i>A</i>}>Ada</SidebarMenuButton>
+              </SidebarSplitRow>
+            </SidebarColumn>
+          </Sidebar>
+        </SidebarProvider>,
+      ),
+    )
+    const field = host.querySelector<HTMLInputElement>('[data-slot="sidebar-search"] input')!
+    const icon = () => host!.querySelector<HTMLButtonElement>('[data-slot="sidebar-search"] > button')
+    expect(field.getAttribute("aria-label")).toBe("Search settings")
+    expect(host.querySelectorAll('[data-slot="sidebar-search"] svg')).toHaveLength(2)
+    expect(icon()).toBeNull()
+    act(() => toggle())
+    expect(icon()!.getAttribute("aria-label")).toBe("Search settings")
+    act(() => icon()!.click())
+    expect(icon()).toBeNull()
+    expect(document.activeElement).toBe(field)
+    const beside = host.querySelector('[data-slot="sidebar-split-row"] > [data-only="open"]')!
+    expect(beside.textContent).toBe("Help")
+    expect(beside.querySelector("[data-icon-cell]")).toBeNull()
   })
 
   it("titles a cut row while expanded, and leaves it to the tooltip while collapsed", async () => {

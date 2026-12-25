@@ -12,7 +12,7 @@ import { setActiveStrings, zh, en } from "@prismshadow/penguin-web/internal";
 import { drawnFields } from "@prismshadow/penguin-library-setting/web/plugin-config-draft";
 import { rowHelp } from "@prismshadow/penguin-library-setting/web/plugin-config-field-cell";
 import { ConfigField } from "@prismshadow/penguin-library-setting/web/plugin-config-field";
-import { ConfigHeading } from "@prismshadow/penguin-library-setting/web/plugin-config-heading";
+import { ConfigNotices } from "@prismshadow/penguin-library-setting/web/plugin-config-heading";
 import { rowActions } from "@prismshadow/penguin-library-setting/web/plugin-config-row-menu";
 import { ConfigTable } from "@prismshadow/penguin-library-setting/web/plugin-config-table";
 import { PinToggle } from "@prismshadow/penguin-library-setting/web/plugin-config-table-cells";
@@ -37,17 +37,8 @@ const ENTRY: PluginConfigEntry = {
   actions: [{ id: "setup", title: "Set up" }],
 };
 
-const heading = (draft: Record<string, unknown>, entry = ENTRY, locale: "en" | "zh" = "en") =>
-  renderToStaticMarkup(
-    createElement(ConfigHeading, {
-      entry,
-      draft,
-      nested: false,
-      disabled: false,
-      onAction: () => {},
-      locale,
-    }),
-  );
+const notices = (entry: PluginConfigEntry, locale: "en" | "zh" = "en") =>
+  renderToStaticMarkup(createElement(ConfigNotices, { entry, title: "Sandbox", locale }));
 
 describe("the settings card", () => {
   beforeAll(() => setActiveStrings(en));
@@ -86,18 +77,12 @@ describe("the settings card", () => {
     expect(names({})).toEqual(["enabled"]);
     // The row choice's field is drawn only as the table's marker.
     expect(names({ enabled: true })).toEqual(["enabled", "presets", "masks"]);
-    for (const text of ["No usable backend", "Backends: none", "Set up"]) {
-      expect(heading({ enabled: false })).not.toContain(text);
-      expect(heading({ enabled: true })).toContain(text);
-    }
-    expect(heading({ enabled: false })).toContain("Sandbox");
   });
 
   it("folds a notice's details under it, collapsed, in the page's language", () => {
     const notice = { tone: "muted" as const, text: "Enforced here: file writes." };
     const withDetails = (locale: "en" | "zh") =>
-      heading(
-        { enabled: true },
+      notices(
         { ...ENTRY, notices: [{ ...notice, details: "bwrap refused", detailsZh: "bwrap 已拒绝" }] },
         locale,
       );
@@ -109,9 +94,7 @@ describe("the settings card", () => {
       /hidden=""[^>]*data-slot="fold-content"[^]*bwrap refused/,
     );
     expect(withDetails("zh")).toContain("bwrap 已拒绝");
-    expect(heading({ enabled: true }, { ...ENTRY, notices: [notice] })).not.toContain(
-      "aria-expanded",
-    );
+    expect(notices({ ...ENTRY, notices: [notice] })).not.toContain("aria-expanded");
   });
 
   it("holds the effective name in the name box, the declared one when not renamed", () => {
@@ -127,12 +110,11 @@ describe("the settings card", () => {
   });
 
   it('puts every description behind a "?" beside its title, never on screen', () => {
-    const configuration = { ...ENTRY.configuration, description: "Card meaning" };
-    const html = heading({}, { ...ENTRY, configuration }) + renderTable(PRESETS);
-    for (const title of ["Sandbox", "Presets", "Name", "Files", "Pin"]) {
+    const html = renderTable(PRESETS);
+    for (const title of ["Presets", "Name", "Files", "Pin"]) {
       expect(html).toContain(`aria-label="More info: ${title}"`);
     }
-    expect(html).not.toMatch(/(Card|Table|Name|Files|Pin) meaning/);
+    expect(html).not.toMatch(/(Table|Name|Files|Pin) meaning/);
   });
 
   it('marks the chosen row "(Default)" after its name, with no Default column or star', () => {
