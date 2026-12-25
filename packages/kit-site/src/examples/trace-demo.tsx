@@ -13,7 +13,6 @@ import {
 import {
   Bubble,
   BubbleContent,
-  Button,
   CodeBlock,
   CodeBlockContent,
   Message,
@@ -29,6 +28,7 @@ import {
 } from "@prismshadow/penguin-kit"
 
 import { versions } from "../blocks/demo-data"
+import { Replayable } from "../site/replayable"
 
 // The agent asked why CI fails after the Vite bump (bumpViteStory): a scripted turn. Each step takes `ms` to play out; reasoning and text stream over it.
 type Step =
@@ -245,7 +245,7 @@ export function TraceDemo() {
   let toolIndex = 0
 
   return (
-    <div className="flex min-h-72 w-full max-w-sm flex-col gap-4 py-6 text-sm">
+    <Replayable label="Replay" playing={playing} onReplay={replay}>
       <Message align="end">
         <MessageContent>
           <Bubble align="end" variant="muted">
@@ -275,11 +275,6 @@ export function TraceDemo() {
           {text && <p>{withCode(text)}</p>}
         </MessageContent>
       </Message>
-      {!playing && (
-        <Button variant="outline" size="sm" shape="pill" className="mt-auto self-start" onClick={replay}>
-          Replay
-        </Button>
-      )}
-    </div>
+    </Replayable>
   )
 }

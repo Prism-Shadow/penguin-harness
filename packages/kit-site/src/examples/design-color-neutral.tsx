@@ -1,11 +1,11 @@
 "use client"
 
-import { Item, ItemContent, ItemGroup, ItemSeparator, ItemTitle, Status } from "@prismshadow/penguin-kit"
+import { Item, ItemContent, ItemGroup, ItemTitle, Status } from "@prismshadow/penguin-kit"
 
 /** Color only on the icon, where a run needs the person: each state keeps its shape, and the word stays muted. */
 export function DesignColorNeutral() {
   return (
-    <ItemGroup className="w-full max-w-sm rounded-xl border">
+    <ItemGroup variant="outline" className="w-full max-w-sm">
       <Item size="sm">
         <ItemContent>
           <ItemTitle>Bump Base UI to 1.6</ItemTitle>
@@ -14,7 +14,6 @@ export function DesignColorNeutral() {
           </Status>
         </ItemContent>
       </Item>
-      <ItemSeparator />
       <Item size="sm">
         <ItemContent>
           <ItemTitle>Fix flaky e2e in session list</ItemTitle>
@@ -23,7 +22,6 @@ export function DesignColorNeutral() {
           </Status>
         </ItemContent>
       </Item>
-      <ItemSeparator />
       <Item size="sm">
         <ItemContent>
           <ItemTitle>Draft release notes for 0.3</ItemTitle>

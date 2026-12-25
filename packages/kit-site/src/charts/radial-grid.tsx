@@ -57,7 +57,7 @@ export default function ChartRadialGrid() {
         <CardDescription>Last 6 months</CardDescription>
       </CardHeader>
       <CardContent className="flex-1 pb-0">
-        <ChartContainer config={chartConfig} className="mx-auto aspect-square max-h-[250px]">
+        <ChartContainer config={chartConfig} className="mx-auto aspect-square max-h-64">
           <RadialBarChart data={chartData} innerRadius={30} outerRadius={100}>
             <ChartTooltip cursor={false} content={<ChartTooltipContent hideLabel nameKey="model" />} />
             <PolarGrid gridType="circle" radialLines={false} />

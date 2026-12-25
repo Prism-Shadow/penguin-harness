@@ -6,7 +6,6 @@ import { TerminalIcon } from "lucide-react"
 import {
   Bubble,
   BubbleContent,
-  Button,
   CodeBlock,
   CodeBlockContent,
   Message,
@@ -22,6 +21,7 @@ import {
 } from "@prismshadow/penguin-kit"
 
 import { nodeVersion, versions } from "../blocks/demo-data"
+import { Replayable } from "../site/replayable"
 
 type ToolCall = {
   command: string
@@ -124,7 +124,7 @@ export function TraceToolCalls() {
   const turn = useSimulatedTurn()
 
   return (
-    <div className="flex min-h-72 w-full max-w-sm flex-col gap-4 py-6 text-sm">
+    <Replayable label="Replay" playing={turn.playing} onReplay={turn.send}>
       <Message align="end">
         <MessageContent>
           <Bubble align="end" variant="muted">
@@ -144,17 +144,6 @@ export function TraceToolCalls() {
           {turn.text && <p>{turn.text}</p>}
         </MessageContent>
       </Message>
-      {!turn.playing && (
-        <Button
-          variant="outline"
-          size="sm"
-          shape="pill"
-          className="mt-auto self-start"
-          onClick={turn.send}
-        >
-          Replay
-        </Button>
-      )}
-    </div>
+    </Replayable>
   )
 }

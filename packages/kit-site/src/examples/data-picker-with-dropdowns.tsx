@@ -27,14 +27,13 @@ export function DataPickerWithDropdowns() {
         <PopoverTrigger
           render={
             <Button
-              variant="outline"
+              variant="field"
               id="date-picker-with-dropdowns-desktop"
-              className="justify-start px-2.5 font-normal"
             />
           }
         >
-          <ChevronDownIcon className="ml-auto" />
           {date ? format(date, "PPP") : <span>Pick a date</span>}
+          <ChevronDownIcon />
         </PopoverTrigger>
         <PopoverContent className="w-auto p-0" align="start">
           <Calendar

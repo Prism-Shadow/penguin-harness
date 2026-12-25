@@ -3,6 +3,7 @@ import {
   AccordionContent,
   AccordionItem,
   AccordionTrigger,
+  Card,
 } from "@prismshadow/penguin-kit"
 
 const items = [
@@ -28,20 +29,15 @@ const items = [
 
 export default function AccordionBorders() {
   return (
-    <Accordion
-      className="max-w-lg rounded-lg border"
-      defaultValue={["machines"]}
-    >
-      {items.map((item) => (
-        <AccordionItem
-          key={item.value}
-          value={item.value}
-          className="border-b px-4 last:border-b-0"
-        >
-          <AccordionTrigger>{item.trigger}</AccordionTrigger>
-          <AccordionContent>{item.content}</AccordionContent>
-        </AccordionItem>
-      ))}
-    </Accordion>
+    <Card flush className="w-full max-w-lg">
+      <Accordion defaultValue={["machines"]}>
+        {items.map((item) => (
+          <AccordionItem key={item.value} value={item.value} className="px-4">
+            <AccordionTrigger>{item.trigger}</AccordionTrigger>
+            <AccordionContent>{item.content}</AccordionContent>
+          </AccordionItem>
+        ))}
+      </Accordion>
+    </Card>
   )
 }

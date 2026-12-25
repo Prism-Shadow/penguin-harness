@@ -35,10 +35,10 @@ export function DatePickerTime() {
           <PopoverTrigger
             render={
               <Button
-                variant="outline"
+                variant="field"
                 id="date-picker-optional"
                 data-empty={!date}
-                className="w-36 justify-start text-base/5 font-normal data-[empty=true]:text-muted-foreground md:text-sm"
+                className="w-36 data-[empty=true]:text-muted-foreground"
               />
             }
           >

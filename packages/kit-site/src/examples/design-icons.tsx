@@ -2,7 +2,7 @@
 
 import { ArchiveIcon, FileCodeIcon, GitBranchIcon, PaperclipIcon, PlayIcon } from "lucide-react"
 
-import { Button, Tooltip, TooltipContent, TooltipTrigger } from "@prismshadow/penguin-kit"
+import { Button, IconText, Item, ItemActions, ItemContent, ItemMedia, ItemTitle, Tooltip, TooltipContent, TooltipTrigger } from "@prismshadow/penguin-kit"
 
 /** 16px icons beside their labels, an icon-only button with its tooltip open, and a dense 14px row. */
 export function DesignIcons() {
@@ -34,12 +34,19 @@ export function DesignIcons() {
         </figcaption>
       </figure>
       <figure className="flex flex-col gap-2">
-        <div className="flex h-8 items-center gap-2 rounded-md border px-2 text-[13px] [&_svg]:size-3.5 [&_svg]:shrink-0">
-          <FileCodeIcon aria-hidden className="text-muted-foreground" />
-          <span className="min-w-0 flex-1 truncate">upload.spec.ts</span>
-          <GitBranchIcon aria-hidden className="text-muted-foreground" />
-          <span className="text-muted-foreground">main</span>
-        </div>
+        <Item variant="outline" size="xs">
+          <ItemMedia variant="icon">
+            <FileCodeIcon aria-hidden className="text-muted-foreground size-3.5" />
+          </ItemMedia>
+          <ItemContent>
+            <ItemTitle>upload.spec.ts</ItemTitle>
+          </ItemContent>
+          <ItemActions>
+            <IconText icon={<GitBranchIcon aria-hidden />} className="text-muted-foreground text-sm">
+              main
+            </IconText>
+          </ItemActions>
+        </Item>
         <figcaption className="text-muted-foreground text-xs tabular-nums">
           Lucide at 14px · dense rows
         </figcaption>

@@ -59,13 +59,13 @@ export default function ChartPieLegend() {
         <CardDescription>Last 6 months</CardDescription>
       </CardHeader>
       <CardContent className="flex-1 pb-0">
-        <ChartContainer config={chartConfig} className="mx-auto aspect-square max-h-[300px]">
+        <ChartContainer config={chartConfig} className="mx-auto aspect-square max-h-75">
           <PieChart>
             <ChartTooltip cursor={false} content={<ChartTooltipContent hideLabel />} />
             <Pie isAnimationActive={false} data={chartData} dataKey="sessions" nameKey="model" />
             <ChartLegend
               content={<ChartLegendContent nameKey="model" />}
-              className="-translate-y-2 flex-wrap gap-2 *:basis-1/4 *:justify-center"
+              className="-translate-y-2 flex-wrap gap-x-4 gap-y-2"
             />
           </PieChart>
         </ChartContainer>

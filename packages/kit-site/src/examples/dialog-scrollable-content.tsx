@@ -31,7 +31,7 @@ export function DialogScrollableContent() {
       <DialogTrigger render={<Button variant="outline" />}>
         Read the release notes
       </DialogTrigger>
-      <DialogContent className="max-h-[min(30rem,calc(100dvh-2rem))]">
+      <DialogContent className="h-120">
         <DialogHeader>
           <DialogTitle>Release notes</DialogTitle>
         </DialogHeader>

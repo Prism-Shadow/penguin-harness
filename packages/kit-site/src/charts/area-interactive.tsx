@@ -147,7 +147,7 @@ export default function ChartAreaInteractive() {
 
   return (
     <Card>
-      <CardHeader className="border-b">
+      <CardHeader>
         <CardTitle>Running and waiting chats</CardTitle>
         <CardDescription>Per day</CardDescription>
         <CardAction>
@@ -166,7 +166,7 @@ export default function ChartAreaInteractive() {
         </CardAction>
       </CardHeader>
       <CardContent>
-        <ChartContainer config={chartConfig} className="aspect-auto h-[250px] w-full">
+        <ChartContainer config={chartConfig} className="aspect-auto h-64 w-full">
           <AreaChart data={filtered}>
             <defs>
               <linearGradient id="fill-running" x1="0" y1="0" x2="0" y2="1">

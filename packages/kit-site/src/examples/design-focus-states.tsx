@@ -2,7 +2,7 @@
 
 import * as React from "react"
 
-import { Button, Input, cn } from "@prismshadow/penguin-kit"
+import { Button, Card, Input, cn } from "@prismshadow/penguin-kit"
 
 const controlFocus = cn("ring-ring ring-offset-background ring-2 ring-offset-2")
 const fieldFocus = cn("border-ring ring-ring/30 ring-offset-ring ring-3 ring-offset-1")
@@ -10,9 +10,9 @@ const fieldFocus = cn("border-ring ring-ring/30 ring-offset-ring ring-3 ring-off
 /** A 3× view of a top-left corner (ring, gap and edge only), so the 2px gap and the halo can be told apart; decoration only. */
 function Zoom({ children }: { children: React.ReactNode }) {
   return (
-    <div aria-hidden inert className="bg-background relative h-16 w-28 overflow-hidden rounded-md border">
+    <Card aria-hidden inert className="relative h-16 w-28">
       <div className="absolute top-4 left-4 origin-top-left scale-300">{children}</div>
-    </div>
+    </Card>
   )
 }
 

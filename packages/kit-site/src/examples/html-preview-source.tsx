@@ -3,8 +3,8 @@ import { HtmlPreview, HtmlPreviewContent, HtmlPreviewHeader, HtmlPreviewToggle }
 import { testRun } from "../blocks/demo-data"
 
 // The page the last full `pnpm test` wrote.
-const html = `<main style="font: 15px system-ui; padding: 16px">
-  <h2 style="margin: 0">Tests passed</h2>
+const html = `<main style="font: 15px system-ui">
+  <h2>Tests passed</h2>
   <p>${testRun.passed} tests in ${testRun.seconds} seconds.</p>
 </main>`
 
