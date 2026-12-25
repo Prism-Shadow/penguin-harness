@@ -10,7 +10,7 @@ export function AvatarWithBadge() {
     <Avatar>
       <AvatarImage src={`${import.meta.env.BASE_URL}avatars/02.png`} alt="Mia Lin" />
       <AvatarFallback />
-      <AvatarBadge className="bg-success" />
+      <AvatarBadge variant="success" />
     </Avatar>
   )
 }

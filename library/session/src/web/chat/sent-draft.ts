@@ -3,25 +3,32 @@
  * can take a while to go (its Agent still loading, the server slow), and what is typed or attached
  * meanwhile belongs to the next one: once it is accepted, only this leaves the draft.
  *
- * Until then the draft it leaves is marked (`DraftCache.sending`). The page can be loaded again
- * in between, or lose its connection, and would offer the text of a message the server already
- * has. Two things keep it from going twice. Each message has a key (`messageKey`), under which
- * the server takes it once. And the mark says which message to ask for before the text can be
- * sent again (`whereArrived`): the server by that key, or, when it has started since and no
- * longer knows, the transcript of the conversation it was written in or began.
+ * Until then the draft is marked (`DraftCache.sending`), in this browser alone. The page can be left
+ * and opened again in between, loaded again, or lose its connection, and would offer the text and
+ * the files of a message the server already has. Two things keep it from going twice. Each message
+ * has a key (`messageKey`), under which the server takes it once. And the mark says which message to
+ * ask for before the text can be sent again (`whereArrived`): the server by that key, or, when it
+ * has started since and no longer knows, the transcript of the conversation it was written in or
+ * began.
+ *
+ * The account takes the words out of its own draft when it accepts the message (`leaveDraft`), also
+ * when no page of this browser is left to do it.
  */
 import type { TaskInputPart } from "@prismshadow/penguin-library-plugin/types";
 import type {
   AttachmentTray,
   ChatItem,
   ComposerReference,
+  Leaving,
 } from "@prismshadow/penguin-web/internal";
 import {
   ApiError,
   api,
   createStreamModel,
   forgetSentFiles,
+  joinText,
   keepFiles,
+  leaveDraft,
   pushMessages,
   randomHex,
   sessionFilesDraft,
@@ -87,8 +94,10 @@ export function noteEdit(
   text: string,
   editedAt = Infinity,
 ): void {
-  if (editedAt < sent.text.length || !text.startsWith(sent.text)) rewritten.add(sent.sentAt);
+  if (isOver(sent.text, text, editedAt)) rewritten.add(sent.sentAt);
 }
+const isOver = (sent: string, text: string, editedAt: number): boolean =>
+  editedAt < sent.length || !text.startsWith(sent);
 
 /** The message `first` goes out once more, as `again`: words changed since then stay changed. */
 export function noteResent(
@@ -98,15 +107,23 @@ export function noteResent(
   if (rewritten.has(first.sentAt)) rewritten.add(again.sentAt);
 }
 
-/** The mark of a message after such an edit: it names no words once they were changed. */
-export function markAfterEdit(
-  mark: SendingMark | null,
+/**
+ * The draft `id` after such an edit. What is written over a message is another draft than the one
+ * the message goes with, and its mark names no words from then on. `out`: the words of a message
+ * without a mark that can still be accepted (`messageOut`), as after a reload.
+ */
+export function afterEdit(
+  { id, mark, out = "" }: { id: string; mark: SendingMark | null; out?: string | undefined },
   text: string,
-  editedAt?: number,
-): SendingMark | null {
-  if (mark === null) return null;
-  noteEdit(mark, text, editedAt);
-  return rewritten.has(mark.sentAt) ? { ...mark, text: "" } : mark;
+  editedAt = Infinity,
+): { id: string; mark: SendingMark | null } {
+  if (mark !== null) noteEdit(mark, text, editedAt);
+  const isMarkOver = mark !== null && mark.text !== "" && rewritten.has(mark.sentAt);
+  const isAnother = text === "" || isMarkOver || (mark === null && isOver(out, text, editedAt));
+  return {
+    id: isAnother ? randomHex(16) : id,
+    mark: isMarkOver ? { ...mark, text: "" } : mark,
+  };
 }
 
 /**
@@ -176,6 +193,7 @@ export const sendingMark = (
   { sentAt, text, skills, attachments, goal }: Omit<SentDraft, "box" | "left" | "handOver">,
   at: Pick<SendingMark, "to" | "machineId" | "key" | "body" | "after" | "already"> = {},
 ): SendingMark => ({
+  isHere: true,
   sentAt,
   text: rewritten.has(sentAt) ? "" : text,
   ...(skills.length > 0 ? { skills: [...skills] } : {}),
@@ -281,25 +299,31 @@ export function notePosted(
 
 /**
  * Takes a sent message out of the stored draft it was written in (storedSent). What was written
- * after it stays, unless it went along (`all`); an entry with nothing left goes, and the slot
- * keeps its model alone. False when no stored draft holds it.
+ * after it stays, but for what went along: all that its box `held`. An entry with nothing left goes,
+ * and the slot keeps its model alone. False when no stored draft holds it.
  */
 export function takeSentFromDraft(
   userId: string,
   projectId: string,
   draftId: string | undefined,
   sent: Sent,
-  { all = false, storage }: { all?: boolean; storage?: DraftStorage } = {},
+  { held, storage }: { held?: string; storage?: DraftStorage } = {},
 ): boolean {
   const stored = storedSent(userId, projectId, draftId, sent, storage);
   if (stored === null) return false;
   forgetSentFiles(sent.attachments ?? []);
-  const { id: _id, sending: _sent, skills, ...draft } = stored.draft;
-  const text = all ? "" : textAfterSend(draft.text ?? "", sent);
+  const { id: _id, sending: mark, skills, ...draft } = stored.draft;
+  const { text: before = "" } = draft;
+  // The account can have taken the words out by now, as the mark says. And another window can have
+  // written beside them, which this box has not shown yet.
+  const text =
+    held === undefined ? textAfterSend(before, mark!) : joinText(held, before, "").text.trim();
   const key = draftKey(userId, projectId);
   if (text.trim() !== "") {
     const more = skills?.filter((name) => !sent.skills?.includes(name)) ?? [];
-    const rest = { ...draft, text, ...(more.length > 0 ? { skills: more } : {}) };
+    // Named at once: a draft without a name would be compared with the message (join-drafts.ts).
+    const id = randomHex(16);
+    const rest = { id, ...draft, text, ...(more.length > 0 ? { skills: more } : {}) };
     if (stored.id === null) saveDraft(key, rest, storage);
     else saveDraftSession(userId, projectId, stored.id, rest, storage);
   } else if (stored.id !== null) removeDraftSession(userId, projectId, stored.id, storage);
@@ -396,15 +420,30 @@ export interface Landed {
 /** The messages being sent from here, by their mark's time. */
 const underWay = new Map<string, { ended: Promise<Landed | null>; followers: number }>();
 
-/** Announces a message on its way. */
-export function sendUnderWay({ sentAt }: Pick<SentDraft, "sentAt">): {
+/**
+ * Messages whose answer was lost, by their mark's time. Their words stay as they are until
+ * `whereArrived` knows more, whatever the account says: it counts a message as sent that its
+ * server accepted and then lost.
+ */
+const lost = new Map<string, Leaving>();
+
+/** Announces a message on its way out of the draft stored under `cacheKey` (of a list: `entryId`). */
+export function sendUnderWay(
+  { sentAt, text }: Pick<SentDraft, "sentAt" | "text">,
+  cacheKey: string | null,
+  entryId?: string,
+): {
+  /** What its request names the draft by, for the account to take the words out. */
+  draft: Leaving["saved"];
+  /** The request goes to that Session, under that key. */
+  postedTo: Leaving["postedTo"];
   /**
    * Whether the page it was written in was left and opened again meanwhile (Back, then Forward):
    * the one on screen (followSend) then goes on to a Session it began, not the one that sent it.
    */
   followed: () => boolean;
-  /** What became of it: null when it did not go. */
-  end: (landed: Landed | null) => void;
+  /** What became of it: null when it did not go. `isLost`: the answer did not come. */
+  end: (landed: Landed | null, isLost?: boolean) => void;
 } {
   let settle = (_landed: Landed | null): void => {};
   const sending = {
@@ -412,10 +451,15 @@ export function sendUnderWay({ sentAt }: Pick<SentDraft, "sentAt">): {
     followers: 0,
   };
   underWay.set(sentAt, sending);
+  const leaving = cacheKey === null ? null : leaveDraft(cacheKey, text, entryId);
   return {
+    draft: leaving?.saved ?? Promise.resolve(""),
+    postedTo: (to) => leaving?.postedTo(to),
     followed: () => sending.followers > 0,
-    end: (landed) => {
+    end: (landed, isLost = false) => {
       underWay.delete(sentAt);
+      if (isLost && leaving !== null) lost.set(sentAt, leaving);
+      else leaving?.end();
       settle(landed);
     },
   };
@@ -478,10 +522,25 @@ export async function whereArrived(
 ): Promise<Fate> {
   const landed = await underWay.get(mark.sentAt)?.ended;
   if (landed) return landed;
+  const { fate, isMissing = false } = await lookFor(mark, here, still);
+  // Whoever has left the page stopped asking, and does so again on return.
+  if (fate !== "unknown" || still()) {
+    lost.get(mark.sentAt)?.end({ isMissing });
+    lost.delete(mark.sentAt);
+  }
+  return fate;
+}
+
+/** `isMissing`: the transcript was read, back to when the message was sent, and does not have it. */
+async function lookFor(
+  mark: SendingMark,
+  here: string | null,
+  still: () => boolean,
+): Promise<{ fate: Fate; isMissing?: boolean }> {
   const { to, machineId = null, key, body, sentAt, attachments = [] } = latestMark(mark);
   const began = body === undefined;
   const sessionId = began ? to : here;
-  if (sessionId == null) return "not-taken";
+  if (sessionId == null) return { fate: "not-taken" };
   // A Session it began can be missing from the lists that say which machine one is on.
   const on = began ? machineId : undefined;
   if (key !== undefined) {
@@ -492,21 +551,23 @@ export async function whereArrived(
       await pause(OVERTAKEN_MS);
       answer = await ask();
     }
-    if (answer?.taken) return { sessionId: answer.taken.sessionId, attachments };
-    if (answer && kept(answer.keptMs)) return "not-taken";
+    if (answer?.taken) return { fate: { sessionId: answer.taken.sessionId, attachments } };
+    if (answer && kept(answer.keptMs)) return { fate: "not-taken" };
   }
   const last = await untilAnswered(
     () => api.getMessages(sessionId, { kind: "tail", limit: LAST_TASKS }, on),
     still,
   );
-  if (last === null) return "unknown";
+  if (last === null) return { fate: "unknown" };
   const model = createStreamModel();
   pushMessages(model, last.messages, Date.now(), last.serverNowMs);
   // The end of a long run can begin at one of its steps: then the message it began with is above.
   const found = began
     ? last.page?.before !== undefined || model.items.some(isSent)
     : arrivedHere(mark, model.items, []);
-  return found ? { sessionId, attachments } : "unknown";
+  if (found) return { fate: { sessionId, attachments } };
+  const isWhole = last.page?.before === undefined || reachesBack(mark, model.items);
+  return { fate: "unknown", isMissing: isWhole };
 }
 
 /** Where it is by that; null when it is nowhere, or nobody can say. */
