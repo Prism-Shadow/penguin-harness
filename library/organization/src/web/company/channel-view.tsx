@@ -382,10 +382,8 @@ export function ChannelView() {
   const draft = useChannelDraft(projectId, orgId, channelId);
 
   const send = async (text: string): Promise<boolean> => {
-    const leaving = draft.leave();
     try {
-      const saved = await leaving?.saved;
-      const msg = await api.sendOrgChannelMessage(projectId, orgId, channelId, { text }, saved);
+      const msg = await api.sendOrgChannelMessage(projectId, orgId, channelId, { text });
       draft.discard();
       // One's own message brings the stream back to the end, wherever it was read from.
       requestAnimationFrame(() => scroller.current?.scrollToEnd());
@@ -396,8 +394,6 @@ export function ChannelView() {
     } catch (e) {
       toastApiError(e);
       return false;
-    } finally {
-      leaving?.end();
     }
   };
 
@@ -766,7 +762,6 @@ export function ChannelView() {
                     names={names}
                     initialText={draft.initial}
                     onTextChange={draft.onTextChange}
-                    outsideWords={draft.outside}
                     onSend={send}
                   />
                 ) : detail !== null && detail.archived ? (
