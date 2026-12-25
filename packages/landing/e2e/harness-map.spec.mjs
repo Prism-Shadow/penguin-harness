@@ -6,6 +6,7 @@ const feature = (page, name) => features(page).getByRole("button", { name, exact
 const drawer = (page) => page.getByRole("complementary", { name: "Details" });
 const title = (page) => drawer(page).getByRole("heading", { level: 2 });
 const examples = (page) => features(page).getByRole("region", { name: "Follow an example" });
+const searchField = (page) => page.getByRole("combobox", { name: "Find a place on the map" });
 
 async function open(page, path = "/map/", { locale = "en", width = 1440, height = 900 } = {}) {
   await page.setViewportSize({ width, height });
@@ -172,7 +173,7 @@ test("a link to a feature brings its tile into sight", async ({ page }) => {
 test("finds a place by name, and marks what holds it", async ({ page }) => {
   await open(page);
   await page.keyboard.press("Control+k");
-  await expect(page.getByRole("combobox", { name: "Find a place on the map" })).toBeFocused();
+  await expect(searchField(page)).toBeFocused();
   await page.keyboard.type("compaction");
   await expect(page.getByRole("option").first()).toContainText(/compaction/i);
   await page.keyboard.press("Enter");
@@ -184,7 +185,7 @@ test("finds a place by name, and marks what holds it", async ({ page }) => {
 test("the search button opens the same search", async ({ page }) => {
   await open(page);
   await page.getByRole("button", { name: /^Find a feature/ }).click();
-  await expect(page.getByRole("dialog")).toBeVisible();
+  await expect(searchField(page)).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("button", { name: /^Find a feature/ })).toBeFocused();
 });
