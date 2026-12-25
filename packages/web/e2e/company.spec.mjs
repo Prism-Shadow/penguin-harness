@@ -243,7 +243,7 @@ test("company mode: create the organization, meet the CEO, see the board and the
   });
   expect(block.ok(), "block the asking ticket").toBeTruthy();
   // The choices stand above the columns from the first drawing on, so nothing moves when the
-  // tickets come: every place a column's top and a choice had, from the reload to the cards.
+  // tickets come: every place a column's top and a choice had, from another page to the cards.
   await page.addInitScript(() => {
     const places = (window.boardPlaces = []);
     let last = "";
@@ -266,6 +266,11 @@ test("company mode: create the organization, meet the CEO, see the board and the
   });
   await page.reload();
   await expect(card("Pick the site's name")).toContainText("Two names are left, choose one");
+  await sidebar.getByText("概览", { exact: true }).click();
+  await expect(page.locator("[data-ticket-column]")).toHaveCount(0);
+  await page.evaluate(() => window.boardPlaces.splice(0));
+  await sidebar.getByText("工单", { exact: true }).click();
+  await expect(card("Pick the site's name")).toContainText("Two names are left, choose one");
   const places = await page.evaluate(() => window.boardPlaces);
   const [before, after] = [places.find((p) => p.waiting), places.at(-1)];
   expect(before, "the board was drawn before its tickets").toBeDefined();
@@ -275,6 +280,7 @@ test("company mode: create the organization, meet the CEO, see the board and the
     choices: after.choices,
   });
   expect(after.choices).toHaveLength(4);
+  expect(new Set(after.choices.map(([, top]) => top)).size, "the choices stand in one row").toBe(1);
   await page.getByRole("radio", { name: /^等你处理/ }).click();
   await expect(page.locator("[data-ticket-card]")).toHaveCount(1);
   await page.getByRole("radio", { name: /^全部/ }).click();
