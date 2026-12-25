@@ -330,12 +330,16 @@ for (const platform of ["win32", "linux", "darwin"]) {
     const covered = () =>
       page.evaluate(() => {
         const box = (el) => el.getBoundingClientRect();
+        const header = document.querySelector('main [data-slot="page-header"]');
+        // The page's bar drags the window too: what stands on it is the page's own, no control.
         const controls = [
           ...document.querySelectorAll(
             '[data-slot="title-bar-controls"] button, [data-window-drag] button',
           ),
-        ].map(box);
-        const header = document.querySelector('main [data-slot="page-header"]');
+        ]
+          .filter((el) => !header.contains(el))
+          .map(box);
+        if (!controls.some((b) => b.width > 0)) return ["no window control on the page"];
         const parts = [...header.querySelectorAll("button, a, input")].map((el) => [el, box(el)]);
         const text = document.createRange();
         text.selectNodeContents(header.querySelector('[data-slot="page-header-title"]'));
