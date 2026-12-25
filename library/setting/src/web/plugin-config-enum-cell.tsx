@@ -7,6 +7,7 @@
  * closes this menu only, not an enclosing dialog.
  */
 import {
+  Button,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuRadioGroup,
@@ -40,8 +41,14 @@ export function EnumCell({
       <DropdownMenuTrigger
         aria-label={`${label}: ${current?.title ?? value}`}
         disabled={disabled}
-        // Plain text that wraps; the hover wash and the focus ring say it can be pressed.
-        className="w-full rounded-md px-1.5 py-1 text-start text-xs leading-snug break-words transition-colors outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-60 data-popup-open:bg-muted"
+        // Text that wraps in its column.
+        render={
+          <Button
+            variant="ghost"
+            size="xs"
+            className="h-auto w-full justify-start px-1.5 py-1 text-start leading-snug font-normal wrap-break-word whitespace-normal"
+          />
+        }
       >
         {current?.title ?? value}
       </DropdownMenuTrigger>

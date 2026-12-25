@@ -94,6 +94,7 @@ function refusalPlace(details: Partial<ThemeInvalidDetails>): string {
 function PackTile({ entry, inDark }: { entry: ThemeEntry; inDark: boolean }) {
   const { canvas, ink, accent } = inDark ? entry.swatches.dark : entry.swatches.light;
   return (
+    // ui-allow hand-frame: the pack's own page colour, which may be that of the card
     <ItemMedia
       aria-hidden
       variant="icon"
@@ -128,15 +129,25 @@ export function ThemePacksSection() {
   const installed = useThemePacks().value ?? [];
   const [importing, setImporting] = useState(false);
   /**
-   * Why the last file was refused: said in the import row, where the next one is chosen. Each
-   * refusal is one of its own, so the same words a second time come into view again.
+   * Why the last file was refused: said in the import row, where the next one is chosen. An object
+   * of its own each time, so a second file refused for the same reason moves the page again.
    */
   const [refused, setRefused] = useState<{ why: string } | null>(null);
   const importRow = useId();
   // The row is the page's last, and a file dropped on the packs above it may find it out of sight.
+  // The reason opens from no height, so the page moves once, when it has its own.
   useLayoutEffect(() => {
-    if (refused !== null)
-      document.getElementById(`${importRow}-error`)?.scrollIntoView({ block: "nearest" });
+    if (refused === null) return;
+    const reason = document.getElementById(`${importRow}-error`);
+    if (!reason) return;
+    let left = false;
+    const opening = reason.getAnimations?.() ?? [];
+    void Promise.allSettled(opening.map((motion) => motion.finished)).then(() => {
+      if (!left) reason.scrollIntoView({ block: "nearest" });
+    });
+    return () => {
+      left = true;
+    };
   }, [refused, importRow]);
   const [replacing, setReplacing] = useState<PendingReplace | null>(null);
   const [removing, setRemoving] = useState<ThemeEntry | null>(null);

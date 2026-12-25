@@ -463,9 +463,11 @@ function ArchiveGroup({
     // workspace (what tells two heads apart) is cut only when it alone is wider than the head.
     // The whole name is the tooltip's.
     <h3 className="@container/archived-head flex min-w-0 flex-1 items-baseline text-sm font-medium whitespace-nowrap">
+      {/* ui-allow hand-width: two names fit down to this; at the next step a phone would lose one */}
       <span className="min-w-0 truncate @max-[13rem]/archived-head:hidden">
         {group.projectName}
       </span>
+      {/* ui-allow hand-width: goes with the name before it */}
       <span className="shrink-0 px-1.5 text-muted-foreground @max-[13rem]/archived-head:hidden">
         ›
       </span>

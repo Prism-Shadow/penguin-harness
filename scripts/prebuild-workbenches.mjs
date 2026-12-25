@@ -17,7 +17,9 @@
  *   node scripts/prebuild-workbenches.mjs <server.js> <web dist> --check
  *
  * writes nothing: it fails unless that server opens every one of them from the output it was packed
- * with. An output that no longer fits is no error to a server, which then compiles.
+ * with. An output that no longer fits is no error to a server, which then compiles. Name the server
+ * and the web files of the finished app (`<app>/dist/server.js <app>/web-dist`): electron-builder
+ * changes files while it packs them, so what was built beside the app says nothing about it.
  */
 import { spawn } from "node:child_process";
 import fs from "node:fs";

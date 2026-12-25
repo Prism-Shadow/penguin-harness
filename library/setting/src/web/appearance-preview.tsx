@@ -93,6 +93,7 @@ export function AppearancePreview({
       card={card}
       values={values}
       slot="appearance-preview"
+      // ui-allow hand-size: in pixels, so the text size chosen under it moves nothing
       className="h-[232px] @[560px]:h-[288px]"
     >
       {(wallpaper) => <Exchange wallpaper={wallpaper} />}
@@ -130,6 +131,7 @@ export function PreviewWindow({
       // the slider would move away under the hand.
       className="@container [overflow-anchor:none]"
     >
+      {/* ui-allow hand-box: a drawn window, in the theme's own colours */}
       <div
         ref={card}
         inert
@@ -187,7 +189,7 @@ const Exchange = memo(function Exchange({ wallpaper }: { wallpaper: boolean }) {
       </div>
       <div
         className={cn(
-          "flex min-w-0 flex-1 flex-col gap-2 px-3 pb-2.5 @max-[15.5rem]:px-1.5 @max-[15.5rem]:pb-1.5 @lg:border-s @lg:border-foreground/10",
+          "flex min-w-0 flex-1 flex-col gap-2 px-3 pb-2.5 @max-3xs:px-1.5 @max-3xs:pb-1.5 @lg:border-s @lg:border-foreground/10",
           // Over a wallpaper the page is the picture itself, up to the sidebar's edge.
           !wallpaper && "bg-background",
         )}
@@ -195,8 +197,8 @@ const Exchange = memo(function Exchange({ wallpaper }: { wallpaper: boolean }) {
         {/* Up from the message box, as in a conversation. In larger text the line about the run
             goes first, then the comment, then the words of the reply: the message, code and the
             box stay. What still does not fit is left out whole. */}
-        <div className="flex min-h-0 flex-1 flex-col-reverse flex-wrap gap-1.5 overflow-hidden *:w-full *:shrink-0">
-          <CodeBlock>
+        <div className="flex min-h-0 flex-1 flex-col-reverse flex-wrap gap-1.5 overflow-hidden">
+          <CodeBlock className="w-full shrink-0">
             <CodeBlockContent>
               <CodeBlockLine className="hidden text-(--code-comment) [@container(min-height:16.5rem)]:block">
                 {`# ${words.comment}`}
@@ -206,12 +208,14 @@ const Exchange = memo(function Exchange({ wallpaper }: { wallpaper: boolean }) {
               </CodeBlockLine>
             </CodeBlockContent>
           </CodeBlock>
-          <Markdown className="hidden [@container(min-height:14rem)]:block">{words.reply}</Markdown>
-          <p className="hidden items-center gap-1.5 text-sm text-muted-foreground @[42rem]:flex">
+          <Markdown className="hidden w-full shrink-0 [@container(min-height:14rem)]:block">
+            {words.reply}
+          </Markdown>
+          <p className="hidden w-full shrink-0 items-center gap-1.5 text-sm text-muted-foreground @2xl:flex">
             <CircleCheckIcon className="size-4" />
             {[S.chat.workDone, S.chat.workGroupSteps(2), "8s"].join(" · ")}
           </p>
-          <div className="flex justify-end">
+          <div className="flex w-full shrink-0 justify-end">
             <Bubble variant="muted" align="end">
               <BubbleContent>{words.message}</BubbleContent>
             </Bubble>
@@ -221,7 +225,7 @@ const Exchange = memo(function Exchange({ wallpaper }: { wallpaper: boolean }) {
           <PromptInputBody>
             <PromptInputTextarea
               placeholder={S.chat.inputPlaceholderShort}
-              className="text-base @max-[15.5rem]:text-sm"
+              className="text-base @max-3xs:text-sm"
             />
           </PromptInputBody>
           <PromptInputFooter>

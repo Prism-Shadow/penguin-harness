@@ -80,8 +80,11 @@ class TileDrag {
   private readonly grid: Element;
   private readonly panel: Element | null;
   private readonly area: Element | null;
-  private marked: HTMLElement | null = null;
+  /** The tile a drop would go into. */
+  target: HTMLElement | null = null;
   private dwell: ReturnType<typeof setTimeout> | undefined;
+  /** Makes the room that still waits for the hand to rest, if one does. */
+  private waiting: (() => void) | null = null;
   /** The place the room is on its way to, and the drop that means it once it is there. */
   private next: number;
   private roomFor: Drop | null = null;
@@ -102,27 +105,33 @@ class TileDrag {
   }
 
   private mark(tile: HTMLElement | null) {
-    if (this.marked === tile) return;
-    delete this.marked?.dataset.drop;
-    this.marked = tile;
+    if (this.target === tile) return;
+    delete this.target?.dataset.drop;
+    this.target = tile;
     if (tile !== null) tile.dataset.drop = "into";
   }
 
   private makeRoom(index: number, wait = 0) {
     if (index === this.next) return;
     this.next = index;
-    clearTimeout(this.dwell);
+    this.stopWaiting();
     const { drop } = this;
     const open = () => {
+      this.stopWaiting();
       this.roomFor = index === this.room.home ? null : drop;
       this.room.open(index);
     };
-    if (wait) this.dwell = setTimeout(open, wait);
-    else open();
+    if (!wait) return open();
+    this.waiting = open;
+    this.dwell = setTimeout(open, wait);
+  }
+  private stopWaiting() {
+    clearTimeout(this.dwell);
+    this.waiting = null;
   }
   /** Leaves the room where it is. */
   private keepRoom() {
-    clearTimeout(this.dwell);
+    this.stopWaiting();
     this.next = this.room.index;
   }
 
@@ -176,8 +185,14 @@ class TileDrag {
     );
   }
 
+  /** Let go: the room for the drop is made now, so the picture is on its way to the right place. */
+  release() {
+    this.waiting?.();
+    return this.target;
+  }
+
   end() {
-    clearTimeout(this.dwell);
+    this.stopWaiting();
     this.mark(null);
     // A drop that changed the order has taken the room with it (grid-glide.ts).
     if (rooms.get(this.grid) !== this.room) return;
@@ -205,6 +220,7 @@ export function useTileDrag(onDrop: (dragged: Dragged, drop: Drop) => string | n
       drag.current = new TileDrag(over);
     },
     onMove: (over) => drag.current?.move(over),
+    goesInto: () => drag.current?.release(),
     onDrop: (over) => {
       const drop = drag.current?.drop ?? null;
       if (drop === null) return;
