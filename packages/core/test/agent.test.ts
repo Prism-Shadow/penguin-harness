@@ -51,6 +51,7 @@ import {
   loadProjectConfig,
   entryDefaultThinkingLevel,
   ModelSwitchRefusedError,
+  modelVisiblePath,
   requestBegin,
   requestEnd,
   saveProjectConfig,
@@ -1728,6 +1729,94 @@ describe("Agent model contexts are assembled from the Agent State on disk, at ev
       expect(opening).toContain("[context_summary]");
     } finally {
       stderr.mockRestore();
+      session.dispose();
+    }
+  });
+
+  it("loads workspace instructions alongside agent AGENTS.md with literal {{CWD}}, freezes on open-trace replay, and re-reads on fresh sessions", async () => {
+    const agent = await createAgent();
+    const ws = path.join(tmpRoot, "ws-proj-lifecycle");
+    await fs.mkdir(ws, { recursive: true });
+    await fs.writeFile(mdFile(), "AGENT_RULES");
+    await fs.writeFile(path.join(ws, "AGENTS.md"), "WS_V1 {{CWD}}");
+    scriptedProvider.state.replies = ["first", "second"];
+    const first = await agent.createSession({ workspaceDir: ws });
+    const opened = promptOf(first);
+    try {
+      expect(opened).toMatch(/AGENT_RULES[\s\S]*# Project instructions[\s\S]*WS_V1 \{\{CWD\}\}/);
+      await drain(first.run([userText("hi")]));
+      expect(lastBuilt()!.systemPrompt).toBe(opened);
+    } finally {
+      first.dispose();
+    }
+    await fs.writeFile(path.join(ws, "AGENTS.md"), "WS_V2");
+    const resumed = await agent.resumeSession({ sessionId: first.sessionId });
+    const fresh = await agent.createSession({ workspaceDir: ws });
+    try {
+      expect(promptOf(resumed)).toBe(opened);
+      await drain(resumed.run([userText("again")]));
+      expect(lastBuilt()!.systemPrompt).toBe(opened);
+      expect(scriptedProvider.state.replies).toEqual([]);
+      expect(promptOf(fresh)).toMatch(/AGENT_RULES[\s\S]*WS_V2/);
+      expect(promptOf(fresh)).not.toContain("WS_V1");
+    } finally {
+      resumed.dispose();
+      fresh.dispose();
+    }
+  });
+
+  it("loads nested instructions from nearest .git worktree file by priority and skips ancestors outside Git", async () => {
+    const agent = await createAgent();
+    const top = path.join(tmpRoot, "git-outer");
+    const leaf = path.join(top, "wt", "mid", "leaf");
+    const child = path.join(tmpRoot, "no-git", "child");
+    for (const d of [path.join(top, ".git"), leaf, child]) await fs.mkdir(d, { recursive: true });
+    const files: Record<string, string> = {
+      "git-outer/AGENTS.md": "OUTER_SKIP",
+      "git-outer/wt/.git": "gitdir: ../.git/worktrees/wt\n",
+      "git-outer/wt/AGENTS.override.md": "WT_OVERRIDE",
+      "git-outer/wt/AGENTS.md": "WT_AGENTS",
+      "git-outer/wt/CLAUDE.md": "WT_CLAUDE",
+      "git-outer/wt/mid/AGENTS.md": "MID_AGENTS",
+      "git-outer/wt/mid/CLAUDE.md": "MID_CLAUDE",
+      "git-outer/wt/mid/leaf/CLAUDE.md": "LEAF_CLAUDE",
+      "no-git/AGENTS.md": "ANCESTOR_SKIP",
+      "no-git/child/AGENTS.md": "CHILD_ONLY",
+    };
+    for (const [f, s] of Object.entries(files)) await fs.writeFile(path.join(tmpRoot, f), s);
+    const git = await agent.createSession({ workspaceDir: leaf });
+    const plain = await agent.createSession({ workspaceDir: child });
+    try {
+      expect(promptOf(git)).toMatch(/WT_OVERRIDE[\s\S]*MID_AGENTS[\s\S]*LEAF_CLAUDE/);
+      expect(promptOf(git)).not.toMatch(/OUTER_SKIP|WT_AGENTS|WT_CLAUDE|MID_CLAUDE/);
+      expect(promptOf(plain)).toContain("CHILD_ONLY");
+      expect(promptOf(plain)).not.toContain("ANCESTOR_SKIP");
+    } finally {
+      git.dispose();
+      plain.dispose();
+    }
+  });
+
+  it("caps workspace project instructions at 32 KiB UTF-8 including labels without splitting multibyte characters", async () => {
+    const agent = await createAgent();
+    const ws = path.resolve(tmpRoot, "ws-proj-cap");
+    const sub = path.join(ws, "sub");
+    for (const d of [path.join(ws, ".git"), sub]) await fs.mkdir(d, { recursive: true });
+    const f1 = path.join(ws, "AGENTS.md");
+    const f2 = path.join(sub, "AGENTS.md");
+    const p1 = `# Project instructions\n\nInstructions from ${modelVisiblePath(f1)}:\n`;
+    const p2 = `\n\nInstructions from ${modelVisiblePath(f2)}:\n`;
+    const rem = 32 * 1024 - Buffer.byteLength(`${p1}ROOT${p2}`, "utf8");
+    await fs.writeFile(f1, "ROOT");
+    await fs.writeFile(f2, `😀${"a".repeat(rem - 6)}😀TAIL`);
+    const session = await agent.createSession({ workspaceDir: sub });
+    try {
+      const prompt = promptOf(session);
+      const section = prompt.slice(prompt.indexOf("# Project instructions"));
+      expect(section).toBe(`${p1}ROOT${p2}😀${"a".repeat(rem - 6)}`);
+      expect(Buffer.byteLength(section, "utf8")).toBe(32 * 1024 - 2);
+      expect(section).not.toContain("\uFFFD");
+    } finally {
       session.dispose();
     }
   });

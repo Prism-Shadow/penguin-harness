@@ -218,6 +218,10 @@ Agent 的内核版本记录它的配置基于哪一代内置默认设置。已�
 
 密钥保险柜、Skill、记忆和定时任务区块的开关和提示词，分别在各自的标签页里。另见[系统提示词占位符](/configuration#系统提示词占位符)。
 
+开启新的模型上下文时，PenguinHarness 会保留 Agent State 的系统提示词，并在末尾追加工作区指令文件。查找从最近的 Git 根目录（含 worktree）逐级到当前 Workspace，不在 Git 仓库中时只检查 Workspace 本身。每个目录最多取一个文件，按 `AGENTS.override.md`、`AGENTS.md`、`CLAUDE.md` 顺序载入首个非空文件，项目累计上限为 32 KiB。恢复尚未关闭的上下文时，系统沿用 Trace 中已记录的提示词。
+
+例如，Git 仓库位于 `/repo` 且根目录有 `/repo/AGENTS.md`，Session 的 Workspace 为 `/repo/packages/api`，该目录下同时有 `AGENTS.override.md` 和 `AGENTS.md`。PenguinHarness 会依次检查 `/repo`、`/repo/packages` 和 `/repo/packages/api`。最终按顺序追加 `/repo/AGENTS.md` 和 `/repo/packages/api/AGENTS.override.md`，跳过 `/repo/packages/api/AGENTS.md`。
+
 ## 运行参数标签页
 
 | 字段 | 含义 |
