@@ -116,30 +116,38 @@ test("rows that lead fill their card at every width", async ({ page }) => {
 
 test("a row's name and what it says stand apart at the largest text", async ({ page }) => {
   await setAccountPrefs(page.request, { lang: "en", textSize: "xl" });
-  await page.goto(PAGE);
-  await expect(row(page, "prompt")).toBeVisible();
-  // 768 with the sidebar beside it is the narrowest card there is.
-  for (const width of [840, 800, 768, 390]) {
-    await page.setViewportSize({ width, height: 900 });
-    await expect
-      .poll(
-        () =>
-          page.evaluate(() => {
-            const words = (el) => {
-              const range = document.createRange();
-              range.selectNodeContents(el);
-              return range.getBoundingClientRect();
-            };
-            return [...document.querySelectorAll('main a[href*="tab="][data-slot="item"]')]
-              .filter((el) => {
-                const value = words(el.querySelector('[data-slot="item-next"]'));
-                return words(el.querySelector('[data-slot="item-title"]')).right > value.left;
-              })
-              .map((el) => el.textContent);
-          }),
-        { message: `at ${width}` },
-      )
-      .toEqual([]);
+  for (const lines of [0, 120, 1234]) {
+    await expect(
+      await page.request.put(`${project}/agents/${AGENT}/config`, {
+        data: { agentsMd: "- Read the notes.\n".repeat(lines) },
+      }),
+    ).toBeOK();
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(PAGE);
+    await expect(row(page, "prompt")).toBeVisible();
+    // 768 with the sidebar beside it is the narrowest card there is.
+    for (const width of [840, 800, 768, 390]) {
+      await page.setViewportSize({ width, height: 900 });
+      await expect
+        .poll(
+          () =>
+            page.evaluate(() => {
+              const words = (el) => {
+                const range = document.createRange();
+                range.selectNodeContents(el);
+                return range.getBoundingClientRect();
+              };
+              return [...document.querySelectorAll('main a[href*="tab="][data-slot="item"]')]
+                .filter((el) => {
+                  const value = words(el.querySelector('[data-slot="item-next"]'));
+                  return words(el.querySelector('[data-slot="item-title"]')).right > value.left;
+                })
+                .map((el) => el.textContent);
+            }),
+          { message: `${lines} lines at ${width}` },
+        )
+        .toEqual([]);
+    }
   }
 });
 

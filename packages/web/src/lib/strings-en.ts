@@ -2902,7 +2902,11 @@ export const en: Strings = {
       appsHint: (n: number): string => `${n} ${n === 1 ? "system app" : "system apps"}`,
       /** The three rows in a card too narrow for the whole of it. */
       instructionsShort: (lines: number): string =>
-        lines === 0 ? "Empty" : `${lines} ${lines === 1 ? "line" : "lines"}`,
+        lines === 0
+          ? "Empty"
+          : lines < 1000
+            ? `${lines} ${lines === 1 ? "line" : "lines"}`
+            : `${Math.round(lines / 1000)}k lines`,
       pluginsShort: (p: number, u: number): string =>
         `${p} ${p === 1 ? "plugin" : "plugins"}${u > 0 ? `, ${u} ${u === 1 ? "update" : "updates"}` : ""}`,
       turnsShort: (turns: number | undefined): string =>
