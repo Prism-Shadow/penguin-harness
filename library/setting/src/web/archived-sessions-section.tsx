@@ -479,13 +479,12 @@ function ArchiveGroup({
   );
   return (
     <section>
-      {/* The head stays at the top of the list while its rows scroll: the Settings page's own colour
-          (settings-route.tsx paints it as 40% surface over the background) made solid, over the
-          list's side insets, with the rule the rows pass under. Over a wallpaper it
-          is clear like the page, so it goes with its rows rather than over them. */}
+      {/* The head stays at the top of the list while its rows scroll, in the page's
+          own colour over the list's side insets, with the rule the rows pass under. Over a
+          wallpaper it is clear like the page, so it goes with its rows rather than over them. */}
       <div
         data-slot="archived-group-head"
-        className="sticky top-0 z-sticky -mx-1 flex items-center gap-2 border-b in-data-wallpaper:static in-data-wallpaper:bg-transparent bg-[color-mix(in_srgb,var(--surface)_40%,var(--background))] px-1 py-1.5"
+        className="sticky top-0 z-sticky -mx-1 flex items-center gap-2 border-b in-data-wallpaper:static in-data-wallpaper:bg-transparent bg-background px-1 py-1.5"
       >
         <span className="flex w-4 shrink-0 justify-center">
           <FolderIcon aria-hidden className="size-4 text-muted-foreground" />

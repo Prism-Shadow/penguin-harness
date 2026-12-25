@@ -1,0 +1,27 @@
+/*
+ * The kit's sheet in a Workbench page (scripts/build-workbench.mjs): the kit as the app has it, the
+ * theme pack's mapping included, since the app's frame stamps `data-theme` and the pack's `--ui-*`
+ * values on the page's root. Opened outside the app a page keeps the kit's own colours.
+ */
+@import "tailwindcss" source(none);
+@import "../styles/index.css";
+@import "../styles/theme-pack.css" layer(components);
+
+@layer base {
+  /* The unit of every size, from the app's theme: with the kit's own a page came out a tenth
+     smaller than the app around it. */
+  :root {
+    --spacing: var(--ui-space-unit, 0.25rem);
+  }
+  html,
+  body {
+    min-height: 100%;
+  }
+  body {
+    margin: 0;
+  }
+  /* In the app's frame what lies under the page shows through it, as under the chat. */
+  :where(:root[data-workbench-frame]) body {
+    background-color: transparent;
+  }
+}

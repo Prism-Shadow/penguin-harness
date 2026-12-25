@@ -21,7 +21,7 @@ import { testRun } from "../blocks/demo-data"
 export default function DockSubBarSm() {
   const [value, setValue] = React.useState("field")
   return (
-    <div className="flex h-80 w-full max-w-3xl flex-col overflow-hidden rounded-xl border">
+    <>
       <div className="text-muted-foreground flex-1 p-4 text-sm">
         The agent edited 3 files and is waiting for you to approve a push.
       </div>
@@ -55,6 +55,6 @@ export default function DockSubBarSm() {
           <pre className="min-h-0 flex-1 overflow-auto px-(--dock-gutter) py-3 font-mono text-xs leading-relaxed">{`$ ${testRun.command}`}</pre>
         </DockContent>
       </Dock>
-    </div>
+    </>
   )
 }

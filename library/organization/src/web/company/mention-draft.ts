@@ -354,6 +354,25 @@ export function draftWireText(draft: MentionDraft): string {
   return out + draft.text.slice(last);
 }
 
+/**
+ * The draft a kept text goes on as: each token `labelOf` has a name for reads as that name again.
+ * A token it has none for (somebody who left, a plain word after an `@`) stays as it is written.
+ */
+export function draftFromWire(wire: string, labelOf: (wire: string) => string): MentionDraft {
+  let text = "";
+  const mentions: DraftMention[] = [];
+  for (const run of mentionRuns(wire)) {
+    const label = run.mention === null ? null : labelOf(run.mention);
+    if (run.mention === null || label === null || label === run.mention) {
+      text += run.text;
+      continue;
+    }
+    mentions.push({ start: text.length, label, wire: run.mention });
+    text += `@${label}`;
+  }
+  return { text, mentions };
+}
+
 export interface DraftSegment {
   text: string;
   /** True for a mention's `@<label>`. */

@@ -1,4 +1,4 @@
-import { CheckIcon, InfoIcon, SearchIcon, SparklesIcon } from "lucide-react"
+import { CircleCheckIcon, InfoIcon, SearchIcon, SparklesIcon } from "lucide-react"
 
 import {
   Field,
@@ -62,13 +62,11 @@ export function InputGroupWithKbd() {
         <InputGroup>
           <InputGroupInput id="input-username-26" defaultValue="shadcn" />
           <InputGroupAddon align="inline-end">
-            <div className="flex size-4 items-center justify-center rounded-full bg-green-500 dark:bg-green-800">
-              <CheckIcon className="size-3 text-white" />
-            </div>
+            <CircleCheckIcon className="text-success" />
           </InputGroupAddon>
         </InputGroup>
         {/* copy-ignore-next-line 36: a state (the name is free), not the label again */}
-        <FieldDescription className="text-green-700">
+        <FieldDescription>
           This username is available.
         </FieldDescription>
       </Field>

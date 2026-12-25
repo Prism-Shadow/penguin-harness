@@ -24,11 +24,14 @@ export interface LevelChanges {
 }
 
 /**
- * A change as the request row's summary spells it, in recorded values: the level alone where the
- * file states its first, `from → to` where it switches (`thinking_level=medium → high`).
+ * A change as the request row spells it: the level alone where the file states its first,
+ * `from → to` where it switches. `name` gives a level its word.
  */
-export function levelChangeText(change: LevelChange): string {
-  return change.from === null ? change.to : `${change.from} → ${change.to}`;
+export function levelChangeText(
+  change: LevelChange,
+  name: (level: string) => string = (level) => level,
+): string {
+  return change.from === null ? name(change.to) : `${name(change.from)} → ${name(change.to)}`;
 }
 
 export function thinkingLevelChanges(requests: readonly RequestSpan[]): LevelChanges {

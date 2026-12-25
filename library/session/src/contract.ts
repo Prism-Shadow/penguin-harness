@@ -490,13 +490,34 @@ export interface SessionsBatchResponse {
   results: SessionBatchResult[];
 }
 
+/**
+ * GET /api/projects/:p/sessions/archive?workspaceGroup= — what archiving that Workspace group would
+ * archive now: its active Sessions, loaded in a list or not.
+ */
+export interface SessionsArchiveCount {
+  count: number;
+  /** How many of them are at work (a run, a compaction, background tasks) and wait for no approval. */
+  running: number;
+  /** How many wait for an approval. */
+  waiting: number;
+  /** When they were counted (ISO), for the request's `until`. */
+  asOf: string;
+}
+
 /** POST /api/projects/:p/sessions/archive — archives every active Session of one Workspace group. */
 export interface SessionsArchiveRequest {
   /** The group's path, or the merged temporary group's sentinel (`temp`) — the list's `workspaceGroup`. */
   workspaceGroup: string;
+  /**
+   * The count's `asOf` (ISO) the person agreed to: a Session created or unarchived since is left
+   * alone and named in `kept`.
+   */
+  until?: string;
 }
 
 export interface SessionsArchiveResponse {
   /** Sessions this call archived. */
   done: number;
+  /** With `until` only, when there are any: the Sessions left alone because they came in since. */
+  kept?: string[];
 }

@@ -30,9 +30,7 @@ export default function AppSidebar() {
             <SidebarMenuItem>
               <DropdownMenu>
                 <DropdownMenuTrigger
-                  render={
-                    <SidebarMenuButton className="data-popup-open:bg-sidebar-accent data-popup-open:text-sidebar-accent-foreground" />
-                  }
+                  render={<SidebarMenuButton />}
                 >
                   Username
                   <ChevronUpIcon className="ml-auto" />

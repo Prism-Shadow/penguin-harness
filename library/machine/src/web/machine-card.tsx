@@ -1,17 +1,17 @@
 /**
- * A machine's row on the Machines page: a kit `Item` in the page's `ItemGroup`, as the kit's
- * Section and Item pages list machines.
+ * A machine's row on the Machines page: a kit `Item` in the page's `InsetGroup`, as a settings
+ * page's rows.
  *
  * - `ItemMedia`: the server icon. `ItemTitle`: the alias, this server's "local" tag, the state as
- *   a kit `Status` (a dot and a word, the Status pattern's list form): running quiet, colour only
+ *   a kit `Status` (an icon and a word): running quiet, colour only
  *   where the machine needs someone; and an "Update needed" badge while it carries another build.
  *   The order is the same on every row: name, state, badges.
  * - `ItemDescription`: the facts on a kit `MetaLine` — how this server reaches the machine, the
- *   build it carries, the port its server answers on — and its data directory under them.
- * - `ItemActions`: Use (start a conversation there), Settings (the Machine sheet), and a "More
- *   actions" menu with Sync config and Delete when the machine has them. This server's own row
- *   has no menu (it is never deleted, and syncs nothing to itself) and keeps the menu's slot
- *   empty, so the buttons share one column down the list.
+ *   build it carries, the port its server answers on.
+ * - `ItemActions`: the one thing to do with it now — Use (start a conversation there) while it is
+ *   connected, else what brings it there (`wayToUse`: Start, or Enable where nothing is installed),
+ *   or nothing where the row's retry says it — and the "More actions" menu: Settings (the
+ *   Machine sheet), Copy data directory, and Sync config and Delete when the machine has them.
  * - `ItemFooter`, when there is something to say: the job's `StagedProgress` while one is queued
  *   or running; else the retry status while the server brings the machine back (retry-row.tsx);
  *   else what stands behind the state, and why Use waits, as muted lines.
@@ -37,14 +37,14 @@ import {
   StagedProgress,
   StagedProgressStage,
   Status,
-  Truncate,
-  CopyButton,
   cn,
   type RunStatus,
 } from "@prismshadow/penguin-kit";
 import {
+  DownloadIcon,
   InfoIcon,
   MessageSquarePlusIcon,
+  PlayIcon,
   ServerIcon,
   SettingsIcon,
   UploadIcon,
@@ -71,6 +71,7 @@ import {
   retryReading,
   stepLabel,
   useWaitsBecause,
+  wayToUse,
   type MachineReading,
   type MachineState,
   type RetryReading,
@@ -160,13 +161,13 @@ export const STATE_STATUS: Readonly<Record<MachineState, RunStatus>> = {
 };
 
 /**
- * A machine's state as a kit `Status`: a dot in a list (`dot`), the icon on the Machine sheet.
+ * A machine's state as a kit `Status`, its icon and its word.
  * `data-machine-state` names the state for whatever reads the markup.
  */
 export function MachineStatus({
   state,
   word,
-  variant = "dot",
+  variant = "icon",
   className,
 }: {
   state: MachineState;
@@ -181,7 +182,7 @@ export function MachineStatus({
       <span
         data-slot="status"
         data-machine-state={state}
-        className={cn("text-muted-foreground", className)}
+        className={cn("text-xs text-muted-foreground", className)}
       >
         {word}
       </span>
@@ -319,11 +320,13 @@ export function machineName(machine: Pick<MachineInfo, "id" | "alias" | "local">
     : machine.alias;
 }
 
-export interface MachineCardProps {
+export interface MachineRowProps {
   machine: MachineInfo;
   /** The machine's job: queued, running, or its last finished one. */
   job: MachineJob | null;
   imageVersion: string | null;
+  /** This server has no build to put on a machine: nothing can be enabled. */
+  noImage?: boolean;
   locale: "zh" | "en";
   /** A request from this page is in flight: the buttons wait for it. */
   busy: boolean;
@@ -331,6 +334,10 @@ export interface MachineCardProps {
   onOpen: () => void;
   /** Starts a new conversation in the machine's temporary workspace. */
   onUse: () => void;
+  /** Starts the machine's server and connects to it (a job). */
+  onStart: () => void;
+  /** Installs the program there, starts its server and connects to it (a job). */
+  onEnable: () => void;
   /** Hands the machine this Project's config now (a job). */
   onSyncConfig: () => void;
   /** Asks to take the machine off this Project (the page confirms first). */
@@ -359,38 +366,54 @@ function rowFacts(machine: MachineInfo): string[] {
   return facts;
 }
 
-export function MachineCard({
+export function MachineRow({
   machine,
   job,
   imageVersion,
+  noImage = false,
   busy,
   onOpen,
   onUse,
+  onStart,
+  onEnable,
   onSyncConfig,
   onDelete,
   onRetry,
   onStopRetry,
-}: MachineCardProps) {
+}: MachineRowProps) {
   const reading = machine.local ? null : readMachine(machine, job, imageVersion);
   const mark = machineMark(reading);
   const moving = !machine.local && jobMoving(job);
   const retry = reading === null || moving ? null : retryReading(reading, machine.alias);
   const waits = useWaitsBecause(machine, job, reading);
   const card = S.machines.card;
+  const way = wayToUse(machine, job, reading, noImage);
+  const next = canUse(machine, job)
+    ? { id: "use", label: card.use, icon: <MessageSquarePlusIcon />, run: onUse }
+    : way === "start"
+      ? { id: "start", label: S.machines.detail.toolbar.start, icon: <PlayIcon />, run: onStart }
+      : way === "enable"
+        ? {
+            id: "enable",
+            label: S.machines.detail.toolbar.enable,
+            icon: <DownloadIcon />,
+            run: onEnable,
+          }
+        : null;
   const sync = canSyncConfig(machine, imageVersion);
   const updateNeeded = !moving && reading?.kind !== "behind" && outOfDate(machine, imageVersion);
   /** Why what a job would undo waits: the job's own word, or that a request is on its way. */
   const wait = moving ? { disabled: mark.word } : busy ? { disabled: card.busy } : {};
   const menu = (): RowActionItem[] => {
     const items: (RowActionItem | false)[] = [
-      canUse(machine, job) &&
+      next !== null &&
         !busy && {
-          id: "use-machine",
-          label: card.use,
-          icon: <MessageSquarePlusIcon />,
+          id: `${next.id}-machine`,
+          label: next.label,
+          icon: next.icon,
           group: "open",
           hotkey: MENU_KEY.new,
-          onSelect: onUse,
+          onSelect: next.run,
         },
       {
         id: "machine-settings",
@@ -433,12 +456,12 @@ export function MachineCard({
   return (
     <ThingMenu
       getItems={menu}
-      render={<Item variant="outline" data-machine={machine.id} onClick={cardBodyClick(onOpen)} />}
+      render={<Item data-machine={machine.id} onClick={cardBodyClick(onOpen)} />}
     >
       <ItemMedia variant="icon">
         <ServerIcon />
       </ItemMedia>
-      <ItemContent className="min-w-48">
+      <ItemContent className="min-w-40">
         <ItemTitle className="flex-wrap">
           <span className="break-all">{machineName(machine)}</span>
           {/* One order on every row: the name, the state, then what else is true of it. */}
@@ -461,55 +484,25 @@ export function MachineCard({
             <MetaLineItem key={fact}>{fact}</MetaLineItem>
           ))}
         </MetaLine>
-        {/* The data directory on a line of its own, cut in the middle so the leaf folder shows,
-            and copyable: a phone shows no title, so the copy is how it reads the whole path. */}
-        <div
-          className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground"
-          data-machine-root={machine.root}
-        >
-          <Truncate position="middle" className="font-mono">
-            {machine.root}
-          </Truncate>
-          <CopyButton value={machine.root} size="icon-xs" aria-label={card.copyRoot} />
-        </div>
       </ItemContent>
-      {/* On a phone the actions take their own line, starting at the text column (the media's
-          width and the row's gap: 4 + 2.5 units). */}
-      <ItemActions className="flex-wrap max-sm:w-full max-sm:pl-6.5">
-        <Button
-          variant="outline"
-          size="sm"
-          data-action="use"
-          disabled={busy || !canUse(machine, job)}
-          onClick={onUse}
-        >
-          <MessageSquarePlusIcon />
-          {card.use}
-        </Button>
-        <Button
-          variant="outline"
-          size="sm"
-          data-action="settings"
-          aria-haspopup="dialog"
-          onClick={onOpen}
-        >
-          <SettingsIcon />
-          {card.settings}
-        </Button>
-        {/* This server's row keeps the menu's slot empty, so Use and Settings stand in one column
-            down the list. */}
-        {machine.local ? (
-          <span
-            aria-hidden="true"
-            data-slot="more-slot"
-            className="size-7 shrink-0 max-sm:hidden"
-          />
-        ) : (
-          <ThingMenuButton label={card.more} />
+      <ItemActions>
+        {next !== null && (
+          <Button
+            variant="outline"
+            size="sm"
+            data-action={next.id}
+            disabled={busy}
+            onClick={next.run}
+          >
+            {next.icon}
+            {next.label}
+          </Button>
         )}
+        {/* Settings opens with a click on the row, and is in this menu with the data directory. */}
+        <ThingMenuButton label={card.more} />
       </ItemActions>
       {footer !== null && (
-        <ItemFooter className="flex-col items-stretch pl-6.5">
+        <ItemFooter className="flex-col items-stretch pl-11">
           {footer === "progress" && job !== null ? (
             <JobBar job={job} className="max-w-md" />
           ) : footer === "retry" && retry !== null ? (

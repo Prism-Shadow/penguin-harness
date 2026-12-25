@@ -59,15 +59,17 @@ describe("QrCode", () => {
 describe("QQScanConnect", () => {
   const render = (enabled: boolean) =>
     renderToStaticMarkup(
-      createElement(QQScanConnect, { sessionId: "session-1", enabled, onBound: () => {} }),
+      createElement(QQScanConnect, {
+        sessionId: "session-1",
+        enabled,
+        first: true,
+        onBound: () => {},
+      }),
     );
 
-  it("offers the scan as a control alone, with its explanation disclosed elsewhere", () => {
+  it("offers the scan and starts nothing by itself", () => {
     const html = render(false);
     expect(html).toContain(S.qq.scanStart);
-    // What scanning is and what it spares the user is semantics, so it is disclosed in the
-    // setup fold. A neighbouring button is not a title for a standing sentence.
-    expect(html).not.toContain(S.qq.scanHint);
     // Nothing is requested until the user asks for it: no task exists on first render.
     expect(html).not.toContain(S.qq.scanWaiting);
   });

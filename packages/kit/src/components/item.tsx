@@ -103,8 +103,8 @@ const itemVariants = cva(
 
 /**
  * A row of media, content and actions. `interactive` is for an Item that is one target as a whole
- * and reads as a card (a ticket on a board): it takes Card's interactive recipe, shadow-4 at rest
- * and shadow-8 with the hover wash under the pointer.
+ * and reads as a card (a ticket on a board): it takes Card's interactive recipe, the ring
+ * at rest and the hover wash under the pointer.
  */
 function Item({
   className,
@@ -183,7 +183,15 @@ function ItemMedia({
 
 const ItemContent = part("div", "pk-item-content", "flex min-w-0 flex-1 flex-col [&+[data-slot=item-content]]:flex-none")
 
-function ItemTitle({ className, children, ...props }: React.ComponentProps<"div">) {
+function ItemTitle({
+  className,
+  children,
+  lines = 1,
+  ...props
+}: React.ComponentProps<"div"> & {
+  /** `2` for a title that is a sentence: it wraps once before it is cut. */
+  lines?: 1 | 2
+}) {
   return (
     <div
       data-slot="item-title"
@@ -193,7 +201,10 @@ function ItemTitle({ className, children, ...props }: React.ComponentProps<"div"
       )}
       {...props}
     >
-      {truncateText(children, undefined, { titled: props.title == null })}
+      {truncateText(children, lines === 2 ? "line-clamp-2 min-w-0 text-start" : undefined, {
+        titled: props.title == null,
+        lines: lines === 2,
+      })}
     </div>
   )
 }

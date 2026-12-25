@@ -26,7 +26,7 @@ export function CalendarBookedDates() {
             booked: bookedDates,
           }}
           modifiersClassNames={{
-            booked: "[&>button]:line-through opacity-100",
+            booked: "line-through",
           }}
         />
       </CardContent>

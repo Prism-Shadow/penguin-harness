@@ -1,9 +1,9 @@
 /**
- * Machines: the fleet as a kit `ItemGroup` of machine rows (machine-card.tsx), as the kit's
- * Section and Item pages list machines; a row opens the Machine sheet.
+ * Machines: the fleet as machine rows (machine-card.tsx) in one kit `InsetGroup`, as a settings
+ * page's rows; a row opens the Machine sheet.
  *
- * A row's actions: Use starts a new conversation in the machine's temporary workspace, Settings
- * opens the Machine sheet, and More actions holds Sync config (a connected machine on this
+ * A row's actions: Use starts a new conversation in the machine's temporary workspace, and More
+ * actions holds Settings (the Machine sheet), Sync config (a connected machine on this
  * server's build) and Delete, which takes the machine off this Project after a confirmation that
  * says plainly what happens: the connection drops, and the program and its data stay on the
  * machine, its host in the ssh config. The Machine sheet holds every other verb
@@ -16,8 +16,7 @@
  * someone fixes this server — no build to push, a failed checkout build — is a warning banner
  * across the top of the page.
  *
- * Add machine, the page's one primary action at the end of the title row (and the empty list's
- * action), opens the add dialog (add-machine-dialog.tsx): a host from the ssh config, or a new one
+ * Add machine, the page's one primary action at the end of the title row, opens the add dialog (add-machine-dialog.tsx): a host from the ssh config, or a new one
  * by hand. A machine added there has a row at once — enabling, it shows its progress; added only,
  * its sheet offers Enable — and keeps it, a failed first install included, until it is deleted.
  *
@@ -52,8 +51,6 @@ import {
   Button,
   Checkbox,
   Empty,
-  EmptyContent,
-  EmptyDescription,
   EmptyHeader,
   EmptyMedia,
   EmptyTitle,
@@ -61,10 +58,12 @@ import {
   FieldContent,
   FieldDescription,
   FieldLabel,
+  InsetGroup,
+  InsetGroupContent,
+  InsetGroupFootnote,
   Item,
   ItemActions,
   ItemContent,
-  ItemGroup,
   ItemMedia,
   PageFrame,
   PageHeader,
@@ -74,6 +73,7 @@ import {
   MotionItem,
   MotionList,
   Skeleton,
+  toast,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
@@ -86,7 +86,6 @@ import {
   TriangleAlertIcon,
   XIcon,
 } from "lucide-react";
-import { toastSuccess } from "@prismshadow/penguin-ui";
 import {
   api,
   useProject,
@@ -111,7 +110,7 @@ import { probeDelayMs, probeFingerprint } from "./probe-schedule";
 import { SshHostDialog } from "./ssh-host-dialog";
 import { AddMachineDialog, type AddedMachines } from "./add-machine-dialog";
 
-import { MachineCard } from "./machine-card";
+import { MachineRow } from "./machine-card";
 import { MachineDetailDialog, type MachineVerb } from "./machine-detail-dialog";
 
 import { programDirOf } from "./machine-detail-view";
@@ -307,7 +306,7 @@ export function MachinesPage() {
     setError(refused);
     const landed = count - answer.refused.length;
     if (landed > 0) {
-      toastSuccess(
+      toast.success(
         verb === "use"
           ? S.machines.addDialog.addedInstalling(landed)
           : S.machines.addDialog.added(landed),
@@ -438,7 +437,7 @@ export function MachinesPage() {
   const noImage = image?.kind === "noImage";
 
   const card = (machine: MachineInfo) => (
-    <MachineCard
+    <MachineRow
       key={machine.id}
       machine={machine}
       job={jobFor(jobs, machine.id)}
@@ -447,6 +446,9 @@ export function MachinesPage() {
       busy={posting}
       onOpen={() => setOpenId(machine.id)}
       onUse={() => startChat(machine)}
+      onStart={() => act(machine, "start")}
+      onEnable={() => act(machine, "use")}
+      noImage={noImage}
       onSyncConfig={() => void post((project) => api.syncMachineConfig(project, machine.id))}
       onDelete={() => setPendingVerb({ kind: "delete", id: machine.id })}
       onRetry={() => retryReconnect(machine)}
@@ -568,7 +570,7 @@ export function MachinesPage() {
             // admin has no list to wait for: nothing was asked.
             shownError === null &&
             (account.settled ? (
-              <Empty className="border border-dashed">
+              <Empty>
                 <EmptyHeader>
                   <EmptyMedia variant="icon">
                     <ServerIcon />
@@ -580,40 +582,21 @@ export function MachinesPage() {
               <MachineListLoading />
             ))
           ) : (
-            <div className="flex flex-col gap-3">
-              {/* A machine added or deleted enters and leaves as a list row, and the cards around
+            <InsetGroup>
+              {/* A machine added or deleted enters and leaves as a list row, and the rows around
                   it close up (the kit's MotionList). */}
-              <ItemGroup className="relative gap-3">
+              <InsetGroupContent className="relative">
                 {local !== null && card(local)}
                 <MotionList>
                   {inUse.map((machine) => (
                     <MotionItem key={machine.id}>{card(machine)}</MotionItem>
                   ))}
                 </MotionList>
-              </ItemGroup>
+              </InsetGroupContent>
               {inUse.length === 0 && (
-                <Empty className="border border-dashed">
-                  <EmptyHeader>
-                    <EmptyMedia variant="icon">
-                      <ServerIcon />
-                    </EmptyMedia>
-                    <EmptyTitle>{S.machines.noneInUse}</EmptyTitle>
-                    <EmptyDescription>{S.machines.sshHint}</EmptyDescription>
-                  </EmptyHeader>
-                  <EmptyContent>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      disabled={noImage}
-                      onClick={() => setAdding(true)}
-                    >
-                      <PlusIcon />
-                      {S.machines.add}
-                    </Button>
-                  </EmptyContent>
-                </Empty>
+                <InsetGroupFootnote>{S.machines.noneInUse}</InsetGroupFootnote>
               )}
-            </div>
+            </InsetGroup>
           )}
         </div>
       </PageFrame>
@@ -726,9 +709,9 @@ const PLACEHOLDERS = 3;
  */
 function MachineListLoading() {
   return (
-    <ItemGroup className="gap-3" aria-busy="true">
+    <InsetGroupContent aria-busy="true">
       {Array.from({ length: PLACEHOLDERS }, (_, i) => (
-        <Item key={i} variant="outline">
+        <Item key={i}>
           <ItemMedia variant="icon">
             <Skeleton className="size-full" />
           </ItemMedia>
@@ -737,11 +720,11 @@ function MachineListLoading() {
             <Skeleton className="h-3 w-56" />
           </ItemContent>
           <ItemActions>
-            <Skeleton className="h-7 w-36" />
+            <Skeleton className="h-7 w-24" />
           </ItemActions>
         </Item>
       ))}
-    </ItemGroup>
+    </InsetGroupContent>
   );
 }
 

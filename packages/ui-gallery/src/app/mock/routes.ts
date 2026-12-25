@@ -69,6 +69,7 @@ import type {
   UserFontsResponse,
   BackgroundImagePutResponse,
   BackgroundImageResponse,
+  DraftsPatchResponse,
   DraftsResponse,
   ProjectsResponse,
   ProjectUpdateResponse,
@@ -87,6 +88,7 @@ import type {
   SessionInfo,
   SessionProcessesResponse,
   SessionResponse,
+  SessionsArchiveCount,
   SessionsArchiveResponse,
   SessionsBatchResponse,
   SessionsResponse,
@@ -353,8 +355,8 @@ router
   })
   // The demo account holds no drafts and no background image: a frame keeps what it writes in
   // its own storage, which is all a demo needs, so the writes are accepted and not kept.
-  .get("/api/me/drafts", (): DraftsResponse => ({ drafts: {} }))
-  .patch("/api/me/drafts", () => empty())
+  .get("/api/me/drafts", (): DraftsResponse => ({ drafts: {}, states: {} }))
+  .patch("/api/me/drafts", (): DraftsPatchResponse => ({ saved: {} }))
   .get("/api/me/background-image", (): BackgroundImageResponse => ({ image: null, imageId: null }))
   .put("/api/me/background-image", (): BackgroundImagePutResponse => ({ imageId: null }))
   // Nor does it hold fonts. A font could not be shown without its file, so adding one is refused.
@@ -1393,6 +1395,23 @@ router
     return { results };
   })
   // The sidebar's "delete workspace": every active, own row of one Workspace group is archived.
+  .get("/api/projects/:projectId/sessions/archive", ({ store, query }): SessionsArchiveCount => {
+    const group = query.get("workspaceGroup") ?? "";
+    const rows = store.f.sessions.filter(
+      (row) =>
+        categoryOf(row) === "active" &&
+        !isOrgRow(row) &&
+        (group === "temp" ? isTemp(row.workspace) : row.workspace === group),
+    );
+    const waiting = rows.filter((row) => row.pendingApprovalCount > 0);
+    const running = rows.filter((row) => row.status !== "idle" && !waiting.includes(row));
+    return {
+      count: rows.length,
+      running: running.length,
+      waiting: waiting.length,
+      asOf: new Date().toISOString(),
+    };
+  })
   .post("/api/projects/:projectId/sessions/archive", ({ store, body }): SessionsArchiveResponse => {
     const group = record(body).workspaceGroup;
     if (typeof group !== "string" || group.trim() === "") {
@@ -2401,10 +2420,15 @@ router
         requests: zeros(),
         completed: zeros(),
         denominator: zeros(),
+        tokens: zeros(),
+        cost: keys.map(() => null),
+        hasUncosted: false,
       };
       agent.requests[index]! += d.requests;
       agent.completed[index]! += d.completed;
       agent.denominator[index]! += d.requests - d.aborted;
+      if (d.purpose === undefined) agent.tokens[index]! += d.cacheRead + d.cacheWrite + d.output;
+      agent.cost[index] = (agent.cost[index] ?? 0) + costOf(d);
       perAgent.set(d.agentId, agent);
       const modelKey = `${d.provider}/${d.modelId}`;
       const model = perModel.get(modelKey) ?? {
@@ -2413,10 +2437,15 @@ router
         requests: zeros(),
         completed: zeros(),
         denominator: zeros(),
+        tokens: zeros(),
+        cost: keys.map(() => null),
+        hasUncosted: false,
       };
       model.requests[index]! += d.requests;
       model.completed[index]! += d.completed;
       model.denominator[index]! += d.requests - d.aborted;
+      if (d.purpose === undefined) model.tokens[index]! += d.cacheRead + d.cacheWrite + d.output;
+      model.cost[index] = (model.cost[index] ?? 0) + costOf(d);
       perModel.set(modelKey, model);
     }
     // Counted like the server's error repo (repos/errors.ts): records, not table rows — a row

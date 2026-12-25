@@ -34,7 +34,7 @@ describe("muted shapes on a hovered EntityCard (d8 K1-02, DN)", () => {
 
   it("keeps the card's own hover wash and the tile's base fill", () => {
     // The wash is an inset shadow on the card, so it fades with the shadow (motion wave, K2).
-    expect(css).toMatch(/\.pk-item\[data-interactive\] \{\n\s*@apply relative shadow-4 hover:shadow-8/)
+    expect(css).toMatch(/\.pk-item\[data-interactive\] \{\n\s*@apply relative shadow-none /)
     expect(css).toMatch(/--tw-inset-shadow: inset 0 0 0 100vmax var\(--pk-wash, transparent\);[\s\S]*?&:hover \{\n\s*--pk-wash: var\(--accent\);/)
     expect(rule(".pk-entity-card-media-variant-icon")).toContain("bg-muted")
   })

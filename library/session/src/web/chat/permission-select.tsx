@@ -463,7 +463,7 @@ export function PermissionSelect({
               <DropdownMenuItem
                 onClick={() => {
                   setOpen(false);
-                  requestSettings({ section: "sandbox", machine: machineId });
+                  requestSettings({ section: "access", machine: machineId });
                 }}
               >
                 <SettingsIcon className="text-muted-foreground" />

@@ -118,11 +118,16 @@ file under \`ui/\`. The renderer is always \`iframe\`: a tab naming any other fa
 
 A page may be TSX: \`ui/app.tsx\`, loaded by the HTML as \`<script type="module" src="app.js">\`.
 When \`ui/\` holds a \`.tsx\`, every load type-checks each \`.ts\`/\`.tsx\` under it and serves the
-\`.js\` it compiled to. A page imports \`react\`, \`react-dom\`, \`react-dom/client\`,
-\`@prismshadow/penguin-ui\` (the app's own components) and files under \`ui/\` (\`./x.js\`), nothing
-else; this server provides them, nothing to install. Their types are in \`.harness/ui/\`: the
-props of every component are in \`.harness/ui/node_modules/@prismshadow/penguin-ui/index.d.ts\`.
-Style your own markup with CSS that reads the \`--ui-*\` variables, linked from the HTML, never
+\`.js\` it compiled to. A page imports \`react\`, \`react-dom/client\`,
+\`@prismshadow/penguin-kit\` (the components the app itself is made of), \`lucide-react\` (icons),
+\`recharts\` (inside the kit's charts) and files under \`ui/\` (\`./x.js\`), nothing else; this server
+provides them, nothing to install. The props of every component are in
+\`.harness/ui/node_modules/@prismshadow/penguin-kit/index.d.ts\`, once a page imports it.
+\`createRoot(element).render(<App />)\` is the whole setup: theme, language (\`<html lang>\`),
+tooltips and \`toast()\` are there. Lay your own markup out with Tailwind classes, which are compiled
+from your files with the kit's tokens (\`grid gap-4 md:grid-cols-2 text-muted-foreground\`); write
+each class out whole. A page that already imports \`@prismshadow/penguin-ui\` keeps working, with
+the \`--ui-*\` variables for its own CSS. A stylesheet is linked from the HTML, never
 imported from code. Keep no \`ui/x.js\` beside a \`ui/x.tsx\`. The page SDK stays outside the
 check: \`const sdk = "../sdk/workbench.js"; await import(sdk)\`.
 

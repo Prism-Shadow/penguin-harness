@@ -20,7 +20,7 @@
  * - Progress (`Section`), while a job is queued or running and after one: its steps on a vertical
  *   `Stepper`; a job that finished well is one `Status` line; a failed job is a destructive `Alert`
  *   with Retry as its action (Degraded service pattern, rule 4), and, when installing again may
- *   mend it, a line pointing at Reinstall in More actions. The log folds under a `Collapsible`
+ *   mend it, a line pointing at Reinstall in More actions. The log folds under the kit's `LogFold`
  *   ("Show the log"), open while the job runs, with a `CopyButton` for the whole of it.
  * - Details (`Section`): the facts as a `DescriptionList`; the machine's own id with a
  *   `CopyButton` beside it.
@@ -45,9 +45,6 @@ import {
   AlertTitle,
   Badge,
   Button,
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
   CopyButton,
   DescriptionList,
   DescriptionListDetails,
@@ -63,8 +60,7 @@ import {
   ItemGroup,
   ItemMedia,
   ItemTitle,
-  LogView,
-  LogViewContent,
+  LogFold,
   Section,
   SectionContent,
   SectionHeader,
@@ -89,7 +85,6 @@ import {
   type StepStatus,
 } from "@prismshadow/penguin-kit";
 import {
-  ChevronDownIcon,
   CircleAlertIcon,
   EllipsisIcon,
   MinusIcon,
@@ -302,45 +297,6 @@ export function JobSteps({ steps }: { steps: readonly JobStep[] }) {
 }
 
 /**
- * The job's log behind a kit `Collapsible`, as the System check block folds its details: a ghost
- * "Show the log" button with its chevron, the `CopyButton` beside it while open, then the kit's
- * `LogView`. Open from the start while the job runs.
- */
-export function LogFold({ job }: { job: MachineJob }) {
-  const [open, setOpen] = useState(() => job.running);
-  return (
-    <Collapsible open={open} onOpenChange={setOpen} className="flex flex-col gap-2">
-      <div className="flex items-center justify-between gap-2">
-        <CollapsibleTrigger render={<Button variant="ghost" size="sm" className="group -ml-2" />}>
-          {S.machines.detail.showLog}
-          <ChevronDownIcon className="motion-chevron group-data-[panel-open]:rotate-180" />
-        </CollapsibleTrigger>
-        {open && (
-          <Tooltip>
-            <TooltipTrigger
-              render={
-                <CopyButton value={job.log.join("\n")} aria-label={S.machines.detail.copyLog} />
-              }
-            />
-            <TooltipContent>{S.machines.detail.copyLog}</TooltipContent>
-          </Tooltip>
-        )}
-      </div>
-      <CollapsibleContent>
-        <LogView>
-          <LogViewContent
-            lines={job.log}
-            highlightLast={job.running}
-            aria-label={S.machines.detail.logLabel}
-            className="max-h-60"
-          />
-        </LogView>
-      </CollapsibleContent>
-    </Collapsible>
-  );
-}
-
-/**
  * What a connection check found, as the kit's System check block lists its checks: an `Item` per
  * check, its mark in `ItemMedia`, its sentence the title and ssh's own words the description.
  * `data-check` and `data-state` name each row for whatever reads the markup.
@@ -358,7 +314,7 @@ function CheckList({ lines, alias }: { lines: readonly CheckLine[]; alias: strin
             data-check={line.id}
             data-state={line.state}
           >
-            <ItemMedia className={cn("[&_svg]:size-4", TONE_INK[line.tone])}>
+            <ItemMedia variant="icon" className={TONE_INK[line.tone]}>
               <Icon aria-hidden="true" />
             </ItemMedia>
             <ItemContent>
@@ -418,11 +374,7 @@ export function MachineActions({
     item.held !== null && note !== null ? describedBy : undefined;
   return (
     <div className="flex flex-col gap-1.5">
-      <div
-        role="toolbar"
-        aria-label={S.machines.detail.toolbar.label}
-        className="flex flex-wrap items-center gap-2"
-      >
+      <div className="flex flex-wrap items-center gap-2">
         {shown.map((item) => (
           <Button
             key={item.verb}
@@ -783,7 +735,17 @@ export function MachineDetailBody({
               )}
             </div>
           )}
-          {job.log.length > 0 && <LogFold job={job} />}
+          {job.log.length > 0 && (
+            <LogFold
+              lines={job.log}
+              running={job.running}
+              defaultOpen={job.running}
+              copyLabel={d.copyLog}
+              aria-label={d.logLabel}
+            >
+              {d.showLog}
+            </LogFold>
+          )}
         </DetailSection>
       )}
 

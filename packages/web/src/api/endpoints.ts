@@ -34,6 +34,7 @@ import type {
   BackgroundImageRequest,
   BackgroundImageResponse,
   DraftsPatchRequest,
+  DraftsPatchResponse,
   DraftsResponse,
   ApprovalDecisionRequest,
   AuthLoginRequest,
@@ -209,6 +210,7 @@ import type {
   SessionsResponse,
   SessionSwitchModelRequest,
   SessionBatchPageRequest,
+  SessionsArchiveCount,
   SessionsArchiveRequest,
   SessionsArchiveResponse,
   SessionsBatchRequest,
@@ -333,12 +335,15 @@ export const getPrefs = () => apiFetch<PrefsResponse>("/api/me/prefs");
 export const putPrefs = (prefs: UiPrefs) =>
   apiFetch<PrefsResponse>("/api/me/prefs", { method: "PUT", body: prefs });
 
-/** Every unsent draft the account keeps (lib/account-sync caches them in the browser). */
-export const getDrafts = () => apiFetch<DraftsResponse>("/api/me/drafts");
+/** Every unsent draft the account keeps, or the one named (lib/account-sync caches them in the browser). */
+export const getDrafts = (browser: string, key?: string) =>
+  apiFetch<DraftsResponse>(
+    `/api/me/drafts?${new URLSearchParams({ browser, ...(key === undefined ? {} : { key }) })}`,
+  );
 
-/** Writes drafts by key; `null` removes one. */
+/** Saves drafts, each judged by itself: one that did not know the stored state changes nothing. */
 export const patchDrafts = (body: DraftsPatchRequest) =>
-  apiFetch<void>("/api/me/drafts", { method: "PATCH", body });
+  apiFetch<DraftsPatchResponse>("/api/me/drafts", { method: "PATCH", body });
 
 /** The account's background image; its id also rides on the prefs, so a browser asks only when it changed. */
 export const getBackgroundImage = () =>
@@ -1124,19 +1129,38 @@ export const batchSessions = (
 };
 
 /**
+ * What `archiveWorkspaceSessions` would archive now, as the server that holds the group counts it:
+ * for the question that asks first.
+ */
+export const countWorkspaceSessions = (
+  projectId: string,
+  workspaceGroup: string,
+  machineId: string | null,
+) =>
+  apiFetch<SessionsArchiveCount>(
+    `/api/projects/${encodeURIComponent(projectId)}/sessions/archive`,
+    { query: { workspaceGroup }, server: machineId },
+  );
+
+/**
  * Archives every active conversation of one Workspace group (its path, or `temp`) on the server
- * that holds it — the sidebar's "delete workspace", loaded rows or not, in one request.
+ * that holds it — the sidebar's "delete workspace", loaded rows or not, in one request. With
+ * `until`, the count's `asOf`, one that came in since stays and is named in the answer's `kept`.
  */
 export const archiveWorkspaceSessions = (
   projectId: string,
   workspaceGroup: string,
   machineId: string | null,
+  until?: string,
 ) =>
   apiFetch<SessionsArchiveResponse>(
     `/api/projects/${encodeURIComponent(projectId)}/sessions/archive`,
     {
       method: "POST",
-      body: { workspaceGroup } satisfies SessionsArchiveRequest,
+      body: {
+        workspaceGroup,
+        ...(until !== undefined ? { until } : {}),
+      } satisfies SessionsArchiveRequest,
       server: machineId,
     },
   );
@@ -1515,8 +1539,9 @@ export const getMessages = (
 
 // Task execution, approval, abort, compaction ------------------------------------------------------
 
-export const postTask = (sessionId: string, body: TaskCreateRequest) =>
-  apiFetch<TaskCreateResponse>(`/api/sessions/${encodeURIComponent(sessionId)}/tasks`, {
+/** `draft`: the saved draft the message leaves once it is accepted (`leaveDraft`). */
+export const postTask = (sessionId: string, body: TaskCreateRequest, draft = "") =>
+  apiFetch<TaskCreateResponse>(`/api/sessions/${encodeURIComponent(sessionId)}/tasks${draft}`, {
     method: "POST",
     body,
   });
@@ -1595,8 +1620,8 @@ export const removeSessionProcess = (sessionId: string, processId: string) =>
   );
 
 /** Mid-run steering: queues a message for the running Task (delivered between turns as a standalone `[user_steering]` user message); 409 not_running when no Task is in progress. */
-export const postSteer = (sessionId: string, body: SteerRequest) =>
-  apiFetch<void>(`/api/sessions/${encodeURIComponent(sessionId)}/steer`, {
+export const postSteer = (sessionId: string, body: SteerRequest, draft = "") =>
+  apiFetch<void>(`/api/sessions/${encodeURIComponent(sessionId)}/steer${draft}`, {
     method: "POST",
     body,
   });
@@ -3151,8 +3176,9 @@ export const sendOrgChannelMessage = (
   orgId: string,
   channelId: string,
   body: OrgChannelMessageSendRequest,
+  draft = "",
 ) =>
-  apiFetch<OrgChannelMessage>(`${channelBase(projectId, orgId, channelId)}/messages`, {
+  apiFetch<OrgChannelMessage>(`${channelBase(projectId, orgId, channelId)}/messages${draft}`, {
     method: "POST",
     body,
   });

@@ -139,7 +139,7 @@ const loading = (container: HTMLElement) =>
 /** The legend's kinds by name, which stand there with and without a size. */
 const kinds = (container: HTMLElement) =>
   [...container.querySelectorAll('[data-slot="usage-bar-legend-item"]')].map(
-    (item) => item.querySelector("[title]")!.textContent,
+    (item) => item.querySelector(".pk-usage-bar-legend-label")!.textContent,
   );
 
 afterEach(async () => {

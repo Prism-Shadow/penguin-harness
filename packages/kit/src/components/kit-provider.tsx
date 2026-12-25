@@ -220,6 +220,11 @@ interface KitStrings {
   /** InfoPopover's accessible name, and with a subject; `{subject}` is replaced. */
   moreInfo: string
   moreInfoAbout: string
+  /** UnsavedChangesPrompt: the question, what is lost, and its two answers. */
+  discardTitle: string
+  discardBody: string
+  discardChanges: string
+  keepEditing: string
   /** FieldLabel's `optional` marker, after the label's text. */
   optional: string
   /** The menu of every tab at the end of a TabsList that is too narrow for them. */
@@ -477,6 +482,10 @@ const en: KitStrings = {
   skipToContent: "Skip to content",
   moreInfo: "More info",
   moreInfoAbout: "More info: {subject}",
+  discardTitle: "Discard unsaved changes?",
+  discardBody: "What you typed will be lost.",
+  discardChanges: "Discard changes",
+  keepEditing: "Keep editing",
   optional: "(optional)",
   allTabs: "All tabs",
   closeTab: "Close tab",
@@ -696,6 +705,10 @@ const zh: KitStrings = {
   skipToContent: "跳到主要内容",
   moreInfo: "说明",
   moreInfoAbout: "说明：{subject}",
+  discardTitle: "放弃未保存的修改？",
+  discardBody: "未保存的内容将丢失。",
+  discardChanges: "放弃修改",
+  keepEditing: "继续编辑",
   optional: "（可选）",
   allTabs: "全部标签页",
   closeTab: "关闭标签页",

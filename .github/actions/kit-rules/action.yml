@@ -1,0 +1,27 @@
+# The part of Kit Checks that one machine ends in a minute: rules and limits, read from the sources.
+# "Kit and docs" runs it in a whole run, and the first job alone for a push that asks for no more
+# (scripts/ci-how-much.mjs). It needs the installed dependencies, no build, and the whole history:
+# the UI rules look for who raised a limit since the branch began.
+name: Check the rules and the limits of the kit
+description: Styles, public imports, budgets, the UI rules, and the scripts that leave checks out.
+runs:
+  using: composite
+  steps:
+    - name: Verify styles, public imports and Kit budgets
+      shell: bash
+      run: |
+        pnpm --filter @prismshadow/penguin-kit check:css
+        pnpm --filter @prismshadow/penguin-kit lint:styles
+        pnpm exec oxlint --config packages/kit/oxlint.consumers.json packages/web/src library/*/src/web plugins/*/src/web
+        node packages/web/scripts/check-kit-native.mjs --all
+        pnpm --filter @prismshadow/penguin-kit check:limits
+
+    - name: Verify the UI rules
+      shell: bash
+      run: |
+        node scripts/check-ui-rules.mjs
+        pnpm --filter @prismshadow/penguin-outer-pages check
+
+    - name: Test what a run may leave out or take from another
+      shell: bash
+      run: node --test scripts/test/ci-how-much.test.mjs scripts/test/ci-same-hash.test.mjs scripts/test/ci-specs-only.test.mjs scripts/test/ci-built.test.mjs
