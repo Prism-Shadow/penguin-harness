@@ -50,7 +50,7 @@ export function RsiLoop() {
     <Section id="rsi-loop" eyebrow={T.eyebrow} title={T.title} subtitle={T.subtitle}>
       <div
         ref={ref}
-        className="mx-auto max-w-xl rounded-xl border border-gray-200 bg-white p-5 sm:p-8 min-[900px]:max-w-none dark:border-gray-800 dark:bg-gray-900"
+        className="mx-auto max-w-xl rounded-xl border border-gray-200 bg-white p-5 sm:p-8 min-[900px]:max-w-none min-[900px]:py-6 dark:border-gray-800 dark:bg-gray-900"
       >
         {recorded && (
           <p className="mb-6 flex flex-wrap gap-x-4 text-sm leading-6 text-gray-600 min-[900px]:mb-8 min-[900px]:justify-center dark:text-gray-400">
@@ -70,18 +70,22 @@ export function RsiLoop() {
         </div>
       </div>
 
-      <div className="mx-auto mt-6 max-w-3xl text-center text-sm leading-6 text-gray-600 dark:text-gray-400">
+      <div className="mx-auto mt-5 max-w-3xl text-center text-sm leading-6 text-gray-600 dark:text-gray-400">
         <p className="flex flex-wrap justify-center gap-x-6 gap-y-1">
           {recorded && (
             <Link to="/#evolution-cases" className={LINK}>
               {T.casesLink}
             </Link>
           )}
-          <a href={`${DOCS_URL}self-evolution-mode`} className={LINK}>
+          <a href={`${DOCS_URL}rsi-loop`} className={LINK}>
             {T.docsLink}
           </a>
         </p>
-        <p className="mt-2 text-balance break-keep [overflow-wrap:break-word]">{T.foot}</p>
+        <div className="mt-2 text-balance break-keep [overflow-wrap:break-word]">
+          {T.foot.map((line) => (
+            <p key={line}>{line}</p>
+          ))}
+        </div>
       </div>
     </Section>
   );

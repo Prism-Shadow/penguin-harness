@@ -61,7 +61,7 @@ export function RsiLoopTrack({ lines, versions, reached }: LoopView) {
     !done ? AHEAD : (versions.took ?? way) === way ? WALKED : WAITS;
   return (
     <div className="grid grid-cols-3 text-center">
-      <div aria-hidden="true" className="relative col-span-full row-start-2 my-5 h-[300px]">
+      <div aria-hidden="true" className="relative col-span-full row-start-2 my-4 h-[300px]">
         <svg
           className="absolute inset-x-0 top-5 w-full overflow-visible fill-none stroke-3"
           height={HEIGHT}
@@ -156,7 +156,7 @@ export function RsiLoopTrack({ lines, versions, reached }: LoopView) {
         {T.next}
       </p>
 
-      <div className="relative col-span-full row-start-2 my-5 h-[300px]">
+      <div className="relative col-span-full row-start-2 my-4 h-[300px]">
         <p className="absolute inset-x-0 top-[168px] text-sm leading-6 text-gray-600 dark:text-gray-400">
           {T.exits.title}
         </p>

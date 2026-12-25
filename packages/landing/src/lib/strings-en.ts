@@ -395,7 +395,10 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
     },
     casesLink: "Watch the recorded runs",
     docsLink: "How each step works",
-    foot: "It starts only when you turn it on and send a task. Much slower than a normal answer, at many times the cost.",
+    foot: [
+      "It starts only when you turn it on and send a task. Much slower than a normal answer, at many times the cost.",
+      "RSI stands for recursive self-improvement.",
+    ],
   },
 
   harnessOs: {

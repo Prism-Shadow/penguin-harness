@@ -395,7 +395,10 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
     },
     casesLink: "看真实运行的回放",
     docsLink: "了解每一步",
-    foot: "只在你打开它并交来一件工作时才开始。比普通回答慢得多，花费高出许多倍。",
+    foot: [
+      "只在你打开它并交来一件工作时才开始。比普通回答慢得多，花费高出许多倍。",
+      "RSI 是 recursive self-improvement（递归自我进化）的缩写。",
+    ],
   },
 
   /**
