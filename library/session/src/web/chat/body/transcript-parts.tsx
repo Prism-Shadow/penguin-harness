@@ -46,6 +46,7 @@ import {
   EmptyHeader,
   EmptyMedia,
   EmptyTitle,
+  IconText,
   Image,
   ImageLightbox,
   ImageLightboxContent,
@@ -560,9 +561,10 @@ export function TransferLine({
         className,
       )}
     >
-      <ProgressLabel className="flex min-w-0 items-center gap-1.5 font-normal text-muted-foreground [&_svg]:size-3.5 [&_svg]:shrink-0">
-        {mark}
-        <span className="min-w-0 wrap-break-word">{label}</span>
+      <ProgressLabel className="min-w-0 font-normal text-muted-foreground">
+        <IconText icon={mark} className="gap-1.5 wrap-break-word">
+          {label}
+        </IconText>
       </ProgressLabel>
       {amount !== null && (
         <ProgressValue className="whitespace-pre text-muted-foreground">
@@ -895,7 +897,7 @@ export function ImageTile({ src, alt, size }: { src: string; alt: string; size: 
           alt={alt}
           loading="lazy"
           variant="outline"
-          className={cn("[&_img]:object-cover", size === "md" ? "h-36 w-48 max-w-full" : "size-14")}
+          className={size === "md" ? "h-36 w-48 max-w-full" : "size-14"}
         />
       </ImageLightboxTrigger>
       <ImageLightboxContent src={src} alt={alt} />

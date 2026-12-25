@@ -70,7 +70,7 @@
         { "meet": "loading, a long wait", "parts": ["spinner", "skeleton", "keep-room", "progress", "staged-progress", "elapsed-time"], "flow": "loading" },
         { "meet": "nothing there yet, no hit", "parts": ["empty"], "flow": "empty-states" },
         { "meet": "a save or an action failed", "parts": ["alert", "toast"], "flow": ["forms", "notification-hierarchy"] },
-        { "meet": "a part of the page is down", "parts": ["alert", "empty"], "flow": "degraded-service" },
+        { "meet": "a part of the page is down", "parts": ["alert", "empty", "covered-pane"], "flow": "degraded-service" },
         { "meet": "telling that something worked or did not", "parts": ["toast", "alert"], "flow": "notification-hierarchy" },
         { "meet": "a hint, an explanation", "parts": ["tooltip", "info-popover", "hover-card"], "flow": "onboarding" },
         { "meet": "shortcuts, a list of commands", "parts": ["kbd", "command", "menubar"], "flow": "keyboard-shortcuts" },

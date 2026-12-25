@@ -27,7 +27,7 @@ function Suggestions({ className, ref, children, ...props }: React.ComponentProp
       )}
       {...props}
     >
-      <MotionChildren itemClassName="flex shrink-0">{children}</MotionChildren>
+      <MotionChildren itemClassName="flex shrink-0 snap-start">{children}</MotionChildren>
     </div>
   )
 }

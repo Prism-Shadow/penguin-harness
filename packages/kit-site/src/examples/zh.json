@@ -2122,6 +2122,7 @@
  "Uploaded · 4 KB": "已上传 · 4 KB",
  "Uploading {0} files": "Uploading {0} files",
  "Uploading · 64%": "正在上传 · 64%",
+ "Uploading, 40%": "正在上传，40%",
  "Usage": "用量",
  "Usage and budget": "用量与预算",
  "Usage limits": "用量上限",
@@ -2783,5 +2784,8 @@
  "before Friday?": "一起核对吗？",
  "(you)": "（你）",
  "@Ben": "@Ben",
- ", the build is green again.": "，构建恢复正常了。"
+ ", the build is green again.": "，构建恢复正常了。",
+ "The build machine is offline": "构建机器已离线",
+ "Build machine": "构建机器",
+ "3 files changed.": "改动了 3 个文件。"
 }

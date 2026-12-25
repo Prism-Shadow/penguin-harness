@@ -202,11 +202,17 @@ const itemMediaVariants = cva(
 function ItemMedia({
   className,
   variant = "default",
+  align,
   ...props
-}: React.ComponentProps<"div"> & VariantProps<typeof itemMediaVariants>) {
+}: React.ComponentProps<"div"> &
+  VariantProps<typeof itemMediaVariants> & {
+    /** In a row with a description it stands at the title's height; `"center"` keeps it in the middle, for a row whose description is its only line. */
+    align?: "center"
+  }) {
   return (
     <div
       data-slot="item-media"
+      data-align={align}
       data-variant={variant}
       className={cn(itemMediaVariants({ variant, className }))}
       {...props}

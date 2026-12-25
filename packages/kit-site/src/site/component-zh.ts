@@ -85,6 +85,7 @@ export const componentZh: Record<string, string> = {
   "message-scroller": "消息滚动区",
   message: "消息",
   "icon-text": "图标文字",
+  "covered-pane": "遮盖面板",
   "meta-line": "元信息行",
   "model-selector": "模型选择器",
   "motion-list": "动效列表",

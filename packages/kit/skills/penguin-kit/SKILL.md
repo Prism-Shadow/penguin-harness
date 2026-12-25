@@ -372,6 +372,7 @@ Reference: [references/navigation.md](references/navigation.md)
 - **Sortable List** ([sortable-list](references/navigation.md#sortable-list)): A list people put in order by dragging, or from the keyboard.
 - **Destination Grid** ([destination-grid](references/navigation.md#destination-grid)): Large cards for the places a person goes to, an app library’s grid.
 - **List Detail** ([list-detail](references/navigation.md#list-detail)): A list of places and the chosen one beside it, or one of the two on a narrow page.
+- **Covered Pane** ([covered-pane](references/navigation.md#covered-pane)): A cover over a pane that can’t be used now, such as a panel of an offline machine.
 
 ### Content
 

@@ -228,6 +228,7 @@
 @source inline("bg-[Canvas]");
 @source inline("bg-accent");
 @source inline("bg-background");
+@source inline("bg-background/70");
 @source inline("bg-blend-color");
 @source inline("bg-border");
 @source inline("bg-card");
@@ -700,6 +701,7 @@
 @source inline("max-w-full");
 @source inline("max-w-max");
 @source inline("max-w-sm");
+@source inline("max-w-xl");
 @source inline("max-w-xs");
 @source inline("mb-2");
 @source inline("md:after:inset-[calc(50%-12px)]");
@@ -789,6 +791,7 @@
 @source inline("pb-1");
 @source inline("pb-1.5");
 @source inline("pb-3");
+@source inline("pe-1");
 @source inline("pe-2");
 @source inline("peer-data-active/menu-button:text-sidebar-accent-foreground");
 @source inline("peer-data-checked:bg-primary");
@@ -830,6 +833,7 @@
 @source inline("py-2");
 @source inline("py-2.5");
 @source inline("py-3");
+@source inline("py-6");
 @source inline("relative");
 @source inline("resize-none");
 @source inline("right-0");
@@ -843,6 +847,7 @@
 @source inline("rotate-45");
 @source inline("rotate-90");
 @source inline("rounded-(--cell-radius)");
+@source inline("rounded-3xl");
 @source inline("rounded-[2px]");
 @source inline("rounded-[inherit]");
 @source inline("rounded-b-xl");
@@ -884,6 +889,7 @@
 @source inline("self-stretch");
 @source inline("shadow-16");
 @source inline("shadow-8");
+@source inline("shadow-md");
 @source inline("shadow-none");
 @source inline("shrink");
 @source inline("shrink-0");
@@ -961,6 +967,7 @@
 @source inline("top-0");
 @source inline("top-1/2");
 @source inline("top-1/3");
+@source inline("top-2");
 @source inline("top-[0.14em]");
 @source inline("top-[60%]");
 @source inline("top-full");
