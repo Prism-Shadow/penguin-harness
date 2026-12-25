@@ -13,10 +13,26 @@
  * - `./account-data` - the drafts/background contracts module on its own.
  * - `./repos` (and per-file) - the storing components.
  */
-export { Users, AuthSessions, Auth, Admin, UserFinder, AuthVerifier } from "./auth.js";
+export { Users, AuthSessions, Auth, Admin, UserFinder } from "./auth.js";
 export { FirstAdminCreatedHook } from "./auth.js";
-export type { AuthSlots } from "./auth.js";
+export type { AuthSlots, SessionRevokedEvent } from "./auth.js";
 export type { SessionVia, UserInfo } from "./auth.js";
+export {
+  Authenticator,
+  AuthenticatorService,
+  AuthFactor,
+  TokenVerifier,
+  projectSessionVia,
+} from "./authenticator.js";
+export type {
+  AuthContext,
+  VerifiedAuth,
+  RequestCredentials,
+  AuthOutcome,
+  AuthenticatorSlots,
+} from "./authenticator.js";
+export { Authorizer, AuthorizerService } from "./authorizer.js";
+export type { AuthRequirement, AuthzDecision } from "./authorizer.js";
 export { UserDraftsStore, BackgroundImageStore } from "./account-data.js";
 export type { DraftWrite } from "./account-data.js";
 export type { UserRow } from "./repos/users.js";

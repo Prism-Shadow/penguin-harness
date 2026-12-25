@@ -279,6 +279,8 @@ export interface TestDeps {
   prefsRepo: UiPrefsRepo;
   serverSettingsRepo: ServerSettingsRepo;
   authService: AuthService;
+  authenticator: import("@prismshadow/penguin-library-auth").Authenticator;
+  users: import("@prismshadow/penguin-library-auth").UserFinder;
   adminService: AdminService;
   projectService: ProjectService;
   access: ProjectAccess;
@@ -326,6 +328,8 @@ export function flattenForTests(boot: ServerBoot): TestDeps {
     prefsRepo: api("SettingsModule", "UiPrefsStore"),
     serverSettingsRepo: api("SettingsModule", "Settings"),
     authService: api("IdentityModule", "Auth"),
+    authenticator: api("IdentityModule", "Authenticator"),
+    users: api("IdentityModule", "UserFinder"),
     adminService: api("ProjectsModule", "Admin"),
     projectService: api("ProjectsModule", "ProjectLifecycle"),
     access: api("ProjectsModule", "Access"),

@@ -14,7 +14,9 @@
  * CSRF: SameSite=Lax plus a Content-Type an HTML form cannot forge (see jsonOnlyWrites).
  * That guard stays for Bearer requests too — the CLI always sends application/json.
  */
-import type { SessionVia, AuthVerifier } from "./auth.js";
+import type { UserFinder } from "./auth.js";
+import type { Authenticator } from "./authenticator.js";
+import type { AuthRequirement, Authorizer } from "./authorizer.js";
 import type { Context, MiddlewareHandler } from "hono";
 import { getCookie, setCookie } from "hono/cookie";
 import { parse } from "hono/utils/cookie";
@@ -104,29 +106,33 @@ export function currentUser(c: { var: { user: UserRow } }): UserRow {
   return c.var.user;
 }
 
+/**
+ * Inbound HTTP gate powered by {@link Authenticator}: verifies Bearer or session cookies,
+ * slides renewable session cookies, populates `AppEnv` variables (`user`, `sessionVia`,
+ * `authContext`) for downstream handlers and {@link requireAuthz}.
+ */
 export function authMiddleware(
-  auth: AuthVerifier,
+  authenticator: Authenticator,
+  users: UserFinder,
   trustProxy: boolean,
   options: { apiTokenOnly?: boolean } = {},
 ): MiddlewareHandler<AppEnv> {
   return async (c, next) => {
-    // Bearer first: an explicit credential on the request outranks ambient cookies, and
-    // a wrong one is an error, never a silent fallback (see the module doc).
     const bearer = bearerToken(c.req.header("authorization"));
-    if (bearer !== null) {
-      const viaToken = auth.authenticateApiToken(bearer);
-      if (!viaToken) {
+    const cookies = sessionCookies(getCookie(c), c.req.url);
+    const verified = authenticator.verifyRequest({
+      bearer,
+      cookies,
+      bearerOnly: options.apiTokenOnly,
+    });
+    if (!verified) {
+      if (bearer !== null) {
         throw new HttpError(401, "unauthorized", "Invalid API token.");
       }
-      c.set("user", viaToken.user);
-      c.set("sessionVia", viaToken.via);
-      await next();
-      return;
-    }
-    const cookies = sessionCookies(getCookie(c), c.req.url);
-    // Classify a refused cookie without renewing its session or setting a response cookie.
-    if (options.apiTokenOnly) {
-      if (cookies.some((cookie) => auth.sessionIsLive(cookie.token))) {
+      if (
+        options.apiTokenOnly &&
+        cookies.some((cookie) => authenticator.sessionIsLive(cookie.token))
+      ) {
         throw new HttpError(
           403,
           "local_api_token_required",
@@ -135,26 +141,36 @@ export function authMiddleware(
       }
       throw new HttpError(401, "unauthorized", "Not signed in or the sign-in has expired.");
     }
-    let held: { name: string; token: string } | undefined;
-    let authed: ReturnType<AuthVerifier["authenticateWithMeta"]> = null;
-    for (const cookie of cookies) {
-      authed = auth.authenticateWithMeta(cookie.token);
-      if (authed) {
-        held = cookie;
-        break;
-      }
-    }
-    if (!authed) {
+    const user = users.findById(verified.principalId);
+    if (!user) {
       throw new HttpError(401, "unauthorized", "Not signed in or the sign-in has expired.");
     }
-    // Sliding renewal: the session's expiry was topped up in place, so refresh the cookie's
-    // own max-age to match. The token value is unchanged — same session, longer life.
-    if (authed.renewed && held) {
-      // Under the name it arrived under: a renewal is the same cookie, longer-lived.
-      setCookie(c, held.name, held.token, cookieOptions(c, auth.sessionTtlMs, trustProxy));
+    if (verified.renewed && verified.matchedCookie) {
+      setCookie(
+        c,
+        verified.matchedCookie.name,
+        verified.matchedCookie.token,
+        cookieOptions(c, authenticator.sessionTtlMs, trustProxy),
+      );
     }
-    c.set("user", authed.user);
-    c.set("sessionVia", authed.via);
+    c.set("user", user);
+    c.set("sessionVia", verified.via);
+    c.set("authContext", verified);
+    await next();
+  };
+}
+
+/** Enforces an {@link AuthRequirement} through {@link Authorizer} after {@link authMiddleware}. */
+export function requireAuthz(
+  authorizer: Authorizer,
+  requirement: AuthRequirement,
+): MiddlewareHandler<AppEnv> {
+  return async (c, next) => {
+    const ctx = c.var.authContext;
+    if (!ctx) {
+      throw new HttpError(401, "unauthorized", "Not signed in or the sign-in has expired.");
+    }
+    authorizer.require(ctx, requirement);
     await next();
   };
 }

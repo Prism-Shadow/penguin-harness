@@ -1,0 +1,253 @@
+/**
+ * Core authentication contract (`Authenticator`) and its extensible factor/verifier slots.
+ *
+ * Separates mechanism-agnostic session orchestration and request verification from concrete
+ * authentication methods (password, local API token, and future factors). Adding a new
+ * authentication method contributes to `AuthenticatorSlots` without modifying `Authenticator`,
+ * `AuthSessions`, `Authorizer`, or HTTP middleware.
+ */
+import { Component, Interface, Use } from "@prismshadow/penguin-core/kernel";
+import type { ClassCtx, Opaque, Slot } from "@prismshadow/penguin-core/kernel";
+import { HttpError } from "@prismshadow/penguin-library-http/errors";
+import type { AuthSessions, SessionRevokedEvent, SessionVia } from "./auth.js";
+import { decodeSessionAmr, sessionTokenHash } from "./repos/auth-sessions.js";
+import type { AuthClock, AuthConfig } from "./service.js";
+
+/** Verified identity context attached to an authenticated request or session. */
+export interface AuthContext {
+  readonly principalId: string;
+  /** Authentication Methods References (RFC 8176), e.g. `["password"]`, `["token"]`. */
+  readonly amr: readonly string[];
+  /** ISO-8601 timestamp when authentication completed. */
+  readonly authTime: string;
+  /** Session token hash when backed by a persisted session; omitted for stateless credentials. */
+  readonly sessionId?: string;
+}
+
+/** Request-verification outcome returned to inbound HTTP/WS gates. */
+export interface VerifiedAuth extends AuthContext {
+  /** Legacy single-tag projection for compatibility with routes reading `SessionVia`. */
+  readonly via: SessionVia;
+  /** True when a cookie session had its expiry slid in place. */
+  readonly renewed: boolean;
+  /** Cookie that authenticated the request, when authenticated by cookie. */
+  readonly matchedCookie?: { readonly name: string; readonly token: string };
+}
+
+/** Raw inbound credentials extracted from an HTTP or upgrade request. */
+export interface RequestCredentials {
+  readonly bearer?: string | null;
+  readonly cookies?: readonly { readonly name: string; readonly token: string }[];
+  /** When true, refuse cookie sessions and accept only a verified Bearer credential. */
+  readonly bearerOnly?: boolean;
+}
+
+/** Result of completing an authentication flow. */
+export interface AuthOutcome {
+  readonly status: "authenticated";
+  readonly context: AuthContext;
+  readonly token: string;
+  readonly expiresAt: string;
+}
+
+/** Pluggable authentication factor (e.g. "password", "webauthn", "oidc"). */
+@Interface()
+export abstract class AuthFactor {
+  abstract readonly id: string;
+  abstract verify(input: {
+    readonly payload: unknown;
+    readonly principalId?: string;
+  }): Promise<{ readonly principalId: string; readonly amr: string }>;
+  /** Optional hook to clear per-principal rate-limit state after credential rotation. */
+  abstract resetThrottle?(principalId: string): void;
+}
+
+/** Pluggable stateless request credential verifier (e.g. local API token, PAT, federated JWT). */
+@Interface()
+export abstract class TokenVerifier {
+  abstract readonly id: string;
+  abstract verifyBearer(token: string): AuthContext | null;
+}
+
+/** Extension slots hosted by {@link Authenticator}. */
+export interface AuthenticatorSlots {
+  factors: Slot<{}, Opaque<"AuthFactor", AuthFactor>>;
+  tokenVerifiers: Slot<{}, Opaque<"TokenVerifier", TokenVerifier>>;
+}
+
+/**
+ * Mechanism-agnostic authentication contract: inbound credential verification (data plane)
+ * plus factor authentication and session lifecycle (control plane).
+ */
+@Interface()
+export abstract class Authenticator {
+  abstract readonly sessionTtlMs: number;
+  abstract verifyRequest(credentials: RequestCredentials): VerifiedAuth | null;
+  abstract sessionIsLive(token: string): boolean;
+  abstract onSessionRevoked(listener: (event: SessionRevokedEvent) => void): () => void;
+  abstract authenticate(input: {
+    readonly factor: string;
+    readonly payload: unknown;
+  }): Promise<AuthOutcome>;
+  abstract logout(token: string): void;
+  abstract resetThrottle(principalId: string): void;
+}
+
+/** Projects an extensible AMR list onto the legacy single-value `SessionVia` tag. */
+export function projectSessionVia(amr: readonly string[]): SessionVia {
+  if (amr.includes("token")) return "token";
+  if (amr.includes("remote")) return "remote";
+  if (amr.includes("desktop")) return "desktop";
+  if (amr.includes("setup")) return "setup";
+  return "password";
+}
+
+@Component({ name: "AuthenticatorImpl" })
+export class AuthenticatorService implements Authenticator {
+  @Use() private readonly authSessions!: AuthSessions;
+  @Use() private readonly config!: AuthConfig;
+  @Use() private readonly clock!: AuthClock;
+
+  private factors: AuthFactor[] = [];
+  private tokenVerifiers: TokenVerifier[] = [];
+
+  get sessionTtlMs(): number {
+    return this.config.authSessionTtlMs;
+  }
+
+  private get sessionRenewMs(): number {
+    return this.config.authSessionRenewMs;
+  }
+
+  setup(ctx?: ClassCtx): void {
+    if (ctx?.contributions) {
+      const contributedFactors = (ctx.contributions.factors ?? []).map((c) => c.code as AuthFactor);
+      const contributedVerifiers = (ctx.contributions.tokenVerifiers ?? []).map(
+        (c) => c.code as TokenVerifier,
+      );
+      if (contributedFactors.length > 0) this.factors = [...this.factors, ...contributedFactors];
+      if (contributedVerifiers.length > 0) {
+        this.tokenVerifiers = [...this.tokenVerifiers, ...contributedVerifiers];
+      }
+    }
+    this.authSessions.deleteExpired(this.clock.now().toISOString());
+  }
+
+  registerFactor(factor: AuthFactor): void {
+    this.factors.push(factor);
+  }
+
+  registerTokenVerifier(verifier: TokenVerifier): void {
+    this.tokenVerifiers.push(verifier);
+  }
+
+  verifyRequest(credentials: RequestCredentials): VerifiedAuth | null {
+    // Explicit Bearer outranks ambient cookies and fails closed on mismatch.
+    if (credentials.bearer !== undefined && credentials.bearer !== null) {
+      if (credentials.bearer.length === 0) return null;
+      for (const verifier of this.tokenVerifiers) {
+        const verified = verifier.verifyBearer(credentials.bearer);
+        if (verified !== null) {
+          return {
+            ...verified,
+            via: projectSessionVia(verified.amr),
+            renewed: false,
+          };
+        }
+      }
+      return null;
+    }
+
+    if (credentials.bearerOnly) return null;
+
+    for (const cookie of credentials.cookies ?? []) {
+      const session = this.verifySessionCookie(cookie.token);
+      if (session !== null) {
+        return { ...session, matchedCookie: cookie };
+      }
+    }
+    return null;
+  }
+
+  sessionIsLive(token: string): boolean {
+    const session = this.authSessions.findByTokenHash(sessionTokenHash(token));
+    if (!session) return false;
+    return Date.parse(session.expiresAt) > this.clock.now().getTime();
+  }
+
+  onSessionRevoked(listener: (event: SessionRevokedEvent) => void): () => void {
+    return this.authSessions.onRevoked(listener);
+  }
+
+  async authenticate(input: {
+    readonly factor: string;
+    readonly payload: unknown;
+  }): Promise<AuthOutcome> {
+    const factor = this.factors.find((f) => f.id === input.factor);
+    if (!factor) {
+      throw new HttpError(
+        400,
+        "unknown_auth_factor",
+        `Unsupported authentication factor: ${input.factor}.`,
+      );
+    }
+    const verified = await factor.verify({ payload: input.payload });
+    const now = this.clock.now();
+    this.authSessions.deleteExpired(now.toISOString());
+    const amr = [verified.amr];
+    const issued = this.authSessions.issue({
+      userId: verified.principalId,
+      amr,
+      now,
+      ttlMs: this.sessionTtlMs,
+    });
+    return {
+      status: "authenticated",
+      context: {
+        principalId: verified.principalId,
+        amr,
+        authTime: now.toISOString(),
+        sessionId: issued.tokenHash,
+      },
+      token: issued.token,
+      expiresAt: issued.expiresAt,
+    };
+  }
+
+  logout(token: string): void {
+    this.authSessions.delete(sessionTokenHash(token));
+  }
+
+  resetThrottle(principalId: string): void {
+    for (const factor of this.factors) {
+      factor.resetThrottle?.(principalId);
+    }
+  }
+
+  private verifySessionCookie(token: string): VerifiedAuth | null {
+    const tokenHash = sessionTokenHash(token);
+    const session = this.authSessions.findByTokenHash(tokenHash);
+    if (!session) return null;
+    const now = this.clock.now();
+    const expiresAt = Date.parse(session.expiresAt);
+    if (expiresAt <= now.getTime()) {
+      this.authSessions.delete(tokenHash);
+      return null;
+    }
+    const renewable = expiresAt - Date.parse(session.createdAt) >= this.sessionRenewMs;
+    let renewed = false;
+    if (renewable && expiresAt - now.getTime() < this.sessionRenewMs) {
+      this.authSessions.touch(tokenHash, new Date(now.getTime() + this.sessionTtlMs).toISOString());
+      renewed = true;
+    }
+    const amr = session.amr ?? decodeSessionAmr(session.via);
+    return {
+      principalId: session.userId,
+      amr,
+      authTime: session.createdAt,
+      sessionId: tokenHash,
+      via: projectSessionVia(amr),
+      renewed,
+    };
+  }
+}

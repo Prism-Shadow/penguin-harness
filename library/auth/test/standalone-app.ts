@@ -34,6 +34,9 @@ import { authRoutes } from "../src/auth-routes.js";
 import { meRoutes } from "../src/me-routes.js";
 import { adminUsersRoutes } from "../src/admin-routes.js";
 import { AuthService } from "../src/service.js";
+import { AuthenticatorService } from "../src/authenticator.js";
+import { LocalApiTokenVerifier } from "../src/factors/local-api-token.js";
+import { PasswordFactor } from "../src/factors/password.js";
 import { AdminService } from "../src/admin-service.js";
 import { LiveStreamRegistry } from "../src/live-streams.js";
 import { newAuthRuntimeState } from "../src/runtime-state.js";
@@ -184,14 +187,26 @@ export async function createAuthTestApp(options: AuthTestAppOptions = {}): Promi
     removeMember: () => unused("removeMember"),
   };
 
+  const state = newAuthRuntimeState();
+  const hasher = { hash: (password: string) => hashPassword(password, TEST_PASSWORD_HASH_COST) };
+  const passwordFactor = wire(PasswordFactor, { users, hasher, clock });
+  const authenticator = wire(AuthenticatorService, {
+    authSessions,
+    config,
+    clock,
+  });
+  authenticator.registerFactor(passwordFactor);
+  authenticator.registerTokenVerifier(wire(LocalApiTokenVerifier, { state, clock }));
+  authenticator.setup();
   const authService = wire(AuthService, {
     users,
     authSessions,
-    state: newAuthRuntimeState(),
+    authenticator,
+    state,
     provisioner: { provisionInitialProject: async () => {} },
     config,
     clock,
-    hasher: { hash: (password: string) => hashPassword(password, TEST_PASSWORD_HASH_COST) },
+    hasher,
   });
   const adminService = wire(AdminService, {
     users,
@@ -209,10 +224,10 @@ export async function createAuthTestApp(options: AuthTestAppOptions = {}): Promi
   app.use("/api/*", sameOriginWrites(origins));
   app.use("/api/*", jsonOnlyWrites(origins));
 
-  app.route("/api/auth", authRoutes({ authService, config }));
+  app.route("/api/auth", authRoutes({ authService, authenticator, users, config }));
 
   const meGated = new Hono<AppEnv>();
-  meGated.use("*", authMiddleware(authService, config.trustProxy));
+  meGated.use("*", authMiddleware(authenticator, users, config.trustProxy));
   meGated.route(
     "/",
     meRoutes({
@@ -244,7 +259,7 @@ export async function createAuthTestApp(options: AuthTestAppOptions = {}): Promi
   // server's component composes it under that prefix beside the settings/plugin-config
   // groups, all behind one cookie gate — this mount keeps the gate and the prefix.
   const adminGated = new Hono<AppEnv>();
-  adminGated.use("*", authMiddleware(authService, config.trustProxy));
+  adminGated.use("*", authMiddleware(authenticator, users, config.trustProxy));
   adminGated.route("/users", adminUsersRoutes({ adminService }));
   app.route("/api/admin", adminGated);
 

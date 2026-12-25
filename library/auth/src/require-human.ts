@@ -23,10 +23,16 @@
  * `@prismshadow/penguin-server/plugin`, and bundling it must not bring the whole middleware along.
  */
 import type { SessionVia } from "./auth.js";
+import type { AuthContext } from "./authenticator.js";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
 
-export function requireHuman(c: { var: { sessionVia: SessionVia } }): void {
-  if (c.var.sessionVia === "token") {
+export function requireHuman(c: {
+  var: { sessionVia: SessionVia; authContext?: AuthContext };
+}): void {
+  const isToken = c.var.authContext
+    ? c.var.authContext.amr.includes("token")
+    : c.var.sessionVia === "token";
+  if (isToken) {
     throw new HttpError(
       403,
       "human_required",

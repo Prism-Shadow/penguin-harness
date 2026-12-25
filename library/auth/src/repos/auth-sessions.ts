@@ -11,12 +11,58 @@ import type { AuthSessions } from "../auth.js";
 /** How a session was established, as stored. NULL on rows formed before the column existed. */
 export type SessionViaValue = "password" | "desktop" | "setup" | "cli" | "remote";
 
+const KNOWN_VIA_VALUES = new Set<string>(["password", "desktop", "setup", "cli", "remote"]);
+
+/**
+ * Emitted whenever one or more sessions are revoked, so long-lived stream transports can
+ * terminate affected connections without auth knowing about SSE or WebSockets.
+ */
+export interface SessionRevokedEvent {
+  readonly principalId: string;
+  /** Present when a single session was revoked (e.g. logout or step-up rotation). */
+  readonly tokenHash?: string;
+  /** Present when revocation targeted one authentication method/via (e.g. "setup"). */
+  readonly factor?: string;
+}
+
+/**
+ * Encodes an AMR factor list into the `via` column while preserving full backward compatibility
+ * with single-value legacy rows (`["password"]` -> `"password"`, `["password", "totp"]` -> `"password,totp"`).
+ */
+export function encodeSessionAmr(amr: readonly string[]): string {
+  const unique: string[] = [];
+  for (const raw of amr) {
+    const tag = raw.trim();
+    if (tag !== "" && !unique.includes(tag)) unique.push(tag);
+  }
+  return unique.length > 0 ? unique.join(",") : "password";
+}
+
+/** Decodes the `via` column into an ordered AMR list; NULL (legacy pre-via rows) reads as `["password"]`. */
+export function decodeSessionAmr(via: string | null): readonly string[] {
+  if (via === null || via.trim() === "") return ["password"];
+  const parts = via
+    .split(",")
+    .map((p) => p.trim())
+    .filter((p) => p !== "");
+  return parts.length > 0 ? parts : ["password"];
+}
+
+function primaryViaOf(amr: readonly string[], rawVia: string | null): SessionViaValue | null {
+  if (rawVia === null) return null;
+  const first = amr[0];
+  if (first !== undefined && KNOWN_VIA_VALUES.has(first)) return first as SessionViaValue;
+  return "password";
+}
+
 export interface AuthSessionRow {
   tokenHash: string;
   userId: string;
   createdAt: string;
   expiresAt: string;
   via: SessionViaValue | null;
+  /** Authentication Methods References (RFC 8176) recorded on the session. */
+  amr?: readonly string[];
 }
 
 /** sha256 hex of a raw session token — the only form the database ever holds. */
@@ -27,6 +73,20 @@ export function sessionTokenHash(token: string): string {
 @Component()
 export class AuthSessionsRepo implements AuthSessions {
   @Use() private readonly db!: Db;
+  private readonly revocationListeners = new Set<(event: SessionRevokedEvent) => void>();
+
+  onRevoked(listener: (event: SessionRevokedEvent) => void): () => void {
+    this.revocationListeners.add(listener);
+    return () => {
+      this.revocationListeners.delete(listener);
+    };
+  }
+
+  private emitRevoked(event: SessionRevokedEvent): void {
+    for (const listener of [...this.revocationListeners]) {
+      listener(event);
+    }
+  }
 
   /**
    * Mints a session and returns the raw token for a cookie or the terminal. `maxTtlMs` caps a
@@ -36,43 +96,49 @@ export class AuthSessionsRepo implements AuthSessions {
    */
   issue(opts: {
     userId: string;
-    via: SessionViaValue;
+    via?: SessionViaValue;
+    amr?: readonly string[];
     now: Date;
     ttlMs: number;
     maxTtlMs?: number;
-  }): { token: string; expiresAt: string } {
+  }): { token: string; tokenHash: string; expiresAt: string } {
     const ttlMs = Math.max(1_000, Math.min(opts.ttlMs, opts.maxTtlMs ?? opts.ttlMs));
     const token = randomBytes(32).toString("base64url");
+    const tokenHash = sessionTokenHash(token);
     const createdAt = opts.now.toISOString();
     const expiresAt = new Date(opts.now.getTime() + ttlMs).toISOString();
+    const amr = opts.amr && opts.amr.length > 0 ? opts.amr : [opts.via ?? "password"];
+    const encoded = encodeSessionAmr(amr);
     this.deleteExpired(createdAt);
-    this.insert({
-      tokenHash: sessionTokenHash(token),
-      userId: opts.userId,
-      createdAt,
-      expiresAt,
-      via: opts.via,
-    });
-    return { token, expiresAt };
-  }
-
-  insert(row: AuthSessionRow): void {
     this.db
       .prepare(
         "INSERT INTO auth_sessions (token_hash, user_id, created_at, expires_at, via) VALUES (?, ?, ?, ?, ?)",
       )
-      .run(row.tokenHash, row.userId, row.createdAt, row.expiresAt, row.via);
+      .run(tokenHash, opts.userId, createdAt, expiresAt, encoded);
+    return { token, tokenHash, expiresAt };
+  }
+
+  insert(row: AuthSessionRow): void {
+    const storedVia = row.amr && row.amr.length > 0 ? encodeSessionAmr(row.amr) : row.via;
+    this.db
+      .prepare(
+        "INSERT INTO auth_sessions (token_hash, user_id, created_at, expires_at, via) VALUES (?, ?, ?, ?, ?)",
+      )
+      .run(row.tokenHash, row.userId, row.createdAt, row.expiresAt, storedVia);
   }
 
   findByTokenHash(tokenHash: string): AuthSessionRow | null {
     const r = this.db.prepare("SELECT * FROM auth_sessions WHERE token_hash = ?").get(tokenHash);
     if (!r) return null;
+    const rawVia = (r.via as string | null) ?? null;
+    const amr = decodeSessionAmr(rawVia);
     return {
       tokenHash: r.token_hash as string,
       userId: r.user_id as string,
       createdAt: r.created_at as string,
       expiresAt: r.expires_at as string,
-      via: (r.via as SessionViaValue | null) ?? null,
+      via: primaryViaOf(amr, rawVia),
+      amr,
     };
   }
 
@@ -84,7 +150,13 @@ export class AuthSessionsRepo implements AuthSessions {
   }
 
   delete(tokenHash: string): void {
+    const existing = this.db
+      .prepare("SELECT user_id FROM auth_sessions WHERE token_hash = ?")
+      .get(tokenHash) as { user_id: string } | undefined;
     this.db.prepare("DELETE FROM auth_sessions WHERE token_hash = ?").run(tokenHash);
+    if (existing) {
+      this.emitRevoked({ principalId: existing.user_id, tokenHash });
+    }
   }
 
   /** Opportunistically clean up expired sessions (called during login/validation). */
@@ -95,6 +167,7 @@ export class AuthSessionsRepo implements AuthSessions {
   /** Clear all sessions for a user (forces re-login after an admin resets the password). */
   deleteByUser(userId: string): void {
     this.db.prepare("DELETE FROM auth_sessions WHERE user_id = ?").run(userId);
+    this.emitRevoked({ principalId: userId });
   }
 
   /**
@@ -103,6 +176,12 @@ export class AuthSessionsRepo implements AuthSessions {
    * session may change the password without knowing the old one.
    */
   deleteByUserAndVia(userId: string, via: SessionViaValue): void {
-    this.db.prepare("DELETE FROM auth_sessions WHERE user_id = ? AND via = ?").run(userId, via);
+    // Match both legacy single-value rows ("setup") and multi-factor encoded rows ("setup,totp").
+    this.db
+      .prepare(
+        "DELETE FROM auth_sessions WHERE user_id = ? AND (via = ? OR via LIKE ? OR via LIKE ? OR via LIKE ?)",
+      )
+      .run(userId, via, `${via},%`, `%,${via}`, `%,${via},%`);
+    this.emitRevoked({ principalId: userId, factor: via });
   }
 }

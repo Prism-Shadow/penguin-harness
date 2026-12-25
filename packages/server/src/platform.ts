@@ -105,7 +105,7 @@ import {
   ProjectServiceProvider,
   InitialProjectHooks,
 } from "./services/project-service.js";
-import { AuthServiceProvider } from "./auth/service.js";
+import { AuthServiceProvider, AuthenticatorProvider } from "./auth/service.js";
 import { AdminService } from "@prismshadow/penguin-library-auth/admin-service";
 import {
   ScheduleSessionCreator,
@@ -208,8 +208,10 @@ import type { ProjectDataMigrations } from "@prismshadow/penguin-library-setting
 import {
   Admin,
   Auth,
+  Authenticator,
+  Authorizer,
+  AuthorizerService,
   AuthSessions,
-  AuthVerifier,
   UserFinder,
   Users,
 } from "@prismshadow/penguin-library-auth";
@@ -324,10 +326,21 @@ export class RuntimeModule {}
     AuthSessionsRepo,
     ScryptHasher,
     LiveStreamRegistry,
+    AuthenticatorProvider,
+    AuthorizerService,
     AuthServiceProvider,
     AuthRoutes,
   ],
-  exports: [Users, AuthSessions, Auth, AuthVerifier, UserFinder, PasswordHasher, LiveStreams],
+  exports: [
+    Users,
+    AuthSessions,
+    Auth,
+    Authenticator,
+    Authorizer,
+    UserFinder,
+    PasswordHasher,
+    LiveStreams,
+  ],
 })
 export class IdentityModule {}
 
@@ -484,7 +497,7 @@ export class CompanyModule {}
  * The HTTP core: the assembled request surface, and the platform routes that live closest
  * to it — the hot-update push, the public health answer, the boot-identity handshake, the
  * version report. It requires nothing of the business groups: the auth it gates with is the
- * narrow AuthVerifier face, the users lookup the narrow UserFinder face, and its error
+ * Authenticator contract, the users lookup the narrow UserFinder face, and its error
  * handling's sink and access probe arrive as contributions (HttpModule.errorSink,
  * HttpModule.accessProbe).
  */

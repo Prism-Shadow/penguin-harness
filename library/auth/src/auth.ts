@@ -4,7 +4,12 @@
 import { Interface } from "@prismshadow/penguin-core/kernel";
 import type { Opaque, Slot } from "@prismshadow/penguin-core/kernel";
 import type { UserRow } from "./repos/users.js";
-import type { AuthSessionRow, SessionViaValue } from "./repos/auth-sessions.js";
+import type {
+  AuthSessionRow,
+  SessionRevokedEvent,
+  SessionViaValue,
+} from "./repos/auth-sessions.js";
+export type { SessionRevokedEvent };
 
 /** Users: the mechanism UsersRepo implements. */
 @Interface()
@@ -26,11 +31,12 @@ export abstract class Users {
 export abstract class AuthSessions {
   abstract issue(opts: {
     userId: string;
-    via: SessionViaValue;
+    via?: SessionViaValue;
+    amr?: readonly string[];
     now: Date;
     ttlMs: number;
     maxTtlMs?: number;
-  }): { token: string; expiresAt: string };
+  }): { token: string; tokenHash: string; expiresAt: string };
   abstract insert(row: AuthSessionRow): void;
   abstract findByTokenHash(tokenHash: string): AuthSessionRow | null;
   abstract touch(tokenHash: string, expiresAt: string): void;
@@ -38,6 +44,7 @@ export abstract class AuthSessions {
   abstract deleteExpired(nowIso: string): void;
   abstract deleteByUser(userId: string): void;
   abstract deleteByUserAndVia(userId: string, via: SessionViaValue): void;
+  abstract onRevoked(listener: (event: SessionRevokedEvent) => void): () => void;
 }
 
 /** From packages/server: SessionVia (was auth/service.ts). The contract names it, so the type lives with the contract. */
@@ -45,30 +52,12 @@ export type SessionVia = "password" | "desktop" | "setup" | "remote" | "token";
 
 /**
  * UserFinder: the one question the HTTP core asks of the users store — who a session's user id
- * names. The narrow face a route layer needs beside {@link AuthVerifier}, so it does not
+ * names. The narrow face a route layer needs beside {@link Authenticator}, so it does not
  * require the whole {@link Users} repo interface; {@link UsersRepo} implements both.
  */
 @Interface()
 export abstract class UserFinder {
   abstract findById(userId: string): UserRow | null;
-}
-
-/**
- * AuthVerifier: the verification face the request gate actually asks of auth — validate the
- * local API token, validate (and slide) a session cookie, say whether a session is still
- * live, and report its lifetime. The narrow face the HTTP core and the hot-update routes
- * gate with, so they do not require the whole {@link Auth} service; the auth service
- * implements both.
- */
-@Interface()
-export abstract class AuthVerifier {
-  /** Session lifetime, for the cookie that must expire WITH the session, not before it. */
-  abstract readonly sessionTtlMs: number;
-  abstract authenticateApiToken(token: string): { user: UserRow; via: SessionVia } | null;
-  abstract authenticateWithMeta(
-    token: string,
-  ): { user: UserRow; via: SessionVia; renewed: boolean } | null;
-  abstract sessionIsLive(token: string): boolean;
 }
 
 /**

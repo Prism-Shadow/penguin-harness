@@ -3,7 +3,7 @@
  * web contribution's data may not overwrite (http/routes/contributions.ts). Both modules are
  * wired by hand: the point is the assembly, not the tree around it.
  *
- * The auth stub here is the whole story of the narrow face (library/auth AuthVerifier): the
+ * The auth stub here is the whole story of the {@link Authenticator} contract: the
  * four members the gates ask for are all the HTTP core needs — a fat Auth is nowhere in sight.
  * The error sink and the access probe arrive as contributions too, so the same harness proves
  * the slot inversion: an error is recorded attributed through them, and answered — though not
@@ -19,7 +19,7 @@ import { Hono } from "hono";
 import { wire } from "@prismshadow/penguin-core/kernel";
 import type { ClassCtx, Contributed } from "@prismshadow/penguin-core/kernel";
 import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
-import type { AuthVerifier, UserFinder } from "@prismshadow/penguin-library-auth";
+import type { Authenticator, Authorizer, UserFinder } from "@prismshadow/penguin-library-auth";
 import type { UserRow } from "@prismshadow/penguin-library-auth/repos/users";
 import { HttpModule, HttpErrorSink } from "../src/http/app.js";
 import { HttpError, handleError } from "@prismshadow/penguin-library-http/errors";
@@ -42,15 +42,41 @@ const USER: UserRow = {
   createdAt: "",
 };
 
-/** The minimal verification face: exactly what the HTTP core's gates ask of auth. */
-function verifierStub(asks: { apiTokens: string[]; cookies: string[] }): AuthVerifier {
+/** Minimal Authenticator stub for HTTP gate tests. */
+function authenticatorStub(
+  asks: { apiTokens: string[]; cookies: string[]; principalId?: string },
+  onBearer?: () => void,
+): Authenticator {
+  const principalId = asks.principalId ?? USER.userId;
   return {
     sessionTtlMs: 1000,
-    authenticateApiToken: (token: string) =>
-      asks.apiTokens.includes(token) ? { user: USER, via: "token" } : null,
-    authenticateWithMeta: (token: string) =>
-      asks.cookies.includes(token) ? { user: USER, via: "remote", renewed: false } : null,
-    sessionIsLive: (token: string) => asks.cookies.includes(token),
+    verifyRequest: (creds) => {
+      if (creds.bearer !== undefined && creds.bearer !== null) {
+        onBearer?.();
+        return asks.apiTokens.includes(creds.bearer)
+          ? { principalId, amr: ["token"], authTime: "", via: "token", renewed: false }
+          : null;
+      }
+      if (creds.bearerOnly) return null;
+      for (const cookie of creds.cookies ?? []) {
+        if (asks.cookies.includes(cookie.token)) {
+          return {
+            principalId,
+            amr: ["remote"],
+            authTime: "",
+            via: "remote",
+            renewed: false,
+            matchedCookie: cookie,
+          };
+        }
+      }
+      return null;
+    },
+    sessionIsLive: (token) => asks.cookies.includes(token),
+    onSessionRevoked: () => () => {},
+    authenticate: () => Promise.reject(new Error("unused")),
+    logout: () => {},
+    resetThrottle: () => {},
   };
 }
 
@@ -94,14 +120,12 @@ function assemble(
   const http = wire(HttpModule, {
     config: { trustProxy: false },
     log: { line: () => {} },
-    auth: {
-      ...verifierStub({ apiTokens: [TOKEN], cookies: ["remote-cookie"] }),
-      authenticateApiToken: (token: string) => {
-        authentications += 1;
-        return token === TOKEN ? { user: USER, via: "token" } : null;
-      },
+    authenticator: authenticatorStub({ apiTokens: [TOKEN], cookies: ["remote-cookie"] }, () => {
+      authentications += 1;
+    }),
+    userFinder: extra.userFinder ?? {
+      findById: (id: string) => (id === USER.userId ? USER : null),
     },
-    userFinder: extra.userFinder ?? { findById: () => null },
   });
   http.setup({
     contributions: {
@@ -278,8 +302,8 @@ describe("the HTTP core's error sink", () => {
       log: { line: () => {} },
       // The gate must pass (the admin's token): the failure this case cares about is the
       // handler's, answered with no sink contributed — not the gate's own refusal.
-      auth: verifierStub({ apiTokens: [TOKEN], cookies: [] }),
-      userFinder: { findById: () => null },
+      authenticator: authenticatorStub({ apiTokens: [TOKEN], cookies: [] }),
+      userFinder: { findById: (id: string) => (id === USER.userId ? USER : null) },
     });
     http.setup({
       contributions: { routes: [throwingGroup(failing)] },
@@ -371,7 +395,7 @@ describe("the health route", () => {
     const http = wire(HttpModule, {
       config: { trustProxy: false },
       log: { line: () => {} },
-      auth: verifierStub({ apiTokens: [], cookies: [] }),
+      authenticator: authenticatorStub({ apiTokens: [], cookies: [] }),
       userFinder: { findById: () => null },
     });
     http.setup({
@@ -413,17 +437,17 @@ describe("the hot-update routes on the narrow face", () => {
     return app;
   };
 
-  it("lets the minimal AuthVerifier drive the gate: a valid Bearer is the admin's", async () => {
+  it("lets Authenticator and Authorizer drive the gate: a valid Bearer is the admin's", async () => {
     const admin: UserRow = { ...USER, userId: "admin", isAdmin: true };
+    const authorizer: Authorizer = {
+      check: () => ({ allowed: true }),
+      require: () => {},
+    };
     const routes = served({
       ...deps(),
-      auth: {
-        sessionTtlMs: 1000,
-        authenticateApiToken: (token: string) =>
-          token === TOKEN ? { user: admin, via: "token" } : null,
-        authenticateWithMeta: () => null,
-        sessionIsLive: () => false,
-      },
+      authenticator: authenticatorStub({ apiTokens: [TOKEN], cookies: [], principalId: "admin" }),
+      users: { findById: (id: string) => (id === "admin" ? admin : null) },
+      authorizer,
     });
     const res = await routes.request("http://localhost/assets/probe", {
       method: "POST",
@@ -435,7 +459,9 @@ describe("the hot-update routes on the narrow face", () => {
   it("refuses a wrong credential before the endpoint runs", async () => {
     const routes = served({
       ...deps(),
-      auth: verifierStub({ apiTokens: [], cookies: [] }),
+      authenticator: authenticatorStub({ apiTokens: [], cookies: [] }),
+      users: { findById: () => null },
+      authorizer: { check: () => ({ allowed: true }), require: () => {} },
     });
     const res = await routes.request("http://localhost/assets/probe", {
       method: "POST",

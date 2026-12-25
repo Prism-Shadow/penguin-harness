@@ -65,11 +65,7 @@ import { SchedulesRepo } from "@prismshadow/penguin-library-session/repos/schedu
 import { SessionsRepo } from "@prismshadow/penguin-library-session/repos/sessions";
 import { UsersRepo } from "@prismshadow/penguin-library-auth/repos/users";
 import type { UserRow } from "@prismshadow/penguin-library-auth/repos/users";
-import {
-  authMiddleware,
-  jsonOnlyWrites,
-  sameOriginWrites,
-} from "@prismshadow/penguin-library-auth/middleware";
+import { jsonOnlyWrites, sameOriginWrites } from "@prismshadow/penguin-library-auth/middleware";
 import type { Http } from "./http/app.js";
 import { legacyOwnOrigin } from "./hmr/legacy-browser.js";
 import { originRule } from "@prismshadow/penguin-library-http/public-origin";

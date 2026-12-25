@@ -13,9 +13,9 @@
  */
 import { Hono } from "hono";
 import { Bind, Component, Use } from "@prismshadow/penguin-core/kernel";
-import { authMiddleware } from "@prismshadow/penguin-library-auth/middleware";
+import { authMiddleware, requireAuthz } from "@prismshadow/penguin-library-auth/middleware";
 import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
-import type { AuthVerifier } from "@prismshadow/penguin-library-auth";
+import type { Authenticator, Authorizer, UserFinder } from "@prismshadow/penguin-library-auth";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import { publicOriginOf } from "@prismshadow/penguin-library-http/public-origin";
 import { Channels, Config, Hmr, HmrControl } from "./capabilities.js";
@@ -30,8 +30,10 @@ const LOOPBACK_HOSTS = new Set(["127.0.0.1", "::1", "localhost"]);
 
 export interface HmrRouteDeps {
   control: HmrControlApi;
-  /** The platform's auth, applied here after the network gate rather than by the group's `auth: "user"`, so a plaintext public bind is refused before any credential is looked at. The narrow verification face (library/auth). */
-  auth: AuthVerifier;
+  /** The platform's authenticator, applied here after the network gate so a plaintext public bind is refused before any credential is looked at. */
+  authenticator: Authenticator;
+  users: UserFinder;
+  authorizer: Authorizer;
   config: Pick<ServerConfig, "host" | "trustProxy">;
   channels: Pick<ChannelHub, "broadcast">;
   /** Where a push's slip is registered for the generation it boots (push-plugins.ts). */
@@ -66,14 +68,9 @@ export function hmrRoutes(deps: HmrRouteDeps): Hono<AppEnv> {
     }
     await next();
   });
-  // Then the platform's cookie / API-token gate, and admin on top.
-  routes.use("*", authMiddleware(deps.auth, deps.config.trustProxy));
-  routes.use("*", async (c, next) => {
-    if (!c.var.user.isAdmin) {
-      throw new HttpError(403, "forbidden", "Hot platform APIs are admin-only.");
-    }
-    await next();
-  });
+  // Then the platform's cookie / API-token gate, and admin authorization on top.
+  routes.use("*", authMiddleware(deps.authenticator, deps.users, deps.config.trustProxy));
+  routes.use("*", requireAuthz(deps.authorizer, { kind: "admin" }));
 
   // What the store lacks of these blobs, so the push that follows carries only those. A
   // pusher that gets a 404 here is talking to a generation older than the probe and sends
@@ -126,7 +123,9 @@ export function hmrRoutes(deps: HmrRouteDeps): Hono<AppEnv> {
 })
 export class HmrRoutes {
   @Use() private readonly control!: HmrControl;
-  @Use() private readonly auth!: AuthVerifier;
+  @Use() private readonly authenticator!: Authenticator;
+  @Use() private readonly users!: UserFinder;
+  @Use() private readonly authorizer!: Authorizer;
   @Use() private readonly config!: Config;
   @Use() private readonly channels!: Channels;
   @Use() private readonly hmr!: Hmr;
@@ -135,7 +134,9 @@ export class HmrRoutes {
     this.routes = hmrRoutes({
       // The node's contract keeps the instance and the outcome opaque; the routes speak the real types.
       control: this.control as unknown as HmrControlApi,
-      auth: this.auth,
+      authenticator: this.authenticator,
+      users: this.users,
+      authorizer: this.authorizer,
       config: this.config,
       channels: this.channels,
       resources: this.hmr.resources,
