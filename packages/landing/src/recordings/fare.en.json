@@ -1,0 +1,36 @@
+{
+  "case": "fare",
+  "lang": "en",
+  "model": "deepseek-flash",
+  "recordedAt": "2026-12-23T12:35:18.181Z",
+  "durationMs": 232246,
+  "outcome": "kept",
+  "checked": "$3,215 more: equals the answer worked out from 14 CFR 250.5(a)(3)",
+  "messages": [
+    {
+      "from": "user",
+      "at": 0,
+      "text": "A family of three was bumped from an oversold flight within the US on August 6, 2026. They had not volunteered. The airline moved them to a flight due to land three hours later than their original one. Each parent had paid $620 for the one-way trip, and their 8-year-old's ticket cost $310. The airline gave each of them $775 in cash and called it settled. How much more does the airline owe the family?"
+    },
+    {
+      "from": "agent",
+      "at": 20151,
+      "text": "I’m on it."
+    },
+    {
+      "from": "agent",
+      "at": 20203,
+      "text": "**How it will be scored**\n\n| Criterion | Points | Planned basis |\n| --- | --- | --- |\n| Applicable legal rule and source | 20 | judges |\n| Per-passenger compensation calculation | 25 | judges |\n| Treatment of child passenger | 15 | judges |\n| Credit for payments and net amount owed | 30 | judges |\n| Arithmetic and explanation | 10 | judges |\n\nThe first result is on its way, in the background. You can keep talking to me meanwhile."
+    },
+    {
+      "from": "agent",
+      "at": 72628,
+      "text": "The first result is in. Two other subagents are checking it."
+    },
+    {
+      "from": "agent",
+      "at": 232246,
+      "text": "The airline still owes the family **$3,215**.\n\nUnder the U.S. Department of Transportation's involuntary denied-boarding rule, 14 CFR § 250.5(a), a passenger on a domestic oversold flight who is bumped involuntarily is entitled to compensation based on how late the replacement flight is scheduled to arrive:\n\n- 0–1 hour late: no compensation\n- More than 1 but less than 2 hours late: the lower of 200% of the one-way fare or $1,075\n- 2 or more hours late: the lower of 400% of the one-way fare or $2,150\n\nThose $1,075 and $2,150 limits took effect for transportation on or after January 22, 2025, so they apply to an August 6, 2026 flight. Because the replacement flight was scheduled to land three hours later, the 400% rule applies to each passenger.\n\n- Each parent: 400% × $620 = $2,480, capped at **$2,150** each.\n- The 8-year-old: 400% × $310 = $1,240, below the cap, so **$1,240**.\n\nThe child is a ticketed passenger and is entitled to compensation on the same basis as the parents; the exceptions in 14 CFR § 250.6 do not apply on these facts.\n\nTotal compensation due: ($2,150 × 2) + $1,240 = **$5,540**.\n\nThe airline already paid $775 × 3 = **$2,325**.\n\nAmount still owed: $5,540 − $2,325 = **$3,215**.\n\n**Neither reviewer took points off the first result, so no lesson was written and the Agent stays at version 1.**\n\nNo test could be run for this task: the points are the reviewers' opinion, so check the key conclusion yourself before you rely on it.\n\n<Evolution\n  phase=\"done\"\n  outcome=\"kept\"\n  agent={{\"from\":1,\"to\":1}}\n  versions={[\"V1\"]}\n  scores={[{\"name\":\"Total\",\"values\":[100],\"max\":100,\"total\":true},{\"name\":\"Applicable legal rule and source\",\"values\":[20],\"max\":20,\"judged\":true},{\"name\":\"Per-passenger compensation calculation\",\"values\":[25],\"max\":25,\"judged\":true},{\"name\":\"Treatment of child passenger\",\"values\":[15],\"max\":15,\"judged\":true},{\"name\":\"Credit for payments and net amount owed\",\"values\":[30],\"max\":30,\"judged\":true},{\"name\":\"Arithmetic and explanation\",\"values\":[10],\"max\":10,\"judged\":true}]}\n/>\n\n<Button label=\"Add to the standard\" send=\"The standard missed: \" />"
+    }
+  ]
+}

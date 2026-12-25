@@ -202,6 +202,39 @@ export const en: Strings = {
     toolkit: "RSI toolkit",
   },
 
+  /** Recorded runs of Self-Evolution Mode (sections/evolution-cases.tsx). */
+  evolution: {
+    title: "Recorded RSI Loops",
+    subtitle: [
+      "Turn on RSI Loop in a conversation and give the agent a real task.",
+      "It scores its first answer, improves it round by round and keeps what worked as a lesson.",
+    ],
+    cases: {
+      "refund-bot": { title: "Refund bot", scene: "An offline bot for refund fees" },
+      settlement: { title: "Final pay", scene: "What the company still owes" },
+      fare: { title: "Bumped from a flight", scene: "How much more the airline owes" },
+      "day-trip": { title: "Day trip by train", scene: "The cheapest trains to two towns" },
+    },
+    casesLabel: "Choose a case",
+    mode: "RSI Loop",
+    replayLabel: "Replay of a run",
+    runTime: "Real run time",
+    firstAnswer: "First answer",
+    finalAnswer: "Final answer",
+    points: "points",
+    showAll: "Show all",
+    showLess: "Show less",
+    recorded:
+      "A replay of a real run. Waits are shortened and tool calls left out; every word and score is as it was.",
+    safer:
+      "Improving is safer, too: a lesson that makes another task worse is not kept, and RSI Loop does not change permissions.",
+    acceptance: (passed, total) =>
+      `The delivered bot passed ${passed} of ${total} check conversations. The agent never saw them.`,
+    pause: "Pause",
+    play: "Play",
+    replay: "Replay",
+  },
+
   quickstart: {
     title: "Install the desktop app in one step",
     subtitle:

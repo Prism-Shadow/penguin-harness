@@ -206,6 +206,42 @@ export const zh = {
     toolkit: "RSI 工具包",
   },
 
+  /**
+   * Recorded runs of Self-Evolution Mode (sections/evolution-cases.tsx). The recordings bring their
+   * own words; these are the section's.
+   */
+  evolution: {
+    title: "RSI Loop 的真实运行",
+    subtitle: [
+      "在对话里打开 RSI Loop，交给 Agent 一件真实的工作。",
+      "先给初版打分，再一轮轮改进，把有效的做法留作经验。",
+    ],
+    /** By case id. */
+    cases: {
+      "refund-bot": { title: "退票客服机器人", scene: "写一个离线机器人，算清退票费" },
+      settlement: { title: "离职结算", scene: "竞业限制解除，还该付多少" },
+      fare: { title: "机票燃油费", scene: "该向客人补收还是退还" },
+      "day-trip": { title: "苏州无锡一日游", scene: "排出最省钱的三段车" },
+    },
+    casesLabel: "选择案例",
+    mode: "RSI Loop 自进化",
+    replayLabel: "运行回放",
+    /** Before the run's own clock: the replay is much shorter. */
+    runTime: "真实用时",
+    firstAnswer: "初版答案",
+    finalAnswer: "最终答案",
+    points: "分",
+    showAll: "展开全文",
+    showLess: "收起",
+    recorded: "真实运行的回放。缩短了等待，略去了工具调用，文字和分数都是原样。",
+    safer: "改进也更安全：经验让另一道题变差，就不会留下；RSI Loop 也不改动权限。",
+    acceptance: (passed: number, total: number) =>
+      `交付的机器人通过了 ${total} 段检验对话中的 ${passed} 段。Agent 从未见过这些对话。`,
+    pause: "暂停",
+    play: "播放",
+    replay: "重播",
+  },
+
   quickstart: {
     title: "一键安装桌面版客户端",
     subtitle:
