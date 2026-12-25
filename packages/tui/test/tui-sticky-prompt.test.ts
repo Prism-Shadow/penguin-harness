@@ -571,6 +571,9 @@ describe("TUI sticky prompt header", () => {
   });
 
   it("locks viewport by turn + row without oscillation across boundary scrolling, resize, Ctrl+O tool toggles, and history replay", () => {
+    // The clock stands still, so each wheel event moves one line: pi-tui speeds up the wheel by the time
+    // between two events, except in a local Mac's terminal.
+    vi.useFakeTimers({ toFake: ["performance"] });
     // 1. Boundary oscillation test (Case B): totalRows = 12, historyHeight = 10 where row 2 is last line of A1 and row 3 is U2.
     const boundaryItems: TranscriptItem[] = [
       { id: "u1", kind: "user", text: "Boundary Turn 1" },
@@ -825,6 +828,9 @@ describe("TUI sticky prompt header", () => {
 
     // 14 rows - 4 dock rows = 10 history rows: Reply 4999 sits at top while Prompt turn 5000 is visible below.
     const { term, transcript, dock, tui, screenPlain } = makeLayoutFixture(items, 80, 14);
+    // One line for each wheel event. By default pi-tui leaves the speed to a local Mac's terminal and
+    // speeds up itself everywhere else, so the same events would end on another row on Linux.
+    tui.setWheelScrollLines(1);
     const initialLines = screenPlain();
     expect(initialLines[0]!.trim()).toBe("› Prompt turn 4999");
     expect(initialLines.slice(1, 10).join("\n")).toContain("Prompt turn 5000");
@@ -856,7 +862,7 @@ describe("TUI sticky prompt header", () => {
     expect(dock.renderCalls).toBe(0);
 
     const scrolledLines = screenPlain();
-    expect(scrolledLines[0]!.trim()).toMatch(/^› Prompt turn 499\d$/);
+    expect(scrolledLines[0]!.trim()).toBe("› Prompt turn 4996");
     // Settled transcript lines keep exact string identity.
     expect(transcript.render(80)).toBe(beforeScrollRef);
 

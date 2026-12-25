@@ -1229,6 +1229,9 @@ describe("TUI fullscreen bottom-docked layout", () => {
   });
 
   it("preserves MSG28 anchor across wide-narrow-wide resizes and parked append", () => {
+    // The clock stands still, so each wheel event moves one line: pi-tui speeds up the wheel by the time
+    // between two events, except in a local Mac's terminal.
+    vi.useFakeTimers({ toFake: ["performance"] });
     const term = new FakeTerminal(120, 24);
     const items = Array.from({ length: 45 }, (_, i) => ({
       id: `m-${i + 1}`,
