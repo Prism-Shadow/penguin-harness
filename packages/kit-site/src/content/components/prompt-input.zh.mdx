@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:0541a022f66c */}
+{/* en: sha256:ad034bdeb64e */}
 
 <ComponentPreview
   name="prompt-input-demo"
@@ -208,6 +208,14 @@ PromptInputDock
 ### PromptInputDock
 
 会滚动的页面的底部，放输入框和叠在它上方的东西。页面的文字一直显示到框边。接受 `div` 的 props。
+
+框下方留 12px，手机有主屏幕指示条时留得更多。
+
+窗格很矮时，在外层设 `--prompt-input-details-display: none` 去掉框下面那一行；设 `--prompt-input-idle-display: none` 则在没有人输入时隐藏整个底部。
+
+### PromptInputCover
+
+包在 `PromptInput` 外面，有 `cover` 时盖在它上方，用来提问，或说明现在为什么不能发送。已经输入的文字会保留。接受[Covered Pane](/docs/components/covered-pane)的 props。
 
 ### PromptInputDetails
 

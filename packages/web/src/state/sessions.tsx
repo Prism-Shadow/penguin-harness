@@ -3033,11 +3033,13 @@ export function useSessionsStore(): SessionsStore | null {
 /**
  * Granular selector for a single Session's title without subscribing to the full SessionsContext.
  * Re-renders the caller only when this specific session's title changes.
+ * Undefined while the list is still being read, so a caller can wait for the name; null where there
+ * is none to come.
  */
 export function useSessionTitle(
   sessionId: string | undefined,
   projectId: string | null,
-): string | null {
+): string | null | undefined {
   const store = useContext(SessionsStoreContext)?.shown;
   const title = useStore(
     store ?? FALLBACK_EMPTY_SESSIONS_STORE,
@@ -3045,7 +3047,8 @@ export function useSessionTitle(
       (state: SessionsStoreState) => {
         if (!sessionId || !store) return null;
         const listed = sessionsListFor(state, projectId);
-        return listed.sessions.find((row) => row.sessionId === sessionId)?.title ?? null;
+        const row = listed.sessions.find((one) => one.sessionId === sessionId);
+        return row === undefined && listed.loading ? undefined : (row?.title ?? null);
       },
       [sessionId, projectId, store],
     ),

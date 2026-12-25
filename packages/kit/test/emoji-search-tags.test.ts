@@ -173,9 +173,10 @@ function search(emojis: Emoji[], query: string) {
 describe.each(["en", "zh"] as const)("emoji search (%s)", (locale) => {
   // The picker puts the shared file and the language's words together by their place in the list.
   const read = (file: string) =>
-    JSON.parse(readFileSync(path.resolve(__dirname, `../src/data/${file}.json`), "utf8")) as { emojis: Emoji[] }
-  const shared = read("emoji").emojis
-  const data = { emojis: read(`emoji-${locale}`).emojis.map((words, i) => ({ ...shared[i], ...words })) }
+    JSON.parse(readFileSync(path.resolve(__dirname, `../src/data/${file}.json`), "utf8")).emojis
+  const shared: Pick<Emoji, "emoji">[] = read("emoji")
+  const words: [string, ...string[]][] = read(`emoji-${locale}`)
+  const data = { emojis: words.map(([label, ...tags], i) => ({ ...shared[i]!, label, tags })) }
 
   it("has words for every emoji", () => expect(data.emojis.every((e) => e.emoji && e.label)).toBe(true))
   it("lists as many as the shared file", () => expect(data.emojis).toHaveLength(shared.length))

@@ -93,9 +93,7 @@ function RunParts({ waiting, onShow }: { waiting: boolean; onShow: (() => void) 
       {/* That somebody waits is worth its words in a narrower bar than that a turn runs. */}
       <span
         data-slot="label"
-        className={
-          waiting ? "hidden @md/session-toolbar:inline" : "hidden @xl/session-toolbar:inline"
-        }
+        className={waiting ? "hidden @md/chat-header:inline" : "hidden @xl/chat-header:inline"}
       >
         {label}
       </span>

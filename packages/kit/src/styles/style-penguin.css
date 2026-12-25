@@ -358,6 +358,12 @@
     height: 58% !important;
   }
 
+  /* A mark that wraps its drawing in a box of its own. */
+  .pk-app-icon > :not(img) svg {
+    width: 100% !important;
+    height: 100% !important;
+  }
+
   /* MARK: Drag (lib/drag.ts). The layer covers the page, so nothing under it answers the pointer. */
   .pk-drag-layer {
     position: fixed;
@@ -671,7 +677,7 @@
   }
 
   .pk-button-variant-ghost {
-    @apply hover:bg-muted hover:text-foreground dark:hover:bg-muted/50 aria-expanded:bg-muted aria-expanded:text-foreground;
+    @apply hover:bg-muted hover:text-foreground dark:hover:bg-muted/50 aria-expanded:bg-muted aria-expanded:text-foreground aria-current:bg-accent aria-current:text-foreground;
   }
 
   /* The open fill marks a menu or popover trigger whose popup is showing (`data-popup-open`). A
@@ -1750,7 +1756,7 @@
   /* MARK: Item */
   /* A link row changes fill, not elevation (Fluent): the hover wash, the pressed wash under it. */
   .pk-item {
-    @apply [a]:hover:bg-accent [a]:active:bg-accent-pressed [button]:hover:bg-accent [button]:active:bg-accent-pressed rounded-lg border text-sm;
+    @apply [a,button:not([data-interactive])]:hover:bg-accent [a,button:not([data-interactive])]:active:bg-accent-pressed [button]:text-start rounded-lg border text-sm;
   }
 
   /* MARK: Glide Highlight */
@@ -1819,7 +1825,7 @@
   }
 
   .pk-item-media {
-    @apply gap-2 group-data-[has-description]/item:translate-y-0.5 group-data-[has-description]/item:self-start;
+    @apply gap-2 group-data-[has-description]/item:not-data-[align=center]:translate-y-0.5 group-data-[has-description]/item:not-data-[align=center]:self-start;
   }
 
   .pk-item-media-variant-default {
@@ -1850,6 +1856,11 @@
     @apply text-muted-foreground text-left text-sm leading-normal group-data-[size=xs]/item:text-xs;
   }
 
+  /* A pack's hover wash may carry its accent (GitHub's): the quiet words keep 4.5:1 on it. */
+  .pk-item:is(a, button):is(:hover, :active) .pk-item-description {
+    color: color-mix(in oklab, var(--muted-foreground) 80%, var(--foreground));
+  }
+
   /* Actions that no longer fit beside the text wrap to their own line and keep the trailing edge
      there, as a footer's and an EntityCard's do: at the start they would sit under the media
      column, left of the title they belong to. Beside the text the margin is empty space. */
@@ -1870,8 +1881,30 @@
     @apply gap-4 has-data-[size=sm]:gap-2.5 has-data-[size=xs]:gap-2 has-[>[data-slot=item-separator]]:gap-0;
   }
 
+  /* As far out as an Item's own room at the sides, its edge included, so its words land on the edge
+     above. At the end no further than the page's gutter, which the scrollbar makes narrower. */
+  .pk-item-group[data-flush] {
+    --item-room: calc(--spacing(3) + 1px);
+    --item-room-end: min(var(--item-room), var(--gutter-end, var(--item-room)));
+    width: calc(100% + var(--item-room) + var(--item-room-end));
+    margin-inline: calc(-1 * var(--item-room)) calc(-1 * var(--item-room-end));
+  }
+
+  .pk-item-group[data-flush]:has(> [data-size="xs"], > [data-slot="item-listitem"] > [data-size="xs"]) {
+    --item-room: calc(--spacing(2.5) + 1px);
+  }
+
+  .pk-item-group[data-flush] .pk-item {
+    padding-inline-end: calc(var(--item-room-end) - 1px);
+  }
+
   .pk-item-separator {
     @apply my-2 in-data-[slot=item-group]:my-0;
+  }
+
+  .pk-item-group[data-flush] .pk-item-separator {
+    max-width: calc(100% - var(--item-room) - var(--item-room-end));
+    margin-inline: var(--item-room) var(--item-room-end);
   }
 
   /* MARK: Inset Group */
@@ -2619,7 +2652,8 @@
   }
 
   .pk-sidebar-inner {
-    @apply bg-sidebar overflow-hidden group-data-[variant=floating]:ring-sidebar-border group-data-[variant=floating]:rounded-lg group-data-[variant=floating]:shadow-sm group-data-[variant=floating]:ring-1;
+    background-color: var(--sidebar-fill, var(--sidebar));
+    @apply overflow-hidden group-data-[variant=floating]:ring-sidebar-border group-data-[variant=floating]:rounded-lg group-data-[variant=floating]:shadow-sm group-data-[variant=floating]:ring-1;
   }
 
   /* While expanded (and while expanding), the sidebar's parts keep the expanded width and the
@@ -2709,7 +2743,7 @@
   }
 
   .pk-sidebar-group-label {
-    @apply in-[[data-sidebar=group][data-has-action]]:pr-8 text-sidebar-foreground/70 ring-sidebar-ring h-8 rounded-md px-2 text-xs font-medium sidebar-icon:-mt-8 sidebar-icon:opacity-0 focus-visible:ring-2 [&>svg]:size-4;
+    @apply in-[[data-sidebar=group][data-has-action]]:pr-8 text-sidebar-foreground/70 ring-sidebar-ring [button]:hover:bg-sidebar-accent/50 [button]:hover:text-sidebar-accent-foreground h-8 rounded-md px-2 text-xs font-medium sidebar-icon:-mt-8 sidebar-icon:opacity-0 focus-visible:ring-2 [&>svg]:size-4;
   }
 
   .pk-sidebar-group-action {
@@ -2753,6 +2787,11 @@
 
   .pk-sidebar-menu-button-size-lg {
     @apply h-12 sidebar-icon:p-0!;
+  }
+
+  /* What a list keeps pinned over its top: a row that the keyboard goes up to scrolls clear of it. */
+  :is(.pk-sidebar-menu-button, .pk-sidebar-menu-action) {
+    scroll-margin-top: var(--sidebar-head-room, 0px);
   }
 
   .pk-sidebar-menu-action {
@@ -3089,7 +3128,7 @@
 
   /* MARK: Toggle */
   .pk-toggle {
-    @apply hover:text-foreground aria-pressed:bg-accent aria-pressed:text-foreground focus-visible:ring-ring focus-visible:aria-invalid:ring-destructive aria-invalid:border-destructive data-[state=on]:bg-accent data-[state=on]:text-foreground gap-1 rounded-lg text-sm font-medium transition-[color,background-color,border-color,box-shadow] focus-visible:transition-[color,background-color,border-color] [&_svg:not([class*='size-'])]:size-4;
+    @apply hover:text-foreground data-highlighted:bg-muted aria-pressed:bg-accent aria-pressed:text-foreground focus-visible:ring-ring focus-visible:aria-invalid:ring-destructive aria-invalid:border-destructive data-[state=on]:bg-accent data-[state=on]:text-foreground gap-1 rounded-lg text-sm font-medium transition-[color,background-color,border-color,box-shadow] focus-visible:transition-[color,background-color,border-color] [&_svg:not([class*='size-'])]:size-4;
   }
 
   .pk-toggle-variant-default {
@@ -3098,6 +3137,20 @@
 
   .pk-toggle-variant-outline {
     @apply border-input hover:bg-muted aria-pressed:bg-sidebar-accent border bg-transparent aria-pressed:border-transparent;
+  }
+
+  /* On as a Switch is on (MARK: Switch): `primary` in light, the ink itself in dark, whatever a
+     pack's accent is, with the text in the opposite tone. */
+  .pk-toggle-variant-solid {
+    --toggle-on: var(--primary);
+    --toggle-on-text: var(--primary-foreground);
+
+    @apply border-input text-muted-foreground border bg-transparent aria-pressed:border-transparent aria-pressed:bg-(--toggle-on) aria-pressed:text-(color:--toggle-on-text);
+
+    &:is(.dark *) {
+      --toggle-on: var(--foreground);
+      --toggle-on-text: var(--background);
+    }
   }
 
   .pk-toggle-size-default {
@@ -3619,7 +3672,8 @@
      height of whatever covers the scroller's top (a title bar laid over it). The head is padded
      (and pulled back by the same margin) so nothing shows between it and the edge above. */
   .pk-message-scroller-viewport :is([data-sticky-head][aria-expanded=true], .pk-trace-collapsible[data-open] > [data-sticky-head]) {
-    @apply sticky z-1 -my-1.5 py-1.5;
+    @apply z-1 -my-1.5 py-1.5;
+    position: var(--message-scroller-head-position, sticky);
     top: calc(var(--message-scroller-sticky-top, 0px) + var(--trace-sticky-inset, 0px));
   }
 
@@ -4047,23 +4101,23 @@
   }
 
   .pk-file-upload-overlay-variant-veil {
-    @apply bg-background/80 p-3;
+    @apply bg-background/80 p-6;
   }
 
   .pk-file-upload-overlay-variant-veil .pk-file-upload-overlay-card {
-    @apply border-input bg-card size-full justify-center gap-1.5 rounded-xl border-2 border-dashed px-6 py-8 text-center;
+    @apply bg-card w-full max-w-sm gap-2 rounded-xl border border-dashed p-6 text-center text-balance;
   }
 
   .pk-file-upload-overlay-variant-veil .pk-file-upload-overlay-icon {
-    @apply text-muted-foreground mb-1 [&_svg:not([class*='size-'])]:size-7;
+    @apply bg-muted text-foreground mb-2 size-8 justify-center rounded-lg [&_svg:not([class*='size-'])]:size-4;
   }
 
   .pk-file-upload-overlay-variant-veil .pk-file-upload-overlay-title {
-    @apply text-base font-medium wrap-break-word;
+    @apply font-heading text-sm font-medium tracking-tight wrap-break-word;
   }
 
   .pk-file-upload-overlay-description {
-    @apply text-muted-foreground text-xs wrap-break-word;
+    @apply text-muted-foreground text-sm/relaxed wrap-break-word;
   }
 
   .pk-file-upload-overlay-variant-frame {
@@ -4601,6 +4655,7 @@
      The row under the box: plain text with a mark each, no edge and no fill until one is pressed or
      pointed at. Its first mark stands on the text's own edge above it. */
   .pk-prompt-input-details {
+    display: var(--prompt-input-details-display, flex);
     gap: var(--spacing);
     padding: var(--spacing) calc(var(--spacing) * 2.5) 0;
 
@@ -4676,9 +4731,14 @@
      and lets the pointer through. */
   .pk-prompt-input-dock {
     position: relative;
+    display: flex;
     margin-top: calc(var(--spacing) * -3);
-    padding-top: calc(var(--spacing) * 3);
+    padding-block: calc(var(--spacing) * 3) calc(0.75rem + env(safe-area-inset-bottom, 0px));
     pointer-events: none;
+
+    &:not(:focus-within) {
+      display: var(--prompt-input-idle-display, flex);
+    }
 
     & > * {
       pointer-events: auto;
@@ -4987,7 +5047,7 @@
   /* The keys inside a decision button: lower than elsewhere, for a small button's height, in the
      button's own ink on every button, and dimmed like a disabled control while they answer nothing. */
   .pk-confirmation-action-key {
-    @apply -me-1 transition-opacity data-idle:opacity-40 pointer-coarse:hidden;
+    @apply -me-1 pointer-coarse:hidden;
 
     & > .pk-kbd {
       @apply h-4.5 min-w-4.5 bg-current/12 text-current;
@@ -5144,6 +5204,101 @@
   /* The status at the chip's end: a mark and a word. */
   .pk-subagent-chip-status {
     @apply gap-1.5 text-xs text-muted-foreground [&_svg]:size-3.5;
+  }
+
+  /* MARK: Org Chart */
+  /* Every box takes the same share of the width, between 11.5rem (ITEM_MIN in org-chart.tsx) and
+     16rem; as a single list, up to 28rem. A level is a row of the grid, so boxes of different
+     heights never meet; a box is moved across to its place. The lines are borders: from a box down
+     to the half of the gap below its row, and from there one elbow to each box under it. They
+     overlap where they share a way, so their colour is opaque. */
+  .pk-org-chart {
+    --org-chart-gap: --spacing(6);
+    --org-chart-drop: --spacing(4);
+    --org-chart-line: 1.5px solid color-mix(in oklab, var(--foreground) 28%, var(--background));
+    container-type: inline-size;
+  }
+
+  .pk-org-chart-grid {
+    @apply mx-auto justify-items-start gap-y-[calc(var(--org-chart-drop)*2)];
+    --org-chart-box: clamp(min(11.5rem, 100cqi), (100cqi + var(--org-chart-gap)) / var(--org-chart-width) - var(--org-chart-gap), 16rem);
+    --org-chart-step: calc(var(--org-chart-box) + var(--org-chart-gap));
+    width: calc(var(--org-chart-step) * var(--org-chart-width) - var(--org-chart-gap));
+  }
+
+  .pk-org-chart[data-single] > .pk-org-chart-grid {
+    --org-chart-box: min(100cqi, 28rem);
+  }
+
+  .pk-org-chart-place {
+    grid-column: 1;
+    width: var(--org-chart-box);
+    margin-inline-start: calc(var(--org-chart-step) * var(--org-chart-x));
+  }
+
+  .pk-org-chart-place[data-line]::before {
+    @apply pointer-events-none absolute bottom-full h-(--org-chart-drop) content-[""];
+    inset-inline-start: calc(50% - 0.75px);
+    border-inline-start: var(--org-chart-line);
+  }
+
+  .pk-org-chart-place[data-parent]::after {
+    @apply pointer-events-none -mb-(--org-chart-drop) flex-[1_0_var(--org-chart-drop)] content-[""];
+    margin-inline-start: calc(50% - 0.75px);
+    border-inline-start: var(--org-chart-line);
+  }
+
+  .pk-org-chart-place[data-line="after"]::before, .pk-org-chart-place[data-line="before"]::before {
+    width: calc(var(--org-chart-step) * var(--org-chart-to) + 1.5px);
+    border-block-start: var(--org-chart-line);
+  }
+
+  .pk-org-chart-place[data-line="after"]::before {
+    @apply rounded-ss-md;
+  }
+
+  .pk-org-chart-place[data-line="before"]::before {
+    @apply rounded-se-md;
+    inset-inline: auto calc(50% - 0.75px);
+    border-inline: 0 solid;
+    border-inline-end: var(--org-chart-line);
+  }
+
+  /* A list: a spine down its start side, with an elbow to each box. */
+  .pk-org-chart-list {
+    @apply ps-6;
+  }
+
+  .pk-org-chart-list > li {
+    @apply pt-2;
+  }
+
+  .pk-org-chart-list > li::before, .pk-org-chart-list > li:not(:last-child)::after {
+    @apply pointer-events-none absolute top-0 -start-3 w-3 content-[""];
+    border-inline-start: var(--org-chart-line);
+  }
+
+  .pk-org-chart-list > li::before {
+    @apply h-8 rounded-es-md;
+    border-block-end: var(--org-chart-line);
+  }
+
+  .pk-org-chart-list > li:not(:last-child)::after {
+    @apply h-full;
+  }
+
+  /* A list that hangs from the rail itself: its line comes down on the spine, not in the middle. */
+  .pk-org-chart-hung[data-line]::before {
+    inset-inline-start: --spacing(3);
+  }
+
+  .pk-org-chart-hung[data-line="after"]::before {
+    width: calc(var(--org-chart-step) * var(--org-chart-to) + 50% - --spacing(3) + 0.75px);
+  }
+
+  .pk-org-chart-hung[data-line="before"]::before {
+    width: calc(var(--org-chart-step) * var(--org-chart-to) - 50% + --spacing(3) + 2.25px);
+    inset-inline: auto calc(100% - --spacing(3) - 1.5px);
   }
 
   /* MARK: Subagent Tree */
@@ -5405,7 +5560,7 @@
     }
 
     [data-page-folding] .pk-chat-header-stats-icon {
-      transition-delay: var(--duration-spring-effects-fast), calc(0 * var(--duration-spring-effects-fast));
+      transition-delay: var(--duration-spring-effects-fast), 0s;
     }
   }
 
@@ -5415,7 +5570,7 @@
     }
 
     [data-page-folding] .pk-chat-header-stats-row {
-      transition-delay: var(--duration-spring-effects-fast), calc(0 * var(--duration-spring-effects-fast));
+      transition-delay: var(--duration-spring-effects-fast), 0s;
     }
   }
 }
@@ -5602,13 +5757,116 @@
     @apply md:ms-0;
   }
 
+  /* variant="panes": the sidebar and the page are two surfaces side by side from the window's top to
+     its bottom, with one line between them and one under the page's part of the top row
+     (`--shell-row` high). The page's lies over the sidebar's: collapsing slides its edge to the
+     column of icons, and the same surface comes up under those as well. Nothing goes up or down.
+
+     `--fold` is that way as one number, 1 open and 0 collapsed. It does not inherit, so a frame of it
+     restyles this one box. For the same reason every rule under the shell's state ends in a class
+     that only its own part has: one that could end in any element restyles the whole page on the
+     frame that should answer the press. */
+  .pk-app-shell[data-variant="panes"] {
+    --shell-line: color-mix(in srgb, var(--foreground) 10%, transparent);
+
+    & > .pk-app-shell-body > .pk-sidebar-inset {
+      @apply overflow-hidden;
+    }
+
+    /* Over a picture (`data-wallpaper`) that is the page's surface. */
+    &[data-wallpaper] > .pk-app-shell-body > .pk-sidebar-inset {
+      @apply bg-transparent;
+    }
+  }
+
+  @media (width >= 48rem) {
+    .pk-app-shell[data-variant="panes"] {
+      /* The sidebar stands under the row, on the shell's own fill, and the surface draws the line. */
+      --sidebar-top: var(--shell-row, 0px);
+      --sidebar-fill: transparent;
+      --sidebar-line: 0px;
+
+      & > .pk-app-shell-body > .pk-sidebar-inset {
+        @apply overflow-clip bg-transparent;
+      }
+
+      /* Over both surfaces: collapsed, its icons stand on the page's. */
+      & > .pk-app-shell-body > [data-slot="sidebar"] {
+        z-index: var(--layer-sticky, 10);
+      }
+    }
+
+    .pk-app-shell-surface {
+      --fold: 1;
+      --fold-x: calc(
+        var(--sidebar-width-icon) + (var(--sidebar-width) - var(--sidebar-width-icon)) * var(--fold)
+      );
+      inset-inline: var(--fold-x) 0;
+      box-shadow: -1px 0 0 var(--shell-line);
+      transition: --fold var(--duration-spring-spatial-default) var(--ease-spring-spatial-default);
+      @apply bg-background;
+    }
+
+    .pk-app-shell-whole {
+      opacity: 0;
+      transition: opacity var(--duration-spring-spatial-default) var(--ease-spring-spatial-default);
+      @apply bg-background;
+    }
+
+    .pk-app-shell[data-sidebar="collapsed"] .pk-app-shell-surface {
+      --fold: 0;
+    }
+
+    .pk-app-shell[data-sidebar="collapsed"] .pk-app-shell-whole {
+      opacity: 1;
+    }
+
+    /* Both have the line under the row, so it stays as one comes up over the other. */
+    :is(.pk-app-shell-surface, .pk-app-shell-whole)::after {
+      content: "";
+      position: absolute;
+      inset-block-start: calc(var(--shell-row, 0px) - 1px);
+      inset-inline: 0;
+      height: 1px;
+      background-color: var(--shell-line);
+    }
+
+    .pk-app-shell[data-wallpaper] :is(.pk-app-shell-surface, .pk-app-shell-whole) {
+      background-color: transparent;
+    }
+
+    /* What the sidebar lays over the picture ends at the same edge, and goes with it. */
+    .pk-app-shell[data-wallpaper] .pk-app-shell-surface::before {
+      content: "";
+      position: absolute;
+      inset-block: 0;
+      inset-inline-end: calc(100% + 1px);
+      width: 100vw;
+      background-color: var(--sidebar-over-picture, var(--sidebar));
+    }
+
+    .pk-app-shell[data-wallpaper][data-sidebar="collapsed"] .pk-app-shell-surface {
+      opacity: 0;
+    }
+
+    /* A page that stands alone (`data-sidebar="none"`): no sidebar beside it, no row over it. */
+    .pk-app-shell[data-sidebar="none"] .pk-app-shell-surface {
+      inset: 0;
+      box-shadow: none;
+
+      &::after {
+        content: none;
+      }
+    }
+  }
+
   /* Where scrollbars are drawn beside the page (`data-drawn-scrollbars`, set by AppShell), a page's
      own ends where the sheet's round corners begin, so its thumb is whole at both ends. A page that
      fills the column with a scroller other than PageFrame marks it `data-pane-scroller`; a dock's
      panels (`data-dock-panel`) reach the lower corner alone. Only a bar that is styled can be told
      where to end, so this one gets the look of the thin one it replaces. */
   @supports selector(::-webkit-scrollbar) {
-    .pk-app-shell[data-variant="sheet"][data-drawn-scrollbars] [data-slot="sidebar-inset"] :is(.pk-page-frame, [data-pane-scroller], [data-dock-panel] :is(.overflow-auto, .overflow-y-auto)) {
+    .pk-app-shell:is([data-variant="sheet"], [data-variant="panes"]:not([data-wallpaper]))[data-drawn-scrollbars] [data-slot="sidebar-inset"] :is(.pk-page-frame, [data-pane-scroller], [data-dock-panel] :is(.overflow-auto, .overflow-y-auto)) {
       scrollbar-width: auto;
       scrollbar-color: auto;
 
@@ -5638,7 +5896,7 @@
       }
     }
 
-    .pk-app-shell[data-variant="sheet"][data-drawn-scrollbars] [data-slot="sidebar-inset"] [data-dock-panel] :is(.overflow-auto, .overflow-y-auto)::-webkit-scrollbar-track {
+    .pk-app-shell:is([data-variant="sheet"], [data-variant="panes"]:not([data-wallpaper]))[data-drawn-scrollbars] [data-slot="sidebar-inset"] [data-dock-panel] :is(.overflow-auto, .overflow-y-auto)::-webkit-scrollbar-track {
       @apply md:mt-0;
     }
   }
@@ -5791,6 +6049,17 @@
     &[data-side="right"] {
       width: var(--dock-box, var(--dock-size));
     }
+
+    /* A dock that arrives with the page's next step, and not with the page itself, opens. */
+    @starting-style {
+      &[data-appear][data-side="bottom"] {
+        height: 0;
+      }
+
+      &[data-appear][data-side="right"] {
+        width: 0;
+      }
+    }
   }
 
   /* Laid out at the open size whatever the box's size, anchored to the edge the dock opens from. */
@@ -5866,8 +6135,8 @@
     @apply flex h-full min-w-0 items-center outline-none [&_svg]:pointer-events-none [&_svg]:shrink-0 gap-1.5 px-2 font-medium [&_svg:not([class*='size-'])]:size-3.5 in-[[data-slot=dock-tab][data-closable]]:pe-1;
   }
 
-  .pk-dock-tab-close {
-    @apply flex shrink-0 items-center justify-center text-muted-foreground hover:bg-foreground/8 hover:text-foreground me-1 size-5 rounded-sm transition-colors [&_svg]:size-3;
+  .pk-dock-tab-action {
+    @apply flex shrink-0 items-center justify-center text-muted-foreground hover:bg-foreground/8 hover:text-foreground last:me-1 size-5 rounded-sm transition-colors [&_svg]:size-3.5 data-[slot=dock-tab-close]:[&_svg]:size-3;
   }
 
   .pk-dock-actions {

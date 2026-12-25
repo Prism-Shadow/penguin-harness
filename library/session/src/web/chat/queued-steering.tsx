@@ -109,7 +109,7 @@ export function QueuedMessageLine({
   return (
     <Item size="xs" variant="outline">
       {/* One line and no title: the clock stands on that line's centre, not at a title's top. */}
-      <ItemMedia variant="icon" className="translate-y-0! self-center! text-muted-foreground">
+      <ItemMedia variant="icon" align="center" className="text-muted-foreground">
         <Clock3Icon />
       </ItemMedia>
       <ItemContent>
@@ -184,7 +184,7 @@ export function QueuedList({
   return (
     <ul
       aria-label={label}
-      className={cn("relative flex flex-col gap-1 *:shrink-0 empty:hidden", className)}
+      className={cn("relative grid grid-cols-1 gap-1 empty:hidden", className)}
     >
       <MotionList>{children}</MotionList>
     </ul>

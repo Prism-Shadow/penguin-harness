@@ -314,7 +314,7 @@ const CARDS: Record<string, Card> = {
   "penguin-support": {
     title: "PenguinHarness Q&A Assistant",
     titleZh: "PenguinHarness 问答助手",
-    descriptionZh: "PenguinHarness 产品客服：问题列表、对话弹窗，以及依据文档和源码的解答。",
+    descriptionZh: "提出关于 PenguinHarness 的问题，得到注明文档或源码出处的回答。",
     shortDescription: "Product questions, sourced answers and a support workbench.",
     shortDescriptionZh: "产品问答、来源引用与客服工作台。",
     quickStart: {

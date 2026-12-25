@@ -21,22 +21,23 @@ The panel is one of the side panels of the chat page. It is available once the c
 2. In the top-right corner of the chat toolbar, select **Right sidebar** or **Bottom panel**. You can also use the **Shortcuts** launcher on the conversation's right edge.
 3. Choose **Scheduled tasks**. If the side panel already shows other panels, select **Add panel** first.
 
-The panel lists the tasks bound to this conversation. The search box matches a task's name and its prompt. The filters are **All**, **Active** and **Paused**. Tasks that are done, missed or past their end time leave the list; see [Finished tasks are archived](#finished-tasks-are-archived). Each row shows a state icon, the task name and its schedule in plain words, for example:
+The panel lists the tasks bound to **This chat** first, then the agent's other tasks: those that open a new conversation each time, or post to another one. The next to run comes first. From 10 tasks on, a search box and filters appear: the search box matches a task's file name and its prompt, and the filters are **All**, **Active** and **Paused**. Tasks that are done, missed or past their end time leave the list; see [Finished tasks are archived](#finished-tasks-are-archived). Each row shows what the task does (the first line of its prompt) and its schedule in plain words; a state is named only when the task is not active. Pointing at a task shows its whole prompt and its last run. A schedule reads, for example:
 
-- "Every day at 08:00 · Next: tomorrow 08:00"
+- "Every day at 8:00 AM · Next: tomorrow 8:00 AM"
 - "Every 30 minutes"
-- "Every Monday at 09:00"
-- "One-off · Sep 3, 10:00"
+- "Every weekday at 9:00 AM"
+- "Every Monday and Friday at 9:00 AM"
+- "One-off · Sep 3, 10:00 AM"
 
 When a task fires while the conversation is still working, its prompt waits and is sent once the conversation is idle. Until then, the row carries a **Queued** badge. A task queues at most one run: further fire times during the wait do not stack up.
 
-A task whose file cannot be used, for example because its conversation was deleted, shows under **All** only. Its row reads **Invalid**, and pointing at the red icon shows the reason.
+A task whose file cannot be used, for example because its conversation was deleted, shows under **All** only. Its row reads **Invalid** and gives the reason.
 
 ## Create a task with AI
 
 Any member of the Project can create a task this way. The agent of this conversation creates the task and confirms the time it set.
 
-1. In the panel, under the title, select **Create with AI**.
+1. Select **New scheduled task**, then **Let AI create it**. A member who cannot change tasks sees **Let AI create it** directly.
 2. Describe what to schedule and when.
 3. Select **Edit in this conversation**. The prompt appears in this conversation's composer.
 4. Review the prompt, and send it when you are ready.
@@ -45,20 +46,21 @@ Nothing is sent until you press Send, and sending works like any message you typ
 
 ### Start from a suggestion
 
-Below the list, **Suggestions** offers four ready-made requests: **Daily brief**, **Weekly review**, **Follow-up reminder** and **Monitor for updates**. Select one to open the AI dialog with that request filled in, then continue from step 2. The suggestions are hidden while the search box has text.
+While this conversation has no task, the panel offers four ready-made requests: **Daily brief**, **Weekly review**, **Follow-up reminder** and **Monitor for updates**. Select one to open the AI dialog with that request filled in, then continue from step 2.
 
 ## Create a task manually
 
 **Before you begin:** only a Project owner can create a task manually.
 
-1. In the panel, under the title, select **Create manually**.
-2. Fill in the form. It is the same form as on the agent's settings page, with **Target** set to **This conversation**:
-   - **Name** (required): the task's file name. It cannot be changed later.
-   - **Period**: `30m`, `12h`, `7d` and so on. Leave it empty for a one-off task.
-   - **Start at** (required) and, optionally, **End at**. A one-off task needs a start time that is still ahead, and the end time cannot be in the past: saving refuses either.
-   - **Prompt** (required): what to send to the agent.
-   - **Enabled**: whether the task is on.
-3. Select **Create**.
+1. Select **New scheduled task**, then **Fill in the form**.
+2. Fill in the form:
+   - **What to do**: what is sent to the agent on each run.
+   - **When**: **Once**, **Every day**, **Weekdays**, **Every week** (on one or more days) or **At an interval**, and the time. The line below says when the task runs next. A one-off task needs a time that is still ahead, and the shortest interval is 5 minutes.
+   - **Ends on** (optional): a repeating task stops after this day.
+   - A task made in a conversation posts to that conversation. On the agent's settings page, **Where** offers a new chat each time or an existing chat.
+3. Select **Create**. The new task is on, and its file name is chosen for you.
+
+If the agent's machine runs an earlier version that does not know days of the week, the form leaves out **Weekdays**, and **Every week** takes one day only.
 
 ## Turn a task on or off
 

@@ -13,6 +13,8 @@
  *   stays on screen.
  * - A navigation that keeps the path and the query (a state-only replace) leaves nothing behind
  *   and does not ask.
+ * - `/chat` going on by itself to a conversation does not ask, since what was opened there stays;
+ *   a link the user presses there does.
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { createElement as h } from "react";
@@ -67,6 +69,7 @@ function renderApp(initial = "/form") {
         children: [
           { path: "/start", element: h("p", null, "Start") },
           { path: "/form", element: h(FormPage) },
+          { path: "/chat/:id?", element: h(FormPage) },
           { path: "/other", element: h("p", null, "Other content") },
         ],
       },
@@ -159,6 +162,20 @@ describe("leaving a page with unsaved edits by navigating", () => {
     await run(() => router.navigate("/form", { replace: true, state: { from: "test" } }));
     expect(promptOpen()).toBe(false);
     expect(router.state.location.state).toEqual({ from: "test" });
+    expect(field("Address").value).toBe("http://other:3128");
+  });
+
+  it.each([
+    ["lets the chat page go on to a conversation by itself", "/chat/one?tab=b", true, false],
+    ["asks where that drops what the address names", "/chat/one", true, true],
+    ["asks before a conversation the user presses", "/chat/one?tab=b", false, true],
+  ])("%s", async (_, to, replace, asks) => {
+    const { router, mounted } = renderApp("/chat?tab=b");
+    await mounted;
+    await type(field("Address"), "http://other:3128");
+    await run(() => router.navigate(to, { replace }));
+    expect(promptOpen()).toBe(asks);
+    expect(where(router)).toBe(asks ? "/chat?tab=b" : to);
     expect(field("Address").value).toBe("http://other:3128");
   });
 });

@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:dd935dd67b89 */}
+{/* en: sha256:6cc3026e74db */}
 
 <ComponentPreview name="app-icon-demo" />
 
@@ -28,9 +28,11 @@ import { AppIcon } from "@prismshadow/penguin-kit"
 
 ## 我们没有绘制的应用 \{#an-app-we-dont-draw\}
 
-第三方应用有自己的全彩 `image` 时用它。单色的 `mark`（清单里的 Lucide 图标）以白色画在 `hue` 底块上。
+第三方应用有自己的全彩 `image` 时用它。单色的 `mark`（清单里的 Lucide 图标，或 SVG 的地址）以白色画在 `hue` 底块上。
 
 两样都没有时用默认应用图标，一块拼图，从不用名字的首字。
+
+图片要从网络上取。图片到达之前，位置上先显示没有图片时该显示的图标，大小相同，所以位置不会空着，也没有东西移动。请求失败时，两秒后再请求一次；每次网络恢复时也会再请求。
 
 <ComponentPreview name="app-icon-fallbacks" />
 
@@ -40,7 +42,7 @@ import { AppIcon } from "@prismshadow/penguin-kit"
 
 <ComponentPreview name="app-icon-sizes" />
 
-图形是首次绘制时才加载的 SVG 文件，不占 kit 脚本的体积。哪些应用和插件 id 有图形：[应用图标](/design/app-icons)。
+图形是首次绘制时才加载的 SVG 文件，不占 kit 脚本的体积。要在列表里显示许多图形的应用，可以在列表绘制之前把 `data:` 地址写进 `APP_ICON_FILES`，这样图形和文字在同一帧出现。哪些应用和插件 id 有图形：[应用图标](/design/app-icons)。
 
 ## API 参考 \{#api-reference\}
 
@@ -51,7 +53,7 @@ import { AppIcon } from "@prismshadow/penguin-kit"
 | `app` | `string` | - |
 | `plugin` | `string` | - |
 | `image` | `string` | - |
-| `mark` | `ComponentType<SVGProps>` | - |
+| `mark` | `ComponentType<SVGProps> \| string` | - |
 | `hue` | `"blue" \| "sky" \| "green" \| "teal" \| "orange" \| "red" \| "purple" \| "graphite"` | `"blue"` |
 | `size` | `number` | `48` |
 | `className` | `string` | - |

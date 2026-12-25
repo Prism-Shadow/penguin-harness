@@ -44,6 +44,7 @@ and copy `../starts/<start>/` for a whole page.
 - one subject in a box: card, entity-card
 - what happened, in order: timeline
 - folders, files, things inside things: tree, file-icon
+- who reports to whom: people or teams joined by lines: org-chart
 - a state such as running, done, failed: status, badge; flow `status`
 - a picture, several pictures, a film: image, carousel, video, aspect-ratio
 - a person, an app, an icon: avatar, app-icon, icon
@@ -64,7 +65,7 @@ and copy `../starts/<start>/` for a whole page.
 - loading, a long wait: spinner, skeleton, keep-room, progress, staged-progress, elapsed-time; flow `loading`
 - nothing there yet, no hit: empty; flow `empty-states`
 - a save or an action failed: alert, toast; flow `forms`, `notification-hierarchy`
-- a part of the page is down: alert, empty; flow `degraded-service`
+- a part of the page is down: alert, empty, covered-pane; flow `degraded-service`
 - telling that something worked or did not: toast, alert; flow `notification-hierarchy`
 - a hint, an explanation: tooltip, info-popover, hover-card; flow `onboarding`
 - shortcuts, a list of commands: kbd, command, menubar; flow `keyboard-shortcuts`

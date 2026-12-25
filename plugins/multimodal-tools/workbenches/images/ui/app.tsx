@@ -43,7 +43,7 @@ const NEW = "";
  * over a brief, or in a new one, is its draft: it is there again when they come back to it.
  */
 type Box = { key: string; turn: number; drafts: Readonly<Record<string, Draft>> };
-const NOTHING: Draft = { prompt: "", ratio: "1:1", files: null, taken: [] };
+const NOTHING: Draft = { prompt: "", ratio: "1:1", files: null, added: [], taken: [] };
 const draftOf = ({ key, drafts }: Box, job: Job | null): Draft =>
   drafts[key] ?? (job ? { ...NOTHING, prompt: job.prompt, ratio: job.ratio } : NOTHING);
 

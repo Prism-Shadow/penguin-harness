@@ -10,6 +10,7 @@ import {
 } from "@shadcn/react/message-scroller"
 import { usePointedRow } from "../lib/pointed-row"
 import { useComposedRefs } from "../lib/text"
+import { part } from "../lib/part"
 import { cn } from "../lib/utils"
 import { useKitStrings } from "./kit-provider"
 
@@ -413,6 +414,16 @@ function MessageScrollerFloatingButton({
   )
 }
 
+/**
+ * One line over the head of the transcript, with its press: the newest messages could not be read,
+ * Retry. No row moves as it comes or goes, and the end, where a reply is read, stays clear.
+ */
+const MessageScrollerNotice = part(
+  "div",
+  "pk-message-scroller-notice",
+  "absolute inset-x-4 top-2 z-10 mx-auto flex w-fit items-center gap-2 rounded-lg bg-popover py-1 ps-3 pe-1 text-sm text-popover-foreground shadow-md ring-1 ring-foreground/10"
+)
+
 export {
   MessageScrollerProvider,
   MessageScroller,
@@ -421,6 +432,7 @@ export {
   MessageScrollerItem,
   MessageScrollerButton,
   MessageScrollerFloatingButton,
+  MessageScrollerNotice,
   useMessageScroller,
   useMessageScrollerScrollable,
   useMessageScrollerVisibility,

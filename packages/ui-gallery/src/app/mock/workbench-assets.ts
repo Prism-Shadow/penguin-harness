@@ -28,7 +28,6 @@ const kitPage = join(root, "packages/ui-gallery/src/app/kit-page.ts");
 /** What a kit page mounts with: the server's import map names it for react-dom/client. */
 const kitRoot = join(root, "packages/kit/src/workbench/page-root.tsx");
 const bundledPage = /\/plugins\/[^/]+\/workbenches\/[^/]+\/ui\/[^?]+\.tsx?$/;
-const modelControl = join(root, "plugins/use-bento-slides/workbenches/slides/ui/model-control.tsx");
 /** The demo image a workbench shows. The desktop build's icon, or the extension's when a checkout
  *  has no desktop build files, so the framed app still starts. */
 const png = [
@@ -87,7 +86,7 @@ function addPages(
   }
 }
 
-async function assets(base: string, modelUrl: string, kitPageUrl: string) {
+async function assets(base: string, kitPageUrl: string) {
   const files = new Map<string, string | Uint8Array>();
   const prefix = "demo-workbenches";
   files.set(prefix + "/amsp.js", (await pageSdkFile("amsp.js")).body);
@@ -125,8 +124,6 @@ async function assets(base: string, modelUrl: string, kitPageUrl: string) {
           prefix,
         );
       }
-      if (id === "slides")
-        files.set(dest + "/ui/model-control.js", "export * from " + JSON.stringify(modelUrl));
     }
   }
   return files;
@@ -143,16 +140,16 @@ const mime: Record<string, string> = {
 };
 export function workbenchAssets(): Plugin {
   let base = "/";
-  let control = "";
   let kit = "";
   return {
     name: "penguin:gallery-workbench-assets",
+    // Before Vite's own: `resolveId` below names another module for react-dom/client.
+    enforce: "pre",
     configResolved(config) {
       base = config.base;
     },
     buildStart() {
       if (this.meta.watchMode) return;
-      control = this.emitFile({ type: "chunk", id: modelControl });
       kit = this.emitFile({ type: "chunk", id: kitPage });
     },
     async resolveId(source, importer) {
@@ -171,12 +168,11 @@ export function workbenchAssets(): Plugin {
       };
     },
     async generateBundle() {
-      const [controlUrl, kitUrl] = [control, kit].map((file) => base + this.getFileName(file));
-      for (const [fileName, source] of await assets(base, controlUrl!, kitUrl!))
+      for (const [fileName, source] of await assets(base, base + this.getFileName(kit)))
         this.emitFile({ type: "asset", fileName, source });
     },
     async configureServer(server) {
-      const files = await assets(base, base + "@fs/" + modelControl, base + "@fs/" + kitPage);
+      const files = await assets(base, base + "@fs/" + kitPage);
       server.middlewares.use((req, res, next) => {
         const name = new URL(req.url ?? "/", "http://gallery.invalid").pathname.slice(base.length);
         const content = files.get(name);

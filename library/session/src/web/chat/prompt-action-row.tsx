@@ -82,8 +82,8 @@ export function PromptButton({ action }: { action: PromptAction }) {
       disabled={action.disabled === true}
       aria-label={action.label}
       onClick={action.menu ? undefined : action.run}
-      // A quiet pill (muted until hovered); current and open read with the accent wash and ink.
-      className="min-w-0 max-w-full rounded-full px-3 font-normal text-muted-foreground hover:bg-accent aria-current:bg-accent aria-current:text-foreground aria-expanded:bg-accent aria-expanded:text-foreground"
+      // A quiet pill: hovered, open and current it has the fill of every ghost button, and full ink.
+      className="min-w-0 max-w-full rounded-full px-3 font-normal text-muted-foreground aria-current:text-foreground aria-expanded:text-foreground"
     >
       {action.glyph}
       <span className="min-w-0 truncate">{shown}</span>
@@ -95,7 +95,7 @@ export function PromptButton({ action }: { action: PromptAction }) {
   return (
     <Popover open={open} onOpenChange={(next) => onOpenChange(next)}>
       {withHint(<PopoverTrigger render={button} />, action.hint, shown, open)}
-      <PopoverContent align="start" className="w-[26rem] max-w-[calc(100vw-2rem)] p-0">
+      <PopoverContent align="start" className="w-92 p-0">
         {content}
       </PopoverContent>
     </Popover>
@@ -119,7 +119,7 @@ export function PromptActionRow({
       // room: these step aside for it.
       // Its height is a whole number of rows, each one button and the gap after it; what doesn't fit
       // scrolls, a row at a time. With no room for one, it isn't there.
-      className="max-h-[calc(round(down,100cqh_-_2*var(--air)_+_--spacing(1),--spacing(8))_+_--spacing(1))] snap-y snap-mandatory scroll-py-1 flex-wrap justify-center gap-1 overflow-x-hidden overflow-y-auto *:snap-start [@container_start_(height<2.475rem)]:invisible [@container_start_(height<2.475rem)]:transition-none transition-[opacity,visibility] duration-(--duration-spring-effects-fast) ease-(--ease-spring-effects-fast) group-has-[[data-composer-list]]/start:invisible group-has-[[data-composer-list]]/start:opacity-0"
+      className="max-h-[calc(round(down,100cqh_-_2*var(--air)_+_--spacing(1),--spacing(8))_+_--spacing(1))] snap-y snap-mandatory scroll-py-1 flex-wrap justify-center gap-1 overflow-x-hidden overflow-y-auto [@container_start_(height<2.475rem)]:invisible [@container_start_(height<2.475rem)]:transition-none transition-[opacity,visibility] duration-(--duration-spring-effects-fast) ease-(--ease-spring-effects-fast) group-has-[[data-composer-list]]/start:invisible group-has-[[data-composer-list]]/start:opacity-0"
     >
       {prompts.map((action) => (
         <PromptButton key={action.id} action={action} />
@@ -141,7 +141,7 @@ export function ManageButton({ action }: { action: PromptAction }) {
             size="icon-sm"
             aria-label={action.label}
             onClick={action.run}
-            className="rounded-full text-muted-foreground hover:bg-accent hover:text-foreground"
+            className="rounded-full text-muted-foreground hover:text-foreground"
           />
         }
       >

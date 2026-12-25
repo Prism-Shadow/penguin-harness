@@ -32,6 +32,7 @@ import { listedAway, machineAway, stoppedWaiting, type StoppedReason } from "./m
 import { MachineCover, type MachineCoverReading } from "./machine-cover";
 import { MessageStream, type StreamRenderContext } from "./message-stream";
 import type { SessionStreamState } from "./use-session-stream";
+import { ComposerFooter } from "./body/composer-footer";
 import { PaneState } from "./body/transcript-parts";
 
 type Copy = { items: ChatItem[] } | "miss" | "failed";
@@ -296,17 +297,14 @@ export function OfflineSessionHistory(view: OfflineSessionView) {
           <OfflineHistoryNote copy={items !== null ? { items } : view.copy} />
         )}
       </div>
-      <div
-        data-wallpaper-surface="canvas"
-        className="shrink-0 border-t bg-background px-3 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] md:pb-3"
-      >
-        {/* The input box's place, holding nothing but the cover. */}
-        <Card role="status" className="mx-auto max-w-3xl">
+      {/* The input box's place, holding nothing but the cover. */}
+      <ComposerFooter>
+        <Card role="status">
           <CardContent>
             <MachineCover projectId={view.projectId} reading={offlineCover(view)} drafted={false} />
           </CardContent>
         </Card>
-      </div>
+      </ComposerFooter>
     </>
   );
 }
