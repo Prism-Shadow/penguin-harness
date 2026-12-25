@@ -221,7 +221,6 @@ export function ExactDiff({
   );
 }
 
-// ui-allow hand-twin: it draws the kit's CodeBlock; only the name is like Text
 export function ExactText({
   lines,
   label,
