@@ -8063,10 +8063,17 @@ export const zh = {
       empty: "组织图为空",
       nodeMenu: "员工操作",
       hire: "招募下属",
-      setBudget: "设预算",
-      changeReportsTo: "调整汇报线",
-      nameAndAvatar: "名字与头像",
-      profileTitle: (name: string) => `名字与头像——${name}`,
+      /** The page's own button: a hire for the company, whoever it reports to. */
+      hireEmployee: "招募员工",
+      hireAction: "招募",
+      /** Under the chart while the CEO is alone. */
+      onlyCeo: "目前只有 CEO。",
+      hireFirst: "招募第一位员工",
+      /** A person's details: the tickets in progress. */
+      workingOn: "正在处理",
+      /** On a person's box, from the warning ratio on: how much of the budget is spent. */
+      budgetUsed: (percent: string): string => `预算 ${percent}`,
+      editTitle: (name: string): string => `编辑 ${name}`,
       employeeName: "名字",
       employeeNameHint: (agentId: string) =>
         `大家在这个组织里怎么称呼这位员工，可以是中文；和 id（${agentId}）一样可以用在 @ 后面。两位员工同名时，会各自带上 id 作备注。留空则用 Agent 自己的名字。`,
@@ -8074,13 +8081,10 @@ export const zh = {
         "大家在这个组织里怎么称呼这位员工，可以是中文；和 id 一样可以用在 @ 后面。留空则用 Agent 自己的名字。",
       renewDesk: "换工位",
       leave: "离任",
-      setThinkingLevel: "设思考等级",
       /** An entry whose Agent no longer exists: the card's flag, and the chart's notice when it is the CEO. */
       agentMissing: "Agent 已删除",
       ceoMissing: (ceoId: string): string =>
         `CEO 的 Agent 已删除，组织无法运行：重新创建 id 为 ${ceoId} 的 Agent 即可恢复。`,
-      invalidEntry: "该条目无效",
-      workspaceTail: "工作区",
       /** Hire dialog. */
       hireTitle: (manager: string): string => `为 ${manager} 招募下属`,
       hireSource: "来源",
@@ -8113,8 +8117,6 @@ export const zh = {
       hireStdioQuestion: (name: string): string => `招募 ${name}？`,
       hired: (name: string): string => `已招募 ${name}`,
       /** Budget / reporting line / desk renewal / leave dialogs. */
-      budgetTitle: (name: string): string => `设置 ${name} 的预算`,
-      reportsToTitle: (name: string): string => `调整 ${name} 的汇报线`,
       reportsToCycle: "不能汇报给自己或自己的下属",
       renewDeskTitle: (name: string): string => `为 ${name} 换工位`,
       renewDeskExplain: "换工位会开一个新的工位会话并重置上下文；改了工作区就写入员工树。",
@@ -8130,27 +8132,19 @@ export const zh = {
       left: (name: string): string => `${name} 已离任`,
       saved: "组织图已更新",
       /** The page: the canvas and its zoom control, the legend, counts, a failed refresh, the detached row. */
-      canvas: "组织图画布",
-      zoom: "缩放",
-      zoomIn: "放大",
-      zoomOut: "缩小",
-      zoomFit: "适应窗口",
-      legend: "运行态图例",
-      employeeCount: (n: number): string => `${n} 位员工`,
       spend: "本周期支出",
       detached: "上级不在组织图中",
       detachedNotice: (n: number): string =>
-        `${n} 位员工的汇报线接不到 CEO：上级已离开组织，或汇报线成环。用「调整汇报线」把它们接回员工树。`,
+        `${n} 位员工的汇报线接不到 CEO：上级已离开组织，或汇报线成环。编辑这些员工，重新选择上级。`,
       /** Hire and edit dialogs: the two sections, the current value, and the field hints. */
       hireAgentSection: "Agent",
       hirePositionSection: "职位",
       agentHint: "只列出本 Project 中尚未加入组织的 Agent",
       clearBudget: "设为不限",
-      currentValue: (value: string): string => `当前：${value}`,
       manager: "上级",
+      chooseManager: "选择上级",
       reportsToHint: "只列出不在其下属范围内的员工；其下属随之一起移动",
       /** The thinking-level edit: it writes the employee's Agent config, the place a desk reads it from. */
-      thinkingLevelTitle: (name: string): string => `设置 ${name} 的思考等级`,
       thinkingLevelInfo:
         "写入该员工 Agent 的配置，与开发模式里这个 Agent 的设置是同一处。工位会话自下一个模型上下文起使用它，新开的工单会话直接使用；在工位会话里选的思考等级只固定那一个会话。",
       /** No level of the Agent's own: the Project default applies, and this is what it resolves to. */

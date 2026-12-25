@@ -123,6 +123,7 @@ The server sets up stylesheet, fonts, theme, language, tooltips and the place fo
 - one subject in a box: card, entity-card
 - what happened, in order: timeline
 - folders, files, things inside things: tree, file-icon
+- who reports to whom: people or teams joined by lines: org-chart
 - a state such as running, done, failed: status, badge; flow `status`
 - a picture, several pictures, a film: image, carousel, video, aspect-ratio
 - a person, an app, an icon: avatar, app-icon, icon

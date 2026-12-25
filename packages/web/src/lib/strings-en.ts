@@ -7695,10 +7695,17 @@ Example: Optimize the current app's interface so complete beginners with no tech
       empty: "The chart is empty",
       nodeMenu: "Employee actions",
       hire: "Hire a subordinate",
-      setBudget: "Set budget",
-      changeReportsTo: "Change reporting line",
-      nameAndAvatar: "Name and avatar",
-      profileTitle: (name: string) => `Name and avatar — ${name}`,
+      /** The page's own button: a hire for the company, whoever it reports to. */
+      hireEmployee: "Hire an employee",
+      hireAction: "Hire",
+      /** Under the chart while the CEO is alone. */
+      onlyCeo: "Only the CEO so far.",
+      hireFirst: "Hire the first employee",
+      /** A person's details: the tickets in progress. */
+      workingOn: "Working on",
+      /** On a person's box, from the warning ratio on: how much of the budget is spent. */
+      budgetUsed: (percent: string): string => `Budget ${percent}`,
+      editTitle: (name: string): string => `Edit ${name}`,
       employeeName: "Name",
       employeeNameHint: (agentId: string) =>
         `What people call this employee here, in any language; it works after @ like the id (${agentId}). Two employees with the same name are shown with their ids noted. Empty: the Agent's own name.`,
@@ -7706,12 +7713,9 @@ Example: Optimize the current app's interface so complete beginners with no tech
         "What people call this employee here, in any language — it works after @ like the id. Empty: the Agent's own name.",
       renewDesk: "New desk session",
       leave: "Leave the organization",
-      setThinkingLevel: "Set thinking level",
       agentMissing: "Agent deleted",
       ceoMissing: (ceoId: string): string =>
         `The CEO's Agent was deleted, so the organization cannot run: create an Agent with the id ${ceoId} again to restore it.`,
-      invalidEntry: "This entry is invalid",
-      workspaceTail: "Workspace",
       /** Hire dialog. */
       hireTitle: (manager: string): string => `Hire a subordinate for ${manager}`,
       hireSource: "Source",
@@ -7747,8 +7751,6 @@ Example: Optimize the current app's interface so complete beginners with no tech
       hireStdioQuestion: (name: string): string => `Hire ${name}?`,
       hired: (name: string): string => `Hired ${name}`,
       /** Budget / reporting line / desk renewal / leave dialogs. */
-      budgetTitle: (name: string): string => `Set the budget of ${name}`,
-      reportsToTitle: (name: string): string => `Change who ${name} reports to`,
       reportsToCycle: "Cannot report to itself or to one of its own subordinates",
       renewDeskTitle: (name: string): string => `A new desk session for ${name}`,
       renewDeskExplain:
@@ -7766,27 +7768,19 @@ Example: Optimize the current app's interface so complete beginners with no tech
       left: (name: string): string => `${name} has left`,
       saved: "Chart updated",
       /** The page: the canvas and its zoom control, the legend, counts, a failed refresh, the detached row. */
-      canvas: "Org chart canvas",
-      zoom: "Zoom",
-      zoomIn: "Zoom in",
-      zoomOut: "Zoom out",
-      zoomFit: "Fit to window",
-      legend: "State legend",
-      employeeCount: (n: number): string => `${n} employee${n === 1 ? "" : "s"}`,
       spend: "This period's spend",
       detached: "Manager not in the chart",
       detachedNotice: (n: number): string =>
-        `${n} employee${n === 1 ? "" : "s"} cannot reach the CEO along the reporting line: the manager left the organization, or the line loops. Use "Change reporting line" to reattach them.`,
+        `${n} employee${n === 1 ? "" : "s"} cannot reach the CEO along the reporting line: the manager left the organization, or the line loops. Edit them and pick a manager.`,
       /** Hire and edit dialogs: the two sections, the current value, and the field hints. */
       hireAgentSection: "Agent",
       hirePositionSection: "Position",
       agentHint: "Only Agents of this Project not yet in the organization",
       clearBudget: "Set unbounded",
-      currentValue: (value: string): string => `Current: ${value}`,
       manager: "Manager",
+      chooseManager: "Choose a manager",
       reportsToHint:
         "Only employees outside its own subtree are listed; its subordinates move along with it",
-      thinkingLevelTitle: (name: string): string => `Set ${name}'s thinking level`,
       thinkingLevelInfo:
         "Written to the employee's Agent config, the same setting as this Agent's in development mode. The desk session uses it from its next model context and new ticket sessions open on it; a level picked inside the desk session pins only that session.",
       thinkingLevelDefault: (level: string): string => `Project default (${level})`,
