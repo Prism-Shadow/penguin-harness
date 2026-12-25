@@ -183,7 +183,7 @@ it("counts parts, what is drawn by hand and what only places things", () => {
 it("takes an address, a file left out and a sentence for what they are", () => {
   const text = [
     'const pages = ["*://*/api/*", "!/package.json", "!/readme{,.*[^~$]}"];',
-    "const told = `icon: { \"data\": \"<svg ...\" }`;",
+    'const told = `icon: { "data": "<svg ..." }`;',
   ].join("\n");
   expect(kitUse([{ path: "library/x/src/a.ts", text }], KIT).hands).toEqual([]);
 });
