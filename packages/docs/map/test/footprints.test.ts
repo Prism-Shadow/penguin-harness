@@ -147,7 +147,7 @@ describe("what a capability consists of", () => {
       "plugins/kit/skills/draw/SKILL.md",
       '---\nname: draw\ndescription: "Draw it"\n---\n中文 ok\n',
     );
-    write("plugins/kit/skills/draw/icon.svg", "<svg/>");
+    write("plugins/kit/skills/draw/scripts/run.mjs", "draw();");
     write("plugins/kit/skills/draw/reference/pens.md", "12345");
     const { chat, errors } = build(
       {},

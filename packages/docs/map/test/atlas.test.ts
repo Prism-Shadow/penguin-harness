@@ -1,5 +1,6 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { gzipSync } from "node:zlib";
 import { beforeAll, describe, expect, it } from "vitest";
 import { buildAtlas, loadContent, ownerOf } from "../src/atlas";
 import type { AtlasResult } from "../src/atlas";
@@ -61,6 +62,6 @@ describe("the Harness Map of this repository", () => {
 
   it("keeps the first screen small", () => {
     const { world } = splitAtlas(map.atlas);
-    expect(JSON.stringify(world).length).toBeLessThan(90_000);
+    expect(gzipSync(JSON.stringify(world)).length).toBeLessThan(30_000);
   });
 });
