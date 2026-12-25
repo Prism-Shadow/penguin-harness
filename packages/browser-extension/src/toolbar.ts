@@ -44,7 +44,7 @@ export async function applyToolbar(input: ToolbarInput): Promise<void> {
     chrome.action.setIcon({ path: iconSet(lit ? "icon" : "icon-grey") }),
     chrome.action.setTitle({ title }),
     chrome.action.setBadgeText({ text: badge }),
-    // The brand blue of the pages and the product site.
+    // The product's blue: the badge sits on the product's icon, in Chrome's own toolbar.
     chrome.action.setBadgeBackgroundColor({ color: "#1a73e8" }),
   ]).catch(() => {});
 }

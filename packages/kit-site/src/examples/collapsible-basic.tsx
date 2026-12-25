@@ -13,7 +13,7 @@ export function CollapsibleBasic() {
   return (
     <Card className="mx-auto w-full max-w-sm">
       <CardContent>
-        <Collapsible className="rounded-md data-open:bg-muted">
+        <Collapsible>
           <CollapsibleTrigger
             render={<Button variant="ghost" className="w-full" />}
           >

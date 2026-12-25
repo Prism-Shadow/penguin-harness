@@ -9,15 +9,29 @@
  * The write strategy is the session composer's (use-session-draft.ts): typing is debounced, an
  * edit still waiting for its timer is flushed when the channel changes, the view unmounts or the
  * page itself goes, an emptied box deletes the key rather than leaving a shell per channel, and a successful
- * send cancels the pending write first — otherwise it would put the sent text back.
+ * send cancels the pending write first — otherwise it would put the sent text back. What another
+ * device or window writes in the same channel is kept and shown the same way as well.
  */
-import { useCallback, useEffect, useMemo, useRef } from "react";
-import { useAuth } from "@prismshadow/penguin-web/internal";
+import { useCallback, useEffect, useMemo } from "react";
 import {
+  BoxDraft,
+  leaveDraft,
+  messageOut,
+  randomHex,
+  useAuth,
+  watchCached,
+  type Leaving,
+  type OutsideWords,
+  type ShowText,
+} from "@prismshadow/penguin-web/internal";
+import {
+  afterEdit,
   clearDraft,
   loadDraft,
   onPageLeave,
   saveDraft,
+  storedDraft,
+  type DraftCache,
   type DraftStorage,
 } from "@prismshadow/penguin-library-session/web";
 
@@ -35,9 +49,13 @@ export function loadChannelDraft(key: string, storage?: DraftStorage): string {
 }
 
 /** Writes the text, or deletes the key when there is nothing left to keep. */
-export function storeChannelDraft(key: string, text: string, storage?: DraftStorage): void {
+export function storeChannelDraft(
+  key: string,
+  { id, text = "" }: Pick<DraftCache, "id" | "text">,
+  storage?: DraftStorage,
+): void {
   if (text === "") clearDraft(key, storage);
-  else saveDraft(key, { text }, storage);
+  else saveDraft(key, { ...(id === undefined ? {} : { id }), text }, storage);
 }
 
 export function useChannelDraft(
@@ -49,64 +67,97 @@ export function useChannelDraft(
   key: string | null;
   initial: string;
   onTextChange: (text: string) => void;
+  /** The text of the box goes out as a message. */
+  leave: () => Leaving | null;
   /** Drops the draft after a successful send. */
   discard: () => void;
+  /** What other devices and windows write into this draft, for the box on screen. */
+  outside: OutsideWords;
 } {
   // No user (should not happen under RequireAuth) disables the cache: never an account-less key.
   const userId = useAuth().user?.userId ?? null;
   const key = userId === null ? null : channelDraftKey(userId, projectId, orgId, channelId);
-  const initial = useMemo(() => (key === null ? "" : loadChannelDraft(key)), [key]);
-
-  const textRef = useRef(initial);
-  const timer = useRef<number | null>(null);
+  // Of one channel, whole: what a message to it ends with can come when another one is on screen.
+  const own = useMemo(() => {
+    const cached = key === null ? {} : loadDraft(key);
+    const initial = cached.text ?? "";
+    const write = (draft: Pick<DraftCache, "id" | "text">) => storeChannelDraft(key!, draft);
+    return {
+      initial,
+      /** Names the draft: a message goes with the one it was written in. */
+      id: cached.id ?? randomHex(16),
+      text: initial,
+      timer: null as number | null,
+      show: null as ShowText | null,
+      box:
+        key === null
+          ? null
+          : new BoxDraft(
+              { read: () => storedDraft(key), write },
+              { ...(cached.id === undefined ? {} : { id: cached.id }), text: initial },
+            ),
+    };
+  }, [key]);
 
   const cancelPending = useCallback(() => {
-    if (timer.current !== null) {
-      window.clearTimeout(timer.current);
-      timer.current = null;
-    }
-  }, []);
-
+    if (own.timer !== null) window.clearTimeout(own.timer);
+    own.timer = null;
+  }, [own]);
   const persistNow = useCallback(() => {
     cancelPending();
-    if (key !== null) storeChannelDraft(key, textRef.current);
-  }, [cancelPending, key]);
+    const show: ShowText = (text, place) => own.show?.(text, place) === true;
+    const both = own.box?.save({ id: own.id, text: own.text }, show);
+    if (both) [own.id, own.text] = [both.id ?? own.id, both.text ?? ""];
+  }, [cancelPending, own]);
 
-  // Another channel, or leaving: the cleanup flushes the old channel's pending edit (its
-  // closure still holds the old key), then setup starts from the new channel's draft.
-  useEffect(() => {
-    textRef.current = initial;
-    return () => {
-      if (timer.current !== null) persistNow();
-    };
-  }, [initial, persistNow]);
+  // Another channel, or leaving: the old channel's pending edit is written.
+  useEffect(
+    () => () => {
+      if (own.timer !== null) persistNow();
+    },
+    [own, persistNow],
+  );
 
   // The window closes within the debounce: what was typed last is written now.
   useEffect(
     () =>
       onPageLeave(() => {
-        if (timer.current !== null) persistNow();
+        if (own.timer !== null) persistNow();
       }),
-    [persistNow],
+    [own, persistNow],
   );
 
   const onTextChange = useCallback(
     (text: string) => {
-      textRef.current = text;
+      own.text = text;
+      const out = key === null ? undefined : messageOut(key, own.id);
+      own.id = afterEdit({ id: own.id, mark: null, out }, text).id;
       cancelPending();
-      timer.current = window.setTimeout(() => {
-        timer.current = null;
-        persistNow();
-      }, SAVE_DEBOUNCE_MS);
+      own.timer = window.setTimeout(persistNow, SAVE_DEBOUNCE_MS);
     },
-    [cancelPending, persistNow],
+    [cancelPending, key, own, persistNow],
   );
 
+  const leave = useCallback(() => {
+    if (key === null) return null;
+    persistNow();
+    return leaveDraft(key, own.text);
+  }, [key, own, persistNow]);
   const discard = useCallback(() => {
-    cancelPending();
-    textRef.current = "";
-    if (key !== null) clearDraft(key);
-  }, [cancelPending, key]);
+    [own.id, own.text] = [randomHex(16), ""];
+    persistNow();
+  }, [own, persistNow]);
 
-  return { key, initial, onTextChange, discard };
+  useEffect(() => (key === null ? undefined : watchCached(key, persistNow)), [key, persistNow]);
+  const outside = useMemo<OutsideWords>(
+    () => ({
+      attach: (show) => void (own.show = show),
+      retry: () => {
+        if (own.box?.isBehind) persistNow();
+      },
+    }),
+    [own, persistNow],
+  );
+
+  return { key, initial: own.initial, onTextChange, leave, discard, outside };
 }

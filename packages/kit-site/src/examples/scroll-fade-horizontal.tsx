@@ -1,3 +1,5 @@
+import { Item, ItemTitle } from "@prismshadow/penguin-kit"
+
 const tags = [
   "All chats",
   "Running",
@@ -15,16 +17,13 @@ const tags = [
 
 export function ScrollFadeHorizontal() {
   return (
-    <div className="mx-auto w-full max-w-xs overflow-hidden rounded-2xl border">
+    <div className="mx-auto w-full max-w-xs">
       <div className="scroll-fade-x scrollbar-none overflow-x-auto">
-        <div className="flex w-max gap-1.5 p-1.5">
+        <div className="flex w-max gap-1.5">
           {tags.map((tag) => (
-            <div
-              key={tag}
-              className="shrink-0 rounded-lg bg-muted px-3 py-2.5 text-sm"
-            >
-              {tag}
-            </div>
+            <Item key={tag} variant="muted" size="sm" className="w-max">
+              <ItemTitle>{tag}</ItemTitle>
+            </Item>
           ))}
         </div>
       </div>

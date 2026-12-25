@@ -6,11 +6,10 @@ import {
   Bubble,
   BubbleContent,
   Button,
-  Card,
-  CardAction,
-  CardContent,
-  CardHeader,
-  CardTitle,
+  ChatHeader,
+  ChatHeaderActions,
+  ChatHeaderContent,
+  ChatHeaderTitle,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuGroup,
@@ -90,31 +89,29 @@ const prompts = script.filter((message) => message.role === "user")
 export function MessageScrollerCommands() {
   return (
     <MessageScrollerProvider defaultScrollPosition="end">
-      <div className="relative flex w-full flex-col gap-4">
-        <Card className="mx-auto h-140 w-full max-w-sm gap-0 rounded-3xl shadow-sm ring-foreground/5 [--card-spacing:--spacing(5)]">
-          <CardHeader className="gap-1 border-b">
-            <CardTitle>Commands</CardTitle>
-            <CardAction>
-              <JumpMenu />
-            </CardAction>
-          </CardHeader>
-          <CardContent className="min-h-0 flex-1 overflow-hidden p-0">
-            <MessageScroller>
-              <MessageScrollerViewport aria-label="Messages, commands example">
-                <MessageScrollerContent className="gap-4 p-(--card-spacing)">
-                  {script.map((message) => (
-                    <ChatRow
-                      key={message.id}
-                      message={message}
-                      scrollAnchor={message.role === "user"}
-                    />
-                  ))}
-                </MessageScrollerContent>
-              </MessageScrollerViewport>
-              <MessageScrollerButton />
-            </MessageScroller>
-          </CardContent>
-        </Card>
+      <ChatHeader>
+        <ChatHeaderContent>
+          <ChatHeaderTitle>Commands</ChatHeaderTitle>
+        </ChatHeaderContent>
+        <ChatHeaderActions>
+          <JumpMenu />
+        </ChatHeaderActions>
+      </ChatHeader>
+      <div className="min-h-0 flex-1">
+        <MessageScroller>
+          <MessageScrollerViewport aria-label="Messages, commands example">
+            <MessageScrollerContent className="gap-4 p-4">
+              {script.map((message) => (
+                <ChatRow
+                  key={message.id}
+                  message={message}
+                  scrollAnchor={message.role === "user"}
+                />
+              ))}
+            </MessageScrollerContent>
+          </MessageScrollerViewport>
+          <MessageScrollerButton />
+        </MessageScroller>
       </div>
     </MessageScrollerProvider>
   )

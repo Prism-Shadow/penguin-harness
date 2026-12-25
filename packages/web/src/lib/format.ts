@@ -136,6 +136,45 @@ export function formatMoney(
   return `${symbol}${v.toFixed(moneyDigits(abs))}`;
 }
 
+/** The round step that covers `peak` in at most five. */
+function axisStep(peak: number): number {
+  const rough = peak / 5;
+  const power = 10 ** Math.floor(Math.log10(rough));
+  return power * [1, 2, 2.5, 5, 10].find((n) => n * power >= rough * (1 - 1e-9))!;
+}
+
+const axisTicks = (peak: number, step: number) =>
+  Array.from({ length: Math.ceil(peak / step - 1e-9) + 1 }, (_, i) => i * step);
+
+/** The steps of an axis that counts, from zero: round and whole, at most five, the last at or over `peak`. */
+export function countTicks(peak: number): number[] {
+  if (!(peak > 0)) return [0, 1];
+  const step = axisStep(peak);
+  // 2.5 is round for money; for a count it would name halves.
+  return axisTicks(peak, Math.max(1, step === 2.5 ? 5 : step));
+}
+
+/**
+ * The steps of a money axis from zero, round in the currency that is shown, and their labels: at most
+ * five steps, the last at or over `peak` (USD, as the ticks are). `¥25`, `¥50`, never `¥25.56`.
+ */
+export function moneyTicks(
+  peak: number,
+  currency: "USD" | "CNY" = "USD",
+): { ticks: number[]; label: (usd: number) => string } {
+  const symbol = currency === "CNY" ? "¥" : "$";
+  const rate = currency === "CNY" ? 7 : 1;
+  if (!(peak > 0)) return { ticks: [0], label: () => `${symbol}0` };
+  const step = axisStep(peak * rate);
+  let places = 0;
+  while (places < MAX_AXIS_PLACES && Math.abs(Number(step.toFixed(places)) / step - 1) > 1e-6)
+    places++;
+  return {
+    ticks: axisTicks(peak * rate, step).map((shown) => shown / rate),
+    label: (usd) => (usd === 0 ? `${symbol}0` : `${symbol}${(usd * rate).toFixed(places)}`),
+  };
+}
+
 /** More places than any money axis needs; a guard on the loop below, never reached by real ticks. */
 const MAX_AXIS_PLACES = 12;
 

@@ -13,7 +13,7 @@
  *   run, and core's bundled loader resolves them by name from the bundle's own location. The
  *   server's web-dist lookup is likewise satisfied by electron-builder's file mapping when
  *   packaging; a source run falls back to packages/web/dist on its own.)
- * - `dist/icon.png`, `dist/tray/*.png` — the runtime window and tray icons, read
+ * - `dist/icon.png`, `dist/icon-256.png`, `dist/tray/*.png` — the runtime window and tray icons, read
  *   app-path-relative (see src/app-icon.ts). build/ is electron-builder's buildResources
  *   directory and does not ship inside the app.
  * - `bin/penguin`, `bin/penguin.cmd` — the CLI launchers, whose script text lives in
@@ -87,6 +87,10 @@ if (!fs.existsSync(iconSrc)) {
   process.exit(1);
 }
 fs.copyFileSync(iconSrc, path.join(distDir, "icon.png"));
+fs.copyFileSync(
+  path.join(pkgDir, "build", "icons", "256x256.png"),
+  path.join(distDir, "icon-256.png"),
+);
 
 // The tray set travels whole: each icon has an @2x sibling the image loader picks up on a
 // high-DPI display, and macOS takes the template variant instead of the colour one.

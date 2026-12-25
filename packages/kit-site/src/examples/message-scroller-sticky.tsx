@@ -5,10 +5,9 @@ import * as React from "react"
 import {
   Bubble,
   BubbleContent,
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
+  ChatHeader,
+  ChatHeaderContent,
+  ChatHeaderTitle,
   Message,
   MessageContent,
   MessageScroller,
@@ -55,16 +54,17 @@ ${Array.from({ length: 14 }, (_, i) => `    at step ${i + 1} (${listSpec}:${fixF
 
 export function MessageScrollerSticky() {
   return (
-    <Card className="mx-auto h-112 w-full max-w-md gap-0 overflow-hidden [--card-spacing:--spacing(5)]">
-      <CardHeader className="border-b">
-        <CardTitle>Fix the flaky test</CardTitle>
-      </CardHeader>
+    <>
+      <ChatHeader>
+        <ChatHeaderContent>
+          <ChatHeaderTitle>Fix the flaky test</ChatHeaderTitle>
+        </ChatHeaderContent>
+      </ChatHeader>
       <MessageScrollerProvider defaultScrollPosition="start">
-        <CardContent className="min-h-0 flex-1 overflow-hidden p-0">
-          {/* The card is the surface under the stuck head, so the head takes the card's fill. */}
-          <MessageScroller style={{ "--trace-sticky-background": "var(--card)" } as React.CSSProperties}>
+        <div className="min-h-0 flex-1">
+          <MessageScroller>
             <MessageScrollerViewport aria-label="Messages, sticky head example">
-              <MessageScrollerContent className="gap-4 p-(--card-spacing)">
+              <MessageScrollerContent className="gap-4 p-4">
                 <MessageScrollerItem>
                   <Message align="end">
                     <MessageContent>
@@ -139,8 +139,8 @@ export function MessageScrollerSticky() {
             </MessageScrollerViewport>
             <MessageScrollerButton />
           </MessageScroller>
-        </CardContent>
+        </div>
       </MessageScrollerProvider>
-    </Card>
+    </>
   )
 }
