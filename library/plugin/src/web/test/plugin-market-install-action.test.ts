@@ -34,7 +34,13 @@ import {
   whereIs,
 } from "@prismshadow/penguin-web/test-helpers/agent-app";
 import type { FakeMachine } from "@prismshadow/penguin-web/test-helpers/agent-app";
-import { button, click, unmountAll, waitFor } from "@prismshadow/penguin-web/test-helpers/dom";
+import {
+  button,
+  click,
+  unmountAll,
+  waitFor,
+  waitForMotion,
+} from "@prismshadow/penguin-web/test-helpers/dom";
 
 const plugin = (name: string, title: string) =>
   ({
@@ -111,6 +117,19 @@ describe("the market row and its install guide", () => {
     await unmountAll();
     localStorage.clear();
   });
+
+  it("shows its rows when the Agents cannot be listed, and says that instead of no Agent", async () => {
+    const server = agentServer(undefined, { library: [CHARTS] });
+    for (let i = 0; i < 9; i += 1)
+      server.failNext(null, new RegExp(`/projects/${PROJECT_ID}/agents$`));
+    await openMarket();
+    // It is read again for a while before it counts as failed (lib/read-until-listed.ts).
+    await waitForMotion(() => action() !== null, 12_000);
+    await click(action()!);
+    const location = () => topDialog().querySelector("[data-guide-location]")!.textContent;
+    expect(location()).toContain(en.listFailed.agents);
+    expect(location()).not.toContain(en.plugins.guide.noAgents);
+  }, 15_000);
 
   it("installs from one page with one Install, and Open starts a chat with the Agent", async () => {
     agentServer(undefined, { library: [CHARTS] });

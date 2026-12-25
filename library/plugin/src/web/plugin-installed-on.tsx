@@ -27,6 +27,7 @@ import {
   SectionContent,
   SectionHeader,
   SectionTitle,
+  Skeleton,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
@@ -88,6 +89,8 @@ function RowAction({
 
 export function InstalledOnSection({
   rows,
+  pending = false,
+  unread,
   isOwner,
   onInstall,
   onUpdate,
@@ -95,6 +98,10 @@ export function InstalledOnSection({
   onUninstall,
 }: {
   rows: readonly InstalledOnRow[];
+  /** This server's Agents have not all answered: with no row yet, that none has it is not known. */
+  pending?: boolean;
+  /** Why an Agent of this server could not be asked, said in place of "none has it". */
+  unread?: string | undefined;
   isOwner: boolean;
   /** Opens the install guide; absent, the empty line offers nothing. */
   onInstall?: (() => void) | undefined;
@@ -109,7 +116,13 @@ export function InstalledOnSection({
         <SectionTitle render={<h3 />}>{words.title}</SectionTitle>
       </SectionHeader>
       <SectionContent>
-        {rows.length === 0 ? (
+        {rows.length === 0 && pending ? (
+          <div role="status" aria-label={S.common.loading}>
+            <Skeleton className="h-5 w-40" />
+          </div>
+        ) : rows.length === 0 && unread !== undefined ? (
+          <p className="text-sm break-words text-muted-foreground">{unread}</p>
+        ) : rows.length === 0 ? (
           <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
             <span>{words.empty}</span>
             {onInstall !== undefined && (

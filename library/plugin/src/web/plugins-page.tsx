@@ -440,9 +440,16 @@ function Market({
   const { locale } = useLocale();
   const { user } = useAuth();
   const userId = user?.userId ?? null;
-  const { currentProject, agents, agentsLoading, currentAgent, setCurrentAgentId, reloadAgents } =
-    useProject();
-  const configureSourcesWithAi = usePluginSourceAssist(agents);
+  const {
+    currentProject,
+    agents,
+    agentsLoading,
+    agentsFailure,
+    currentAgent,
+    setCurrentAgentId,
+    reloadAgents,
+  } = useProject();
+  const configureSourcesWithAi = usePluginSourceAssist();
   const projectId = currentProject?.projectId ?? null;
   /** Batch multi-plugin download selection mode (keyed by `machineId::specifier`) and active modal job. */
   const [batchMode, setBatchMode] = useState(false);
@@ -1145,9 +1152,7 @@ function Market({
         },
   );
   // A machine's plugin is repaired there, by one of its Agents.
-  const { repair, modal: repairModal } = usePluginRepair(agents, (machineId) =>
-    targets.filter((t) => t.machine?.machineId === machineId).map((t) => t.agent),
-  );
+  const { repair, modal: repairModal } = usePluginRepair();
   const installsTargets: InstallsTarget[] = placed.map(({ agent, on }) => ({
     key: on === null ? agent.agentId : agentKey(on.machine.machineId, agent.agentId),
     agentId: agent.agentId,
@@ -1743,7 +1748,8 @@ function Market({
       pending:
         (row.module !== undefined && modulesPendingFor(row)) ||
         (row.library !== undefined && libraryPending),
-      locating: libraryPending,
+      locating: libraryPending || agentsFailure !== null,
+      ...(agentsFailure !== null ? { agentsUnread: S.listFailed.agents } : {}),
       canQuickStart: live && !!current,
       isAdmin,
       isOwner,
@@ -1811,7 +1817,7 @@ function Market({
       onConfigureWithAi: () => {
         const spec = row.module?.specifier ?? row.name;
         const fail = row.module !== undefined ? installFailures.get(row.module.specifier) : null;
-        configureSourcesWithAi([{ specifier: spec, error: fail?.failure.text ?? "" }]);
+        void configureSourcesWithAi([{ specifier: spec, error: fail?.failure.text ?? "" }]);
       },
       onImportFile: () => setImportOpen(true),
       onInstallServer: () => installServer(row),
@@ -2570,9 +2576,9 @@ function Market({
               );
             }}
             onConfigureWithAi={(failed) => {
-              if (configureSourcesWithAi(failed)) {
-                setBatchModal(null);
-              }
+              void configureSourcesWithAi(failed).then((opened) => {
+                if (opened) setBatchModal(null);
+              });
             }}
             onImportFile={() => {
               setBatchModal(null);

@@ -31,11 +31,7 @@ import {
   TooltipTrigger,
   cn,
 } from "@prismshadow/penguin-kit";
-import {
-  S,
-  agentDisplayName,
-  isConversationAgent,
-} from "@prismshadow/penguin-web/internal";
+import { S, agentDisplayName, isConversationAgent } from "@prismshadow/penguin-web/internal";
 import { composeAiPrompt } from "./ai-create-prompt";
 
 export interface AiExample {
@@ -62,7 +58,10 @@ export interface AiCreatePanelProps {
   examples: AiExample[];
   /** The surface's fixed instruction tail, joined after the draft (composeAiPrompt) and previewed in the fold. */
   tail?: string;
-  agents: readonly AgentSummary[];
+  /** Null until they are read: the panel says who does the work, or that nobody can, once it knows. */
+  agents: readonly AgentSummary[] | null;
+  /** Said in that line's place when they could not be read. */
+  agentsFailed?: ReactNode;
   agentId: string | null;
   onAgentChange?: (agentId: string) => void;
   /** Offer a picker beside the "done by" line instead of a fixed agent; needs onAgentChange. */
@@ -118,7 +117,8 @@ export function AiCreatePanel({
   intro,
   examples,
   tail,
-  agents,
+  agents: listed,
+  agentsFailed,
   agentId,
   onAgentChange,
   allowAgentChoice,
@@ -126,6 +126,7 @@ export function AiCreatePanel({
   disabled,
   error,
 }: AiCreatePanelProps) {
+  const agents = listed ?? [];
   const agent = agents.find((a) => a.agentId === agentId) ?? null;
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   // The height follows the rendered value — a seeded draft on mount, typing, an example click —
@@ -144,40 +145,47 @@ export function AiCreatePanel({
     <div className="space-y-3">
       {intro !== undefined && <div className="text-sm text-muted-foreground">{intro}</div>}
 
-      <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-        {byLine !== undefined ? (
-          byLine !== null && <span>{byLine}</span>
-        ) : agent !== null ? (
-          <span>{S.aiCreate.byAgent(agentDisplayName(agent))}</span>
-        ) : agents.length === 0 ? (
-          <span className="text-foreground">{S.aiCreate.noAgent}</span>
-        ) : null}
-        {picker && (
-          <div className="ms-auto w-44">
-            <Select
-              items={agents
-                .filter(isConversationAgent)
-                .map((a) => ({ value: a.agentId, label: agentDisplayName(a) }))}
-              value={agentId ?? ""}
-              disabled={disabled}
-              onValueChange={(next) => {
-                if (next) onAgentChange(next);
-              }}
-            >
-              <SelectTrigger size="sm" className="w-full" aria-label={S.aiCreate.chooseAgent}>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {agents.filter(isConversationAgent).map((a) => (
-                  <SelectItem key={a.agentId} value={a.agentId}>
-                    {agentDisplayName(a)}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-        )}
-      </div>
+      {agentsFailed ? (
+        agentsFailed
+      ) : (
+        <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+          {byLine !== undefined ? (
+            byLine !== null && <span>{byLine}</span>
+          ) : agent !== null ? (
+            <span>{S.aiCreate.byAgent(agentDisplayName(agent))}</span>
+          ) : listed?.length === 0 ? (
+            <span className="text-foreground">{S.aiCreate.noAgent}</span>
+          ) : listed === null ? (
+            // The line's place, so that nothing moves when it comes.
+            <span aria-hidden>{"\u00a0"}</span>
+          ) : null}
+          {picker && (
+            <div className="ms-auto w-44">
+              <Select
+                items={agents
+                  .filter(isConversationAgent)
+                  .map((a) => ({ value: a.agentId, label: agentDisplayName(a) }))}
+                value={agentId ?? ""}
+                disabled={disabled}
+                onValueChange={(next) => {
+                  if (next) onAgentChange(next);
+                }}
+              >
+                <SelectTrigger size="sm" className="w-full" aria-label={S.aiCreate.chooseAgent}>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {agents.filter(isConversationAgent).map((a) => (
+                    <SelectItem key={a.agentId} value={a.agentId}>
+                      {agentDisplayName(a)}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          )}
+        </div>
+      )}
 
       <Textarea
         ref={textareaRef}
