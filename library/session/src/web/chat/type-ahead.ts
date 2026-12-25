@@ -19,7 +19,7 @@
  *
  * A menu that is open has the keyboard, also in the moment before it takes the focus: a box that took
  * the focus then would get the letter meant for an entry. The stand-in keeps its words until the menu
- * closes, which gives the focus back to it ({@link free}).
+ * closes, which gives the focus back to it ({@link free}). A message sent in it doesn't wait.
  *
  * For a conversation that was asked for ({@link holdWords}) it holds the words typed on the way, and
  * the composer adds them at its caret, to the draft it may have.
@@ -84,10 +84,13 @@ export async function composed(box: HTMLTextAreaElement | null): Promise<void> {
   }
 }
 
-/** Resolves when `box` can hand over its words and the focus: no word is composed in it, no menu open. */
+/**
+ * Resolves when `box` can hand over its words and the focus: no word is composed in it, no menu open.
+ * A message that was sent in it goes out all the same: an entry of the menu may lead elsewhere.
+ */
 async function free(box: HTMLTextAreaElement): Promise<void> {
   await composed(box);
-  if (!kitMenuOpen()) return;
+  if (!kitMenuOpen() || alongWith.get(box)?.message !== undefined) return;
   await menusClosed();
   await free(box);
 }

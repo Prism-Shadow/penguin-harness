@@ -25,7 +25,8 @@
  *   With no words, what was selected in it still is.
  * - Given a word being composed when the composer comes on screen, it is committed whole first.
  * - Given a menu is open when the composer comes on screen, whether it has the focus yet or not, the
- *   composer leaves the keyboard alone. As the menu closes, the composer has words and focus.
+ *   composer leaves the keyboard alone. As the menu closes, the composer has words and focus. A
+ *   message sent with Enter before the menu opened goes out at once.
  * - The stand-in has the keyboard at the click; where the box lies is read after the next frame.
  * - Given the person went elsewhere after the Enter, nothing is sent when they come back: the words
  *   are in the box.
@@ -385,6 +386,23 @@ describe("typing on for a conversation that was asked for", () => {
     await waitFor(() => standIn() === null);
     expect(composer().value).toBe("and");
     expect(document.activeElement).toBe(composer());
+  });
+
+  it("sends the message while a menu is open", async () => {
+    pointer(false);
+    await mount(h(Conversation));
+    pagesBox("left", true);
+    holdWords(SESSION);
+    type(standIn()!, "the message");
+    key(standIn()!, "Enter");
+    const menu = document.body.appendChild(document.createElement("div"));
+    menu.innerHTML = '<div role="menu" data-slot="context-menu-content" data-open tabindex="-1">';
+    const popup = menu.firstElementChild as HTMLElement;
+    popup.focus();
+    await run(() => show(true));
+    await waitFor(() => sent.length > 0);
+    expect(sent).toEqual(["the message"]);
+    expect(document.activeElement).toBe(popup);
   });
 
   it("sends nothing late: the words wait in the box of a conversation come back to", async () => {
