@@ -447,7 +447,9 @@ test("draft flow: the panel auto-opens on the first live spawn and the child con
     .locator('xpath=ancestor::*[@data-slot="composer"][1]')
     .getByRole("button", { name: "发送", exact: true })
     .click();
-  await page.waitForURL(/\/chat\/session-/);
+  // The conversation's own address stands only until the panel opens and is the page in use: then
+  // the address is the panel's, beside the conversation.
+  await page.waitForURL(/\/chat\/session-|[?&]beside=session-/);
 
   // The panel auto-opens as soon as the spawn goes live — no clicks (the child's exec_command
   // sleeps ~1s, so the Task reliably outlives the draft navigation and the client attaches
