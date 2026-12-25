@@ -24,6 +24,7 @@ test.afterEach(async ({ page }) => {
   await setAccountPrefs(page.request, { lang: null });
 });
 const WIDTHS = [1440, 390];
+const MODEL = { provider: "custom", modelId: "claude-4-8" };
 const BANNER = "[data-shell-notices] [data-banner]";
 const FAULT = {
   file: "/srv/penguin/projects/demo/.project_config.toml",
@@ -141,66 +142,104 @@ const under = (page, strip) =>
 const CONFIG = "[data-project-config]";
 const HOST = "[data-host-notice]";
 
+const PARTS =
+  "main h1, main [data-slot=item], main [data-slot=composer], [data-top-row] button, [data-slot=page-bar-row] button";
+const PAGES = [
+  ["settings", "/settings/appearance"],
+  ["start", "/chat"],
+];
+
+/** Holds the answer to one call until `give`. */
+function heldAnswer(socket, path, body) {
+  let give;
+  const given = new Promise((resolve) => (give = resolve));
+  socket.answer("GET", path, async () => {
+    await given;
+    return { status: 200, body };
+  });
+  return give;
+}
+
+/** Opens the page, lets it come to rest, gives the answer, and says what that moved or covers. */
+async function learns(page, path, give, strip) {
+  await page.goto(`${BASE}${path}`);
+  await expect(page.locator("main")).toBeVisible();
+  // An administrator without a model is asked for one first.
+  if (path === "/chat")
+    await page
+      .getByRole("button", { name: "Later" })
+      .click({ timeout: 3000 })
+      .catch(() => undefined);
+  await page.waitForTimeout(1500);
+  await page.evaluate(watchPlaces, { parts: PARTS, notice: `:is(${CONFIG}, ${HOST})` });
+  await page.waitForTimeout(300);
+  give();
+  await expect(page.locator(strip)).toBeVisible();
+  await page.waitForTimeout(800);
+  const { frames, moved } = await places(page);
+  expect(frames).toBeGreaterThan(20);
+  expect(moved).toEqual([]);
+  expect(await under(page, strip)).toEqual([]);
+  // The words are read, not only cut: a phone shows the first of them.
+  const words = await page.locator(`${strip} [data-slot=alert-title]`).boundingBox();
+  expect(words.width).toBeGreaterThan(150);
+}
+
+const broken = (projects) => ({
+  projects: projects.map((project) => ({ ...project, configFault: FAULT })),
+});
+
 for (const width of WIDTHS)
-  for (const [name, path] of [
-    ["settings", "/settings/appearance"],
-    ["start", "/chat"],
-  ])
-    test(`what the app learns later lies over the page at ${width}, ${name}`, async ({ page }) => {
-      test.setTimeout(120_000);
+  for (const [name, path] of PAGES) {
+    test(`the host's suggestion lies over the page at ${width}, ${name}`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 });
       await login(page.request, ADMIN_ID, ADMIN_PASSWORD);
       await setAccountPrefs(page.request, { lang: "en", initialPasswordBannerDismissed: true });
-      const { projects } = await (await page.request.get(`${BASE}/api/projects`)).json();
       const socket = await watchSocket(page);
-      let suggest;
-      const suggested = new Promise((resolve) => (suggest = resolve));
-      socket.answer("GET", "/api/command", async () => {
-        await suggested;
-        return { status: 200, body: { offers: OFFERS } };
-      });
-      const parts =
-        "main h1, main [data-slot=item], main [data-slot=composer], [data-top-row] button, [data-slot=page-bar-row] button";
-      const settled = async () => {
-        await page.waitForLoadState("networkidle");
-        await page.waitForTimeout(1000);
-      };
-      await page.goto(`${BASE}${path}`);
-      await settled();
-
-      await page.evaluate(watchPlaces, { parts, notice: `:is(${CONFIG}, ${HOST})` });
-      await page.waitForTimeout(300);
-      suggest();
-      await expect(page.locator(HOST)).toBeVisible();
-      await page.waitForTimeout(600);
+      const give = heldAnswer(socket, "/api/command", { offers: OFFERS });
+      await learns(page, path, give, HOST);
       await picture(page, `host-${name}-${width}`);
-      const host = await places(page);
-      expect(host.frames).toBeGreaterThan(20);
-      expect(host.moved).toEqual([]);
-      expect(await under(page, HOST)).toEqual([]);
+    });
 
-      // The next read of the list says that the file is broken, once the page is at rest.
-      let answer;
-      const answered = new Promise((resolve) => (answer = resolve));
-      socket.answer("GET", "/api/projects", async () => {
-        await answered;
-        return {
-          status: 200,
-          body: { projects: projects.map((project) => ({ ...project, configFault: FAULT })) },
-        };
+    test(`the broken config file is named over the page at ${width}, ${name}`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await provisionAndLogin(page.request, userFor(`config${width}${name}`), "password123");
+      await setAccountPrefs(page.request, { lang: "en", initialPasswordBannerDismissed: true });
+      const { projects } = await (await page.request.get(`${BASE}/api/projects`)).json();
+      const put = await page.request.put(`${BASE}/api/projects/${projects[0].projectId}/models`, {
+        data: {
+          defaultModel: MODEL,
+          // Above the default compaction threshold: no notice over the message box.
+          models: [
+            {
+              ...MODEL,
+              apiKey: "sk-mock",
+              baseUrl: process.env.MOCK_URL,
+              contextWindow: 1_000_000,
+            },
+          ],
+        },
       });
-      await page.goto(`${BASE}${path}`);
-      await expect(page.locator(HOST)).toBeVisible();
-      await page.waitForTimeout(1000);
-      await page.evaluate(watchPlaces, { parts, notice: `:is(${CONFIG}, ${HOST})` });
-      await page.waitForTimeout(300);
-      answer();
-      await expect(page.locator(CONFIG)).toBeVisible();
-      await settled();
-      await expect(page.locator(HOST)).toHaveCount(0);
-      expect((await places(page)).moved).toEqual([]);
-      expect(await under(page, CONFIG)).toEqual([]);
+      expect(put.ok(), await put.text()).toBeTruthy();
+      const socket = await watchSocket(page);
+      const give = heldAnswer(socket, "/api/projects", broken(projects));
+      await learns(page, path, give, CONFIG);
       await picture(page, `config-${name}-${width}`);
       await page.locator(CONFIG).getByRole("button").first().click();
-      await expect(page.getByText(FAULT.file)).toBeVisible();
+      await expect(page.getByRole("dialog").getByText(FAULT.file)).toBeVisible();
     });
+  }
+
+test("what is broken comes before a suggestion, in one strip", async ({ page }) => {
+  await login(page.request, ADMIN_ID, ADMIN_PASSWORD);
+  await setAccountPrefs(page.request, { lang: "en", initialPasswordBannerDismissed: true });
+  const { projects } = await (await page.request.get(`${BASE}/api/projects`)).json();
+  const socket = await watchSocket(page);
+  heldAnswer(socket, "/api/command", { offers: OFFERS })();
+  const give = heldAnswer(socket, "/api/projects", broken(projects));
+  await page.goto(`${BASE}/settings/appearance`);
+  await expect(page.locator(HOST)).toBeVisible();
+  give();
+  await expect(page.locator(CONFIG)).toBeVisible();
+  await expect(page.locator(HOST)).toHaveCount(0);
+});

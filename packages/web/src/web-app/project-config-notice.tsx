@@ -48,7 +48,7 @@ export function ProjectConfigNotice({ pageId }: { pageId: string }) {
       variant="destructive"
       data-project-config=""
     >
-      <TriangleAlertIcon />
+      <TriangleAlertIcon className="shrink-0" />
       <AlertTitle className="truncate">{S.errors.projectConfigTitle}</AlertTitle>
       <span className="sr-only">{more}</span>
       <InfoPopover subject={S.errors.projectConfigTitle} side="bottom" align="start">

@@ -56,12 +56,13 @@ export function HostCommandNotice() {
 
   const picked = pickHostNotice(offers, dismissed);
   const free = reach === "here" && currentProject?.configFault === undefined;
+  const action = picked && hostCommandActions([picked.offer], locale)[0]?.action;
   const words = picked && (locale === "zh" ? picked.notice.textZh : picked.notice.text);
   return (
     <PageStrip show={picked !== null && free} variant="warning" data-host-notice="">
       {picked !== null && words !== null && (
         <>
-          <TriangleAlertIcon />
+          <TriangleAlertIcon className="shrink-0" />
           <AlertTitle className="truncate">{words}</AlertTitle>
           <InfoPopover subject={words} side="bottom" align="start">
             {words}
@@ -81,7 +82,7 @@ export function HostCommandNotice() {
                 .catch((err: unknown) => toastApiError(err));
             }}
           >
-            {hostCommandActions([picked.offer], locale)[0]?.action.label() ?? picked.offer.label}
+            {action?.short?.() ?? action?.label() ?? picked.offer.label}
           </Button>
           <Button
             type="button"
