@@ -41,8 +41,10 @@ const card = (page, title) =>
     has: page.getByRole("heading", { name: title, exact: true }),
   });
 
+const keyList = (page) => page.getByRole("list", { name: "密钥", exact: true });
+
 async function addKey(page, name, value) {
-  await card(page, "密钥").getByRole("button", { name: "添加" }).click();
+  await keyList(page).getByRole("button", { name: "添加" }).click();
   await page.getByRole("menuitem", { name: "手动填写" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("键名").fill(name);
@@ -53,7 +55,7 @@ async function addKey(page, name, value) {
 
 test("a key added by hand is a row without its value, and Delete asks", async ({ page }) => {
   await page.goto(part("vault"));
-  const keys = card(page, "密钥");
+  const keys = keyList(page);
   await expect(keys).toContainText("还没有密钥");
   await addKey(page, "DOCS_TOKEN", "made-up-value-for-a-test");
   await expect(keys.getByText("DOCS_TOKEN", { exact: true })).toBeVisible();
