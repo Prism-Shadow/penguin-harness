@@ -93,7 +93,7 @@ for (const textSize of ["m", "xl"])
     const cut = await form.evaluate((dialog) =>
       [
         ...dialog.querySelectorAll(
-          '[data-slot="number-input-group"], [data-slot="number-input-input"], [data-slot="select-value"]',
+          '[data-slot="number-input-group"], [data-slot="number-input-input"], [data-slot="select-value"], .pk-date-picker-value',
         ),
       ].map((part) => part.scrollWidth - part.clientWidth),
     );

@@ -208,8 +208,10 @@ export function WhenField({
         )}
       </Field>
       {repeat !== "once" && (
-        // Below each other where the form is narrow: a date with its time needs the width.
-        <div className="grid grid-cols-1 gap-x-2 gap-y-5 @sm/field-group:grid-cols-2">
+        // Below each other where the form is narrow. The column is as wide as a date with its time,
+        // which at the largest text on a phone needs a hair more than the form has; its time is
+        // never cut.
+        <div className="grid gap-x-2 gap-y-5 @sm/field-group:grid-cols-2">
           {repeat === "every" ? (
             <Field>
               <FieldLabel htmlFor={`${uid}-from`}>{words.first}</FieldLabel>
