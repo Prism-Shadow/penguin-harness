@@ -7103,7 +7103,7 @@
   }
 
   .pk-entity-card-orientation-horizontal > .pk-entity-card-content:has(~ .pk-entity-card-actions) {
-    /* ui-allow hand-size: room for the words, in rem as their size is */
+    /* Room for the words, in rem as their size is */
     @apply min-w-[min(14rem,100%-var(--media-w,0px))];
   }
 
