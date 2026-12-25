@@ -29,11 +29,13 @@ beforeEach(() => {
   vi.stubGlobal(
     "ResizeObserver",
     class {
-      constructor(run: () => void) {
+      constructor(private readonly run: () => void) {
         resized.push(run);
       }
       observe() {}
-      disconnect() {}
+      disconnect() {
+        resized = resized.filter((run) => run !== this.run);
+      }
     },
   );
   vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(
