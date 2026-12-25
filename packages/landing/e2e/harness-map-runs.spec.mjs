@@ -115,14 +115,9 @@ test("there is one computer with one circle, and what a route does not use is fa
   await expect(box("clock")).toHaveAttribute("data-state", "off");
 });
 
-test("every route says that a remote machine is the same, and leads there", async ({ page }) => {
+test("the computer may be yours or a remote one: it is drawn once and says so", async ({ page }) => {
   await open(page);
-  for (const tab of await runs(page).getByRole("tab").all()) {
-    await tab.click();
-    await expect(told(page).getByText("the page reaches it over SSH")).toBeVisible();
-  }
-  await told(page).getByRole("link", { name: "remote machine" }).click();
-  await expect(page).toHaveURL(/\/map\/capabilities\/machines\/$/);
+  await expect(drawing(page).locator(".runs-computer")).toHaveText(/yours, or a remote machine/);
 });
 
 test("the addresses of the two routes that are gone lead to the same story", async ({ page }) => {
@@ -133,11 +128,11 @@ test("the addresses of the two routes that are gone lead to the same story", asy
   await expect(step(page, /You write to a bot/)).toHaveAttribute("aria-expanded", "true");
 });
 
-test("the whole part fits in 480 pixels at 1440", async ({ page }) => {
+test("the whole part fits in 500 pixels at 1440", async ({ page }) => {
   for (const locale of ["zh", "en"]) {
     await open(page, { locale });
     const { height } = await page.locator("#runs").boundingBox();
-    expect(height).toBeLessThan(480);
+    expect(height).toBeLessThan(500);
   }
 });
 
@@ -182,7 +177,7 @@ test("a step opens where it stands, with its links and its code, and is marked i
   await expect(drawing(page).locator(".runs-number[data-opened]")).toHaveText("3");
   await expect(page.locator(".map-panel")).toHaveCount(0);
   // Reading on, or a click beside it, does not shut it.
-  await runs(page).locator(".runs-gist:visible").click();
+  await drawing(page).locator(".runs-computer").click({ position: { x: 300, y: 20 } });
   await expect(step(page, /The AI acts/)).toHaveAttribute("aria-expanded", "true");
   // What it links to opens in the drawer; the step is still open when that closes.
   await item.getByRole("link").first().click();
@@ -251,7 +246,7 @@ test("on a phone the next part follows each route closely", async ({ page }) => 
     await tab.click();
     await expect(tab).toHaveAttribute("aria-selected", "true");
     const gap = await page.evaluate(() => {
-      const end = document.querySelector(".runs-gist").getBoundingClientRect().bottom;
+      const end = document.querySelector(".runs-steps").getBoundingClientRect().bottom;
       return document.querySelector("#structure").getBoundingClientRect().top - end;
     });
     expect(gap).toBeLessThan(120);

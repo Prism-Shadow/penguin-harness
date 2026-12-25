@@ -18,7 +18,6 @@ import type { SiteSearchResult } from "@prismshadow/penguin-ui/site";
 import type { AtlasIndex } from "../../../../docs/map/src/types";
 import { CopyButton } from "../../components/map/copy-button";
 import { Drawer } from "../../components/map/drawer";
-import { ExamplePanel } from "../../components/map/example-panel";
 import { Features } from "../../components/map/features/features";
 import { Know } from "../../components/map/know";
 import { DetailPanel, ItemPanel } from "../../components/map/panel";
@@ -49,13 +48,9 @@ interface PlaceResult extends SiteSearchResult {
 type PartName = "features" | "runs" | "structure" | "takePart" | "know";
 
 function Part({ name, children }: { name: PartName; children: ReactNode }) {
-  const part: { title: string; line?: string } = S.map[name];
   return (
     <section id={name} className="map-part" aria-labelledby={`map-${name}`}>
-      <header>
-        <h2 id={`map-${name}`}>{part.title}</h2>
-        {part.line && <p>{part.line}</p>}
-      </header>
+      <h2 id={`map-${name}`}>{S.map[name].title}</h2>
       {children}
     </section>
   );
@@ -87,8 +82,6 @@ export function MapPage() {
   // ---- what the address names --------------------------------------------------------------
   const node = address.id === null ? undefined : nodes.get(address.id);
   const item = address.at === null ? undefined : MAP_ITEMS[address.at];
-  const journey = atlas?.journeys.find((one) => one.id === address.example);
-  const step = journey ? Math.min(address.step, journey.steps.length) : 0;
   const selected = node?.id ?? (item ? address.at : null);
   /** A step of part 2 opens where it stands, not in the drawer. */
   const inPlace = routeOf(address.at) !== undefined;
@@ -111,22 +104,14 @@ export function MapPage() {
       goTo(writeAddress(id === null ? {} : id in MAP_ITEMS ? { at: id } : { id })),
     [goTo],
   );
-  const toStep = (id: string, next: number) => {
-    const { steps } = atlas!.journeys.find((one) => one.id === id)!;
-    goTo(writeAddress({ id: steps[next - 1]!.node, example: id, step: next }));
-  };
-  const state = useMemo((): MapState => {
-    const marks = new Map<string, string>();
-    journey?.steps.forEach(({ node: id }, at) =>
-      marks.set(id, marks.has(id) ? `${marks.get(id)}, ${at + 1}` : `${at + 1}`),
-    );
-    return {
+  const state = useMemo(
+    (): MapState => ({
       nodes,
       selected,
       toggle: (id) => choose(id === selected ? null : id),
-      marks: journey ? marks : null,
-    };
-  }, [nodes, selected, choose, journey]);
+    }),
+    [nodes, selected, choose],
+  );
 
   // ---- keeping the choice in sight ---------------------------------------------------------
   const root = useRef<HTMLDivElement>(null);
@@ -197,6 +182,7 @@ export function MapPage() {
             <NeonBackground />
           </div>
           <h1>{S.map.title}</h1>
+          <p>{S.map.lead}</p>
           <div className="map-tools">
             <SiteSearchButton
               label={S.map.search.button}
@@ -212,10 +198,9 @@ export function MapPage() {
               {S.map.download}
             </Link>
           </div>
-          <p>{S.map.lead}</p>
         </header>
         <Part name="features">
-          <Features journeys={atlas?.journeys ?? []} onExample={(id) => toStep(id, 1)} />
+          <Features />
         </Part>
         <Part name="runs">
           <Runs nodes={nodes} selected={selected} onSelect={choose} />
@@ -234,16 +219,7 @@ export function MapPage() {
         </Part>
         {selected !== null && !inPlace && (
           <Drawer escape={!searching} onClose={clear}>
-            {journey ? (
-              <ExamplePanel
-                journey={journey}
-                step={step}
-                nodes={nodes}
-                locale={locale}
-                onStep={(next) => toStep(journey.id, next)}
-                onClose={clear}
-              />
-            ) : node ? (
+            {node ? (
               <DetailPanel
                 key={node.id}
                 node={node}

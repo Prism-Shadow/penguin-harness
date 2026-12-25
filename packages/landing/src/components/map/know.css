@@ -1,9 +1,6 @@
 /** Good to know: folded lines, plain tables, and the way of a release as names between arrows. */
-.know details {
+.know details + details {
   border-top: 1px solid var(--map-line);
-}
-.know details:last-child {
-  border-bottom: 1px solid var(--map-line);
 }
 .know summary {
   display: flex;
@@ -27,17 +24,12 @@
   transform: rotate(90deg);
 }
 .know summary h3 {
-  min-width: 11rem;
   font-size: 1rem;
   font-weight: 600;
   white-space: nowrap;
 }
 .know-run h3 {
   font-weight: 600;
-}
-.know summary p {
-  color: var(--map-muted);
-  font-size: 0.9375rem;
 }
 .know summary:hover {
   background: var(--map-tile);

@@ -4,13 +4,6 @@ import type { Wiring } from "./wiring";
 
 export const READERS: readonly Reader[] = ["person", "agent", "developer"];
 
-/** `7480` as `7.5K`: characters, where their order of magnitude is what one wants to know. */
-export function short(value: number): string {
-  if (value < 1000) return String(value);
-  const digits = value < 99_950 ? 1 : 0;
-  return `${(value / 1000).toFixed(digits).replace(/\.0$/, "")}K`;
-}
-
 /** What the Skills put into the context once each is used; the files beside them are not read yet. */
 export const inContext = (skills: readonly SkillSize[]): number =>
   skills.reduce((sum, { always, used }) => sum + always + used, 0);

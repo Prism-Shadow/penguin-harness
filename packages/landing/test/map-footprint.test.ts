@@ -1,6 +1,6 @@
 /** What the table of the features makes of their footprints. */
 import { describe, expect, it } from "vitest";
-import { commandGroups, inContext, missingFor, pathOf, short } from "../src/lib/map/footprint";
+import { commandGroups, inContext, missingFor, pathOf } from "../src/lib/map/footprint";
 import { arrange, Wiring } from "../src/lib/map/wiring";
 import type { Footprint, MapDocument, Tree } from "../../docs/map/src/types";
 
@@ -14,20 +14,6 @@ const print = (documents: Partial<Footprint["documents"]>): Footprint => ({
   data: [],
   usage: { person: both("Sidebar"), agent: null },
   documents: { person: [], agent: [], developer: [], ...documents },
-});
-
-describe("a number of characters", () => {
-  it("is exact below a thousand, then rounded to what one can take in", () => {
-    expect([0, 836, 7_480, 20_000, 99_940, 99_960, 154_600].map(short)).toEqual([
-      "0",
-      "836",
-      "7.5K",
-      "20K",
-      "99.9K",
-      "100K",
-      "155K",
-    ]);
-  });
 });
 
 describe("what Skills put into the context", () => {

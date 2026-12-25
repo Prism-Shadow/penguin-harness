@@ -18,8 +18,6 @@ describe("an address", () => {
     const nothing = {
       id: null,
       at: null,
-      example: null,
-      step: 0,
       tree: null,
       mark: null,
       run: null,
@@ -28,7 +26,6 @@ describe("an address", () => {
       nothing,
       { ...nothing, at: "runs:approval" },
       { ...nothing, id: "libraries/session" },
-      { ...nothing, id: "capabilities/chat", example: "first-chat", step: 2 },
       { ...nothing, tree: "code" as const },
       { ...nothing, tree: "cli" as const, mark: "session" },
       { ...nothing, run: "chat" as const },
@@ -58,9 +55,10 @@ describe("an address", () => {
     expect(read("/map/?run=chat-remote").run).toBe("chat");
   });
 
-  it("starts an example at its first step when the step makes no sense", () => {
-    for (const step of ["", "&step=0", "&step=-2", "&step=x"])
-      expect(read(`/map/capabilities/chat/?example=a${step}`).step).toBe(1);
+  it("still leads to the place where an example stood, now that there are none", () => {
+    expect(read("/map/capabilities/chat/?example=a&step=2")).toEqual(
+      read("/map/capabilities/chat/"),
+    );
   });
 
   it("is the same with and without the last slash", () => {

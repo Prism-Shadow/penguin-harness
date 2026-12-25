@@ -5,15 +5,14 @@ const features = (page) => page.locator("#features");
 const feature = (page, name) => features(page).getByRole("button", { name, exact: true });
 const drawer = (page) => page.getByRole("complementary", { name: "Details" });
 const title = (page) => drawer(page).getByRole("heading", { level: 2 });
-const examples = (page) => features(page).getByRole("region", { name: "Examples" });
 const searchField = (page) => page.getByRole("combobox", { name: "Find a place on the map" });
 
 async function open(page, path = "/map/", { locale = "en", width = 1440, height = 900 } = {}) {
   await page.setViewportSize({ width, height });
   await page.addInitScript((lang) => localStorage.setItem("penguin-site.lang", lang), locale);
   await page.goto(path);
-  // The late chunk brings the examples: with them the page has its whole height.
-  await expect(page.locator(".ft-examples li")).toHaveCount(3);
+  // The late chunk brings the Skills: with them the page has its whole height.
+  await expect(page.locator(".take-task").first()).toBeAttached();
   await page.evaluate(() => document.fonts.ready);
 }
 
@@ -28,7 +27,7 @@ const untidy = (page) =>
       const node = walk.currentNode;
       const parent = node.parentElement;
       // The heads of the table stay in sight and cover the rows that pass below them.
-      const other = ".sr-only, svg, .runs, aside, [aria-hidden=true], .sf thead";
+      const other = ".sr-only, #features > h2, svg, .runs, aside, [aria-hidden=true], .sf thead";
       if (!node.data.trim() || parent.closest(other)) continue;
       if (!parent.checkVisibility({ visibilityProperty: true })) continue;
       const range = document.createRange();
@@ -64,22 +63,43 @@ test("the page stands on the same edge as the navigation bar", async ({ page }) 
   for (const width of [1920, 1440, 1024, 390]) {
     await open(page, "/map/", { width });
     const logo = await page.getByRole("banner").getByRole("link").first().boundingBox();
-    const head = await page.getByRole("heading", { level: 1 }).boundingBox();
-    expect(Math.abs(head.x - logo.x), `at ${width}`).toBeLessThanOrEqual(1);
+    const diagram = await page.locator(".ft").boundingBox();
+    expect(Math.abs(diagram.x - logo.x), `at ${width}`).toBeLessThanOrEqual(1);
   }
 });
 
-test("the first screen shows all seventeen features, each on one row under its name", async ({
-  page,
-}) => {
+test("the first screen holds the whole diagram, each phrase on one row", async ({ page }) => {
   for (const locale of ["zh", "en"]) {
     await open(page, "/map/", { locale });
     await expect(features(page).locator(".ft-tile")).toHaveCount(17);
-    const last = await features(page).locator(".ft-group").last().boundingBox();
-    expect(last.y + last.height, locale).toBeLessThanOrEqual(720);
+    const diagram = await page.locator(".ft").boundingBox();
+    expect(diagram.y + diagram.height, locale).toBeLessThanOrEqual(820);
     for (const line of await features(page).locator(".ft-line").all())
       expect((await line.boundingBox()).height, await line.innerText()).toBeLessThan(24);
   }
+});
+
+test("a number under the diagram leads to what it counts", async ({ page }) => {
+  await open(page);
+  const numbers = features(page).locator(".ft-numbers");
+  for (const [name, tab] of [
+    [/^17 ?features$/, "By feature"],
+    [/lines of code$/, "Code"],
+    [/CLI commands$/, "CLI"],
+    [/Skills$/, "Skills"],
+  ]) {
+    await numbers.getByRole("link", { name }).click();
+    await expect(
+      page.locator("#structure").getByRole("tab", { name: tab, exact: true }),
+    ).toHaveAttribute("aria-selected", "true");
+  }
+});
+
+test("what all features share stands beneath them, and opens like they do", async ({ page }) => {
+  await open(page);
+  await features(page).getByRole("button", { name: "Agent engine" }).click();
+  await expect(page).toHaveURL(/\/map\/engine\/core\/$/);
+  await expect(title(page)).toHaveText("core");
 });
 
 test("a feature opens its details in plain words, and leads a developer to its row below", async ({
@@ -193,31 +213,10 @@ test("the search button opens the same search", async ({ page }) => {
   await expect(page.getByRole("button", { name: /^Find a feature/ })).toBeFocused();
 });
 
-test("an example goes step by step, and numbers the features it passes", async ({ page }) => {
+test("the head leads to the download", async ({ page }) => {
   await open(page);
-  await examples(page).getByRole("button").first().click();
-  await expect(page).toHaveURL(/example=.+&step=1$/);
-  await expect(features(page).locator(".map-mark").first()).toBeVisible();
-  await drawer(page).getByRole("button", { name: "Next" }).click();
-  await expect(page).toHaveURL(/step=2$/);
-  await expect(drawer(page).locator('[aria-current="step"]')).toContainText("2");
-  await page.goBack();
-  await expect(page).toHaveURL(/step=1$/);
-});
-
-test("the head and the first step lead to the download", async ({ page }) => {
-  for (const link of [
-    (map) => map.locator(".map-top").getByRole("link", { name: "Download" }),
-    (map) =>
-      features(map)
-        .getByRole("listitem")
-        .filter({ hasText: "Download and open" })
-        .getByRole("link"),
-  ]) {
-    await open(page);
-    await link(page).first().click();
-    await expect(page).toHaveURL(/\/download\/$/);
-  }
+  await page.locator(".map-top").getByRole("link", { name: "Download" }).click();
+  await expect(page).toHaveURL(/\/download\/$/);
 });
 
 test("a feature says what to know before relying on it, and how to begin", async ({ page }) => {

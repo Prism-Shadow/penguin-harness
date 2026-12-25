@@ -1,7 +1,7 @@
 /**
- * The public repositories. The ones to contribute to are a list: what goes in, how it reaches
- * people and which Skill to develop with, each with a prompt to begin with; one at a time opens to
- * its folders. The others have a line each, behind a fold.
+ * The public repositories. The ones to contribute to are a list: what each holds and which Skill to
+ * develop with, with a prompt to begin with; one at a time opens to what it takes, how that reaches
+ * people, and its folders. The others have a line each, behind a fold.
  */
 import { useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
@@ -90,8 +90,7 @@ export function Repositories({
     <div className="st-repos">
       <div className="st-repo-line st-repo-head" aria-hidden="true">
         <span>{words.name}</span>
-        <span>{words.accepts}</span>
-        <span>{words.reaches}</span>
+        <span>{words.holds}</span>
         <span>{words.skill}</span>
       </div>
       <ul>
@@ -102,26 +101,16 @@ export function Repositories({
           return (
             <li key={guide.id} data-open={isOpen ? "" : undefined}>
               <div className="st-repo-line">
-                <div>
-                  <button
-                    type="button"
-                    className="st-repo-name"
-                    aria-expanded={isOpen}
-                    onClick={() => onOpen(isOpen ? null : guide.id)}
-                  >
-                    <MapIcon name="chevronRight" />
-                    <span>{name}</span>
-                  </button>
-                  <p>{nodes.get(guide.id)?.line[locale]}</p>
-                </div>
-                <p>
-                  <span className="st-label">{words.accepts}</span>
-                  {guide.accepts[locale]}
-                </p>
-                <p>
-                  <span className="st-label">{words.reaches}</span>
-                  {guide.reaches[locale]}
-                </p>
+                <button
+                  type="button"
+                  className="st-repo-name"
+                  aria-expanded={isOpen}
+                  onClick={() => onOpen(isOpen ? null : guide.id)}
+                >
+                  <MapIcon name="chevronRight" />
+                  <span>{name}</span>
+                </button>
+                <p>{nodes.get(guide.id)?.line[locale].replace(/[。.]$/, "")}</p>
                 <p>
                   <span className="st-label">{words.skill}</span>
                   {skill && (
@@ -131,7 +120,17 @@ export function Repositories({
                 </p>
                 <CopyButton className="st-copy" label={words.copy} text={guide.prompt[locale]} />
               </div>
-              {isOpen && <Folders guide={guide} />}
+              {isOpen && (
+                <>
+                  <dl className="st-ways">
+                    <dt>{words.accepts}</dt>
+                    <dd>{guide.accepts[locale]}</dd>
+                    <dt>{words.reaches}</dt>
+                    <dd>{guide.reaches[locale]}</dd>
+                  </dl>
+                  <Folders guide={guide} />
+                </>
+              )}
             </li>
           );
         })}

@@ -8,8 +8,6 @@ export interface MapState {
   selected: string | null;
   /** Chooses it, or lets go of it when it is chosen already. */
   toggle(id: string): void;
-  /** The steps of the open example: a place's id to its number or numbers. */
-  marks: ReadonlyMap<string, string> | null;
 }
 
 export const MapStateContext = createContext<MapState | null>(null);

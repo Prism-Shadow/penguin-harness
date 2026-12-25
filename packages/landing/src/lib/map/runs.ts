@@ -42,8 +42,6 @@ export interface RunRoute {
   id: RouteName;
   title: Text;
   steps: readonly RunStep[];
-  /** What to remember of it: the one sentence, and what goes with it. */
-  gist: { main: Text; rest?: Text };
 }
 
 interface Part {
@@ -275,13 +273,6 @@ export const RUN_ROUTES: readonly RunRoute[] = [
         spot: { line: "agent>page" },
       },
     ],
-    gist: {
-      main: t("页面可以关，电脑和应用要开着。", "Close the page, not the app or the computer."),
-      rest: t(
-        "应用：桌面应用，或用命令启动的程序。",
-        "The app: on your desktop, or started by command.",
-      ),
-    },
   },
   {
     id: "chat",
@@ -301,9 +292,6 @@ export const RUN_ROUTES: readonly RunRoute[] = [
         spot: { line: "agent>chat" },
       },
     ],
-    gist: {
-      main: t("人可以走开，电脑和应用要开着。", "You can leave; the app and the computer stay on."),
-    },
   },
   {
     id: "clock",
@@ -323,10 +311,6 @@ export const RUN_ROUTES: readonly RunRoute[] = [
         spot: { line: "agent>page" },
       },
     ],
-    gist: {
-      main: t("电脑和应用要开着。", "Keep the app and the computer on."),
-      rest: t("到点时没开，那一次就跳过。", "If one is off at that time, that run is skipped."),
-    },
   },
 ];
 

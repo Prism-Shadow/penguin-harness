@@ -3,7 +3,6 @@
  * an Agent uses for what. What a Skill is easily taken for shows when its row is opened.
  */
 import { useId, useState } from "react";
-import type { ReactNode } from "react";
 import { Fold, useSiteLocale } from "@prismshadow/penguin-ui/site";
 import type { GuideSkill, SkillGuide } from "../../../../../docs/map/src/types";
 import { S } from "../../../lib/strings";
@@ -80,66 +79,47 @@ export function TakePart({ guide, prompt }: TakePartProps) {
   const [preview, setPreview] = useState(false);
   const [chosen, setChosen] = useState(0);
   const title = useId();
-  const step = (
-    number: number,
-    { title, line }: { title: string; line: string },
-    more?: ReactNode,
-  ) => (
-    <li>
-      <span className="take-number" aria-hidden="true">
-        {number}
-      </span>
-      <div>
-        <h3>{title}</h3>
-        <p>{line}</p>
-        {more}
-      </div>
-    </li>
-  );
   const shown = guide[chosen];
   const skills = shown?.skills ?? [];
   const half = Math.ceil(skills.length / 2);
   return (
     <div className="take">
-      <ol className="take-steps">
-        {step(
-          1,
-          words.steps.copy,
-          <>
+      <div className="map-card">
+        <ol className="take-steps">
+          <li>
+            <span className="take-number">1</span>
             <CopyButton className="map-copy take-copy" label={words.copy} text={prompt} />
-            <button
-              type="button"
-              className="take-preview"
-              aria-expanded={preview}
-              disabled={prompt === null}
-              onClick={() => setPreview(!preview)}
-            >
-              {words.preview}
-              <MapIcon name="chevronDown" />
-            </button>
-          </>,
-        )}
-        {preview && (
-          <li className="take-prompt">
-            <pre>{prompt}</pre>
           </li>
-        )}
-        {step(2, words.steps.paste)}
-        {step(3, words.steps.say)}
-      </ol>
+          {[words.paste, words.say].map((step, index) => (
+            <li key={step}>
+              <span className="take-number">{index + 2}</span>
+              <h3>{step}</h3>
+            </li>
+          ))}
+        </ol>
+        <button
+          type="button"
+          className="take-preview"
+          aria-expanded={preview}
+          disabled={prompt === null}
+          onClick={() => setPreview(!preview)}
+        >
+          {words.preview}
+          <MapIcon name="chevronDown" />
+        </button>
+        {preview && <pre className="take-prompt">{prompt}</pre>}
+      </div>
 
       {shown && (
         <section aria-labelledby={title} className="take-skills">
           <h3 id={title}>{words.tasks}</h3>
-          <p>{words.tasksLine}</p>
           <Switch
             label={words.readers}
             options={guide.map(({ reader }, index) => ({ id: `${index}`, title: reader[locale] }))}
             value={`${chosen}`}
             onChange={(index) => setChosen(Number(index))}
-            className="take-reader"
+            className="map-card"
           >
-            <p>{shown.line[locale]}</p>
             {/* Two lists, so that a row that opens moves only what is below it. */}
             <div className="take-tasks" key={chosen}>
               {[skills.slice(0, half), skills.slice(half)].map((part, index) => (

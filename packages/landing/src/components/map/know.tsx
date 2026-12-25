@@ -31,14 +31,12 @@ const inline = (text: string) =>
 /** A place, or one of the page's own items, as a button that opens the panel. */
 function Name({ id }: { id: string }) {
   const { locale } = useSiteLocale();
-  const { nodes, selected, toggle, marks } = useMapState();
+  const { nodes, selected, toggle } = useMapState();
   const text = nodes.get(id) ?? MAP_ITEMS[id];
   if (!text) return null;
-  const mark = marks?.get(id);
   return (
     <button type="button" aria-pressed={selected === id} onClick={() => toggle(id)}>
       {text.title[locale]}
-      {mark !== undefined && <span className="map-mark">{mark}</span>}
     </button>
   );
 }
@@ -258,7 +256,7 @@ export function Know() {
   }, [holder]);
   const words = S.map.know;
   return (
-    <div className="know">
+    <div className="know map-card">
       {PARTS.map(({ id, Body }) => (
         <details
           key={id}
@@ -277,7 +275,6 @@ export function Know() {
           <summary>
             <MapIcon name="chevronRight" />
             <h3>{words[id].title}</h3>
-            <p>{words[id].line}</p>
           </summary>
           {open.has(id) && <Body />}
         </details>

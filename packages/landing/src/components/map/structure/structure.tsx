@@ -11,7 +11,7 @@ import { useSiteLocale } from "@prismshadow/penguin-ui/site";
 import type { Repositories as RepositoryData } from "../../../../../docs/map/src/types";
 import { CLOSED, readAddress, TREES, UNSERVED, writeAddress } from "../../../lib/map/address";
 import type { TreeName } from "../../../lib/map/address";
-import { branches, features, openFirst, TAB_OF, TREE_OF, wiring } from "../../../lib/map/drawn";
+import { branches, openFirst, TAB_OF, TREE_OF, wiring } from "../../../lib/map/drawn";
 import type { TreeTab } from "../../../lib/map/drawn";
 import { untilMoved } from "../../../lib/map/in-sight";
 import { grouped, sizeOf } from "../../../lib/map/wiring";
@@ -64,7 +64,7 @@ export function Structure({
   const root = useRef<HTMLDivElement>(null);
   const [opened, setOpened] = useState<ReadonlySet<string>>(openFirst);
   const [last, setLast] = useState<TreeName>("features");
-  const [lastRow, setLastRow] = useState<string | null>(features[0]?.id ?? null);
+  const [lastRow, setLastRow] = useState<string | null>(null);
 
   // ---- what the address asks for ---------------------------------------------------------------
   const { tree: asked, mark } = useMemo(
@@ -195,30 +195,26 @@ export function Structure({
         options={TREES.map((id) => ({ id, title: words.tabs[id] }))}
         value={tab}
         onChange={switchTo}
+        className="map-card"
       >
-        {tab !== "features" && (
-          <div className="st-about">
-            <p>{words.about[tab]}</p>
-            {tab !== "repositories" && (
-              <p className="st-amount" aria-live="polite">
-                {feature === null ? (
-                  <Amount
-                    tab={tab}
-                    marked={unserved}
-                    onMark={() => go(tab, unserved ? null : UNSERVED)}
-                  />
-                ) : (
-                  <>
-                    <b>{made === 0 ? words.madeNone(inText) : words.made[tab](made, inText)}</b>
-                    <Link to={writeAddress({ id: feature })}>{words.read(inText).trim()}</Link>
-                    <button type="button" onClick={() => go(tab, null)}>
-                      {words.all}
-                    </button>
-                  </>
-                )}
-              </p>
+        {tab !== "features" && tab !== "repositories" && (
+          <p className="st-amount" aria-live="polite">
+            {feature === null ? (
+              <Amount
+                tab={tab}
+                marked={unserved}
+                onMark={() => go(tab, unserved ? null : UNSERVED)}
+              />
+            ) : (
+              <>
+                <b>{made === 0 ? words.madeNone(inText) : words.made[tab](made, inText)}</b>
+                <Link to={writeAddress({ id: feature })}>{words.read(inText).trim()}</Link>
+                <button type="button" onClick={() => go(tab, null)}>
+                  {words.all}
+                </button>
+              </>
             )}
-          </div>
+          </p>
         )}
         {tab === "features" ? (
           <ByFeature

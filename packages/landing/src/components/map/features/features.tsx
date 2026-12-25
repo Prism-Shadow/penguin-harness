@@ -1,11 +1,16 @@
 /**
- * What it does: the seventeen features in their four groups, each a name and a phrase. A tile opens the
- * feature's details. Below them, the first steps and the worked examples.
+ * What it does, as a block diagram: a block to a group, the side panel standing beside the others
+ * as it does in the app, and beneath them what all features share. A box opens its details. Under
+ * the diagram, how big it all is; each number leads to the view that breaks it down.
  */
+import type { CSSProperties } from "react";
 import { Link } from "react-router";
 import { useSiteLocale } from "@prismshadow/penguin-ui/site";
-import type { Journey, NodeSummary } from "../../../../../docs/map/src/types";
-import { groups } from "../../../lib/map/drawn";
+import type { NodeSummary } from "../../../../../docs/map/src/types";
+import { writeAddress } from "../../../lib/map/address";
+import { world } from "../../../lib/map/data";
+import { branches, features, groups } from "../../../lib/map/drawn";
+import { grouped } from "../../../lib/map/wiring";
 import { S } from "../../../lib/strings";
 import { artOf } from "../map-art";
 import { MapIcon, iconOf } from "../map-icon";
@@ -20,10 +25,9 @@ function FeatureIcon({ node }: { node: NodeSummary }) {
 
 function Tile({ node }: { node: NodeSummary }) {
   const { locale } = useSiteLocale();
-  const { selected, toggle, marks } = useMapState();
-  // A part of the feature is chosen in its details, and an example passes through parts.
-  const holds = (id: string) => id === node.id || id.startsWith(`${node.id}/`);
-  const steps = [...(marks ?? [])].flatMap(([id, mark]) => (holds(id) ? [mark] : [])).join(", ");
+  const { selected, toggle } = useMapState();
+  // A part of the feature may be what is chosen in its details.
+  const chosen = selected === node.id || selected?.startsWith(`${node.id}/`) === true;
   return (
     <button
       type="button"
@@ -31,13 +35,12 @@ function Tile({ node }: { node: NodeSummary }) {
       data-feature={node.id}
       aria-labelledby={`ft-${node.id}`}
       aria-describedby={`ft-${node.id}-line`}
-      aria-pressed={selected !== null && holds(selected)}
+      aria-pressed={chosen}
       onClick={() => toggle(node.id)}
     >
       <span className="ft-name">
         <FeatureIcon node={node} />
         <strong id={`ft-${node.id}`}>{node.title[locale]}</strong>
-        {steps && <span className="map-mark">{steps}</span>}
       </span>
       <span id={`ft-${node.id}-line`} className="ft-line">
         {node.line[locale]}
@@ -46,64 +49,82 @@ function Tile({ node }: { node: NodeSummary }) {
   );
 }
 
-export function Features({
-  journeys,
-  onExample,
-}: {
-  /** Empty while they load. */
-  journeys: readonly Journey[];
-  onExample: (id: string) => void;
-}) {
+/** What every feature stands on. */
+function Base() {
+  const { nodes, selected, toggle } = useMapState();
+  const { title, parts } = S.map.features.base;
+  return (
+    <section className="ft-base" aria-labelledby="ft-base">
+      <h3 id="ft-base">{title}</h3>
+      <ul>
+        {parts.map(({ id, name }) => (
+          <li key={id}>
+            <button
+              type="button"
+              aria-pressed={selected === id}
+              disabled={!nodes.has(id)}
+              onClick={() => toggle(id)}
+            >
+              {name}
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+const countOf = (tree: "cli" | "repo" | "skills") =>
+  branches.find(({ id }) => id === tree)?.count ?? 0;
+const NUMBERS = [
+  { name: "features", tree: "features", value: features.length },
+  { name: "lines", tree: "code", value: world.lines.all },
+  { name: "packages", tree: "code", value: countOf("repo") },
+  { name: "commands", tree: "cli", value: countOf("cli") },
+  { name: "skills", tree: "skills", value: countOf("skills") },
+] as const;
+
+function Numbers() {
+  return (
+    <ul className="ft-numbers">
+      {NUMBERS.map(({ name, tree, value }) => (
+        <li key={name}>
+          <Link to={writeAddress({ tree })}>
+            <strong>{grouped(value)}</strong>
+            <span>{S.map.features.numbers[name]}</span>
+          </Link>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export function Features() {
   const { locale } = useSiteLocale();
   const { nodes } = useMapState();
   return (
     <>
-      {groups.map((group, index) => (
-        <section key={group.id} className="ft-group" aria-labelledby={`ft-${group.id}`}>
-          <h3 id={`ft-${group.id}`} data-group={index}>
-            {nodes.get(group.id)!.title[locale]}
-          </h3>
-          <ul>
-            {group.features.map(({ id }) => (
-              <li key={id}>
-                <Tile node={nodes.get(id)!} />
-              </li>
-            ))}
-          </ul>
-        </section>
-      ))}
-      <section className="ft-row" aria-labelledby="ft-first">
-        <h3 id="ft-first">{S.map.first.title}</h3>
-        <ol>
-          {S.map.first.steps.map(({ title, line, href }, index) => (
-            <li key={title}>
-              <strong>
-                <span className="map-number" aria-hidden="true">
-                  {index + 1}
-                </span>
-                <Link to={href}>{title}</Link>
-              </strong>
-              <span>{line}</span>
-            </li>
-          ))}
-        </ol>
-      </section>
-      <section className="ft-row ft-examples" aria-labelledby="ft-examples">
-        <h3 id="ft-examples">{S.map.example.menu}</h3>
-        <ul>
-          {journeys.map(({ id, title, line }) => (
-            <li key={id}>
-              <button type="button" onClick={() => onExample(id)}>
-                <strong>
-                  {title[locale]}
-                  <MapIcon name="chevronRight" />
-                </strong>
-                <span>{line[locale]}</span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      </section>
+      <div className="ft">
+        {groups.map((group, index) => (
+          <section
+            key={group.id}
+            className="ft-group"
+            aria-labelledby={`ft-${group.id}`}
+            style={{ "--g": `var(--wt-g${index})` } as CSSProperties}
+          >
+            <h3 id={`ft-${group.id}`}>{nodes.get(group.id)!.title[locale]}</h3>
+            <ul>
+              {group.features.map(({ id }) => (
+                <li key={id}>
+                  <Tile node={nodes.get(id)!} />
+                </li>
+              ))}
+            </ul>
+          </section>
+        ))}
+        <Base />
+      </div>
+      <Numbers />
     </>
   );
 }

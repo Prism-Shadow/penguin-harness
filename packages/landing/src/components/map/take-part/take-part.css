@@ -11,10 +11,11 @@
 
 .take-steps {
   display: grid;
-  gap: 1.5rem;
+  gap: 1rem 2rem;
 }
 .take-steps li {
   display: flex;
+  align-items: center;
   gap: 0.875rem;
 }
 .take-number {
@@ -28,13 +29,16 @@
   font-size: 0.875rem;
   font-weight: 600;
 }
+.take-skills > h3 {
+  margin-bottom: 1rem;
+  text-align: center;
+}
 .take h3 {
-  font-size: 1.125rem;
+  font-size: 1.0625rem;
   font-weight: 600;
   line-height: 1.75rem;
 }
 .take .take-copy {
-  margin-top: 1rem;
   border-color: var(--map-ink);
   background: var(--map-ink);
   color: var(--map-land);
@@ -46,7 +50,7 @@
   display: flex;
   align-items: center;
   gap: 0.25rem;
-  margin-top: 0.75rem;
+  margin: 0.75rem 0 0 2.625rem;
   color: var(--map-muted);
   font-size: 0.875rem;
 }
@@ -61,7 +65,8 @@
 .take [aria-expanded="true"] svg {
   rotate: 180deg;
 }
-.take-prompt pre {
+.take-prompt {
+  margin-top: 1rem;
   padding: 1.25rem 1.5rem;
   border-radius: 12px;
   background: var(--map-tile);
@@ -73,12 +78,6 @@
 
 .take-skills {
   margin-top: 3.5rem;
-}
-.take [role="tablist"] {
-  margin: 1.25rem 0 1rem;
-}
-.take-tasks {
-  margin-top: 0.75rem;
 }
 .take-task {
   border-bottom: 1px solid var(--map-line);
@@ -139,12 +138,8 @@
 
 @container (min-width: 800px) {
   .take-steps {
-    grid-template-columns: repeat(3, 1fr);
-    gap: 2.5rem;
-  }
-  .take-steps .take-prompt {
-    grid-column: 1 / -1;
-    order: 1;
+    justify-content: space-between;
+    grid-template-columns: repeat(3, auto);
   }
   .take-tasks {
     display: grid;
