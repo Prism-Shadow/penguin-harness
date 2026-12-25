@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:0b5de2e39a24 */}
+{/* en: sha256:1eda432f9c89 */}
 
 <ComponentPreview name="unsaved-changes-demo" previewClassName="h-48" />
 
@@ -42,6 +42,8 @@ export function AgentDialog({ agent }: { agent: { name: string } }) {
 「保存」和「重置」用 `unchanged={!dirty}`：有修改之前不能点。正在保存时另外加上 `disabled={busy}`，两个条件有一个成立，按钮就不能点。
 
 「取消」按钮也用 `close`。保存成功后，直接关闭对话框。
+
+提问的是 `UnsavedChangesPrompt`。应用在最外层放一个；工作台页面已自带，不用再放。
 
 在 `save` 里发送草稿，并返回服务器存下的值：
 

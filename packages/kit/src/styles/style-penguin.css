@@ -3703,6 +3703,11 @@
     @apply -mx-4 px-4 in-data-numbered:gap-x-3 before:min-w-6 before:text-end before:text-muted-foreground after:start-1 after:text-muted-foreground group-data-[size=sm]/code-block:-mx-2.5 group-data-[size=sm]/code-block:px-2.5;
   }
 
+  /* As wide as its lines, which reach into the well's padding: a group clips what it draws. */
+  .pk-code-block-group {
+    @apply -mx-4 px-4 group-data-[size=sm]/code-block:-mx-2.5 group-data-[size=sm]/code-block:px-2.5;
+  }
+
   /* The code-highlight step, not muted: on the light code well muted is a shade apart. */
   .pk-code-block-line-variant-highlighted {
     @apply bg-code-highlight;
@@ -5436,6 +5441,13 @@
   }
 
   :is(.pk-title-bar, .pk-title-bar-controls, [data-window-drag]) :is(button, a, input, select, textarea, [role="button"], [role="tab"], [role="separator"], [tabindex], [data-no-drag]) {
+    -webkit-app-region: no-drag;
+    app-region: no-drag;
+  }
+
+  /* What floats over such a box stays usable: a region of the page counts in the document's order,
+     whatever paints on top. A dock's header is dragged itself, to move the dock. */
+  :is([role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], [role="tooltip"], [data-slot="popover-content"], .pk-dock-header, [data-no-drag]) {
     -webkit-app-region: no-drag;
     app-region: no-drag;
   }

@@ -62,6 +62,7 @@ import {
   rememberedLatest,
   useOtherProjects,
 } from "./other-projects";
+import { leaveRunningPages } from "../../lib/frame-unsaved";
 import { navKeysFor } from "../../lib/nav-pages";
 import { requestSettings } from "../../lib/settings-request";
 import {
@@ -144,9 +145,11 @@ function useShellActions(): ShellActions {
      */
     const inProject = (target: string | undefined, go: () => void) => {
       if (target === undefined || target === projectId) return go();
-      rememberProject(target);
-      setCurrentProjectId(target);
-      setTimeout(go, 0);
+      void leaveRunningPages(() => {
+        rememberProject(target);
+        setCurrentProjectId(target);
+        setTimeout(go, 0);
+      }, target);
     };
     return {
       openSession: (s) =>
