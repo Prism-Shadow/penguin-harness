@@ -3214,11 +3214,12 @@
   }
 
   .pk-input-group-addon-align-inline-start {
-    @apply pl-2 has-[>button]:ml-[-0.3rem] has-[>kbd]:ml-[-0.15rem];
+    @apply pl-2 has-[>button]:pl-[calc(--spacing(2)-0.3rem)] has-[>kbd]:pl-[calc(--spacing(2)-0.15rem)];
   }
 
+  /* Less room, not a margin out of the field: a page as wide as the field could be moved by it. */
   .pk-input-group-addon-align-inline-end {
-    @apply pr-2 has-[>button]:mr-[-0.3rem] has-[>kbd]:mr-[-0.15rem];
+    @apply pr-2 has-[>button]:pr-[calc(--spacing(2)-0.3rem)] has-[>kbd]:pr-[calc(--spacing(2)-0.15rem)];
   }
 
   .pk-input-group-addon-align-block-start {
