@@ -29,6 +29,7 @@ import {
 import { flushSync } from "react-dom";
 import { LayoutGridIcon } from "lucide-react";
 import {
+  CornerMark,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
@@ -43,7 +44,7 @@ import {
   type FloatingBallValue,
 } from "@prismshadow/penguin-kit";
 
-import { CornerStatus, S } from "@prismshadow/penguin-web/internal";
+import { S } from "@prismshadow/penguin-web/internal";
 import type { SubagentQuestions } from "../lib/waiting-subagents";
 import { useSessionPanelOpener } from "./session-panel-opener";
 import { ShortcutKeys, useSessionShortcuts } from "./session-shortcuts";
@@ -279,7 +280,11 @@ function FloatingLauncher({
               }
             >
               <LayoutGridIcon />
-              {agents && <CornerStatus status="pending" />}
+              {agents && (
+                <CornerMark>
+                  <StatusIcon status="pending" />
+                </CornerMark>
+              )}
             </TooltipTrigger>
             <TooltipContent side={ball.side === "right" ? "left" : "right"}>{label}</TooltipContent>
           </Tooltip>

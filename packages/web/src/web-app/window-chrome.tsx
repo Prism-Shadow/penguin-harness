@@ -19,6 +19,7 @@ import { useLayoutEffect, useRef } from "react";
 import { useNavigate } from "react-router";
 import {
   Button,
+  CornerDot,
   SidebarTrigger,
   TitleBarControl,
   TitleBarControls,
@@ -40,7 +41,6 @@ import {
 } from "../lib/window-bridge";
 import type { WindowBridge } from "../lib/window-bridge";
 import { CommandKbd } from "../components/ui/chord-kbd";
-import { CornerDot } from "../components/ui/corner-mark";
 import { openPalette } from "../lib/palette/palette-store";
 import type { NavNote } from "../lib/nav-note";
 import { ControlIcon } from "./sidebar/nav-icon";

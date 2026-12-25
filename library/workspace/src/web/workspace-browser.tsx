@@ -53,7 +53,7 @@
  * like is drawn on the kit in files/ — the tree pane (`TreePane` over `FileTree`), the preview pane
  * (`PreviewPane`, with `FileEditor` in it while a file is edited), the resizable split
  * between them and the path strip (`FilesPanes`, `FilesToolbar`), the drop feedback
- * (`DropOverlay`), the file menus' entries (`fileMenu`) and the dialogs (`ConfirmDialog`,
+ * (the kit's `FileUploadOverlay`), the file menus' entries (`fileMenu`) and the dialogs (`ConfirmDialog`,
  * `FormDialog`).
  */
 import {
@@ -82,6 +82,7 @@ import {
   Field,
   FieldDescription,
   FieldLabel,
+  FileUploadOverlay,
   Input,
   Segmented,
   SegmentedItem,
@@ -99,6 +100,7 @@ import {
   ExternalLinkIcon,
   FolderOpenIcon,
   MoreHorizontalIcon,
+  PaperclipIcon,
   PenLineIcon,
   PlusIcon,
   RefreshCwIcon,
@@ -211,7 +213,6 @@ import type {
 
 import { WorkspaceTreeView } from "./workspace-tree-view";
 import { ConfirmDialog, FormDialog } from "./files/confirm-dialog";
-import { DropOverlay } from "./files/covers";
 import {
   fileMenu,
   newMenu,
@@ -3157,7 +3158,12 @@ export function WorkspaceBrowser({
           {/* Drop feedback: a dashed frame over the panel and a label naming the directory the
             files will land in. Pure feedback — it keeps the hit test on the rows underneath,
             which is how a folder row can be the target. */}
-          {drag.active && <DropOverlay title={S.files.dropToUpload(dirLabel(drag.targetDir))} />}
+          <FileUploadOverlay
+            open={drag.active}
+            variant="frame"
+            icon={<PaperclipIcon />}
+            title={S.files.dropToUpload(dirLabel(drag.targetDir))}
+          />
         </FilesPanes>
 
         {/* The pickers: the toolbar's (the current directory) and the menu's (the folder it was

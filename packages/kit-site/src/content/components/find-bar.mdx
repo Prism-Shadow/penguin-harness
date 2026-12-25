@@ -74,6 +74,17 @@ Without `useFind`, pass `query`, `index`, `count` and the handlers yourself. Pas
   previewClassName="h-auto"
 />
 
+### More Controls Than Room
+
+Wrap the bar in a `FindBarRow` when it has controls of its own. On a short line, those with `fit="row"` leave it and those with `fit="menu"` come, such as a menu with the same commands.
+
+On the shortest lines, the bar's controls go under the query. `FindBarExtra` is a command beside the bar.
+
+<ComponentPreview
+  name="find-bar-row"
+  previewClassName="h-auto"
+/>
+
 ## Keyboard
 
 | Key                  | Action                     |
@@ -122,6 +133,23 @@ The trailing controls. Pass children to choose your own.
 ### FindBarCount, FindBarMatchCase, FindBarPrevious, FindBarNext, FindBarClose
 
 The controls inside `FindBarControls`. The buttons accept the props of `InputGroupButton`.
+
+### FindBarRow
+
+The line around a bar. It adapts to its own width, not the window's.
+
+### FindBarAction
+
+An icon button of your own among the controls. It accepts the props of `InputGroupButton`. `FindBarMatchCase` accepts `fit` too.
+
+| Prop     | Type              | Default | Description                                         |
+| -------- | ----------------- | ------- | --------------------------------------------------- |
+| `active` | `boolean`         | `false` | Fills the button, for a menu or a scope that is on. |
+| `fit`    | `"row" \| "menu"` | -       | On the line where it fits, or in its place where it doesn't. |
+
+### FindBarExtra
+
+A command beside the bar: its `icon`, and its words on a long line. Give it an `aria-label`.
 
 ### useFind
 

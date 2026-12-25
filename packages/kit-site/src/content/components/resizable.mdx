@@ -63,6 +63,18 @@ Use the `withHandle` prop on `ResizableHandle` to show a visible handle.
 
 <ComponentPreview name="resizable-handle" frame="window" />
 
+## One Panel at a Time
+
+On a narrow page, show one panel and keep the other mounted, with the share it had:
+
+```tsx showLineNumbers fragment
+<ResizablePanel sizing={narrow ? (reading ? "none" : "whole") : "share"} inert={narrow && reading}>
+```
+
+`sizing="own"` gives a panel the `width` of its own style instead of a share of the group; the panels after it take the rest.
+
+With one panel shown, leave the `ResizableHandle` out too: it would stay as a line at the edge.
+
 ## API Reference
 
 See the [react-resizable-panels](https://github.com/bvaughn/react-resizable-panels/tree/main/packages/react-resizable-panels) documentation.

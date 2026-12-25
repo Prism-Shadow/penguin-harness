@@ -2,6 +2,7 @@ import { createHash } from "node:crypto"
 import { readFileSync } from "node:fs"
 import path from "node:path"
 import { describe, expect, it } from "vitest"
+import { emojiFacts } from "../src/lib/emoji-table"
 
 // The emoji data leaves out a tag its own label already contains (gen-emoji-data.mjs). The picker's
 // search (frimousse) keeps an emoji when the query is in its label or in any tag, so a dropped tag
@@ -173,9 +174,9 @@ function search(emojis: Emoji[], query: string) {
 describe.each(["en", "zh"] as const)("emoji search (%s)", (locale) => {
   // The picker puts the shared file and the language's words together by their place in the list.
   const read = (file: string) =>
-    JSON.parse(readFileSync(path.resolve(__dirname, `../src/data/${file}.json`), "utf8")).emojis
-  const shared: Pick<Emoji, "emoji">[] = read("emoji")
-  const words: [string, ...string[]][] = read(`emoji-${locale}`)
+    JSON.parse(readFileSync(path.resolve(__dirname, `../src/data/${file}.json`), "utf8"))
+  const shared: Pick<Emoji, "emoji">[] = emojiFacts(read("emoji"))
+  const words: [string, ...string[]][] = read(`emoji-${locale}`).emojis
   const data = { emojis: words.map(([label, ...tags], i) => ({ ...shared[i]!, label, tags })) }
 
   it("has words for every emoji", () => expect(data.emojis.every((e) => e.emoji && e.label)).toBe(true))

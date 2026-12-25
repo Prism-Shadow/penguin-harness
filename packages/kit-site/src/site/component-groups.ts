@@ -41,13 +41,13 @@ export const componentGroups: { id: string; title: { en: string; zh: string }; s
   {
     id: "data-display",
     title: { en: "Data display", zh: "数据展示" },
-    slugs: ["card", "item", "glide-highlight", "motion-list", "table", "data-table", "badge", "avatar", "typography", "empty", "skeleton", "chart", "description-list", "meta-line", "stat", "sparkline", "clock-face", "animated-number", "elapsed-time", "tree", "org-chart", "file-icon", "icon", "icon-text", "app-icon", "timeline", "entity-card", "board", "image", "clamped-text", "truncate", "keep-room"],
+    slugs: ["card", "item", "glide-highlight", "motion-list", "table", "data-table", "badge", "corner-mark", "avatar", "typography", "empty", "skeleton", "chart", "description-list", "meta-line", "stat", "sparkline", "clock-face", "animated-number", "elapsed-time", "tree", "org-chart", "file-icon", "icon", "icon-text", "app-icon", "timeline", "entity-card", "board", "image", "clamped-text", "match-text", "truncate", "keep-room"],
   },
   { id: "feedback", title: { en: "Feedback", zh: "反馈" }, slugs: ["alert", "progress", "usage-bar", "spinner", "toast", "status", "staged-progress"] },
   {
     id: "overlays",
     title: { en: "Overlays", zh: "浮层" },
-    slugs: ["dialog", "alert-dialog", "sheet", "drawer", "popover", "info-popover", "hover-card", "tooltip", "dropdown-menu", "context-menu", "menubar", "command"],
+    slugs: ["dialog", "alert-dialog", "confirm-dialog", "sheet", "drawer", "popover", "info-popover", "hover-card", "tooltip", "dropdown-menu", "context-menu", "menubar", "command", "listbox"],
   },
   {
     id: "navigation",
@@ -75,7 +75,7 @@ export const componentGroups: { id: string; title: { en: string; zh: string }; s
       "covered-pane",
     ],
   },
-  { id: "content", title: { en: "Content", zh: "内容" }, slugs: ["code-block", "markdown", "diff", "log-view", "code-editor", "mermaid", "math-formula", "html-preview", "find-bar", "editable-text", "citation", "qr-code", "video", "emoji-picker"] },
+  { id: "content", title: { en: "Content", zh: "内容" }, slugs: ["code-block", "markdown", "diff", "log-view", "code-editor", "mermaid", "math-formula", "html-preview", "document-frame", "find-bar", "editable-text", "citation", "qr-code", "video", "emoji-picker"] },
   {
     id: "chat",
     title: { en: "Chat and agent", zh: "对话与 Agent" },
