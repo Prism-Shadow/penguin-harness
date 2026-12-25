@@ -20,6 +20,7 @@ import type { FoundPlace } from "./extract/found";
 import { readFolders, readSkills } from "./extract/skills";
 import { readPinnedPlugins, readWorkspaces, runsOn } from "./extract/workspaces";
 import type { Workspace } from "./extract/workspaces";
+import { buildFootprints, columns } from "./footprints";
 import { buildTrees, noteOf } from "./trees";
 import { REGION_IDS } from "./types";
 import type {
@@ -67,7 +68,6 @@ const PHRASE_LIMIT = { zh: 30, en: 34 } as const;
 /** In characters: a caution or a step of `begin`, one sentence in the detail panel. */
 const SENTENCE_LIMIT = { zh: 45, en: 120 } as const;
 const MOST_STEPS = 3;
-const columns = (text: string) => [...text].length + (text.match(/[\u2e80-\uffef]/g)?.length ?? 0);
 /** Code pages one place links to; its other files stay a path beside their role. */
 const MAX_CODE_LINKS = 8;
 
@@ -228,7 +228,7 @@ export function buildAtlas(
 
   const nodes = drafts.map(({ input, place }): MapNode => {
     const { stat, facts = [], code = [], links = [], source, ...rest } = input;
-    const { wires: _wires, ...written } = rest as typeof rest & { wires?: string[] };
+    const { wires: _wires, owns: _owns, usage: _usage, documents: _documents, ...written } = rest;
     const codePlaces = [
       ...resolve(input.id, code, (ref) => resolver.code(ref)),
       ...(place?.code ?? []).filter((own) => !code.some((ref) => ref.path === own.path)),
@@ -288,6 +288,15 @@ export function buildAtlas(
     budgets,
   );
   errors.push(...troubles.errors);
+  const described = content.nodes.filter((node) => node.owns ?? node.usage ?? node.documents);
+  const { footprints, lines } = buildFootprints(
+    repo,
+    new Map(described.map((node) => [node.id, node])),
+    nodes,
+    workspaces,
+    { trees, wires },
+    errors,
+  );
 
   const guide = readGuide(content.guide, nodes, errors, omissions);
   const named = [
@@ -311,6 +320,8 @@ export function buildAtlas(
       budgets,
       trees,
       wires,
+      footprints,
+      lines,
       guide,
       ...(content.repositories && { repositories: content.repositories }),
     },

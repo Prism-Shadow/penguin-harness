@@ -1,6 +1,7 @@
 /** The Skills in the repository, and the folders at its root. */
 import fs from "node:fs";
 import path from "node:path";
+import { parseFrontmatter } from "../../../../skills/src/vendor/vercel-skills/frontmatter";
 
 export interface FoundSkill {
   /** The plugin's directory, or `.agents` for the Skills of people's own coding agents. */
@@ -11,14 +12,6 @@ export interface FoundSkill {
   description: string;
 }
 
-/** The `description` of a SKILL.md: plain, quoted, or folded over the lines below it. */
-function descriptionOf(text: string): string {
-  const head = /^---\n([\s\S]*?)\n---/.exec(text)?.[1] ?? "";
-  const value = /^description:[ \t]*(?:[>|][+-]?[ \t]*\n)?([^\n]*(?:\n[ \t]+[^\n]*)*)/m.exec(head);
-  const joined = (value?.[1] ?? "").replace(/\s+/g, " ").trim();
-  return /^(["']).*\1$/.test(joined) ? joined.slice(1, -1) : joined;
-}
-
 export function readSkills(repo: string): FoundSkill[] {
   return fs
     .globSync(["plugins/*/skills/*/SKILL.md", ".agents/skills/*/SKILL.md"], { cwd: repo })
@@ -26,11 +19,12 @@ export function readSkills(repo: string): FoundSkill[] {
     .sort()
     .map((file) => {
       const dir = path.posix.dirname(file);
+      const { data } = parseFrontmatter(fs.readFileSync(path.join(repo, file), "utf8"));
       return {
         owner: file.startsWith("plugins/") ? file.split("/")[1]! : ".agents",
         name: path.posix.basename(dir),
         dir,
-        description: descriptionOf(fs.readFileSync(path.join(repo, file), "utf8")),
+        description: String(data.description ?? ""),
       };
     });
 }
