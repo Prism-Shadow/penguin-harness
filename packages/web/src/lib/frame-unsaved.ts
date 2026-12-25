@@ -14,7 +14,7 @@
  * ({@link leaveRunningPages}), the window's close or reload and a quit.
  */
 import { useEffect, useState, type RefObject } from "react";
-import { clearUnsaved, confirmDiscard, markUnsaved } from "@prismshadow/penguin-ui";
+import { clearUnsaved, confirmDiscard, markUnsaved } from "@prismshadow/penguin-kit";
 import { setCloseGuard } from "./dock-close-guard";
 import { useAskBeforeLeaving } from "./use-ask-before-leaving";
 import "./unsaved/join-forms";

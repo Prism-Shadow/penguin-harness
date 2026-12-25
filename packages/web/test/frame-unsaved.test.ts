@@ -6,7 +6,7 @@
  */
 import { createElement as h, Fragment, useRef } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { hasUnsaved } from "@prismshadow/penguin-ui";
+import { hasUnsaved } from "@prismshadow/penguin-kit";
 import { endWhenAllowed } from "../src/lib/dock-close-guard";
 import {
   hasUnsavedPages,
