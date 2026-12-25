@@ -112,7 +112,9 @@ describe.each(forms)("an image shipped as $form", ({ ship }) => {
     const dir = path.join(temp(), "release-image");
     const first = imageAt(dir, await ship("export const cli = 1;\n"));
     await first.ready();
+    // Left by processes that died; in a container the next one often has the same number.
     fs.mkdirSync(path.join(dir, ".staging-1-0123456789abcdef"));
+    fs.mkdirSync(path.join(dir, `.staging-${process.pid}-0123456789abcdef`));
     await first.dropOlder();
     expect(first.plan()).not.toBeNull();
     expect(fs.readdirSync(dir)).toHaveLength(1);
@@ -127,6 +129,18 @@ it("has no version to name before it is unpacked when its release names none", a
   expect(image.version()).toBeNull();
   await image.ready();
   expect(image.version()).toMatch(/^9\.9\.9\+hmr\./);
+});
+
+it("goes on saying the version that runs when an update replaces the program under it", async () => {
+  const file = body("export const cli = 1;\n");
+  const image = imageAt(path.join(temp(), "release-image"), file);
+  const version = image.version();
+  fs.copyFileSync(
+    body("export const cli = 2;\n").replace(/\.gz$/, ".json"),
+    file.replace(/\.gz$/, ".json"),
+  );
+  expect(image.version()).toBe(version);
+  expect(imageAt(path.join(temp(), "release-image"), file).version()).not.toBe(version);
 });
 
 it("is unpacked once for two needs at the same moment", async () => {
