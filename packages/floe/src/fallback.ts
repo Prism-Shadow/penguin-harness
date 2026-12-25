@@ -78,6 +78,8 @@ const WORDS = {
     trials: "Trials passed",
     situations: "Situations handled",
     notHandled: "Situations the first result did not handle",
+    corrected: "What was corrected",
+    stillOpen: "Situations still not handled",
     reasons: "Why not adopted",
     untested: (n: number) =>
       `${n} ${n === 1 ? "file was" : "files were"} changed without a test since then.`,
@@ -119,6 +121,8 @@ const WORDS = {
     trials: "通过的测试",
     situations: "能应对的情境",
     notHandled: "初版没能应对的情境",
+    corrected: "改正了什么",
+    stillOpen: "仍未能应对的情境",
     reasons: "未采用的原因",
     untested: (n: number) => `此后有 ${n} 个文件未经测试就改过。`,
   },
@@ -415,6 +419,8 @@ class Writer {
     const last = props.best ?? versions.length - 1;
     // A run that kept its version had reviewers and no judges.
     const kept = props.outcome === "kept";
+    // Good already and measured in situations: what was wrong in it is put right, the rest is left.
+    const good = kept && props.situations === true;
     // Only a row marked as measured is: with none, one line over the table says that every point is
     // an opinion; with some, each other criterion says that people scored it.
     const tested =
@@ -477,7 +483,7 @@ class Writer {
     const gains =
       better.length === 0
         ? ""
-        : `${words.better}${words.colon.trimEnd()}\n\n${better
+        : `${good ? words.corrected : words.better}${words.colon.trimEnd()}\n\n${better
             .map(({ what, before, after }) => `- ${what}${words.colon}${before} → ${after}`)
             .join("\n")}`;
     const turnedDown = versions.flatMap(({ name, reason }) =>
@@ -495,7 +501,7 @@ class Writer {
     const why =
       causes.length === 0
         ? ""
-        : `${props.situations ? words.notHandled : words.causes}${words.colon.trimEnd()}\n\n${causes.map((cause) => `- ${cause}`).join("\n")}`;
+        : `${good ? words.stillOpen : props.situations ? words.notHandled : words.causes}${words.colon.trimEnd()}\n\n${causes.map((cause) => `- ${cause}`).join("\n")}`;
     const saved =
       lesson === undefined
         ? ""

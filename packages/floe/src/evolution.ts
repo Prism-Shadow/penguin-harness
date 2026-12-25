@@ -448,8 +448,13 @@ export function evolutionSentence(props: FloeEvolutionProps, lang: FloeLang): st
     }
     case "kept":
       // Full marks say what this review found, not that the answer is beyond question.
-      if (props.situations)
+      if (props.situations) {
+        if (props.better.length > 0)
+          return zh
+            ? `结果本来就很好${inside}，说错的地方已经改正。${stays}`
+            : `The result was good already${inside}, and what was wrong in it is corrected.${stays}`;
         return zh ? `未作改动${inside}。${stays}` : `Nothing was changed${inside}.${stays}`;
+      }
       if (total !== null && total.from === total.max) {
         return zh
           ? `这次评审没有丢分，未作改动。${stays}`

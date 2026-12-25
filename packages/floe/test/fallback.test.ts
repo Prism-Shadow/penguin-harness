@@ -95,6 +95,21 @@ describe("a reply where blocks cannot be drawn", () => {
     expect(run('phase="verify" best="Round 1"', "zh")).toContain("能应对的情境：29 → 35 / 40");
   });
 
+  it("says what was put right in a result that was good already, and what was left", () => {
+    const good = (rest: string, lang: "en" | "zh" = "en"): string =>
+      toFallback(
+        `<Evolution phase="done" outcome="kept" versions={["First"]} best="First" situations={{passed: [57], total: 60}} causes={["No name is given."]} ${rest} />`,
+        { lang },
+      );
+    const mended = `better={[{what: "When does the money arrive", before: "in a week", after: "in 14 days"}]}`;
+    expect(good(mended)).toContain("what was wrong in it is corrected");
+    expect(good(mended)).toMatch(/What was corrected:[^]*in a week → in 14 days/);
+    expect(good(mended)).toMatch(/Situations still not handled:[^]*No name is given/);
+    expect(good(mended)).not.toContain("Nothing was changed");
+    expect(good("")).toContain("Nothing was changed");
+    expect(good(mended, "zh")).toContain("说错的地方已经改正");
+  });
+
   it("says what a check found, never that its score is a pass", () => {
     const run = (check: string, outcome = "improved", lang: "en" | "zh" = "en"): string =>
       toFallback(`<Evolution phase="done" outcome="${outcome}" check={${check}} />`, { lang });

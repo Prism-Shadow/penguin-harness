@@ -37,7 +37,13 @@ export interface FloeStrings {
   evolution: {
     name: string;
     running: string;
-    outcome: { improved: string; kept: string; rolled_back: string; better: string };
+    outcome: {
+      improved: string;
+      kept: string;
+      rolled_back: string;
+      better: string;
+      corrected: string;
+    };
     /** Under the outcome of an upgrade that was taken back after the report. */
     undone: string;
     undoneTag: string;
@@ -77,6 +83,13 @@ export interface FloeStrings {
       result: Pick<FloeStrings["evolution"]["result"], "improved" | "notHigher" | "checkWorse"> & {
         kept: string;
       };
+      /** Another task is still scored in points, and says so beside the situations. */
+      outOfPoints: (max: string) => string;
+      /** Of a result that was good already and had something wrong put right in it. */
+      mended: string;
+      /** Over what was put right in it, and over what was left. */
+      corrected: string;
+      open: string;
     };
     /** Over what is better in words, and before each of its two states where they are read out. */
     gains: string;
@@ -89,7 +102,7 @@ export interface FloeStrings {
     agentsMd: string;
     chart: (rounds: boolean) => string;
     /** Over the chart: what its points are, whose task they are about, and the axis. */
-    axis: (rounds: boolean, harder: boolean) => string;
+    axis: (rounds: boolean, harder: boolean, max: string) => string;
     /** Beside the mark of the chart's line, and where a refused result scored above that line. */
     bestOf: (score: string) => string;
     inUse: (score: string) => string;
@@ -173,6 +186,7 @@ export const FLOE_STRINGS: Readonly<Record<FloeLang, FloeStrings>> = {
         kept: "Unchanged",
         rolled_back: "Rolled back",
         better: "Better result",
+        corrected: "Corrected",
       },
       undone: "This upgrade was undone later. The report shows the run as it was.",
       undoneTag: "Undone",
@@ -215,8 +229,7 @@ export const FLOE_STRINGS: Readonly<Record<FloeLang, FloeStrings>> = {
       situations: {
         score: "Situations handled",
         chart: (rounds) => `Situations handled by ${rounds ? "round" : "version"}`,
-        axis: (rounds) =>
-          `Situations handled by ${rounds ? "round" : "version"}, % of those it was tried in`,
+        axis: (_rounds, _harder, max) => `Situations handled, of ${max}`,
         outOf: (max) => `of ${max}`,
         causes: "Situations the first result did not handle",
         result: {
@@ -227,6 +240,10 @@ export const FLOE_STRINGS: Readonly<Record<FloeLang, FloeStrings>> = {
           checkWorse: (_, v) =>
             `The result is better here but lower on a similar task, so ${staysEn(v)}`,
         },
+        outOfPoints: (max) => `of ${max} points`,
+        mended: "The result was good already, and what was wrong in it is corrected",
+        corrected: "What was corrected",
+        open: "Situations still not handled",
       },
       scoreHarder: "Score on the harder task",
       gains: "What is better in your result",
@@ -307,7 +324,13 @@ export const FLOE_STRINGS: Readonly<Record<FloeLang, FloeStrings>> = {
     evolution: {
       name: "自进化",
       running: "进行中",
-      outcome: { improved: "已升级", kept: "未改动", rolled_back: "已退回", better: "结果更好" },
+      outcome: {
+        improved: "已升级",
+        kept: "未改动",
+        rolled_back: "已退回",
+        better: "结果更好",
+        corrected: "已改正",
+      },
       undone: "这次升级后来已撤销，报告保留当时的记录。",
       undoneTag: "已撤销",
       details: "详情",
@@ -346,7 +369,7 @@ export const FLOE_STRINGS: Readonly<Record<FloeLang, FloeStrings>> = {
       situations: {
         score: "能应对的情境",
         chart: (rounds) => (rounds ? "各轮能应对的情境" : "各版本能应对的情境"),
-        axis: (rounds) => `${rounds ? "各轮能应对的情境" : "各版本能应对的情境"}，占试用情境的 %`,
+        axis: (_rounds, _harder, max) => `能应对的情境，共 ${max} 个`,
         outOf: (max) => `共 ${max} 个`,
         causes: "初版没能应对的情境",
         result: {
@@ -355,6 +378,10 @@ export const FLOE_STRINGS: Readonly<Record<FloeLang, FloeStrings>> = {
           notHigher: (v) => `第二版没有应对更多情境，${staysZh(v)}`,
           checkWorse: (_, v) => `这次的结果更好，但同类题变差了，${staysZh(v)}`,
         },
+        outOfPoints: (max) => `满分 ${max} 分`,
+        mended: "结果本来就很好，说错的地方已经改正",
+        corrected: "改正了什么",
+        open: "仍未能应对的情境",
       },
       scoreHarder: "更难那道题的得分",
       gains: "你的结果好在哪里",

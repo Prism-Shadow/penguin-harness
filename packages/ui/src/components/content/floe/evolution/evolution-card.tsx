@@ -41,9 +41,10 @@ import type { EvolutionState, EvolutionView } from "./evolution-model";
 import { ScoreChart, figure, scoreSeries } from "./score-chart";
 import { ScoreTable } from "./score-table";
 
-type Outcome = Exclude<EvolutionState, "running" | "result"> | "better";
+type Outcome = Exclude<EvolutionState, "running" | "result"> | "better" | "corrected";
 const OUTCOME: Readonly<Record<Outcome, ToneName>> = {
   better: "success",
+  corrected: "success",
   improved: "success",
   rolled_back: "attention",
   kept: "neutral",
@@ -53,7 +54,7 @@ function sentenceOf(
   view: EvolutionView,
   t: FloeStrings["evolution"],
   version: string | undefined,
-  { agent, check, task, situations }: FloeEvolutionProps,
+  { agent, better, check, task, situations }: FloeEvolutionProps,
 ): string {
   if (view.state === "running") return t.doing[view.stage ?? "baseline"];
   if (view.state === "result") return t.result.confirmed;
@@ -70,7 +71,7 @@ function sentenceOf(
   if (view.state === "improved") return t.result.improved(task !== undefined, version);
   // Full marks say what this review found, not that the answer is beyond question.
   const { total } = view;
-  if (situations) return t.result.kept;
+  if (situations) return better.length > 0 ? t.situations.mended : t.result.kept;
   if (view.state === "kept" && total?.from !== undefined && total.from >= total.max) {
     return t.result.noPointsLost;
   }
@@ -109,6 +110,8 @@ export function EvolutionCard({
       : undefined;
   const { agent, better, task, lesson, check, causes, untested } = props;
   const harder = task !== undefined;
+  // A result that was good already has no second version, and what was wrong in it is put right.
+  const good = state === "kept" && props.situations === true;
   // The later score counts where its result is in use, whatever became of the version.
   const holds = state !== "rolled_back" || view.betterOnly;
   const found = evolutionCheckResult(props);
@@ -128,7 +131,9 @@ export function EvolutionCard({
         ? "kept"
         : state === "result" || view.betterOnly
           ? "better"
-          : state;
+          : good && better.length > 0
+            ? "corrected"
+            : state;
   const checked = check !== undefined && (
     <Fact title={check.kind === "retest" ? e.retest : e.sibling}>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -136,7 +141,9 @@ export function EvolutionCard({
         {check.from !== undefined && check.to !== undefined && (
           <span className="font-medium whitespace-nowrap tabular-nums">
             <FromTo from={figure(check.from)} to={figure(check.to)} />{" "}
-            <span className="font-normal text-fg-muted">{e.outOf(figure(check.max))}</span>
+            <span className="font-normal text-fg-muted">
+              {(props.situations ? e.situations.outOfPoints : e.outOf)(figure(check.max))}
+            </span>
           </span>
         )}
         {found !== undefined && (
@@ -159,11 +166,20 @@ export function EvolutionCard({
   const stale = untested !== undefined && untested > 0;
   // The one row of such a report is the chart; a table would say the same once more.
   const tabled = scored && !props.situations;
+  const reasoned = causes.length > 0 && (
+    <Fact title={good ? e.situations.open : e.causes}>
+      <ul className="floe-list">
+        {causes.map((cause, i) => (
+          <li key={i}>{cause}</li>
+        ))}
+      </ul>
+    </Fact>
+  );
   const detailed =
     tabled ||
     reasons.length > 0 ||
     (check !== undefined && !checkDecides && !versionOnly) ||
-    causes.length > 0 ||
+    (causes.length > 0 && !good) ||
     (stale && !versionOnly);
 
   return (
@@ -271,7 +287,13 @@ export function EvolutionCard({
         </div>
       )}
 
-      {better.length > 0 && <Gains title={harder ? e.gainsHarder : e.gains} gains={better} />}
+      {better.length > 0 && (
+        <Gains
+          title={good ? e.situations.corrected : harder ? e.gainsHarder : e.gains}
+          gains={better}
+        />
+      )}
+      {good && reasoned}
 
       {opinion !== undefined && total !== undefined && state !== "running" && (
         <div className="floe-note">{e.opinion(state === "kept", opinion.testPossible)}</div>
@@ -282,7 +304,8 @@ export function EvolutionCard({
           versions={versions}
           series={series}
           inUse={view.inUse}
-          title={e.axis(rounds, harder)}
+          title={e.axis(rounds, harder, figure(series[0]!.score.max))}
+          counted={props.situations === true}
         />
       )}
       {checkDecides && view.betterOnly && !versionOnly && checked}
@@ -330,15 +353,7 @@ export function EvolutionCard({
             </Fact>
           )}
           {!checkDecides && checked}
-          {causes.length > 0 && (
-            <Fact title={e.causes}>
-              <ul className="floe-list">
-                {causes.map((cause, i) => (
-                  <li key={i}>{cause}</li>
-                ))}
-              </ul>
-            </Fact>
-          )}
+          {!good && reasoned}
           {stale && <div className="floe-note">{e.untested(untested)}</div>}
         </FloeDetails>
       )}
