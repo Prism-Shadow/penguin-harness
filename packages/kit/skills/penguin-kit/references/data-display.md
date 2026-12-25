@@ -183,7 +183,7 @@ import { MotionItem, MotionList } from "@prismshadow/penguin-kit"
 
 Rows and columns of data, with an optional caption and footer.
 
-- Exports: `Table`, `TableHeader`, `TableBody`, `TableFooter`, `TableHead`, `TableRow`, `TableCell`, `TableCaption`
+- Exports: `Table`, `TableHeader`, `TableBody`, `TableFooter`, `TableHead`, `TableRow`, `TableCell`, `TableRowButton`, `TableCaption`
 - Full page, every example's source inline: `/docs/components/table.md` on the kit site
 
 ### Usage
@@ -777,6 +777,30 @@ import { Icon } from "@prismshadow/penguin-kit"
 ```tsx
 <Icon name="settings" />
 ```
+
+## Icon Text
+
+An icon with a few words or a figure beside it: a count, a link out, a reason.
+
+- Exports: `IconText`
+- Full page, every example's source inline: `/docs/components/icon-text.md` on the kit site
+
+### Usage
+
+```tsx
+import { IconText } from "@prismshadow/penguin-kit"
+import { UsersIcon } from "lucide-react"
+```
+
+```tsx
+<IconText icon={<UsersIcon />} label="Agents that use it">
+  3
+</IconText>
+```
+
+A figure alone does not say what it counts. Give it a `label`: it shows in a tooltip, and a screen reader reads it after the figure.
+
+For several facts on one line, use [Meta Line](data-display.md#meta-line).
 
 ## App Icon
 

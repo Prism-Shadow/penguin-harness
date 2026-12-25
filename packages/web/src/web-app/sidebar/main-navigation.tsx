@@ -12,6 +12,8 @@ import {
   SidebarMenuSub,
   SidebarMenuSubButton,
   SidebarMenuSubItem,
+  SidebarOpenOnly,
+  SidebarRailOnly,
   cn,
 } from "@prismshadow/penguin-kit";
 import { navChildKeysFor, navKeysFor } from "../../lib/nav-pages";
@@ -225,9 +227,9 @@ export function createMainSidebarNavigation(
                 <>
                   <DestinationIcon name={icon} app={app} />
                   {note !== null && (
-                    <span data-only="rail" className="absolute inset-0">
+                    <SidebarRailOnly render={<span />} className="absolute inset-0">
                       <CornerDot row />
-                    </span>
+                    </SidebarRailOnly>
                   )}
                 </>
               }
@@ -258,7 +260,7 @@ export function createMainSidebarNavigation(
         )}
         {children !== undefined && children.length > 0 && (
           /* A child is a plain indented row under its parent, the open sidebar's alone. */
-          <SidebarMenuSub data-only="open">
+          <SidebarOpenOnly render={<SidebarMenuSub />}>
             {children.map((child) => {
               if (child.to === null)
                 return (
@@ -290,7 +292,7 @@ export function createMainSidebarNavigation(
                 </SidebarMenuSubItem>,
               );
             })}
-          </SidebarMenuSub>
+          </SidebarOpenOnly>
         )}
       </SidebarMenuItem>,
     );

@@ -22,7 +22,7 @@ import {
   Input,
   PasswordInput,
 } from "@prismshadow/penguin-kit";
-import type { Failure } from "@prismshadow/penguin-ui";
+import type { Failure } from "@prismshadow/penguin-web/internal";
 import { S, failureWords, focusFirstInvalid } from "@prismshadow/penguin-web/internal";
 import { FormDialog, useDialogForm } from "./agent-forms";
 import { ConfirmDialog } from "./kit-parts";
@@ -120,6 +120,7 @@ function VaultAddForm({ existingKeys, onAdd, onClose }: VaultAddDialogProps) {
               aria-invalid={keyInvalid || undefined}
               aria-describedby={`${keyId}-under`}
               value={form.draft.key}
+              readOnly={busy}
               onChange={(e) => edit({ key: e.target.value })}
               className="font-mono"
               placeholder="OPENAI_API_KEY"
@@ -138,6 +139,7 @@ function VaultAddForm({ existingKeys, onAdd, onClose }: VaultAddDialogProps) {
               required
               aria-invalid={valueError !== undefined || undefined}
               value={form.draft.value}
+              readOnly={busy}
               onChange={(e) => edit({ value: e.target.value })}
               className="font-mono"
               autoComplete="off"

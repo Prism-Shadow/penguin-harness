@@ -2,7 +2,7 @@
  * The two shapes of form an Agent's page has: a card with its own Save and Reset row, and a dialog
  * that writes on its button and asks before typed words are thrown away.
  */
-import { useRef, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import {
   Button,
   Dialog,
@@ -33,30 +33,17 @@ export function useCardForm<T>(
   write: (draft: T, baseline: T) => Promise<T | null>,
   normalize?: (draft: T) => unknown,
 ): CardForm<T> {
-  // While a save runs the form goes on comparing with what was stored at the press. The page renews
-  // `stored` before the save has ended: the old text typed back would then pass for no edit at all,
-  // and the text that was sent would take its place.
-  const [atPress, setAtPress] = useState<{ stored: T } | null>(null);
-  const form = useFormDraft(
-    atPress === null ? stored : atPress.stored,
-    normalize === undefined ? {} : { normalize },
-  );
-  const latest = useRef(form.draft);
-  latest.current = form.draft;
+  const form = useFormDraft(stored, normalize === undefined ? {} : { normalize });
+  const [busy, setBusy] = useState(false);
   const submit = async () => {
-    const sent = form.draft;
-    setAtPress({ stored });
+    setBusy(true);
     try {
-      const now = await write(sent, form.baseline);
-      if (now === null) return;
-      const typed = latest.current;
-      form.adopt(now);
-      if (typed !== sent) form.setDraft(typed);
+      await form.save((draft) => write(draft, form.baseline));
     } finally {
-      setAtPress(null);
+      setBusy(false);
     }
   };
-  return { form, busy: atPress !== null, submit };
+  return { form, busy, submit };
 }
 
 /** The card's Save and Reset, there while something is unsaved. */

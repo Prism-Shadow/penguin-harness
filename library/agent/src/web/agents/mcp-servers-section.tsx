@@ -43,8 +43,8 @@ import {
 } from "@prismshadow/penguin-kit";
 import { PlugIcon } from "lucide-react";
 import { CableIcon } from "kubai-icons-react/line";
+import type { Failure } from "@prismshadow/penguin-web/internal";
 import { toastSuccess } from "@prismshadow/penguin-ui";
-import type { Failure } from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
 import type { McpServerTestResponse } from "@prismshadow/penguin-server/api";
 import type { AgentConfigResponse } from "@prismshadow/penguin-library-agent/types";

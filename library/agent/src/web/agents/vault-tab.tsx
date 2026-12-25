@@ -21,7 +21,7 @@ import {
 } from "@prismshadow/penguin-kit";
 import { TriangleAlertIcon } from "lucide-react";
 import { KeyRoundIcon } from "kubai-icons-react/line";
-import type { Failure } from "@prismshadow/penguin-ui";
+import type { Failure } from "@prismshadow/penguin-web/internal";
 import * as api from "@prismshadow/penguin-web/internal";
 import {
   S,

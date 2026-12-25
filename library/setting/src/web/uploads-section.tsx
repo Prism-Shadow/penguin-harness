@@ -26,8 +26,10 @@ import {
   NumberInputGroup,
   NumberInputIncrement,
   NumberInputInput,
+  useFormDraft,
+  useSaving,
 } from "@prismshadow/penguin-kit";
-import { toastSuccess, useFormDraft, useSaving } from "@prismshadow/penguin-ui";
+import { toastSuccess } from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
 import {
   ApiError,
@@ -220,11 +222,12 @@ export function UploadsSection() {
     setBusy(true);
     setRangeError(null);
     try {
-      const res = await api.adminPutSettings({
-        attachmentMaxMb: limits.max,
-        attachmentTotalMb: limits.total,
+      const { max: attachmentMaxMb, total: attachmentTotalMb } = limits;
+      await form.save(async () => {
+        const res = await api.adminPutSettings({ attachmentMaxMb, attachmentTotalMb });
+        setSettings(res.settings);
+        return stored(res.settings);
       });
-      adopt(res.settings);
       setSubmitted(false);
       // The composer reads the limits from /api/me, so re-pull them: without this the tab that
       // just raised the cap would keep refusing files at the old number until the next reload.

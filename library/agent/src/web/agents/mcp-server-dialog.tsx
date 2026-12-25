@@ -49,7 +49,8 @@ import {
   Textarea,
 } from "@prismshadow/penguin-kit";
 import { CircleAlertIcon, KeyRoundIcon, PlugIcon } from "lucide-react";
-import { toastSuccess, useFormDraft, useGuardedClose, type Failure } from "@prismshadow/penguin-ui";
+import type { Failure } from "@prismshadow/penguin-web/internal";
+import { toastSuccess, useFormDraft, useGuardedClose } from "@prismshadow/penguin-ui";
 
 import * as api from "@prismshadow/penguin-web/internal";
 import {

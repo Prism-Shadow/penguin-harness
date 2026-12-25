@@ -36,7 +36,7 @@ import {
   useLocation,
   useRouteError,
 } from "react-router";
-import { exceptionReport, openReport, setReportRoute } from "@prismshadow/penguin-ui";
+import { exceptionReport, openReport, setReportRoute } from "../lib/report";
 import {
   Button,
   Empty,

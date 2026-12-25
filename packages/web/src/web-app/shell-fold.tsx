@@ -90,7 +90,7 @@ class Fold {
       hold?.();
       return;
     }
-    this.shell.setAttribute("data-folding", "");
+    this.mark(true);
     this.oneFoot(folded ? "open" : "rail");
     const edge = (this.edge = edgeOf(this.card));
     // The card's motion is cancelled when it turns back, which is another turn, and when the card is
@@ -143,6 +143,12 @@ class Fold {
       // Cancelled: `turn` sees to that.
       () => undefined,
     );
+  }
+
+  /** On the shell for the app's own rules, and on the kit's column: it shows both its states then. */
+  private mark(folding: boolean): void {
+    for (const el of [this.shell, this.shell.querySelector('[data-slot="sidebar-column"]')])
+      el?.toggleAttribute("data-folding", folding);
   }
 
   private later(then: () => void): void {
@@ -240,7 +246,7 @@ class Fold {
   private rest(): void {
     this.passFocus();
     if (this.folded) this.listPlace();
-    this.shell.removeAttribute("data-folding");
+    this.mark(false);
     this.oneFoot(null);
     this.shell.removeAttribute("data-page-folding");
     for (const part of this.parts) part.cancel();
