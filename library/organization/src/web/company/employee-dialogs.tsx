@@ -71,14 +71,12 @@ import {
   Spinner,
   Textarea,
   toast,
-} from "@prismshadow/penguin-kit";
-import { ChevronDownIcon, TerminalIcon } from "lucide-react";
-import {
   discardUnsaved,
   useFormDraft,
   useGuardedClose,
   useUnsavedChanges,
-} from "@prismshadow/penguin-ui";
+} from "@prismshadow/penguin-kit";
+import { ChevronDownIcon, TerminalIcon } from "lucide-react";
 import {
   api,
   ApiError,
