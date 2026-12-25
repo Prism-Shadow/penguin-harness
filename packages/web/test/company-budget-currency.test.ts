@@ -40,6 +40,7 @@ const CEO: OrgEmployeeItem = {
   agentId: "acme_ceo",
   name: "Ceo",
   title: "CEO",
+  reportsTo: null,
   workspace: "ceo",
   budget: 100,
   state: "idle",
