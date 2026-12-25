@@ -13,6 +13,12 @@ import { parse as parseToml } from "smol-toml";
 /** `period` lower bound: below 5 minutes is treated as an invalid file (guards against runaway high-frequency tasks). */
 export const MIN_PERIOD_MS = 5 * 60_000;
 
+const DAY_MS = 86_400_000;
+
+/** The days a daily task may be kept to, as `days` writes them, from Sunday (as Date counts them). */
+export const SCHEDULE_DAYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"] as const;
+export type ScheduleDay = (typeof SCHEDULE_DAYS)[number];
+
 /** A parsed schedule definition (the filename minus `.toml` is its identity). */
 export interface ScheduleDefinition {
   name: string;
@@ -30,6 +36,8 @@ export interface ScheduleDefinition {
   period?: string;
   /** Trigger period (ms); undefined means a one-shot task. */
   periodMs?: number;
+  /** A daily task fires only on these days of the week, counted at the offset `start_at` is written with. */
+  days?: ScheduleDay[];
   /** End time (epoch ms); no more triggers once past it. */
   endAtMs?: number;
   /** The target Session to bind to; defaults to creating a new Session each time. */
@@ -64,7 +72,9 @@ export function parsePeriod(raw: string): number | null {
 function parseInstant(value: unknown): { ms: number; raw: string } | null {
   if (value instanceof Date) {
     const ms = value.getTime();
-    return Number.isNaN(ms) ? null : { ms, raw: value.toISOString() };
+    // A TOML date and time without an offset was read as UTC: its text says so from here on.
+    const raw = value.toISOString().replace(/(T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?)$/, "$1Z");
+    return Number.isNaN(ms) ? null : { ms, raw };
   }
   if (typeof value !== "string") return null;
   const ms = Date.parse(value);
@@ -110,6 +120,17 @@ export function parseScheduleFile(name: string, raw: string): ScheduleParseResul
     if (ms < MIN_PERIOD_MS) return { ok: false, error: "period is below the 5m minimum" };
     period = t["period"].trim();
     periodMs = ms;
+  }
+
+  let days: ScheduleDay[] | undefined;
+  if (t["days"] !== undefined) {
+    const written: unknown = t["days"];
+    if (!Array.isArray(written) || written.length === 0)
+      return { ok: false, error: `days must be a list such as ["mon", "fri"]` };
+    if (!written.every((day) => SCHEDULE_DAYS.some((known) => known === day)))
+      return { ok: false, error: `days may only hold ${SCHEDULE_DAYS.join(", ")}` };
+    if (periodMs !== DAY_MS) return { ok: false, error: `days needs period = "1d"` };
+    days = SCHEDULE_DAYS.filter((day) => written.includes(day));
   }
 
   let endAt: { ms: number; raw: string } | undefined;
@@ -183,6 +204,7 @@ export function parseScheduleFile(name: string, raw: string): ScheduleParseResul
       startAtMs: startAt.ms,
       ...(period !== undefined ? { period } : {}),
       ...(periodMs !== undefined ? { periodMs } : {}),
+      ...(days !== undefined ? { days } : {}),
       ...(endAt !== undefined ? { endAt: endAt.raw, endAtMs: endAt.ms } : {}),
       ...(sessionId !== undefined ? { sessionId } : {}),
       ...(workspace !== undefined ? { workspace } : {}),
@@ -193,15 +215,68 @@ export function parseScheduleFile(name: string, raw: string): ScheduleParseResul
 }
 
 /**
+ * What the clock `start_at` is written with is ahead of UTC, in ms: its own offset (`+08:00`, `Z`),
+ * or this machine's where it names none, which is how its time was read.
+ */
+function offsetMs(def: ScheduleDefinition): number {
+  // A bare date is midnight in UTC.
+  if (/^\d{4}-\d{2}-\d{2}$/.test(def.startAt)) return 0;
+  const m = /T.*?(?:Z|([+-])(\d{2}):?(\d{2}))$/i.exec(def.startAt.replace(" ", "T"));
+  if (m === null) return -new Date(def.startAtMs).getTimezoneOffset() * 60_000;
+  if (m[1] === undefined) return 0;
+  return (m[1] === "-" ? -1 : 1) * (Number(m[2]) * 60 + Number(m[3])) * 60_000;
+}
+
+/** An instant as text on a clock that many minutes ahead of UTC, by default this machine's: `…T07:00:00+08:00`. */
+export function writtenAt(ms: number, ahead = -new Date(ms).getTimezoneOffset()): string {
+  const two = (n: number) => String(Math.floor(n)).padStart(2, "0");
+  const wall = new Date(ms + ahead * 60_000).toISOString().replace(/(\.000)?Z$/, "");
+  const size = Math.abs(ahead);
+  return `${wall}${ahead < 0 ? "-" : "+"}${two(size / 60)}:${two(size % 60)}`;
+}
+
+/**
+ * What a save writes for `days`. An empty list takes them away. A save that leaves them out comes
+ * from a page or a tool that doesn't know them: a task that is still daily keeps the stored ones,
+ * and its start keeps the offset they are counted at.
+ */
+export function savedDays<T extends { startAt: string; period?: string; days?: ScheduleDay[] }>(
+  sent: T,
+  stored: ScheduleDefinition | undefined,
+): T {
+  const { days, ...rest } = sent;
+  if (days !== undefined) return days.length > 0 ? sent : (rest as T);
+  const startAtMs = Date.parse(sent.startAt);
+  if (
+    stored?.days === undefined ||
+    Number.isNaN(startAtMs) ||
+    parsePeriod(sent.period ?? "") !== DAY_MS
+  )
+    return sent;
+  return { ...sent, startAt: writtenAt(startAtMs, offsetMs(stored) / 60_000), days: stored.days };
+}
+
+/** The nearest slot on one of the task's days, from `slotMs` on in steps of `stepMs` (a day either way). */
+function onItsDay(def: ScheduleDefinition, slotMs: number, stepMs: number): number {
+  if (def.days === undefined) return slotMs;
+  const offset = offsetMs(def);
+  let slot = slotMs;
+  // A week holds every day, and `days` is never empty.
+  while (!def.days.includes(SCHEDULE_DAYS[new Date(slot + offset).getUTCDay()]!)) slot += stepMs;
+  return slot;
+}
+
+/**
  * Step from `start_at` by `period` and return the most recent scheduled time not later
- * than `nowMs`; null if `start_at` hasn't been reached yet. A one-shot task's only slot
- * is `start_at` itself.
+ * than `nowMs`; null if `start_at` hasn't been reached yet, or no day of `days` has come since.
+ * A one-shot task's only slot is `start_at` itself.
  */
 export function latestSlotAt(def: ScheduleDefinition, nowMs: number): number | null {
   if (nowMs < def.startAtMs) return null;
   if (def.periodMs === undefined) return def.startAtMs;
   const k = Math.floor((nowMs - def.startAtMs) / def.periodMs);
-  return def.startAtMs + k * def.periodMs;
+  const slot = onItsDay(def, def.startAtMs + k * def.periodMs, -DAY_MS);
+  return slot < def.startAtMs ? null : slot;
 }
 
 /** Whether a scheduled slot still falls within the `[start_at, end_at]` window (always true if there's no end_at). */
@@ -224,5 +299,6 @@ export function nextSlotAfter(def: ScheduleDefinition, nowMs: number): number | 
     const k = Math.floor((nowMs - def.startAtMs) / def.periodMs) + 1;
     next = def.startAtMs + k * def.periodMs;
   }
+  next = onItsDay(def, next, DAY_MS);
   return slotInWindow(def, next) ? next : null;
 }

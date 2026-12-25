@@ -84,6 +84,15 @@ Set `variant="image"` on `AttachmentMedia` and render an `<img>` inside it. Use 
   previewClassName="h-auto"
 />
 
+## Upload Progress
+
+A picture without a line of words carries its progress on itself: put `AttachmentProgress` in the `Attachment`.
+
+<ComponentPreview
+  name="attachment-progress"
+  previewClassName="h-auto"
+/>
+
 ## States
 
 Set `state` to reflect the upload lifecycle. `uploading` and `processing` shimmer the title, and `error` switches to a destructive treatment.
@@ -218,6 +227,15 @@ Secondary metadata such as the file type, size, or upload status.
 | Prop        | Type     | Default | Description                                     |
 | ----------- | -------- | ------- | ----------------------------------------------- |
 | `className` | `string` | -       | Additional classes to apply to the description. |
+
+### AttachmentProgress
+
+The per cent of an upload, over the whole attachment.
+
+| Prop    | Type     | Default | Description                                               |
+| ------- | -------- | ------- | --------------------------------------------------------- |
+| `value` | `number` | -       | Per cent, 0 to 100. Without it only the label is read out. |
+| `label` | `string` | -       | What a screen reader hears, such as "Uploading, 40%".     |
 
 ### AttachmentActions
 

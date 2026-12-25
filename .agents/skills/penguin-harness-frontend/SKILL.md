@@ -217,7 +217,7 @@ before any request. The helpers decide, so a call site never does:
 ```sh
 node scripts/check-ui-rules.mjs          # 22 rules; each problem says what to write instead
 node scripts/check-ui-rules.mjs --fix    # px font sizes to rem, the one change it makes itself
-pnpm exec oxlint --config packages/kit/oxlint.consumers.json <the folders you changed>  # the kit's public entry only
+pnpm exec oxlint --config packages/kit/oxlint.consumers.json <the folders you changed>  # the kit's public entry only; boot, themes and credits are the themes' code
 pnpm --filter @prismshadow/penguin-web typecheck
 pnpm --filter @prismshadow/penguin-web exec vitest run <the test files for what you changed>
 ```

@@ -59,7 +59,8 @@ test("schedule form pickers and details Session-id copy", async ({ page }) => {
 
   // --- Schedule form pickers ---
   await page.goto(`${BASE}/agents/default_agent?tab=schedules`);
-  await page.getByRole("button", { name: "手动创建" }).click();
+  await page.getByRole("button", { name: "新建定时任务" }).click();
+  await page.getByRole("menuitem", { name: /^自己填写/ }).click();
   await dlg().getByText("每次新建对话").first().waitFor();
   // New-session mode: model + workspace are the form-style dropdowns (not native selects),
   // matching the Project defaults dialog.
@@ -67,11 +68,11 @@ test("schedule form pickers and details Session-id copy", async ({ page }) => {
   await expect(dlg().getByRole("button", { name: /工作区/ })).toBeVisible();
 
   // Switch to bind-Session mode → the searchable session dropdown replaces the id input.
-  // The Target control is a custom Select (accessible name = its label "目标"); its
+  // The Target control is a custom Select (accessible name = its label); its
   // open-on-click is momentarily racy under full-page load, so retry the whole
   // open-then-pick block rather than a single click (Playwright's toPass idiom).
   await expect(async () => {
-    await dlg().getByRole("combobox", { name: "目标" }).click();
+    await dlg().getByRole("combobox", { name: "发到哪里" }).click();
     await page.getByRole("option", { name: "绑定已有对话" }).click({ timeout: 2000 });
   }).toPass({ timeout: 15_000 });
   await dlg().getByRole("combobox", { name: "请选择要绑定的对话" }).click();

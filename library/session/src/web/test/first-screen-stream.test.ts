@@ -629,7 +629,7 @@ describe("useMainChatActions and the table of approvals", () => {
       } as unknown as Parameters<typeof useMainChatActions>[0]);
       return h(MessageItems, { items, ctx });
     }
-    const allow = () => document.querySelector(`button[aria-label="${S.chat.approve}"]`);
+    const allow = () => document.querySelector("[data-decision=allow]");
 
     await mount(h(MemoryRouter, null, h(LocaleProvider, null, h(ThemeProvider, null, h(Page)))));
     expect(allow()).toBeNull();

@@ -21,3 +21,11 @@ it("is one button inside its list item, which never submits a form", () => {
   // The button takes no role of a list's row.
   expect(button).not.toContain("role=")
 })
+
+it("a flush group says so to its rows' styles, and takes no width of its own", () => {
+  const group = (flush: boolean) => /^<div[^>]*>/.exec(renderToStaticMarkup(<ItemGroup flush={flush} />))![0]
+  expect(group(true)).toContain('data-flush=""')
+  expect(group(true)).not.toContain("w-full")
+  expect(group(false)).not.toContain("data-flush")
+  expect(group(false)).toContain("w-full")
+})

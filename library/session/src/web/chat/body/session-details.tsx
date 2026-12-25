@@ -60,7 +60,7 @@ export function SessionDetails({
     : (path.split(/[\\/]/).filter(Boolean).at(-1) ?? path);
   const named = (
     <>
-      <AgentAvatar id={session.agentId} src={avatarSrc(session.agentId, machineId)} size={16} />
+      <AgentAvatar id={session.agentId} src={avatarSrc(session.agentId, machineId)} size="xs" />
       {agentName === null ? (
         // As wide as "General Agent", so the folder beside it stays where it is for most.
         <Skeleton className="h-3 w-19" />

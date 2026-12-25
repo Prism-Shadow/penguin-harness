@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:3b138b033059 */}
+{/* en: sha256:4a524c5f5df8 */}
 
 <ComponentPreview name="item-demo" />
 
@@ -114,6 +114,10 @@ ItemGroup
   previewClassName="h-96"
 />
 
+标题或文字下面、没有外框的列表用 `flush`。这样每行的文字和图标与标题对齐，指针下的底色向两侧伸出。`outline` 和 `muted` 条目不用它，它们自己的边已经与标题对齐；带边框的分组也不用。
+
+<ComponentPreview name="item-group-flush" />
+
 ## 头部 \{#header\}
 
 用 `ItemHeader` 在条目内容上方加一个头部。
@@ -171,11 +175,21 @@ ItemGroup
 整行就是一个按钮的 `Item`。它接受 `Item` 的 `variant` 和 `size`，以及 `button` 的所有属性。如果这一行通向另一个页面，请把 `Item` 渲染成链接。
 
 ```tsx
-<ItemButton onClick={open}>
-  <ItemContent>
-    <ItemTitle>Fix the sign-in page</ItemTitle>
-  </ItemContent>
-</ItemButton>
+import {
+  ItemButton,
+  ItemContent,
+  ItemTitle,
+} from "@prismshadow/penguin-kit"
+
+export function TicketRow({ onOpen }: { onOpen: () => void }) {
+  return (
+    <ItemButton onClick={onOpen}>
+      <ItemContent>
+        <ItemTitle>Fix the sign-in page</ItemTitle>
+      </ItemContent>
+    </ItemButton>
+  )
+}
 ```
 
 ### ItemGroup
@@ -188,6 +202,11 @@ ItemGroup
   <Item />
 </ItemGroup>
 ```
+
+| 属性 | 类型 | 默认值 |
+| ----------- | --------- | ------- |
+| `flush` | `boolean` | `false` |
+| `className` | `string` | - |
 
 ### ItemSeparator
 
@@ -208,6 +227,9 @@ ItemGroup
 | 属性 | 类型 | 默认值 |
 | --------- | -------------------------------- | ----------- |
 | `variant` | `"default" \| "icon" \| "image"` | `"default"` |
+| `align` | `"center"` | - |
+
+有描述时，媒体与标题对齐。描述是这一行唯一的文字时，设 `align="center"`。
 
 ```tsx
 <ItemMedia variant="icon">

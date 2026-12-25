@@ -7,6 +7,8 @@
  *   and in its name, and says so no longer once the subagent has ended.
  * - Given another subagent runs, then the row of one that has ended says nothing.
  * - Given one that runs has asked something, then its row says that it waits.
+ * - Given the task it was started for, then the row is named by it, with its Agent after it; its
+ *   session's id is nowhere in the row.
  * - Given the call is still open and no list has come yet, then the row says that it runs.
  */
 import { createElement as h } from "react";
@@ -29,7 +31,7 @@ vi.mock("../../../../../packages/web/src/state/sessions", async (original) => ({
 const one = (sessionId: string, running: boolean) => ({ sessionId, subagentId: null, running });
 const page = (
   subagents: ReturnType<typeof one>[],
-  { open = false, asks = false }: { open?: boolean; asks?: boolean } = {},
+  { open = false, asks = false, task }: { open?: boolean; asks?: boolean; task?: string } = {},
 ) =>
   h(
     RunningSubagentsProvider,
@@ -38,6 +40,7 @@ const page = (
       sessionId: "child",
       model: null,
       running: open,
+      task,
       ctx: {
         pendingApprovals: new Map(
           asks ? [[approvalKey(["child"], "call_1"), {} as PendingApproval]] : [],
@@ -76,4 +79,14 @@ it("says that it waits rather than that it runs", async () => {
 it("goes by the open call while no list has come", async () => {
   await mount(page([], { open: true }));
   expect(says()).toEqual(["running", "Running", "Running"]);
+});
+
+it("is named by its task, and its id stays out of the row", async () => {
+  await mount(page([], { task: "Check the tide tables" }));
+  expect(row().querySelector('[data-slot="subagent-chip-name"]')!.textContent).toBe(
+    "Check the tide tables",
+  );
+  expect(row().textContent).toContain(en.chat.subagent);
+  expect(row().textContent).not.toContain("child");
+  expect(row().getAttribute("aria-label")).toContain("Check the tide tables");
 });

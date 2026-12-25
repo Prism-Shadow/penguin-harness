@@ -35,8 +35,8 @@ const COMMAND_TOOLS = new Set(["exec_command", "input_command"]);
 
 /**
  * How a command ended that did not end well, in words, from the note core puts on its output's
- * last line (`resultForExit`). The call itself did its work, so its row stays "done": `grep` ends
- * with 1 when nothing matches. Only the number says which it was.
+ * last line (`resultForExit`). The call itself did its work, and `grep` ends with 1 when nothing
+ * matches, so this is no failure; it is no success either, so its row has no tick ("exited").
  */
 export function exitText({ name, output, outputComplete }: ToolCallItem): string | undefined {
   if (!outputComplete || !COMMAND_TOOLS.has(name)) return undefined;
@@ -107,13 +107,15 @@ export function toolActivity(item: ToolCallItem, pending: boolean, awaits = pend
         ? "denied"
         : failed
           ? "failed"
-          : "done";
+          : exitText(item) !== undefined
+            ? "exited"
+            : "done";
   const stateLabel = awaits
     ? S.chat.approvalWaiting
     : state === "running"
       ? S.chat.workRunning
-      : state === "done"
-        ? (decisionText(item) ?? S.chat.workDone)
+      : state === "done" || state === "exited"
+        ? (exitText(item) ?? decisionText(item) ?? S.chat.workDone)
         : denied
           ? decisionText(item)
           : isFailed(item)

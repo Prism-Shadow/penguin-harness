@@ -5,8 +5,8 @@
  * shield exists for.
  *
  * - The exit stays opaque and legible against a white workbench.
- * - The ball rests in the bottom-right corner. Dragged across the page to its left half, it does
- *   not exit and comes to rest against the left edge; a reload keeps it there.
+ * - The ball rests low on the left edge. Dragged across the page to its right half, it does not exit
+ *   and comes to rest against the right edge, dragged back against the left; a reload keeps it there.
  * - It is always in sight: no button beside it puts it away, dropped past an edge it stands whole
  *   beside that edge, and a browser that remembers it as put away shows it all the same.
  * - At the largest text size the ball, which grows with it, still rests whole inside the page, at
@@ -51,10 +51,16 @@ test("the exit ball drags to the other edge, is always in sight, and exits", asy
 
   await expectReadableExit(ball);
   const resting = await ball.boundingBox();
-  expect(resting.x + resting.width).toBeGreaterThan(width - 40);
-  expect(resting.y + resting.height).toBeGreaterThan(height - 40);
+  expect(Math.round(resting.x)).toBe(16);
+  expect(resting.y).toBeGreaterThan(height * 0.6);
+  expect(resting.y + resting.height).toBeLessThan(height - 40);
 
   await page.mouse.move(resting.x + resting.width / 2, resting.y + resting.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(width * 0.7, height / 2, { steps: 16 });
+  await page.mouse.up();
+  await expect.poll(async () => (await ball.boundingBox())?.x).toBeGreaterThan(width - 100);
+  await ball.hover();
   await page.mouse.down();
   await page.mouse.move(width * 0.3, height / 2, { steps: 16 });
   await page.mouse.up();
@@ -111,6 +117,16 @@ test("at the largest text size the ball stays whole inside the page", async ({ p
     const { width, height } = page.viewportSize();
     return [box.x, box.y, width - box.x - box.width, height - box.y - box.height].map(Math.round);
   };
+  /** Drags the ball by its middle to `x`, `y` and lets go. */
+  const drag = async (x, y) => {
+    const box = await ball.boundingBox();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(x, y, { steps: 12 });
+    await page.mouse.up();
+  };
+  await page.setViewportSize({ width: 1024, height: 800 });
+  await drag(1020, 796);
   for (const size of [
     { width: 1024, height: 800 },
     { width: 320, height: 568 },
@@ -119,11 +135,8 @@ test("at the largest text size the ball stays whole inside the page", async ({ p
     await expect.poll(async () => (await inset()).slice(2)).toEqual([16, 16]);
   }
   // To the top left corner, then let go past the edge.
-  const box = await ball.boundingBox();
-  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-  await page.mouse.down();
-  await page.mouse.move(box.width, box.height / 2, { steps: 12 });
-  await page.mouse.up();
+  const { width, height } = await ball.boundingBox();
+  await drag(width, height / 2);
   await expect.poll(async () => (await inset()).slice(0, 2)).toEqual([16, 16]);
   await setAccountPrefs(page.request, { textSize: null });
 });

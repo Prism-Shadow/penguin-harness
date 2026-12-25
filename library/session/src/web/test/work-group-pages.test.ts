@@ -147,7 +147,6 @@ describe("work display modes", () => {
     expect(header().getAttribute("data-state")).toBe("waiting");
     expect(line().hasAttribute("data-status")).toBe(false);
     expect(document.querySelector(".animate-spin")).toBeNull();
-    expect(header().getAttribute("aria-expanded")).toBe("true");
 
     const spawned = { ...asked, name: "run_subagent", subagentSessionId: "child" };
     const below = new Map([
@@ -398,14 +397,16 @@ describe("work display modes", () => {
       expect(landings).toEqual([null]);
     });
 
-    it("leaves the view alone when a question opens it again and the answer folds it", async () => {
-      const items = [think(1, "First decision"), call(2)];
+    it("leaves the view alone when a subagent's question opens it again and the answer folds it", async () => {
+      const spawned = { ...call(2), name: "run_subagent", subagentSessionId: "child" };
+      const items = [think(1, "First decision"), spawned];
+      const asked = new Map([
+        [approvalKey(["child"], "deep"), waitingOn([spawned]).values().next().value!],
+      ]);
       const view = await mount(group(items));
       await click(header());
       await waitForMotion(() => body()!.hasAttribute("data-ending-style"));
-      await view.rerender(
-        group(items, { ...context, pendingApprovals: waitingOn([items[1] as ToolCallItem]) }),
-      );
+      await view.rerender(group(items, { ...context, pendingApprovals: asked }));
       expect(header().getAttribute("aria-expanded")).toBe("true");
       await view.rerender(group(items));
       end();
@@ -542,21 +543,25 @@ describe("work display modes", () => {
     },
   );
 
-  it("opens by itself on a step waiting for approval, and the reader can still close it", async () => {
+  it("asks about a step under the group, which stays folded and does not list it as well", async () => {
     mode("compact");
     const item = call(1);
     const pendingApprovals = waitingOn([item]);
     const onApprove = vi.fn(async () => {});
     const ctx = { ...context, pendingApprovals, onApprove };
     const view = await mount(group([think(0, "Plan"), item], ctx));
-    expect(header().getAttribute("aria-expanded")).toBe("true");
+    expect(header().getAttribute("aria-expanded")).toBe("false");
     expect(hasButton(S.chat.approve)).toBe(true);
     expect(hasButton(S.chat.deny)).toBe(true);
+    expect(button(S.chat.approve).closest("[data-slot=activity-card]")).toBeNull();
+    // Its line says that it waits, not once more for what.
+    expect(header().textContent).toContain(S.chat.runWaiting);
+    expect(header().textContent).not.toContain("Details for command 1");
     await click(header());
-    expect(hasButton(S.chat.approve)).toBe(false);
+    expect(rows()).toHaveLength(1);
+    expect(hasButton(S.chat.approve)).toBe(true);
     await view.rerender(group([think(0, "Plan"), item, think(2, "Still waiting")], ctx));
-    expect(hasButton(S.chat.approve)).toBe(false);
-    await click(header());
+    expect(rows()).toHaveLength(2);
     await click(button(S.chat.approve));
     expect(onApprove).toHaveBeenCalledWith(item.toolCallId, "allow", [], `question ${item.id}`);
   });
@@ -582,7 +587,9 @@ describe("work display modes", () => {
       think(4, "Another tool is preparing"),
     ];
     const view = await mount(group(items, ctx));
-    expect(rows()).toHaveLength(items.length);
+    await click(header());
+    expect(rows()).toHaveLength(1);
+    expect(document.querySelectorAll("[data-decision=allow]")).toHaveLength(2);
     for (let i = 0; i < calls.length; i++) {
       const item = calls[i]!;
       await click(button(S.chat.approve));
@@ -595,8 +602,15 @@ describe("work display modes", () => {
       pendingApprovals.delete(approvalKey([], item.toolCallId));
       await view.rerender(group(items, ctx));
     }
+    // Answered, each is a step like any other.
+    expect(rows()).toHaveLength(3);
     await click(button(S.chat.requestRetry.retryNow));
     expect(onRetryNow).toHaveBeenCalledOnce();
+    // A retry that is all there is says it alone.
+    await unmountAll();
+    await mount(group([items[2]!], ctx));
+    expect(header()).toBeNull();
+    expect(hasButton(S.chat.requestRetry.retryNow)).toBe(true);
   });
   it("lists each tool row of an opened compact group with the description and path Standard shows", async () => {
     mode("standard");

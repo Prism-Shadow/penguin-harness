@@ -18,6 +18,7 @@
  */
 import { test, expect } from "@playwright/test";
 import { watchSocket } from "./api-socket.mjs";
+import { setAccountPrefs } from "./account-prefs.mjs";
 import { ADMIN_ID, ADMIN_PASSWORD, login } from "./auth.mjs";
 import { mixedIconLists } from "./one-icon-kind.mjs";
 import { BACKEND, withSandboxBackend } from "./sandbox-backend.mjs";
@@ -289,6 +290,8 @@ for (const late of ["nothing", "the list of Projects"])
     page,
   }) => {
     test.setTimeout(240_000);
+    // In English, whose hints are the longer ones: a line that breaks once more moves the rows below.
+    await setAccountPrefs(page.request, { lang: "en" });
     // Tall enough for every row, so what a page draws below is judged too.
     await page.setViewportSize({ width: 1280, height: 5000 });
     let release = () => undefined;

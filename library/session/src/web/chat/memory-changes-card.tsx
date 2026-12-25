@@ -25,6 +25,7 @@ import {
   ChangesList,
   ChangesPath,
   ChangesTitle,
+  Icon,
 } from "@prismshadow/penguin-kit";
 import { BrainIcon, FilePlusIcon, FolderIcon, PenLineIcon, UserIcon } from "lucide-react";
 import { S, memoryRowKey, orderUnderTopics } from "@prismshadow/penguin-web/internal";
@@ -109,13 +110,12 @@ export function MemoryChangesCard({
                 {...(row.scopeKey !== undefined ? { scopeKey: row.scopeKey } : {})}
               />
               <ChangesPath path={row.file} />
-              <span
-                role="img"
+              <Icon
+                icon={row.op === "write" ? FilePlusIcon : PenLineIcon}
+                size="sm"
                 aria-label={op}
-                className="flex shrink-0 text-muted-foreground [&_svg]:size-3.5"
-              >
-                {row.op === "write" ? <FilePlusIcon /> : <PenLineIcon />}
-              </span>
+                className="text-muted-foreground"
+              />
               {onLocateChange && <ChangesItemHint>{S.chat.memoryRowOpen}</ChangesItemHint>}
             </>
           );

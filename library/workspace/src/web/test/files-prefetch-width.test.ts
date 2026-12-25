@@ -64,10 +64,13 @@ describe("files-prefetch", () => {
             headers: { "content-type": "text/plain", etag: '"v1"' },
           });
         }
-        return new Response(JSON.stringify({ entries: [{ name: "a.ts", kind: "file", size: 11 }] }), {
-          status: 200,
-          headers: { "content-type": "application/json" },
-        });
+        return new Response(
+          JSON.stringify({ entries: [{ name: "a.ts", kind: "file", size: 11 }] }),
+          {
+            status: 200,
+            headers: { "content-type": "application/json" },
+          },
+        );
       }),
     );
 
@@ -110,10 +113,13 @@ describe("files-prefetch", () => {
             headers: { "content-type": "text/plain", etag: `"v${contentVersion}"` },
           });
         }
-        return new Response(JSON.stringify({ entries: [{ name: "a.ts", kind: "file", size: 10 }] }), {
-          status: 200,
-          headers: { "content-type": "application/json" },
-        });
+        return new Response(
+          JSON.stringify({ entries: [{ name: "a.ts", kind: "file", size: 10 }] }),
+          {
+            status: 200,
+            headers: { "content-type": "application/json" },
+          },
+        );
       }),
     );
 
@@ -153,7 +159,10 @@ describe("files-prefetch", () => {
         const dir = query.get("path") ?? "";
         return json({
           path: dir,
-          entries: dir === "" ? [{ name: "note.txt", kind: "file", sizeBytes: 12, mtime: "2026-12-20T00:00:00Z" }] : [],
+          entries:
+            dir === ""
+              ? [{ name: "note.txt", kind: "file", sizeBytes: 12, mtime: "2026-12-20T00:00:00Z" }]
+              : [],
         });
       }
       if (path === `/api/sessions/${SESSION}/files/content` && method === "GET") {
@@ -167,11 +176,7 @@ describe("files-prefetch", () => {
 
     const scope = { kind: "session" as const, sessionId: SESSION };
     await mount(
-      h(
-        AuthProvider,
-        null,
-        h(SignedIn, null, h(WorkspaceBrowser, { scope, active: true })),
-      ),
+      h(AuthProvider, null, h(SignedIn, null, h(WorkspaceBrowser, { scope, active: true }))),
     );
     await waitFor(() => document.querySelector('[data-tree-path="note.txt"]') !== null);
 
@@ -424,7 +429,8 @@ describe("a drag of the panel's edge", () => {
       act(async () => {
         for (const [el, callbacks] of observed) {
           if (!el.isConnected) continue;
-          const wide = el.querySelector(reader) !== null && el.querySelector("[data-tree-path]") !== null;
+          const wide =
+            el.querySelector(reader) !== null && el.querySelector("[data-tree-path]") !== null;
           const entry = {
             target: el,
             borderBoxSize: [{ inlineSize: wide ? px : px - 250, blockSize: 800 }],
@@ -451,11 +457,17 @@ describe("S6: loadDir refresh never reuses stale in-flight listing", () => {
       removeEventListener() {},
     }));
     const SESSION = "s-s6-refresh";
-    const resolvers: Array<(entries: { name: string; kind: "file"; sizeBytes: number; mtime: string }[]) => void> = [];
+    const resolvers: Array<
+      (entries: { name: string; kind: "file"; sizeBytes: number; mtime: string }[]) => void
+    > = [];
     stubFetch(async ({ method, path, query }) => {
       if (path === "/api/me") return json(ADMIN_ME);
       if (path === "/api/me/prefs") return json({ prefs: {} });
-      if (path === `/api/sessions/${SESSION}/files` && method === "GET" && (query.get("path") ?? "") === "") {
+      if (
+        path === `/api/sessions/${SESSION}/files` &&
+        method === "GET" &&
+        (query.get("path") ?? "") === ""
+      ) {
         const entries = await new Promise<
           { name: string; kind: "file"; sizeBytes: number; mtime: string }[]
         >((resolve) => {
@@ -490,12 +502,16 @@ describe("S6: loadDir refresh never reuses stale in-flight listing", () => {
 
     // Resolve Request 2 (newer) with fresh.txt, then Request 1 (older) with stale.txt.
     await act(async () => {
-      resolvers[1]!([{ name: "fresh.txt", kind: "file", sizeBytes: 5, mtime: "2026-12-20T00:00:00Z" }]);
+      resolvers[1]!([
+        { name: "fresh.txt", kind: "file", sizeBytes: 5, mtime: "2026-12-20T00:00:00Z" },
+      ]);
     });
     await waitFor(() => document.querySelector('[data-tree-path="fresh.txt"]') !== null);
 
     await act(async () => {
-      resolvers[0]!([{ name: "stale.txt", kind: "file", sizeBytes: 5, mtime: "2026-12-20T00:00:00Z" }]);
+      resolvers[0]!([
+        { name: "stale.txt", kind: "file", sizeBytes: 5, mtime: "2026-12-20T00:00:00Z" },
+      ]);
     });
     expect(document.querySelector('[data-tree-path="fresh.txt"]')).not.toBeNull();
     expect(document.querySelector('[data-tree-path="stale.txt"]')).toBeNull();
@@ -551,7 +567,7 @@ describe("N2: prefetchWorkspaceFile avoids extra ancestor list requests when Wor
 });
 
 describe("N6: DockFrame drops @starting-style entrance class after first transition", () => {
-  it("removes starting:w-0! after width transitionend so Activity reveal does not re-expand from 0", async () => {
+  it("opens from nothing once: after its width has arrived, coming back does not expand again", async () => {
     document.documentElement.style.setProperty("--duration-spring-spatial-default", "315ms");
     try {
       await mount(
@@ -570,14 +586,14 @@ describe("N6: DockFrame drops @starting-style entrance class after first transit
         }),
       );
       const dock = document.querySelector<HTMLElement>('[data-testid="dock"]')!;
-      expect(dock.className).toContain("starting:w-0!");
+      expect(dock.dataset.appear).toBe("true");
 
       await act(async () => {
         const ev = new Event("transitionend", { bubbles: true }) as TransitionEvent;
         Object.defineProperty(ev, "propertyName", { value: "width" });
         dock.dispatchEvent(ev);
       });
-      expect(dock.className).not.toContain("starting:w-0!");
+      expect(dock.dataset.appear).toBeUndefined();
     } finally {
       document.documentElement.style.removeProperty("--duration-spring-spatial-default");
     }

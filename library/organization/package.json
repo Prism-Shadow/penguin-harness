@@ -172,7 +172,7 @@
     "./web/company/ticket-board": "./src/web/company/ticket-board.ts",
     "./web/company/ticket-dialog": "./src/web/company/ticket-dialog.tsx",
     "./web/company/ticket-history": "./src/web/company/ticket-history.ts",
-    "./web/company/ticket-press": "./src/web/company/ticket-press.ts",
+    "./web/company/ticket-move": "./src/web/company/ticket-move.ts",
     "./web/company/tickets-page": "./src/web/company/tickets-page.tsx",
     "./web/company/use-org-pages": "./src/web/company/use-org-pages.ts"
   },

@@ -49,7 +49,8 @@ import {
   Button,
   DropdownMenu,
   DropdownMenuContent,
-  DropdownMenuItem,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuTrigger,
   HoverCard,
   HoverCardContent,
@@ -328,7 +329,8 @@ function RailOverflowMark({ edge }: { edge: "above" | "below" }) {
       className={`flex w-10 flex-col items-start gap-1 pl-4 ${edge === "above" ? "pb-1.5" : "pt-1.5"}`}
     >
       {[0, 1, 2].map((i) => (
-        <span key={i} className="h-[2px] w-[2px] rounded-full bg-border" />
+        // ui-allow hand-box: a mark of the rail, a figure of the conversation as its ticks are
+        <span key={i} className="size-0.5 rounded-full bg-border" />
       ))}
     </div>
   );
@@ -395,8 +397,9 @@ function OutlineTick({
             (the button is the real hit target — pitch-tall and wider than the bar).
             Only the colour eases; the length snaps, since tweening a width is layout
             motion. */}
+        {/* ui-allow hand-box: the tick of a figure, on the pitch that the number of turns gives it */}
         <span
-          className={`h-[2px] rounded-full transition-colors ${
+          className={`h-0.5 rounded-full transition-colors ${
             active ? "w-5 bg-foreground" : "w-3.5 bg-border group-hover/tick:bg-muted-foreground"
           }`}
         />
@@ -609,36 +612,39 @@ function OutlineMenu({
         <TooltipContent hidden={open}>{S.chat.outlineTitle}</TooltipContent>
       </Tooltip>
       {/* Portaled: it drops over the docks, and nothing in the Chat window may cover it. */}
-      <DropdownMenuContent align="end" className="max-h-[60vh] w-72 max-w-[calc(100vw-2rem)]">
-        {entries.map((entry) => {
-          const answer = answerPreview(entry, entries, running, 80);
-          const active = entry.anchorId === activeId;
-          return (
-            <DropdownMenuItem
-              key={entry.anchorId}
-              data-outline-menu-entry={entry.anchorId}
-              aria-current={active || undefined}
-              onClick={() => jumpToAnchor(scrollRef.current, entry.anchorId)}
-              className={`block min-w-0 ${active ? "bg-accent text-accent-foreground" : ""}`}
-            >
-              <span
-                className={`block truncate text-sm ${
-                  entry.question === "" ? "italic text-muted-foreground" : "font-medium"
-                }`}
+      <DropdownMenuContent align="end" className="w-72">
+        {/* The turn on the screen wears the check mark. */}
+        <DropdownMenuRadioGroup value={activeId}>
+          {entries.map((entry) => {
+            const answer = answerPreview(entry, entries, running, 80);
+            return (
+              <DropdownMenuRadioItem
+                key={entry.anchorId}
+                value={entry.anchorId}
+                data-outline-menu-entry={entry.anchorId}
+                closeOnClick
+                onClick={() => jumpToAnchor(scrollRef.current, entry.anchorId)}
+                className="block min-w-0"
               >
-                {entry.question || S.chat.outlineNoText}
-              </span>
-              {answer !== "" && (
-                <span className="mt-0.5 block truncate text-xs text-muted-foreground">
-                  {entry.answer === "" && (
-                    <StatusDot status="running" className="mr-1.5 align-middle" />
-                  )}
-                  {answer}
+                <span
+                  className={`block truncate text-sm ${
+                    entry.question === "" ? "italic text-muted-foreground" : "font-medium"
+                  }`}
+                >
+                  {entry.question || S.chat.outlineNoText}
                 </span>
-              )}
-            </DropdownMenuItem>
-          );
-        })}
+                {answer !== "" && (
+                  <span className="mt-0.5 block truncate text-xs text-muted-foreground">
+                    {entry.answer === "" && (
+                      <StatusDot status="running" className="mr-1.5 align-middle" />
+                    )}
+                    {answer}
+                  </span>
+                )}
+              </DropdownMenuRadioItem>
+            );
+          })}
+        </DropdownMenuRadioGroup>
       </DropdownMenuContent>
     </DropdownMenu>
   );

@@ -44,17 +44,21 @@ function budget(label, actual, limit) {
   process.exitCode = 1;
 }
 // What is in use with the parts that move in from the app's screens in these days (12-25), and 3 %:
-// 271,829 of JavaScript, 75,225 of styles, 367,484 of declarations, whose room ends at 10 % over the
-// old limit. The commit that set them names each part's bytes. They go down again after kit/css-diet.
+// 271,829 of JavaScript and 75,225 of styles. The commit that set them names each part's bytes. They go
+// down again after kit/css-diet.
 budget(
   "Kit JS (gzip)",
   js.reduce((sum, f) => sum + size(f.contents), 0),
   279_984,
 );
 budget("Kit CSS (gzip)", size(css), 77_482);
-// No page loads the declarations: the type check does, and an agent that writes an app.
-budget(
-  "Kit declarations",
-  declarations.reduce((sum, f) => sum + readFileSync(join(declRoot, f)).length, 0),
-  369_459,
-);
+// No page loads the declarations: our own type check does, and an Agent that writes a page reads the
+// same declarations in one file (build-workbench.mjs). 331,471 in use since lean-types.mjs leaves out
+// what says nothing to a reader (369,447 before), and 5 %.
+const themes = declarations.filter((f) => /^(?:themes|fonts)[\\/]/.test(f));
+const bytes = (files) =>
+  files.reduce((sum, f) => sum + readFileSync(join(declRoot, f)).length, 0);
+budget("Kit declarations", bytes(declarations.filter((f) => !themes.includes(f))), 347_800);
+// The themes' code (`/boot`, `/themes`, `/credits`) is no part of the index: only the app's own shell
+// and its Appearance page import it, and no Agent's page gets it. 43,946 in use, and 5 %.
+budget("The themes' declarations", bytes(themes), 46_143);

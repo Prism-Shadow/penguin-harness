@@ -72,6 +72,7 @@ import {
 
 import {
   Button,
+  CoveredPane,
   ContextMenu,
   ContextMenuContent,
   ContextMenuTrigger,
@@ -206,7 +207,7 @@ import type {
 
 import { WorkspaceTreeView } from "./workspace-tree-view";
 import { ConfirmDialog, FormDialog } from "./files/confirm-dialog";
-import { CoveredPane, DropOverlay } from "./files/covers";
+import { DropOverlay } from "./files/covers";
 import {
   fileMenu,
   newMenu,
