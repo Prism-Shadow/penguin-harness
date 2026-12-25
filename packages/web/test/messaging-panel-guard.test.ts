@@ -9,6 +9,7 @@
  *   closes without a question.
  * - Turning the bot off leaves what was typed and switched on the form, still to be saved.
  * - Save waits for an edit that can be sent: an App ID alone, with no secret stored, is not.
+ * - A reply option changed before a scan is still as it was set after it, and still to be saved.
  * - The dialog's Close asks while it holds edits, through the app's one prompt.
  * - The two hosts keep separate scopes: edits in the panel do not make the dialog ask.
  */
@@ -168,6 +169,55 @@ describe("the messaging dock panel", () => {
     expect(button(en.common.save).disabled).toBe(true);
     await type(field(en.feishu.appSecret), "s3cret");
     expect(button(en.common.save).disabled).toBe(false);
+  });
+
+  it("keeps a reply option changed before a scan, still to be saved", async () => {
+    const binding = {
+      channel: "wechat",
+      sessionId: "s1",
+      botId: "made-up-bot",
+      botTokenMasked: "made…-up",
+      enabled: false,
+      linePerMessage: false,
+      finalReplyOnly: false,
+      renderMarkdown: true,
+      lastChatKnown: false,
+      createdAt: "2026-01-01T00:00:00Z",
+      updatedAt: "2026-01-01T00:00:00Z",
+    };
+    const puts: unknown[] = [];
+    noBindings(({ path, method, body }) => {
+      if (path.endsWith("/wechat/scan"))
+        return json({ taskId: "task", qrUrl: "https://example.test/code", pollMs: 5 });
+      if (path.endsWith("/wechat/scan/poll"))
+        return json({ status: "completed", botId: binding.botId, binding });
+      if (method !== "PUT") return null;
+      puts.push(body);
+      return json({
+        binding: { ...binding, renderMarkdown: false },
+        status: { state: "disconnected" },
+      });
+    });
+    await mount(inProject(h(MessagingPanel, { sessionId: "s1", active: false }), h(UnsavedPrompt)));
+    const wechat = () =>
+      [...document.querySelectorAll<HTMLElement>('[role="radio"], [role="tab"], button')].find(
+        (choice) => choice.textContent?.trim() === en.messaging.channelName.wechat,
+      );
+    await waitFor(() => wechat() !== undefined);
+    await click(wechat()!);
+    const markdown = () => switchNamed(en.messaging.renderMarkdown).getAttribute("aria-checked");
+    await click(switchNamed(en.messaging.renderMarkdown));
+    expect(markdown()).toBe("false");
+
+    await click(button(en.wechat.scanStart));
+    await waitFor(() => hasButton(en.wechat.scanRescan), 200);
+    // The scan stored the bot and nothing else: the option is as it was set, and Save sends it.
+    expect(markdown()).toBe("false");
+    await click(button(en.common.save));
+    await waitFor(() => puts.length === 1);
+    expect(puts[0]).toMatchObject({ renderMarkdown: false });
+    await waitFor(() => button(en.common.save).disabled);
+    expect(markdown()).toBe("false");
   });
 });
 
