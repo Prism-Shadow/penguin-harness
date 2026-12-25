@@ -784,6 +784,7 @@ export function CalendarPage() {
           </div>
         ))}
         {isToday && (
+          // ui-allow hand-box: the time it is now, on the hours of the day
           <div
             aria-hidden
             className="pointer-events-none absolute inset-x-0 h-px bg-primary"

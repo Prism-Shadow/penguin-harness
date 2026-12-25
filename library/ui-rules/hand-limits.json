@@ -1,23 +1,30 @@
 {
+  "library/agent": {
+    "excused-box": 1
+  },
   "library/model": {
     "excused-role": 2
   },
   "library/organization": {
+    "excused-box": 2,
     "excused-raw-control": 1,
     "excused-width": 1
   },
   "library/session": {
-    "excused-box": 2,
+    "excused-box": 3,
     "excused-raw-control": 1,
     "excused-size": 1,
     "excused-svg": 1
   },
   "library/setting": {
-    "excused-box": 9,
+    "excused-box": 17,
     "excused-color": 1,
     "excused-frame": 3,
     "excused-size": 13,
     "excused-width": 5
+  },
+  "library/terminal": {
+    "excused-frame": 2
   },
   "library/workspace": {
     "excused-forced": 2,
@@ -33,7 +40,7 @@
     "excused-width": 10
   },
   "packages/kit-site": {
-    "box": 165,
+    "box": 178,
     "css": 1,
     "fixed-color": 23,
     "forced": 10,
@@ -52,7 +59,7 @@
     "size": 136,
     "small-text": 20,
     "svg": 3,
-    "twin": 6,
+    "twin": 7,
     "width": 4
   },
   "packages/kit-site/src/blocks": {
@@ -67,11 +74,12 @@
   },
   "packages/kit-site/src/examples": {
     "browser-dialog": 1,
-    "excused-box": 3,
+    "excused-box": 18,
     "excused-color": 1,
     "excused-frame": 2,
     "excused-resized": 1,
     "excused-svg": 1,
+    "excused-twin": 1,
     "fixed-color": 34,
     "fixed-font": 1,
     "kit-class": 1,
@@ -80,9 +88,11 @@
     "reduced-motion": 2
   },
   "packages/web": {
-    "excused-css": 56,
-    "excused-raw-control": 1,
     "excused-box": 1,
+    "excused-css": 56,
+    "excused-forced": 4,
+    "excused-frame": 1,
+    "excused-raw-control": 1,
     "excused-size": 1
   },
   "plugins/browser-automation": {
