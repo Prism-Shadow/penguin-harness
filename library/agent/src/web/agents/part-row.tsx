@@ -85,12 +85,6 @@ export interface PartRowProps {
   /** A quiet fact before the actions: a version. */
   meta?: ReactNode;
   trailing?: ReactNode;
-  /**
-   * A minimum width for the trailing actions, end-aligned inside it (a class such as `min-w-30`):
-   * a list whose rows carry different action sets passes the widest common set, so every row's
-   * `meta` ends on one x.
-   */
-  trailingSlot?: string;
   /** The title's button: opens what the row stands for. */
   onClick?: () => void;
   /** A press on the row's body, outside its controls. */
@@ -115,7 +109,6 @@ export function PartRow({
   description,
   meta,
   trailing,
-  trailingSlot,
   onClick,
   onBodyClick,
   getItems = NO_ITEMS,
@@ -152,7 +145,7 @@ export function PartRow({
               ref={buttonRef}
               variant="link"
               onClick={onClick}
-              className="h-auto max-w-full p-0 text-start whitespace-normal text-foreground"
+              className="h-auto min-h-0 max-w-full p-0 text-start whitespace-normal text-foreground"
               {...(hasDescription ? { "aria-describedby": descriptionId } : {})}
             >
               <span className="min-w-0 wrap-break-word">{title}</span>
@@ -169,15 +162,9 @@ export function PartRow({
         )}
       </ItemContent>
       {(shown(meta) || shown(trailing)) && (
-        <ItemActions className="ms-auto flex-wrap justify-end">
+        <ItemActions>
           {shown(meta) && <span className="font-mono text-xs text-muted-foreground">{meta}</span>}
-          {trailingSlot === undefined ? (
-            trailing
-          ) : (
-            <span className={cn("flex items-center justify-end gap-2", trailingSlot)}>
-              {trailing}
-            </span>
-          )}
+          {trailing}
         </ItemActions>
       )}
     </ThingMenu>

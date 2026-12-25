@@ -45,9 +45,7 @@ import {
   CodeBlockActions,
   CodeBlockContent,
   CodeBlockCopyButton,
-  CodeBlockHeader,
   CodeBlockLine,
-  CodeBlockTitle,
   CopyButton,
   Field,
   FieldError,
@@ -101,17 +99,14 @@ import { ConfirmDialog, Loading, Tip } from "./kit-parts";
 import { useAgentListReload } from "./use-agent-list-reload";
 export const AGENT_API_DOCS_URL = "https://penguin.ooo/docs/agent-api";
 
-/** One example, highlighted, with its language as the title and a copy button. */
+/** One example, highlighted, with a copy button; the tab over it names its language. */
 function ExampleCode({ code, language }: { code: string; language: string }) {
   const lines = useHighlightedCode(code, language);
   return (
     <CodeBlock data-language={language}>
-      <CodeBlockHeader>
-        <CodeBlockTitle>{language}</CodeBlockTitle>
-        <CodeBlockActions>
-          <CodeBlockCopyButton value={code} />
-        </CodeBlockActions>
-      </CodeBlockHeader>
+      <CodeBlockActions>
+        <CodeBlockCopyButton value={code} />
+      </CodeBlockActions>
       <CodeBlockContent>
         {lines.map((line, index) => (
           <CodeBlockLine key={index}>{line}</CodeBlockLine>
@@ -566,6 +561,7 @@ export function ApiTabView(p: ApiTabViewProps) {
               <ChoiceSelect<ApprovalMode>
                 id={approvalId}
                 aria-label={S.agent.apiApprovalMode}
+                className="@max-lg:w-full"
                 value={p.settings.approvalMode}
                 disabled={!p.isOwner || p.busy}
                 options={APPROVAL_MODES.map((mode) => ({

@@ -46,6 +46,7 @@ import {
   EmptyHeader,
   EmptyMedia,
   EmptyTitle,
+  cn,
 } from "@prismshadow/penguin-kit";
 import { BotOffIcon } from "lucide-react";
 import { toastSuccess } from "@prismshadow/penguin-ui";
@@ -426,7 +427,7 @@ export function AgentSettingsPage() {
           </PageHeaderContent>
         </PageHeader>
         {part !== null ? (
-          <SettingsHero className={machineLabel === null ? "pb-1" : "pt-2 pb-1"}>
+          <SettingsHero className={cn("pb-1 max-md:pt-3", machineLabel !== null && "pt-2")}>
             <SettingsHeroTitle>{part}</SettingsHeroTitle>
           </SettingsHero>
         ) : (

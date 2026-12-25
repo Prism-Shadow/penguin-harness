@@ -228,6 +228,7 @@ export function AgentRuntime({
           >
             <ChoiceSelect<string>
               aria-label={S.agent.compactionMode}
+              className="@max-lg:w-full"
               value={context.form.draft.mode || "summarize"}
               options={S.agent.compactionModeOptions.map(([value]) => ({
                 value,

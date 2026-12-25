@@ -289,9 +289,6 @@ function rowActions(
   );
 }
 
-/** The width of Update + the More menu in the longer locale (en), so the versions line up. */
-const TRAILING_SLOT = "min-w-30";
-
 export function AgentPluginRow({
   entry,
   row,
@@ -352,9 +349,6 @@ export function AgentPluginRow({
           : []
       }
       trailing={actions && rowActions(entry, title, isOwner, actions, module)}
-      // Installed, outdated and installable rows carry different actions ([Update][…], […],
-      // [Install]); a slot as wide as Update + More keeps every version on one right edge.
-      trailingSlot={actions && TRAILING_SLOT}
       onClick={onOpen}
       onBodyClick={cardBodyClick(onOpen)}
       marked={marked}
