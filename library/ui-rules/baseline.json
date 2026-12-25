@@ -1,5 +1,12 @@
 {
-  "findings": {},
+  "findings": {
+    "packages/web/src/window-chrome.css has-around": [
+      ".ui-shell [data-dock-row]:has(> .pk-dock[data-fullscreen=\"full\"]) > [data-session-column] {",
+      ".ui-shell [data-dock-row]:has(> .pk-dock[data-fullscreen]) [data-top-row] {",
+      "[data-dock-row]:has(> .pk-dock[data-side=\"right\"][data-state=\"open\"])",
+      "[data-page-viewport]:has(.pk-dock[data-side=\"right\"] [aria-owns])"
+    ]
+  },
   "allowed": {
     "library/model/src/web/model-picker/model-picker-list.tsx raw-control": {
       "a line of the listbox above.": ["role=\"option\""],
