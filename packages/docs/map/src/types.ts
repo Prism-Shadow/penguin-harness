@@ -110,6 +110,12 @@ interface NodeBase {
   parent: string | null;
   kind: NodeKind;
   title: Text;
+  /**
+   * For the tile of a capability on the first screen, zh at most 6 characters, en at most 16. On a
+   * capability: the plain word beside a name a newcomer cannot guess. On a part: its name in a word;
+   * a tile shows the parts that have one, in the order they are written, and no others.
+   */
+  short?: Text;
   /** One plain sentence for a person: zh at most 30 characters, en at most 80. */
   line: Text;
   /**
@@ -311,7 +317,10 @@ export interface Atlas {
 /** A node without what only the detail panel shows. */
 export type NodeSummary = Omit<MapNode, "more" | "facts" | "code" | "links">;
 
-/** In the page's own chunk: the trees and their wires, every region and the nodes named on it. */
+/**
+ * In the page's own chunk: the trees and their wires, every region, the nodes named on it, and the
+ * parts a capability's tile shows.
+ */
 export interface AtlasWorld extends Pick<
   Atlas,
   "commit" | "date" | "version" | "budgets" | "trees" | "wires"
