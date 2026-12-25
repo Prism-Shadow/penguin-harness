@@ -67,4 +67,14 @@ describe("the page of the Harness Map", () => {
     expect(steps.length).toBeGreaterThan(0);
     expect(steps.filter(({ at }) => at === null).map(({ step }) => step)).toEqual([]);
   });
+
+  it("gives a feature the same number of commands and files in the table and beside the trees", () => {
+    for (const id of features) {
+      const { commands, data } = atlas.footprints[id]!;
+      expect([wiring.countOf(id, "cli"), wiring.countOf(id, "data")], id).toEqual([
+        commands.length,
+        data.length,
+      ]);
+    }
+  });
 });
