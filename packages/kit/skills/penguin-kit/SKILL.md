@@ -313,6 +313,7 @@ Reference: [references/data-display.md](references/data-display.md)
 - **File Icon** ([file-icon](references/data-display.md#file-icon)): The icon of a file or folder, picked from its name.
 - **Icon** ([icon](references/data-display.md#icon)): Draws an icon by component, by name or from an image.
 - **Icon Text** ([icon-text](references/data-display.md#icon-text)): An icon with a few words or a figure beside it: a count, a link out, a reason.
+- **Icon Tile** ([icon-tile](references/data-display.md#icon-tile)): The small square that an icon or a maker’s mark stands on, before a name.
 - **App Icon** ([app-icon](references/data-display.md#app-icon)): An app’s or a plugin’s full-colour icon, the same in every theme.
 - **Timeline** ([timeline](references/data-display.md#timeline)): Events in order on a rail, and spans of time laid out in lanes.
 - **Entity Card** ([entity-card](references/data-display.md#entity-card)): A card for one plugin, model or agent in a grid.

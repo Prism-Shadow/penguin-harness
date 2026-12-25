@@ -6,7 +6,7 @@ Import from `@prismshadow/penguin-kit`: `Badge`, `badgeVariants`.
 
 ## Props
 
-- **Badge** `variant?`
+- **Badge** `variant?`, `size?: "default" | "lg" | "sm"`, `shape?: "circle" | "default"`
 
 ## Usage
 
@@ -17,6 +17,12 @@ import { Badge } from "@prismshadow/penguin-kit"
 ```tsx
 <Badge variant="secondary">Badge</Badge>
 ```
+
+## Size
+
+`sm` fits in a dense row. `lg` holds a button at its end, for a filter that can be taken away: put an `icon-xs` ghost button last in it, and the badge makes it round.
+
+`shape="circle"` is for one or two digits, such as a day. This differs from shadcn/ui.
 
 ## A whole example
 

@@ -6,11 +6,11 @@ Import from `@prismshadow/penguin-kit`: `Item`, `ItemButton`, `ItemMedia`, `Item
 
 ## Props
 
-- **Item** `variant?: "default" | "muted" | "outline"`, `size?: "default" | "sm" | "xs"`, `interactive?: boolean`
+- **Item** `variant?: "default" | "muted" | "outline"`, `size?: "default" | "sm" | "xs"`, `interactive?: boolean`, `selected?: boolean`
 - **ItemButton** `variant?: "default" | "muted" | "outline"`, `size?: "default" | "sm" | "xs"`
 - **ItemMedia** `variant?: "default" | "icon" | "image"`, `align?: "center"`
 - **ItemActions** `beside?: boolean`
-- **ItemGroup** `variant?: "default" | "outline"`, `flush?: boolean`
+- **ItemGroup** `variant?: "default" | "muted" | "outline"`, `flush?: boolean`
 - **ItemSeparator** `orientation?: "horizontal" | "vertical"`
 - **ItemTitle** `lines?: 1 | 2`
 
@@ -75,6 +75,8 @@ Use `ItemGroup` to group related items together. This differs from shadcn/ui: di
 
 `variant="outline"` puts one frame round the list and a rule between its rows, for a section’s list or for the names a dialog lists. With a `max-h-*` class, a long list scrolls inside the frame.
 
+`variant="muted"` is a frame on a quiet ground, for what a delete or a change takes along.
+
 Set `flush` on a list without a frame that stands under a heading or a text. The rows’ words and icons then stand on that edge, and the ground under the pointer reaches out past it. Leave it off for `outline` and `muted` Items, whose own edge stands under the heading, and for a group with a border.
 
 Directly in a card a list stands on the text’s edge without it.
@@ -84,15 +86,13 @@ Directly in a card a list stands on the text’s edge without it.
 ```tsx
 import { Item, ItemContent, ItemGroup, ItemTitle } from "@prismshadow/penguin-kit"
 
-const files = ["notes/release.md", "src/upload.ts", "src/upload.test.ts", "assets/cover.png", "README.md", "package.json"]
-
-export function ItemGroupOutline() {
+export function ItemGroupMuted() {
   return (
-    <ItemGroup variant="outline" aria-label="Files that will be replaced" className="max-h-40 max-w-sm">
-      {files.map((file) => (
-        <Item key={file} size="xs">
+    <ItemGroup variant="muted" aria-label="Goes with the Agent" className="w-full max-w-sm">
+      {["12 chats", "2 scheduled tasks", "Its own files"].map((what) => (
+        <Item key={what} size="xs">
           <ItemContent>
-            <ItemTitle className="font-mono font-normal">{file}</ItemTitle>
+            <ItemTitle className="font-normal">{what}</ItemTitle>
           </ItemContent>
         </Item>
       ))}

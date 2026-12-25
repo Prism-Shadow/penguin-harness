@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:2352b401494e */}
+{/* en: sha256:26f5eb468569 */}
 
 <ComponentPreview name="badge-demo" />
 
@@ -60,6 +60,14 @@ import { Badge } from "@prismshadow/penguin-kit"
 
 <ComponentPreview name="badge-count" />
 
+## 尺寸 \{#size\}
+
+`sm` 用于紧凑的行。`lg` 的末尾可以放一个按钮，用于能移除的筛选条件：把 `icon-xs` 的 ghost 按钮放在最后，Badge 会把它变成圆形。
+
+`shape="circle"` 用于一两位数字，比如日期。这一点和 shadcn/ui 不同。
+
+<ComponentPreview name="badge-sizes" />
+
 ## API 参考 \{#api-reference\}
 
 ### Badge \{#badge\}
@@ -69,4 +77,6 @@ import { Badge } from "@prismshadow/penguin-kit"
 | 属性 | 类型 | 默认值 |
 | ----------- | ----------------------------------------------------------------------------- | ----------- |
 | `variant` | `"default" \| "secondary" \| "destructive" \| "success" \| "warning" \| "info" \| "outline" \| "ghost" \| "link"` | `"default"` |
+| `size` | `"sm" \| "default" \| "lg"` | `"default"` |
+| `shape` | `"default" \| "circle"` | `"default"` |
 | `className` | `string` | - |

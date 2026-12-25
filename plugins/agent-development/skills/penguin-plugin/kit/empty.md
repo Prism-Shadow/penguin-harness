@@ -6,7 +6,7 @@ Import from `@prismshadow/penguin-kit`: `Empty`, `EmptyHeader`, `EmptyTitle`, `E
 
 ## Props
 
-- **Empty** `variant?: "default" | "outline"`
+- **Empty** `variant?: "default" | "muted" | "outline"`
 - **EmptyMedia** `variant?: "default" | "icon"`
 
 ## Usage

@@ -4,6 +4,7 @@ import * as React from "react"
 import { Popover as PopoverPrimitive } from "@base-ui/react/popover"
 import { hasChildElement } from "../lib/dom-flag"
 import { initialFocusInPopover } from "../lib/focus"
+import { part } from "../lib/part"
 import { closesWithPage, closingPopupOfPage, portalOfPage } from "../lib/page-overlays"
 import { useHeightTween } from "../lib/presence"
 import { backFromPopover, goalOf, useCloseFocus } from "../lib/return-focus"
@@ -171,6 +172,7 @@ function PopoverContent({
   collisionPadding,
   collisionAvoidance,
   animateSize,
+  variant = "default",
   anchor,
   finalFocus,
   ref,
@@ -183,6 +185,8 @@ function PopoverContent({
   > & {
     /** While open, glide to a new height when the content changes it, instead of jumping. */
     animateSize?: boolean
+    /** `surface`: a ground that cards stand out from, for a popover that holds some. */
+    variant?: "default" | "surface"
   }) {
   const popupRef = React.useRef<HTMLDivElement>(null)
   // The popup mounts only while open, so the tween follows the node, not the ref.
@@ -227,6 +231,7 @@ function PopoverContent({
           {...focus}
           className={cn(
             "pk-popover-content z-50 max-w-(--available-width) origin-(--transform-origin) outline-hidden",
+            variant === "surface" && "bg-surface",
             className
           )}
           {...fallbackName}
@@ -238,6 +243,17 @@ function PopoverContent({
     </PagePortal>
   )
 }
+
+/**
+ * The column at the side of a wide popup that chooses what the rest shows, such as the providers
+ * beside their models: the sidebar's ground, a little lifted in the dark, with its quiet text and its
+ * wash under the pointer. The chosen one is a ghost Button with `aria-selected`.
+ */
+const PopupSide = part(
+  "div",
+  "pk-popup-side",
+  "bg-[light-dark(var(--sidebar),color-mix(in_oklab,var(--sidebar),var(--popover)))] [--muted-foreground:var(--sidebar-muted-foreground)] [&_.pk-button-variant-ghost:not([aria-selected=true])]:hover:bg-sidebar-accent/50",
+)
 
 function PopoverHeader({ className, ...props }: React.ComponentProps<"div">) {
   return (
@@ -287,5 +303,6 @@ export {
   PopoverTrigger,
   PopupAnchorProvider,
   PopupAnchorReset,
+  PopupSide,
   usePopupPlacement,
 }

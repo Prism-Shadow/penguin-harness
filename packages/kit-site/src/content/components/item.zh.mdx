@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:239d456ed330 */}
+{/* en: sha256:8ccb7d7e5708 */}
 
 <ComponentPreview name="item-demo" />
 
@@ -120,6 +120,10 @@ ItemGroup
 
 <ComponentPreview name="item-group-outline" />
 
+`variant="muted"` 是浅色底的外框，用来列出删除或修改时会一起受影响的内容。
+
+<ComponentPreview name="item-group-muted" />
+
 标题或文字下面、没有外框的列表用 `flush`。这样每行的文字和图标与标题对齐，指针下的底色向两侧伸出。`outline` 和 `muted` 条目不用它，它们自己的边已经与标题对齐；带边框的分组也不用。
 
 直接放在卡片里的列表不加它也会与文字对齐。
@@ -159,6 +163,18 @@ ItemGroup
 
 <ComponentPreview name="item-button" />
 
+## 选中 \{#selected\}
+
+`selected` 给选中的一行加底色。同时用 `aria-pressed` 或 `aria-current` 告诉屏幕阅读器。
+
+<ComponentPreview name="item-selected" />
+
+## 标签 \{#label\}
+
+一行就是它的复选框或单选按钮的标签时，用 `Item render={<label />}`。整行都可以点，指针移上去有底色；控件不可用时没有。
+
+<ComponentPreview name="item-label" />
+
 ## 下拉菜单 \{#dropdown\}
 
 <ComponentPreview name="item-dropdown" />
@@ -174,6 +190,7 @@ ItemGroup
 | `variant` | `"default" \| "outline" \| "muted"` | `"default"` |
 | `size`    | `"default" \| "sm" \| "xs"`         | `"default"` |
 | `interactive` | `boolean`                       | `false`     |
+| `selected` | `boolean`                          | `false`     |
 | `render`  | `React.ReactElement`                |             |
 
 `data-disabled` 让这一行的文字变淡。链接或搜索结果把人带到某一行时，短暂设置 `data-highlight`，给它加一圈轮廓。
@@ -206,7 +223,7 @@ export function TicketRow({ onOpen }: { onOpen: () => void }) {
 
 | 属性 | 类型 | 默认值 |
 | --------- | ------------------------ | ----------- |
-| `variant` | `"default" \| "outline"` | `"default"` |
+| `variant` | `"default" \| "outline" \| "muted"` | `"default"` |
 
 ```tsx
 <ItemGroup>
