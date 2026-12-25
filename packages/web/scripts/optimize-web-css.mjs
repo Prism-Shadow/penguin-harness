@@ -2579,7 +2579,8 @@ function isSubset(sub, sup) {
  *  3. No selector in `kitExtraCss` has an empty class/attribute token set or shares a token set
  *     (equal or subset) with any `mainCss` rule in the same cascade layer.
  *  4. No `kitExtraCss` selector that shares a subject class/slot (also one inside `:is()` or
- *     `:where()`) with a `mainCss` rule in the same layer can invert cascade order relative to `unprunedCss` (when provided).
+ *     `:where()`) with a `mainCss` rule in the same layer can invert cascade order relative to
+ *     `unprunedCss` (when provided).
  *  5. Neither sheet merges any vendor-prefixed pseudo into a comma-separated selector list.
  */
 export function verifyKitExtraCascade(mainCss, kitExtraCss, options = {}) {
