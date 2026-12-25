@@ -4004,15 +4004,15 @@
   }
 
   .pk-file-upload-overlay-variant-frame {
-    @apply border-muted-foreground/40 rounded-[inherit] border-2 border-dashed p-3;
+    @apply before:border-ring before:bg-background/40 before:absolute before:inset-1 before:rounded-lg before:border-2 before:border-dashed p-3;
   }
 
   .pk-file-upload-overlay-variant-frame .pk-file-upload-overlay-card {
-    @apply bg-popover flex-row gap-2 rounded-md border px-3 py-1.5 text-xs font-medium;
+    @apply bg-background relative gap-1 rounded-4xl border px-2 py-0.5 text-xs font-medium;
   }
 
   .pk-file-upload-overlay-variant-frame .pk-file-upload-overlay-icon {
-    @apply text-muted-foreground [&_svg:not([class*='size-'])]:size-3.5;
+    @apply [&_svg:not([class*='size-'])]:size-3;
   }
 
   .pk-file-upload-overlay-variant-frame .pk-file-upload-overlay-title {

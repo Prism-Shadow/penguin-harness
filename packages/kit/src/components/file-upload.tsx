@@ -276,8 +276,8 @@ const fileUploadOverlayVariants = cva(
 
 /**
  * What a region shows while files are dragged over it, saying what letting go does. `veil` washes
- * the region and centres a dashed card (a chat column: "Attach to message"); `frame` rings it and
- * pins the label at its foot, leaving the rows visible (a files panel: "Upload to src/"). It takes
+ * the region and centres a dashed card (a chat column: "Attach to message"); `frame` pales it a
+ * little inside a dashed line and pins the label at its foot, leaving the rows readable (a files panel: "Upload to src/"). It takes
  * no pointer events and is hidden from assistive tech, so the region needs an upload button of its
  * own. Renders nothing while nothing is dragged, unless `open` says otherwise.
  */
@@ -313,7 +313,12 @@ function FileUploadOverlay({
       {...props}
     >
       {children ?? (
-        <div className="pk-file-upload-overlay-card flex min-w-0 flex-col items-center">
+        <div
+          className={cn(
+            "pk-file-upload-overlay-card flex max-w-full min-w-0 items-center",
+            variant !== "frame" && "flex-col"
+          )}
+        >
           <span className="pk-file-upload-overlay-icon flex items-center">{icon ?? <UploadIcon />}</span>
           <span className="pk-file-upload-overlay-title min-w-0">{title ?? t.dropFiles}</span>
           {description && variant === "veil" ? (

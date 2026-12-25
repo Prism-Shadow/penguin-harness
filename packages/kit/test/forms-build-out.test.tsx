@@ -98,6 +98,12 @@ describe("FileUploadOverlay", () => {
     expect(open).toContain('data-slot="file-upload-overlay"')
     expect(open).toContain("Attach to message")
   })
+
+  it("frame puts its icon and label on one line, the veil stacks them", () => {
+    const card = (html: string) => /class="([^"]*pk-file-upload-overlay-card[^"]*)"/.exec(html)![1]
+    expect(card(renderToStaticMarkup(<FileUploadOverlay open variant="frame" title="src" />))).not.toContain("flex-col")
+    expect(card(renderToStaticMarkup(<FileUploadOverlay open title="src" />))).toContain("flex-col")
+  })
 })
 
 describe("d1 K5 control contracts", () => {
