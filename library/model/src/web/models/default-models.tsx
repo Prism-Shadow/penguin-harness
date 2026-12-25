@@ -50,8 +50,8 @@ import {
   ItemDescription,
   ItemTitle,
   Skeleton,
+  toast,
 } from "@prismshadow/penguin-kit";
-import { toastError } from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
 import {
   MULTIMODAL_TOOLS_PACKAGE,
@@ -305,7 +305,7 @@ export function useDefaultModelRows({
       });
       adopt({ ...table, defaultModel: res.defaultModel });
     } catch (e) {
-      toastError(apiErrorText(e));
+      toast.error(apiErrorText(e));
     } finally {
       setWriting(false);
     }
@@ -316,7 +316,7 @@ export function useDefaultModelRows({
     try {
       adopt(await putVisionModel(projectId, model));
     } catch (e) {
-      toastError(apiErrorText(e));
+      toast.error(apiErrorText(e));
     } finally {
       setWriting(false);
     }
@@ -536,7 +536,7 @@ export function ProjectDefaultModelsDialog({
     onOpenModels,
   });
   useEffect(() => {
-    if (tableError) toastError(tableError);
+    if (tableError) toast.error(tableError);
   }, [tableError]);
   const shown = sections ? [sections.chat, sections.multimodal, sections.tools] : [];
   const info = owner ? S.defaultModels.intro : S.defaultModels.introMember;

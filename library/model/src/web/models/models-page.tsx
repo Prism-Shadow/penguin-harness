@@ -70,13 +70,6 @@ import type {
   ProviderConnectionUpdate,
 } from "@prismshadow/penguin-server/api";
 import {
-  toastError,
-  toastInfo,
-  toastSuccess,
-  useFormDraft,
-  useGuardedClose,
-} from "@prismshadow/penguin-ui";
-import {
   CircleAlertIcon,
   ExternalLinkIcon,
   RefreshCwIcon,
@@ -160,6 +153,9 @@ import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
+  toast,
+  useFormDraft,
+  useGuardedClose,
 } from "@prismshadow/penguin-kit";
 import * as api from "@prismshadow/penguin-web/internal";
 import {
@@ -1188,7 +1184,7 @@ export function ModelsPage() {
     for (const target of usageOf(row).filter((t) => !t.current)) {
       if (await toolBindings.bind(target.key, ref)) taken.push(target.title);
     }
-    if (taken.length > 0) toastSuccess(S.models.used(taken));
+    if (taken.length > 0) toast.success(S.models.used(taken));
     return taken.length > 0;
   };
 
@@ -1203,7 +1199,7 @@ export function ModelsPage() {
     for (const target of usageOf(row).filter((t) => t.current)) {
       if (await toolBindings.bind(target.key, null)) removed.push(target.title);
     }
-    if (removed.length > 0) toastSuccess(S.models.stoppedUsing(removed));
+    if (removed.length > 0) toast.success(S.models.stoppedUsing(removed));
     return removed.length > 0;
   };
 
@@ -1254,7 +1250,7 @@ export function ModelsPage() {
       if (userId && res.defaultModel && !sameModelRef(res.defaultModel, defaultModel)) {
         clearDraftModelRef(userId, projectId);
       }
-      if (successText !== null) toastSuccess(successText ?? S.common.saved);
+      if (successText !== null) toast.success(successText ?? S.common.saved);
       return true;
     } catch (e) {
       toastApiError(e);
@@ -1376,12 +1372,12 @@ export function ModelsPage() {
     try {
       const res = await api.syncPlatformModels(projectId);
       adopt(res);
-      if (res.added === 0 && res.updated === 0) toastInfo(S.models.platformUpToDate);
-      else toastSuccess(S.models.platformSyncResult(res.added, res.updated));
+      if (res.added === 0 && res.updated === 0) toast.info(S.models.platformUpToDate);
+      else toast.success(S.models.platformSyncResult(res.added, res.updated));
       // Built-in Penguin Go models the platform's catalog does not list: the sync cannot add them,
       // and saying nothing would read as "there is nothing to add".
       if (res.unlisted !== undefined && res.unlisted.length > 0) {
-        toastInfo(S.models.platformUnlisted(res.unlisted.length));
+        toast.info(S.models.platformUnlisted(res.unlisted.length));
       }
     } catch (error) {
       if (error instanceof ApiError && error.code === "platform_reauthorization_required") {
@@ -1714,7 +1710,7 @@ export function ModelsPage() {
                 // A dialog that follows is the answer itself: a toast would lie over its buttons.
                 if (lacksPresets) setSyncConfirmOpen(true);
                 else if (res.defaultOffer !== undefined) offerDefault(res.defaultOffer);
-                else toastSuccess(S.models.connectedNow(provider.label));
+                else toast.success(S.models.connectedNow(provider.label));
               }}
             />
           )
@@ -2381,9 +2377,9 @@ function AddGroupDialog({
         // the field takes it and the toast says so.
         if (res.baseUrl !== undefined && res.baseUrl !== url) {
           form.patch({ baseUrl: res.baseUrl });
-          toastSuccess(S.models.detectedProtocolAndUrl(name, res.baseUrl));
+          toast.success(S.models.detectedProtocolAndUrl(name, res.baseUrl));
         } else {
-          toastSuccess(S.models.detectedProtocol(name));
+          toast.success(S.models.detectedProtocol(name));
         }
       } else {
         setDetectFailed(true);
@@ -2570,7 +2566,7 @@ function AddGroupDialog({
         clientType,
         ...(key ? { apiKey: key } : {}),
       });
-      if (res.ok) toastSuccess(S.models.groupManualTestOk(modelId, res.latencyMs ?? 0));
+      if (res.ok) toast.success(S.models.groupManualTestOk(modelId, res.latencyMs ?? 0));
       else failed(res.message ?? "");
     } catch (e) {
       failed(apiErrorText(e), e);
@@ -3184,7 +3180,7 @@ function ModelDialog({
       // exactly the draft's serving tier.
       body.fastMode = form.fastMode;
       const res = await api.testModel(projectId, body);
-      if (res.ok) toastSuccess(S.models.testOk(res.latencyMs ?? 0));
+      if (res.ok) toast.success(S.models.testOk(res.latencyMs ?? 0));
       else reportTestFailure(res.message ?? "");
     } catch (e) {
       reportTestFailure(apiErrorText(e), e);
@@ -3205,8 +3201,8 @@ function ModelDialog({
    * Google detection requires a successful listing, and may need a key.
    *
    * Outcomes are announced with a toast, like the connectivity test in this same dialog:
-   * transient and non-blocking, nothing to dismiss before carrying on. The Toaster portals
-   * to document.body on the `toast` layer, above the dialogs, so a toast raised from inside
+   * transient and non-blocking, nothing to dismiss before carrying on. The kit's Toaster portals
+   * to document.body, above the dialogs, so a toast raised from inside
    * this dialog renders above it rather than behind or clipped by it.
    *
    * Every failure — unreachable, timeout, gateway junk, nothing matched, an invalid URL
@@ -3225,7 +3221,7 @@ function ModelDialog({
     const failed = (miss: DetectMiss) => {
       if (mode === "input") return;
       setDetectFailed(true);
-      if (mode === "save") toastInfo(S.models.detectFellBack);
+      if (mode === "save") toast.info(S.models.detectFellBack);
       else toastDetectFailed(miss);
     };
     // The model's own base URL, or — left blank — the one it follows, so a model in a group
@@ -3294,7 +3290,7 @@ function ModelDialog({
     const detected = await runDetect("manual");
     if (detected === null) return; // detectOnce already raised the failure toast
     const name = S.models.protocolNames[detected.clientType] ?? detected.clientType;
-    toastSuccess(
+    toast.success(
       detected.baseUrl === undefined
         ? S.models.detectedProtocol(name)
         : S.models.detectedProtocolAndUrl(name, detected.baseUrl),
@@ -3307,7 +3303,7 @@ function ModelDialog({
     if (!isNew || !canEdit || saving || inputProbe.current) return;
     const modelId = form.modelId.trim();
     if (!modelId) {
-      toastError(S.models.detectInputNeedsId);
+      toast.error(S.models.detectInputNeedsId);
       return;
     }
     const body: ModelVisionDetectRequest = {
@@ -3346,8 +3342,8 @@ function ModelDialog({
         }
         const supported = res.outcome === "supported";
         setDetectedInputs((prev) => ({ ...prev, [kind]: supported }));
-        if (supported) toastSuccess(vision ? S.models.detectVisionOk : S.models.detectAudioOk);
-        else toastInfo(vision ? S.models.detectVisionNo : S.models.detectAudioNo);
+        if (supported) toast.success(vision ? S.models.detectVisionOk : S.models.detectAudioOk);
+        else toast.info(vision ? S.models.detectVisionNo : S.models.detectAudioNo);
       } else {
         toastFailure(
           toldFailure(text, {
