@@ -10,12 +10,13 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "./tooltip"
 const MODALITIES = ["text", "image", "video", "audio", "file"] as const
 type Modality = (typeof MODALITIES)[number]
 
-const ICON: Record<Modality, React.ComponentType> = {
-  text: TypeIcon,
-  image: ImageIcon,
-  video: VideoIcon,
-  audio: AudioLinesIcon,
-  file: FileIcon,
+/** Each one's icon and its hue, from the colors for kinds. */
+const LOOK: Record<Modality, readonly [React.ComponentType, string]> = {
+  text: [TypeIcon, "text-kind-1"],
+  image: [ImageIcon, "text-kind-7"],
+  video: [VideoIcon, "text-kind-6"],
+  audio: [AudioLinesIcon, "text-kind-4"],
+  file: [FileIcon, "text-kind-5"],
 }
 
 /** The names of these modalities in the kit's language, in the order of their tiles. */
@@ -51,9 +52,9 @@ function Modalities({
   const names = useModalityNames(kinds)
   if (kinds.length === 0) return null
   const tiles = MODALITIES.filter((kind) => kinds.includes(kind)).map((kind) => {
-    const Icon = ICON[kind]
+    const [Icon, hue] = LOOK[kind]
     return (
-      <span key={kind} data-modality={kind} aria-hidden className="pk-modality">
+      <span key={kind} data-modality={kind} aria-hidden className={cn("pk-modality", hue)}>
         <Icon />
       </span>
     )

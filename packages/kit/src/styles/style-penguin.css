@@ -3269,7 +3269,7 @@
   }
 
   .pk-table-body .pk-table-group-head {
-    @apply h-14;
+    @apply h-12;
   }
 
   .pk-table-row:has(> .pk-table-group-head) {
@@ -3282,7 +3282,7 @@
     }
 
     .pk-table-cell {
-      @apply h-10.5 py-1.5;
+      @apply h-9.5 py-1.5;
     }
 
     .pk-table-head {
@@ -6862,27 +6862,12 @@
   }
 
   /* MARK: Modalities */
-  /* A hue for each, from the kinds: a wash of it under an icon mixed toward ink, which keeps 4.5:1. */
+  /* A wash of the tile's hue (a colour for kinds) under an icon mixed toward ink, which keeps 4.5:1. */
   .pk-modality {
-    @apply inline-flex size-5.5 shrink-0 items-center justify-center rounded-md [&_svg]:size-3.25;
-    --hue: var(--kind-1);
-    background: color-mix(in oklab, var(--hue) 14%, transparent);
-    color: color-mix(in oklab, var(--hue) 70%, var(--foreground));
+    @apply inline-flex size-5.5 shrink-0 items-center justify-center rounded-md bg-current/14 [&_svg]:size-3.25;
 
-    &[data-modality=image] {
-      --hue: var(--kind-7);
-    }
-
-    &[data-modality=video] {
-      --hue: var(--kind-6);
-    }
-
-    &[data-modality=audio] {
-      --hue: var(--kind-4);
-    }
-
-    &[data-modality=file] {
-      --hue: var(--kind-5);
+    svg {
+      color: color-mix(in oklab, currentColor 70%, var(--foreground));
     }
   }
 
