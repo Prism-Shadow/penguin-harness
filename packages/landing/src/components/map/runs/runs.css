@@ -73,8 +73,11 @@
 .runs-drawing [data-state="off"] {
   opacity: var(--runs-off);
 }
-.runs-drawing button:not(:disabled, .runs-number):hover {
-  color: var(--runs-accent);
+/* Only with a mouse: on a phone the colour would stay after a tap. */
+@media (hover: hover) {
+  .runs-drawing button:not(:disabled, .runs-number):hover {
+    color: var(--runs-accent);
+  }
 }
 
 .runs-computer {
