@@ -131,7 +131,8 @@ export async function shellPages(page, user, password) {
     { name: "right dock", path: chats[1], ready: TOOLBAR, enter: dock("right") },
     { name: "bottom dock", path: chats[2], ready: TOOLBAR, enter: dock("bottom") },
     { name: "agents", path: "/agents", ready: HEADER },
-    { name: "agent", path: "/agents/default_agent", ready: HEADER },
+    // Its title is on the page, and on the bar the way back.
+    { name: "agent", path: "/agents/default_agent", ready: "h1" },
     { name: "app center", path: "/apps", ready: HEADER },
     { name: "app window", path: "/benchmark", ready: `[data-window] iframe, ${HEADER}` },
     { name: "terminals", path: "/session-tools/terminal", ready: HEADER },
