@@ -289,7 +289,7 @@ function ModelTableRow({
           <TableRow
             data-model={`${row.provider}/${row.modelId}`}
             // The warning under it belongs to it: no rule between the two.
-            className={fix === null ? undefined : "*:shadow-none"}
+            joined={fix !== null}
           />
         }
       >
