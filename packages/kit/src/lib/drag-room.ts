@@ -51,6 +51,12 @@ export class DragRoom {
   get index() {
     return this.shown.indexOf(this.dragged)
   }
+  /** Where the first item starts and the last one ends, in the window. */
+  get ends() {
+    const { y } = this.list.getBoundingClientRect()
+    const last = this.spots.at(-1)!
+    return { top: y + this.spots[0]!.y, bottom: y + last.y + last.height }
+  }
   get home() {
     return this.items.indexOf(this.dragged)
   }

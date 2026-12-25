@@ -7,6 +7,7 @@
  * Then the others make room meanwhile, the caller is told what it now stands beside, and no row
  *   carries a move of the drag any more as the new order goes in;
  * and one let go where it was, or beside the list, changes nothing;
+ * and in a list of groups only the headings show while one is in the hand, and all of it after;
  * and outside the list something else can take it, a list of one row included.
  */
 import { act, useLayoutEffect, useState } from "react"
@@ -128,5 +129,39 @@ it("gives a row let go outside to what takes it there", () => {
   fire(window, "pointerup", 300, 55)
   expect(elsewhere.onDrop).toHaveBeenCalledExactlyOnceWith(document.getElementById("a"))
   expect(elsewhere.onEnd).toHaveBeenCalledOnce()
+  expect(told).not.toHaveBeenCalled()
+})
+
+it("folds the groups to their headings while one is in the hand", () => {
+  function Groups() {
+    const { props } = useReorder({
+      itemAt: (target) => target.closest("li"),
+      among: rows,
+      pictureOf: (item) => item.querySelector("b"),
+      bodyOf: (item) => item.querySelector("p"),
+      onReorder: told,
+    })
+    return (
+      <ul {...props}>
+        {["a", "b"].map((id) => (
+          <li key={id} id={id}>
+            <b>{id}</b>
+            {id === "a" && <p>What it holds</p>}
+          </li>
+        ))}
+      </ul>
+    )
+  }
+  act(() => root.render(<Groups />))
+  const body = host.querySelector("p")!
+  fire(document.getElementById("b")!, "pointerdown", 50, 30)
+  fire(window, "pointermove", 50, 5)
+  expect(body.style.height).toBe("0px")
+  // The empty place is the heading's, however much the group holds.
+  expect(document.querySelector("[data-lifted]")).toBe(host.querySelector("#b b"))
+  act(() => void window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })))
+  expect(body.getAttribute("style") || "").toBe("")
+  expect(host.querySelector("ul")!.getAttribute("style") || "").toBe("")
+  expect(document.querySelector("[data-lifted]")).toBeNull()
   expect(told).not.toHaveBeenCalled()
 })

@@ -63,6 +63,8 @@ export function FallbackOrder() {
 
 告诉它按下的是哪一行（`itemAt`）、它可以和哪些行换位置（`among`），并在 `onReorder` 里设置新顺序。`onReorder` 会说明这一行现在紧挨在哪一行之前或之后。键盘不参与拖动，所以行的菜单里也要有同样的移动操作。
 
+对于带标题的分组，告诉它标题是哪一部分（`pictureOf`）、标题下面装着什么（`bodyOf`）。拿起一个分组时只显示各组的标题，彼此只隔几行，拿起的标题留在指针下面。放下后全部内容会重新显示。
+
 设置 `elsewhere` 后，还可以把行放到列表之外能接收它的地方。
 
 ## 键盘 \{#keyboard\}
@@ -88,6 +90,7 @@ export function FallbackOrder() {
 | `among`     | `(item) => Iterable<HTMLElement>`         | -       | 它可以换位置的行，包括它自己，按当前顺序。        |
 | `onReorder` | `({ item, beside, after }) => void`       | -       | 它被放在 `beside` 的正后方，或正前方。            |
 | `pictureOf` | `(item) => HTMLElement \| null`           | -       | 被拿起的部分，例如一个分组的标题。                |
+| `bodyOf`    | `(item) => HTMLElement \| null`           | -       | 一个分组的内容：拿起分组时会收起。                |
 | `elsewhere` | `{ onMove, onDrop, into, onEnd }`         | -       | 列表之外接收行的地方。`onMove` 返回是否会接收。   |
 
 ### SortableList

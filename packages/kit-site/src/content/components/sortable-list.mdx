@@ -60,6 +60,8 @@ A list that is there to be read or opened, such as the conversations in a sideba
 
 Give it the row a press lands on (`itemAt`), the rows it may change places with (`among`), and set the new order in `onReorder`, which says what the row now stands right before or after. The keyboard has no part in it, so the same moves belong in the row’s menu.
 
+For groups with a heading, name the heading (`pictureOf`) and what it holds (`bodyOf`). While a group is in the hand only the headings show, a few rows apart, and the one in the hand stays under the pointer. All of it shows again as it lands.
+
 With `elsewhere`, a row can also be let go outside the list, on something that takes it.
 
 ## Keyboard
@@ -85,6 +87,7 @@ Returns `props` for the element round the list.
 | `among`     | `(item) => Iterable<HTMLElement>`         | -       | The rows it changes places with, itself among them, in their order.      |
 | `onReorder` | `({ item, beside, after }) => void`       | -       | It was let go right after `beside`, or right before it.                  |
 | `pictureOf` | `(item) => HTMLElement \| null`           | -       | The part the hand takes, such as the heading of a group.                 |
+| `bodyOf`    | `(item) => HTMLElement \| null`           | -       | What a group holds: it folds away while a group is in the hand.          |
 | `elsewhere` | `{ onMove, onDrop, into, onEnd }`         | -       | What takes a row outside the list. `onMove` returns whether it would.     |
 
 ### SortableList

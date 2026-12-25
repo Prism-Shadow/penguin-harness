@@ -37,6 +37,8 @@ export interface DragSource<T> {
   item: T
   /** The part of it the picture shows, when that is not all of it. */
   picture?: HTMLElement | null
+  /** The part of it that is drawn as the empty place, and carries `data-lifted`, when that is not all of it. */
+  place?: HTMLElement | null
 }
 
 export interface DragOver<T> extends DragSource<T> {
@@ -70,6 +72,8 @@ export interface DragOptions<T> {
   touch?: boolean
   /** Moves the picture up and down only, as a list's row does. */
   axis?: "y"
+  /** Whether it is worth scrolling `box` further up or down (`step`) for it; always, unless this says no. */
+  scrolls?: (box: DOMRect, step: number) => boolean
 }
 
 /** What `useDrag` gives the area: its handlers, a ref for `touch`, and a way to call the drag off. */
@@ -89,7 +93,7 @@ export function edgeScrollStep(at: number, start: number, end: number): number {
 }
 
 /** The nearest box round `from` that scrolls along `axis`. */
-function scrollerOf(from: Element | null, axis: "x" | "y"): Element | null {
+export function scrollerOf(from: Element | null, axis: "x" | "y"): Element | null {
   for (let el = from; el; el = el.parentElement) {
     const room = axis === "x" ? el.scrollWidth > el.clientWidth : el.scrollHeight > el.clientHeight
     if (!room) continue
@@ -137,6 +141,8 @@ function placeOf({ element, picture }: DragSource<unknown>): DOMRect {
   const then = shiftOf(element.style.translate)
   return new DOMRect(x + then.x, y + then.y, width, height)
 }
+
+const placed = ({ place, element }: DragSource<unknown>) => place ?? element
 
 /** The picture: a copy of the thing, alone, on a layer over the page that takes every hover. */
 class Picture {
@@ -334,7 +340,7 @@ class Drag<T> {
     if (!this.lifted) return
     // On the page only now: whatever is asked of the page after it lays the picture out first.
     this.picture!.show()
-    source.element.dataset.lifted = ""
+    placed(source).dataset.lifted = ""
     // Text the press began to select on its way.
     getSelection()?.removeAllRanges()
   }
@@ -372,7 +378,7 @@ class Drag<T> {
       const r = box === document.documentElement ? new DOMRect(0, 0, innerWidth, innerHeight) : box!.getBoundingClientRect()
       const across = axis === "x" ? y >= r.top && y <= r.bottom : x >= r.left && x <= r.right
       const step = across && (axis === "x" ? edgeScrollStep(x, r.left, r.right) : edgeScrollStep(y, r.top, r.bottom))
-      if (!step) continue
+      if (!step || (axis === "y" && this.options().scrolls?.(r, step) === false)) continue
       this.frame = requestAnimationFrame(() => {
         const side = axis === "x" ? "scrollLeft" : "scrollTop"
         const before = box![side]
@@ -399,7 +405,7 @@ class Drag<T> {
     const arrived = () => {
       this.store?.()
       if (this.settling === picture) this.settling = null
-      delete over.element.dataset.lifted
+      delete placed(over).dataset.lifted
     }
     this.store = (leaving) => {
       this.store = null
@@ -454,7 +460,7 @@ class Drag<T> {
     this.settling = picture
     picture.settle(restRect(source.picture ?? source.element, source.element), false, () => {
       if (this.settling === picture) this.settling = null
-      delete source.element.dataset.lifted
+      delete placed(source).dataset.lifted
     })
   }
 
