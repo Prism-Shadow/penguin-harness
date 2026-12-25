@@ -14,3 +14,15 @@
 @import "@prismshadow/penguin-ui/themes/modern/recipes.css" layer(ui-base);
 @import "@prismshadow/penguin-ui/themes/geek/recipes.css" layer(ui-theme);
 @import "@prismshadow/penguin-ui/themes/doodle/recipes.css" layer(ui-theme);
+
+/* The sheets the library's modules import for themselves, which the app's build leaves out of its own
+   (olderSheetsStayHere in vite.config.ts). Without a layer, as each module has them. */
+@import "../../../ui/src/components/content/prose/prose.css";
+@import "../../../ui/src/components/content/a2ui/a2ui.css";
+@import "../../../ui/src/components/charts/cartesian/line-chart.css";
+@import "../../../ui/src/components/content/a2ui/a2ui-motion.css";
+@import "../../../ui/src/components/content/prose/markdown-table.css";
+@import "../../../ui/src/components/chat/channel-bubble/channel-bubble.css";
+@import "../../../ui/src/components/files/file-tree/file-tree.css";
+@import "../../../ui/src/components/content/find/find.css";
+@import "../../../ui/src/components/files/tree-pane/tree-pane.css";

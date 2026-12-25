@@ -110,6 +110,25 @@ function katexWoff2Only(): Plugin {
 }
 
 /**
+ * The old library's modules import their sheets themselves, and the app bundles those modules for
+ * plugins built with the library, so the sheets would stand in every page. They are left out here:
+ * src/older-plugins/older-plugins.css holds them, in the page only while such a plugin runs.
+ */
+function olderSheetsStayHere(): Plugin {
+  const library = fileURLToPath(new URL("../ui/src/", import.meta.url));
+  const left = "\0older-sheet";
+  return {
+    name: "penguin:older-sheets-stay-here",
+    enforce: "pre",
+    resolveId: (source, importer) =>
+      /^\.{1,2}\/.*\.css$/.test(source) && importer?.startsWith(library) && /\.tsx?$/.test(importer)
+        ? left
+        : undefined,
+    load: (id) => (id === left ? "export {};" : undefined),
+  };
+}
+
+/**
  * The domain library packages' web halves, resolved to their TypeScript source: the packages sit
  * outside this one's dependency graph (their web halves are compiled by this app, not installed
  * into node_modules), so both bundlers resolve the faces — `@prismshadow/penguin-web/internal`,
@@ -1383,6 +1402,7 @@ export default defineConfig({
     react(),
     minifySurely(tailwindcss({ optimize: false }), import.meta.url),
     katexWoff2Only(),
+    olderSheetsStayHere(),
     patchBaseUiPerf(),
     optimizeBlinkCss(),
   ],

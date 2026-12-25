@@ -213,16 +213,6 @@
   }
 }
 
-/* ---------- Markdown and code ---------- */
-
-/* The Markdown typography (`.md-body`, `.md-compact`, `.md-body-flush`), the code surface
-   (`.code-*`), Shiki's dark palette and the KaTeX fixes live in the shared UI package, beside the
-   components that draw them: packages/ui/src/components/content/prose/prose.css. */
-
-/* The company channel's bubble (`.channel-bubble`: the deeper inline-code chip and table rules
-   inside it) lives in the shared UI package too, beside its component:
-   packages/ui/src/components/chat/channel-bubble/channel-bubble.css. */
-
 /* A low window with a panel open below (composer-height.ts). The text gives way before what stands
    around it, and never gets taller here than it is where everything fits. */
 .dock-composer-short:not([data-expanded]) [data-slot="composer"] textarea {
