@@ -66,6 +66,7 @@ test("the app runs on through full screen, and Escape leaves it", async ({ page 
   const inside = frame.contentFrame().locator("html");
   await inside.evaluate((node) => (node.dataset.e2eKept = "yes"));
   const before = await box(frame);
+  expect(before).not.toBeNull();
   await fullScreen(page, "penguin_support/support");
   await expect(page).toHaveURL(/\/app\/[^/]+\/penguin_support\/support/);
   await expect(inside).toHaveAttribute("data-e2e-kept", "yes");
@@ -128,6 +129,7 @@ test("from a panel it comes back to that panel, with the keyboard", async ({ pag
     await expect.poll(async () => (await box(app))?.[2] ?? 0).toBeGreaterThan(200);
     await page.waitForTimeout(600);
     const before = await box(app);
+    expect(before).not.toBeNull();
     await fullScreen(page, key);
     await expect(app).toHaveAttribute("data-pane", "full");
     await ball(page).click();
