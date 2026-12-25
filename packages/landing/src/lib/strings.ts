@@ -945,7 +945,7 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
     },
     setup: "复制开发安装 Prompt",
     copied: "已复制",
-    item: { runs: "运行中的一步", release: "发布中的一步" },
+    item: "发布中的一步",
     status: { shipped: "已发布", experimental: "实验性", planned: "规划中" },
     kind: {
       region: "区域",

@@ -33,10 +33,15 @@ describe("a route", () => {
   });
 
   it.each(RUN_ROUTES)("$id goes round the loop once, in order, in five to eight steps", (one) => {
-    const stations = one.steps.flatMap(({ spot }) => ("station" in spot ? [spot.station] : []));
+    const stations = one.steps.map(({ id }) => id).filter((id) => LOOP.some((name) => name === id));
     expect(stations).toEqual([...LOOP]);
     expect(one.steps.length).toBeGreaterThanOrEqual(5);
     expect(one.steps.length).toBeLessThanOrEqual(8);
+  });
+
+  it("thinks at the AI model, not on the computer that works", () => {
+    for (const { on, steps } of RUN_ROUTES)
+      expect(steps.find(({ id }) => id === "think")!.spot).toEqual({ line: `model=${on}` });
   });
 
   it("is found again by the address of one of its steps", () => {

@@ -12,6 +12,7 @@ import { readAddress, TREES, UNSERVED, writeAddress } from "../../../lib/map/add
 import type { TreeName } from "../../../lib/map/address";
 import { branches, openFirst, TAB_OF, TREE_OF, wiring } from "../../../lib/map/drawn";
 import type { TreeTab } from "../../../lib/map/drawn";
+import { untilMoved } from "../../../lib/map/in-sight";
 import { grouped, sizeOf } from "../../../lib/map/wiring";
 import type { Focus } from "../../../lib/map/wiring";
 import { S } from "../../../lib/strings";
@@ -142,19 +143,11 @@ export function Structure({
       root.current!.scrollIntoView({ block: "start", behavior });
     show(arrived ? "instant" : "auto");
     let size = document.body.clientHeight;
-    const observer = new ResizeObserver(() => {
+    return untilMoved(document.body, () => {
       if (document.body.clientHeight === size) return;
       size = document.body.clientHeight;
       show("instant");
     });
-    observer.observe(document.body);
-    const stop = () => observer.disconnect();
-    const moves = ["wheel", "touchmove", "pointerdown", "keydown"] as const;
-    for (const move of moves) window.addEventListener(move, stop, { passive: true, once: true });
-    return () => {
-      stop();
-      for (const move of moves) window.removeEventListener(move, stop);
-    };
   }, [asked, location, arrival]);
 
   const title = feature === null ? "" : (nodes.get(feature)?.title[locale] ?? feature);

@@ -109,7 +109,7 @@ function LongList<T>({
 }
 
 /** The place's own text: its first paragraph, and the rest behind "Read more" unless `whole`. */
-function About({ text, whole }: { text: string; whole?: boolean }) {
+export function About({ text, whole }: { text: string; whole?: boolean }) {
   const [open, setOpen] = useState(false);
   const [first, ...rest] = text.split(/\n{2,}/);
   const folded = rest.join("\n\n");
@@ -203,7 +203,7 @@ function threadLayers(thread: Iterable<string>, nodes: NodeIndex, locale: SiteLo
   return layers;
 }
 
-function CodeList({ code, locale }: { code: readonly CodePlace[]; locale: SiteLocale }) {
+export function CodeList({ code, locale }: { code: readonly CodePlace[]; locale: SiteLocale }) {
   return (
     <LongList
       items={code}

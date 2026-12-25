@@ -1,9 +1,10 @@
 /**
  * How it runs, told as five routes. Each is a handful of numbered steps in plain words, and says
- * for every step what in the drawing it marks (components/map/runs/plan.ts). What a step's detail
- * panel adds, and the code each sentence was read from, stands in PARTS.
+ * for every step what in the drawing it marks (components/map/runs/plan.ts). What a step
+ * has to add when it is opened, and the code each sentence was read from, stands in PARTS.
  */
 import type { CodeRef, Text } from "../../../../docs/map/src/types";
+import type { RouteName } from "./address";
 
 const t = (zh: string, en: string): Text => ({ zh, en });
 
@@ -39,6 +40,8 @@ export type Where = "phone" | "here" | "there" | "model";
 export interface RunStep {
   /** Unique within its route, and the name of its part. */
   id: keyof typeof PARTS;
+  /** The part it takes, when it is not the one of its name. */
+  part?: keyof typeof PARTS;
   title: Text;
   line: Text;
   where: Where;
@@ -46,7 +49,7 @@ export interface RunStep {
 }
 
 export interface RunRoute {
-  id: string;
+  id: RouteName;
   title: Text;
   /** The computer whose Agent does the work. */
   on: Computer;
@@ -58,11 +61,35 @@ export interface RunRoute {
 }
 
 interface Part {
-  /** Markdown, for the detail panel. */
+  /** Markdown, shown when the step is opened. */
   more: Text;
   code: readonly CodeRef[];
   places: readonly string[];
 }
+
+const ACT = {
+  code: [
+    at(
+      "library/session/src/runtime/approvals.ts",
+      "要不要先问你",
+      "Whether to ask you first",
+      "makeApprove",
+    ),
+    at("packages/core/src/hooks/tool-hook.ts", "钩子先判断", "Hooks answer first"),
+    at(
+      "packages/core/src/internal/command-policy.ts",
+      "安全策略",
+      "The security policy",
+      "withCommandPolicy",
+    ),
+    at("packages/core/src/environment/environment.ts", "执行工具", "Runs the tools", "Environment"),
+  ],
+  places: [
+    "capabilities/chat/approvals",
+    "capabilities/workspace",
+    "capabilities/workspace/sandbox",
+  ],
+};
 
 const PARTS = {
   write: {
@@ -202,32 +229,15 @@ const PARTS = {
       "新对话默认允许全部操作。你可以改成先问你：这时 Agent 停下来等，等多久都行。从聊天软件来的对话，会提醒你回到页面上处理。\n\nAgent 用的是运行 PenguinHarness 的那个系统账号。沙箱默认关闭，由管理员打开。",
       "A new conversation allows everything. You can have it ask you first; then the Agent stops and waits, for as long as it takes. In a chat app you get a reminder to answer on the page.\n\nThe Agent works with the system account PenguinHarness runs under. The sandbox is off until an admin turns it on.",
     ),
-    code: [
-      at(
-        "library/session/src/runtime/approvals.ts",
-        "要不要先问你",
-        "Whether to ask you first",
-        "makeApprove",
-      ),
-      at("packages/core/src/hooks/tool-hook.ts", "钩子先判断", "Hooks answer first"),
-      at(
-        "packages/core/src/internal/command-policy.ts",
-        "安全策略",
-        "The security policy",
-        "withCommandPolicy",
-      ),
-      at(
-        "packages/core/src/environment/environment.ts",
-        "执行工具",
-        "Runs the tools",
-        "Environment",
-      ),
-    ],
-    places: [
-      "capabilities/chat/approvals",
-      "capabilities/workspace",
-      "capabilities/workspace/sandbox",
-    ],
+    ...ACT,
+  },
+  /** Acting with nobody there: what the clock starts. */
+  alone: {
+    more: t(
+      "每次新开一段对话时，允许全部操作。接着已有的对话时，按那段对话的设置：需要先问你，它就停下来等你。\n\nAgent 用的是运行 PenguinHarness 的那个系统账号。沙箱默认关闭，由管理员打开。",
+      "A conversation opened for the run allows everything. If the schedule goes on in a conversation you have, that one's setting counts: where it has to ask you first, it stops and waits for you.\n\nThe Agent works with the system account PenguinHarness runs under. The sandbox is off until an admin turns it on.",
+    ),
+    ...ACT,
   },
   check: {
     more: t(
@@ -278,7 +288,7 @@ const PARTS = {
   },
 } satisfies Record<string, Part>;
 
-const ACTS: Record<Computer, Text> = {
+const ACTS: Record<Computer | "alone", Text> = {
   here: t(
     "在你的电脑上运行命令、读写文件。你也可以要求它先问你。",
     "It runs commands and works on files, on your computer. You can have it ask you first.",
@@ -287,10 +297,14 @@ const ACTS: Record<Computer, Text> = {
     "在远程机器上运行命令、读写文件。你自己电脑里的文件不会动。",
     "It runs commands and changes files there. The files on your own computer stay as they are.",
   ),
+  alone: t(
+    "在你的电脑上运行命令、读写文件。没有人在场，所以新开的对话不会停下来问你。",
+    "It runs commands and works on files. Nobody is there, so a new conversation does not stop to ask.",
+  ),
 };
 
 /** Round the circle: the same three steps on every route, on the computer they happen on. */
-const loop = (on: Computer): RunStep[] => [
+const loop = (on: Computer, alone = false): RunStep[] => [
   {
     id: "think",
     title: t("AI 想一想", "The AI thinks"),
@@ -299,12 +313,13 @@ const loop = (on: Computer): RunStep[] => [
       "It sends the conversation to the AI model you chose and asks what to do next.",
     ),
     where: "model",
-    spot: { station: "think" },
+    spot: { line: `model=${on}` },
   },
   {
     id: "act",
     title: t("AI 动手做", "The AI acts"),
-    line: ACTS[on],
+    line: ACTS[alone ? "alone" : on],
+    ...(alone ? { part: "alone" as const } : {}),
     where: on,
     spot: { station: "act" },
   },
@@ -312,8 +327,8 @@ const loop = (on: Computer): RunStep[] => [
     id: "check",
     title: t("AI 看结果", "The AI checks"),
     line: t(
-      "它带着结果再问一次。没做完，就再想、再动手，一圈接一圈。",
-      "It asks again, with the result. More to do? Then it thinks and acts once more.",
+      "它把结果发给 AI 模型，问做完没有。没做完，就再想、再动手，一圈接一圈。",
+      "It sends the AI model the result. Not finished? Then it thinks and acts once more.",
     ),
     where: on,
     spot: { station: "check" },
@@ -350,7 +365,7 @@ export const RUN_ROUTES: readonly RunRoute[] = [
       },
     ],
     gist: {
-      main: t("关掉页面，它照样继续。", "Close the page, and it goes on."),
+      main: t("页面可以关，电脑要开着。", "You may close the page, but keep the computer on."),
       rest: t(
         "事情都在你的电脑上做，AI 模型只负责想。对话会留着，下次接着说。",
         "The work is done on your computer; the model only does the thinking. The conversation stays for next time.",
@@ -366,8 +381,8 @@ export const RUN_ROUTES: readonly RunRoute[] = [
         id: "write",
         title: t("你给机器人发消息", "You write to a bot"),
         line: t(
-          "在手机上打开飞书，像和同事说话一样。Telegram、QQ、微信也行。",
-          "Open Feishu on your phone and write as you would to a colleague. Telegram, QQ and WeChat work too.",
+          "机器人是你事先在飞书里建好的，在手机上给它发消息就行。Telegram、QQ、微信也可以。",
+          "The bot is one you set up in Feishu for this. Write to it on your phone. Telegram, QQ and WeChat work too.",
         ),
         where: "phone",
         spot: { box: "chat" },
@@ -411,8 +426,8 @@ export const RUN_ROUTES: readonly RunRoute[] = [
         id: "send",
         title: t("你说要做什么", "You say what you want"),
         line: t(
-          "还是在自己的页面里，只是这段对话选了远程机器。",
-          "On your own page as always, in a conversation for which you chose the remote machine.",
+          "还是在自己的页面里，只是这段对话选了远程机器：你的另一台电脑，或一台服务器。",
+          "On your own page, in a conversation set to a remote machine: another computer of yours, or a server.",
         ),
         where: "here",
         spot: { box: "page" },
@@ -421,8 +436,8 @@ export const RUN_ROUTES: readonly RunRoute[] = [
         id: "forward",
         title: t("你的电脑转过去", "It is passed on"),
         line: t(
-          "通过一条加密连接，把这句话交给远程机器上的 AI。",
-          "Over an encrypted connection it reaches the AI on the remote machine.",
+          "通过 SSH 加密连接，把这句话交给远程机器上的 AI。",
+          "Over SSH, an encrypted connection, it reaches the AI on the remote machine.",
         ),
         where: "here",
         spot: { line: "page>there" },
@@ -440,10 +455,13 @@ export const RUN_ROUTES: readonly RunRoute[] = [
       },
     ],
     gist: {
-      main: t("你的电脑只负责转达和显示。", "Your computer only passes things on and shows them."),
+      main: t(
+        "交过去以后，你的电脑可以关。",
+        "Once it is passed on, your own computer may be off.",
+      ),
       rest: t(
-        "事情都在远程机器上做，文件也留在那里。",
-        "The work is done on the remote machine, and the files stay there.",
+        "远程机器自己做完，文件也留在那里。要看回答，再打开你的电脑。",
+        "The remote machine goes on by itself and keeps the files. Turn yours on again to see the answer.",
       ),
     },
   },
@@ -499,10 +517,10 @@ export const RUN_ROUTES: readonly RunRoute[] = [
     steps: [
       {
         id: "plan",
-        title: t("你先写好一次", "You write it down once"),
+        title: t("你写下要它做什么", "You write what it should do"),
         line: t(
-          "几点开始、要做什么，比如每天早上 8 点整理新闻。",
-          "When to start and what to do, such as the news every morning at eight.",
+          "几点开始、让 AI 做什么，比如每天早上 8 点整理新闻。写一次就行。",
+          "And when, such as a summary of the news every morning at eight. You write it only once.",
         ),
         where: "here",
         spot: { box: "clock" },
@@ -517,7 +535,7 @@ export const RUN_ROUTES: readonly RunRoute[] = [
         where: "here",
         spot: { line: "clock>here" },
       },
-      ...loop("here"),
+      ...loop("here", true),
       {
         id: "show",
         title: t("结果等着你", "The result waits for you"),
@@ -535,8 +553,8 @@ export const RUN_ROUTES: readonly RunRoute[] = [
         "It starts without you, but the computer has to be on.",
       ),
       rest: t(
-        "PenguinHarness 也要在上面运行。错过的那一次不会补做。",
-        "PenguinHarness has to be running on it. A missed time is not made up.",
+        "PenguinHarness 也要在上面运行。到点时电脑关着，那一次就跳过。",
+        "PenguinHarness has to be running on it. If the computer is off at that time, that run is skipped.",
       ),
     },
   },
@@ -545,13 +563,13 @@ export const RUN_ROUTES: readonly RunRoute[] = [
 /** What the page's selection calls a step: `runs:<route>/<step>`. */
 export const runKey = (route: string, step: string): string => `runs:${route}/${step}`;
 
-/** Every step under that name, for the detail panel. */
+/** Every step under that name, with what it has to add. */
 export const RUN_ITEMS: Readonly<Record<string, Part & { title: Text; line: Text }>> =
   Object.fromEntries(
     RUN_ROUTES.flatMap((route) =>
-      route.steps.map(({ id, title, line }) => [
+      route.steps.map(({ id, part, title, line }) => [
         runKey(route.id, id),
-        { title, line, ...PARTS[id] },
+        { title, line, ...PARTS[part ?? id] },
       ]),
     ),
   );

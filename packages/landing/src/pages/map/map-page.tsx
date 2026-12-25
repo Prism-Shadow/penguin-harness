@@ -32,6 +32,8 @@ import { useDocumentMeta } from "../../lib/document-meta";
 import { readAddress, writeAddress } from "../../lib/map/address";
 import { loadIndex, world } from "../../lib/map/data";
 import { MAP_ITEMS } from "../../lib/map/items";
+import { untilMoved } from "../../lib/map/in-sight";
+import { routeOf } from "../../lib/map/runs";
 import { findPlaces, matchRanges } from "../../lib/map/search";
 import { threadOf } from "../../lib/map/thread";
 import { S } from "../../lib/strings";
@@ -88,6 +90,8 @@ export function MapPage() {
   const journey = atlas?.journeys.find((one) => one.id === address.example);
   const step = journey ? Math.min(address.step, journey.steps.length) : 0;
   const selected = node?.id ?? (item ? address.at : null);
+  /** A step of part 2 opens where it stands, not in the drawer. */
+  const inPlace = routeOf(address.at) !== undefined;
   useEffect(() => {
     if (!atlas || address.id === null || node) return;
     // A place that has gone: the nearest one its address still names.
@@ -126,29 +130,22 @@ export function MapPage() {
 
   // ---- keeping the choice in sight ---------------------------------------------------------
   const root = useRef<HTMLDivElement>(null);
+  const still = location.state?.still === true;
   useEffect(() => {
-    if (selected === null) return;
+    if (selected === null || still) return;
+    const chosen = inPlace ? '.runs-steps [aria-expanded="true"]' : '[aria-pressed="true"]';
     const reveal = () => {
-      const boxes = [
-        ...root.current!.querySelectorAll<HTMLElement>('[aria-pressed="true"]'),
-      ].filter((box) => box.getClientRects().length > 0);
+      const boxes = [...root.current!.querySelectorAll<HTMLElement>(chosen)].filter(
+        (box) => box.getClientRects().length > 0,
+      );
       const seen = boxes.some((box) => {
         const { top, bottom } = box.getBoundingClientRect();
         return top >= 64 && bottom <= window.innerHeight;
       });
       if (!seen) boxes[0]?.scrollIntoView({ block: "center", behavior: "smooth" });
     };
-    // What a part loads later may push the box away again, until the reader moves the page.
-    const observer = new ResizeObserver(reveal);
-    observer.observe(root.current!);
-    const stop = () => observer.disconnect();
-    const moves = ["wheel", "touchmove", "pointerdown", "keydown"] as const;
-    for (const move of moves) window.addEventListener(move, stop, { passive: true });
-    return () => {
-      stop();
-      for (const move of moves) window.removeEventListener(move, stop);
-    };
-  }, [selected, atlas]);
+    return untilMoved(root.current!, reveal);
+  }, [selected, inPlace, still, atlas]);
 
   // ---- search ------------------------------------------------------------------------------
   const [searching, setSearching] = useState(false);
@@ -185,6 +182,7 @@ export function MapPage() {
     const on = event.target as Element;
     if (
       selected !== null &&
+      !inPlace &&
       !on.closest("a, button, input, label, summary, code, pre, aside, [role=dialog]")
     )
       clear();
@@ -231,7 +229,7 @@ export function MapPage() {
         <Part name="know">
           <Know />
         </Part>
-        {selected !== null && (
+        {selected !== null && !inPlace && (
           <Drawer escape={!searching} onClose={clear}>
             {journey ? (
               <ExamplePanel
@@ -255,7 +253,7 @@ export function MapPage() {
               <ItemPanel
                 key={selected}
                 item={item!}
-                kind={S.map.item[selected.split(":")[0] as keyof typeof S.map.item]}
+                kind={S.map.item}
                 nodes={nodes}
                 locale={locale}
                 onClose={clear}

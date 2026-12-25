@@ -3,7 +3,8 @@ import { expect, test } from "@playwright/test";
 
 const runs = (page) => page.locator(".runs");
 const drawing = (page) => runs(page).locator(".runs-drawing:visible");
-const step = (page, name) => runs(page).locator(".runs-steps").getByRole("button", { name });
+const told = (page) => runs(page).locator(".runs-body:not([inert])");
+const step = (page, name) => told(page).locator(".runs-steps").getByRole("button", { name });
 const route = (page, name) => runs(page).getByRole("tab", { name, exact: true });
 const agent = (page, index) => drawing(page).locator(".runs-agent").nth(index);
 
@@ -81,6 +82,7 @@ for (const width of [1920, 1440, 1024, 768, 390, 360])
       const tabs = runs(page).getByRole("tab");
       for (let index = 0; index < 5; index++) {
         await tabs.nth(index).click();
+        await expect(tabs.nth(index)).toHaveAttribute("aria-selected", "true");
         expect(await untidy(page)).toEqual([]);
       }
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
@@ -93,10 +95,11 @@ test("one route is always chosen, and its numbers are those of its sentences", a
   await expect(route(page, "Write on the page")).toHaveAttribute("aria-selected", "true");
   for (const name of ["Write on the page", "Use a remote machine", "Start on a schedule"]) {
     await route(page, name).click();
-    const told = await runs(page).locator(".runs-steps .runs-number").allTextContents();
+    await expect(route(page, name)).toHaveAttribute("aria-selected", "true");
+    const listed = await told(page).locator(".runs-steps .runs-number").allTextContents();
     const drawn = await drawing(page).locator(".runs-number").allTextContents();
-    expect(drawn.sort()).toEqual(told);
-    expect(told[0]).toBe("1");
+    expect(drawn.sort()).toEqual(listed);
+    expect(listed[0]).toBe("1");
   }
 });
 
@@ -108,9 +111,9 @@ test("from Feishu, the work is on the remote machine and your computer is faint"
   const computer = (on) => drawing(page).locator(`[data-computer="${on}"]`);
   await expect(computer("there")).toHaveAttribute("data-state", "works");
   await expect(computer("here")).toHaveAttribute("data-state", "off");
-  await expect(agent(page, 1).locator(".runs-number")).toHaveCount(3);
+  await expect(agent(page, 1).locator(".runs-number")).toHaveCount(2);
   await expect(agent(page, 0).locator(".runs-number")).toHaveCount(0);
-  await expect(runs(page).getByText("Your own computer may be off.")).toBeVisible();
+  await expect(told(page).getByText("Your own computer may be off.")).toBeVisible();
 });
 
 test("the arrow keys go from route to route, and Enter opens a step", async ({ page }) => {
@@ -123,24 +126,88 @@ test("the arrow keys go from route to route, and Enter opens a step", async ({ p
   // Past the drawing's boxes to the first sentence.
   await step(page, /You write to a bot/).focus();
   await page.keyboard.press("Enter");
-  await expect(step(page, /You write to a bot/)).toHaveAttribute("aria-pressed", "true");
+  await expect(step(page, /You write to a bot/)).toHaveAttribute("aria-expanded", "true");
   await expect(page).toHaveURL(/at=runs:chat(\/|%2F)write/);
   await page.keyboard.press("Escape");
+  await expect(step(page, /You write to a bot/)).toHaveAttribute("aria-expanded", "false");
+  await expect(step(page, /You write to a bot/)).toBeFocused();
   await expect(route(page, "Write in Feishu")).toHaveAttribute("aria-selected", "true");
 });
 
 test("a link to a step shows its route, also after Back and a reload", async ({ page }) => {
   await open(page, { path: "/map/?at=runs:chat-remote/fetch" });
   await expect(route(page, "Feishu to remote machine")).toHaveAttribute("aria-selected", "true");
-  // The details lie over the sentences; the numbers in the drawing stay in reach.
   await drawing(page).locator(".runs-number", { hasText: "6" }).click();
-  await expect(step(page, /The answer goes back/)).toHaveAttribute("aria-pressed", "true");
+  await expect(step(page, /The answer goes back/)).toHaveAttribute("aria-expanded", "true");
   await page.goBack();
-  await expect(step(page, /The machine gets it/)).toHaveAttribute("aria-pressed", "true");
+  await expect(step(page, /The machine gets it/)).toHaveAttribute("aria-expanded", "true");
   await page.reload();
   await expect(route(page, "Feishu to remote machine")).toHaveAttribute("aria-selected", "true");
-  await expect(step(page, /The machine gets it/)).toHaveAttribute("aria-pressed", "true");
+  await expect(step(page, /The machine gets it/)).toHaveAttribute("aria-expanded", "true");
 });
+
+test("a step opens where it stands, with its links and its code, and is marked in the drawing", async ({
+  page,
+}) => {
+  await open(page);
+  await step(page, /The AI acts/).click();
+  const item = told(page).locator("li", { has: page.locator('[aria-expanded="true"]') });
+  await expect(item.getByText("A new conversation allows everything.")).toBeVisible();
+  await item.getByText("For developers").click();
+  await expect(item.locator(".map-source").first()).toBeVisible();
+  await expect(drawing(page).locator(".runs-number[data-opened]")).toHaveText("3");
+  await expect(page.locator(".map-panel")).toHaveCount(0);
+  // Reading on, or a click beside it, does not shut it.
+  await runs(page).locator(".runs-gist:visible").click();
+  await expect(step(page, /The AI acts/)).toHaveAttribute("aria-expanded", "true");
+  // What it links to opens in the drawer; the step is still open when that closes.
+  await item.getByRole("link").first().click();
+  await expect(page.locator(".map-panel")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".map-panel")).toHaveCount(0);
+  await expect(step(page, /The AI acts/)).toHaveAttribute("aria-expanded", "true");
+  await expect(page).toHaveURL(/at=runs:page(\/|%2F)act/);
+});
+
+test("the chosen route is kept by a reload, Back and a link", async ({ page }) => {
+  await open(page);
+  await route(page, "Use a remote machine").click();
+  await route(page, "Start on a schedule").click();
+  await expect(page).toHaveURL(/\/map\/\?run=clock$/);
+  await page.reload();
+  await expect(route(page, "Start on a schedule")).toHaveAttribute("aria-selected", "true");
+  await expect(page.locator("#runs h2")).toBeInViewport();
+  await page.goBack();
+  await expect(route(page, "Use a remote machine")).toHaveAttribute("aria-selected", "true");
+  await page.goBack();
+  await expect(route(page, "Write on the page")).toHaveAttribute("aria-selected", "true");
+});
+
+test("a place opened from the drawing leaves the route as it was", async ({ page }) => {
+  await open(page);
+  await route(page, "Write in Feishu").click();
+  await drawing(page).getByRole("button", { name: "AI model" }).click();
+  await expect(page.locator(".map-panel")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page).toHaveURL(/\/map\/\?run=chat$/);
+  await expect(route(page, "Write in Feishu")).toHaveAttribute("aria-selected", "true");
+});
+
+for (const width of [1440, 1024, 768, 390])
+  for (const locale of ["zh", "en"])
+    test(`the page below stays where it is from route to route, ${width} ${locale}`, async ({
+      page,
+    }) => {
+      await open(page, { locale, width });
+      const top = () =>
+        page.locator("#structure").evaluate((part) => part.getBoundingClientRect().top + scrollY);
+      const first = await top();
+      for (const tab of await runs(page).getByRole("tab").all()) {
+        await tab.click();
+        await expect(tab).toHaveAttribute("aria-selected", "true");
+        expect(Math.abs((await top()) - first)).toBeLessThan(1);
+      }
+    });
 
 test("the setup prompt is copied whole, as it can be read below", async ({ page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
