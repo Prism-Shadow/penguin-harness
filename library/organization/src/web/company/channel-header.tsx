@@ -74,6 +74,7 @@ import {
   useProject,
   Truncated,
   toastApiError,
+  windowDrag,
 } from "@prismshadow/penguin-web/internal";
 
 import { EmployeeAvatar, FACE_PX, PersonAvatar, personAvatarKind } from "./employee-avatar";
@@ -434,7 +435,7 @@ export function ChannelHeader({
   }, [channelId]);
 
   if (detail === null) {
-    return <ChatHeader data-top-row="padded" className="shrink-0 px-3 md:px-4" />;
+    return <ChatHeader data-top-row="padded" {...windowDrag()} className="shrink-0 px-3 md:px-4" />;
   }
 
   const allHands = isAllHands(detail.channelId);
@@ -522,6 +523,7 @@ export function ChannelHeader({
       <ChatHeader
         ref={row}
         data-top-row="padded"
+        {...windowDrag()}
         className="@container/channel shrink-0 px-3 md:px-4"
       >
         <Glyph

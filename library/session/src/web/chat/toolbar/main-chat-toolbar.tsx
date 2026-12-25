@@ -9,7 +9,7 @@
  */
 import { useLayoutEffect, useRef, type ComponentProps } from "react";
 import { ChatHeader, ChatHeaderActions, ChatHeaderContent, cn } from "@prismshadow/penguin-kit";
-import { FindSlot } from "@prismshadow/penguin-web/internal";
+import { FindSlot, windowDrag } from "@prismshadow/penguin-web/internal";
 
 import { ConversationTitle, PlainTitle } from "../../lib/conversation-title";
 import { renderMainSessionDetails } from "./main-session-details";
@@ -101,6 +101,7 @@ export function renderMainChatToolbar(scope: MainChatView) {
         <PhoneBarHeader
           data-session-toolbar
           data-top-row=""
+          {...windowDrag()}
           data-wallpaper-surface="canvas"
           className={BAR}
         >
@@ -113,6 +114,7 @@ export function renderMainChatToolbar(scope: MainChatView) {
         <PhoneBarHeader
           data-session-toolbar
           data-top-row=""
+          {...windowDrag()}
           data-wallpaper-surface="canvas"
           className={BAR}
         >
