@@ -1,17 +1,12 @@
 /**
- * What a provider group's header offers on its right side, decided in one place so the models
- * page renders it and the tests pin it without a DOM.
+ * What a provider's page offers beside its models, decided in one place so the page renders it and
+ * the tests pin it without a DOM. provider-pane.tsx and provider-connect.tsx say where each stands:
+ * the balance and the connection in the row over the models, the speed test, the sort and the
+ * settings in the menu at the end of the header.
  *
- * The actions stand in a fixed order: the balance (where the catalog declares one), then a
- * divider, the connection (groups whose key comes from an authorization flow: "Not connected",
- * which connects when pressed, or one "Connected" menu holding Sync models, Reconnect and
- * Disconnect), Add model (groups that take hand-added models; an icon), Delete group
- * (user-defined groups), the speed test, and the gear last — every owner's group ends on the
- * speed test and the gear, so the pair stands at the same right edge down the page. The gear
- * opens a menu (group-settings-menu.tsx): the group's sort, then the group settings. The group
- * key is set in the settings (or by Connect); the header has no field of its own for it. A
- * member sees what they can read — the balance with its menu, the connection status as plain
- * text — and the gear, whose menu holds the sort alone; every action that writes is the owner's.
+ * The connection is a group's whose key comes from an authorization flow: its "Connected" menu holds
+ * Sync models, Reconnect and Disconnect. A member sees what they can read (the balance, the
+ * connection's state) and the menu with the sort alone; every action that writes is the owner's.
  */
 import {
   MODEL_PROVIDERS,
@@ -73,7 +68,7 @@ export interface GroupHeaderFacts {
   balancePinned: boolean;
 }
 
-/** The header's actions, in the order they stand. */
+/** The provider's actions. */
 export function groupHeaderActions(
   provider: ModelProviderInfo,
   { isOwner, keyStored, keyFromEnv = false, balancePinned }: GroupHeaderFacts,
@@ -89,8 +84,6 @@ export function groupHeaderActions(
   if (isAddableGroup(provider.id)) actions.push("addModel");
   // A built-in group is catalog identity; a user-defined one exists only through its rows.
   if (!MODEL_PROVIDERS.some((p) => p.id === provider.id)) actions.push("deleteGroup");
-  // The last two on every group, custom included, so the speed test and the gear line up down
-  // the page's right edge.
   actions.push("speedTest", "settings");
   return actions;
 }
