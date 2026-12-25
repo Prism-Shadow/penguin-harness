@@ -8,6 +8,7 @@ import type { ModelRefDto, UsageBucket, UsageSeriesPoint } from "@prismshadow/pe
 import {
   Link,
   Stat,
+  StatAction,
   StatDescription,
   StatLabel,
   StatUnit,
@@ -63,6 +64,7 @@ export function CostAnswer({
   series,
   unpriced,
   currency,
+  children,
 }: {
   /** The chosen range, as its picker names it. */
   range: string;
@@ -74,6 +76,8 @@ export function CostAnswer({
   /** The models that ran in the range and have no price. */
   unpriced: readonly (ModelRefDto & { name: string })[];
   currency: Currency;
+  /** The switches of what the chart shows. */
+  children: ReactNode;
 }) {
   const priced = total.cost !== null;
   const ratio = before === null ? null : comparedWithBefore(total, before.bucket);
@@ -83,13 +87,14 @@ export function CostAnswer({
     </span>
   );
   return (
-    <Stat size="lg" className="flex-1">
+    <Stat size="lg">
       <StatLabel>{range}</StatLabel>
       <StatValue className="tabular-nums">
         {priced ? formatMoney(total.cost, currency) : humanizeTokens(total.total)}
         {!priced && <StatUnit>{S.usage.tokens}</StatUnit>}
         {ratio !== null && <StatUnit>{comparisonText(ratio, before!.name)}</StatUnit>}
       </StatValue>
+      <StatAction>{children}</StatAction>
       {unpriced.length > 0 && (
         <StatDescription>
           {(priced ? S.usage.unpricedLeftOut : S.usage.unpriced)(

@@ -4,6 +4,9 @@
  * - Given any width from 1440 down to 390 px, in Chinese and English, nothing on the page runs past
  *   it, the page does not scroll sideways, and neither the answer, the switches nor the parts of
  *   one row lie over each other, and every name in the list can be read.
+ * - Given a window of 900 to 1440 px, in Chinese and English, whatever the chart shows, the filters,
+ *   the answer, its switches, the chart and the list's head stand at one height with the sidebar
+ *   open and folded.
  * - Given a window narrowed until the legend needs a second line, it stays clear of the dates.
  * - Given a range in which two days had use, the axis still runs over the whole range.
  * - Given the address the usage had in Settings, the Cost Center opens, with its answer, switches
@@ -13,6 +16,7 @@ import { test, expect } from "@playwright/test";
 import { ADMIN_ID, ADMIN_PASSWORD, login } from "./auth.mjs";
 import { setAccountPrefs } from "./account-prefs.mjs";
 import { watchSocket } from "./api-socket.mjs";
+import { foldSidebar } from "./shell-pages.mjs";
 
 const BASE = process.env.BASE_URL;
 // More than the chart names, so that it draws the last ones together and the list marks them.
@@ -125,7 +129,13 @@ function faults() {
         if (wide > 0.5 && high > 0.5) over.push(`${name(a)} over ${name(b)}`);
       }),
     );
-  apart([...root.querySelectorAll('[data-slot="stat"], [data-slot="segmented"]')].filter(shown));
+  apart(
+    [
+      ...root.querySelectorAll(
+        '[data-slot="stat"] > :not([data-slot="stat-action"]), [data-slot="segmented"]',
+      ),
+    ].filter(shown),
+  );
   for (const row of root.querySelectorAll("tbody tr"))
     apart([...row.querySelectorAll('td > span, td [data-slot="usage-bar"]')].filter(shown));
   // A name that is cut keeps room for a few letters.
@@ -159,6 +169,57 @@ for (const lang of ["zh", "en"]) {
         expect
           .soft(await page.evaluate(faults), `${width} px, split ${by}`)
           .toEqual({ past: [], over: [], cut: [], unread: [], sideways: 0 });
+      }
+    }
+  });
+}
+
+/** How far down the page each part of it stands, above the list's rows or above the legend. */
+function heights(until) {
+  const root = document.querySelector("[data-pane-scroller]");
+  const end = root.querySelector(until);
+  const from = root.getBoundingClientRect().top - root.scrollTop;
+  const found = {};
+  for (const el of root.querySelectorAll(
+    'button, a, [data-slot^="stat-"], [data-slot="segmented"], ' +
+      '[data-slot="chart"], [data-slot="chart-key"], [data-slot="section-title"], th',
+  )) {
+    if (!el.checkVisibility() || end.compareDocumentPosition(el) !== 2) continue;
+    // A column the list has room for in one of the two states only.
+    if (el.tagName === "TH" && el !== el.parentElement.firstElementChild) continue;
+    const name = `${el.dataset.slot ?? el.tagName} "${el.textContent.slice(0, 24)}"`;
+    found[`${name} ${Object.keys(found).length}`] = Math.round(
+      el.getBoundingClientRect().top - from,
+    );
+  }
+  return found;
+}
+
+for (const lang of ["zh", "en"]) {
+  test(`stands at one height with the sidebar open and folded (${lang})`, async ({ page }) => {
+    test.setTimeout(180_000);
+    await setAccountPrefs(page.request, { lang });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(`${BASE}/usage`);
+    await expect(answer(page)).toBeVisible();
+    // By cost and Agent, then by Tokens and their kinds, which has the widest switches.
+    for (const kinds of [false, true]) {
+      if (kinds) {
+        await switches(page).nth(0).getByRole("radio").nth(1).click();
+        await switches(page).nth(1).getByRole("radio").nth(2).click();
+      }
+      for (const width of [1440, 1280, 1024, 900]) {
+        await page.setViewportSize({ width, height: 900 });
+        await foldSidebar(page, false);
+        await page.waitForTimeout(400);
+        // A legend of long names needs a second line in a narrow card, and moves what is under it.
+        const until = width === 900 && !kinds ? '[data-slot="chart-key"]' : "tbody";
+        const open = await page.evaluate(heights, until);
+        expect(Object.keys(open).length, "parts").toBeGreaterThan(12);
+        await foldSidebar(page, true);
+        await page.waitForTimeout(400);
+        const folded = await page.evaluate(heights, until);
+        expect.soft(folded, `${width} px${kinds ? ", by kind" : ""}`).toEqual(open);
       }
     }
   });

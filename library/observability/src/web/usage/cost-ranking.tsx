@@ -39,8 +39,9 @@ export interface RankedRow {
 const NARROW_HIDDEN = "@max-4xl/main:hidden";
 
 /** On the name's line, not in the middle of the row: a row gets its second line back and loses it as
- * the sidebar folds, and its figures would go half a line up or down with that. */
-const FIGURE = "text-end align-baseline tabular-nums";
+ * the sidebar folds, and its figures would go half a line up or down with that. By the top and not by
+ * the baseline, which is the lower edge of the picture before a name. */
+const FIGURE = "text-end align-top tabular-nums";
 
 export function CostRanking({
   title,
@@ -102,7 +103,7 @@ export function CostRanking({
                   </TableRow>
                 )}
                 <TableRow>
-                  <TableCell className="align-baseline">
+                  <TableCell className="align-top">
                     <span className="flex min-w-0 items-center gap-2">
                       {row.mark}
                       <Truncate className="min-w-0">{row.name}</Truncate>
@@ -121,7 +122,7 @@ export function CostRanking({
                     )}
                   </TableCell>
                   <TableCell className="align-top">
-                    <div className="flex h-5 flex-col justify-center">
+                    <div className="flex h-lh flex-col justify-center">
                       <UsageBar
                         size="sm"
                         label={row.name}

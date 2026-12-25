@@ -69,7 +69,7 @@ Without a variant, a stat has no box. Use it for a row of readings inside a card
 
 ## Large
 
-`size="lg"` is for the one reading a page is about, such as what the last seven days cost. Use it once on a page. What the number is measured against can follow it as a `StatUnit`.
+`size="lg"` is for the one reading a page is about, such as what the last seven days cost. Use it once on a page. What the number is measured against can follow it as a `StatUnit`. A `StatAction` here can hold the switches of what the page shows: it stands on the label’s line, and below the stat’s text once the stat is narrower than 28rem.
 
 <ComponentPreview name="stat-large" />
 
@@ -120,7 +120,7 @@ A unit or a suffix after the number, smaller and muted.
 
 ### StatAction
 
-A badge or a button at the top-right of the stat.
+A badge or a button at the top-right of the stat. With `size="lg"` it can hold the page’s switches.
 
 ### StatDescription
 

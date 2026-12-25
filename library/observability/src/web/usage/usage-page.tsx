@@ -469,7 +469,8 @@ function UsageOverview() {
     <>
       {/* The toolbar: the range (and, for a custom one, its two dates), then the two filters.
           The filters carry no outside label: the "all …" item names what each one picks.
-          The currency is at the other end. */}
+          The currency is at the other end. The two filters give way before the row breaks, so
+          that it is one row beside the open sidebar too. */}
       <div className="flex flex-wrap items-center gap-2">
         {rangeSelect}
         {preset === "custom" && (
@@ -499,7 +500,7 @@ function UsageOverview() {
         >
           <SelectTrigger
             size="sm"
-            className="w-36 max-sm:flex-1"
+            className="flex-1 sm:max-w-36 sm:min-w-24"
             aria-label={S.usage.filterAllAgents}
           >
             <SelectValue />
@@ -521,7 +522,7 @@ function UsageOverview() {
         >
           <SelectTrigger
             size="sm"
-            className="w-36 max-sm:flex-1"
+            className="flex-1 sm:max-w-36 sm:min-w-24"
             aria-label={S.usage.filterAllModels}
           >
             <SelectValue>
@@ -601,66 +602,62 @@ function UsageOverview() {
         <>
           <Card className="min-w-0">
             <CardContent className="flex min-w-0 flex-col gap-4">
-              {/* Its figures rewrap as the page widens or narrows (a sidebar fold): the block
-                  follows its height, so the chart under it glides. In one row only from a width
-                  that leaves the figure its size also while the card is still opening. */}
+              {/* Its figures rewrap as a narrow page widens or narrows (a sidebar fold): the block
+                  follows its height, so the chart under it glides. */}
               <SettledHeight swapKey="answer">
-                <div className="flex flex-col gap-4 @5xl/main:flex-row @5xl/main:items-start">
-                  <CostAnswer
-                    range={
-                      loaded.preset === "custom"
-                        ? `${loaded.from} – ${loaded.to}`
-                        : rangeItems.find((item) => item.value === loaded.preset)!.label
-                    }
-                    total={data.summary.total}
-                    before={
-                      data.summary.before === undefined
-                        ? null
-                        : {
-                            bucket: data.summary.before,
-                            name:
-                              loaded.preset === "1h"
-                                ? S.usage.hourBefore
-                                : S.usage.daysBefore(
-                                    loaded.preset === "1d" ? 1 : rangeDays(loaded.from, loaded.to),
-                                  ),
-                          }
-                    }
-                    today={data.summary.today}
-                    series={series}
-                    unpriced={unpriced}
-                    currency={currency}
-                  />
-                  <div className="flex flex-wrap gap-2">
-                    <Segmented
-                      size="sm"
-                      aria-label={S.usage.measureLabel}
-                      value={measure}
-                      onValueChange={(v) => setMeasure(v as UsageMeasure)}
-                    >
-                      {(["cost", "tokens", "requests"] as const).map((m) => (
-                        <SegmentedItem key={m} value={m}>
-                          {measureName[m]}
-                        </SegmentedItem>
-                      ))}
-                    </Segmented>
-                    <Segmented
-                      size="sm"
-                      aria-label={S.usage.splitLabel}
-                      value={split}
-                      onValueChange={(v) => setSplit(v as Split)}
-                    >
-                      {(measure === "tokens"
-                        ? (["agent", "model", "kind"] as const)
-                        : (["agent", "model"] as const)
-                      ).map((by) => (
-                        <SegmentedItem key={by} value={by}>
-                          {splitName[by]}
-                        </SegmentedItem>
-                      ))}
-                    </Segmented>
-                  </div>
-                </div>
+                <CostAnswer
+                  range={
+                    loaded.preset === "custom"
+                      ? `${loaded.from} – ${loaded.to}`
+                      : rangeItems.find((item) => item.value === loaded.preset)!.label
+                  }
+                  total={data.summary.total}
+                  before={
+                    data.summary.before === undefined
+                      ? null
+                      : {
+                          bucket: data.summary.before,
+                          name:
+                            loaded.preset === "1h"
+                              ? S.usage.hourBefore
+                              : S.usage.daysBefore(
+                                  loaded.preset === "1d" ? 1 : rangeDays(loaded.from, loaded.to),
+                                ),
+                        }
+                  }
+                  today={data.summary.today}
+                  series={series}
+                  unpriced={unpriced}
+                  currency={currency}
+                >
+                  <Segmented
+                    size="sm"
+                    aria-label={S.usage.measureLabel}
+                    value={measure}
+                    onValueChange={(v) => setMeasure(v as UsageMeasure)}
+                  >
+                    {(["cost", "tokens", "requests"] as const).map((m) => (
+                      <SegmentedItem key={m} value={m}>
+                        {measureName[m]}
+                      </SegmentedItem>
+                    ))}
+                  </Segmented>
+                  <Segmented
+                    size="sm"
+                    aria-label={S.usage.splitLabel}
+                    value={split}
+                    onValueChange={(v) => setSplit(v as Split)}
+                  >
+                    {(measure === "tokens"
+                      ? (["agent", "model", "kind"] as const)
+                      : (["agent", "model"] as const)
+                    ).map((by) => (
+                      <SegmentedItem key={by} value={by}>
+                        {splitName[by]}
+                      </SegmentedItem>
+                    ))}
+                  </Segmented>
+                </CostAnswer>
               </SettledHeight>
               {split === "kind" ? (
                 <TokenBarChart label={chartName} series={series} granularity={data.granularity} />

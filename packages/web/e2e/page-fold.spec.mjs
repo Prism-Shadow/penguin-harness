@@ -6,6 +6,8 @@
  *   text, icon, field and button is carried from there with the card's edge, none jumps, none
  *   is gone and none is cut away by the box it stands in; a card on the page ends where it ended,
  *   not over the one beside it; and a line across the page starts at the card's edge.
+ * - And the Cost Center's filters, answer and chart are as far down the page with the sidebar folded
+ *   as with it open.
  * - And a fold turned back halfway goes on from what is on screen.
  * - And a page's charts end drawn for their cards, however often the fold is turned back on its way.
  * - And in a conversation everything goes to its place once: nothing goes past it and comes back.
@@ -238,7 +240,34 @@ function partsOfPage(STILL) {
       await frame();
     }
   };
+  /** The parts of a page above its first table's rows, with where they stood at rest. */
+  let stood = new Map();
+  const aboveRows = () => {
+    const scroller = [...document.querySelectorAll("[data-pane-scroller]")].find((el) =>
+      el.checkVisibility(),
+    );
+    const rows = scroller.querySelector("tbody");
+    return new Map(
+      [...places()].filter(
+        ([el, at]) =>
+          at !== null && scroller.contains(el) && rows.compareDocumentPosition(el) === 2,
+      ),
+    );
+  };
   window.__page = {
+    /** Remembers how high the page's parts stand, and tells how many there are. */
+    stand() {
+      stood = aboveRows();
+      return stood.size;
+    },
+    /** What stands higher or lower at rest than it did then: a way there may be even, and still be
+     * one that nobody asked for. */
+    risen() {
+      const now = aboveRows();
+      return [...stood]
+        .filter(([el, was]) => now.has(el) && Math.abs(now.get(el).top - was.top) > STILL)
+        .map(([el, was]) => `${nameOf(el)} by ${(now.get(el).top - was.top) | 0}`);
+    },
     /** Presses the sidebar's button and tells what does not stand where it stood. */
     async turn() {
       await chartsDrawn();
@@ -491,6 +520,9 @@ async function turnAtWidths(tab, name, widths) {
     await tab.waitForTimeout(400);
     await foldSidebar(tab, false);
     await tab.waitForTimeout(400);
+    // The Cost Center's answer and chart keep their height, whichever way the sidebar is.
+    const parts = name === "usage" ? await tab.evaluate(() => window.__page.stand()) : null;
+    if (parts !== null) expect.soft(parts, `${name} at ${width}, at rest`).toBeGreaterThan(10);
     const turn = async (what) => {
       const { parts, off } = await tab.evaluate(() => window.__page.turn());
       const where = `${name} at ${width}, ${what}`;
@@ -506,6 +538,11 @@ async function turnAtWidths(tab, name, widths) {
     await turn("folding");
     await tab.evaluate(() => window.__page.finish());
     await foldSidebar(tab, true);
+    if (parts !== null) {
+      await tab.waitForTimeout(400);
+      const risen = await tab.evaluate(() => window.__page.risen());
+      expect.soft(risen, `${name} at ${width}, folded and at rest`).toEqual([]);
+    }
     await turn("unfolding");
     await tab.evaluate(() => window.__page.at(0.4));
     await turn("turned back halfway");
