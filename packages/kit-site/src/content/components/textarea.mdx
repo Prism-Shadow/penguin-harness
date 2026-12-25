@@ -8,7 +8,7 @@ component: true
 
 <ComponentPreview
   name="textarea-demo"
-  previewClassName="*:max-w-xs"
+  width="xs"
 />
 
 ## Installation
@@ -31,7 +31,20 @@ Use `Field` and `FieldLabel` to give the textarea a label. Add a `FieldDescripti
 
 <ComponentPreview
   name="textarea-field"
-  previewClassName="*:max-w-xs"
+  width="xs"
+/>
+
+## Code
+
+Use `variant="code"` for a prompt, a rule file or JSON: small text, every letter as wide. This differs from shadcn/ui.
+
+```tsx
+<Textarea variant="code" aria-label="Allowed commands" />
+```
+
+<ComponentPreview
+  name="textarea-code"
+  width="xs"
 />
 
 ## Disabled
@@ -40,7 +53,7 @@ Use the `disabled` prop to disable the textarea. To style the disabled state, ad
 
 <ComponentPreview
   name="textarea-disabled"
-  previewClassName="*:max-w-xs"
+  width="xs"
 />
 
 ## Invalid
@@ -49,7 +62,7 @@ Use the `aria-invalid` prop to mark the textarea as invalid. To style the invali
 
 <ComponentPreview
   name="textarea-invalid"
-  previewClassName="*:max-w-xs"
+  width="xs"
 />
 
 ## Button
@@ -58,6 +71,6 @@ Pair with `Button` to create a textarea with a submit button.
 
 <ComponentPreview
   name="textarea-button"
-  previewClassName="*:max-w-xs"
+  width="xs"
 />
 

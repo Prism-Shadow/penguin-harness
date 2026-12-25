@@ -93,7 +93,7 @@ export function OrgSwitcher({
   const [createOpen, setCreateOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
 
-  const current = company.currentOrg;
+  const current = company.currentOrgNamed;
   const currentKey = company.currentOrgKey ?? company.lastOrgKey;
   const projectName = (projectId: string) => {
     const p = projects.find((x) => x.projectId === projectId);
@@ -269,11 +269,13 @@ export function OrgSwitcher({
       <CreateOrganizationDialog
         open={createOpen}
         onClose={() => setCreateOpen(false)}
-        onCreated={(detail) => {
-          setCreateOpen(false);
+        onCreated={(detail, away) => {
+          if (!away) setCreateOpen(false);
           // Creation opens the CEO's desk: land in it so the mission conversation starts now,
           // with the shell already inside the organization that desk belongs to.
-          void onOrgCreated(detail).then(() => onNavigate?.());
+          void onOrgCreated(detail, away).then(() => {
+            if (!away) onNavigate?.();
+          });
         }}
       />
       {settingsTarget !== null && (
@@ -326,9 +328,11 @@ export function NoOrganizationsSidebar({ onNavigate }: { onNavigate?: () => void
       <CreateOrganizationDialog
         open={createOpen}
         onClose={() => setCreateOpen(false)}
-        onCreated={(detail) => {
-          setCreateOpen(false);
-          void onOrgCreated(detail).then(() => onNavigate?.());
+        onCreated={(detail, away) => {
+          if (!away) setCreateOpen(false);
+          void onOrgCreated(detail, away).then(() => {
+            if (!away) onNavigate?.();
+          });
         }}
       />
     </div>

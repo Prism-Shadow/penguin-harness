@@ -9,8 +9,7 @@
  * the block leaves it to what stands beside it. An ancestor carries `ui-start`, the theme hook.
  */
 import { cn } from "@prismshadow/penguin-kit";
-import { PenguinLogo } from "@prismshadow/penguin-ui";
-import { PENGUIN_LOGO_URL, S } from "@prismshadow/penguin-web/internal";
+import { PenguinLogo, S } from "@prismshadow/penguin-web/internal";
 
 export function StartBrand({
   as: Name = "h1",
@@ -31,7 +30,8 @@ export function StartBrand({
           data-slot="brand-mark"
           className="size-12 shrink-0 [@container_start_(width<20rem)_or_(height<15rem)]:size-9"
         >
-          <PenguinLogo src={PENGUIN_LOGO_URL} className="size-full rounded-[24%]" />
+          {/* ui-allow hand-size: the tile's corner is a share of the tile, which follows the room */}
+          <PenguinLogo className="size-full rounded-[24%]" />
         </div>
         {/* The size, weight and tracking each theme gives its largest heading. */}
         <Name

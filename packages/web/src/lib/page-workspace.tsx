@@ -62,7 +62,7 @@ import {
   dockPageKey,
   dockPageId,
 } from "./session-app-dock";
-import { confirmClose } from "./dock-close-guard";
+import { confirmClose, endWhenAllowed } from "./dock-close-guard";
 import { commandKeyHeld } from "./shortcuts/mod-held";
 import { returnToHostEntry } from "./host-history";
 
@@ -374,6 +374,13 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
     };
     void navigate(path, { replace: true, state });
   }, [location.key, nativeFullScreen]);
+  // Come back to, an entry that is over stops saying it: a reload there, and Settings opened from it,
+  // lead to the app in its place too.
+  useLayoutEffect(() => {
+    if (!ended.current.has(location.key)) return;
+    const { nativeAppFullScreen: _, returnTo: __, ...state } = location.state ?? {};
+    void navigate(path, { replace: true, state });
+  }, [location.key]);
   const windowFullScreen =
     current?.kind === "window" && location.state?.windowFullScreen === current.id;
   // Whether the page on screen is one of the arrangement, and can stand until the next is ready. One
@@ -716,6 +723,12 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
     else publish(pair ? { ...ref.current, pages: next.pages } : next);
   }
   const focus = (page: OpenPage) => {
+    // Alone on screen, it only comes before the conversation it is beside: an address of the two
+    // would end the full screen.
+    if ((windowFullScreen || nativeFullScreen) && page.id === currentId) {
+      publish({ ...ref.current, focus: page.id });
+      return;
+    }
     if (pair && pair.app.id === page.id && pair.app.catalogDock) {
       showDockPage(dockPageKey(page.id));
       return;
@@ -900,7 +913,8 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
       void confirmClose([dockPageKey(id)]).then((allowed) => {
         if (allowed && lastScope.current === lifetime) dismiss(id, false);
       });
-    } else dismiss(id, page.kind === "session");
+    } else if (page.kind === "session") dismiss(id, true);
+    else endWhenAllowed(dockPageKey(id), () => dismiss(id, false));
   };
   const openPage = (page: OpenPage) => {
     const docked = byApp.current.get(page.id);

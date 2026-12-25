@@ -36,8 +36,8 @@
  * - the sidebar's "New chat" button has no background fill (same gray-scale style as nav items);
  * - the sidebar's rows stand in one order in both languages, Project / new chat / Agents / App
  *   Center (the system apps open from the App Center, which stays lit on their pages), with no
- *   native `title`; hidden, none of them is left on screen or in the tab order, and the top bar's
- *   button brings them back;
+ *   native `title`; folded, the column of icons stays: the same entries in the same order, and
+ *   the top bar's button brings the sidebar back;
  * - login page: a single brand penguin logo above the form (part of the form area; the
  *   background still only has the trace animation), the trace animation grows in after a
  *   delayed blank first paint, no two trace segments cross or touch (except where a fork shares
@@ -335,7 +335,7 @@ test("layout: About says the running version with its date whole, at every width
     await setAccountPrefs(page.request, { lang });
     for (const width of [360, 640, 900, 1280]) {
       await page.setViewportSize({ width, height: 900 });
-      await page.goto(`${BASE}/settings/about`);
+      await page.goto(`${BASE}/settings/general`);
       const main = page.getByRole("main");
       await expect(
         main.getByText(new RegExp(`^v${version.replaceAll(".", "\\.")} ·$`)),
@@ -390,7 +390,7 @@ test("models: a group's header keeps its name and its actions at every width", a
   }
 });
 
-test("layout: the sidebar — order, bilingual names, and nothing left of it once hidden", async ({
+test("layout: the sidebar — order, bilingual names, and the same entries as icons once folded", async ({
   page,
 }) => {
   await provisionAndLogin(page.request, "railuser", P);
@@ -433,7 +433,12 @@ test("layout: the sidebar — order, bilingual names, and nothing left of it onc
     expect(await attrs("title"), `no native tooltips (${lang})`).toEqual(order.map(() => null));
     await page.getByRole("button", { name: hide }).first().click();
     await expect(page.locator(".ui-shell[data-folding]")).toHaveCount(0);
-    await expect(sidebar.locator(":is(a, button):visible")).toHaveCount(0);
+    // Folded, the column of icons stays: the same entries under the same names, each a square.
+    expect(await names(), `folded (${lang})`).toEqual(order);
+    const boxes = await entries.evaluateAll((els) =>
+      els.map((el) => el.getBoundingClientRect().toJSON()),
+    );
+    for (const box of boxes) expect(Math.abs(box.width - box.height)).toBeLessThanOrEqual(2);
     await page.getByRole("button", { name: show }).first().click();
     await expect(page.locator('[data-find-region="sessions"]').first()).toBeVisible();
   }
@@ -663,10 +668,7 @@ test("layout: mobile chat dropdowns stay inside the viewport", async ({ page }) 
     d390.clientWidth,
   );
   // Single line = ~33px (py-2 + one text line); a wrapped header would measure ~48px+.
-  const workHeader = page
-    .locator("[data-step-view]")
-    .filter({ has: allow })
-    .locator("[data-group-header]");
+  const workHeader = page.locator("[data-step-view]").last().locator("[data-group-header]");
   expect(
     await workHeader.evaluate((el) => el.clientHeight),
     "work-group header stays single-line @390",
@@ -678,7 +680,7 @@ test("layout: mobile chat dropdowns stay inside the viewport", async ({ page }) 
 
   // While PENDING the one-line rule yields on purpose: the user must read the whole command
   // before deciding, so it stands in a box of its own that wraps and never clips sideways.
-  const command = page.getByRole("region", { name: "cmd", exact: true });
+  const command = page.getByRole("region", { name: "Command", exact: true });
   await expect(command, "full command shown while pending @390").toHaveText("ls -la");
   expect(
     await command.evaluate((el) => el.scrollWidth > el.clientWidth + 1),

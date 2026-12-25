@@ -14,6 +14,7 @@
     "keywords": ["linux", "bubblewrap", "network-isolation", "path-masking"],
     "categories": ["sandbox"],
     "sandboxDefaultFor": ["linux"],
+    "os": ["linux"],
     "icon": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\n  <path d=\"M12 3l7 3v5.2c0 4.4-3 8.2-7 9.8-4-1.6-7-5.4-7-9.8V6l7-3z\" />\n  <circle cx=\"10.4\" cy=\"10.3\" r=\"1.7\" />\n  <circle cx=\"14.2\" cy=\"12.3\" r=\"1.1\" />\n  <circle cx=\"11.3\" cy=\"14.9\" r=\"0.8\" />\n</svg>\n"
   },
   {
@@ -31,6 +32,7 @@
     "keywords": ["macos", "seatbelt", "network-isolation", "path-masking"],
     "categories": ["sandbox"],
     "sandboxDefaultFor": ["darwin"],
+    "os": ["darwin"],
     "icon": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\n  <path d=\"M12 3l7 3v5.2c0 4.4-3 8.2-7 9.8-4-1.6-7-5.4-7-9.8V6l7-3z\" />\n  <path d=\"M8.6 15.4l6.8-6.8\" />\n  <rect x=\"10.4\" y=\"10.4\" width=\"3.2\" height=\"3.2\" rx=\"0.6\" />\n</svg>\n"
   },
   {
@@ -48,6 +50,7 @@
     "keywords": ["windows", "wsl", "bubblewrap", "network-isolation", "path-masking"],
     "categories": ["sandbox"],
     "sandboxDefaultFor": ["win32"],
+    "os": ["win32"],
     "icon": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\n  <path d=\"M12 3l7 3v5.2c0 4.4-3 8.2-7 9.8-4-1.6-7-5.4-7-9.8V6l7-3z\" />\n  <rect x=\"8.8\" y=\"8.6\" width=\"6.4\" height=\"6.4\" rx=\"0.8\" />\n  <path d=\"M12 8.6v6.4M8.8 11.8h6.4\" />\n</svg>\n"
   },
   {
@@ -101,7 +104,7 @@
     "name": "@penguinharness/computer-use",
     "title": "Computer Use",
     "titleZh": "电脑操作",
-    "version": "0.1.8",
+    "version": "0.1.9",
     "description": "Computer use for PenguinHarness: Agents see and operate desktop apps on macOS, Windows and Linux through their accessibility trees, with agent-desktop.",
     "descriptionZh": "让 Agent 用 penguin computer 经无障碍树看见并操作这台电脑上的桌面应用（macOS、Windows 与 Linux，基于 agent-desktop）。缺省只放行观察与语义操作；物理输入、剪贴板与通知读取由管理员开启，从不操作 PenguinHarness 自身。",
     "shortDescription": "See and operate desktop apps through their accessibility trees.",

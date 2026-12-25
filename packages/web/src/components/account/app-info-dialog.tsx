@@ -1,13 +1,13 @@
 /**
- * Settings › About: the app's identity, its software update, its links, the release notes of every
+ * Settings › General: the app's identity, its software update, its links, the release notes of every
  * version, and the credits for the fonts and icons it ships, as the Settings route's sections (the
  * kit's InsetGroup: a heading over a card of rows, each an icon tile, a name and its control). It
  * absorbed the App info dialog and the update dialog, which nothing opens any more: the account
  * menu's App info row, the post-update notice and the update button all open this page
  * (use-update-flow.ts), at its top, its release notes or its update card.
  *
- * - Software Update: a card with the logo, the product name and the running version with its build
- *   date, and under it one for the update (two, as the rows of one list have one kind of icon), in
+ * - Software Update: one row with the logo, the product name, the running version with its build
+ *   date and what is known of an update, whose one button is the next step, in
  *   every session and for both backends (see `updateModeFor`): the server release, and the desktop
  *   shell's own updater in its window. It walks the flow the way an app updater does: a release
  *   offered with its notes and a confirmation before anything is fetched, a progress bar while it
@@ -49,13 +49,12 @@ import {
   StatusLabel,
   type RunStatus,
 } from "@prismshadow/penguin-kit";
-import { PenguinLogo } from "@prismshadow/penguin-ui";
-import { PENGUIN_LOGO_URL } from "../../lib/brand-logo";
+import { PenguinLogo } from "../../lib/brand-logo-image";
 import { S } from "../../lib/strings";
 import { stripAnsi } from "../../lib/strip-ansi";
 import type { UpdateFlow, UpdateMode } from "../../lib/update-flow";
 import type { KubaiIconComponent } from "kubai-icons-react";
-import { CodeIcon, GlobeIcon, RotateCwIcon, ScaleIcon } from "kubai-icons-react/line";
+import { CodeIcon, GlobeIcon, ScaleIcon } from "kubai-icons-react/line";
 import { ControlIcon } from "../../web-app/sidebar/nav-icon";
 import {
   checkForUpdates,
@@ -78,7 +77,7 @@ const REPOSITORY_URL = "https://github.com/Prism-Shadow/penguin-harness";
 const RELEASES_URL = "https://github.com/Prism-Shadow/penguin-harness/releases";
 
 /**
- * Settings › About's body. While it is on screen the update outcomes render here rather than
+ * Settings › General's body. While it is on screen the update outcomes render here rather than
  * toasting. It reads the locale and the build date, and owns both folds, which start closed each
  * time the page is entered.
  */
@@ -148,28 +147,23 @@ export function AppInfoBody(props: AppInfoBodyProps) {
       <InsetGroup>
         <InsetGroupLabel>{S.update.title}</InsetGroupLabel>
         <InsetGroupContent data-settings-anchor="version">
-          <Item size="sm">
+          <Item size="sm" data-settings-anchor="updates" className="scroll-mt-6">
             <ItemMedia>
-              <PenguinLogo src={PENGUIN_LOGO_URL} className="size-8 rounded-lg" />
+              <PenguinLogo className="size-8 rounded-lg" />
             </ItemMedia>
-            <ItemContent>
-              <ItemTitle className="text-base @max-xs:text-sm">{S.appName}</ItemTitle>
-              {currentVersion !== null && (
-                <ItemDescription>
-                  <VersionStamp
-                    version={currentVersion}
-                    buildDate={props.buildDate}
-                    locale={props.locale}
-                  />
-                </ItemDescription>
-              )}
-            </ItemContent>
-          </Item>
-        </InsetGroupContent>
-        <InsetGroupContent data-settings-anchor="updates">
-          <Item size="sm">
-            <RowIcon icon={RotateCwIcon} />
             <ItemContent className="gap-1.5">
+              <div className="flex flex-col gap-1">
+                <ItemTitle className="text-base @max-xs:text-sm">{S.appName}</ItemTitle>
+                {currentVersion !== null && (
+                  <ItemDescription>
+                    <VersionStamp
+                      version={currentVersion}
+                      buildDate={props.buildDate}
+                      locale={props.locale}
+                    />
+                  </ItemDescription>
+                )}
+              </div>
               <Body mode={mode} flow={flow} />
             </ItemContent>
             {step !== null && <ItemActions>{step}</ItemActions>}
@@ -269,7 +263,6 @@ function Body({ mode, flow }: { mode: UpdateMode; flow: UpdateFlow }): ReactNode
           <Button
             variant="link"
             size="sm"
-            className="h-auto p-0"
             disabled={retrying}
             aria-busy={retrying || undefined}
             onClick={retryDesktopLink}

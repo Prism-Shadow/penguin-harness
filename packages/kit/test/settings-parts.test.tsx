@@ -10,6 +10,8 @@
  *   rows applies to it, and the footnote sits outside the card.
  * - Given a hero, the title is the page's heading (an h1) in the page header's title recipe, its
  *   line in the page header's description recipe, and the root keeps the caller's class.
+ * - Given a row that leads (ItemNext), its count stands before one arrow that no reader is told of,
+ *   and it is not the row's actions, which a narrow card puts under the text.
  * - Given a plain trigger, it says it is plain and draws the up-and-down chevrons; a default
  *   trigger keeps the single chevron.
  * - Given a filled sidebar row, the variant's recipe is on the button.
@@ -27,7 +29,7 @@ import {
   InsetGroupFootnote,
   InsetGroupLabel,
 } from "../src/components/inset-group"
-import { Item, ItemActions, ItemContent, ItemTitle } from "../src/components/item"
+import { Item, ItemActions, ItemContent, ItemNext, ItemTitle } from "../src/components/item"
 import {
   SettingsHero,
   SettingsHeroDescription,
@@ -48,6 +50,24 @@ function doc(html: string) {
   host.innerHTML = html
   return host
 }
+
+describe("ItemNext", () => {
+  it("draws the count, then one hidden arrow, outside the row's actions", () => {
+    const row = doc(
+      renderToStaticMarkup(
+        <Item render={<a href="/memory" />}>
+          <ItemContent><ItemTitle>Memory</ItemTitle></ItemContent>
+          <ItemNext>4</ItemNext>
+        </Item>
+      )
+    )
+    const next = row.querySelector("a > [data-slot=item-next]")!
+    expect(next.textContent).toBe("4")
+    expect(next.lastElementChild!.tagName.toLowerCase()).toBe("svg")
+    expect(next.querySelectorAll("svg[aria-hidden]")).toHaveLength(1)
+    expect(row.querySelector("[data-slot=item-actions]")).toBeNull()
+  })
+})
 
 describe("InsetGroup", () => {
   it("keeps a closed footer out of reach and an open one in it", () => {

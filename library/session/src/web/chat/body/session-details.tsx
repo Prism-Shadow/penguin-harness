@@ -3,9 +3,11 @@
  * `PromptInputDetails`). The home's pickers (draft-view.tsx) are fixed once a Session starts, so
  * here each leads to what it names: the Agent to its page, the Workspace's folder to its files.
  */
+import { useContext } from "react";
 import { AgentAvatar, Button, Skeleton } from "@prismshadow/penguin-kit";
 import { FolderIcon } from "lucide-react";
 import {
+  CompanyContext,
   S,
   agentDisplayName,
   cachedMachineAgents,
@@ -45,14 +47,20 @@ export function SessionDetails({
     (machineId === null ? [] : cachedMachineAgents(session.projectId, machineId)).find(
       (a) => a.agentId === session.agentId,
     );
-  const agentName = known ? agentDisplayName(known) : null;
+  // In an organization it is the employee, whom the sidebar names before the Agents are read.
+  const company = useContext(CompanyContext);
+  const ours = session.orgId !== undefined && session.orgId === company?.currentOrg?.orgId;
+  const employee = ours
+    ? company?.orgChart?.employees.find((e) => e.agentId === session.agentId)
+    : undefined;
+  const agentName = employee?.name ?? (known ? agentDisplayName(known) : null);
   const path = session.workspace.trim();
   const folder = isTempWorkspace(path)
     ? S.chat.workspaceAuto
     : (path.split(/[\\/]/).filter(Boolean).at(-1) ?? path);
   const named = (
     <>
-      <AgentAvatar id={session.agentId} src={avatarSrc(session.agentId, machineId)} size={16} />
+      <AgentAvatar id={session.agentId} src={avatarSrc(session.agentId, machineId)} size="xs" />
       {agentName === null ? (
         // As wide as "General Agent", so the folder beside it stays where it is for most.
         <Skeleton className="h-3 w-19" />

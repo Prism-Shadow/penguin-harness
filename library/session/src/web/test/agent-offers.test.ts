@@ -17,8 +17,8 @@
  * - Given a Skill's file edited by hand, the next conversation opened shows it, the earlier list
  *   standing until then.
  * - Given a mode's plugin switched off or removed on the server, its mode is offered no longer.
- * - Given a list remembered from before a reload, nothing of it is offered before the Agent's
- *   server answered.
+ * - Given lists remembered from before a reload, the modes known then are offered until the
+ *   server answers, and its answer replaces them; no Skill is offered before that.
  * - Given events were missed, what the Agent has installed is read again.
  * - Given a mode turned on in a conversation, a message sent before the Agent answered names it,
  *   and so does one sent while the kept list is older than the mode; once the Agent is known to
@@ -274,17 +274,19 @@ describe("what a composer offers of its Agent", () => {
     },
   );
 
-  it("is nothing of a list remembered from before a reload until the server answered", async () => {
+  it("is the modes known before a reload, and no Skill, until the server answered", async () => {
     await (await open()).unmount();
     resetReadStores();
-    agents["here/a"]!.skills = { read: "Reads." };
+    agents["here/a"] = { skills: { read: "Reads." }, hooks: ["review"] };
+    library = ["plan", "review", "tone"];
     held = [];
     const page = await open();
-    expect(shows(page)).toBe(" |  | ");
+    expect(shows(page)).toBe(" | plan | review");
     const waiting = held;
     held = null;
     await run(() => waiting.forEach((answer) => answer()));
-    expect(shows(page)).toBe("read: Reads. | plan | review");
+    await settle();
+    expect(shows(page)).toBe("read: Reads. | review | plan,tone");
   });
 
   it("is read again after events were missed", async () => {

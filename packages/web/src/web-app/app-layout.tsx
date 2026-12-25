@@ -32,6 +32,7 @@ import {
 } from "react";
 import type { Location } from "react-router";
 import type { CSSProperties, ReactNode, RefObject } from "react";
+import { windowDrag } from "../lib/page-slot";
 import { PageWorkspace } from "../lib/page-workspace";
 import { usePageWorkspace } from "../lib/page-workspace-context";
 import * as dock from "@prismshadow/penguin-library-session/web";
@@ -51,6 +52,7 @@ import {
   AppShellHeader,
   Button,
   Sidebar as KitSidebar,
+  SidebarColumn,
   SidebarInset,
   SidebarProvider,
   SidebarResizeHandle,
@@ -407,7 +409,7 @@ function ShellLayout({ renderRoute }: LayoutProps) {
         <ShellCard alone={fullScreen} />
         {!fullScreen && (
           <KitSidebar collapsible="icon" layout="expanded">
-            <SidebarColumn />
+            <ShellSidebarColumn />
             {/* The hidden column has no edge to drag, and hides the handle: it stays mounted, since taking
                   it out would restyle the whole column on the press. A double click drops the kept
                   width, so the column follows the app's own again. */}
@@ -420,16 +422,12 @@ function ShellLayout({ renderRoute }: LayoutProps) {
           </KitSidebar>
         )}
         <ShellGround />
-        {/* Clear over a wallpaper, so the image shows behind the page (the UI package's
-              wallpaper rules, keyed on `.ui-shell[data-wallpaper]`, clear the surfaces inside). */}
+        {/* Over a wallpaper the kit's shell leaves it clear, and the UI package's wallpaper rules, keyed
+              on `.ui-shell[data-wallpaper]`, the surfaces inside. */}
         <SidebarInset
           render={<div />}
           data-has-banner={bannerShown ? "" : undefined}
           data-phone-count={column.menuNote?.count ? "" : undefined}
-          className={cn(
-            "min-h-0 overflow-hidden",
-            background.image === null ? "bg-background" : "bg-transparent",
-          )}
         >
           {/* The outermost menu on a phone: it carries a count for EITHER trail, so its wording
                 is the combined one — naming one of two updates would point at the wrong trail.
@@ -459,12 +457,7 @@ function ShellLayout({ renderRoute }: LayoutProps) {
                 <TriangleAlertIcon />
                 <AlertDescription className="flex flex-wrap items-center gap-x-3">
                   {S.account.initialPasswordBanner}
-                  <Button
-                    variant="link"
-                    size="sm"
-                    className="h-auto p-0"
-                    onClick={() => setChangePasswordOpen(true)}
-                  >
+                  <Button variant="link" size="sm" onClick={() => setChangePasswordOpen(true)}>
                     {S.account.changeNow}
                   </Button>
                 </AlertDescription>
@@ -506,7 +499,7 @@ function ShellLayout({ renderRoute }: LayoutProps) {
         </SidebarInset>
       </AppShellBody>
       {/* The update flow's owner (its polling and toasts; the account menu's App info row and
-            the update button open Settings › About) and the one-time notice after an update. */}
+            the update button open Settings › General) and the one-time notice after an update. */}
       <UpdateFlowOwner />
       <UpdateNotice />
       <ChangePasswordDialog
@@ -646,13 +639,11 @@ function FoldingShell({
         } as CSSProperties
       }
     >
-      {/* The window is the chrome plane and the page a sheet laid on it (DESIGN.md §Elevation);
-          over a wallpaper the image is the window, so the page stays flat on it. */}
       <AppShell
         ref={shellRef}
         className="ui-shell"
-        variant={wallpaper ? "flat" : "sheet"}
-        data-sidebar={fullScreen ? "none" : shownCollapsed ? "collapsed" : "expanded"}
+        variant="panes"
+        {...(fullScreen ? { "data-sidebar": "none" } : {})}
         {...(wallpaper ? { "data-wallpaper": "" } : {})}
         {...(waits ? { "data-column-next": "" } : {})}
         {...(fold.atOnce ? { "data-column-at-once": "" } : {})}
@@ -667,7 +658,7 @@ function FoldingShell({
  * What the kit's Sidebar holds: one column in every state. On a phone (its sheet) it closes the
  * sheet as a row is followed; from `md` up it stays where it is, and the card passes over it.
  */
-function SidebarColumn() {
+function ShellSidebarColumn() {
   const { sidebar } = webAppDeps.useDeps();
   const { isMobile, setOpenMobile } = useSidebar();
   // One element at every fold: this reads the sidebar's state for the phone's sheet alone, and
@@ -676,9 +667,7 @@ function SidebarColumn() {
   if (isMobile) return <sidebar.Column onNavigate={() => setOpenMobile(false)} />;
   return (
     // The kit's own icon layout stands down: folding is the card passing over this column.
-    <div data-sidebar-layout="expanded" className="flex min-h-0 flex-1 flex-col">
-      {column}
-    </div>
+    <SidebarColumn>{column}</SidebarColumn>
   );
 }
 
@@ -697,7 +686,10 @@ function SidebarColumn() {
  */
 function PhoneTopBar({ label, waiting }: { label: string; waiting: number }) {
   return (
-    <AppShellHeader className="h-(--pane-header-height) gap-2 border-b bg-background px-2 md:hidden in-[[data-slot=sidebar-inset][data-has-phone-bar]:not([data-has-banner])]:absolute in-[[data-slot=sidebar-inset][data-has-phone-bar]:not([data-has-banner])]:start-0 in-[[data-slot=sidebar-inset][data-has-phone-bar]:not([data-has-banner])]:top-0 in-[[data-slot=sidebar-inset][data-has-phone-bar]:not([data-has-banner])]:w-auto in-[[data-slot=sidebar-inset][data-has-phone-bar]:not([data-has-banner])]:border-transparent in-[[data-slot=sidebar-inset][data-has-phone-bar]:not([data-has-banner])]:bg-transparent in-[[data-slot=sidebar-inset][data-has-phone-bar]:not([data-has-banner])]:pe-0">
+    <AppShellHeader
+      {...windowDrag()}
+      className="h-(--pane-header-height) gap-2 border-b bg-background px-2 md:hidden in-[[data-slot=sidebar-inset][data-has-phone-bar]:not([data-has-banner])]:absolute in-[[data-slot=sidebar-inset][data-has-phone-bar]:not([data-has-banner])]:start-0 in-[[data-slot=sidebar-inset][data-has-phone-bar]:not([data-has-banner])]:top-0 in-[[data-slot=sidebar-inset][data-has-phone-bar]:not([data-has-banner])]:w-auto in-[[data-slot=sidebar-inset][data-has-phone-bar]:not([data-has-banner])]:border-transparent in-[[data-slot=sidebar-inset][data-has-phone-bar]:not([data-has-banner])]:bg-transparent in-[[data-slot=sidebar-inset][data-has-phone-bar]:not([data-has-banner])]:pe-0"
+    >
       <SidebarTrigger aria-label={label} className={cn(waiting > 0 && "w-auto gap-1 px-1.5")}>
         <ControlIcon icon={PanelLeftOpenIcon} />
         {/* Beside the icon: over this small button it would cover it. As wide as "99+" for any

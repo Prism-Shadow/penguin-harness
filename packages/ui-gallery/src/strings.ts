@@ -266,7 +266,7 @@ export const zh = {
       title: "存储空间",
       description:
         "设置的「对话与存储」页，停在存储空间一节：数据根的空间占用与按分类的用量条，按 Project 与按文件夹的明细，以及清理临时文件与旧对话的审阅页面。",
-      how: "侧栏底部的账户菜单 › 设置 › 对话与存储。",
+      how: "侧栏底部的账户菜单 › 设置 › 存储与备份。",
     },
     "desktop-window": {
       title: "桌面窗口",
@@ -2774,7 +2774,7 @@ export const zh = {
           title: "PenguinHarness 问答助手",
           tagline: "产品问答、来源引用与客服工作台。",
           description:
-            "回答关于 PenguinHarness 的问题，每个结论都引用文档或源码；附带一个客服工作台，按问题列表逐条处理对话。",
+            "回答关于 PenguinHarness 的问题，每个结论都引用文档或源码；附带一个客服工作台，可在其中提问和追问。",
         },
         {
           title: "Bento 幻灯片",
@@ -2797,7 +2797,7 @@ export const zh = {
       shotDeck: "一句话生成的应用介绍幻灯片。",
       about: "介绍",
       aboutBody:
-        "回答关于 PenguinHarness 的问题：安装、配置、模型与插件。每个结论都附带它依据的文档或源码，点开即是原文件。客服工作台把待处理的问题排成一列，逐条打开对话、回答并标记完成。",
+        "回答关于 PenguinHarness 的问题：安装、配置、模型与插件。每个结论都附带它依据的文档或源码，点开即是原文件。在客服工作台中可以提问、追问，并把问题标记为已解决。",
       installs: "包含内容",
       parts: [
         {
@@ -2808,7 +2808,7 @@ export const zh = {
         {
           name: "客服工作台",
           kind: "Workbench",
-          description: "问题列表、对话与回答在同一个窗口里。",
+          description: "提问、追问，并查看回答的出处。",
         },
       ] as readonly { name: string; kind: string; description: string }[],
       prompt: "我刚装好 PenguinHarness，怎样给 Agent 配置一个 MCP 服务器？",

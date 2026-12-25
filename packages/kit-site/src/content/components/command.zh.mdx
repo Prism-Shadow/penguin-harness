@@ -8,12 +8,12 @@ links:
   doc: https://github.com/dip/cmdk
 ---
 
-{/* en: sha256:a3055c00aeda */}
+{/* en: sha256:3d2c2fc79113 */}
 
 <ComponentPreview
   name="command-demo"
   align="start"
-  previewClassName="h-[24.5rem]"
+  previewClassName="h-98"
 />
 
 ## 简介 \{#about\}
@@ -41,7 +41,7 @@ import {
 ```
 
 ```tsx showLineNumbers
-<Command className="max-w-sm rounded-lg border">
+<Command className="max-w-sm">
   <CommandInput placeholder="Type a command or search…" />
   <CommandList>
     <CommandEmpty>No results found.</CommandEmpty>
@@ -63,24 +63,6 @@ import {
 ## 对话框 \{#dialog\}
 
 把 `CommandInput` 和 `CommandList` 直接放进 `CommandDialog`。要传入 `filter`、`loop` 等 `Command` 属性，就用你自己的 `<Command>` 包住输入框和列表。
-
-```tsx showLineNumbers
-export function CommandMenu() {
-  const [open, setOpen] = React.useState(false)
-
-  return (
-    <CommandDialog open={open} onOpenChange={setOpen}>
-      <CommandInput placeholder="Type a command or search…" />
-      <CommandList>
-        <CommandEmpty>No results found.</CommandEmpty>
-        <CommandGroup heading="Suggestions">
-          <CommandItem onSelect={() => setOpen(false)}>New chat</CommandItem>
-        </CommandGroup>
-      </CommandList>
-    </CommandDialog>
-  )
-}
-```
 
 <ComponentPreview name="command-dialog" />
 
@@ -123,5 +105,7 @@ Command
 <ComponentPreview name="command-scrollable" />
 
 ## API 参考 \{#api-reference\}
+
+`CommandItem` 在末尾给勾选标记留出位置。只执行操作、从不勾选的项设 `indicator={false}`。
 
 详见 [cmdk](https://github.com/dip/cmdk) 文档。

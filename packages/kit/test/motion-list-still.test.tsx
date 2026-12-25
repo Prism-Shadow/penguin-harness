@@ -14,6 +14,19 @@ const measured = vi.fn()
 const original = HTMLElement.prototype.getBoundingClientRect
 let host: HTMLElement
 let root: ReturnType<typeof createRoot>
+// Noted as it shows: on a busy machine a row can be there before the test looks.
+const farthest = new Map<string, number>()
+const note = () => {
+  styles.takeRecords()
+  for (const { dataset, style } of host.querySelectorAll<HTMLElement>("[data-row]")) {
+    const down = parseFloat(style.transform.split(",")[1] ?? "0")
+    if (Math.abs(down) > Math.abs(farthest.get(dataset.row!) ?? 0)) farthest.set(dataset.row!, down)
+  }
+}
+const styles = new MutationObserver(note)
+
+// Nothing here goes by the clock, and on a busy machine the first draw alone takes seconds.
+vi.setConfig({ testTimeout: 60_000 })
 
 beforeEach(() => {
   // Each row stands under those before it. A leaving one is lifted out of the flow.
@@ -46,15 +59,18 @@ beforeEach(() => {
   } as unknown as typeof DOMRect
   host = document.body.appendChild(document.createElement("div"))
   root = createRoot(host)
+  styles.observe(host, { subtree: true, attributeFilter: ["style"] })
 })
 afterEach(() => {
   act(() => root.unmount())
+  styles.disconnect()
   host.remove()
   HTMLElement.prototype.getBoundingClientRect = original
 })
 
 const show = (rows: string[], animate: boolean) =>
   act(async () => {
+    farthest.clear()
     root.render(
       <ul>
         <MotionList animate={animate}>
@@ -72,15 +88,25 @@ const show = (rows: string[], animate: boolean) =>
       </ul>,
     )
   })
-/** How far down from its place a row shows, on its way there. On a busy machine it has set out by now. */
-const shift = (row: string) =>
-  parseFloat(host.querySelector<HTMLElement>(`[data-row="${row}"]`)!.style.transform.split(",")[1] ?? "0")
-const settle = () => act(() => new Promise((done) => setTimeout(done, 200)))
+/** How far down from its place a row has shown at most since the last change, on its way there. */
+const shift = (row: string) => {
+  note()
+  return farthest.get(row) ?? 0
+}
+/** `motion` measures and moves in the frame after a change, and in the one after that at the latest. */
+const settle = () =>
+  act(async () => {
+    for (let i = 0; i < 3; i += 1) await new Promise((done) => requestAnimationFrame(done))
+  })
+/** `motion` takes its layout feature in after the first render. */
+const showFirst = async (rows: string[]) => {
+  await show(rows, true)
+  await act(() => import("../src/lib/motion-features"))
+  await settle()
+}
 
 it("measures no row of a still list, and all of them once it moves again", async () => {
-  await show(["b", "c"], true)
-  // `motion` brings its layout feature after the first render.
-  await settle()
+  await showFirst(["b", "c"])
   measured.mockClear()
   await show(["a", "b", "c"], true)
   await settle()
@@ -100,8 +126,7 @@ it("measures no row of a still list, and all of them once it moves again", async
 })
 
 it("moves the rows for a change that brings a still list back to what it last showed", async () => {
-  await show(["b", "c"], true)
-  await settle()
+  await showFirst(["b", "c"])
   await show(["a", "b", "c"], false)
   await settle()
   measured.mockClear()

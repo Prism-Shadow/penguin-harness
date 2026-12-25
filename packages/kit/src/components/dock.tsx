@@ -60,6 +60,7 @@ function Dock({
   open: openProp,
   defaultOpen = true,
   onOpenChange,
+  appear = false,
   children,
   ref,
   ...props
@@ -69,6 +70,8 @@ function Dock({
   open?: boolean
   defaultOpen?: boolean
   onOpenChange?: (open: boolean) => void
+  /** It opens from nothing when it is added to a page that is already there. */
+  appear?: boolean
 }) {
   const [openState, setOpenState] = React.useState(defaultOpen)
   const open = openProp ?? openState
@@ -90,6 +93,7 @@ function Dock({
         data-slot="dock"
         data-side={side}
         data-state={open ? "open" : "closed"}
+        data-appear={appear || undefined}
         inert={!open}
         aria-hidden={open ? undefined : true}
         className={cn(
@@ -203,6 +207,7 @@ function DockTab({
   value,
   onClose,
   closeLabel,
+  action,
   onKeyDown,
   ...props
 }: TabsPrimitive.Tab.Props & {
@@ -210,6 +215,8 @@ function DockTab({
   onClose?: () => void
   /** The close button's tooltip; "Close <the tab's text>" by default. */
   closeLabel?: string
+  /** A `DockTabAction` before the close button. */
+  action?: React.ReactNode
 }) {
   const t = useKitStrings()
   // The tab's name: its text, beside any icon.
@@ -315,22 +322,33 @@ function DockTab({
           typeof child === "string" ? <span className="min-w-0 truncate">{child}</span> : child
         )}
       </TabsPrimitive.Tab>
+      {action}
       {onClose && (
-        <button
-          type="button"
-          tabIndex={-1}
-          aria-hidden
-          data-slot="dock-tab-close"
-          aria-label={label}
-          title={label}
-          onMouseDown={(event) => event.preventDefault()}
-          onClick={() => close(true)}
-          className="pk-dock-tab-close"
-        >
+        <DockTabAction data-slot="dock-tab-close" label={label} onClick={() => close(true)}>
           <XIcon />
-        </button>
+        </DockTabAction>
       )}
     </div>
+  )
+}
+
+/**
+ * A small button on a tab, beside its close button: mute a page's sound. Like that one it is for the
+ * pointer alone, so offer the same thing elsewhere for the keyboard, such as in the tab's menu.
+ */
+function DockTabAction({ className, label, ...props }: React.ComponentProps<"button"> & { label: string }) {
+  return (
+    <button
+      type="button"
+      tabIndex={-1}
+      aria-hidden
+      data-slot="dock-tab-action"
+      aria-label={label}
+      title={label}
+      onMouseDown={(event) => event.preventDefault()}
+      className={cn("pk-dock-tab-action", className)}
+      {...props}
+    />
   )
 }
 
@@ -526,16 +544,56 @@ function DockResizeHandle({
   )
 }
 
+/**
+ * Where a dragged tab, or a whole dock, will stand: drawn over the page in the size the dock will
+ * have there, for as long as the drag lasts (`useDrag`). An outline and a word say what letting go
+ * does, and the page stays readable; it fills while the pointer is `over` it. It lies
+ * just under what the hand holds, and takes no pointer events: compare the pointer with `box`.
+ */
+function DockDropTarget({
+  className,
+  box,
+  over = false,
+  style,
+  children,
+  ...props
+}: React.ComponentProps<"div"> & {
+  /** The place, in px of the window. */
+  box: { left: number; top: number; width: number; height: number }
+  /** The pointer is over it: letting go moves the panel here. */
+  over?: boolean
+}) {
+  return (
+    <div
+      aria-hidden
+      data-slot="dock-drop-target"
+      data-over={over ? "" : undefined}
+      className={cn("group/dock-drop pointer-events-none fixed z-[calc(var(--layer-drag-preview,140)-1)] p-2 motion-safe:animate-in motion-safe:fade-in-0", className)}
+      style={{ ...box, ...style }}
+      {...props}
+    >
+      <div className="border-foreground/20 group-data-over/dock-drop:border-ring group-data-over/dock-drop:bg-ring/15 flex size-full items-start justify-center rounded-xl border-2 p-6 transition-colors">
+        {/* At the top, where the hand, on its way to the middle, does not cover it. */}
+        <span className="bg-popover text-popover-foreground rounded-lg px-3 py-1.5 text-center text-sm font-medium shadow-16">
+          {children}
+        </span>
+      </div>
+    </div>
+  )
+}
+
 export {
   Dock,
   DockHeader,
   DockTabList,
   DockTab,
+  DockTabAction,
   DockActions,
   DockSubBar,
   DockContent,
   DockClose,
   DockResizeHandle,
+  DockDropTarget,
   useDock,
   type DockSide,
 }

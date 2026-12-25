@@ -137,14 +137,30 @@ for (const width of [390, 1440]) {
       await openAppearance(page, width);
       await openThemePacks(page);
       const button = page.getByRole("button", { name: /choose file/i });
-      const choose = page.waitForEvent("filechooser");
-      await button.click();
-      await (
-        await choose
-      ).setFiles({ name: "wrong.txt", mimeType: "text/plain", buffer: Buffer.from("invalid") });
       const row = page.locator('[data-slot="item"]').filter({ has: button });
       const said = row.getByRole("alert");
-      await expect(said).toBeInViewport();
+      // Refused for the same reason a second time, it says the same words, and shows them again.
+      for (let time = 1; time <= 2; time += 1) {
+        const choose = page.waitForEvent("filechooser");
+        await button.click();
+        const chooser = await choose;
+        // The row out of sight, as when a file is dropped on the packs above it: the refusal, a line
+        // under the row, has to come into view by itself.
+        await expect(async () => {
+          // A theme and not their group, which has no box of its own (display: contents).
+          await themes(page)
+            .getByRole("radio")
+            .first()
+            .evaluate((node) => node.scrollIntoView({ block: "start" }));
+          await expect(button).not.toBeInViewport({ timeout: 200 });
+        }).toPass();
+        await chooser.setFiles({
+          name: "wrong.txt",
+          mimeType: "text/plain",
+          buffer: Buffer.from("invalid"),
+        });
+        await expect(said, `refused, time ${time}`).toBeInViewport();
+      }
       for (const el of [said, button]) {
         // The words push the button down a line, which can take it past a phone's edge.
         await el.evaluate((node) => node.scrollIntoView({ block: "center" }));
@@ -165,22 +181,26 @@ for (const width of [390, 1440]) {
 }
 
 test("Host breakpoints override the Kit's default width", async ({ page }) => {
-  // An Agent's author: the select fills its field on a phone (`w-full`) and is held to `sm:w-64`
-  // from there up.
-  await page.setViewportSize({ width: 1440, height: 844 });
-  await page.goto("/app.html?route=/agents/docs-expert&mode=light&lang=en");
+  // The Cost Center's date range: as wide as its words by the Kit (`w-fit`), `w-28` by the page,
+  // and on a phone its share of the row (`max-sm:flex-1`).
+  await page.goto("/app.html?route=/usage&mode=light&lang=en");
   await page.locator("html[data-gallery-ready]").waitFor();
-  const trigger = page.locator("#docs-expert-author");
-  await expect(trigger).toBeVisible();
-  await expect
-    .poll(() =>
-      trigger.evaluate((el) => {
-        const host = el.closest('[data-slot="field"]').getBoundingClientRect();
-        const width = el.getBoundingClientRect().width;
-        return width > 190 && width < host.width - 30;
-      }),
-    )
-    .toBe(true);
+  const range = page.getByRole("combobox", { name: "Date range", exact: true });
+  // How much wider than `w-28` it stands.
+  const over = () =>
+    range.evaluate((el) => {
+      const probe = document.createElement("i");
+      probe.style.cssText = "position:fixed;width:calc(var(--spacing) * 28)";
+      el.after(probe);
+      const by = el.getBoundingClientRect().width - probe.getBoundingClientRect().width;
+      probe.remove();
+      return Math.round(by);
+    });
+  await page.setViewportSize({ width: 1440, height: 844 });
+  await expect(range).toBeVisible();
+  await expect.poll(over).toBe(0);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect.poll(over).not.toBe(0);
 });
 
 test("Collapsing the sidebar releases space for the conversation", async ({ page }) => {

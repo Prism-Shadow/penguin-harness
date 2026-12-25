@@ -24,13 +24,12 @@ import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
+  cn,
   useSidebar,
 } from "@prismshadow/penguin-kit";
 import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
 import {
-  NEW_SETTINGS,
   S,
-  categoryVisible,
   hasMoved,
   isSettingsCategory,
   newPlace,
@@ -43,6 +42,8 @@ import {
   useAuth,
   useEscapeLeaves,
   type SettingsCategoryKey,
+  type SettingsPageKey,
+  windowDrag,
 } from "@prismshadow/penguin-web/internal";
 import { SettingsNavigationProvider, type SettingsNavigation } from "./settings-navigation";
 import { useSettingsModel, type SettingsModel } from "./settings-model";
@@ -58,23 +59,21 @@ import { useSettingsPlace } from "./settings-scroll";
 import { useContributionsSettled } from "./contributions-settled";
 
 /**
+ * The page's column. In pixels: a larger text makes the lines longer, not the page wider, so what is
+ * at a row's end stays under the pointer that chose the size.
+ */
+// ui-allow hand-size: the column keeps its width while the text size is chosen
+const COLUMN = "max-w-[768px]";
+
+/**
  * The page's scroller, between the bar and what a page keeps under it: rows dissolve at both edges
  * rather than being cut there, and one the keyboard moves to stops clear of the fade.
  */
 const PAGE_EDGES = "scroll-fade-y scroll-py-10 [--scroll-fade-size:--spacing(8)]";
 
-/** Whether a contribution could still bring `raw` to this viewer (Backup & move, a member's Plugins). */
-function broughtByContribution(raw: string, model: SettingsModel): boolean {
-  return (
-    isSettingsCategory(raw) &&
-    categoryVisible(raw, model.viewer, { categories: new Set([raw]), personalPluginParts: true })
-  );
-}
-
 /** Where a contributed page stands on the page it joins: `category`, or the one that has its parts now. */
 function partPath(category: SettingsCategoryKey, key: string): string {
-  const page = NEW_SETTINGS ? (pageOfPart(category, key) as SettingsCategoryKey) : category;
-  return settingsPath({ category: page, anchor: key });
+  return settingsPath({ category: pageOfPart(category, key) as SettingsCategoryKey, anchor: key });
 }
 
 /**
@@ -89,7 +88,7 @@ function movedOn(
   model: SettingsModel,
   settled: boolean,
 ): string | null {
-  if (!NEW_SETTINGS || !isSettingsCategory(category)) return null;
+  if (!isSettingsCategory(category)) return null;
   const anchor = hash.slice(1);
   const at = { category, sub, ...(anchor === "" ? {} : { anchor }) };
   if (!hasMoved(at)) return null;
@@ -131,13 +130,13 @@ export function SettingsRoutePage() {
   const category =
     parsed?.category === null || parsed === null || moved !== null
       ? null
-      : NEW_SETTINGS && parsed.category === "plugins"
+      : parsed.category === "plugins"
         ? "plugins"
         : resolveSettingsCategory(parsed.category, model.categories);
 
   useEffect(() => {
     // A plugin's own page has no row in the sidebar: Settings does not open on it by itself.
-    if (category !== null && model.categories.includes(category)) {
+    if (category !== null && category !== "plugins") {
       rememberSettingsCategory(category);
     }
   }, [category, model.categories]);
@@ -148,8 +147,8 @@ export function SettingsRoutePage() {
   if (section !== null) {
     query.delete("section");
     const rest = query.toString();
-    const place =
-      contributedPlace(section, model) ?? settingsPath({ category: model.categories[0]! });
+    const known = settingsTargetFor(section) ?? { category: model.categories[0]! };
+    const place = contributedPlace(section, model) ?? settingsPath(known);
     const [path, hash = ""] = place.split("#");
     const to = `${path}${rest === "" ? "" : `?${rest}`}${hash !== "" ? `#${hash}` : location.hash}`;
     return <Navigate replace to={to} />;
@@ -163,13 +162,8 @@ export function SettingsRoutePage() {
     const first = resolveSettingsCategory(last, model.categories);
     return <Navigate replace to={`${settingsPath({ category: first })}${location.search}`} />;
   }
-  // An unknown or forbidden category: the viewer's first, as if they had asked for nothing. A
-  // category a contribution brings (Backup & move) is not known to be missing until the running
-  // list is in: a direct visit or a reload waits for it rather than landing on Account.
-  if (category !== parsed.category) {
-    if (!settled && broughtByContribution(parsed.category ?? "", model)) return null;
-    return <Navigate replace to={settingsPath({ category })} />;
-  }
+  // An unknown or forbidden page: the viewer's first, as if they had asked for nothing.
+  if (category !== parsed.category) return <Navigate replace to={settingsPath({ category })} />;
   return <SettingsFrame model={model} category={category} sub={parsed.sub} machine={machine} />;
 }
 
@@ -178,11 +172,7 @@ function SettingsIndex() {
   useEscapeLeaves(useLeaveSettings());
   const search = useSettingsSearchField();
   return (
-    <PageFrame
-      className="bg-surface/40"
-      contentClassName="max-w-2xl gap-3"
-      data-settings-page="index"
-    >
+    <PageFrame contentClassName="max-w-2xl gap-3" data-settings-page="index">
       <h1 className="px-4 text-xl font-semibold">{S.settingsPage.title}</h1>
       <SearchInput {...search.field} />
       <div className="px-2">{search.results ?? <SettingsNavList current={null} touch />}</div>
@@ -197,7 +187,7 @@ function SettingsFrame({
   machine,
 }: {
   model: SettingsModel;
-  category: SettingsCategoryKey;
+  category: SettingsPageKey | "plugins";
   sub: readonly string[];
   machine: string | null;
 }) {
@@ -220,12 +210,11 @@ function SettingsFrame({
       has: (key) => {
         const target = settingsTargetFor(key);
         if (target === null) return model.contributed.some((s) => s.data.key === key);
-        if (!NEW_SETTINGS) return model.categories.includes(target.category);
         const place = newPlace(target);
         return (
           "outside" in place ||
           place.category === "plugins" ||
-          model.categories.includes(place.category)
+          model.categories.some((page) => page === place.category)
         );
       },
       trail: { category, slot: trail },
@@ -270,6 +259,7 @@ function SettingsFrame({
             of it only drags. */}
         <div
           data-top-row="blank"
+          {...windowDrag()}
           className="group/bar @container/bar flex h-(--pane-header-height) shrink-0 items-center gap-2 px-3 md:px-4"
         >
           <ButtonGroup
@@ -286,7 +276,7 @@ function SettingsFrame({
           <PageFrame
             ref={root}
             className="overflow-y-hidden"
-            contentClassName="h-full max-w-[768px] gap-4 pt-2 pb-4 md:pt-6"
+            contentClassName={cn(COLUMN, "h-full gap-4 pt-2 pb-4 md:pt-6")}
           >
             <CategoryBody category={category} sub={sub} machine={machine} model={model} />
           </PageFrame>
@@ -294,7 +284,7 @@ function SettingsFrame({
           <PageFrame
             ref={root}
             className={PAGE_EDGES}
-            contentClassName="max-w-[768px] gap-6 pt-2 pb-10 md:pt-6"
+            contentClassName={cn(COLUMN, "gap-6 pt-2 pb-10 md:pt-6")}
           >
             <CategoryBody category={category} sub={sub} machine={machine} model={model} />
           </PageFrame>
@@ -303,7 +293,7 @@ function SettingsFrame({
         <PageFrame
           data-slot="settings-foot"
           className="h-auto flex-none has-[>*>:empty]:hidden"
-          contentClassName="max-w-[768px] pt-0 pb-4"
+          contentClassName={cn(COLUMN, "pt-0 pb-4")}
         >
           <div ref={setFoot} />
         </PageFrame>

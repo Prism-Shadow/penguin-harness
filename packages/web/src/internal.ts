@@ -21,13 +21,9 @@
 // Top-of-file leaf bindings read at module evaluation time by moved session modules:
 export * from "./lib/account-sync/cache";
 export { documentGrammar, renderDocumentFence } from "./lib/document-grammar";
+export { A2uiActionsProvider, type A2uiActions } from "./reply-cards/actions";
 export { AppCrashBoundary } from "./lib/app-crash-boundary";
-export {
-  LAUNCHER_HIDDEN_KEY,
-  PLUGINS_LAYOUT_KEY,
-  STEER_MODE_KEY,
-  UPLOAD_ORIGINAL_KEY,
-} from "./lib/account-sync/prefs";
+export { LAUNCHER_HIDDEN_KEY, STEER_MODE_KEY, UPLOAD_ORIGINAL_KEY } from "./lib/account-sync/prefs";
 export { onCommand } from "./lib/shortcuts/dispatcher";
 export * from "./lib/shortcuts/chord";
 export * from "./api/client";
@@ -60,7 +56,9 @@ export * from "./lib/defer-after-paint";
 export * from "./lib/desktop-renderer";
 export * from "./lib/dock-panel-empty";
 export * from "./lib/failure";
+export * from "./lib/report";
 export * from "./lib/format";
+export * from "./lib/schedule-when";
 export * from "./lib/history/history-read";
 export * from "./lib/arrived";
 export * from "./lib/instant-setting";
@@ -73,9 +71,8 @@ export * from "./lib/model-group-order";
 export * from "./lib/model-recents";
 export * from "./lib/model-onboarding";
 export * from "./lib/model-tags";
-export * from "./lib/nav-icons";
 export { ControlIcon, DestinationIcon, pageApp } from "./web-app/sidebar/nav-icon";
-export { OpenOnly, useSidebarFolded } from "./web-app/sidebar/fold-row";
+export { useSidebarFolded } from "./web-app/sidebar/fold-row";
 export * from "./lib/keep-equal";
 export * from "./lib/plugin-modules";
 export * from "./lib/project-change-events";
@@ -89,10 +86,10 @@ export { ReadFailed, useFocusAround } from "./components/ui/read-failed";
 export * from "./lib/protocol-client-types";
 export * from "./lib/read-store";
 export * from "./lib/running-apps";
+export * from "./lib/pinyin";
 export * from "./lib/semantic-id";
 export * from "./lib/sidebar-contributions";
 export * from "./lib/skill-use";
-export * from "./lib/stat-icons";
 export * from "./lib/status-tone";
 export * from "./lib/strings";
 export * from "./lib/system-app-notes";
@@ -132,6 +129,7 @@ export * from "./components/ui/exact-text";
 export * from "./components/ui/group-list";
 export * from "./components/ui/session-row-menu";
 export * from "./components/ui/thing-menu";
+export { WhenField, type WhenFieldProps } from "./components/ui/when-field";
 export * from "./components/ui/work-mark";
 export * from "./components/waiting-chats";
 export { onSelection, restoreSelection } from "./components/ui/text-selection";
@@ -225,10 +223,11 @@ export {
   splitAttachments,
 } from "./lib/attachments";
 export * from "./lib/brand-logo";
+export * from "./lib/brand-logo-image";
 export * from "./lib/clipboard";
 export { copyAndSay } from "./lib/copy-and-say";
 export { useCompany as useCompanyContext } from "./lib/company-context";
-export { confirmClose, setCloseGuard } from "./lib/dock-close-guard";
+export { confirmClose, endWhenAllowed, setCloseGuard } from "./lib/dock-close-guard";
 export {
   dockPanelDefinition,
   dockPanels,
@@ -263,7 +262,7 @@ export {
   sessionFilesDraft,
 } from "./lib/attachment-tray";
 export type {
-  ImageQuality,
+  IntakeContext,
   IntakeRefusal,
   TrayFile,
   TrayImage,
@@ -283,6 +282,7 @@ export * from "./lib/file-path";
 export { FindSlot } from "./components/find/find-slot";
 export { FIND_LOAD_OLDER_EVENT, FIND_MORE_ATTR } from "./lib/find-dom";
 export { FindRevealContext, useRegionRevealed } from "./lib/find-expand";
+export { useAssistiveTechnology } from "./lib/window-bridge";
 export { elidedArgumentsPreview, elidedPreview } from "./lib/history/elided-preview";
 export { transferAmount } from "./lib/history/transfer-amount";
 export { isLongPaste, longPasteFileName } from "./lib/long-paste";
@@ -298,7 +298,6 @@ export {
   DRAFTS_GROUP_KEY,
   DRAG_POINTER_QUERY,
   GROUP_DRAG_MIME,
-  NEW_CHAT_ICON,
   SESSION_DRAG_MIME,
   collapsedGroupsKey,
   isGroupDrag,
@@ -333,14 +332,18 @@ export {
 export { PAGE_DRAG_TYPE, pageSessionId } from "./lib/page-layout";
 export type { OpenPage } from "./lib/page-layout";
 export * from "./lib/canvas-view";
-export { settleOverlays, useAskingPage, useCloseOutsidePages } from "./lib/page-overlays";
+export {
+  noteSessionPressed,
+  settleOverlays,
+  useAskingPage,
+  useCloseOutsidePages,
+} from "./lib/page-overlays";
 export * from "./lib/page-slot";
 export { onceLeft } from "./lib/swap-fade";
 export * from "./lib/page-workspace-context";
 export * from "./lib/page-reload";
 export {
   BUILTIN_PRESETS,
-  PERMISSION_LEVEL_GLYPH,
   PERMISSION_LEVEL_TONE,
   UNCONFINED,
   approvalModePick,
@@ -410,7 +413,13 @@ export { forgetSession, noteSessionSeen, useSessionSeen, watchSession } from "./
 export * from "./lib/session-source-mark";
 export * from "./lib/session-workbenches";
 export { useEscapeLeaves } from "./lib/escape-leaves";
-export { focusFirstInvalid, inOpenDialog, kitLayerOpen } from "./lib/kit-layers";
+export {
+  focusFirstInvalid,
+  inOpenDialog,
+  kitLayerOpen,
+  kitMenuOpen,
+  menusClosed,
+} from "./lib/kit-layers";
 export * from "./lib/shortcuts/platform";
 export * from "./lib/shortcuts/use-keymap";
 export { saysTheSame } from "./lib/keep-rows";
@@ -444,6 +453,7 @@ export * from "./lib/company-nav";
 export * from "./lib/default-agent";
 export * from "./lib/frame-address";
 export * from "./lib/frame-audio";
+export * from "./lib/frame-unsaved";
 export * from "./lib/frame-context";
 export * from "./lib/frame-location";
 export * from "./lib/frame-messages";
@@ -480,6 +490,7 @@ export {
   tryShellNotice,
 } from "./lib/completion-notice";
 export * from "./lib/send-shortcut-pref";
+export * from "./lib/sending-prefs";
 export * from "./lib/reader-find";
 export * from "./lib/settings-request";
 export * from "./lib/settings-categories";

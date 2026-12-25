@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:8e7e5157b57d */}
+{/* en: sha256:fe4e67c9e256 */}
 
 <ComponentPreview
   name="code-block-demo"
@@ -103,24 +103,6 @@ CodeBlock
   previewClassName="h-auto"
 />
 
-```tsx showLineNumbers fragment
-const [wrap, setWrap] = React.useState(false)
-
-<CodeBlockActions>
-  <Button
-    variant="ghost"
-    size="icon-xs"
-    aria-label="Wrap lines"
-    aria-pressed={wrap}
-    onClick={() => setWrap(!wrap)}
-  >
-    <WrapTextIcon />
-  </Button>
-  <CodeBlockCopyButton value={output} />
-</CodeBlockActions>
-<CodeBlockContent wrap={wrap}>{output}</CodeBlockContent>
-```
-
 ## 浮动操作 \{#floating-actions\}
 
 没有头部时，把 `CodeBlockActions` 直接放在 `CodeBlock` 里。操作按钮在悬停或聚焦时显示，在触摸屏上始终显示。
@@ -184,29 +166,6 @@ const [wrap, setWrap] = React.useState(false)
   previewClassName="h-auto"
 />
 
-```tsx showLineNumbers fragment
-const [expanded, setExpanded] = React.useState(false)
-const id = React.useId()
-
-<CodeBlockContent
-  id={id}
-  className={expanded ? "max-h-96 scroll-fade-y" : "max-h-64 scroll-fade-y overflow-y-hidden"}
->
-  {code}
-</CodeBlockContent>
-<CodeBlockFooter className="justify-center">
-  <Button
-    variant="ghost"
-    size="xs"
-    aria-expanded={expanded}
-    aria-controls={id}
-    onClick={() => setExpanded(!expanded)}
-  >
-    {expanded ? "Show less" : "Show more"}
-  </Button>
-</CodeBlockFooter>
-```
-
 ## 尺寸 \{#size\}
 
 工具输出和 [Trace](/docs/components/code-block#in-a-conversation) 输出用 `size="sm"`。
@@ -258,18 +217,6 @@ const id = React.useId()
   name="code-block-highlighting"
   previewClassName="h-auto"
 />
-
-```tsx showLineNumbers fragment
-const lines = useHighlightedCode(code, "json")
-
-<CodeBlock>
-  <CodeBlockContent>
-    {lines.map((line, index) => (
-      <CodeBlockLine key={index}>{line}</CodeBlockLine>
-    ))}
-  </CodeBlockContent>
-</CodeBlock>
-```
 
 ### 语言 \{#languages\}
 
@@ -450,6 +397,14 @@ const complete = index < parts.length - 1
 | ----------- | ---------------------------------------------------- | ----------- | ---------------------------------------- |
 | `variant` | `"default" \| "added" \| "removed" \| "highlighted"` | `"default"` | 这一行的状态。 |
 | `className` | `string` | - | 加到这一行上的额外类名。 |
+
+### CodeBlockLines \{#codeblocklines\}
+
+大量的行，每 100 行一组。代码还在写时只重画最后一组，浏览器会跳过不在视野里的组。显示行号或自动换行时，每一行都会排版。
+
+| 属性 | 类型 | 默认值 | 说明 |
+| ------- | ------------------- | ------- | ---------------------------------------------------------------------- |
+| `lines` | `React.ReactNode[]` | - | 每行一个节点。没有变化的行必须是同一个节点。 |
 
 ### CodeBlockFooter \{#codeblockfooter\}
 

@@ -1,5 +1,5 @@
 /**
- * Clean up temporary files (Settings › Conversations & storage): the review of what the server says
+ * Clean up temporary files (Settings › Storage & backup): the review of what the server says
  * can be removed safely now, then the removal. A page of its own (settings-page.ts) in the reviews'
  * frame (storage-review-body.tsx), which goes back to the Storage page when it is done.
  *
@@ -96,6 +96,7 @@ const GROUPS: ReadonlyArray<{
     key: "serverCaches",
     holds: (item) => item.kind === "serverCache",
     label: () => S.storage.temp.serverCaches,
+    note: () => S.storage.temp.serverCachesNote,
   },
 ];
 
@@ -114,7 +115,9 @@ function rowOf(item: StorageCleanupItem): ReviewItem {
   // user's Project, for an admin) as another user's chat. The rest go by their folder's name.
   const title =
     item.kind !== "scratchpad"
-      ? item.name
+      ? item.is === "installImage"
+        ? S.storage.temp.installImage
+        : item.name
       : item.reason === "orphan"
         ? S.storage.temp.deletedChat
         : item.title === undefined

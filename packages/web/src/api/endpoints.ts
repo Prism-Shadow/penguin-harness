@@ -138,6 +138,8 @@ import type {
   OrgTicketCreateRequest,
   OrgTicketDetail,
   OrgTicketMoveRequest,
+  OrgTicketMoveUndoRequest,
+  OrgTicketMoveUndone,
   OrgTicketProgressRequest,
   OrgTicketsResponse,
   OrgTicketStartRequest,
@@ -2395,8 +2397,11 @@ export const getAgentPluginData = (
  * Plugin index (available to any logged-in user): the merged index of every configured registry;
  * with `machineId`, THAT machine's (its own sources), its icons re-rooted onto it.
  */
-export const getPluginIndex = (machineId: string | null = null) =>
-  apiFetch<PluginIndexResponse>("/api/plugins/registry", { server: machineId }).then((r) => ({
+/** `retry`: ask the sources that failed again now, not when their rest is over. */
+export const getPluginIndex = (machineId: string | null = null, retry = false) =>
+  apiFetch<PluginIndexResponse>(`/api/plugins/registry${retry ? "?retry=1" : ""}`, {
+    server: machineId,
+  }).then((r) => ({
     ...r,
     plugins: iconsOn(r.plugins, machineId),
   }));
@@ -3080,6 +3085,13 @@ export const moveOrgTicket = (
   ticketId: string,
   body: OrgTicketMoveRequest,
 ) => ticketAction<OrgTicketDetail>(projectId, orgId, ticketId, "move", body);
+
+export const undoOrgTicketMove = (
+  projectId: string,
+  orgId: string,
+  ticketId: string,
+  body: OrgTicketMoveUndoRequest,
+) => ticketAction<OrgTicketMoveUndone>(projectId, orgId, ticketId, "undo-move", body);
 
 export const blockOrgTicket = (
   projectId: string,

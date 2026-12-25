@@ -14,13 +14,7 @@ export function CompanyBetaBadge() {
   return (
     <Tooltip>
       <TooltipTrigger
-        render={
-          <Badge
-            aria-hidden
-            variant="outline"
-            className="h-4 px-1.5 text-xs font-medium text-muted-foreground"
-          />
-        }
+        render={<Badge aria-hidden variant="outline" className="text-muted-foreground" />}
       >
         {S.company.beta}
       </TooltipTrigger>

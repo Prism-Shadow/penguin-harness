@@ -25,7 +25,7 @@
  */
 import { test, expect } from "@playwright/test";
 import { mkdir } from "node:fs/promises";
-import { ADMIN_ID, ADMIN_PASSWORD, login, provisionAndLogin } from "./auth.mjs";
+import { ADMIN_ID, ADMIN_PASSWORD, login, provisionAndLogin, userFor } from "./auth.mjs";
 import { shortcutsButton } from "./shortcuts.mjs";
 import { setAccountPrefs } from "./account-prefs.mjs";
 import { zip } from "./workbench-zip.mjs";
@@ -226,7 +226,7 @@ test.beforeAll(async ({ browser }) => {
 test("an installed Files app takes its old folder’s slot when the retired built-in tile was its other member", async ({
   page,
 }) => {
-  await provisionAndLogin(page.request, "filescatalog", P);
+  await provisionAndLogin(page.request, userFor("filescatalog"), P);
   await setAccountPrefs(page.request, { lang: "en" });
   const { projects } = await (await page.request.get("/api/projects")).json();
   const base = "/api/projects/" + projects[0].projectId;
@@ -271,7 +271,7 @@ test("an installed game's canvas captures the mouse on click only when its tab o
   const browser = await playwright.chromium.launch({ headless: false });
   try {
     const page = await browser.newPage();
-    await provisionAndLogin(page.request, "pointergame", P);
+    await provisionAndLogin(page.request, userFor("pointergame"), P);
     await setAccountPrefs(page.request, { lang: "en" });
     const projectId = (await (await page.request.get(`${BASE}/api/projects`)).json()).projects[0]
       .projectId;
@@ -636,7 +636,7 @@ for (const [by, lang, name] of [
 }
 
 test("disabling an app keeps its folder until the app is uninstalled", async ({ page }) => {
-  await provisionAndLogin(page.request, "folderavailability", P);
+  await provisionAndLogin(page.request, userFor("folderavailability"), P);
   await setAccountPrefs(page.request, { lang: "en" });
   const { projects } = await (await page.request.get("/api/projects")).json();
   const base = "/api/projects/" + projects[0].projectId;
@@ -670,7 +670,7 @@ test("disabling an app keeps its folder until the app is uninstalled", async ({ 
   await expect.poll(readLayout).toEqual({ v: 1, items: [{ type: "app", app: apps[0] }] });
 });
 
-test("a system app's tile opens its page: its own row is lit, and folded the App Center", async ({
+test("a system app's tile opens its page: its own row is lit, also in the folded sidebar", async ({
   page,
 }) => {
   await login(page.request, ADMIN_ID, ADMIN_PASSWORD);
@@ -682,18 +682,23 @@ test("a system app's tile opens its page: its own row is lit, and folded the App
   const sidebar = page.locator('[data-slot="sidebar-container"]');
   const appCenter = sidebar.getByRole("link", { name: "App Center" });
   const app = sidebar.locator("[data-app-row]", { hasText: "Cost Center" });
-  await expect(app).toHaveAttribute("aria-current", "page");
-  await expect(appCenter).not.toHaveAttribute("data-active");
-  await expect(appCenter).not.toHaveAttribute("aria-current");
+  const lit = async () => {
+    await expect(app.locator("svg, img").first()).toBeInViewport({ ratio: 1 });
+    await expect(app).toHaveAttribute("data-active");
+    await expect(app).toHaveAttribute("aria-current", "page");
+    await expect(appCenter).not.toHaveAttribute("data-active");
+    await expect(appCenter).not.toHaveAttribute("aria-current");
+  };
+  await lit();
   await page.getByRole("button", { name: "Collapse sidebar" }).click();
-  await expect(appCenter).toHaveAttribute("data-active");
-  await expect(appCenter).toHaveAttribute("aria-current", "page");
+  await expect(page.locator('.ui-shell[data-sidebar="collapsed"]')).toBeVisible();
+  await lit();
 });
 
 test("searching, sorting and folding the sidebar's apps keeps the open page and its draft", async ({
   page,
 }) => {
-  await provisionAndLogin(page.request, "sidebarsearch", P);
+  await provisionAndLogin(page.request, userFor("sidebarsearch"), P);
   await setAccountPrefs(page.request, { lang: "en" });
   const { projects } = await (await page.request.get("/api/projects")).json();
   const base = `/api/projects/${projects[0].projectId}/agents/default_agent/workbenches`;
@@ -743,11 +748,11 @@ test("searching, sorting and folding the sidebar's apps keeps the open page and 
   await palette.press("Escape");
   await palette.press("Escape");
   await expect(palette).toHaveCount(0);
+  // As they were opened, so that the choice of Name has something to change.
+  await expect(rows.locator("[data-app-row]")).toHaveText(["Gamma", "Alpha"]);
   await side.getByRole("button", { name: "Sort apps", exact: true }).click();
   await page.getByRole("menuitemradio", { name: "Name", exact: true }).click();
-  const names = await rows.locator("button[data-app-row] > .truncate").allTextContents();
-  expect(names.length).toBeGreaterThan(1);
-  expect(names).toEqual([...names].sort((a, b) => a.localeCompare(b)));
+  await expect(rows.locator("[data-app-row]")).toHaveText(["Alpha", "Gamma"]);
 
   await side.getByRole("button", { name: "Sort apps", exact: true }).click();
   await page.getByRole("menuitemradio", { name: "Recently used" }).click();
@@ -770,7 +775,8 @@ test("searching, sorting and folding the sidebar's apps keeps the open page and 
 
 test("Apps and Workspaces share the desktop and phone sidebar scroll area", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
-  await provisionAndLogin(page.request, "sidebarlonglist", P);
+  const user = userFor("sidebarlonglist");
+  await provisionAndLogin(page.request, user, P);
   await setAccountPrefs(page.request, { lang: "en" });
   const { projects } = await (await page.request.get("/api/projects")).json();
   const project = `/api/projects/${projects[0].projectId}`;
@@ -912,7 +918,7 @@ test("Apps and Workspaces share the desktop and phone sidebar scroll area", asyn
     await expect(first).not.toBeInViewport();
     await expect(page.getByRole("link", { name: /^App Center(?: ·|$)/ })).toBeInViewport();
     // Both ends of the column stay: the switcher at its head, the account at its foot.
-    for (const name of ["Project · sidebarlonglist", /^sidebarlonglist · Member/])
+    for (const name of [`Project · ${user}`, new RegExp(`^${user} · Member`)])
       await expect(page.getByRole("button", { name })).toBeInViewport();
     await expect.poll(() => scroll(-1), { intervals: [100] }).toBe(0);
     if (cdp) await cdp.detach();
@@ -958,7 +964,7 @@ test("Apps and Workspaces share the desktop and phone sidebar scroll area", asyn
 test("a multi-page workbench keeps its own selector above the active document", async ({
   page,
 }) => {
-  await provisionAndLogin(page.request, "atlasreader", P);
+  await provisionAndLogin(page.request, userFor("atlasreader"), P);
   await setAccountPrefs(page.request, { lang: "en" });
   const { projects } = await (await page.request.get("/api/projects")).json();
   const definition = manifest("Atlas");
@@ -1005,7 +1011,7 @@ test("only open workbenches appear across the App Center, Session directory and 
   page,
 }) => {
   test.setTimeout(120_000);
-  await provisionAndLogin(page.request, "directoryreader", P);
+  await provisionAndLogin(page.request, userFor("directoryreader"), P);
   await setAccountPrefs(page.request, { lang: "en" });
   const { projects } = await (await page.request.get("/api/projects")).json();
   const current = projects[0];
@@ -1013,7 +1019,7 @@ test("only open workbenches appear across the App Center, Session directory and 
   const projectName = "Cabinet collection";
   await expect(await page.request.patch(base, { data: { name: projectName } })).toBeOK();
   const alternate = "other_reader";
-  const otherProject = "directoryreader-empty";
+  const otherProject = `${userFor("directoryreader")}-empty`;
   await expect(
     await page.request.post(`${base}/agents`, {
       data: { agentId: alternate, name: "Second reader" },
@@ -1147,11 +1153,11 @@ test("duplicate workbenches show their Agent on desktop, in a folder, and on a p
       await expect(tile(id).getByRole("button")).toHaveAccessibleName(new RegExp(name));
       const badge = tile(id).locator("[data-workbench-owner]");
       if (name === "Blue") {
-        const picture = badge.locator("img");
+        const picture = badge.locator("[data-agent-avatar] img");
         await expect(picture).toHaveAttribute("src", /\/agents\/library_b\/avatar\?rev=/);
         await expect.poll(() => picture.evaluate((img) => img.naturalWidth)).toBe(1);
       } else {
-        await expect(badge.locator("svg").first()).toBeAttached();
+        await expect(badge.locator("[data-agent-avatar] svg").first()).toBeAttached();
         await expect(badge).toHaveText("");
       }
       await tile(id).getByRole("button").click();

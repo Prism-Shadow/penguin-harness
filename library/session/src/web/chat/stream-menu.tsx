@@ -27,6 +27,7 @@ import { toast } from "@prismshadow/penguin-kit";
 import type { LinkRow } from "@prismshadow/penguin-web-plugin";
 import {
   MENU_KEY,
+  RegistryIcon,
   S,
   canCopyImage,
   copyAndSay,
@@ -79,9 +80,10 @@ export interface StreamActs {
 
 const baseName = (path: string) => path.slice(path.lastIndexOf("/") + 1);
 
-/** A contributed row's glyph: a 24×24 line path, as the plugin slot hands it over. */
+/** The drawing an older plugin hands over with its row: a 24×24 line path. */
 function PathGlyph({ d }: { d: string }) {
   return (
+    // ui-allow hand-svg: a plugin hands over the path of its glyph, not a component
     <svg
       viewBox="0 0 24 24"
       fill="none"
@@ -101,7 +103,7 @@ function linkEntries(href: string, acts: StreamActs): RowActionItem[] {
     ...(acts.linkRows ?? []).map((row, i): RowActionItem => ({
       id: `link-${row.label}`,
       label: row.label,
-      icon: <PathGlyph d={row.glyph} />,
+      icon: row.glyph ? <PathGlyph d={row.glyph} /> : <RegistryIcon name={row.icon} />,
       group: "open",
       ...(i === 0 ? { hotkey: MENU_KEY.open } : {}),
       onSelect: row.onSelect,

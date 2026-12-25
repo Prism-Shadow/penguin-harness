@@ -1,7 +1,7 @@
 /**
  * The Keyboard page: every rebindable command in its group, each row a recorder showing the current
- * chord. General is open; the other groups are folded under their name and count, and an address or
- * a search that names one of their rows opens them. Everything applies on the spot — the store
+ * chord. General is open; the other groups are in the page's fold, and an address or a search that
+ * names one of their rows opens it. Everything applies on the spot — the store
  * writes the browser mirror and the account's prefs — so there is no Save button: Undo changes, in
  * the bar over the page, puts back what this visit changed. The trailing action row only holds
  * "Reset all", which asks first however many shortcuts it would put back: it takes the user's own
@@ -11,7 +11,7 @@
  * chosen the keys. A claim on the chord from outside the page (a browser tab never receives ⌘W; ⌘P
  * takes over the browser's Print; the desktop menu also carries ⌘R) is the same sentence on every
  * row it applies to, so it is one small mark after the command, the sentence in its tooltip and its
- * name, and the common one is said once over the list.
+ * name, and what the marks mean is said once over the list.
  */
 import { useRef, useState, type ReactNode } from "react";
 import {
@@ -21,9 +21,8 @@ import {
   ItemContent,
   ItemDescription,
   ItemTitle,
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
+  Hinted,
+  KeepRoom,
   cn,
 } from "@prismshadow/penguin-kit";
 import { RotateCcwIcon } from "kubai-icons-react/line";
@@ -59,9 +58,8 @@ import {
 function Room({ of, className }: { of: string; className?: string }) {
   return (
     <ItemDescription
-      aria-hidden
       data-room={of}
-      className={cn("invisible line-clamp-none before:content-[attr(data-room)]", className)}
+      className={cn("line-clamp-none before:content-[attr(data-room)]", className)}
     />
   );
 }
@@ -80,8 +78,10 @@ function ClaimGlyph({ attention }: { attention: boolean }) {
  * card (a phone's) each row is as tall as what it says: one with long keys has them on a line of
  * their own.
  */
-const EVEN_ROWS =
-  "@container/keys @md/keys:*:data-[slot=inset-group-content]:grid @md/keys:*:data-[slot=inset-group-content]:auto-rows-fr @md/keys:*:data-[slot=inset-group-content]:grid-cols-[minmax(0,1fr)]";
+const EVEN_ROWS = {
+  className: "@container/keys",
+  contentClassName: "@md/keys:grid @md/keys:auto-rows-fr @md/keys:grid-cols-1",
+};
 
 /**
  * One row of keys: its icon, what they do, and the keys at the end, beside it in a narrow card too
@@ -116,7 +116,7 @@ function KeyRow({
         if (window.matchMedia(COARSE_POINTER_QUERY).matches) onTap?.();
       }}
       data-settings-anchor={anchor}
-      className="scroll-mt-6 data-highlight:ring-2 data-highlight:ring-ring data-highlight:ring-inset"
+      className="scroll-mt-6"
     >
       <RowMedia icon={icon} />
       <ItemContent className="min-w-min min-h-[calc(var(--text-sm)*1.375+var(--spacing)+var(--text-xs)*3)] @xs:justify-center @md:min-h-[calc(var(--text-sm)*1.375+var(--spacing)+var(--text-xs)*1.5)]">
@@ -202,21 +202,9 @@ function ShortcutRow({
               // that just fits its line, and move every row.
               <span aria-hidden className="inline-block size-3.5 align-[-0.125em]" />
             ) : (
-              <Tooltip>
-                <TooltipTrigger
-                  render={
-                    <span
-                      role="img"
-                      aria-label={hint.text}
-                      tabIndex={0}
-                      className="inline-flex rounded-sm align-[-0.125em] outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                    />
-                  }
-                >
-                  <ClaimGlyph attention={hint.tone === "attention"} />
-                </TooltipTrigger>
-                <TooltipContent>{hint.text}</TooltipContent>
-              </Tooltip>
+              <Hinted mark hint={hint.text}>
+                <ClaimGlyph attention={hint.tone === "attention"} />
+              </Hinted>
             )}
           </span>
         </span>
@@ -225,12 +213,16 @@ function ShortcutRow({
           shown, and in every row, so none moves under the pointer that has just set a key. A narrow
           card is a phone's, where the lines kept for a warning made each row twice as high: there
           the rows grow when one comes. */}
-      <div className="grid *:col-start-1 *:row-start-1">
-        {warned ? <Room of={does} /> : <ItemDescription>{does}</ItemDescription>}
-        {longestWarnings().map((text) => (
-          <Room key={text} of={text} className="hidden indent-4.5 @md:block" />
-        ))}
-        {warned && (
+      <KeepRoom
+        render={<div />}
+        room={[
+          warned && <Room key="does" of={does} />,
+          ...longestWarnings().map((text) => (
+            <Room key={text} of={text} className="hidden indent-4.5 @md:block" />
+          )),
+        ]}
+      >
+        {warned ? (
           <ItemDescription className="line-clamp-none">
             <TriangleAlertIcon
               aria-hidden
@@ -238,8 +230,10 @@ function ShortcutRow({
             />
             {hint.text}
           </ItemDescription>
+        ) : (
+          <ItemDescription>{does}</ItemDescription>
         )}
-      </div>
+      </KeepRoom>
     </KeyRow>
   );
 }
@@ -254,13 +248,21 @@ export function KeyboardPage() {
     group,
     commands: SHORTCUT_COMMANDS.filter((cmd) => cmd.group === group),
   })).filter(({ commands }) => commands.length > 0);
-  // Said once, above the list, while some row carries the mark it explains.
-  const sharedWithBrowser =
+  // What the marks beside some names say, once over the list, while a row carries one.
+  const marked =
     currentHost() !== "desktop" &&
-    SHORTCUT_COMMANDS.some((cmd) => {
-      const chord = keymap.get(cmd.id) ?? null;
-      return rowHint(cmd, chord, conflicts)?.mark === "browserCommon";
-    });
+    SHORTCUT_COMMANDS.some(
+      (cmd) => rowHint(cmd, keymap.get(cmd.id) ?? null, conflicts)?.mark !== undefined,
+    );
+  const general = groups.filter(({ group }) => group === "general");
+  const folded = groups.filter(({ group }) => group !== "general");
+  const more = folded.flatMap(({ commands }) => commands);
+  // Folded, the rows would say it out of sight: only what one of them does say. Of keys that the
+  // editor takes from a global command, the global one's row tells.
+  const taken = more.some((cmd) => {
+    const hint = rowHint(cmd, keymap.get(cmd.id) ?? null, conflicts);
+    return hint !== null && hint.mark === undefined;
+  });
   const rows = (commands: readonly ShortcutCommand[]) =>
     commands.map((cmd) => (
       <ShortcutRow
@@ -287,41 +289,25 @@ export function KeyboardPage() {
           {S.settings.undoChanges}
         </Button>
       </SettingsActions>
-      {groups.map(({ group, commands }) =>
-        group === "general" ? (
-          <SettingsCard
-            key={group}
-            className={EVEN_ROWS}
-            title={S.shortcuts.groups[group]}
-            // The legend for the browser's mark, over the first card while some row carries it.
-            description={sentences(
-              S.settings.shortcutsInfo,
-              currentHost() !== "desktop" && S.settings.shortcutsBrowserInfo,
-              sharedWithBrowser && S.shortcuts.browserCommonLegend,
-            )}
-          >
+      <p className="px-4 text-xs text-muted-foreground">
+        {sentences(S.settings.shortcutsInfo, marked && S.shortcuts.browserMarks)}
+      </p>
+      {general.map(({ group, commands }) => (
+        <SettingsCard key={group} {...EVEN_ROWS} title={S.shortcuts.groups[group]}>
+          {rows(commands)}
+        </SettingsCard>
+      ))}
+      <SettingsFold
+        id="keyboard-more"
+        title={S.settingsPage.more}
+        holds={taken ? S.shortcuts.groupConflict(more.length) : S.shortcuts.more}
+      >
+        {folded.map(({ group, commands }) => (
+          <SettingsCard key={group} {...EVEN_ROWS} title={S.shortcuts.groups[group]}>
             {rows(commands)}
           </SettingsCard>
-        ) : (
-          <SettingsFold
-            key={group}
-            id={`keyboard-${group}`}
-            title={S.shortcuts.groups[group]}
-            // Folded, the rows would say it out of sight: only what one of them does say. Of keys
-            // that the editor takes from a global command, the global one's row tells.
-            holds={
-              commands.some((cmd) => {
-                const hint = rowHint(cmd, keymap.get(cmd.id) ?? null, conflicts);
-                return hint !== null && hint.mark === undefined;
-              })
-                ? S.shortcuts.groupConflict(commands.length)
-                : `${commands.length}`
-            }
-          >
-            <SettingsCard className={EVEN_ROWS}>{rows(commands)}</SettingsCard>
-          </SettingsFold>
-        ),
-      )}
+        ))}
+      </SettingsFold>
       <SettingsCard>
         <KeyRow
           anchor="reset-shortcuts"

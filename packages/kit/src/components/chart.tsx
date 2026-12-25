@@ -70,11 +70,11 @@ function ChartContainer({
         {...props}
       >
         <ChartStyle id={chartId} config={config} />
-        <RechartsPrimitive.ResponsiveContainer
-          initialDimension={initialDimension}
-        >
-          {children}
-        </RechartsPrimitive.ResponsiveContainer>
+        <ChartBars chart={React.isValidElement<BarChartProps>(children) ? children.props : NO_CHART}>
+          <RechartsPrimitive.ResponsiveContainer initialDimension={initialDimension}>
+            {children}
+          </RechartsPrimitive.ResponsiveContainer>
+        </ChartBars>
       </div>
     </ChartContext.Provider>
   )
@@ -110,6 +110,235 @@ ${colorConfig
           .join("\n"),
       }}
     />
+  )
+}
+
+type BarProps = React.ComponentProps<typeof RechartsPrimitive.Bar>
+
+/** What a chart's own props say about its bars. */
+interface BarChartProps {
+  data?: readonly unknown[]
+  layout?: "horizontal" | "vertical"
+  barGap?: string | number
+  barCategoryGap?: string | number
+  barSize?: string | number
+  maxBarSize?: number
+  stackOffset?: string
+}
+
+/** A bar as its neighbours need it: which place it takes in the band, and what stands on it. */
+interface BarEntry {
+  id: string
+  dataKey: BarProps["dataKey"]
+  /** Bars of one stack share it; it holds the axes too. */
+  stack: string
+  stacked: boolean
+  /** It takes no room, and keeps its turn for when it is shown again. */
+  hidden: boolean
+}
+
+const NO_CHART: BarChartProps = {}
+
+const ChartBarsContext = React.createContext<{
+  chart: BarChartProps
+  bars: readonly BarEntry[]
+  setBars: React.Dispatch<React.SetStateAction<readonly BarEntry[]>>
+} | null>(null)
+
+/** Holds the `ChartBar`s of one chart, in the order they stand in it. */
+function ChartBars({ chart, children }: { chart: BarChartProps; children: React.ReactNode }) {
+  const [bars, setBars] = React.useState<readonly BarEntry[]>([])
+  const value = React.useMemo(() => ({ chart, bars, setBars }), [chart, bars])
+  return <ChartBarsContext.Provider value={value}>{children}</ChartBarsContext.Provider>
+}
+
+/** From the end that shows the value: `h` and `w` are negative for a bar on the other side of zero. */
+type BarRect = readonly [x: number, y: number, w: number, h: number]
+
+const px = (n: number) => Math.round(n * 100) / 100
+
+/** One path for all of `rects`, each with the corners Recharts would give it. */
+function barsPath(rects: readonly (BarRect | null)[], radius: BarProps["radius"]) {
+  let path = ""
+  for (const rect of rects) {
+    if (!rect || !rect[2] || !rect[3]) continue
+    const [x, y, w, h] = rect
+    const most = Math.min(Math.abs(w), Math.abs(h)) / 2
+    const corner = (i: number) =>
+      Math.min(Math.max(0, Number(Array.isArray(radius) ? radius[i] : radius) || 0), most)
+    const [a, b, c, d] = [corner(0), corner(1), corner(2), corner(3)] as const
+    const [sx, sy] = [Math.sign(w), Math.sign(h)]
+    const arc = (r: number, toX: number, toY: number) =>
+      r > 0 ? `A${px(r)},${px(r)},0,0,${sx === sy ? 1 : 0},${px(toX)},${px(toY)}` : ""
+    path +=
+      `M${px(x)},${px(y + sy * a)}${arc(a, x + sx * a, y)}H${px(x + w - sx * b)}${arc(b, x + w, y + sy * b)}` +
+      `V${px(y + h - sy * c)}${arc(c, x + w - sx * c, y + h)}H${px(x + sx * d)}${arc(d, x, y + h - sy * d)}Z`
+  }
+  return path
+}
+
+const share = (part: string | number, whole: number) =>
+  typeof part === "string" && part.endsWith("%") ? (parseFloat(part) / 100) * whole : Number(part)
+
+function barValue(row: unknown, dataKey: BarProps["dataKey"]) {
+  const value =
+    typeof dataKey === "function"
+      ? dataKey(row as never)
+      : (row as Record<string, unknown> | null)?.[String(dataKey)]
+  return value == null || Number.isNaN(Number(value)) ? null : Number(value)
+}
+
+/**
+ * Recharts' `Bar`, drawn as one path. Recharts mounts several components for every single bar and
+ * builds them all anew for each width, so a stacked month misses its frames while a panel slides.
+ * It takes `Bar`'s props and keeps its place in the axis, the tooltip, the legend and the keyboard's
+ * walk. `onMouseEnter` and `onMouseLeave` get the event alone, and are the series', not one bar's.
+ *
+ * It draws as `Bar` does, bar by bar, where each bar needs its own element (`children`, `onClick`,
+ * `shape`, `label`, `background`, `activeBar`, `minPointSize`), with a `barSize`, with a
+ * `stackOffset`, and outside a chart that stands directly in a `ChartContainer`.
+ */
+function ChartBar(props: BarProps) {
+  const {
+    dataKey,
+    stackId,
+    radius,
+    hide,
+    xAxisId = 0,
+    yAxisId = 0,
+    maxBarSize,
+    isAnimationActive = false,
+    animationDuration = 0,
+    fill,
+    fillOpacity,
+    className,
+    style,
+    onMouseEnter,
+    onMouseLeave,
+  } = props
+  const own = React.useContext(ChartBarsContext)
+  const { chart, bars, setBars } = own ?? { chart: NO_CHART, bars: [], setBars: undefined }
+  const id = React.useId()
+  const stacked = stackId != null
+  const stack = `${xAxisId} ${yAxisId} ${stacked ? `of ${stackId}` : id}`
+  React.useLayoutEffect(() => {
+    if (!setBars) return
+    const entry: BarEntry = { id, dataKey, stack, stacked, hidden: Boolean(hide) }
+    setBars((all) =>
+      all.some((bar) => bar.id === id) ? all.map((bar) => (bar.id === id ? entry : bar)) : [...all, entry]
+    )
+  }, [setBars, hide, id, dataKey, stack, stacked])
+  React.useLayoutEffect(
+    () => () => setBars?.((all) => all.filter((bar) => bar.id !== id)),
+    [setBars, id]
+  )
+
+  const across = chart.layout === "vertical"
+  const [xOf, yOf] = [RechartsPrimitive.useXAxisScale(xAxisId), RechartsPrimitive.useYAxisScale(yAxisId)]
+  const [xs, ys] = [RechartsPrimitive.useXAxisDomain(xAxisId), RechartsPrimitive.useYAxisDomain(yAxisId)]
+  const [bandOf, at, names, span] = across ? [yOf, xOf, ys, xs] : [xOf, yOf, xs, ys]
+  const { data, barGap = 4, barCategoryGap = "10%" } = chart
+  const most = maxBarSize ?? chart.maxBarSize ?? Infinity
+  const each =
+    data === undefined ||
+    chart.barSize !== undefined ||
+    (chart.stackOffset ?? "none") !== "none" ||
+    // The categories of the axis are the rows, one each: not so on an axis of numbers.
+    (names !== undefined && names.length !== data.length) ||
+    Boolean(
+      props.children ||
+        props.onClick ||
+        props.shape ||
+        props.label ||
+        props.background ||
+        props.activeBar ||
+        props.minPointSize ||
+        props.barSize !== undefined
+    )
+
+  /** Where each row's bar starts and ends, in figures. */
+  const ends = React.useMemo(() => {
+    const under = bars.slice(0, Math.max(0, bars.findIndex((bar) => bar.id === id)))
+    const below = under.filter((bar) => !bar.hidden && bar.stacked && bar.stack === stack)
+    return (data ?? []).map((row) => {
+      const value = barValue(row, dataKey)
+      if (value === null) return null
+      const foot = stacked ? below.reduce((sum, bar) => sum + (barValue(row, bar.dataKey) ?? 0), 0) : null
+      return [foot, (foot ?? 0) + value] as const
+    })
+  }, [data, dataKey, bars, id, stack, stacked])
+
+  const rects = React.useMemo(() => {
+    const stacks = [...new Set(bars.filter((bar) => !bar.hidden).map((bar) => bar.stack))]
+    const place = stacks.indexOf(stack)
+    if (each || !bandOf || !at || !names || !span || place < 0) return []
+    const [low, high] = [Number(span[0]), Number(span.at(-1))]
+    const inside = (n: number) => Math.min(Math.max(n, Math.min(low, high)), Math.max(low, high))
+    return ends.map((end, i): BarRect | null => {
+      const [from, to] = [bandOf(names[i], { position: "start" }), bandOf(names[i], { position: "end" })]
+      if (!end || from === undefined || to === undefined) return null
+      const [foot, top] = [at(inside(end[0] ?? 0)), at(stacked ? inside(end[1]) : end[1])]
+      if (foot === undefined || top === undefined) return null
+      // As Recharts shares a band out: whole px, so no bar is blurred at its sides beside a sharp one.
+      const band = Math.abs(to - from)
+      const free = band - 2 * share(barCategoryGap, band)
+      const between = share(barGap, band) * (stacks.length - 1) < free ? share(barGap, band) : 0
+      const room = (free - between * (stacks.length - 1)) / stacks.length
+      const whole = room > 1 ? Math.floor(room) : room
+      const size = Math.min(whole, most)
+      const start =
+        Math.min(from, to) + (band - free) / 2 + (whole + between) * place + (whole - size) / 2
+      return across ? [foot, start, top - foot, size] : [start, top, size, foot - top]
+    })
+  }, [ends, bars, stack, stacked, each, bandOf, at, names, span, across, most, barGap, barCategoryGap])
+
+  // New figures move from the old bars (`useChartTween`); a new width does not.
+  const path = React.useRef<SVGPathElement>(null)
+  const seen = React.useRef<{ ends: typeof ends; rects: typeof rects }>({ ends, rects })
+  React.useLayoutEffect(() => {
+    const old = seen.current
+    const el = path.current
+    if (!el || !isAnimationActive || !animationDuration || old.ends === ends || !old.rects.length) {
+      seen.current = { ends, rects }
+      return
+    }
+    let begun: number | undefined
+    let frame = requestAnimationFrame(function step(now) {
+      begun ??= now
+      const t = Math.min(1, (now - begun) / animationDuration)
+      const gone = 1 - (1 - t) ** 3
+      const between = rects.map((rect, i) => {
+        const was = old.rects[i]
+        return rect && was ? (rect.map((n, k) => was[k]! + (n - was[k]!) * gone) as unknown as BarRect) : rect
+      })
+      seen.current = t < 1 ? { ends: old.ends, rects: between } : { ends, rects }
+      el.setAttribute("d", barsPath(between, radius))
+      if (t < 1) frame = requestAnimationFrame(step)
+    })
+    el.setAttribute("d", barsPath(old.rects, radius))
+    return () => cancelAnimationFrame(frame)
+  }, [ends, rects, radius, isAnimationActive, animationDuration])
+
+  if (each) return <RechartsPrimitive.Bar {...props} />
+  return (
+    <>
+      {/* Of no width, it draws nothing: it is there for the axis, the tooltip and the legend. */}
+      <RechartsPrimitive.Bar {...props} maxBarSize={0} isAnimationActive={false} />
+      {!hide && (
+        <path
+          ref={path}
+          data-slot="chart-bar"
+          data-series={typeof dataKey === "function" ? undefined : String(dataKey)}
+          className={className}
+          style={style}
+          d={barsPath(rects, radius)}
+          fill={fill}
+          fillOpacity={fillOpacity}
+          onMouseEnter={onMouseEnter as unknown as React.MouseEventHandler}
+          onMouseLeave={onMouseLeave as unknown as React.MouseEventHandler}
+        />
+      )}
+    </>
   )
 }
 
@@ -196,7 +425,7 @@ function ChartTooltipContent({
   return (
     <div
       data-slot="chart-tooltip"
-      className={cn("pk-chart-tooltip grid w-max max-w-[min(20rem,90vw)] min-w-32 items-start", className)}
+      className={cn("pk-chart-tooltip grid w-max max-w-[min(var(--container-xs),90vw)] min-w-32 items-start", className)}
     >
       {!nestLabel ? tooltipLabel : null}
       <div className="grid gap-1.5">
@@ -230,10 +459,11 @@ function ChartTooltipContent({
                       !hideIndicator && (
                         <div
                           className={cn(
-                            "shrink-0 rounded-[2px] border-(--color-border) bg-(--color-bg)",
+                            "shrink-0 rounded-[calc(var(--radius-xs)/2)] border-(--color-border) bg-(--color-bg)",
                             {
                               "h-2.5 w-2.5": indicator === "dot",
                               "w-1": indicator === "line",
+                              // ui-allow hand-size: two borders side by side, as strong as the line in the chart
                               "w-0 border-[1.5px] border-dashed bg-transparent":
                                 indicator === "dashed",
                               "my-0.5": nestLabel && indicator === "dashed",
@@ -302,7 +532,7 @@ function ChartSwatch({
       data-shape={shape}
       className={cn(
         "inline-flex shrink-0",
-        shape === "dash" ? "items-center gap-1" : "h-2 w-2 rounded-[2px] bg-current",
+        shape === "dash" ? "items-center gap-1" : "h-2 w-2 rounded-[calc(var(--radius-xs)/2)] bg-current",
         className
       )}
       style={{ color, ...style }}
@@ -528,6 +758,7 @@ function useChartTween(key: unknown): {
 
 export {
   ChartContainer,
+  ChartBar,
   ChartTooltip,
   ChartTooltipContent,
   ChartLegend,

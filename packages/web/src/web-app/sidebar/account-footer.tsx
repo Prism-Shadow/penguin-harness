@@ -28,6 +28,8 @@ import {
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
+  SidebarRailOnly,
+  SidebarSplitRow,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
@@ -53,7 +55,7 @@ import { useAuth } from "../../state/auth";
 import { useArchivedWaiting } from "../../state/sessions";
 import { archivedLabel } from "./deps";
 import { AccountAvatar } from "./account-avatar";
-import { OpenOnly, RailOnly, useSidebarFolded } from "./fold-row";
+import { useSidebarFolded } from "./fold-row";
 import { ControlIcon } from "./nav-icon";
 import { SidebarUpdate } from "./update-button";
 import { DOCS_URL, UserMenu, useAccountAlone } from "./user-menu";
@@ -136,7 +138,7 @@ function HelpMenu({ rail }: { rail: boolean }) {
             <ControlIcon icon={NewspaperIcon} />
             {S.nav.releaseNotes}
           </DropdownMenuItem>
-          {/* About: the version, the update flow and the credits (Settings › About). */}
+          {/* About: the version, the update flow and the credits (Settings › General). */}
           <DropdownMenuItem onClick={() => openAppInfo()}>
             <ControlIcon icon={InfoIcon} />
             <span className="min-w-0 flex-1">{S.appInfo.menuEntry}</span>
@@ -217,15 +219,22 @@ export const SidebarAccountFooter = memo(function SidebarAccountFooter({
   const hint = say(leads ?? (folded ? S.nav.account : null), note);
   return (
     <SidebarFooter className="relative gap-1">
-      <RailOnly ref={rail} className="sidebar-foot-rail">
+      {/* On the way the buttons of the open foot are seen going there: these take the press at once. */}
+      <SidebarRailOnly
+        ref={rail}
+        className="sidebar-foot-rail pointer-events-auto absolute start-2 bottom-[calc(100%-(--spacing(1.5)))] w-[calc(var(--sidebar-width-icon)-(--spacing(4)))]"
+      >
         <SidebarMenu compact>
           {footButtons(true, waiting).map((button) => (
             <SidebarMenuItem key={button.key}>{button}</SidebarMenuItem>
           ))}
         </SidebarMenu>
-      </RailOnly>
+      </SidebarRailOnly>
       <SidebarUpdate />
-      <div className="sidebar-foot">
+      <SidebarSplitRow
+        className="[--sidebar-row-actions:--spacing(24)]"
+        actions={footButtons(false, waiting)}
+      >
         <UserMenu
           alone={alone}
           iconsShown={iconsShown}
@@ -250,8 +259,7 @@ export const SidebarAccountFooter = memo(function SidebarAccountFooter({
             <Mark key={id} />
           ))}
         </UserMenu>
-        <OpenOnly>{footButtons(false, waiting)}</OpenOnly>
-      </div>
+      </SidebarSplitRow>
     </SidebarFooter>
   );
 });

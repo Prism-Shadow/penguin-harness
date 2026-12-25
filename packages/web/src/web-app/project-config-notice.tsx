@@ -71,7 +71,6 @@ export function ProjectConfigNotice({
         <Button
           variant="link"
           size="sm"
-          className="h-auto p-0"
           // Not `disabled`, which would take the keyboard's focus away.
           aria-disabled={reading || undefined}
           onClick={() => {

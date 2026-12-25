@@ -8,7 +8,7 @@ Import every part from `@prismshadow/penguin-kit`. Each `##` is one component; i
 
 A chat scroll container that keeps the reader’s place while replies stream.
 
-- Exports: `MessageScrollerProvider`, `MessageScroller`, `MessageScrollerViewport`, `MessageScrollerContent`, `MessageScrollerItem`, `MessageScrollerButton`, `MessageScrollerFloatingButton`, `useMessageScroller`, `useMessageScrollerScrollable`, `useMessageScrollerVisibility`, `MessageScrollerFrame`
+- Exports: `MessageScrollerProvider`, `MessageScroller`, `MessageScrollerViewport`, `MessageScrollerContent`, `MessageScrollerItem`, `MessageScrollerButton`, `MessageScrollerFloatingButton`, `MessageScrollerNotice`, `useMessageScroller`, `useMessageScrollerScrollable`, `useMessageScrollerVisibility`, `MessageScrollerFrame`
 - Types: `MessageScrollerFrameProps`
 - Full page, every example's source inline: `/docs/components/message-scroller.md` on the kit site
 
@@ -232,7 +232,7 @@ Write the `@` with the name. A mention sits on the line of the text around it, a
 
 A message field with attachments and a toolbar, whose send button turns into stop.
 
-- Exports: `PromptInput`, `PromptInputDock`, `PromptInputDetails`, `PromptInputDetailsHint`, `PromptInputExpand`, `PromptInputHeader`, `PromptInputBody`, `PromptInputTextarea`, `PromptInputFooter`, `PromptInputTools`, `PromptInputButton`, `PromptInputSubmit`, `PromptInputAttachments`, `PromptInputAttachment`, `PromptInputActionMenu`, `PromptInputActionMenuTrigger`, `PromptInputActionMenuContent`, `PromptInputActionMenuItem`, `PromptInputActionAddAttachments`, `PromptInputSelect`, `PromptInputSelectTrigger`, `PromptInputSelectContent`, `PromptInputSelectItem`, `PromptInputSelectValue`, `PromptInputSpeechButton`, `PromptInputMicrophoneMeter`, `usePromptInput`
+- Exports: `PromptInput`, `PromptInputCover`, `PromptInputDock`, `PromptInputDetails`, `PromptInputDetailsHint`, `PromptInputExpand`, `PromptInputHeader`, `PromptInputBody`, `PromptInputTextarea`, `PromptInputFooter`, `PromptInputTools`, `PromptInputButton`, `PromptInputSubmit`, `PromptInputAttachments`, `PromptInputAttachment`, `PromptInputActionMenu`, `PromptInputActionMenuTrigger`, `PromptInputActionMenuContent`, `PromptInputActionMenuItem`, `PromptInputActionAddAttachments`, `PromptInputSelect`, `PromptInputSelectTrigger`, `PromptInputSelectContent`, `PromptInputSelectItem`, `PromptInputSelectValue`, `PromptInputSpeechButton`, `PromptInputMicrophoneMeter`, `usePromptInput`
 - Types: `PromptInputFile`, `PromptInputMessage`, `PromptInputStatus`, `PromptInputSpeechStatus`
 - Full page, every example's source inline: `/docs/components/prompt-input.md` on the kit site
 
@@ -258,7 +258,7 @@ import {
 </PromptInput>
 ```
 
-`onSubmit` gets `{ text, files }`. When it returns or its promise resolves, the text and files are cleared. If you control the text with `value`, clear it yourself.
+`onSubmit` gets `{ text, files }`. When it returns or its promise resolves, the text and files are cleared, or kept if the result is `false`. If you control the text with `value`, clear it yourself.
 
 ### Composition
 
@@ -313,7 +313,7 @@ PromptInputDock
 
 A file on a message, during upload and after, with its preview, size and actions.
 
-- Exports: `Attachment`, `AttachmentGroup`, `AttachmentMedia`, `AttachmentContent`, `AttachmentTitle`, `AttachmentDescription`, `AttachmentActions`, `AttachmentAction`, `AttachmentTrigger`, `attachmentVariants`, `attachmentMediaVariants`
+- Exports: `Attachment`, `AttachmentGroup`, `AttachmentMedia`, `AttachmentContent`, `AttachmentProgress`, `AttachmentTitle`, `AttachmentDescription`, `AttachmentActions`, `AttachmentAction`, `AttachmentTrigger`, `attachmentVariants`, `attachmentMediaVariants`
 - Full page, every example's source inline: `/docs/components/attachment.md` on the kit site
 
 ### Usage
@@ -469,7 +469,7 @@ Tool
 
 Asks a person to allow or deny a tool call.
 
-- Exports: `Confirmation`, `ConfirmationCaption`, `ConfirmationTitle`, `ConfirmationDescription`, `ConfirmationRequest`, `ConfirmationAccepted`, `ConfirmationRejected`, `ConfirmationActions`, `ConfirmationAction`, `ConfirmationScope`, `ConfirmationScopeItem`, `ConfirmationQueue`, `ConfirmationQueueNext`
+- Exports: `Confirmation`, `ConfirmationCaption`, `ConfirmationTitle`, `ConfirmationDescription`, `ConfirmationWarning`, `ConfirmationRequest`, `ConfirmationAccepted`, `ConfirmationRejected`, `ConfirmationActions`, `ConfirmationAction`, `ConfirmationScope`, `ConfirmationScopeItem`, `ConfirmationQueue`, `ConfirmationQueueNext`
 - Types: `ConfirmationApproval`
 - Full page, every example's source inline: `/docs/components/confirmation.md` on the kit site
 
@@ -523,6 +523,7 @@ Confirmation
 ├── ConfirmationCaption
 ├── ConfirmationTitle
 ├── ConfirmationDescription
+├── ConfirmationWarning
 ├── ConfirmationRequest
 ├── ConfirmationScope
 │   └── ConfirmationScopeItem
@@ -1235,7 +1236,7 @@ Changes
 
 The bar above a conversation: its title on one side, its actions on the other.
 
-- Exports: `ChatHeader`, `ChatHeaderContent`, `ChatHeaderTitle`, `ChatHeaderDescription`, `ChatHeaderActions`
+- Exports: `ChatHeader`, `ChatHeaderContent`, `ChatHeaderTitle`, `ChatHeaderDescription`, `ChatHeaderFind`, `ChatHeaderStats`, `ChatHeaderActions`
 - Full page, every example's source inline: `/docs/components/chat-header.md` on the kit site
 
 ### Usage
@@ -1274,5 +1275,8 @@ ChatHeader
 ├── ChatHeaderContent
 │   ├── ChatHeaderTitle
 │   └── ChatHeaderDescription
+├── ChatHeaderFind
 └── ChatHeaderActions
+    └── ChatHeaderStats
+        └── (IconText)
 ```

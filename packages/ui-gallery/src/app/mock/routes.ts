@@ -573,17 +573,31 @@ function refreshEffective(store: DemoStore): void {
 
 /**
  * The model tools, as the Web App reads them: the platform's tool-model bindings and the
- * multimodal tools plugin's routes. The gallery's server loads no plugin, so no binding is
- * declared — the settings page lists image understanding alone and the chat shows no voice
- * controls — and binding a model, running a tool or reading a reply aloud is refused. Transcript
- * editing's settings are kept in the store, as the plugin keeps them per Project.
+ * multimodal tools plugin's routes. Of its bindings only image generation is declared, for Image
+ * Studio's example, so the chat shows no voice controls; binding a model, running a tool or
+ * reading a reply aloud is refused. Transcript editing's settings are kept in the store, as the
+ * plugin keeps them per Project.
  */
 router
-  .get("/api/projects/:projectId/models/tool-bindings", (): ToolBindingsResponse => ({
-    bindings: [],
-  }))
+  .get("/api/projects/:projectId/models/tool-bindings", ({ store }): ToolBindingsResponse => {
+    const candidates = store.f.models.models
+      .filter((m) => m.provider === "openai" && m.modelId === "gpt-image-2.5-flare")
+      .map(({ provider, modelId }) => ({ provider, modelId }));
+    return {
+      bindings: [
+        {
+          key: "t2i",
+          title: { en: "Image generation", zh: "图像生成" },
+          package: "@penguinharness/multimodal-tools",
+          ...(candidates[0] && { model: candidates[0] }),
+          candidates,
+        },
+      ],
+    };
+  })
   .patch("/api/projects/:projectId/models/tool-bindings", ({ body }) => {
     const { key } = record(body) as Partial<ToolBindingUpdate>;
+    if (key === "t2i") return readOnly("choose the model of a tool");
     return fail(
       404,
       "unknown_binding",
@@ -2419,10 +2433,15 @@ router
         requests: zeros(),
         completed: zeros(),
         denominator: zeros(),
+        tokens: zeros(),
+        cost: keys.map(() => null),
+        hasUncosted: false,
       };
       agent.requests[index]! += d.requests;
       agent.completed[index]! += d.completed;
       agent.denominator[index]! += d.requests - d.aborted;
+      if (d.purpose === undefined) agent.tokens[index]! += d.cacheRead + d.cacheWrite + d.output;
+      agent.cost[index] = (agent.cost[index] ?? 0) + costOf(d);
       perAgent.set(d.agentId, agent);
       const modelKey = `${d.provider}/${d.modelId}`;
       const model = perModel.get(modelKey) ?? {
@@ -2431,10 +2450,15 @@ router
         requests: zeros(),
         completed: zeros(),
         denominator: zeros(),
+        tokens: zeros(),
+        cost: keys.map(() => null),
+        hasUncosted: false,
       };
       model.requests[index]! += d.requests;
       model.completed[index]! += d.completed;
       model.denominator[index]! += d.requests - d.aborted;
+      if (d.purpose === undefined) model.tokens[index]! += d.cacheRead + d.cacheWrite + d.output;
+      model.cost[index] = (model.cost[index] ?? 0) + costOf(d);
       perModel.set(modelKey, model);
     }
     // Counted like the server's error repo (repos/errors.ts): records, not table rows — a row

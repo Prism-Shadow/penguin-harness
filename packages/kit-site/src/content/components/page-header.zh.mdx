@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:7d9d925b2de0 */}
+{/* en: sha256:8f112d9474d3 */}
 
 <ComponentPreview name="page-header-demo" />
 
@@ -88,7 +88,7 @@ PageFrame
 
 不换行的列看板、周视图或一排标签，放进 `PageFrameBleed`。它越过页边距一直延伸到外框边缘，不会在页边距的位置被切断：静止时内容和页面其他部分一样从页边距开始，超出边缘的部分渐隐，滚到底时最后一项停在离边缘一个页边距的位置。
 
-<ComponentPreview name="page-frame-bleed" />
+<ComponentPreview name="page-frame-bleed" frame="window" />
 
 ### 放进顶栏 \{#in-a-top-bar\}
 
@@ -98,7 +98,7 @@ PageFrame
 
 描述留在页面里，作为第一行。没有 `PageHeader` 的页面，顶栏是空的，所以每个页面的内容都从同一高度开始。
 
-<ComponentPreview name="page-bar" />
+<ComponentPreview name="page-bar" frame="window" />
 
 ## API 参考 \{#api-reference\}
 
@@ -107,8 +107,11 @@ PageFrame
 | 属性 | 类型 | 默认值 |
 | ---------- | --------- | ------- |
 | `disabled` | `boolean` | `false` |
+| `windowDrag` | `boolean` | `false` |
 
 `disabled` 不画顶栏，页头留在页面里，用于手机。切换时页面不会重新挂载。
+
+当顶栏就是桌面窗口最上面的一行时，`windowDrag` 让它可以拖动窗口。上面的按钮、链接和输入框仍可点击。
 
 接受 `div` 的属性。
 

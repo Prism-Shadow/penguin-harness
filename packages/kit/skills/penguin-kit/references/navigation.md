@@ -19,7 +19,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@prismshadow/penguin-k
 ```
 
 ```tsx
-<Tabs defaultValue="sessions" className="w-[400px]">
+<Tabs defaultValue="sessions">
   <TabsList>
     <TabsTrigger value="sessions">Sessions</TabsTrigger>
     <TabsTrigger value="usage">Usage</TabsTrigger>
@@ -48,19 +48,7 @@ Tabs
 
 Use the `variant="line"` prop on `TabsList` for a line style.
 
-**This differs from shadcn/ui.** The underline is one indicator that slides to the active tab, so `after:` classes on a trigger do nothing. Style `[data-slot=tabs-indicator]` from the list instead:
-
-```tsx
-<Tabs defaultValue="sessions">
-  <TabsList
-    variant="line"
-    className="[&_[data-slot=tabs-indicator]]:bg-primary"
-  >
-    <TabsTrigger value="sessions">Sessions</TabsTrigger>
-    <TabsTrigger value="usage">Usage</TabsTrigger>
-  </TabsList>
-</Tabs>
-```
+**This differs from shadcn/ui.** The underline is one indicator that slides to the active tab, so `after:` classes on a trigger do nothing.
 
 ## Accordion
 
@@ -353,7 +341,7 @@ NavigationMenu
 
 The app’s side navigation, which collapses to icons or slides off-canvas.
 
-- Exports: `Sidebar`, `SidebarContent`, `SidebarFooter`, `SidebarGroup`, `SidebarGroupAction`, `SidebarGroupContent`, `SidebarGroupLabel`, `SidebarHeader`, `SidebarInput`, `SidebarInset`, `SidebarMenu`, `SidebarMenuAction`, `SidebarMenuBadge`, `SidebarMenuButton`, `SidebarMenuIcon`, `SidebarMenuItem`, `SidebarMenuSkeleton`, `SidebarMenuSub`, `SidebarMenuSubButton`, `SidebarMenuSubItem`, `SidebarProvider`, `SidebarRail`, `SidebarSeparator`, `SidebarTrigger`, `useSidebar`, `sidebarMenuButtonVariants`, `SidebarResizeHandle`
+- Exports: `SidebarContext`, `Sidebar`, `SidebarColumn`, `SidebarContent`, `SidebarFooter`, `SidebarGroup`, `SidebarGroupAction`, `SidebarGroupContent`, `SidebarGroupLabel`, `SidebarHeader`, `SidebarInput`, `SidebarInset`, `SidebarMenu`, `SidebarMenuAction`, `SidebarMenuBadge`, `SidebarMenuButton`, `SidebarMenuIcon`, `SidebarMenuItem`, `SidebarMenuSkeleton`, `SidebarMenuSub`, `SidebarMenuSubButton`, `SidebarMenuSubItem`, `SidebarOpenOnly`, `SidebarProvider`, `SidebarRail`, `SidebarRailOnly`, `SidebarSearch`, `SidebarSeparator`, `SidebarSplitRow`, `SidebarTrigger`, `useSidebar`, `sidebarMenuButtonVariants`, `SidebarResizeHandle`
 - Full page, every example's source inline: `/docs/components/sidebar.md` on the kit site
 
 ### Usage
@@ -511,7 +499,7 @@ import { ScrollArea, ScrollBar } from "@prismshadow/penguin-kit"
 ```
 
 ```tsx
-<ScrollArea className="h-[200px] w-[350px] rounded-md border p-4">
+<ScrollArea className="h-48">
   Your scrollable content here.
 </ScrollArea>
 ```
@@ -558,7 +546,7 @@ import { AspectRatio } from "@prismshadow/penguin-kit"
 
 ```tsx
 <AspectRatio ratio={16 / 9}>
-  <img src="/photo.jpg" alt="Photo" className="size-full rounded-md object-cover" />
+  <img src="/harbour.jpg" alt="The harbour at low tide" className="size-full rounded-md object-cover" />
 </AspectRatio>
 ```
 
@@ -714,7 +702,7 @@ import { Toc, TocItem, TocLink, TocList, TocTitle } from "@prismshadow/penguin-k
 
 A list people put in order by dragging, or from the keyboard.
 
-- Exports: `SortableList`, `SortableItem`, `SortableItemLabel`, `SortableItemHandle`
+- Exports: `SortableList`, `SortableItem`, `SortableItemLabel`, `SortableItemHandle`, `SortableDropLine`
 - Full page, every example's source inline: `/docs/components/sortable-list.md` on the kit site
 
 ### Usage
@@ -799,3 +787,80 @@ DestinationGrid
 Use it where every item is a place to open, named in a few words. A list with descriptions, figures or actions on each row is an [Item](data-display.md#item) list or an [Entity Card](data-display.md#entity-card) grid instead.
 
 The grid shows a cut name whole in a tooltip, so do not wrap a card in a `Tooltip` of your own.
+
+## List Detail
+
+A list of places and the chosen one beside it, or one of the two on a narrow page.
+
+- Exports: `ListDetail`, `ListDetailList`, `ListDetailContent`, `ListDetailBack`
+- Full page, every example's source inline: `/docs/components/list-detail.md` on the kit site
+
+### Usage
+
+```tsx
+import * as React from "react"
+import {
+  ListDetail,
+  ListDetailBack,
+  ListDetailContent,
+  ListDetailList,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx
+export function Providers() {
+  const [open, setOpen] = React.useState(false)
+
+  return (
+    <ListDetail open={open} onOpenChange={setOpen}>
+      <ListDetailList aria-label="Providers">
+        {/* Choosing a row also calls setOpen(true). */}
+      </ListDetailList>
+      <ListDetailContent>
+        <ListDetailBack>Providers</ListDetailBack>
+        …
+      </ListDetailContent>
+    </ListDetail>
+  )
+}
+```
+
+### Composition
+
+```text
+ListDetail
+├── ListDetailList
+│   └── SidebarMenu
+└── ListDetailContent
+    └── ListDetailBack
+```
+
+The two columns depend on the component’s own width, not the window’s. From 32rem they stand side by side, and the list stays in view while the page scrolls.
+
+Below that, choosing a row opens it in place of the list, and `ListDetailBack` leads back. Focus moves with it: to the way back, then to the row it left from. The same happens when the page gets narrow or wide by itself, for example as a sidebar opens, and hides the row or the way back that had the focus.
+
+## Covered Pane
+
+A cover over a pane that can’t be used now, such as a panel of an offline machine.
+
+- Exports: `CoveredPane`
+- Full page, every example's source inline: `/docs/components/covered-pane.md` on the kit site
+
+### Usage
+
+```tsx
+import { Button, CoveredPane } from "@prismshadow/penguin-kit"
+```
+
+```tsx
+<CoveredPane
+  className="h-64"
+  cover={<Button variant="outline">Reconnect</Button>}
+>
+  <p>3 files changed.</p>
+</CoveredPane>
+```
+
+A screen reader announces the cover when it comes and when its words change. Focus that was in the pane moves to the cover’s first control, and goes back when the cover leaves.
+
+For files dragged over a region, use the overlay of [File Upload](forms.md#file-upload).

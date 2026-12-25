@@ -25,6 +25,7 @@ import {
   ItemContent,
   ItemDescription,
   ItemMedia,
+  ItemNext,
   ItemTitle,
   Button,
   ItemFooter,
@@ -62,6 +63,7 @@ ItemGroup
     │   ├── ItemTitle
     │   └── ItemDescription
     ├── ItemActions
+    ├── ItemNext
     └── ItemFooter
 ```
 
@@ -103,12 +105,16 @@ Use `ItemMedia` with `variant="image"` to display an image.
 
 ## Group
 
-Use `ItemGroup` to group related items together.
+Use `ItemGroup` to group related items together. This differs from shadcn/ui: directly in a `CardContent`, the rows of a group without a frame line up with the card's text by themselves. Such a row takes no `px-*` of its own: its padding is what the alignment counts on.
 
 <ComponentPreview
   name="item-group"
   previewClassName="h-96"
 />
+
+Set `flush` on a list without a frame that stands under a heading or a text. The rows' words and icons then stand on that edge, and the ground under the pointer reaches out past it. Leave it off for `outline` and `muted` Items, whose own edge stands under the heading, and for a group with a border. Directly in a card a list stands on the text's edge without it.
+
+<ComponentPreview name="item-group-flush" />
 
 ## Header
 
@@ -121,7 +127,7 @@ Use `ItemHeader` to add a header above the item content.
 
 ## Link
 
-Use the `render` prop to render the item as a link. The hover and focus states will be applied to the anchor element.
+Use the `render` prop to render the item as a link, or as a `<button>` when it opens something in place. Its hover, press and focus states come with it: add no `hover:bg-…` of your own.
 
 <ComponentPreview name="item-link" />
 
@@ -136,6 +142,12 @@ Use the `render` prop to render the item as a link. The hover and focus states w
   </ItemContent>
 </Item>
 ```
+
+## Button
+
+Use `ItemButton` for a row that opens what it names, over the page or beside it. In a list, put the rows into a [`GlideHighlight`](/docs/components/glide-highlight) for the hover fill.
+
+<ComponentPreview name="item-button" />
 
 ## Dropdown
 
@@ -154,6 +166,30 @@ The main component for displaying content with media, title, description, and ac
 | `interactive` | `boolean`                       | `false`     |
 | `render`  | `React.ReactElement`                |             |
 
+`data-disabled` dims the row's text. Set `data-highlight` for a moment to ring the row that a link or a search result led to.
+
+### ItemButton
+
+An `Item` that is one button as a whole. It takes `variant` and `size` from `Item` and all props of a `button`. For a row that leads to a page, render an `Item` as a link.
+
+```tsx
+import {
+  ItemButton,
+  ItemContent,
+  ItemTitle,
+} from "@prismshadow/penguin-kit"
+
+export function TicketRow({ onOpen }: { onOpen: () => void }) {
+  return (
+    <ItemButton onClick={onOpen}>
+      <ItemContent>
+        <ItemTitle>Fix the sign-in page</ItemTitle>
+      </ItemContent>
+    </ItemButton>
+  )
+}
+```
+
 ### ItemGroup
 
 A container that groups related items together with consistent styling.
@@ -164,6 +200,11 @@ A container that groups related items together with consistent styling.
   <Item />
 </ItemGroup>
 ```
+
+| Prop        | Type      | Default |
+| ----------- | --------- | ------- |
+| `flush`     | `boolean` | `false` |
+| `className` | `string`  | -       |
 
 ### ItemSeparator
 
@@ -184,6 +225,9 @@ Use `ItemMedia` to display media content such as icons, images, or avatars.
 | Prop      | Type                             | Default     |
 | --------- | -------------------------------- | ----------- |
 | `variant` | `"default" \| "icon" \| "image"` | `"default"` |
+| `align`   | `"center"`                       | -           |
+
+Beside a description the media stands at the title's height. Set `align="center"` where the description is the row's only line.
 
 ```tsx
 <ItemMedia variant="icon">
@@ -210,11 +254,16 @@ Wraps the title and description of the item.
 
 ### ItemTitle
 
-Displays the title of the item.
+Displays the title of the item. Render it as a link or a button and it covers the whole row, which then answers the pointer as one target; `ItemActions` stay pressable above it.
 
 ```tsx
 <ItemTitle>Item Title</ItemTitle>
+<ItemTitle render={<a href="/item" />}>Item Title</ItemTitle>
 ```
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `lines` | `1 \| 2` | `1` | Lines before the title is cut. `2` suits a title that is a sentence. |
 
 ### ItemDescription
 
@@ -228,10 +277,25 @@ Displays the description of the item.
 
 Container for action buttons or other interactive elements. When the actions wrap under the text, they keep the trailing edge.
 
+In a narrow [Inset Group](/docs/components/inset-group) the controls go under the text. Set `beside` on a short button to keep it at the row's end; in a row with an icon it still goes under the text where large type leaves too little room.
+
 ```tsx
 <ItemActions>
   <Button>Action</Button>
 </ItemActions>
+```
+
+### ItemNext
+
+The end of a row that only leads somewhere: an arrow, with a count or a date before it. The whole Item is the link, so the row has no button.
+
+```tsx
+<Item render={<a href="/memory" />}>
+  <ItemContent>
+    <ItemTitle>Memory</ItemTitle>
+  </ItemContent>
+  <ItemNext>4</ItemNext>
+</Item>
 ```
 
 ### ItemHeader

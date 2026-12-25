@@ -11,18 +11,27 @@ import { part } from "../lib/part"
  * target as a whole (a stretched link or button inside it): under the pointer its ground takes
  * the hover wash. It has no shadow and doesn't lift. An EntityCard with a stretched title and an
  * `interactive` Item take the same recipe.
+ *
+ * `flush` is for a list or a table that reaches the card's edges: the card keeps no room around it
+ * and cuts it at its own corner.
  */
 function Card({
   className,
   size = "default",
   interactive,
+  flush,
   ...props
-}: React.ComponentProps<"div"> & { size?: "default" | "sm"; interactive?: boolean }) {
+}: React.ComponentProps<"div"> & {
+  size?: "default" | "sm"
+  interactive?: boolean
+  flush?: boolean
+}) {
   return (
     <div
       data-slot="card"
       data-size={size}
       data-interactive={interactive ? "" : undefined}
+      data-flush={flush ? "" : undefined}
       className={cn("pk-card group/card flex flex-col", className)}
       {...props}
     />

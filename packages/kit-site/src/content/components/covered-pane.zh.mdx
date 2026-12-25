@@ -1,0 +1,48 @@
+---
+title: Covered Pane
+description: "A cover over a pane that can't be used now, such as a panel of an offline machine."
+descriptionZh: "暂时不能用时盖上一层的面板，比如机器离线时的面板。"
+base: base
+component: true
+---
+
+{/* en: sha256:3b50c1313290 */}
+
+<ComponentPreview name="covered-pane-demo" />
+
+盖住的内容不会卸载，尺寸也不变，所以滚动位置或写到一半的文件之后都还在。它看不见、点不到，也不能用 Tab 键进入。
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含该组件。组件库的配置见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx showLineNumbers
+import { Button, CoveredPane } from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<CoveredPane
+  className="h-64"
+  cover={<Button variant="outline">Reconnect</Button>}
+>
+  <p>3 files changed.</p>
+</CoveredPane>
+```
+
+盖上时，以及上面的文字变化时，屏幕阅读器都会读出。原本在面板里的焦点移到遮盖层的第一个控件，遮盖层消失后再回去。
+
+把文件拖到某个区域上时，用 [File Upload](/docs/components/file-upload) 的遮罩。
+
+## API 参考 \{#api-reference\}
+
+### CoveredPane
+
+| 属性 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `cover` | `React.ReactNode` | - | 盖在面板上的内容。不盖时省略或传 `null`。 |
+| `variant` | `"fill" \| "fit"` | `"fill"` | `fill` 使用 `className` 给出的尺寸；`fit` 的高度取内容和遮盖层中较高的一个。 |
+| `coverClassName` | `string` | - | 遮盖层附加的类名，比如背景。 |
+| `returnFocus` | `() => HTMLElement \| null` | - | 遮盖层消失后焦点去哪里。默认回到原来的控件。 |
+| `className` | `string` | - | 设置尺寸。 |

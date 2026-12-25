@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:df0db0143938 */}
+{/* en: sha256:90b952f2c8c2 */}
 
 <ComponentPreview
   name="alert-demo"
@@ -92,7 +92,9 @@ Alert (or AlertBanner)
 
 用 `AlertBanner` 在应用或某一栏的顶部显示通知，比如连接断开或处于只读模式。它的变体和组成部分与 `Alert` 相同。要让人能关掉它，就在它的 `AlertAction` 里放一个关闭按钮。
 
-<ComponentPreview name="alert-banner" previewClassName="h-auto p-6" />
+有人正在这块区域里操作时才出现的横幅，用 `side="bottom"` 放到底部：上面的页面不会在手底下移动。
+
+<ComponentPreview name="alert-banner" frame="strip" previewClassName="h-auto p-6" />
 
 ## API 参考 \{#api-reference\}
 
@@ -104,7 +106,7 @@ Alert (or AlertBanner)
 
 ### AlertBanner \{#alertbanner\}
 
-属性与 `Alert` 相同。它带 `role="status"`；如果横幅是因为刚出了错才出现，就传入 `role="alert"`。
+属性与 `Alert` 相同，另有 `side`：`"top"`（默认）或 `"bottom"`，表示横幅在区域的哪一边。它带 `role="status"`；如果横幅是因为刚出了错才出现，就传入 `role="alert"`。
 
 ### AlertTitle \{#alerttitle\}
 

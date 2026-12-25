@@ -25,6 +25,8 @@
  *    every 200ms for ~8s (reload-midstream.spec reloads while its output streams)
  *  - "slow text test" -> a long text streamed one delta every 200ms for ~8s
  *    (reload-midstream.spec reloads while the TEXT streams)
+ *  - "long reply test" -> a reply of 300 parts at once (headings, prose, lists, code), then one more
+ *    part each 200ms for ~2min (reply-parts.spec leaves it and comes back)
  *  - "scroll bounce test" -> a three-line paragraph every 50ms for ~4s, for every request of
  *    that conversation; with "without an end" until it is stopped (scroll-follow-bounce.spec
  *    wheels up while each reply streams)
@@ -763,6 +765,42 @@ const server = http.createServer((req, res) => {
       return;
     }
 
+    // The approval card's cases (approval-card.spec): an edit of forty lines with a character nobody
+    // sees far below the fold, then two commands at once whose cards are the same size.
+    if (flat.includes("approval card test") && !isTitle) {
+      const lines = Array.from({ length: 40 }, (_, i) => `line ${i + 1}`);
+      const calls = !flat.includes("toolu_card_edit")
+        ? [
+            [
+              "edit",
+              "edit_file",
+              {
+                file_path: "docs/plan.md",
+                old_string: lines.join("\n"),
+                new_string: lines.join("\n").replace("line 38", "li\u200bne 38"),
+              },
+            ],
+          ]
+        : !flat.includes("toolu_card_one")
+          ? [
+              ["one", "exec_command", { cmd: "printf card-1" }],
+              ["two", "exec_command", { cmd: "printf card-2" }],
+            ]
+          : [];
+      if (calls.length === 0) {
+        block(res, 0, { type: "text", text: "" }, [{ type: "text_delta", text: "Cards done." }]);
+        messageStop(res, "end_turn", 12);
+        return;
+      }
+      calls.forEach(([id, name, args], i) =>
+        block(res, i, { type: "tool_use", id: `toolu_card_${id}`, name, input: {} }, [
+          { type: "input_json_delta", partial_json: JSON.stringify(args) },
+        ]),
+      );
+      messageStop(res, "tool_use", 24);
+      return;
+    }
+
     // Two approval gates let the real Session stay on each page until the browser advances it.
     if (flat.includes("activity pages test") && !isTitle) {
       if (flat.includes("toolu_activity_2")) {
@@ -817,6 +855,40 @@ const server = http.createServer((req, res) => {
       return;
     }
 
+    // A long reply, most of it there at once, that goes on being written (reply-parts.spec).
+    if (flat.includes("long reply test")) {
+      const kinds = [
+        (i) => `## Part ${i}`,
+        (i) =>
+          `Words of part ${i}, long enough to go on in a second line of the column they are in, whatever its width may be at the time.`,
+        (i) => `- one of part ${i}\n- two of part ${i}`,
+        (i) => `\`\`\`ts\nconst part${i} = ${i};\n\`\`\``,
+      ];
+      const part = (i) => `${kinds[i % kinds.length](i)}\n\n`;
+      const say = (text) =>
+        sse(res, "content_block_delta", {
+          type: "content_block_delta",
+          index: 0,
+          delta: { type: "text_delta", text },
+        });
+      sse(res, "content_block_start", {
+        type: "content_block_start",
+        index: 0,
+        content_block: { type: "text", text: "" },
+      });
+      let n = 300;
+      say(Array.from({ length: n }, (_, i) => part(i + 1)).join(""));
+      const tick = () => {
+        if (res.destroyed) return;
+        n += 1;
+        say(part(n));
+        if (n < 900) return void setTimeout(tick, 200);
+        sse(res, "content_block_stop", { type: "content_block_stop", index: 0 });
+        messageStop(res, "end_turn", 80);
+      };
+      setTimeout(tick, 200);
+      return;
+    }
     // Slow TEXT test case (reload-midstream.spec): a single text block streamed one delta
     // every 200ms (~8s total) so the page can be reloaded while the assistant text is
     // still streaming. Single turn: ends with end_turn, no tool call.

@@ -46,6 +46,7 @@ import {
 } from "kubai-icons-react/line";
 
 import { S } from "../../lib/strings";
+import { holdsUnsaved } from "../../lib/frame-unsaved";
 import { requestSettings } from "../../lib/settings-request";
 import { openAppInfo, useUpdateFlow } from "../../lib/use-update-flow";
 import { useAuth } from "../../state/auth";
@@ -186,7 +187,7 @@ export function UserMenu({
                   <ControlIcon icon={NewspaperIcon} />
                   {S.nav.releaseNotes}
                 </DropdownMenuItem>
-                {/* About: the version, the update flow and the credits (Settings › About). */}
+                {/* About: the version, the update flow and the credits (Settings › General). */}
                 <DropdownMenuItem onClick={() => openAppInfo()}>
                   <ControlIcon icon={InfoIcon} />
                   <span className="min-w-0 flex-1">{S.appInfo.menuEntry}</span>
@@ -231,7 +232,9 @@ export function UserMenu({
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>{S.auth.logoutConfirmTitle}</AlertDialogTitle>
-            <AlertDialogDescription>{S.auth.logoutConfirmBody}</AlertDialogDescription>
+            <AlertDialogDescription>
+              {S.auth.logoutConfirmBody(holdsUnsaved())}
+            </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>{S.common.cancel}</AlertDialogCancel>

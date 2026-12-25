@@ -96,7 +96,8 @@ export function DeletionLeftoversHost() {
             rows={Math.min(8, Math.max(3, open.skipped.length))}
             wrap="off"
             spellCheck={false}
-            className="resize-none font-mono text-xs"
+            variant="code"
+            className="resize-none"
             onFocus={(event) => event.currentTarget.select()}
           />
         </DialogBody>

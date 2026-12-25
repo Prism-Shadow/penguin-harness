@@ -33,6 +33,7 @@ import {
   ItemDescription,
   ItemMedia,
   ItemTitle,
+  KeepRoom,
 } from "@prismshadow/penguin-kit";
 import type { KubaiIconComponent } from "kubai-icons-react";
 import { BotIcon, FolderIcon, MessageSquareTextIcon, PuzzleIcon } from "kubai-icons-react/line";
@@ -99,7 +100,7 @@ export function BackupSection({ openPage, kept }: Pick<SettingsPageProps, "openP
             data-settings-anchor="backup-restore"
             className="flex scroll-mt-6 flex-wrap items-center justify-end gap-x-4 gap-y-3 px-4 py-3"
           >
-            <p className="min-w-0 flex-[1_1_16rem] text-xs text-muted-foreground">
+            <p className="min-w-0 flex-[1_1_16rem] text-xs text-balance text-muted-foreground">
               {S.backup.notIn}
             </p>
             <div className="flex flex-wrap gap-2 @max-md:w-full">
@@ -113,18 +114,14 @@ export function BackupSection({ openPage, kept }: Pick<SettingsPageProps, "openP
                 onClick={() => void backUp(parts)}
               >
                 {/* As wide as its widest words, so ticking a row moves nothing. */}
-                <span className="grid justify-items-center *:[grid-area:1/1]">
-                  {[S.backup.backUpAll, S.backup.backUpSome(BACKUP_PARTS.length)].map((words) => (
-                    <span key={words} aria-hidden className="invisible">
-                      {words}
-                    </span>
-                  ))}
-                  <span>
-                    {parts.length === BACKUP_PARTS.length
-                      ? S.backup.backUpAll
-                      : S.backup.backUpSome(parts.length)}
-                  </span>
-                </span>
+                <KeepRoom
+                  room={[S.backup.backUpAll, S.backup.backUpSome(BACKUP_PARTS.length)]}
+                  className="justify-items-center"
+                >
+                  {parts.length === BACKUP_PARTS.length
+                    ? S.backup.backUpAll
+                    : S.backup.backUpSome(parts.length)}
+                </KeepRoom>
               </Button>
             </div>
           </div>
@@ -167,13 +164,7 @@ function PartRow({
       className="scroll-mt-6 flex-nowrap"
     >
       <ItemMedia variant="icon">
-        <Icon
-          aria-hidden
-          size={18}
-          strokeWidth={1.75 / (18 / 16)}
-          style={{ margin: -1 }}
-          trigger="none"
-        />
+        <Icon aria-hidden className="size-4.5" strokeWidth={1.75 / (18 / 16)} trigger="none" />
       </ItemMedia>
       <ItemContent>
         <ItemTitle id={`${id}-title`} className="font-normal">
@@ -216,12 +207,7 @@ function BackupLine({ id, view }: { id: string; view: DownloadView }) {
           {view.revealable && (
             <>
               {" "}
-              <Button
-                variant="link"
-                size="xs"
-                className="h-auto p-0"
-                onClick={() => revealDownload(id)}
-              >
+              <Button variant="link" size="xs" onClick={() => revealDownload(id)}>
                 {b.showInFolder}
               </Button>
             </>
@@ -232,12 +218,7 @@ function BackupLine({ id, view }: { id: string; view: DownloadView }) {
       return (
         <p role="status" className="text-xs text-destructive">
           {b.failed(view.failure ?? "")}{" "}
-          <Button
-            variant="link"
-            size="xs"
-            className="h-auto p-0"
-            onClick={() => void retryDownload(id)}
-          >
+          <Button variant="link" size="xs" onClick={() => void retryDownload(id)}>
             {b.retry}
           </Button>
         </p>
@@ -314,12 +295,7 @@ function ResultLine({
         0 && (
         <p>
           {r.reloadHint}{" "}
-          <Button
-            variant="link"
-            size="xs"
-            className="h-auto p-0"
-            onClick={() => window.location.reload()}
-          >
+          <Button variant="link" size="xs" onClick={() => window.location.reload()}>
             {r.reload}
           </Button>
         </p>
@@ -330,12 +306,7 @@ function ResultLine({
       {result.added.sessions > 0 && (
         <p>
           {r.archived}{" "}
-          <Button
-            variant="link"
-            size="xs"
-            className="h-auto p-0"
-            onClick={() => openPage("archived")}
-          >
+          <Button variant="link" size="xs" onClick={() => openPage("archived")}>
             {r.openArchived}
           </Button>
         </p>

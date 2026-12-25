@@ -1,7 +1,8 @@
 "use client"
 
-import { PanelLeftIcon } from "lucide-react"
+import { PanelLeftIcon, SearchIcon } from "lucide-react"
 import * as React from "react"
+import { flushSync } from "react-dom"
 import { mergeProps } from "@base-ui/react/merge-props"
 import { useRender } from "@base-ui/react/use-render"
 import { cva, type VariantProps } from "class-variance-authority"
@@ -16,6 +17,7 @@ import { useKitStrings } from "./kit-provider"
 import { useIsMobile } from "../hooks/use-mobile"
 import { Button } from "./button"
 import { Input } from "./input"
+import { SearchInput } from "./search-input"
 import { Separator } from "./separator"
 import {
   Sheet,
@@ -48,7 +50,8 @@ type SidebarContextProps = {
   toggleSidebar: () => void
 }
 
-const SidebarContext = React.createContext<SidebarContextProps | null>(null)
+/** For the kit's own parts; an app reads `useSidebar`. */
+export const SidebarContext = React.createContext<SidebarContextProps | null>(null)
 
 /** Whether the sidebar is collapsed on screen, for what asks at an event: it stays the same object,
  * so reading it renders nothing as the sidebar collapses. */
@@ -252,6 +255,8 @@ function Sidebar(
   const t = useKitStrings()
   const { isMobile, state: actual, openMobile, setOpenMobile } = useSidebar()
   const state = layout === "expanded" ? "expanded" : actual
+  // On the two boxes that get narrower, and not on the sidebar: nothing inside is styled by it.
+  const folded = state !== actual ? "" : undefined
   const mobileWidth = React.useContext(SidebarMobileWidthContext)
   const sidebarRef = React.useRef<HTMLDivElement>(null)
   const sheetRef = React.useRef<HTMLDivElement>(null)
@@ -293,6 +298,13 @@ function Sidebar(
           // The sheet itself, not its first row: a row's tooltip opens with the keyboard's focus,
           // and would cover the rows beside it before anyone asked.
           initialFocus={sheetRef}
+          // A place chosen in the sheet lies behind it. A row that opens a menu, folds or is
+          // disabled leaves the sheet open, and so does a click in a dialog opened from here, which
+          // React passes up through its portal.
+          onClick={(event) => {
+            const row = (event.target as Element).closest("a[href], [data-destination]")
+            if (row && event.currentTarget.contains(row) && !row.matches("[aria-haspopup], [aria-expanded], [aria-disabled=true]")) setOpenMobile(false)
+          }}
         >
           <SheetHeader className="sr-only">
             <SheetTitle>{t.sidebar}</SheetTitle>
@@ -317,8 +329,9 @@ function Sidebar(
       {/* This is what handles the sidebar gap on desktop */}
       <div
         data-slot="sidebar-gap"
+        data-folded={folded}
         className={cn(
-          "pk-sidebar-gap relative w-(--sidebar-width) bg-transparent",
+          "pk-sidebar-gap relative w-(--sidebar-width) bg-transparent data-folded:w-(--sidebar-width-icon)",
           "group-data-[collapsible=offcanvas]:w-0",
           "group-data-[side=right]:rotate-180",
           variant === "floating" || variant === "inset"
@@ -332,12 +345,13 @@ function Sidebar(
         aria-label={t.sidebar}
         data-slot="sidebar-container"
         data-side={side}
+        data-folded={folded}
         className={cn(
-          "pk-sidebar-container fixed inset-y-0 z-10 hidden h-svh w-(--sidebar-width) data-[side=left]:left-0 data-[side=left]:group-data-[collapsible=offcanvas]:-translate-x-full data-[side=right]:right-0 data-[side=right]:group-data-[collapsible=offcanvas]:translate-x-full md:flex",
+          "pk-sidebar-container fixed top-(--sidebar-top,0px) bottom-0 z-10 hidden h-svh w-(--sidebar-width) data-folded:w-(--sidebar-width-icon) data-[side=left]:left-0 data-[side=left]:group-data-[collapsible=offcanvas]:-translate-x-full data-[side=right]:right-0 data-[side=right]:group-data-[collapsible=offcanvas]:translate-x-full md:flex",
           // Adjust the padding for floating and inset variants.
           variant === "floating" || variant === "inset"
             ? "p-2 group-data-[collapsible=icon]:w-[calc(var(--sidebar-width-icon)+(--spacing(4))+2px)]"
-            : "group-data-[collapsible=icon]:w-(--sidebar-width-icon) group-data-[side=left]:border-r group-data-[side=right]:border-l",
+            : "group-data-[collapsible=icon]:w-(--sidebar-width-icon) group-data-[side=left]:border-r-[length:var(--sidebar-line,1px)] group-data-[side=right]:border-l-[length:var(--sidebar-line,1px)]",
           className
         )}
         {...props}
@@ -354,8 +368,56 @@ function Sidebar(
   )
 }
 
+/**
+ * What a `Sidebar layout="expanded"` holds: one column that is laid out once, at the open width, and
+ * cut as the sidebar folds. `SidebarOpenOnly` and `SidebarRailOnly` in it show in one state only.
+ * An app that moves the fold itself sets `data-folding` on it for that time: both then show.
+ */
+function SidebarColumn({ className, ...props }: React.ComponentProps<"div">) {
+  const { isMobile, state } = useSidebar()
+  if (isMobile) return <div className={cn("flex min-h-0 flex-1 flex-col", className)} {...props} />
+  return (
+    <div
+      data-slot="sidebar-column"
+      data-sidebar-layout="expanded"
+      data-fold={state === "collapsed" ? "folded" : "open"}
+      className={cn(
+        // Cut, not scrolled: bringing a row into view must not slide the column sideways. One pixel
+        // short of the line beside it, which it would paint over.
+        "flex min-h-0 min-w-0 flex-1 flex-col overflow-clip [clip-path:inset(0_1px)]",
+        className
+      )}
+      {...props}
+    />
+  )
+}
+
+/**
+ * Shown while the sidebar is open: it keeps its place and its state while folded, out of reach of
+ * the keyboard. `list` is for a long one, thousands of elements: it is skipped instead of hidden,
+ * which restyles nothing in it.
+ */
+function SidebarOpenOnly({
+  list = false,
+  render,
+  ...props
+}: useRender.ComponentProps<"div"> & { list?: boolean }) {
+  return useRender({
+    defaultTagName: "div",
+    props,
+    render,
+    state: { only: "open", list },
+  })
+}
+
+/** Shown while the sidebar is folded to its icons, over the place of what the open one shows there. */
+function SidebarRailOnly({ render, ...props }: useRender.ComponentProps<"div">) {
+  return useRender({ defaultTagName: "div", props, render, state: { only: "rail" } })
+}
+
 /** Toggles the sidebar. Its children replace the default panel icon, for an app whose sidebar draws
- * its icons from another set (DESIGN.md §Iconography: one component, one icon set). */
+ * its icons from another set (DESIGN.md §Iconography: one component, one icon set). Right to left,
+ * the icon is mirrored, yours too. */
 function SidebarTrigger({
   className,
   onClick,
@@ -381,7 +443,7 @@ function SidebarTrigger({
       }}
       {...props}
     >
-      {children ?? <PanelLeftIcon className="pk-rtl-flip" />}
+      {children ?? <PanelLeftIcon />}
       <span className="sr-only">{t.toggleSidebar}</span>
     </Button>
   )
@@ -400,7 +462,7 @@ function SidebarRail({ className, ...props }: React.ComponentProps<"button">) {
       onClick={toggleSidebar}
       title={t.toggleSidebar}
       className={cn(
-        "pk-sidebar-rail absolute inset-y-0 z-20 hidden w-4 transition-[translate,background-color] group-data-[side=left]:-right-4 group-data-[side=right]:left-0 after:absolute after:inset-y-0 after:start-1/2 after:w-[2px] sm:flex ltr:-translate-x-1/2 rtl:-translate-x-1/2",
+        "pk-sidebar-rail absolute inset-y-0 z-20 hidden w-4 transition-[translate,background-color] group-data-[side=left]:-right-4 group-data-[side=right]:left-0 after:absolute after:inset-y-0 after:start-1/2 after:w-0.5 sm:flex ltr:-translate-x-1/2 rtl:-translate-x-1/2",
         "in-data-[side=left]:cursor-w-resize in-data-[side=right]:cursor-e-resize",
         "[[data-side=left][data-state=collapsed]_&]:cursor-e-resize [[data-side=right][data-state=collapsed]_&]:cursor-w-resize",
         "group-data-[collapsible=offcanvas]:translate-x-0 group-data-[collapsible=offcanvas]:after:left-full hover:group-data-[collapsible=offcanvas]:bg-sidebar",
@@ -484,13 +546,22 @@ function SidebarSeparator({
   )
 }
 
-function SidebarContent({ className, ref, ...props }: React.ComponentProps<"div">) {
+function SidebarContent({
+  className,
+  ref,
+  keepRows = false,
+  ...props
+}: React.ComponentProps<"div"> & {
+  /** In a `SidebarColumn`: its rows with an `icon` stay in the folded sidebar, as long as that is wide. */
+  keepRows?: boolean
+}) {
   const fadeRef = useScrollFade<HTMLDivElement>("y")
   return (
     <div
       ref={useComposedRefs(ref, fadeRef)}
       data-slot="sidebar-content"
       data-sidebar="content"
+      data-keep-rows={keepRows ? "" : undefined}
       className={cn(
         "pk-sidebar-content flex min-h-0 flex-1 flex-col overflow-auto sidebar-icon:overflow-hidden",
         className
@@ -563,7 +634,7 @@ function SidebarGroupAction(
     props: mergeProps<"button">(
       {
         className: cn(
-          "pk-sidebar-group-action flex aspect-square items-center justify-center outline-hidden transition-transform sidebar-icon:hidden after:absolute after:-inset-2 md:after:inset-[calc(50%-12px)] [&>svg]:shrink-0",
+          "pk-sidebar-group-action flex aspect-square items-center justify-center outline-hidden transition-transform sidebar-icon:hidden after:absolute after:-inset-2 md:after:inset-[calc(50%-var(--spacing-click)/2)] [&>svg]:shrink-0",
           className
         ),
       },
@@ -694,6 +765,84 @@ function SidebarMenuIcon({ className, ...props }: React.ComponentProps<"span">) 
   )
 }
 
+/**
+ * A row with buttons of its own at its end, beside it and not in it: the account's row with Help and
+ * Settings. `--sidebar-row-actions` is the room they take, one button's by default. While the sidebar
+ * folds the edge passes over both, and folded only the row's icon is left.
+ */
+function SidebarSplitRow({
+  actions,
+  className,
+  children,
+  ...props
+}: React.ComponentProps<"div"> & {
+  /** The buttons. `children` is the row, a `SidebarMenuButton` with an `icon`. */
+  actions: React.ReactNode
+}) {
+  return (
+    <div
+      data-slot="sidebar-split-row"
+      className={cn("relative [--sidebar-row-end:var(--sidebar-row-actions,--spacing(8))]", className)}
+      {...props}
+    >
+      <div className="w-[calc(100%-var(--sidebar-row-end))] in-data-[slot=sidebar-column]:w-[min(100%,var(--sidebar-row-width))] in-data-[slot=sidebar-column]:[--sidebar-row-width:calc(var(--sidebar-width)-(--spacing(4))-var(--sidebar-row-end))]">
+        {children}
+      </div>
+      <SidebarOpenOnly className="absolute inset-y-0 end-0 flex items-center gap-1 opacity-100 in-data-[slot=sidebar-column]:start-[calc(var(--sidebar-width)-(--spacing(3))-var(--sidebar-row-end))] in-data-[slot=sidebar-column]:end-auto in-data-[slot=sidebar-column]:w-auto">
+        {actions}
+      </SidebarOpenOnly>
+    </div>
+  )
+}
+
+/**
+ * A `SearchInput` as a row of the sidebar. Its magnifier stands in the rows' icon column and stays as
+ * the sidebar folds; folded, a press on it opens the sidebar and puts the caret in the field.
+ */
+function SidebarSearch({
+  className,
+  icon = <SearchIcon aria-hidden />,
+  ref,
+  ...props
+}: Omit<React.ComponentProps<typeof SearchInput>, "size">) {
+  const t = useKitStrings()
+  const { isMobile, state, setOpen } = useSidebar()
+  const field = React.useRef<HTMLInputElement>(null)
+  const setField = useComposedRefs(field, ref)
+  const label = props["aria-label"] ?? t.search
+  return (
+    <div
+      data-slot="sidebar-search"
+      className={cn("relative h-6.5 in-data-folding:overflow-clip in-data-folding:rounded-md", className)}
+    >
+      <SidebarOpenOnly className="in-data-[slot=sidebar-column]:w-[max(100%,var(--sidebar-row-width))]">
+        <SearchInput
+          {...props}
+          ref={setField}
+          size="sm"
+          icon={null}
+          className="[--bar-field:--spacing(6.5)] [--search-input-start:calc(--spacing(7.5)-1px)] max-md:[--search-input-start:calc(--spacing(4)+1rem-1px)]"
+        />
+      </SidebarOpenOnly>
+      {state === "collapsed" && !isMobile && (
+        <SidebarMenuButton
+          size="compact"
+          className="absolute inset-0"
+          aria-label={label}
+          tooltip={label}
+          onClick={() => {
+            flushSync(() => setOpen(true))
+            field.current?.focus()
+          }}
+        />
+      )}
+      <SidebarMenuIcon className="pointer-events-none absolute start-0 top-0 text-muted-foreground peer-hover/menu-button:text-inherit">
+        {icon}
+      </SidebarMenuIcon>
+    </div>
+  )
+}
+
 function SidebarMenuButton(
   allProps: useRender.ComponentProps<"button"> &
     React.ComponentProps<"button"> & {
@@ -707,7 +856,7 @@ function SidebarMenuButton(
       icon?: React.ReactNode
     } & VariantProps<typeof sidebarMenuButtonVariants>,
 ) {
-  let { render, isActive = false, variant = "default", size = "default", tooltip, className, icon, ...props } = allProps
+  let { render, isActive, variant = "default", size = "default", tooltip, className, icon, ...props } = allProps
   if (icon !== undefined) {
     const label = props.children
     props.children = (
@@ -741,7 +890,7 @@ function SidebarMenuButton(
           // Cut, but for a mark that hangs over the icon's corner. A right-click on a Mac selects the
           // word under it.
           icon !== undefined &&
-            "overflow-clip [overflow-clip-margin:--spacing(0.5)] p-0 select-none",
+            "overflow-clip [overflow-clip-margin:--spacing(0.5)] p-0 select-none [[data-keep-rows]_&]:transition-[color,background-color] [[data-keep-rows]_&]:duration-(--duration-spring-effects-fast) [[data-keep-rows]_&]:ease-(--ease-spring-effects-fast) [[data-fold=folded]_[data-keep-rows]_&]:w-[calc(var(--sidebar-width-icon)-(--spacing(4)))]",
           className
         ),
       },
@@ -752,7 +901,8 @@ function SidebarMenuButton(
       slot: "sidebar-menu-button",
       sidebar: "menu-button",
       size,
-      active: isActive,
+      active: Boolean(isActive),
+      destination: isActive !== undefined,
       "icon-cell": icon !== undefined,
     },
   })
@@ -791,7 +941,7 @@ function SidebarMenuAction(
     props: mergeProps<"button">(
       {
         className: cn(
-          "pk-sidebar-menu-action flex items-center justify-center outline-hidden transition-transform sidebar-icon:hidden after:absolute after:inset-[calc(50%-12px)] [&>svg]:shrink-0",
+          "pk-sidebar-menu-action flex items-center justify-center outline-hidden transition-transform sidebar-icon:hidden after:absolute after:inset-[calc(50%-var(--spacing-click)/2)] [&>svg]:shrink-0",
           showOnHover &&
             "group-has-[:focus-visible]/menu-item:opacity-100 group-hover/menu-item:opacity-100 peer-data-active/menu-button:text-sidebar-accent-foreground aria-expanded:opacity-100 pointer-coarse:opacity-100 md:opacity-0",
           className
@@ -879,7 +1029,7 @@ function SidebarMenuBadge(allProps: React.ComponentProps<"div">) {
       data-slot="sidebar-menu-badge"
       data-sidebar="menu-badge"
       className={cn(
-        "pk-sidebar-menu-badge flex items-center justify-center select-none sidebar-icon:hidden",
+        "pk-sidebar-menu-badge flex items-center justify-end select-none sidebar-icon:hidden",
         className
       )}
       {...props}
@@ -955,7 +1105,7 @@ function SidebarMenuSubItem({
 function SidebarMenuSubButton({
   render,
   size = "md",
-  isActive = false,
+  isActive,
   className,
   ...props
 }: useRender.ComponentProps<"a"> &
@@ -979,7 +1129,8 @@ function SidebarMenuSubButton({
       slot: "sidebar-menu-sub-button",
       sidebar: "menu-sub-button",
       size,
-      active: isActive,
+      active: Boolean(isActive),
+      destination: isActive !== undefined,
     },
   })
 }
@@ -1061,7 +1212,8 @@ function SidebarResizeHandle({
       data-slot="sidebar-resize-handle"
       data-sidebar="resize-handle"
       className={cn(
-        "pk-sidebar-resize-handle absolute inset-y-0 z-20 w-2 min-w-0! touch-none group-data-[side=left]:-end-1 group-data-[side=right]:-start-1 group-data-[state=collapsed]:hidden",
+        "pk-sidebar-resize-handle absolute inset-y-0 z-20 w-2 min-w-0! touch-none group-data-[side=left]:-end-1 group-data-[side=right]:-start-1",
+        state === "collapsed" && "hidden",
         className
       )}
       onPointerDown={(event) => {
@@ -1118,6 +1270,7 @@ function SidebarResizeHandle({
 
 export {
   Sidebar,
+  SidebarColumn,
   SidebarContent,
   SidebarFooter,
   SidebarGroup,
@@ -1137,9 +1290,13 @@ export {
   SidebarMenuSub,
   SidebarMenuSubButton,
   SidebarMenuSubItem,
+  SidebarOpenOnly,
   SidebarProvider,
   SidebarRail,
+  SidebarRailOnly,
+  SidebarSearch,
   SidebarSeparator,
+  SidebarSplitRow,
   SidebarTrigger,
   useSidebar,
   sidebarMenuButtonVariants,

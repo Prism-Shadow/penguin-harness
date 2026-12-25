@@ -20,7 +20,7 @@ import { AspectRatio } from "@prismshadow/penguin-kit"
 
 ```tsx showLineNumbers
 <AspectRatio ratio={16 / 9}>
-  <img src="/photo.jpg" alt="Photo" className="size-full rounded-md object-cover" />
+  <img src="/harbour.jpg" alt="The harbour at low tide" className="size-full rounded-md object-cover" />
 </AspectRatio>
 ```
 
@@ -46,6 +46,9 @@ Use `ratio={9 / 16}` for a portrait frame.
 | Prop        | Type     | Default | Required |
 | ----------- | -------- | ------- | -------- |
 | `ratio`     | `number` | -       | Yes      |
+| `framed`    | `boolean` | `false` | No       |
 | `className` | `string` | -       | No       |
+
+`framed` draws a line and a quiet ground around the media and clips it to round corners: for a preview that may be as white as the page.
 
 It also takes the props of a `div`.

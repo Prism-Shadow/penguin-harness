@@ -183,9 +183,6 @@
     "./web/company-mode-write": "./src/web/company-mode-write.ts",
     "./web/company-section": "./src/web/company-section.tsx",
     "./web/contributed-sections": "./src/web/contributed-sections.ts",
-    "./web/conversations-page": "./src/web/conversations-page.tsx",
-    "./web/device-page": "./src/web/device-page.tsx",
-    "./web/general-page": "./src/web/general-page.tsx",
     "./web/keyboard-page": "./src/web/keyboard-page.tsx",
     "./web/lib/plugin-pages": "./src/web/lib/plugin-pages.ts",
     "./web/lib/profile-form": "./src/web/lib/profile-form.ts",
@@ -194,7 +191,7 @@
     "./web/lib/shortcuts/recorder": "./src/web/lib/shortcuts/recorder.ts",
     "./web/lib/unsaved/scopes": "./src/web/lib/unsaved/scopes.ts",
     "./web/module-requests-page": "./src/web/module-requests-page.tsx",
-    "./web/notifications-page": "./src/web/notifications-page.tsx",
+    "./web/pages/fold": "./src/web/pages/fold.tsx",
     "./web/plugin-config-card": "./src/web/plugin-config-card.tsx",
     "./web/plugin-config-draft": "./src/web/plugin-config-draft.ts",
     "./web/plugin-config-field": "./src/web/plugin-config-field.tsx",
@@ -207,7 +204,6 @@
     "./web/plugin-module-requests": "./src/web/plugin-module-requests.tsx",
     "./web/plugins-pages": "./src/web/plugins-pages.tsx",
     "./web/plugins-section": "./src/web/plugins-section.tsx",
-    "./web/proxy-section": "./src/web/proxy-section.tsx",
     "./web/settings-anchor": "./src/web/settings-anchor.ts",
     "./web/settings-heroes": "./src/web/settings-heroes.tsx",
     "./web/settings-kit": "./src/web/settings-kit.tsx",
@@ -221,8 +217,7 @@
     "./web/shortcut-runtime": "./src/web/shortcut-runtime.tsx",
     "./web/theme-packs-section": "./src/web/theme-packs-section.tsx",
     "./web/trace-import-row": "./src/web/trace-import-row.tsx",
-    "./web/uploads-section": "./src/web/uploads-section.tsx",
-    "./web/usage-page": "./src/web/usage-page.tsx"
+    "./web/uploads-section": "./src/web/uploads-section.tsx"
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",

@@ -42,6 +42,8 @@ const PAGE = '[data-slot="page-bar-content"], [data-shell-notices]';
 const OWN =
   '[data-top-row] > :first-child, .pk-dock[data-side="right"] [data-fullscreen] [data-slot="dock-header"], [data-slot="floating-ball-wrapper"]';
 const TITLES = "[data-fold-title]";
+/** Where the find bar opens in a page's top row: beside the title, or on a line of its own. */
+const FIND = "[data-find-slot]";
 /** A page's top row. It rests where the stylesheet says, and its rule goes a way of its own (fold-parts.ts). */
 const ROW = "[data-top-row]";
 const TRANSCRIPT = '[data-slot="message-scroller-content"]';
@@ -203,6 +205,31 @@ function roomEnd(title: HTMLElement): number {
   return after.length > 0 ? Math.min(...after) : right;
 }
 
+/** The find bar's place in a title's row. */
+const findOf = (title: HTMLElement) =>
+  title.parentElement?.querySelector<HTMLElement>(`:scope > ${FIND}`) ?? null;
+
+/**
+ * Whether an open find bar stood beside this title and stands there now. The two share the row's
+ * room: the title goes by the fold's rules, and the row lays out the bar beside it in every frame.
+ * Read a frame apart they stand elsewhere, and that is no way to carry them: the bar would go twice
+ * as far as the title, at the width it had on the way.
+ */
+function besideFind(before: Snapshot, title: HTMLElement): boolean {
+  const find = findOf(title);
+  if (find === null || find.childElementCount === 0) return false;
+  const was = before.get(find);
+  if (was === undefined || !before.titles.has(title) || !title.checkVisibility()) return false;
+  const { top, bottom, height } = find.getBoundingClientRect();
+  const line = title.getBoundingClientRect();
+  return (
+    Math.abs(top - was.y) < STILL &&
+    Math.abs(height - was.height) < STILL &&
+    top < line.bottom &&
+    bottom > line.top
+  );
+}
+
 /** Whether a box can be laid out on every frame. */
 function light(el: HTMLElement): boolean {
   let parts = el.getElementsByTagName("*").length;
@@ -296,6 +323,10 @@ function compare(
   const grown = [...before.keys()].find((el) => el.matches(GROWN));
   if (grown) hold(grown.parentElement!);
   for (const root of roots) for (const el of root.querySelectorAll(OWN)) hold(el);
+  /** The find bars the page's rows lay out beside their titles. */
+  const laid = new Set(
+    [...before.titles.keys()].filter((title) => besideFind(before, title)).map(findOf),
+  );
   // Where the page starts, as it was and as it is. A box that starts there is the page's frame (its
   // scroller, a row's ground): it stays, so its scrollbar does, and what is in it is carried. A
   // column that starts there (a list beside what it opens) has its far side move along: it is no frame.
@@ -347,12 +378,14 @@ function compare(
       Math.abs(was.x - startWas) < 1 &&
       Math.abs(now.x - startNow) < 1 &&
       (Math.abs(farSide) < Math.abs(startNow - startWas) / 2 || el.matches(BELOW));
-    const cuts = was.reached || (wider && frame);
+    const cuts = !laid.has(el) && (was.reached || (wider && frame));
     const moved = moves.length;
     let more = 0;
     let round: string | undefined;
     let stays = false;
-    if (cuts) {
+    if (laid.has(el)) {
+      [dx, dy, inside] = [-x, -y, false];
+    } else if (cuts) {
       [dx, dy, inside] = [-x, -y, true];
       // It stays as the page's frame does. Where it ends sooner now its far side goes with the dock
       // beside it; where it ends later the conversation's own cut is over it.
@@ -759,6 +792,7 @@ export function carry(before: Snapshot, edge: Edge): Carried {
   // at once, they would lie under the buttons on their way.
   const keepTitles = () => {
     const titles = [...before.titles]
+      .filter(([el]) => !besideFind(before, el))
       .map(([el, end]) => ({ el, lost: end - roomEnd(el) }))
       .filter(({ el, lost }) => el.checkVisibility() && Math.abs(lost) >= STILL)
       .map((title) => ({ ...title, own: getComputedStyle(title.el).marginInlineEnd }));

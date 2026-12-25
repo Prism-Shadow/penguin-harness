@@ -18,7 +18,7 @@ interface DeleteCounts {
 }
 
 const zh = {
-  /** Settings › Conversations & storage: the plugin's part of the page, and its reviews. */
+  /** Settings › Storage & backup: the plugin's part of the page, and its reviews. */
   storage: {
     /** The page's name in the lists. */
     title: "存储空间",
@@ -49,7 +49,7 @@ const zh = {
       scratchpads: "草稿区",
       caches: "缓存",
       logs: "日志",
-      plugins: "插件",
+      plugins: "程序与插件",
       other: "其他",
     },
     /** The plugin's second part, by its name in the lists. */
@@ -69,7 +69,9 @@ const zh = {
       temp: "缓存与临时文件",
       review: "查看并清理",
       amount: (size: string): string => `最多可腾出 ${size}`,
-      nothing: "没有可腾出的",
+      nothing: "没有可腾出的空间",
+      noOldChats: "没有闲置的对话",
+      unknown: "大小未知",
       /** The button's words before the count of those chats. */
       oldChats: "30 天没动的",
       allChats: "全部",
@@ -119,6 +121,9 @@ const zh = {
       agentCaches: "Agent 缓存",
       agentCachesNote: "Agent 或它的应用下次需要时会重新生成。",
       serverCaches: "服务端缓存",
+      serverCachesNote: "服务端下次需要时会重新生成。",
+      /** A row of theirs: the program unpacked for other machines, whose folder is named by a hash. */
+      installImage: "给其他机器安装用的程序副本",
       empty: "没有可以清理的文件",
       reviewFailed: (reason: string): string => `无法审阅：${reason}`,
       confirmTitle: (n: number): string => `删除 ${n} 项？`,
@@ -225,7 +230,7 @@ const en: typeof zh = {
       scratchpads: "Scratchpads",
       caches: "Caches",
       logs: "Logs",
-      plugins: "Plugins",
+      plugins: "App and plugins",
       other: "Other",
     },
     byProjectAndFolder: "By Project and folder",
@@ -243,6 +248,8 @@ const en: typeof zh = {
       review: "Review",
       amount: (size: string): string => `Frees up to ${size}`,
       nothing: "Nothing to free",
+      noOldChats: "No idle chats",
+      unknown: "Size unknown",
       oldChats: "Idle 30 days",
       allChats: "All",
       allChatsLabel: "Manage all chats",
@@ -285,6 +292,8 @@ const en: typeof zh = {
       agentCaches: "Agent caches",
       agentCachesNote: "The Agent or its apps make them again the next time they are needed.",
       serverCaches: "Server caches",
+      serverCachesNote: "The server makes them again when it needs them.",
+      installImage: "Copy of the app for your other machines",
       empty: "Nothing to clean up",
       reviewFailed: (reason: string): string => `Could not review: ${reason}`,
       confirmTitle: (n: number): string => (n === 1 ? "Delete 1 item?" : `Delete ${n} items?`),

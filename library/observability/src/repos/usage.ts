@@ -117,15 +117,9 @@ export interface UsageSeriesModelSums extends UsageGroupModelSums {
   denominator: number;
 }
 
-/** Per-Agent counts per time bucket (the requests chart's series data). */
-export interface UsageAgentBucketCount {
-  key: string;
+/** One Agent's sums per time bucket x paired reference: a bucket's cost needs each model's own price. */
+export interface UsageAgentBucketSums extends UsageSeriesModelSums {
   agentId: string;
-  requests: number;
-  /** Successful requests in the bucket. */
-  completed: number;
-  /** Success-rate denominator: all requests minus aborted, same rule as UsageSeriesModelSums. */
-  denominator: number;
 }
 
 /** Time-series precision (mirrors the API's UsageGranularity). */
@@ -403,22 +397,25 @@ export class UsageRepo implements UsageStore {
     projectId: string,
     granularity: UsageSeriesGranularity,
     f: UsageFilter = {},
-  ): UsageAgentBucketCount[] {
+    tiers: readonly PeakTier[] = [],
+  ): UsageAgentBucketSums[] {
     const expr = BUCKET_EXPRS[granularity];
     const { where, params } = this.conds(projectId, f);
+    const peak = peakExpr(tiers);
     const rows = this.db
       .prepare(
-        `SELECT ${expr} AS key, agent_id, COUNT(*) AS requests,
+        `SELECT ${expr} AS key, agent_id, provider, model_id, ${peak.sql} AS peak, ${TOOL_EXPR} AS tool,
+                ${SUM_COLUMNS},
                 COALESCE(SUM(CASE WHEN status = 'completed' THEN 1 ELSE 0 END), 0) AS completed,
                 COALESCE(SUM(CASE WHEN status <> 'aborted' THEN 1 ELSE 0 END), 0) AS denominator
          FROM usage_records WHERE ${where}
-         GROUP BY key, agent_id`,
+         GROUP BY key, agent_id, provider, model_id, peak, tool`,
       )
-      .all(params);
+      .all({ ...params, ...peak.params });
     return rows.map((r) => ({
       key: r.key as string,
       agentId: r.agent_id as string,
-      requests: r.requests as number,
+      ...toSums(r),
       completed: r.completed as number,
       denominator: r.denominator as number,
     }));

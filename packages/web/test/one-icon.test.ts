@@ -22,7 +22,7 @@
  *
  * What each place then draws is held by the suites that render it: the Agent's plugins
  * (agent-plugin-icons.test.ts), the dock (library/session dock-start-page.test.ts), Settings
- * (library/setting plugin-icons.test.ts) and the market (library/plugin plugin-cover.test.ts).
+ * (library/setting plugin-icons.test.ts) and the market (packages/web skills.spec.mjs).
  */
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
@@ -49,6 +49,7 @@ const SIGNS: Readonly<Record<string, Listed>> = {
   Anvil: {
     "library/agent/src/web/agents/agents-page.tsx": "how many workbenches an Agent has",
     "library/agent/src/web/agents/plugins-tab.tsx": "an empty workbench list",
+    "packages/web/src/lib/named-icons.ts": "the registry names of glyphs",
     "packages/web/src/lib/session-source-mark.ts": "a chat some workbench started",
   },
   Plug: {
@@ -63,6 +64,7 @@ const SIGNS: Readonly<Record<string, Listed>> = {
     "library/setting/src/web/settings-kit.tsx": "a contributed page about a connection",
     "library/trace/src/web/traces/trace-event-row.tsx": "an MCP server connecting",
     "library/workspace/src/web/workspace-finder.tsx": "a removable disk",
+    "packages/web/src/lib/named-icons.ts": "the registry names of glyphs",
     "packages/web/src/lib/session-source-mark.ts": "a chat the API started",
     "plugins/browser-automation/src/web/browser-section.tsx": "the browser's connection",
     "plugins/browser-automation/src/web/chrome-status-row.tsx": "the browser's connection",
@@ -76,7 +78,6 @@ const COLOR_ICON_READERS: Listed = {
   "library/workbench/src/web/app-center/app-tile.tsx": "draws an app",
   "library/plugin/src/web/plugin-market.ts": "picks a row's pictures for PluginIcon",
   "library/plugin/src/web/plugin-marks.tsx": "picks a row's pictures for PluginIcon",
-  "library/plugin/src/web/plugin-cover.tsx": "names the cover's kind",
   "library/session/src/web/dock/dock-state.ts": "keeps what TileIcon draws a tab's app from",
   "library/session/src/web/session-list/main-sidebar-apps.tsx": "hands a sidebar row to TileIcon",
   "library/session/src/web/session-list/use-sidebar-apps.ts": "reads a sidebar row's app",

@@ -355,6 +355,9 @@ const problems = new Map();
 const IDS = {
   outside: "outside-the-page",
   cut: "cut-off",
+  unseen: "out-of-sight",
+  card: "out-of-its-box",
+  over: "text-over-text",
   torn: "torn-value",
   bars: "uneven-bars",
   example: "example-cut-off",

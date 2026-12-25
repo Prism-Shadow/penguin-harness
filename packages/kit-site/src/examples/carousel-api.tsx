@@ -32,7 +32,7 @@ export default function CarouselDApiDemo() {
   }, [api])
 
   return (
-    <div className="mx-auto max-w-[10rem] sm:max-w-xs">
+    <div className="mx-auto max-w-40 sm:max-w-xs">
       <Carousel
         aria-label="Slides with a counter"
         setApi={setApi}

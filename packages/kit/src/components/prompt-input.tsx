@@ -42,6 +42,7 @@ import {
   InputGroupButton,
   InputGroupTextarea,
 } from "./input-group"
+import { CoveredPane } from "./covered-pane"
 import { useKitStrings } from "./kit-provider"
 import { PopupAnchorProvider } from "./popover"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./select"
@@ -171,10 +172,11 @@ function PromptInput({
    * frame, without a second render.
    */
   defaultHasText?: boolean
+  /** Return or resolve `false` to keep the text and the files, such as when it was not sent. */
   onSubmit?: (
     message: PromptInputMessage,
     event: React.FormEvent<HTMLFormElement>
-  ) => void | Promise<void>
+  ) => void | boolean | Promise<void | boolean>
   /** The file types the dialog, paste and drop accept, as in `<input accept>`. */
   accept?: string
   multiple?: boolean
@@ -321,7 +323,8 @@ function PromptInput({
     const staged = filesRef.current
     if (!text.trim() && staged.length === 0) return
     const result = onSubmit?.({ text, files: staged.map((f) => f.file) }, event)
-    if (result && typeof (result as Promise<void>).then === "function") await result
+    const sent = result instanceof Object ? await result : result
+    if (sent === false) return
     if (!controlledText.current && textareaRef.current) {
       textareaRef.current.value = ""
       textareaRef.current.style.removeProperty("height")
@@ -395,11 +398,12 @@ function PromptInput({
 
 /**
  * The foot of a page that scrolls, with the composer on it; the page is read right down to the box.
- * Mark the column that holds both `data-prompt-input-room`: an expanded box fills it.
+ * Mark the column that holds both `data-prompt-input-room`: an expanded box fills it. It keeps 12px
+ * under the box, and clear of a phone's home indicator.
  */
 function PromptInputDock({ className, children, ...props }: React.ComponentProps<"div">) {
   return (
-    <div data-slot="prompt-input-dock" className={cn("pk-prompt-input-dock flex shrink-0", className)} {...props}>
+    <div data-slot="prompt-input-dock" className={cn("pk-prompt-input-dock shrink-0", className)} {...props}>
       <div className="min-w-0 flex-1">{children}</div>
       {/* As wide as the scrollbar the scroller above reserves. Reserving it on the dock itself would
           take an overflow, which cuts the box's top edge while it travels. */}
@@ -423,7 +427,7 @@ function PromptInputDetails({ className, ref, ...props }: React.ComponentProps<"
       <div
         ref={composedRef}
         data-slot="prompt-input-details"
-        className={cn("pk-prompt-input-details flex w-full min-w-0 items-center", className)}
+        className={cn("pk-prompt-input-details w-full min-w-0 items-center", className)}
         {...props}
       />
     </PromptInputDetailsContext.Provider>
@@ -1007,8 +1011,17 @@ function PromptInputMicrophoneMeter({
   )
 }
 
+/**
+ * What stands in the composer's place while it takes no input: a question to answer, a machine that
+ * is away. The composer inside stays mounted with what was typed. Goes around the PromptInput.
+ */
+function PromptInputCover(props: Omit<React.ComponentProps<typeof CoveredPane>, "variant" | "coverClassName">) {
+  return <CoveredPane variant="fit" coverClassName="rounded-3xl bg-muted px-4 py-3" {...props} />
+}
+
 export {
   PromptInput,
+  PromptInputCover,
   PromptInputDock,
   PromptInputDetails,
   PromptInputDetailsHint,

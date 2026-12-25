@@ -350,18 +350,12 @@ export function AgentImportDialog(props: AgentImportDialogProps) {
                         <Button
                           size="sm"
                           variant="link"
-                          className="h-auto px-0"
                           onClick={() => document.getElementById(idFieldId)?.focus()}
                         >
                           {S.agent.importRename}
                         </Button>
                         {currentProject?.role === "owner" && (
-                          <Button
-                            size="sm"
-                            variant="link"
-                            className="h-auto px-0"
-                            onClick={() => setConfirming(true)}
-                          >
+                          <Button size="sm" variant="link" onClick={() => setConfirming(true)}>
                             {S.agent.importOverwrite}
                           </Button>
                         )}

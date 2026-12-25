@@ -16,9 +16,13 @@ for (const width of [390, 1440]) {
     // A phone opens the list of categories, a desktop window the first category's page.
     const settings = page.locator("[data-settings-page]");
     await expect(settings).toBeVisible();
-    await expect(settings).toHaveAttribute("data-settings-page", width < 768 ? "index" : "account");
+    await expect(settings).toHaveAttribute(
+      "data-settings-page",
+      width < 768 ? "index" : "appearance",
+    );
     // The conversation stays mounted behind the page, its composer hidden and without the caret.
-    const composer = page.locator("textarea[data-slot=prompt-input-textarea]");
+    // Appearance shows a message box too, in its preview.
+    const composer = page.locator('[data-slot="composer"] textarea');
     await expect(composer).toBeAttached();
     await expect(composer).toBeHidden();
     await expect(composer).not.toBeFocused();
@@ -35,8 +39,9 @@ test("a narrow Settings deep link names its page, on the page and in the list", 
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto(`${chat}&open=settings.users`);
-  const title = page.getByRole("heading", { level: 1, name: "Users & organization" });
+  // The key that opens the page at its top: `account` goes to the password, `users` to the users.
+  await page.goto(`${chat}&open=settings.profile`);
+  const title = page.getByRole("heading", { level: 1, name: "Account & users" });
   // The whole name, not only a part of it: nothing past its box or the window's edges.
   const expectWhole = (item) =>
     expect
@@ -53,7 +58,7 @@ test("a narrow Settings deep link names its page, on the page and in the list", 
   const list = page.getByRole("navigation", { name: "Settings categories" });
   const selected = list.locator('[aria-current="page"]');
   await page.getByRole("button", { name: /Toggle sidebar|^Chats/ }).click();
-  await expect(selected).toHaveText("Users & organization");
+  await expect(selected).toHaveText("Account & users");
   await expect(selected).toBeInViewport({ ratio: 1 });
   await page.keyboard.press("Escape");
   await expect(list).toBeHidden();
@@ -62,6 +67,13 @@ test("a narrow Settings deep link names its page, on the page and in the list", 
   await page.setViewportSize({ width: 320, height: 844 });
   await expect(title).toBeInViewport();
   await expectWhole(title);
+});
+
+test("the users' old address goes to their card on the account's page", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`${chat}&open=settings.users`);
+  await expect(page.locator('[data-settings-page="account"]')).toBeVisible();
+  await expect(page.locator('[data-settings-anchor="users"]')).toBeInViewport();
 });
 
 test("narrowing a conversation tucks the launcher and still lets the user reopen it", async ({
@@ -86,7 +98,7 @@ test("opening Storage directly puts focus on Measure again when the page arrives
 }) => {
   await page.goto(`${chat}&open=settings.storage`);
   const measure = page
-    .locator('[data-settings-page="conversations"]')
+    .locator('[data-settings-page="storage"]')
     .getByRole("button", { name: "Measure again" });
   await expect(measure).toBeFocused();
   await expect(measure).toBeInViewport({ ratio: 1 });

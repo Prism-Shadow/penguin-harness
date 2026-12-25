@@ -41,7 +41,7 @@ export interface BuildOutput {
 
 /**
  * Parses the declarations every workbench is checked against, which is most of a first build, so
- * that the next one finds them kept. It checks nothing and writes nothing.
+ * that the next one finds them kept. It checks no workbench and writes nothing.
  */
 export function parseDeclarations(ts: TypeScript, nodeTypes: string | null): void {
   for (const options of [codeOptions(ts, nodeTypes), pageOptions(ts)]) {
@@ -55,17 +55,18 @@ export function parseDeclarations(ts: TypeScript, nodeTypes: string | null): voi
       file === empty
         ? ts.createSourceFile(file, "export {};", version)
         : getSourceFile.call(host, file, version, ...rest);
-    ts.createProgram([empty], options, host);
+    // Checking the empty file binds the declarations, which stays with them.
+    ts.getPreEmitDiagnostics(ts.createProgram([empty], options, host));
   }
 }
 
 /** Checks and emits one workbench; throws the load's error. */
-export function buildWorkbench(
+export async function buildWorkbench(
   ts: TypeScript,
   platform: IfaceTable & { hash?: string },
   keys: readonly [host: string, main: string],
   job: BuildJob,
-): BuildOutput {
+): Promise<BuildOutput> {
   const { folder, source } = job;
   // A new workbench takes its types from THIS harness; one that has them keeps them, and they
   // are its side of the comparison below.
@@ -76,7 +77,7 @@ export function buildWorkbench(
   // Pages in TSX are the same load's second program, checked against the runtime this server
   // serves them with; a folder of plain pages never touches the runtime.
   const pages = hasTsxPages(folder.files)
-    ? compileWorkbenchUi(ts, folder, source, requireUiRuntime(job.web))
+    ? await compileWorkbenchUi(ts, folder, source, requireUiRuntime(job.web))
     : null;
   try {
     const written = readHarnessTable(folder.dir);

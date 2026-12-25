@@ -6,11 +6,11 @@ base: base
 component: true
 ---
 
-{/* en: sha256:c64d7d6b7cb6 */}
+{/* en: sha256:b403aba5c42a */}
 
 <ComponentPreview
   name="card-demo"
-  previewClassName="h-[30rem]"
+  previewClassName="h-120"
 />
 
 ## 安装 \{#installation\}
@@ -76,15 +76,25 @@ Card
 
 <ComponentPreview
   name="card-spacing"
-  previewClassName="h-[34rem]"
+  previewClassName="h-136"
 />
 
 用 `-mx-(--card-spacing)` 负外边距让内容贴到卡片两边，同时和卡片内边距保持对齐。贴边的内容下面是底部栏时，在 `CardContent` 上用 `-mb-(--card-spacing)` 去掉两部分之间的间距。
 
 <ComponentPreview
   name="card-edge-to-edge"
-  previewClassName="h-[24rem]"
+  previewClassName="h-96"
 />
+
+## 贴边 \{#flush\}
+
+列表或表格要一直铺到卡片边缘时用 `flush`。这里与 shadcn/ui 不同：卡片四周不留空，并按自己的圆角裁切内容，所以里面的部分不需要自己的圆角。`CardHeader` 仍保留内边距，下面会有一条分隔线。
+
+```tsx
+<Card flush>…</Card>
+```
+
+<ComponentPreview name="card-flush" />
 
 ## 图片 \{#image\}
 
@@ -92,7 +102,7 @@ Card
 
 <ComponentPreview
   name="card-image"
-  previewClassName="h-[32rem]"
+  previewClassName="h-128"
 />
 
 ## 可点击 \{#interactive\}
@@ -114,6 +124,7 @@ Card
 | ----------- | ------------------- | ----------- |
 | `size` | `"default" \| "sm"` | `"default"` |
 | `interactive` | `boolean` | `false` |
+| `flush` | `boolean` | `false` |
 | `className` | `string` | - |
 
 ### CardHeader \{#cardheader\}

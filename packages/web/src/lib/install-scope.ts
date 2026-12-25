@@ -361,7 +361,7 @@ export const KEY_RULES: readonly KeyRule[] = [
     kind: "exact",
     key: "penguin.pluginsLayout",
     scope: "browser",
-    why: "The plugin market's view, list or cards — a preference of the account, mirrored from ui_prefs (lib/account-sync); it names nothing on the server, and the server copy is the truth.",
+    why: "The plugin market's view, list or cards — no longer read: the market has one view. It names nothing on the server.",
   },
   {
     kind: "exact",
@@ -471,7 +471,7 @@ export const KEY_RULES: readonly KeyRule[] = [
     kind: "family",
     key: "penguin.catalog.",
     scope: "install",
-    why: "What each machine last answered the App Center (sessionStorage, lib/catalog-storage.ts): it names that machine's Agents and apps, so a sweep forgets the tab's copies too (forgetCatalogs).",
+    why: "What each machine last answered the App Center (sessionStorage, lib/catalog-storage.ts), and the companies of each account and Project by name (localStorage): they name this root's Agents, apps and companies, so a sweep forgets the tab's copies too (forgetCatalogs).",
   },
   {
     kind: "family",
@@ -489,7 +489,7 @@ export const KEY_RULES: readonly KeyRule[] = [
     kind: "exact",
     key: "penguin.sandboxBackendPromptDismissed",
     scope: "install",
-    why: "The machines whose Sandbox card no longer offers to install a backend — machine ids of this root.",
+    why: "The machines whose sandbox settings no longer offer to install a backend — machine ids of this root.",
   },
   {
     kind: "family",
@@ -558,6 +558,12 @@ export const KEY_RULES: readonly KeyRule[] = [
     why: "The composer switches a Session has on (hook package names), keyed by user and Session id: a new root has no such Session.",
   },
   {
+    kind: "family",
+    key: "penguin.libraryModes.",
+    scope: "install",
+    why: "The composer modes a server's library was last seen holding, per machine id: what the + menu lists until that server answers.",
+  },
+  {
     kind: "exact",
     key: "penguin.prefsImported",
     scope: "install",
@@ -598,12 +604,6 @@ export const KEY_RULES: readonly KeyRule[] = [
     key: "penguin.companyBetaNoticeShown",
     scope: "browser",
     why: "That company mode's beta notice has been shown in this browser; it names nothing on the server, and a wipe is not a request to show it again.",
-  },
-  {
-    kind: "exact",
-    key: "penguin.tokenDanceBannerDismissed",
-    scope: "browser",
-    why: "That the models page's TokenDance banner was dismissed in this browser; it names nothing on the server, and a wipe is not a request to show it again.",
   },
   {
     kind: "exact",
@@ -649,9 +649,9 @@ export const KEY_RULES: readonly KeyRule[] = [
   },
   {
     kind: "family",
-    key: "penguin.modelsExpandedGroups.",
+    key: "penguin.modelsProvider.",
     scope: "install",
-    why: "Expanded provider groups of a Project's model table; includes user-defined group names that live in that Project's config.",
+    why: "The provider last open on a Project's Models page; may be a user-defined group's name, which lives in that Project's config.",
   },
   {
     kind: "family",

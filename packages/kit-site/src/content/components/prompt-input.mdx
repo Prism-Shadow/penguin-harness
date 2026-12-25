@@ -39,7 +39,7 @@ import {
 </PromptInput>
 ```
 
-`onSubmit` gets `{ text, files }`. When it returns or its promise resolves, the text and files are cleared. If you control the text with `value`, clear it yourself.
+`onSubmit` gets `{ text, files }`. When it returns or its promise resolves, the text and files are cleared, or kept if the result is `false`. If you control the text with `value`, clear it yourself.
 
 ## Composition
 
@@ -190,7 +190,7 @@ The form. Accepts every `<form>` prop except `onSubmit`, which takes the message
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
-| `onSubmit` | `(message: { text: string; files: File[] }, event) => void \| Promise<void>` | - | Called on Enter or the submit button. Not called when there is no text and no file. |
+| `onSubmit` | `(message: { text: string; files: File[] }, event) => void \| boolean \| Promise<void \| boolean>` | - | Called on Enter or the submit button. Not called when there is no text and no file. Return or resolve `false` to keep the text and the files, such as when the message was not sent. |
 | `accept` | `string` | - | File types the dialog, paste and drop accept, as in `<input accept>`. |
 | `multiple` | `boolean` | `true` | Whether more than one file can be staged. |
 | `maxFiles` | `number` | - | The most files that can be staged. |
@@ -206,6 +206,14 @@ The form. Accepts every `<form>` prop except `onSubmit`, which takes the message
 ### PromptInputDock
 
 The foot of a page that scrolls, with the composer and whatever stands over it. The page's text is read right down to the box. Takes the props of a `div`.
+
+It keeps 12px under the box, and more on a phone with a home indicator.
+
+In a low pane, set `--prompt-input-details-display: none` on the room to drop the row under the box, and `--prompt-input-idle-display: none` to hide the whole dock until somebody types in it.
+
+### PromptInputCover
+
+Stands around the `PromptInput` and lays `cover` over it while there is one: a question to answer, or why nothing can be sent. What was typed stays. Takes the props of [Covered Pane](/docs/components/covered-pane).
 
 ### PromptInputDetails
 

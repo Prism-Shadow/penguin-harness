@@ -146,6 +146,7 @@ import { LocaleProvider } from "../../src/state/locale";
 import { ProjectProvider } from "../../src/state/project";
 import { MachinesProvider } from "../../src/state/machines";
 import { SessionsProvider } from "../../src/state/sessions";
+import { ThemeProvider } from "../../src/state/theme";
 import { NavigationGuard } from "../../src/lib/unsaved/navigation-guard";
 import { UnsavedPrompt } from "../../src/lib/unsaved/unsaved-prompt";
 import { PagesContext } from "../../src/lib/web-app-pages";
@@ -392,6 +393,8 @@ export function agentServer(
     market?: unknown;
     /** Scheduled tasks the Agent already has, on a machine when one is named (this server's otherwise). */
     schedules?: Array<{ machineId?: string; item: ScheduleItem }>;
+    /** Whether the servers know days of the week in a schedule (by default: yes). */
+    schedulesKnowDays?: boolean;
     /** List {@link OTHER_PROJECT_ID} beside the Agent's Project. */
     otherProject?: boolean;
     /** Saved messaging bindings, per conversation, on a machine when one is named. */
@@ -878,6 +881,20 @@ export function agentServer(
           partHooks = partHooks.map((h) => (h.name === plugin.name ? { ...h, ...recorded } : h));
           partMcp = partMcp.map((m) => (m.plugin === plugin.name ? { ...m, ...recorded } : m));
           receipts = receipts.map((r) => (r.plugin === plugin.name ? { ...r, ...recorded } : r));
+          if (request.path.startsWith(`${AGENT_PATH}/`)) {
+            const servers = stored.config.mcpServers;
+            const added = (plugin.mcpServers ?? [])
+              .filter((m) => !servers.some((s) => s.name === m.name))
+              .map((m) => ({
+                name: m.name,
+                config: { transport: "http", url: m.target },
+                plugin: plugin.name,
+              }));
+            stored = {
+              ...stored,
+              config: { ...stored.config, mcpServers: [...servers, ...added] },
+            };
+          }
         }
         if (request.machine === null) {
           const agentId = decodeURIComponent(pluginsPath[1]!);
@@ -1253,6 +1270,8 @@ export function agentServer(
       workbenches = workbenches.filter((w) => !removed.workbenches.includes(w.id));
       receipts = receipts.filter((r) => r.plugin !== name);
       partMcp = partMcp.filter((m) => m.plugin !== name);
+      const servers = stored.config.mcpServers.filter((m) => m.plugin !== name);
+      stored = { ...stored, config: { ...stored.config, mcpServers: servers } };
       partHooks = partHooks.filter((h) => !removed.hooks.includes(h.name));
       partSkills = partSkills.filter((s) => !removed.skills.includes(s.name));
       installs.set(
@@ -1402,7 +1421,11 @@ export function agentServer(
         setSchedulesOn(request.machine, [...schedulesOn(request.machine), item]);
         return json(item);
       }
-      return json({ schedules: schedulesOn(request.machine), invalidFiles: [] });
+      return json({
+        schedules: schedulesOn(request.machine),
+        invalidFiles: [],
+        ...(options.schedulesKnowDays === false ? {} : { knowsDays: true }),
+      });
     }
     if (path.startsWith(`${AGENT_PATH}/schedules/`) && method === "PUT") {
       const name = decodeURIComponent(path.slice(`${AGENT_PATH}/schedules/`.length));
@@ -1691,14 +1714,18 @@ export async function mountAgentApp(
       LocaleProvider,
       null,
       h(
-        AuthProvider,
+        ThemeProvider,
         null,
         h(
-          PagesContext.Provider,
-          { value: table },
-          h(BackgroundProvider, null, h(RouterProvider, { router })),
+          AuthProvider,
+          null,
+          h(
+            PagesContext.Provider,
+            { value: table },
+            h(BackgroundProvider, null, h(RouterProvider, { router })),
+          ),
+          h(UnsavedPrompt),
         ),
-        h(UnsavedPrompt),
       ),
     ),
   );

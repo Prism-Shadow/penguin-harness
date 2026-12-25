@@ -18,6 +18,11 @@ export interface FeishuFormFields extends MessagingDeliveryFields {
   /** Always starts empty; a non-empty value replaces the stored secret on save. */
   appSecret: string;
   baseDomain: string;
+  /**
+   * The own address that stood in the box before Feishu or Lark was chosen, for coming back to
+   * it: never sent and no edit of its own, and a save drops it.
+   */
+  ownDomain: string;
   /** The stored-secret clear checkbox (models idiom): applied on save, a typed secret wins over it. */
   clearSecret: boolean;
 }
@@ -29,6 +34,7 @@ export function emptyFeishuFields(): FeishuFormFields {
     appId: "",
     appSecret: "",
     baseDomain: FEISHU_DEFAULT_DOMAIN,
+    ownDomain: "",
     clearSecret: false,
     linePerMessage: false,
     finalReplyOnly: false,
@@ -41,6 +47,7 @@ export function loadFeishuFields(info: FeishuBindingInfo): FeishuFormFields {
     appId: info.appId,
     appSecret: "",
     baseDomain: info.baseDomain,
+    ownDomain: "",
     clearSecret: false,
     linePerMessage: info.linePerMessage,
     finalReplyOnly: info.finalReplyOnly,

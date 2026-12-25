@@ -12,7 +12,7 @@
  *   back halfway starts from where everything stands on screen.
  */
 import { useLayoutEffect, useRef } from "react";
-import { useSidebar } from "@prismshadow/penguin-kit";
+import { AppShellSurface, useSidebar } from "@prismshadow/penguin-kit";
 import { GROWN, carry, holdReading, snapshot, type Carried, type Snapshot } from "./fold-carry";
 import { begunNow, edgeNow, edgeOf, type Edge } from "./fold-edge";
 import { runParts } from "./fold-parts";
@@ -25,7 +25,7 @@ const THERE = 0.01;
 /** The top row's button that shows and hides the sidebar. */
 const TOGGLE = ".shell-nav-line [data-sidebar-toggle]";
 /** The foot's buttons, which stand in another place in each state. */
-const FOOT = ".sidebar-foot > [data-only], .sidebar-foot-rail";
+const FOOT = '[data-slot="sidebar-split-row"] > [data-only], .sidebar-foot-rail';
 const LISTS = '.pk-sidebar-container [data-slot="sidebar-content"]';
 
 const reducedMotion = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
@@ -97,7 +97,7 @@ class Fold {
       hold?.();
       return;
     }
-    this.shell.setAttribute("data-folding", "");
+    this.mark(true);
     this.oneFoot(folded ? "open" : "rail");
     const edge = (this.edge = edgeOf(this.card));
     // The card's motion is cancelled when it turns back, which is another turn, and when the card is
@@ -113,8 +113,7 @@ class Fold {
     this.grown = [...this.shell.querySelectorAll(GROWN)].some((el) => el.checkVisibility());
     // Its row of tabs is one of the edge's parts, and stands by the page's place: it stays at the end
     // of its way until the page has turned, also where a short way back is over before that.
-    if (this.grown)
-      for (const part of this.parts) part.effect!.updateTiming({ fill: "forwards" });
+    if (this.grown) for (const part of this.parts) part.effect!.updateTiming({ fill: "forwards" });
     this.waits = edge !== null && this.carried === null && this.grown;
     // Held at the start: a pause alone takes hold a frame later, with the edge on its way by then.
     if (this.waits)
@@ -169,6 +168,12 @@ class Fold {
       // Cancelled: `turn` sees to that.
       () => undefined,
     );
+  }
+
+  /** On the shell for the app's own rules, and on the kit's column: it shows both its states then. */
+  private mark(folding: boolean): void {
+    for (const el of [this.shell, this.shell.querySelector('[data-slot="sidebar-column"]')])
+      el?.toggleAttribute("data-folding", folding);
   }
 
   private later(then: () => void): void {
@@ -266,7 +271,7 @@ class Fold {
   private rest(): void {
     this.passFocus();
     if (this.folded) this.listPlace();
-    this.shell.removeAttribute("data-folding");
+    this.mark(false);
     this.oneFoot(null);
     this.shell.removeAttribute("data-page-folding");
     for (const part of this.parts) part.cancel();
@@ -309,15 +314,7 @@ export function ShellCard({ alone }: { alone: boolean }) {
     if (before.alone !== alone) fold.current?.setAlone(alone);
     if (before.folded !== folded) fold.current?.turn(folded);
   }, [folded, alone]);
-  return (
-    <div
-      ref={ref}
-      aria-hidden="true"
-      data-slot="shell-card"
-      data-beside-sidebar=""
-      className="shell-card bg-background"
-    />
-  );
+  return <AppShellSurface ref={ref} data-slot="shell-card" className="shell-card" />;
 }
 
 /**
@@ -325,5 +322,5 @@ export function ShellCard({ alone }: { alone: boolean }) {
  * page: it comes up over the card and the leaving sidebar, whose own fills would stand out of it.
  */
 export function ShellGround() {
-  return <div aria-hidden="true" data-slot="shell-ground" className="shell-ground" />;
+  return <AppShellSurface whole data-slot="shell-ground" className="shell-ground" />;
 }

@@ -271,6 +271,8 @@ export function PluginsTab({
    * machine's from that machine.
    */
   const changed = useCallback(async () => {
+    // A plugin brings MCP servers and takes them away: the Tools part starts from the page's config.
+    onConfigChanged?.();
     await load();
     if (!projectId) return;
     if (machineId === null) {
@@ -279,7 +281,7 @@ export function PluginsTab({
       publishMachineAgentsChanged(machineId);
       void readMachineAgents(projectId, machineId).catch(() => undefined);
     }
-  }, [load, projectId, machineId, reloadAgents]);
+  }, [load, onConfigChanged, projectId, machineId, reloadAgents]);
 
   useEffect(
     () =>

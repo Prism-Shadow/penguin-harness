@@ -6,9 +6,9 @@ base: base
 component: true
 ---
 
-{/* en: sha256:2c832f32de87 */}
+{/* en: sha256:7bad3ca7a96c */}
 
-<ComponentPreview name="dock-demo" />
+<ComponentPreview name="dock-demo" frame="window" />
 
 Dock 在内容旁边放终端、文件或浏览器页面。
 
@@ -72,13 +72,19 @@ Dock
 
 右侧 Dock 的头部和旁边的 [Chat Header](/docs/components/chat-header) 一样高，所以两者下方的分隔线连成一条。`DockSubBar` 是头部下方属于面板自己的一栏，比如文件的面包屑，高度相同。标签页多到放不下时，标签栏会把选中的标签页滚动到可见位置。
 
-<ComponentPreview name="dock-side" />
+<ComponentPreview name="dock-side" frame="window" />
 
 ### 紧凑的子栏 \{#compact-sub-bar\}
 
 子栏旁边没有窗格头部需要对齐时（比如在底部 Dock 里），给 `DockSubBar` 设置 `size="sm"`。这样头部和子栏就是两条 36px 的窄条。
 
-<ComponentPreview name="dock-sub-bar-sm" />
+<ComponentPreview name="dock-sub-bar-sm" frame="window" />
+
+### 移到另一侧 \{#move-to-the-other-side\}
+
+把标签页拖出标签栏，页面上会用轮廓标出 Dock 将停在哪里，指针移到上面时会填色。拖在手里的标签页由 `useDrag` 绘制。标签页的菜单里也要提供同样的移动，供键盘和触屏使用。
+
+<ComponentPreview name="dock-drop-target" frame="window" />
 
 ### 显示和隐藏 \{#show-and-hide\}
 
@@ -110,11 +116,14 @@ export function Workbench() {
 | `open` | `boolean` | - |
 | `defaultOpen` | `boolean` | `true` |
 | `onOpenChange` | `(open: boolean) => void` | - |
+| `appear` | `boolean` | `false` |
 | `value` | `string` | - |
 | `defaultValue` | `string` | - |
 | `onValueChange` | `(value: string) => void` | - |
 
 `value`、`defaultValue` 和 `onValueChange` 决定显示哪个标签页。它接受 Base UI [`Tabs.Root`](https://base-ui.com/react/components/tabs) 的属性。
+
+设置 `appear` 后，加到已打开页面上的 Dock 会从零展开；不设时直接出现。
 
 用 `style={{ "--dock-size": "320px" }}` 设置它的尺寸。默认在底部时为 16rem，在右侧时为 22rem。
 
@@ -135,8 +144,18 @@ export function Workbench() {
 | `value` | `string` | - |
 | `onClose` | `() => void` | - |
 | `closeLabel` | `string` | 「关闭」加标签页文字（跟随 KitProvider 的语言） |
+| `action` | `ReactNode` | - |
 
 传入图标和名称作为 children。过长的名称会被截断。设置 `onClose` 后，标签页会带一个关闭按钮；在聚焦的标签页上按 Delete，或用鼠标中键点击，也会关闭它。
+
+### DockTabAction \{#docktabaction\}
+
+| 属性 | 类型 | 默认值 |
+| --------- | ------------ | ------- |
+| `label` | `string` | - |
+| `onClick` | `() => void` | - |
+
+标签页关闭按钮前的小按钮，通过 `action` 传入，比如让页面静音。标签列表里只能有标签页，所以它只给指针用；请在标签页的菜单里给键盘提供同样的操作。
 
 ### DockActions \{#dockactions\}
 
@@ -176,3 +195,14 @@ export function Workbench() {
 | `onValueCommitted` | `(size: number) => void` | - |
 
 拖动它，或聚焦后用方向键，调整 Dock 的尺寸；拖动时按 Esc 可以撤回。拖动结束或用按键调整后，`onValueCommitted` 会报告以 px 为单位的尺寸。保存下来，再作为 `--dock-size` 传回。
+
+### DockDropTarget \{#dockdroptarget\}
+
+| 属性 | 类型 | 默认值 |
+| ------ | -------------------------------------------------------------- | ------- |
+| `box` | `{ left: number; top: number; width: number; height: number }` | - |
+| `over` | `boolean` | `false` |
+
+Dock 将要占据的位置，以窗口的 px 为单位。拖动期间在 portal 里渲染它，并写明松手后会怎样。
+
+它不接收指针事件：把指针位置和 `box` 比较，得出 `over`。

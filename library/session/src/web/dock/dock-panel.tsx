@@ -57,12 +57,15 @@ import {
 } from "lucide-react";
 import {
   ContextMenuTrigger,
+  CoveredPane,
   DockActions,
   DockClose,
   DockContent,
+  DockDropTarget,
   DockHeader,
   DockResizeHandle,
   DockTab as KitDockTab,
+  DockTabAction,
   DockTabList,
   DropdownMenu,
   DropdownMenuContent,
@@ -76,6 +79,7 @@ import {
   TooltipContent,
   TooltipTrigger,
   cn,
+  useDrag,
 } from "@prismshadow/penguin-kit";
 import {
   AppCrashBoundary,
@@ -103,16 +107,15 @@ import {
 } from "@prismshadow/penguin-web/internal";
 import type { OpenPage } from "@prismshadow/penguin-web/internal";
 import { announceDockLayout } from "./dock-listeners";
-import { DockDragOverlay, dockDropCandidate } from "./dock-drag";
+import { dockLanding, overLanding, type DockLanding } from "./dock-drag";
 import { DockPanelProvider, type DockPanelHandle } from "./panel-context";
-import { CoveredPane, useDockCover } from "./dock-cover";
+import { useDockCover } from "./dock-cover";
 import { useOwnDocks } from "./dock-owner";
 import { DockFrame } from "./dock-frame";
 import { DockStartPage, type DockStartChoice } from "./dock-start-page";
 import { DockTabIcon } from "./dock-tab-icon";
 import { dockTabMenu } from "./dock-tab-menu";
 import { ToolIcon } from "./tool-icon";
-import { usePointerDrag } from "./gesture";
 import { fade, useSwapFade } from "./dock-motion";
 
 import {
@@ -125,7 +128,7 @@ import {
 } from "./dock-panel-bodies";
 import type { ComponentProps, CSSProperties } from "react";
 import type { RowActionItem } from "@prismshadow/penguin-web/internal";
-import { flushSync } from "react-dom";
+import { createPortal, flushSync } from "react-dom";
 import {
   bottomDockHeight,
   bottomDockHeightCss,
@@ -350,106 +353,81 @@ export function DockPanel({
   // tab in view and scrolls sideways under the wheel).
   const stripRef = useRef<HTMLDivElement | null>(null);
 
-  // ------------------------------------------------------------------ header drag: move dock
-  const [headerDrag, setHeaderDrag] = useState<{
-    active: boolean;
-    candidate: DockPosition | null;
-  }>({ active: false, candidate: null });
-  const clearHeaderDrag = () => setHeaderDrag({ active: false, candidate: null });
-
-  const headerDragProps = usePointerDrag<object>({
-    begin: (event) =>
-      // The merged view spans both docks, so "move the dock" has no target of its own; a
-      // fullscreen surface is not moved either — it has grown past its edge, and the move
-      // controls are put away with it. A press in the add menu reaches the header through
-      // React's tree, not the page's (the menu is portaled): it is the menu's, not a drag.
-      merged ||
-      fullscreen ||
-      !event.currentTarget.contains(event.target as Node) ||
-      (event.target as HTMLElement).closest("button, [data-testid='dock-tab']")
-        ? null
-        : {},
-    onMove: (event) =>
-      setHeaderDrag({
-        active: true,
-        candidate: dockDropCandidate(event.clientX, event.clientY, dockHost()),
-      }),
-    onEnd: (_payload, dragged) => {
-      const candidate = headerDrag.candidate;
-      clearHeaderDrag();
-      if (dragged && candidate && candidate !== position) moveDock(position, candidate);
+  // ------------------------------------------------------------- drag: a tab, or the whole dock
+  /** Out of the strip a drag has one place to go to, the other edge: where, and if it is over it. */
+  const [landing, setLanding] = useState<{ box: DockLanding; over: boolean } | null>(null);
+  const landingRef = useRef(landing);
+  const changeLanding = (next: typeof landing) => {
+    landingRef.current = next;
+    setLanding(next);
+  };
+  const dockDrag = useDrag<string | null>({
+    // The merged view spans both docks: it has no other edge, and a reorder there would move tabs
+    // between docks unseen. A press in the add menu comes through React's tree, not the page's.
+    sourceAt: (target) => {
+      const header = target.closest<HTMLElement>("[data-testid='dock-header']");
+      if (merged || !header || !rootRef.current?.contains(header)) return null;
+      const tab = target.closest<HTMLElement>("[data-slot='dock-tab']");
+      const key = tab?.querySelector<HTMLElement>("[data-tab-id]")?.dataset.tabId;
+      if (tab && key)
+        return target.closest("[data-slot='dock-tab-close'], [data-audio]")
+          ? null
+          : { element: tab, item: key };
+      // By its header the whole dock goes; a fullscreen one has grown past its edge.
+      const strip = stripRef.current;
+      if (fullscreen || tabs.length === 0 || !strip || target.closest("button")) return null;
+      return { element: strip, item: null };
     },
-    onCancel: clearHeaderDrag,
-  });
-
-  // --------------------------------------------------- tab drag: reorder or move to the other edge
-  const [tabDrag, setTabDrag] = useState<{ active: boolean; candidate: DockPosition | null }>({
-    active: false,
-    candidate: null,
-  });
-  const clearTabDrag = () => setTabDrag({ active: false, candidate: null });
-
-  const stripDragProps = usePointerDrag<{ id: string }>({
-    threshold: 6,
-    begin: (event) => {
-      // Merged strips span both docks: a cross-dock reorder would silently move tabs
-      // between docks, so the merged view keeps taps only (the buttons' own clicks).
-      if (merged) return null;
-      const target = event.target as HTMLElement;
-      if (target.closest("[data-slot='dock-tab-close'], [data-audio]")) return null;
-      const id = target.closest<HTMLElement>("[data-tab-id]")?.dataset.tabId;
-      return id ? { id } : null;
-    },
-    onMove: (event, { id }) => {
-      // The gesture is tracked on the window, so the strip comes from its ref rather than
-      // from the event's target — which is wherever the pointer has travelled to.
-      const stripEl = stripRef.current;
-      if (!stripEl) return;
-      // Out of the strip (with a little slack): the gesture becomes "move to the other
-      // edge" — the same overlay as moving a dock, with the preview showing the landing.
-      // Not while fullscreen, where the move controls are put away: the drag stays a reorder.
-      const strip = stripEl.getBoundingClientRect();
-      if (!fullscreen && (event.clientY < strip.top - 20 || event.clientY > strip.bottom + 20)) {
-        setTabDrag({
-          active: true,
-          candidate: dockDropCandidate(event.clientX, event.clientY, dockHost()),
-        });
+    onMove: ({ x, y, item: key }) => {
+      const strip = stripRef.current;
+      const host = dockHost();
+      if (!strip || !host) return;
+      const { top, bottom } = strip.getBoundingClientRect();
+      // Out of the strip, with a little slack: the place at the right lies over a bottom dock's own
+      // header, and a press that slips there moves nothing. Not while fullscreen: a reorder only.
+      if (!fullscreen && (y < top - 20 || y > bottom + 20)) {
+        const now = landingRef.current;
+        // Measured once: nothing moves until it is let go.
+        const box = now?.box ?? dockLanding(host, other, key === null || tabs.length === 1);
+        const over = overLanding(box, x, y);
+        if (over !== now?.over) changeLanding({ box, over });
         return;
       }
-      setTabDrag({ active: false, candidate: null });
+      if (landingRef.current) changeLanding(null);
+      if (key === null) return;
 
       // Within the strip: live reorder against the other tabs' midpoints.
-      const tabEls = [...stripEl.querySelectorAll<HTMLElement>("[data-tab-id]")];
+      const tabEls = [...strip.querySelectorAll<HTMLElement>("[data-tab-id]")];
       const currentIds = tabEls.map((el) => el.dataset.tabId as string);
-      const others = tabEls.filter((el) => el.dataset.tabId !== id);
+      const others = tabEls.filter((el) => el.dataset.tabId !== key);
       let insertAt = others.length;
       for (let i = 0; i < others.length; i += 1) {
         const rect = others[i]!.getBoundingClientRect();
-        if (event.clientX < rect.left + rect.width / 2) {
+        if (x < rect.left + rect.width / 2) {
           insertAt = i;
           break;
         }
       }
       const nextIds = others.map((el) => el.dataset.tabId as string);
-      nextIds.splice(insertAt, 0, id);
+      nextIds.splice(insertAt, 0, key);
       if (nextIds.some((nextId, index) => nextId !== currentIds[index]))
         reorderDock(position, nextIds);
     },
-    onEnd: ({ id }, dragged) => {
-      const { active, candidate } = tabDrag;
-      clearTabDrag();
-      // A tap resolves to select here: pointer capture retargets the browser click to the
-      // strip, so the tab's own click handler never fires from a mouse press.
-      if (!dragged) {
-        const badge = badgeOf(id);
-        if (badge) badge.onShow();
-        else selectTab(id);
-        return;
-      }
-      if (!active || !candidate || candidate === tabHome(id)) return;
-      moveTab(id, candidate);
+    onDrop: ({ item: key }) => {
+      if (!landingRef.current?.over) return;
+      const host = dockHost();
+      const shownKey = key ?? activeKey;
+      if (key === null) moveDock(position, other);
+      else moveTab(key, other);
+      // The picture goes to the tab where it now stands.
+      return () =>
+        shownKey === null
+          ? null
+          : host
+              ?.querySelector(`[data-position='${other}'] [data-tab-id="${CSS.escape(shownKey)}"]`)
+              ?.closest<HTMLElement>("[data-slot='dock-tab']");
     },
-    onCancel: clearTabDrag,
+    onEnd: () => changeLanding(null),
   });
 
   // ------------------------------------------------------------------------ boundary resize
@@ -632,9 +610,6 @@ export function DockPanel({
     };
   }, [snap]);
 
-  const overlayActive = headerDrag.active || tabDrag.active;
-  const overlayCandidate = headerDrag.active ? headerDrag.candidate : tabDrag.candidate;
-
   // The strip's items: panel tabs by their panel's name and icon (DockTabIcon; the id and the
   // default app icon while no definition is registered). A docked app's tab wears its speaker
   // while the app sounds or is muted, as its sidebar row does (lib/app-audio.ts).
@@ -808,7 +783,13 @@ export function DockPanel({
         />
       )}
       {tabs.length > 0 && (
-        <CoveredPane key="tabs" ref={coveredPaneRef} cover={cover} className="min-h-0 flex-1">
+        <CoveredPane
+          key="tabs"
+          ref={coveredPaneRef}
+          cover={cover}
+          coverClassName="px-(--dock-gutter)"
+          className="min-h-0 flex-1"
+        >
           {tabs.map((tab) => {
             const key = tabKey(tab);
             const native = borrowedDockPanel(key) ?? key;
@@ -855,8 +836,6 @@ export function DockPanel({
   const settledSize = horizontal ? bottomHeight : sideWidth;
   const boxSize = horizontal ? bottomBox : dockWidthCss(preferredWidth);
 
-  // While the strip is dragged it holds the pointer, so a tap on a tab lands as the drag's end
-  // (which selects it); the kit's own selection reports keyboard moves.
   const strip = (
     <DockTabList
       ref={stripRef}
@@ -865,7 +844,6 @@ export function DockPanel({
         const el = event.currentTarget;
         if (el.scrollWidth > el.clientWidth && event.deltaX === 0) el.scrollLeft += event.deltaY;
       }}
-      {...stripDragProps}
     >
       {stripTabs.map((tab) => (
         <RowContextMenu key={tab.key} getItems={() => tabMenu(tab.key)}>
@@ -878,7 +856,7 @@ export function DockPanel({
                 data-tab-id={tab.key}
                 onClose={() => closeByKey(tab.key)}
                 closeLabel={`${S.dock.closeTab}: ${tab.label}`}
-                // A tap in a strip that is not dragged (the merged one) and the keyboard's press land here.
+                action={tab.audio && <TabSpeaker {...tab.audio} />}
                 {...(tab.badge
                   ? {
                       onClick: tab.badge.onShow,
@@ -907,7 +885,7 @@ export function DockPanel({
                     render={
                       <span
                         data-slot="waiting"
-                        className="absolute inset-0 flex items-center justify-center [&_svg]:size-3.5"
+                        className="absolute inset-0 flex items-center justify-center"
                       />
                     }
                   >
@@ -920,7 +898,6 @@ export function DockPanel({
               )}
             </span>
             <span className="min-w-0 truncate">{tab.label}</span>
-            {tab.audio !== undefined && <TabSpeaker {...tab.audio} />}
           </ContextMenuTrigger>
         </RowContextMenu>
       ))}
@@ -939,7 +916,8 @@ export function DockPanel({
       value={tabs.length > 0 ? activeKey : null}
       onHide={hide}
       onValueChange={(key) => {
-        if (key !== activeKey) selectTab(key);
+        // A tab that waits for the person opens what waits instead (its own press).
+        if (key !== activeKey && !badgeOf(key)) selectTab(key);
       }}
       rootRef={rootRef}
       fullscreen={fullscreen}
@@ -949,7 +927,7 @@ export function DockPanel({
       header={
         <DockHeader
           data-testid="dock-header"
-          {...headerDragProps}
+          {...dockDrag.props}
           className={cn("relative", !merged && !fullscreen && "cursor-grab active:cursor-grabbing")}
         >
           {(tabs.length === 0 || leaving) && (
@@ -1004,7 +982,18 @@ export function DockPanel({
       }
       handle={handle}
       overlays={
-        overlayActive && <DockDragOverlay candidate={overlayCandidate} element={dockHost()} />
+        landing &&
+        createPortal(
+          <DockDropTarget
+            data-testid="dock-landing"
+            data-pos={other}
+            box={landing.box}
+            over={landing.over}
+          >
+            {other === "right" ? S.dock.moveToRight : S.dock.moveToBottom}
+          </DockDropTarget>,
+          document.body,
+        )
       }
     >
       {bodies}
@@ -1039,9 +1028,8 @@ function DockEdge({
 
 /**
  * A docked app's speaker, just before the tab's ×, as a browser tab wears it: a speaker while the
- * app sounds, a crossed one while it is muted. A click mutes or unmutes and selects nothing. It
- * sits inside the tab's trigger, so it is a pointer target only (the trigger owns the keyboard;
- * the sidebar's row offers the same toggle as a button).
+ * app sounds, a crossed one while it is muted. A click mutes or unmutes and selects nothing. For
+ * the pointer only: the sidebar's row offers the same toggle as a button.
  */
 function TabSpeaker({
   state,
@@ -1052,33 +1040,9 @@ function TabSpeaker({
   label: string;
   onToggle: () => void;
 }) {
-  const Glyph = state === "muted" ? VolumeXIcon : Volume2Icon;
-  const stop = (event: { stopPropagation: () => void; preventDefault: () => void }) => {
-    event.stopPropagation();
-    event.preventDefault();
-  };
   return (
-    <Tooltip>
-      <TooltipTrigger
-        render={
-          // ui-allow clickable-box: for the pointer only, inside the tab's own button; the sidebar's row has the button
-          <span
-            role="button"
-            aria-label={label}
-            data-audio={state}
-            className="-me-1 flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-sm text-muted-foreground hover:bg-accent hover:text-foreground [&_svg]:pointer-events-none [&_svg]:size-3.5"
-            onPointerDown={stop}
-            onMouseDown={stop}
-            onClick={(event) => {
-              stop(event);
-              onToggle();
-            }}
-          />
-        }
-      >
-        <Glyph aria-hidden />
-      </TooltipTrigger>
-      <TooltipContent>{label}</TooltipContent>
-    </Tooltip>
+    <DockTabAction label={label} data-audio={state} onClick={onToggle}>
+      {state === "muted" ? <VolumeXIcon /> : <Volume2Icon />}
+    </DockTabAction>
   );
 }

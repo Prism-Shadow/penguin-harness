@@ -5,6 +5,8 @@ import { Dialog as DialogPrimitive } from "@base-ui/react/dialog"
 import { cva, type VariantProps } from "class-variance-authority"
 import { ImageOffIcon, XIcon } from "lucide-react"
 import { popupOfPage, portalOfPage, staysWithPage } from "../lib/page-overlays"
+import { useReturnFocus } from "../lib/return-focus"
+import { useComposedRefs } from "../lib/text"
 import { cn } from "../lib/utils"
 import { Button } from "./button"
 import { useKitStrings } from "./kit-provider"
@@ -25,12 +27,13 @@ const imageVariants = cva("pk-image relative overflow-hidden", {
 /**
  * A picture in a frame that holds its place while it loads (a quiet pulse) and says so when it
  * fails, instead of a broken-image icon. Size the frame with `className` (`aspect-video w-full`,
- * `size-24`); the picture covers it, or fits inside it with `object-contain`. `alt` is required:
+ * `size-24`); the picture covers it, or with `fit="contain"` shows whole inside it. `alt` is required:
  * pass `alt=""` for a picture that only decorates.
  */
 function Image({
   className,
   variant = "default",
+  fit = "cover",
   src,
   alt,
   onLoad,
@@ -40,6 +43,8 @@ function Image({
 }: Omit<React.ComponentProps<"img">, "alt"> &
   VariantProps<typeof imageVariants> & {
     alt: string
+    /** `cover` fills the frame and cuts the edges; `contain` shows the whole picture. */
+    fit?: "cover" | "contain"
   }) {
   const t = useKitStrings()
   const [state, setState] = React.useState<LoadState>("loading")
@@ -77,7 +82,7 @@ function Image({
             setState("error")
             onError?.(event)
           }}
-          className="pk-image-img size-full"
+          className={cn("pk-image-img size-full", fit === "contain" && "object-contain")}
           {...props}
         />
       )}
@@ -138,6 +143,7 @@ function ImageLightboxContent({
   alt,
   className,
   children,
+  ref,
   ...props
 }: Omit<DialogPrimitive.Popup.Props, "children"> & {
   src: string
@@ -148,17 +154,27 @@ function ImageLightboxContent({
   const t = useKitStrings()
   const [actual, setActual] = React.useState(false)
   const close = React.useRef<HTMLButtonElement>(null)
+  const popupRef = React.useRef<HTMLDivElement>(null)
+  // Enter on a picture just opened closes it again; the picture itself is one Tab away.
+  const { initialFocus = close } = props
+  const focus = useReturnFocus(popupRef, initialFocus)
   return (
     <PagePortal>
-      <DialogPrimitive.Backdrop data-slot="image-lightbox-overlay" className="pk-image-lightbox-overlay fixed inset-0 z-50" />
+      {/* Asked for by name: opened from a dialog or a sheet, Base UI would leave it out. */}
+      <DialogPrimitive.Backdrop
+        forceRender
+        data-slot="image-lightbox-overlay"
+        className="pk-image-lightbox-overlay fixed inset-0 z-50"
+      />
       <LightboxPopup
         data-slot="image-lightbox-content"
         aria-label={alt || t.viewImage}
         data-zoom={actual ? "actual" : "fit"}
-        // Enter on a picture just opened closes it again; the picture itself is one Tab away.
-        initialFocus={close}
+        ref={useComposedRefs(ref, popupRef)}
         className={cn("pk-image-lightbox-content fixed inset-0 z-50 flex flex-col items-center justify-center outline-none", className)}
+        {...focus}
         {...props}
+        initialFocus={initialFocus}
       >
         {/* The scrim around the picture closes it: a layer under everything else in the popup. */}
         <DialogPrimitive.Close

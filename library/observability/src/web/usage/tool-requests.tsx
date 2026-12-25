@@ -121,6 +121,9 @@ export function ToolRequests({
           })}
         </TableBody>
       </Table>
+      {totals.hasUncosted && (
+        <p className="text-sm text-muted-foreground">{S.usage.uncostedNote}</p>
+      )}
     </div>
   );
 }

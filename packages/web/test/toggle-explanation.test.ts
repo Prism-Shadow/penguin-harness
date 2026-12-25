@@ -53,8 +53,8 @@ const TOGGLE_ROW_HOMES = new Set([
  * ToggleRow / MenuToggleRow, or earns a line here in review.
  */
 const TITLED_BY_HAND: Readonly<Record<string, readonly string[]>> = {
-  "library/agent/src/web/agents/agent-settings-page.tsx": [
-    "a tool's call-description switch in its table cell; the column name repeats beside it only where the table stacks on a phone",
+  "library/agent/src/web/agents/agent-tools.tsx": [
+    "a tool's call-description switch in its form's field style: FieldLabel, its '?', the switch",
   ],
   "library/session/src/web/schedules/schedule-form-modal.tsx": [
     "the task form's Enabled switch: a name only, in the form's field style",
@@ -63,11 +63,8 @@ const TITLED_BY_HAND: Readonly<Record<string, readonly string[]>> = {
     "the add dialog pairs each input switch with its own Detect button",
     "Fast mode in the model dialog: FieldLabel and its '?' beside the switch",
   ],
-  "library/organization/src/web/company/calendar-page.tsx": [
+  "library/organization/src/web/company/calendar-event-dialog.tsx": [
     "the event form's Enabled switch: a name only, in the form's field style",
-  ],
-  "library/organization/src/web/company/tickets-page.tsx": [
-    "a toolbar filter (blocked only) beside the search box: a name only",
   ],
   "packages/ui/src/components/content/a2ui/form-fields.tsx": [
     "a form an Agent asks the user to fill: the hint is the Agent's own words to the user",

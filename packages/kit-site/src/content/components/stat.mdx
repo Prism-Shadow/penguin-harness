@@ -51,7 +51,7 @@ StatGroup
 
 `StatGroup` fits as many columns as it can, each at least 12rem wide. Set `--stat-min` to change the width.
 
-With `columns`, the stats share the row instead: at most that many equal columns, and fewer once a column would be narrower than `--stat-min`, which is 9rem here. Four tiles then become a 2 by 2 grid on a phone.
+With `columns`, the stats share the row instead: at most that many equal columns, and fewer once a column would be narrower than `--stat-min`, which is 9rem here. Four tiles then become a 2 by 2 grid on a phone, and six stand in twos.
 
 The gap is `--stat-gap`, 16px by default. Set the variable rather than a `gap-*` class, so the column widths follow it.
 
@@ -66,6 +66,14 @@ The gap is `--stat-gap`, 16px by default. Set the variable rather than a `gap-*`
 Without a variant, a stat has no box. Use it for a row of readings inside a card or a header.
 
 <ComponentPreview name="stat-plain" />
+
+## Large
+
+`size="lg"` is for the one reading a page is about, such as what the last seven days cost. Use it once on a page. What the number is measured against can follow it as a `StatUnit`.
+
+A `StatAction` here can hold the switches of what the page shows: it stands on the label’s line, or under the label where the two don’t fit. A stat narrower than 28rem has it below the text.
+
+<ComponentPreview name="stat-large" />
 
 ## Status Color
 
@@ -90,6 +98,7 @@ To count up to a new value, put an [Animated Number](/docs/components/animated-n
 | Prop        | Type                     | Default     | Description                                  |
 | ----------- | ------------------------ | ----------- | -------------------------------------------- |
 | `variant`   | `"default" \| "outline"` | `"default"` | `outline` sets the stat in its own tile.     |
+| `size` | `"default" \| "lg"` | `"default"` | `lg` is for the one reading a page is about. |
 | `className` | `string`                 | -           | Additional classes to apply to the stat.     |
 
 ### StatGroup
@@ -113,7 +122,7 @@ A unit or a suffix after the number, smaller and muted.
 
 ### StatAction
 
-A badge or a button at the top-right of the stat.
+A badge or a button at the top-right of the stat. With `size="lg"` it can hold the page’s switches.
 
 ### StatDescription
 

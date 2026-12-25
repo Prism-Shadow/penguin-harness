@@ -5,9 +5,9 @@
  * swaps those entries' file URLs for the inlined ones before the first render (main.tsx imports
  * it first). About 20 small SVGs, under 1.3 KB each.
  *
- * Plugins' own drawings (`@penguinharness--…`) and the ideas' (`idea--…`) stay files, fetched when
- * first drawn: the plugin market and the "Create with AI" dialogs draw many of
- * them, and few pages draw any.
+ * Plugins' own drawings (`@penguinharness--…`) and the ideas' (`idea--…`) come in a script of their
+ * own beside the start (lib/drawings.ts): the plugin market and the "Create with AI" dialogs draw
+ * many of them, and few pages draw any.
  */
 import { APP_ICON_FILES } from "@prismshadow/penguin-kit";
 

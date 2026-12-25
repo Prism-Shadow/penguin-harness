@@ -2,6 +2,7 @@ import * as React from "react"
 import { mergeProps } from "@base-ui/react/merge-props"
 import { useRender } from "@base-ui/react/use-render"
 import { cva, type VariantProps } from "class-variance-authority"
+import { ChevronRightIcon } from "lucide-react"
 import { hasChildElement, useAncestorFlag } from "../lib/dom-flag"
 import { textOf, truncateText, useComposedRefs } from "../lib/text"
 import { cn } from "../lib/utils"
@@ -12,14 +13,21 @@ import { part } from "../lib/part"
 /** True inside an ItemGroup, whose role="list" needs its Items to be list items. */
 const ItemGroupContext = React.createContext(false)
 
-function ItemGroup({ className, ...props }: React.ComponentProps<"div">) {
+/** A list of Items. `flush`: with no frame, its icons and words stand on the edge of the heading above. */
+function ItemGroup({
+  className,
+  flush = false,
+  ...props
+}: React.ComponentProps<"div"> & { flush?: boolean }) {
   return (
     <ItemGroupContext.Provider value={true}>
       <div
         role="list"
         data-slot="item-group"
+        data-flush={flush ? "" : undefined}
         className={cn(
-          "pk-item-group group/item-group flex w-full flex-col",
+          "pk-item-group group/item-group flex flex-col",
+          !flush && "w-full",
           className
         )}
         {...props}
@@ -104,7 +112,8 @@ const itemVariants = cva(
 /**
  * A row of media, content and actions. `interactive` is for an Item that is one target as a whole
  * and reads as a card (a ticket on a board): it takes Card's interactive recipe, the ring
- * at rest and the hover wash under the pointer.
+ * at rest and the hover wash under the pointer. `data-disabled` dims its text, and
+ * `data-highlight`, set for a moment, rings the row that a link or a search result led to.
  */
 function Item({
   className,
@@ -150,6 +159,30 @@ function Item({
   )
 }
 
+/**
+ * An Item that is one button as a whole: a row that opens what it names, over the page or beside it.
+ * A row that leads to a page is a link instead (`<Item render={<Link />}>`). Its props are the
+ * button's. In a list, wrap the rows in GlideHighlight for the hover fill.
+ */
+function ItemButton({
+  variant,
+  size,
+  className,
+  children,
+  ...props
+}: React.ComponentProps<"button"> & VariantProps<typeof itemVariants>) {
+  return (
+    <Item
+      variant={variant}
+      size={size}
+      className={cn("text-start", className)}
+      render={<button type="button" {...props} />}
+    >
+      {children}
+    </Item>
+  )
+}
+
 const itemMediaVariants = cva(
   "pk-item-media flex shrink-0 items-center justify-center [&_svg]:pointer-events-none",
   {
@@ -169,11 +202,17 @@ const itemMediaVariants = cva(
 function ItemMedia({
   className,
   variant = "default",
+  align,
   ...props
-}: React.ComponentProps<"div"> & VariantProps<typeof itemMediaVariants>) {
+}: React.ComponentProps<"div"> &
+  VariantProps<typeof itemMediaVariants> & {
+    /** In a row with a description it stands at the title's height; `"center"` keeps it in the middle, for a row whose description is its only line. */
+    align?: "center"
+  }) {
   return (
     <div
       data-slot="item-media"
+      data-align={align}
       data-variant={variant}
       className={cn(itemMediaVariants({ variant, className }))}
       {...props}
@@ -183,19 +222,40 @@ function ItemMedia({
 
 const ItemContent = part("div", "pk-item-content", "flex min-w-0 flex-1 flex-col [&+[data-slot=item-content]]:flex-none")
 
-function ItemTitle({ className, children, ...props }: React.ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="item-title"
-      className={cn(
-        "pk-item-title flex w-fit max-w-full min-w-0 items-center",
-        className
-      )}
-      {...props}
-    >
-      {truncateText(children, undefined, { titled: props.title == null })}
-    </div>
-  )
+/**
+ * The name, on one line with its full text as a title when cut. Render it as the row's link or
+ * button (`render={<button type="button" />}`): it then covers the whole row, which answers the
+ * pointer as one target, while `ItemActions` stay pressable above it.
+ */
+function ItemTitle({
+  className,
+  render,
+  children,
+  lines = 1,
+  ...props
+}: useRender.ComponentProps<"div"> & {
+  /** `2` for a title that is a sentence: it wraps once before it is cut. */
+  lines?: 1 | 2
+}) {
+  return useRender({
+    defaultTagName: "div",
+    render,
+    props: mergeProps<"div">(
+      {
+        className: cn(
+          "pk-item-title flex w-fit max-w-full min-w-0 items-center",
+          render && "pk-item-link text-start outline-none after:absolute after:inset-0 after:content-['']",
+          className
+        ),
+        children: truncateText(children, lines === 2 ? "line-clamp-2 min-w-0 text-start" : undefined, {
+          titled: props.title == null,
+          lines: lines === 2,
+        }),
+      },
+      props
+    ),
+    state: { slot: "item-title" },
+  })
 }
 
 function ItemDescription({ className, ref, ...props }: React.ComponentProps<"p">) {
@@ -217,7 +277,33 @@ function ItemDescription({ className, ref, ...props }: React.ComponentProps<"p">
   )
 }
 
-const ItemActions = part("div", "pk-item-actions", "flex items-center")
+/**
+ * The row's controls, at its end. In a narrow InsetGroup they go under the text; `beside` keeps a
+ * short button at the row's end there too.
+ */
+function ItemActions({ beside, className, ...props }: React.ComponentProps<"div"> & { beside?: boolean }) {
+  return (
+    <div
+      data-slot="item-actions"
+      data-beside={beside ? "" : undefined}
+      className={cn("pk-item-actions flex items-center", className)}
+      {...props}
+    />
+  )
+}
+
+/**
+ * The end of a row that only leads somewhere (the whole Item is the link): the count or the date
+ * given as children, then an arrow. It stays beside the text at every width.
+ */
+function ItemNext({ className, children, ...props }: React.ComponentProps<"div">) {
+  return (
+    <div data-slot="item-next" className={cn("pk-item-next", className)} {...props}>
+      {children}
+      <ChevronRightIcon aria-hidden className="rtl:-scale-x-100" />
+    </div>
+  )
+}
 
 const ItemHeader = part("div", "pk-item-header", "flex basis-full items-center justify-between")
 
@@ -225,9 +311,11 @@ const ItemFooter = part("div", "pk-item-footer", "flex basis-full items-center j
 
 export {
   Item,
+  ItemButton,
   ItemMedia,
   ItemContent,
   ItemActions,
+  ItemNext,
   ItemGroup,
   ItemSeparator,
   ItemTitle,

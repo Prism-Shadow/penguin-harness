@@ -7,8 +7,8 @@
 //   page only fades, whatever motion the pack gives it.
 // - Given a draft, sending its first message and opening a new chat stay on the chat page, so
 //   neither starts a transition; leaving for another page does.
-// - Given a pack that moves a page, switching the Agent settings tabs and the Plugins tab's
-//   sub-pages starts none: a tab is part of its page, and only a page change moves.
+// - Given a pack that moves a page, opening the parts of an Agent's page and the sub-pages of its
+//   Plugins starts none: a part belongs to its page, and only a page change moves.
 //
 // No built-in theme moves a page, so the scenarios that need one lay a pack's page tokens over the
 // theme: a duration and a pair of keyframes.
@@ -194,7 +194,7 @@ test("no built-in theme transitions a page change, and a pack that moves pages d
   await expect.poll(started).toBe(before + 1);
 });
 
-test("switching Agent settings tabs and Plugins sub-pages starts no transition", async ({
+test("opening the parts of an Agent's page and Plugins sub-pages starts no transition", async ({
   page,
 }) => {
   await provisionAndLogin(page.request, "navtabs", "password123");
@@ -204,20 +204,21 @@ test("switching Agent settings tabs and Plugins sub-pages starts no transition",
   const { started } = await watchTransitions(page);
   await page.goto("/agents/default_agent");
   await givePagesMotion(page);
-  const tab = (name) => page.getByRole("tab", { name, exact: true });
-  await expect(tab("概览")).toHaveAttribute("aria-selected", "true");
-  for (const name of [
-    "系统提示词",
-    "运行参数",
-    "工具",
-    "记忆",
-    "密钥保险柜",
-    "定时任务",
-    "API",
-    "插件",
+  const title = page.getByRole("heading", { level: 1 });
+  const trail = page.getByRole("navigation", { name: "面包屑" });
+  for (const [part, name] of [
+    ["prompt", "指令"],
+    ["runtime", "运行参数"],
+    ["tools", "工具"],
+    ["memory", "记忆"],
+    ["vault", "密钥"],
+    ["schedules", "定时任务"],
+    ["api", "API"],
+    ["plugins", "插件"],
   ]) {
-    await tab(name).click();
-    await expect(tab(name)).toHaveAttribute("aria-selected", "true");
+    await page.locator(`main a[href$="tab=${part}"]`).click();
+    await expect(title).toHaveText(name);
+    if (part !== "plugins") await trail.getByRole("link", { name: "General Agent" }).click();
   }
   const subPages = page.getByRole("radiogroup", { name: "插件的子页面" });
   for (const name of ["技能", "钩子", "工作台", "插件"]) {

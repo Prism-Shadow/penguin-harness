@@ -9,8 +9,7 @@ import { useRef, type ReactNode } from "react";
 
 import { Button, StatusIcon, cn } from "@prismshadow/penguin-kit";
 import { TriangleAlertIcon } from "lucide-react";
-import type { Failure } from "@prismshadow/penguin-ui";
-import type { InstallStage } from "@prismshadow/penguin-web/internal";
+import type { Failure, InstallStage } from "@prismshadow/penguin-web/internal";
 import { S, failureWords } from "@prismshadow/penguin-web/internal";
 import { usePresence, useSwapFade } from "@prismshadow/penguin-library-workspace/web/motion";
 import type { DownloadProgress } from "./install-progress";
@@ -115,22 +114,22 @@ export function InstallFailureNote({
         </span>
       </span>
       {onOpenSources !== undefined && (
-        <Button variant="link" size="sm" className="h-auto px-0" onClick={onOpenSources}>
+        <Button variant="link" size="sm" onClick={onOpenSources}>
           {words.sourcesSettings}
         </Button>
       )}
       {onConfigureWithAi !== undefined && (
-        <Button variant="link" size="sm" className="h-auto px-0" onClick={onConfigureWithAi}>
+        <Button variant="link" size="sm" onClick={onConfigureWithAi}>
           {words.configureWithAi}
         </Button>
       )}
       {onImportFile !== undefined && (
-        <Button variant="link" size="sm" className="h-auto px-0" onClick={onImportFile}>
+        <Button variant="link" size="sm" onClick={onImportFile}>
           {words.importFromFile}
         </Button>
       )}
       {onDismiss !== undefined && (
-        <Button variant="link" size="sm" className="h-auto px-0" onClick={onDismiss}>
+        <Button variant="link" size="sm" onClick={onDismiss}>
           {words.dismiss}
         </Button>
       )}

@@ -148,6 +148,7 @@ function QuestionnaireProgress(p: React.ComponentProps<typeof QuestionnairePrimi
       data-slot="questionnaire-progress"
       aria-label={t.questionnaireProgressLabel}
       className={cn(
+        // ui-allow hand-size: room for the longest count, so the line keeps its place
         "pk-questionnaire-progress min-h-[1lh] w-fit min-w-[14ch] font-medium text-muted-foreground",
         className
       )}

@@ -21,7 +21,7 @@ import {
 import type { SidebarActiveSessionStore } from "./active-session-store";
 import { GradualRows, WaitingRow, useDrawn } from "./gradual-rows";
 import { rowSet } from "./list-motion";
-import { SidebarSessionRow } from "./main-session-row";
+import { RowsOfList, SidebarSessionRow } from "./main-session-row";
 import type { useMainSidebarAgentNameById } from "./main-sidebar-agent-name-by-id";
 
 type RowBaseProps = Omit<
@@ -119,7 +119,9 @@ export const SessionRows = memo(
     const { rows, withAgentHint, drag } = shown;
     const { dragSession, dropHint, pinnedSessions } = from;
     const order = rows.map((s) => s.sessionId);
-    const layoutDependency = rowSet(order);
+    const set = rowSet(order);
+    // What one row says anew, or another order, is nothing to the motion of the others.
+    const ofList = useMemo(() => ({ ids: new Set(order), set }), [set]);
     const dragging = drag !== undefined && dragSession?.scope === drag.scope ? dragSession : null;
     if (drag !== undefined) {
       for (const s of rows) {
@@ -127,41 +129,42 @@ export const SessionRows = memo(
       }
     }
     return (
-      // A search filters instantly: no motion on what the person is typing.
-      <GradualRows order={order} instant={from.searching}>
-        {rows.map((s) => {
-          // Manual-sort drag wiring (never while searching — a filtered view is not the real
-          // order). A drop stays within its own scope AND its own pin partition: dragging can
-          // reorder but never pin or unpin.
-          const samePartition =
-            dragging !== null &&
-            dragging.id !== s.sessionId &&
-            pinnedSessions.has(dragging.id) === pinnedSessions.has(s.sessionId);
-          const dropEdge =
-            samePartition && dropHint !== null && dropHint.id === s.sessionId
-              ? dropHint.after
-                ? ("below" as const)
-                : ("above" as const)
-              : null;
-          return (
-            <RowPlace
-              key={s.sessionId}
-              layoutDependency={layoutDependency}
-              activeSessionStore={from.activeSessionStore}
-              sessionSeen={from.sessionSeen}
-              s={s}
-              pinned={pinnedSessions.has(s.sessionId)}
-              gone={from.gone.has(s.sessionId)}
-              {...(withAgentHint
-                ? { agentHint: from.agentNameById.get(s.agentId) ?? s.agentId }
-                : {})}
-              {...(drag !== undefined ? { draggable: true, ...from.drag, dropEdge } : {})}
-              onOpen={from.openSession}
-              acts={from.rowActs}
-            />
-          );
-        })}
-      </GradualRows>
+      <RowsOfList value={ofList}>
+        {/* A search filters instantly: no motion on what the person is typing. */}
+        <GradualRows order={order} instant={from.searching}>
+          {rows.map((s) => {
+            // Manual-sort drag wiring (never while searching — a filtered view is not the real
+            // order). A drop stays within its own scope AND its own pin partition: dragging can
+            // reorder but never pin or unpin.
+            const samePartition =
+              dragging !== null &&
+              dragging.id !== s.sessionId &&
+              pinnedSessions.has(dragging.id) === pinnedSessions.has(s.sessionId);
+            const dropEdge =
+              samePartition && dropHint !== null && dropHint.id === s.sessionId
+                ? dropHint.after
+                  ? ("below" as const)
+                  : ("above" as const)
+                : null;
+            return (
+              <RowPlace
+                key={s.sessionId}
+                activeSessionStore={from.activeSessionStore}
+                sessionSeen={from.sessionSeen}
+                s={s}
+                pinned={pinnedSessions.has(s.sessionId)}
+                gone={from.gone.has(s.sessionId)}
+                {...(withAgentHint
+                  ? { agentHint: from.agentNameById.get(s.agentId) ?? s.agentId }
+                  : {})}
+                {...(drag !== undefined ? { draggable: true, ...from.drag, dropEdge } : {})}
+                onOpen={from.openSession}
+                acts={from.rowActs}
+              />
+            );
+          })}
+        </GradualRows>
+      </RowsOfList>
     );
   },
   (a, b) => a.from === b.from && saysTheSame(a.shown, b.shown),

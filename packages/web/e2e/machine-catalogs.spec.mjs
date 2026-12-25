@@ -297,9 +297,8 @@ test("the market writes a machine's server modules into this server's Project ta
   const only = page.locator('[data-plugin="office-only"]');
   await expect(only).toContainText("Office");
   await only.locator("[data-store-open]").click();
-  await page
-    .getByRole("button", { name: "Uninstall from server · office-only", exact: true })
-    .click();
+  await page.getByRole("button", { name: "More actions for office-only", exact: true }).click();
+  await page.getByRole("menuitem", { name: /^Uninstall from server/ }).click();
   const confirm = page.getByRole("dialog", {
     name: "Uninstall office-only from the server",
     exact: true,
@@ -454,10 +453,12 @@ test("workbench avatars identify distinct Agents on the same machine", async ({ 
       await expect(owner.locator('[data-slot="agent-mascot"]')).toBeAttached();
       await expect(owner).toHaveText("");
     }
-    const picture = tile("office:default_agent/review").locator("[data-workbench-owner] img");
+    // The Agent's avatar on the corner: the app's own drawing in the same mark is a picture too.
+    const avatar = (key) => tile(key).locator("[data-workbench-owner] [data-agent-avatar]");
+    const picture = avatar("office:default_agent/review").locator("img");
     await expect(picture).toHaveAttribute("src", picturePath);
     await expect.poll(() => picture.evaluate((img) => img.naturalWidth)).toBe(1);
-    await expect(tile("office:writer/review").locator("[data-workbench-owner] svg")).toBeVisible();
+    await expect(avatar("office:writer/review").locator("svg")).toBeVisible();
     for (const id of [
       "office:default_agent/desk",
       "default_agent/notes",

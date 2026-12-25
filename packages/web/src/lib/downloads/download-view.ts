@@ -1,5 +1,5 @@
 /**
- * One download as the surface that started it shows it in place — Settings › Backup & move's
+ * One download as the surface that started it shows it in place — Settings › Storage & backup's
  * row, through the plugin face's `useDownload` — read from the app's one list, so the row and the
  * download panel never disagree: no second record, no second notification. The failure is in
  * the panel's own words (download-words.ts), in the language on screen.

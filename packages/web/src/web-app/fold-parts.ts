@@ -61,7 +61,7 @@ function ways({
     [".pk-sidebar-container", { at: (fold) => ({ width: `${edge(fold)}px` }) }],
     // What only one state shows is gone, or there, a little after the edge has passed over it.
     [
-      '.pk-sidebar-container [data-only="open"]:not(.sidebar-foot > *)',
+      '.pk-sidebar-container [data-only="open"]:not([data-slot="sidebar-split-row"] > *)',
       { at: (fold) => ({ opacity: Math.max(0, fold * 1.8 - 0.8) }), bends: [0.8 / 1.8] },
     ],
     [
@@ -75,7 +75,7 @@ function ways({
     ],
     // Rows both states show: as long as the edge leaves them.
     [
-      "[data-fold-rows] [data-icon-cell]",
+      "[data-keep-rows] [data-icon-cell]",
       {
         at: (fold) => ({
           width: `calc(100% * ${fold} + ${(hidden - gap * 2) * (1 - fold)}px)`,
@@ -94,7 +94,7 @@ function ways({
     ],
     // The page's surface comes up over the sidebar's and the line; over a wallpaper the sidebar's goes.
     [".shell-ground", { at: (fold) => ({ opacity: 1 - fold }) }],
-    ['[data-variant="flat"] .shell-card', { at: (fold) => ({ opacity: fold }) }],
+    ["[data-wallpaper] .shell-card", { at: (fold) => ({ opacity: fold }) }],
     [
       ".pk-page-bar-row > .pk-page-header > :is(.pk-page-header-media, .pk-page-header-content)",
       { at: (fold) => ({ insetInlineStart: title(fold) }), bends: titleBends },

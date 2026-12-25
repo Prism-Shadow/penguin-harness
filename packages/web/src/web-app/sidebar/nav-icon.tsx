@@ -6,7 +6,7 @@
  *   2026-12-24), as it does in the dock and the search. `pageApp` says which pages have one.
  * - The other destinations (a company page, a page some module adds) use Kubai's layered colour
  *   style, each in its own accent, so places read apart at a glance. A page names its icon in its
- *   data (`PageData.icon`, a name of the UI package's registry); `destinationIcon` maps that name
+ *   data (`PageData.icon`, a name like `robot`); `destinationIcon` maps that name
  *   to the Kubai drawing, and a name it does not know gets the plain app window.
  * - Controls (new chat, the last conversation, the sidebar toggle, back and forward) use Kubai's
  *   line style, in the text colour.
@@ -55,7 +55,7 @@ interface Destination {
   color: string;
 }
 
-/** Registry name (the UI package's `ICONS` keys a page names) → its destination drawing. */
+/** The name a page gives its icon → its destination drawing. */
 // ui-allow fixed-color: each destination's own accent, which tells it from its neighbours in any theme
 const DESTINATIONS: Readonly<Record<string, Destination>> = {
   robot: { icon: BotIcon, color: "#8B5CF6" },
