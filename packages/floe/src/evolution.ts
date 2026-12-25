@@ -257,11 +257,17 @@ export function evolutionPart(props: FloeEvolutionProps): "whole" | "result" | "
 
 /**
  * Why the lesson of a better result was not kept, as far as the report shows it: the check got
- * worse, or there is none, because the run ended before it was over.
+ * worse, it did not rise by enough, or there is none, because the run ended before it was over.
  */
-export function whyNotSaved(props: FloeEvolutionProps): "worse" | "unfinished" | undefined {
+export function whyNotSaved(
+  props: FloeEvolutionProps,
+): "worse" | "little" | "unfinished" | undefined {
   if (!betterOnly(props)) return undefined;
-  return props.check === undefined ? "unfinished" : worseOnCheck(props) ? "worse" : undefined;
+  const { check } = props;
+  if (check === undefined) return "unfinished";
+  if (worseOnCheck(props)) return "worse";
+  const scored = check.from !== undefined && check.to !== undefined;
+  return scored && check.kind === "sibling" ? "little" : undefined;
 }
 
 /** The first and the deciding total: that of the result in use, or in an older report the last. */
@@ -320,16 +326,30 @@ export const worseOnCheck = (props: FloeEvolutionProps): boolean => {
 
 const RUNNING: Record<FloeLang, Record<Exclude<FloeEvolutionPhase, "done">, string>> = {
   en: {
-    baseline: "Self-evolution is running: doing the task as the Agent does it today.",
-    review: "Self-evolution is running: scoring the first answer.",
-    optimize: "Self-evolution is running: turning the lost points into a lesson.",
-    verify: "Self-evolution is running: redoing the task and comparing both versions.",
+    baseline: "RSI Loop is running: first try.",
+    review: "RSI Loop is running: scoring.",
+    optimize: "RSI Loop is running: improving.",
+    verify: "RSI Loop is running: retesting.",
   },
   zh: {
-    baseline: "自进化进行中：先按现在的水平完成任务。",
-    review: "自进化进行中：正在给初版评分。",
-    optimize: "自进化进行中：把丢分的原因总结成经验。",
-    verify: "自进化进行中：正在带着经验重做，并比较两个版本。",
+    baseline: "RSI Loop 进行中：正在做初版。",
+    review: "RSI Loop 进行中：正在打分。",
+    optimize: "RSI Loop 进行中：正在改进。",
+    verify: "RSI Loop 进行中：正在重考。",
+  },
+};
+
+/** What became of the lesson behind a better result, and why. */
+const NOT_SAVED: Record<FloeLang, Record<NonNullable<ReturnType<typeof whyNotSaved>>, string>> = {
+  en: {
+    worse: " What worked here did not help on another task, so it was not saved.",
+    little: " What worked here did not help enough on another task, so it was not saved.",
+    unfinished: " The check of what worked here was not finished, so it was not saved.",
+  },
+  zh: {
+    worse: "这次有效的做法放到另一道题上没有帮助，没有保存。",
+    little: "这次有效的做法放到另一道题上帮助不够大，没有保存。",
+    unfinished: "对这次做法的检验没有做完，没有保存。",
   },
 };
 
@@ -348,12 +368,12 @@ export function evolutionSentence(props: FloeEvolutionProps, lang: FloeLang): st
   const inside = scores === "" ? "" : zh ? `（${scores}）` : ` (${scores})`;
   const { from, to } = props.agent ?? {};
   const stays =
-    from === undefined ? "" : zh ? `Agent 保持 v${from}。` : ` The Agent stays on v${from}.`;
+    from === undefined ? "" : zh ? `Agent 保持 v${from}。` : ` The Agent stays at v${from}.`;
   if (part === "result") {
     // True while the next step runs, once it is over, and if the run never got there.
     return zh
-      ? `提高已得到确认${inside}。下一步是检验这次的做法对其他任务是否也有帮助，之后才决定 Agent 要不要升级。`
-      : `The gain is confirmed${inside}. The next step is to check whether this also helps on other tasks; whether the Agent is upgraded is decided after that.`;
+      ? `提高已得到确认${inside}。接下来换一道题检验这次的做法，再决定 Agent 要不要升级。`
+      : `The gain is confirmed${inside}. Next, what worked here is tried on another task. That decides whether the Agent upgrades.`;
   }
   switch (props.outcome) {
     case "improved": {
@@ -371,27 +391,18 @@ export function evolutionSentence(props: FloeEvolutionProps, lang: FloeLang): st
             : ` The Agent moved up from v${from} to v${to}.`;
       if (part === "version" && version !== "") return version.trim();
       return zh
-        ? `这次考得更好${rise}。${version}`
-        : `It scored higher this time${rise}.${version}`;
+        ? `新结果考得更好${rise}。${version}`
+        : `The new result did better${rise}.${version}`;
     }
     case "rolled_back": {
       if (betterOnly(props)) {
         const why = whyNotSaved(props);
-        const lost =
-          why === undefined
-            ? ""
-            : why === "worse"
-              ? zh
-                ? "这次有效的做法放到另一道题上没有帮助，没有保存。"
-                : " What worked here did not help on another task, so it was not saved."
-              : zh
-                ? "对这次做法的检验没有做完，没有保存。"
-                : " The check of what worked here was not finished, so it was not saved.";
+        const lost = why === undefined ? "" : NOT_SAVED[lang][why];
         if (part === "version" && stays !== "") return `${stays}${lost}`.trim();
         const better =
           props.task === undefined
             ? zh
-              ? "你拿到的结果更好了"
+              ? "你拿到了更好的结果"
               : "You have a better result"
             : zh
               ? "更难的那道题做得更好了"
@@ -401,19 +412,14 @@ export function evolutionSentence(props: FloeEvolutionProps, lang: FloeLang): st
       if (worseOnCheck(props)) {
         const again = props.check?.kind === "retest";
         return zh
-          ? `本题得分更高${inside}，但${again ? "再测一次变低了" : "同类题变差了"}。${stays}`
-          : `It scored higher here${inside} but lower ${again ? "when tested again" : "on a similar task"}.${stays}`;
+          ? `这道题做得更好${inside}，但${again ? "再测一次变低了" : "换一道题变差了"}。${stays}`
+          : `Better on this task${inside} but worse ${again ? "when tested again" : "on another"}.${stays}`;
       }
-      // With two judges a run can be refused although the mean rose and the check held.
-      const totals = props.scores.find((score) => score.total)?.values ?? [];
-      if (total !== null && Math.max(...totals.map((value) => value ?? 0)) > total.from) {
-        return zh
-          ? `提高没有得到确认${inside}。${stays}`
-          : `The gain was not confirmed${inside}.${stays}`;
-      }
+      // Whether nothing scored higher or judges refused what did, the user gets the same: the
+      // scores beside the sentence tell the two apart.
       return zh
-        ? `这次没有考得更好${inside}。${stays}`
-        : `It did not score higher this time${inside}.${stays}`;
+        ? `这次没有确认更好的版本${inside}。${stays}`
+        : `No better version was confirmed this time${inside}.${stays}`;
     }
     case "kept":
       // Full marks say what this review found, not that the answer is beyond question.
@@ -424,6 +430,6 @@ export function evolutionSentence(props: FloeEvolutionProps, lang: FloeLang): st
       }
       return zh ? `未作改动。${stays}` : `Nothing was changed.${stays}`;
     default:
-      return zh ? "自进化已结束。" : "The self-evolution run is over.";
+      return zh ? "RSI Loop 已结束。" : "RSI Loop has finished.";
   }
 }

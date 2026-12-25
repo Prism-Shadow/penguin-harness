@@ -1,10 +1,10 @@
 /**
- * A run of Self-Evolution Mode as one object: did the Agent get better, by how much, which
+ * A run of the RSI Loop as one object: did the Agent get better, by how much, which
  * version is it on, and what did it learn — in that order, before anything else.
  *
  * The outcome is said the same way whatever it is: one quiet tag, one sentence, one size, one
- * place. "Rolled back" is as plain as "Upgraded", because a run that found nothing to keep is a
- * normal result and not a footnote. Only the colour and the words differ.
+ * place. "No upgrade" is as plain as "Upgraded", because a run that found nothing to keep is a
+ * normal result and neither a footnote nor a warning.
  *
  * Then the gain: the score before and after, and what is better in plain words. What the reader
  * needs to believe it follows: that every point is an opinion when nothing was measured, the
@@ -45,7 +45,7 @@ type Outcome = Exclude<EvolutionState, "running" | "result"> | "better";
 const OUTCOME: Readonly<Record<Outcome, ToneName>> = {
   better: "success",
   improved: "success",
-  rolled_back: "attention",
+  rolled_back: "neutral",
   kept: "neutral",
 };
 
@@ -118,7 +118,7 @@ export function EvolutionCard({
     state === "running"
       ? undefined
       : versionOnly && view.betterOnly
-        ? "kept"
+        ? "rolled_back"
         : state === "result" || view.betterOnly
           ? "better"
           : state;
@@ -183,7 +183,11 @@ export function EvolutionCard({
       {undone && <div>{e.undone}</div>}
       {view.betterOnly && (
         <div>
-          {view.notSaved === "unfinished" ? e.notChecked : e.notSaved(view.notSaved && check?.kind)}
+          {view.notSaved === "unfinished"
+            ? e.notChecked
+            : view.notSaved === "little"
+              ? e.tooLittle
+              : e.notSaved(view.notSaved && check?.kind)}
         </div>
       )}
       {harder && <div>{e.harder(task)}</div>}
