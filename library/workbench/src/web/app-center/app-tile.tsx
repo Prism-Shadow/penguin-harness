@@ -454,6 +454,7 @@ export function FolderCard({
         {last.current !== null && (
           <PopoverContent
             id={folderPanelId(id)}
+            variant="surface"
             side={side}
             collisionAvoidance={{ side: "shift" }}
             initialFocus={() => usedCard() ?? true}

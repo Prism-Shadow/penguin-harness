@@ -1,16 +1,9 @@
 {
   "findings": {},
   "allowed": {
-    "library/model/src/web/model-picker/model-picker-list.tsx raw-control": {
-      "a line of the listbox above.": ["role=\"option\""],
-      "only the lines in sight are here, which the kit's lists cannot do.": ["role=\"listbox\""]
-    },
     "library/model/src/web/model-picker/model-picker-panel.tsx raw-control": {
       "see the tablist it is in.": ["role=\"tab\""],
-      "the kit's Tabs own their panels; these choose what one list shows.": ["role=\"tablist\""],
-      "the list draws only its lines in sight, which the kit's Command cannot.": [
-        "role=\"combobox\""
-      ]
+      "the kit's Tabs own their panels; these choose what one list shows.": ["role=\"tablist\""]
     },
     "library/organization/src/web/company/path-capsule.tsx raw-control": {
       "a capsule inside running text, at the sentence's size and on its baseline; no kit control sits inline in prose": [

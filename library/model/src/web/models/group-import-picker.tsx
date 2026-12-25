@@ -123,7 +123,10 @@ export function ImportPickList({
                 onCheckedChange={(on) => setOne(id, on)}
               />
               <ItemContent>
-                <FieldLabel htmlFor={`${rowId}-${i}`} className="w-full min-w-0 font-mono font-normal">
+                <FieldLabel
+                  htmlFor={`${rowId}-${i}`}
+                  className="w-full min-w-0 font-mono font-normal"
+                >
                   <ModelMark provider="" modelId={id} name={id} />
                   {/* Room for a version and a size before "-instruct": "3.1-8b-instruct". */}
                   <Truncate position="middle" tail={18} className="flex-1">

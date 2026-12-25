@@ -39,6 +39,7 @@ import {
   EmptyMedia,
   EmptyTitle,
   Kbd,
+  PopupSide,
   SearchInput,
   cn,
   listboxField,
@@ -58,12 +59,6 @@ import {
 } from "./model-picker-logic";
 import { PickerList, type PickerListHandle } from "./model-picker-list";
 import { ROW, type ModelPicker, type ModelPickerOptions } from "./use-model-picker";
-
-/**
- * The left side's ground and the quiet text on it: the sidebar's, one step darker than the list. In
- * dark a popup lies two planes above the sidebar, so there it is halfway between them.
- */
-const GROUND = "bg-sidebar/50 [--muted-foreground:var(--sidebar-muted-foreground)]";
 
 export interface ModelPickerPanelProps extends Omit<
   ModelPickerOptions,
@@ -330,21 +325,23 @@ export function ModelPickerPanel({
         ) : null}
         {!solo && !sheet && (manage || foot) ? (
           <Fragment>
-            <div className={cn(GROUND, "flex min-h-11 items-center border-e border-t px-1.5")}>
-              {manage && (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  align="start"
-                  onClick={() => openModels()}
-                  className="gap-2 text-muted-foreground"
-                >
-                  <span className="grid size-4.5 shrink-0 place-items-center">
-                    <Settings2Icon />
-                  </span>
-                  {S.modelPicker.manage}
-                </Button>
-              )}
+            <div className="grid min-h-11 border-e border-t">
+              <PopupSide className="flex items-center px-1.5">
+                {manage && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    align="start"
+                    onClick={() => openModels()}
+                    className="gap-2 text-muted-foreground"
+                  >
+                    <span className="grid size-4.5 shrink-0 place-items-center">
+                      <Settings2Icon />
+                    </span>
+                    {S.modelPicker.manage}
+                  </Button>
+                )}
+              </PopupSide>
             </div>
             {foot && (
               <div className="flex min-h-11 flex-wrap items-center border-t px-1.5 py-1.5">
@@ -372,23 +369,25 @@ function Rail({
 }) {
   const scroller = useScrollFade<HTMLDivElement>(sheet ? "x" : "y");
   return (
-    <div ref={ref} className={cn(GROUND, "grid min-h-0 min-w-0", sheet ? "border-b" : "border-e")}>
-      <div
-        ref={scroller}
-        // ui-allow raw-control: the kit's Tabs own their panels; these choose what one list shows.
-        role="tablist"
-        aria-label={S.modelPicker.providers}
-        aria-orientation={sheet ? "horizontal" : "vertical"}
-        onKeyDown={onKeyDown}
-        className={cn(
-          "no-scrollbar flex p-1.5 [--scroll-fade-size:--spacing(6)]",
-          sheet
-            ? "scroll-px-8 gap-1 overflow-x-auto overscroll-x-contain scroll-fade-x"
-            : "min-h-0 scroll-py-8 flex-col gap-px overflow-y-auto overscroll-contain scroll-fade-y",
-        )}
-      >
-        {children}
-      </div>
+    <div ref={ref} className={cn("grid min-h-0 min-w-0", sheet ? "border-b" : "border-e")}>
+      <PopupSide className="grid min-h-0 min-w-0">
+        <div
+          ref={scroller}
+          // ui-allow raw-control: the kit's Tabs own their panels; these choose what one list shows.
+          role="tablist"
+          aria-label={S.modelPicker.providers}
+          aria-orientation={sheet ? "horizontal" : "vertical"}
+          onKeyDown={onKeyDown}
+          className={cn(
+            "no-scrollbar flex p-1.5 [--scroll-fade-size:--spacing(6)]",
+            sheet
+              ? "scroll-px-8 gap-1 overflow-x-auto overscroll-x-contain scroll-fade-x"
+              : "min-h-0 scroll-py-8 flex-col gap-px overflow-y-auto overscroll-contain scroll-fade-y",
+          )}
+        >
+          {children}
+        </div>
+      </PopupSide>
     </div>
   );
 }
