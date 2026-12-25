@@ -54,7 +54,9 @@ describe("the Agent in the row under the message box", () => {
 
 describe("the framed Agents list", () => {
   it("takes the card fill with its border", () => {
-    expect(source("../agents/agents-page.tsx")).toContain('framed && "rounded-xl border bg-card"');
+    expect(source("../agents/agents-page.tsx")).toContain(
+      'variant={framed ? "outline" : "default"}',
+    );
   });
 });
 

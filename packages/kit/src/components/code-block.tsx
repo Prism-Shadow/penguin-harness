@@ -155,19 +155,22 @@ function CodeBlockCopyButton({
 /**
  * The code. While it overflows (a long line, a capped height) it is a tab stop so the keyboard
  * can scroll it, with an inset ring; a well that fits stays out of the tab order. A `tabIndex`
- * you pass wins.
+ * you pass wins. `prose` is for words that are no code, such as the prompt that is
+ * sent to a model: the page's font, and long lines wrap.
  */
 function CodeBlockContent({
   className,
   children,
   style,
-  wrap = false,
+  prose = false,
+  wrap = prose,
   lineNumbers = false,
   startLine = 1,
   ref,
   tabIndex,
   ...props
 }: React.ComponentProps<"pre"> & {
+  prose?: boolean
   wrap?: boolean
   lineNumbers?: boolean
   startLine?: number
@@ -178,22 +181,24 @@ function CodeBlockContent({
   // the re-flowed code fades in, instead of the lines jumping.
   useSwapAnimation(swapRef, wrap, { height: true })
   const composedRef = useComposedRefs(scrollRef, swapRef, ref)
+  const Text = prose ? "span" : "code"
   return (
     <pre
       ref={composedRef}
       data-slot="code-block-content"
       data-wrap={wrap || undefined}
       data-numbered={lineNumbers || undefined}
-      dir="ltr"
+      dir={prose ? "auto" : "ltr"}
       tabIndex={tabIndex}
       style={{ counterReset: `line ${startLine - 1}`, ...style }}
       className={cn(
-        "pk-code-block-content min-h-0 min-w-0 scrollbar-thin overflow-auto text-start font-mono data-wrap:wrap-anywhere data-wrap:whitespace-pre-wrap",
+        "pk-code-block-content min-h-0 min-w-0 scrollbar-thin overflow-auto text-start data-wrap:wrap-anywhere data-wrap:whitespace-pre-wrap",
+        prose ? "font-sans" : "font-mono",
         className
       )}
       {...props}
     >
-      <code
+      <Text
         data-slot="code-block-code"
         className="pk-code-block-code grid min-h-lh min-w-max content-start in-data-numbered:grid-cols-[auto_1fr] in-data-wrap:min-w-0"
       >
@@ -205,7 +210,7 @@ function CodeBlockContent({
                 <CodeBlockLine key={index}>{line}</CodeBlockLine>
               ))
           : children}
-      </code>
+      </Text>
     </pre>
   )
 }

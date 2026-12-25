@@ -313,10 +313,7 @@ export function ChatOrZipImportDialog<T>({
                     onValueChange={(files) => onPickFile(files[0])}
                     onFileReject={() => setUploadError(S.agentPlugins.importNotZip)}
                   >
-                    <FileUploadDropzone
-                      id={pickId}
-                      className="gap-2 rounded-lg border border-dashed p-6"
-                    >
+                    <FileUploadDropzone id={pickId} className="gap-2 p-6">
                       {uploading ? (
                         <Spinner />
                       ) : (

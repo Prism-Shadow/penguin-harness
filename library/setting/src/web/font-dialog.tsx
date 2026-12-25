@@ -514,9 +514,8 @@ const FontRow = memo(function FontRow({
       className={cn(
         // A row out of sight is not drawn, so its font is not read either.
         "h-10 justify-between scroll-my-6 [contain-intrinsic-size:auto_2.5rem] [content-visibility:auto]",
-        selected
-          ? "font-medium group-focus-visible/list:outline-2 group-focus-visible/list:-outline-offset-2 group-focus-visible/list:outline-ring"
-          : "hover:bg-muted/50",
+        selected &&
+          "font-medium group-focus-visible/list:outline-2 group-focus-visible/list:-outline-offset-2 group-focus-visible/list:outline-ring",
       )}
     >
       <span className="min-w-0 truncate">

@@ -7,7 +7,7 @@
  */
 import { useRef, type ReactNode } from "react";
 
-import { Button, StatusIcon, cn } from "@prismshadow/penguin-kit";
+import { Button, CornerMark, StatusIcon, cn } from "@prismshadow/penguin-kit";
 import { TriangleAlertIcon } from "lucide-react";
 import type { Failure, InstallStage } from "@prismshadow/penguin-web/internal";
 import { S, failureWords } from "@prismshadow/penguin-web/internal";
@@ -76,12 +76,11 @@ function InstallMark({ mark }: { mark: "running" | "failed" | "done" | null }) {
   useSwapFade(ref, shown);
   if (!mounted) return null;
   return (
-    <span ref={ref} className="absolute -start-1.5 -top-1.5 flex rounded-full bg-background">
+    <CornerMark ref={ref} corner="top-start" size="lg">
       <StatusIcon
         status={shown === "running" ? "running" : shown === "failed" ? "warning" : "success"}
-        className="size-4"
       />
-    </span>
+    </CornerMark>
   );
 }
 

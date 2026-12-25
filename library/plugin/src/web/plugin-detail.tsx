@@ -61,11 +61,12 @@ import {
   EmptyTitle,
   FileIcon,
   FindBar,
+  FindBarControls,
+  FindBarInput,
   Fold,
   FoldContent,
   FoldTrigger,
-  FindBarControls,
-  FindBarInput,
+  IconText,
   Image,
   ImageLightbox,
   ImageLightboxContent,
@@ -78,6 +79,7 @@ import {
   ItemGroup,
   ItemMedia,
   ItemTitle,
+  Link,
   Markdown,
   Popover,
   PopoverContent,
@@ -91,9 +93,9 @@ import {
   SectionHeader,
   SectionTitle,
   Sheet,
+  SheetBody,
   SheetContent,
   SheetFooter,
-  SheetBody,
   SheetTitle,
   Skeleton,
   Tabs,
@@ -487,7 +489,7 @@ export function PluginDetailSections({
           }}
           className="flex min-h-0 flex-1 flex-col gap-0"
         >
-          <TabsList variant="line" className="w-full justify-start border-b px-4">
+          <TabsList variant="line" ruled className="px-4">
             <TabsTrigger value="overview">{S.plugins.detailOverview}</TabsTrigger>
             <TabsTrigger value="files">{S.plugins.detailFiles}</TabsTrigger>
           </TabsList>
@@ -782,17 +784,17 @@ function includedParts(
 /** A link out of the app with its name: a new tab that keeps no handle on this one. */
 function FactLink({ href, label, icon: Icon }: { href: string; label: string; icon: LucideIcon }) {
   return (
-    <a
-      href={href}
-      target="_blank"
-      rel="noopener noreferrer"
-      data-tooltip={href}
-      data-tooltip-extra
-      className="inline-flex items-center gap-1.5 text-foreground underline decoration-muted-foreground/50 underline-offset-2 hover:decoration-foreground [&>svg]:size-3.5 [&>svg]:shrink-0 [&>svg]:text-muted-foreground"
-    >
-      <Icon aria-hidden />
-      {label}
-    </a>
+    <IconText icon={<Icon aria-hidden className="text-muted-foreground" />}>
+      <Link
+        href={href}
+        target="_blank"
+        rel="noopener noreferrer"
+        data-tooltip={href}
+        data-tooltip-extra
+      >
+        {label}
+      </Link>
+    </IconText>
   );
 }
 
@@ -973,7 +975,7 @@ function ReaderControls({ reader }: { reader: Reader }) {
                   key={i}
                   variant="ghost"
                   size="sm"
-                  className="h-auto justify-start py-1 text-start font-normal whitespace-normal"
+                  align="start"
                   style={{ paddingInlineStart: `${0.5 + (heading.depth - 1) * 0.75}rem` }}
                   onClick={() => {
                     heading.el.scrollIntoView({ block: "start" });
@@ -991,7 +993,7 @@ function ReaderControls({ reader }: { reader: Reader }) {
         <FindBar
           {...reader.find}
           onClose={() => reader.setFindOpen(false)}
-          className="w-56 max-w-[50vw]"
+          className="w-56 min-w-0 shrink"
         >
           <FindBarInput autoFocus placeholder={S.find.documentPlaceholder} />
           <FindBarControls />
