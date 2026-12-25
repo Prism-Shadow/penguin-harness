@@ -1,7 +1,7 @@
 {
   "name": "@penguinharness/evolve",
   "version": "0.2.23",
-  "description": "Self-Evolution Mode: background subagents score the result of a task and improve it until fresh judges confirm the gain. What worked becomes a lesson, and the Agent goes up one version.",
+  "description": "RSI Loop: give an agent a real task. Background subagents do it as the agent does today and score it, improve it round by round, and have fresh judges test it again; a program also faces new tests nobody has seen. A result confirmed as better is yours. What worked becomes a lesson, tried on another task of the same kind. If that is no worse, the agent goes up one version; if not, it stays as it was.",
   "keywords": [
     "penguin-plugin",
     "penguinharness",

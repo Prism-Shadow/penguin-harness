@@ -1,4 +1,4 @@
-# Self-Evolution Mode
+# RSI Loop
 
 - **Date:** 2026-12-22
 - **Type:** feature
@@ -7,7 +7,7 @@
 
 [中文版](2026-12-22-self-evolution-mode.zh.md)
 
-Added **Self-Evolution Mode**, a button under the composer's text box. The result of a task sent with it on is scored against a standard fixed beforehand and improved by background subagents until two judges who had no part in the work confirm the gain. What made it better becomes a lesson, and the Agent goes up one version when that lesson does no harm on another task of the same kind. The conversation stays free while a run works.
+Added **RSI Loop**, a button under the composer's text box. The result of a task sent with it on is scored against a standard fixed beforehand and improved by background subagents until two judges who had no part in the work confirm the gain. What made it better becomes a lesson, and the Agent goes up one version when that lesson does no harm on another task of the same kind. The conversation stays free while a run works.
 
 - The first result is what the Agent delivers with the mode off: the subagent gets the user's own words as its message. It is shown as soon as it is there. Half of the points are for what has to be right, 70 of 100 where running the result shows it, and the rest for what an expert would hand over on top, so a result that is merely correct leaves room.
 - Two subagents who see only the user's words work out the conclusion a correct result must reach, and a third settles where they differ. A result with another conclusion loses that whole criterion.

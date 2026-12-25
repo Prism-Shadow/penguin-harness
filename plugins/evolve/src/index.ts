@@ -2,13 +2,16 @@ import { Component } from "@prismshadow/penguin-core/plugin";
 import type { Plugin } from "@prismshadow/penguin-core/plugin";
 
 /**
- * Self-Evolution Mode: a switch of the composer (`composerMode`), shown as a button under the text
- * box (`composerButton`). A task sent with it on is done by background subagents, reviewed, turned
- * into a lesson and done again with that lesson; the Agent's version goes up only when blind judges
- * score the new one higher. `hooks/start.mjs` opens a run, `hooks/stop.mjs` keeps it going,
- * `hooks/message.mjs` hears what the user says of a run with the mode on or off, and
- * `hooks/evolve.mjs` holds every decision. Data only: the class has no body and the package no
- * entry point; `build` writes this literal into `ifaces.json`.
+ * RSI Loop: a switch of the composer (`composerMode`), shown as a button under the text box
+ * (`composerButton`). Its name and descriptions stand here and, for the English description, in
+ * `package.json`. The prompts under `hooks` say Self-Evolution Mode: they are text for the model.
+ *
+ * A task sent with it on is done by background subagents, reviewed, turned into a lesson and done
+ * again with that lesson; the Agent's version goes up only when blind judges score the new one
+ * higher. `hooks/start.mjs` opens a run, `hooks/stop.mjs` keeps it going, `hooks/message.mjs` hears
+ * what the user says of a run with the mode on or off, and `hooks/evolve.mjs` holds every decision.
+ * Data only: the class has no body and the package no entry point; `build` writes this literal into
+ * `ifaces.json`.
  */
 @Component({
   contributes: {
@@ -16,13 +19,14 @@ import type { Plugin } from "@prismshadow/penguin-core/plugin";
     "PluginLibraryModule.cards": [
       {
         id: "evolve.card",
-        title: "Self-Evolution Mode",
-        titleZh: "自进化模式",
+        title: "RSI Loop",
+        titleZh: "RSI Loop 自进化",
         descriptionZh:
-          "交给智能体一件真实的工作：先打分，再改进，再重考。后台子智能体完成任务、复核、把失分原因写成经验，再带着经验从头重做；两名不知情的评委都判新版更高，智能体才升级版本，否则保持原样。",
+          "交给 Agent 一件真实的工作。后台子 Agent 先按现在的水平做出初版并打分，再一轮轮改进，由没参与过的评委重考；程序还要通过没人见过的新测试。确认更好的结果归你。有效的做法写成经验，换一道同类题检验，没有变差，Agent 才升级一个版本，否则保持原样。",
         shortDescription:
-          "Scores the task, learns from it, does it again, and upgrades only for a higher score. Takes several times as long and costs several times as much as a normal answer.",
-        shortDescriptionZh: "先打分，再改进，再重考，考得更好才升级。耗时和花费是普通回答的数倍。",
+          "Scores the result, improves it and tests it again; the agent upgrades only for a higher score. Much slower than a normal answer, at many times the cost.",
+        shortDescriptionZh:
+          "结果会打分、改进、重考，考得更好 Agent 才升级。比普通回答慢得多，花费高出许多倍。",
         category: "rsi",
         icon: "icon.svg",
         defaultInstall: true,
