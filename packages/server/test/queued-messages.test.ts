@@ -23,6 +23,8 @@
  * - Given a disk with no room left while messages are delivered or taken back, none of them comes
  *   back; their rows go as soon as there is room. A Task's input does not come back either when the
  *   server ends before there is room.
+ * - Given a Trace the disk refuses, a message its run was given stays in the database until it is
+ *   saved: it comes back when the server dies before that, and does not afterwards.
  * - Given a message that nobody takes back, the Trace is asked about it once, not each time somebody
  *   opens the conversation; and with a long conversation since, in few steps.
  * - Given a message that starts a run which does not get to its first request (an MCP server is
@@ -35,10 +37,10 @@
  * - Given a Session that is deleted, its queued messages go with it.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cp, mkdtemp, readdir, rm } from "node:fs/promises";
+import { chmod, cp, mkdtemp, readdir, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { userText } from "@prismshadow/penguin-core";
+import { findLatestTraceFile, settleTrace, tracesDir, userText } from "@prismshadow/penguin-core";
 import type { MessagesResponse, SessionCreateResponse } from "../src/api/types.js";
 import { encodeCursor, initialScanState } from "@prismshadow/penguin-library-trace/message-window";
 import { TraceService } from "../src/services/trace-service.js";
@@ -446,6 +448,39 @@ describe("messages no run has recorded, across the end of the server", () => {
     expect(await transcript(next.api)).toEqual(["the first question", "a recorded input"]);
     expect((await snapshot(next.api)).returnedSteering).toMatchObject([{ text: "never begun" }]);
   });
+
+  it.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
+    "a message whose record the disk refuses is kept until it is saved",
+    async () => {
+      vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+      await send("the next one", { queueIfBusy: true });
+      const traces = tracesDir(t.root, PROJECT, "default_agent");
+      const file = (await findLatestTraceFile(traces, sid))!.path;
+      await chmod(file, 0o444);
+      answer[0]!();
+      await waitFor(() => mock.requests.length === 2, 15_000);
+      expect(t.deps.manager.unsavedOf(sid)).toMatchObject({ reason: "no_permission" });
+      expect(texts()).toEqual(["the next one"]);
+
+      const next = await afterCrash();
+      // The next server can write again; what the one before it held in memory is gone.
+      await chmod(path.join(next.app.root, path.relative(t.root, file)), 0o644);
+      expect(await transcript(next.api)).toEqual(["the first question"]);
+      expect((await snapshot(next.api)).returnedSteering).toMatchObject([{ text: "the next one" }]);
+
+      await chmod(file, 0o644);
+      expect(await settleTrace(traces, sid)).toBe(true);
+      for (const go of answer) go();
+      await waitFor(() => t.deps.manager.statusOf(sid) === "idle", 15_000);
+      expect((await snapshot()).returnedSteering).toBeUndefined();
+      await send("another message");
+      await waitFor(() => t.deps.manager.statusOf(sid) === "idle", 15_000);
+      expect(texts()).toEqual([]);
+      await restart();
+      expect((await snapshot()).returnedSteering).toBeUndefined();
+      expect(await transcript()).toEqual(["the first question", "the next one", "another message"]);
+    },
+  );
 
   it("the Trace is asked once about a message that nobody takes back", async () => {
     await send("still waiting", { queueIfBusy: true });

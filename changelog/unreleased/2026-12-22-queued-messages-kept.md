@@ -11,7 +11,7 @@ A message to a conversation is on disk before the server says it has it. When th
 
 ## Details
 
-- Steering, follow-ups and the message a run begins with were kept in memory until the run recorded them. A run that waits for a slow MCP server could take seconds to do so. Each message a person sends to a conversation now has a row in the new `queued_messages` table, until a run has recorded it or it is recalled.
+- Steering, follow-ups and the message a run begins with were kept in memory until the run recorded them. A run that waits for a slow MCP server could take seconds to do so. Each message a person sends to a conversation now has a row in the new `queued_messages` table, until a run has recorded it or it is recalled. While the disk refuses part of the conversation, the row stays until all of it is saved.
 - After a restart nothing is sent by itself: the run the messages were for is over. All of them come back at once, in the order they were sent, with images, audio clips and files, also into a page that stayed open. A goal's message comes back as plain words.
 - A message that a run was given just before the stop is looked up in the Trace, however many runs were stopped before it. It comes back only when the Trace does not hold it, so it is never sent twice.
 - A message comes back to the person who sent it. Nobody else of the Project gets it or is told of it. This includes steering that a stopped run never delivered, which used to go to whoever had the conversation open. A message sent with the local API token has no such person: it is offered to every member who opens the conversation.

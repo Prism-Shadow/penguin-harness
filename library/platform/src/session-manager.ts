@@ -1175,10 +1175,14 @@ export class SessionManager {
     this.updateQueued(id, { takenAt: at });
   }
 
-  /** The run has recorded what it was given: those messages are the Trace's now. */
+  /**
+   * The run has recorded what it was given: those messages are the Trace's now. While the disk
+   * refuses some of the Trace, one of them may be in this process's memory alone, so their rows
+   * stay: until a later request finds all of it saved, or the Trace is asked (see settleQueued).
+   */
   private forgetTaken(entry: RuntimeEntry): void {
     const taken = entry.takenMessages;
-    if (taken.length === 0) return;
+    if (taken.length === 0 || entry.session.unsavedTrace?.()) return;
     entry.takenMessages = [];
     for (const id of taken) this.updateQueued(id, "gone");
   }

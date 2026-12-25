@@ -821,8 +821,8 @@ export interface RuntimeEntry {
    */
   returnedSteering: PendingSteeringEntry[];
   /**
-   * Ids of the messages (QueuedMessages rows) given to a run that has not recorded them yet; the
-   * rows go once it has. A run cut off before its first request leaves them here, its input
+   * Ids of the messages (QueuedMessages rows) given to a run that has not recorded them yet, or
+   * whose records the disk refuses; the rows go once they are in the Trace. A run cut off before its first request leaves them here, its input
    * carried into the next one.
    */
   takenMessages: string[];
