@@ -889,7 +889,12 @@ export function MemoryTab({
         onFileReject={() => toastError(S.memory.importInvalidFile)}
       >
         {section}
-        <FileUploadOverlay variant="frame" title={S.memory.importScopeLabel(title)} />
+        {/* Around the group, whose heading and card reach its edges. */}
+        <FileUploadOverlay
+          variant="frame"
+          className="-inset-2"
+          title={S.memory.importScopeLabel(title)}
+        />
       </FileUpload>
     ) : (
       <Fragment key={scope.scopeKey}>{section}</Fragment>
