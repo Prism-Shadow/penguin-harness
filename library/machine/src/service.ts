@@ -971,6 +971,17 @@ export class MachinesService {
     return this.#plan()?.version ?? null;
   }
 
+  /**
+   * Whether the image a release ships, or one built from a checkout, has to stay where it is laid
+   * down: a job runs or waits, or this server has installed on a machine that it brings forward at
+   * every start. What removes such an image asks in the same synchronous step (the storage plugin).
+   */
+  installImageInUse(): boolean {
+    if (this.#effects.resolvePlan(this.dataRoot) !== null) return false;
+    for (const job of this.#jobs.values()) if (job.running || job.queued) return true;
+    return this.#installedOn().length > 0;
+  }
+
   /** The addresses of the machines this server has installed on. */
   #installedOn(): string[] {
     return this.repo
@@ -4033,6 +4044,12 @@ export abstract class Machines {
   abstract syncConfigEverywhere(projectId: string): Promise<void>;
 
   abstract proxyTarget(machineId: string): Promise<ProxyTarget | null>;
+
+  /**
+   * Whether the image that is installed on other machines has to stay where it is laid down: a
+   * job runs or waits, or a machine this server installed on is brought forward at every start.
+   */
+  abstract installImageInUse(): boolean;
 
   /**
    * The machines a Project uses that this server installed on and knows by id, each with a
