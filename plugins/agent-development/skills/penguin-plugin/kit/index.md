@@ -21,6 +21,7 @@ and copy `../starts/<start>/` for a whole page.
 - one of 2 to 5, in sight: segmented, radio-group
 - one of up to about ten: select, native-select
 - one of many, found by typing: a customer, a product: combobox
+- one of hundreds, too many to draw at once: listbox
 - yes or no: switch, checkbox
 - several labels or tags: tag-input, toggle-group
 - a value on a scale, stars, a color: slider, rating, color-picker
@@ -35,37 +36,39 @@ and copy `../starts/<start>/` for a whole page.
 - rows with a title and a line under it: item, motion-list, glide-highlight
 - columns of data, wider than a phone too: table; flow `long-content`
 - many rows to sort, filter and page through: data-table, pagination; flow `search-and-filter`
-- label and value pairs, short facts: description-list, meta-line
+- label and value pairs, short facts: description-list, meta-line, icon-text
 - one figure with its change: stat, animated-number
 - figures over time or parts of a whole: chart, usage-bar
 - one subject in a box: card, entity-card
 - what happened, in order: timeline
 - folders, files, things inside things: tree, file-icon
 - a state such as running, done, failed: status, badge; flow `status`
+- a count or a dot on an icon: corner-mark
 - a picture, several pictures, a film: image, carousel, video, aspect-ratio
 - a person, an app, an icon: avatar, app-icon, icon
 - text from a model or a file: markdown, typography, math-formula, mermaid
 - code, a change to it, a log: code-block, code-editor, diff, log-view
-- HTML to preview, a QR code: html-preview, qr-code
+- HTML to preview, a whole document, a QR code: html-preview, qr-code, document-frame
 - long text or names: clamped-text, truncate, scroll-area; flow `long-content`
 - text changed where it stands: editable-text, emoji-picker
 
 **Things that happen**
 
 - a press: button, link, copy: button, button-group, link, copy-button, toggle
-- deleting something: alert-dialog, toast; flow `destructive-actions`
+- words that change without anything moving: keep-room
+- deleting something: confirm-dialog, alert-dialog, toast; flow `destructive-actions`
 - several ways to make one new thing: create-menu
 - more actions on one thing: dropdown-menu, context-menu; flow `choosing-a-surface`
 - a short task over the page: dialog, sheet, drawer, popover; flow `choosing-a-surface`
 - loading, a long wait: spinner, skeleton, progress, staged-progress, elapsed-time; flow `loading`
 - nothing there yet, no hit: empty; flow `empty-states`
 - a save or an action failed: alert, toast; flow `forms`, `notification-hierarchy`
-- a part of the page is down: alert, empty; flow `degraded-service`
+- a part of the page is down: alert, empty, covered-pane; flow `degraded-service`
 - telling that something worked or did not: toast, alert; flow `notification-hierarchy`
 - a hint, an explanation: tooltip, info-popover, hover-card; flow `onboarding`
 - shortcuts, a list of commands: kbd, command, menubar; flow `keyboard-shortcuts`
 - putting things in order by hand: sortable-list
-- finding a word on the page: find-bar
+- finding a word on the page: find-bar, match-text
 
 **Finding one's way**
 

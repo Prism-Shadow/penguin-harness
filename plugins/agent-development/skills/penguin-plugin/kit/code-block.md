@@ -2,7 +2,7 @@
 
 Code, terminal output or a diff, with an optional header, line numbers and copy button.
 
-Import from `@prismshadow/penguin-kit`: `CodeBlock`, `CodeBlockHeader`, `CodeBlockTitle`, `CodeBlockActions`, `CodeBlockCopyButton`, `CodeBlockContent`, `CodeBlockLine`, `CodeBlockFooter`, `codeBlockVariants`, `codeBlockLineVariants`.
+Import from `@prismshadow/penguin-kit`: `CodeBlock`, `CodeBlockHeader`, `CodeBlockTitle`, `CodeBlockActions`, `CodeBlockCopyButton`, `CodeBlockContent`, `CodeBlockLine`, `CodeBlockFooter`, `CodeBlockMark`, `codeBlockVariants`, `codeBlockLineVariants`.
 
 ## Props
 
@@ -22,6 +22,7 @@ import {
   CodeBlockFooter,
   CodeBlockHeader,
   CodeBlockLine,
+  CodeBlockMark,
   CodeBlockTitle,
 } from "@prismshadow/penguin-kit"
 ```
@@ -53,6 +54,7 @@ CodeBlock
 ├── CodeBlockActions (floating, when there is no header)
 ├── CodeBlockContent
 │   └── CodeBlockLine
+│       └── CodeBlockMark
 └── CodeBlockFooter
 ```
 
