@@ -57,7 +57,8 @@ async function deck(page) {
 for (const [app, title, action] of [
   ["slides", "AI PPT", (row) => row.getByRole("button", { name: "导入演示文稿…" })],
   ["images", "图像工作室", (row) => row.getByRole("combobox")],
-  ["support", "客服工作台", (row) => row.getByRole("button", { name: "新建问题" })],
+  // With no question yet, the page is the question box itself, and the row has only its title.
+  ["support", "客服工作台", (row) => row.locator("h1")],
 ]) {
   test(`${app}: the title and its actions stand on the row, open and folded`, async ({ page }) => {
     const { row, frame } = await open(page, app);
@@ -107,24 +108,6 @@ for (const textSize of ["m", "xl"]) {
     }
   });
 }
-
-test("a button of the row opens the app's dialog and has the focus again after it", async ({
-  page,
-}) => {
-  const { row, frame } = await open(page, "support");
-  const create = row.getByRole("button", { name: "新建问题" });
-  await expect(create).toBeVisible({ timeout: 60_000 });
-  await create.focus();
-  await page.keyboard.press("Enter");
-  const dialog = frame.locator("dialog[open]");
-  await expect(dialog).toHaveCount(1);
-  await expect(create).toBeDisabled();
-  await page.keyboard.type("Tide");
-  await expect(dialog.locator("#create textarea")).toHaveValue("Tide");
-  await page.keyboard.press("Escape");
-  await expect(dialog).toHaveCount(0);
-  await expect(create).toBeFocused();
-});
 
 test("a menu of the app's opens under its button on the row, by hand and by key", async ({
   page,

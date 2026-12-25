@@ -1,0 +1,111 @@
+/**
+ * The Models page as a list beside its page, in a browser:
+ *
+ * - A Project with no key shows the usual providers to connect. A press without a key says so at the
+ *   field; with one, the provider moves to those that can be used.
+ * - What is open is open again after a reload, a search aside.
+ * - A provider added by its address and key, from the header's menu, joins the list.
+ * - On a narrow page there is the list, then the provider with the way back, and the keyboard goes
+ *   with it.
+ */
+import { createServer } from "node:http";
+import { test, expect } from "@playwright/test";
+import { provisionAndLogin } from "./auth.mjs";
+import { setAccountPrefs } from "./account-prefs.mjs";
+
+const endpoint = createServer((req, res) => {
+  if (req.method !== "GET" || req.url !== "/v1/models") {
+    res.writeHead(404).end();
+    return;
+  }
+  res.writeHead(200, { "content-type": "application/json" });
+  res.end(JSON.stringify({ object: "list", data: [{ id: "single-test-model", object: "model" }] }));
+});
+test.beforeAll(async () => {
+  await new Promise((resolve) => endpoint.listen(0, "127.0.0.1", resolve));
+});
+test.afterAll(async () => {
+  await new Promise((resolve) => endpoint.close(resolve));
+});
+
+const entry = (page, id) => page.locator(`[data-group="${id}"] button`);
+const pane = (page, id) => page.locator(`section[data-provider="${id}"]`);
+const part = (page, name) => page.getByRole("region", { name, exact: true });
+
+test("a provider is connected by its key, and stays open after a reload", async ({ page }) => {
+  await provisionAndLogin(page.request, "modellibrary", "password123");
+  await setAccountPrefs(page.request, { lang: "en", initialPasswordBannerDismissed: true });
+  await page.goto("/models");
+  const waiting = part(page, "Not connected yet");
+  await expect(waiting.locator('[data-group="deepseek"]')).toBeVisible();
+
+  await entry(page, "deepseek").click();
+  await expect(entry(page, "deepseek")).toHaveAttribute("aria-current", "true");
+  const deepSeek = pane(page, "deepseek");
+  await deepSeek.getByRole("button", { name: "Connect", exact: true }).click();
+  await expect(deepSeek.getByRole("alert")).toBeVisible();
+  const key = deepSeek.getByLabel("API key", { exact: true });
+  await expect(key).toBeFocused();
+  // A key typed for one provider waits while another one is looked at.
+  await key.fill("made-up-key-0000");
+  await entry(page, "openai").click();
+  await entry(page, "deepseek").click();
+  await expect(key).toHaveValue("made-up-key-0000");
+  await key.press("Enter");
+  // The first connection leads on to the defaults, which it can now serve.
+  const defaults = page.getByRole("dialog", { name: "Default model settings" });
+  await defaults.getByRole("button", { name: "Done" }).click();
+  await expect(defaults).toBeHidden();
+  await expect(part(page, "Ready to use").locator('[data-group="deepseek"]')).toBeVisible();
+  await expect(key).toHaveCount(0);
+
+  await page.reload();
+  await expect(deepSeek).toBeVisible();
+  const search = page.getByRole("searchbox").first();
+  await search.fill("openrouter");
+  await expect(deepSeek).toHaveCount(0);
+  await search.fill("");
+  await expect(deepSeek).toBeVisible();
+});
+
+test("a provider added by its address joins the list", async ({ page }) => {
+  await provisionAndLogin(page.request, "modeladdress", "password123");
+  await setAccountPrefs(page.request, { lang: "en", initialPasswordBannerDismissed: true });
+  await page.goto("/models");
+  await page.getByRole("button", { name: "Add provider", exact: true }).click();
+  await page.getByRole("menuitem").first().click();
+  const form = page.getByRole("dialog", { name: "Add provider" });
+  await form.getByRole("textbox", { name: "Provider name" }).fill("test-import");
+  await form
+    .getByRole("textbox", { name: "Custom base URL" })
+    .fill(`http://127.0.0.1:${endpoint.address().port}/v1`);
+  await form.getByRole("textbox", { name: "API key" }).fill("fixture");
+  await form.getByRole("button", { name: /^Protocol:/ }).click();
+  await page.getByRole("menuitemradio", { name: /OpenAI Chat Completions/ }).click();
+  await form.getByRole("button", { name: "Fetch model list" }).click();
+  await form.getByRole("button", { name: "Import 1 model" }).click();
+  await expect(form).toBeHidden();
+  await entry(page, "test-import").click();
+  await expect(pane(page, "test-import").locator("[data-model]")).toHaveCount(1);
+});
+
+test("a narrow page has the list, then the provider with the way back", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await provisionAndLogin(page.request, "modelnarrow", "password123");
+  await setAccountPrefs(page.request, { lang: "en", initialPasswordBannerDismissed: true });
+  await page.goto("/models");
+  await expect(entry(page, "deepseek")).toBeVisible();
+  await expect(page.locator("section[data-provider]")).toBeHidden();
+  await entry(page, "deepseek").focus();
+  await page.keyboard.press("Enter");
+  await expect(pane(page, "deepseek")).toBeVisible();
+  await expect(entry(page, "deepseek")).toBeHidden();
+  const back = page.locator('[data-slot="list-detail-back"]');
+  await expect(back).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(entry(page, "deepseek")).toBeFocused();
+  // Nothing is wider than the page.
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth),
+  ).toBeLessThanOrEqual(0);
+});

@@ -2,7 +2,7 @@
 
 A settings section, its heading over one rounded card of rows divided by inset hairlines.
 
-Import from `@prismshadow/penguin-kit`: `InsetGroup`, `InsetGroupLabel`, `InsetGroupDescription`, `InsetGroupContent`, `InsetGroupFootnote`, `InsetGroupFooter`.
+Import from `@prismshadow/penguin-kit`: `InsetGroup`, `InsetGroupHeader`, `InsetGroupAction`, `InsetGroupLabel`, `InsetGroupDescription`, `InsetGroupContent`, `InsetGroupFootnote`, `InsetGroupFooter`.
 
 ## Props
 
@@ -49,8 +49,10 @@ import {
 
 ```text
 InsetGroup
-├── InsetGroupLabel
-├── InsetGroupDescription
+├── InsetGroupHeader
+│   ├── InsetGroupLabel
+│   ├── InsetGroupDescription
+│   └── InsetGroupAction
 ├── InsetGroupContent
 │   ├── Item
 │   ├── Item

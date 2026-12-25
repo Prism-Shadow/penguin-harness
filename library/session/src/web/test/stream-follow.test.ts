@@ -550,6 +550,29 @@ describe("holdPlace", () => {
     expect(t.el.scrollTop).toBe(800);
   });
 
+  it("keeps it through the last frames too, in which the notice goes by less than a pixel each", () => {
+    const t = transcript({ top: 100, bottom: 700 }, 800);
+    const before = t.line();
+    for (const top of [80, 68, 63.5, 62.6, 61.8, 61.2, 60.7, 60.4, 60.2, 60.1, 60]) {
+      t.to({ top });
+      expect(Math.abs(t.line() - before), `at ${top}`).toBeLessThanOrEqual(0.5);
+    }
+    expect(t.el.scrollTop).toBe(760);
+  });
+
+  it("goes along with a box that moves as a whole, in large steps and small ones", () => {
+    const t = transcript({ top: 60, bottom: 700 }, 800);
+    // The edges are measured one by one, and may differ by a rounding.
+    for (const [top, bottom] of [
+      [100, 740.6],
+      [100.8, 741.2],
+      [101.2, 741.6],
+      [60, 700],
+    ])
+      t.to({ top, bottom });
+    expect(t.el.scrollTop).toBe(800);
+  });
+
   it("keeps the line where it is when the panel under it gives way for a moment as well", () => {
     const t = transcript({ top: 60, bottom: 460 }, 800);
     const before = t.line();

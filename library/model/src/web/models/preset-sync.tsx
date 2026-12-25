@@ -84,7 +84,9 @@ export function AddNewModelsButton({
 }) {
   return (
     <Tooltip>
-      <TooltipTrigger render={<Button size="sm" onClick={onOpen} disabled={disabled} />}>
+      <TooltipTrigger
+        render={<Button size="sm" variant="outline" onClick={onOpen} disabled={disabled} />}
+      >
         {S.models.syncNewPresets}
         <span className="sr-only"> · {note}</span>
       </TooltipTrigger>

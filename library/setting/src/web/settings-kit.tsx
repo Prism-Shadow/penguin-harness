@@ -1521,7 +1521,7 @@ export function SettingsRow({
           </ItemDescription>
         )}
         {shown(status) && <ItemDescription id={ids.status}>{status}</ItemDescription>}
-        <FieldError id={ids.error} className="text-xs text-balance break-keep">
+        <FieldError id={ids.error} className="scroll-my-6 text-xs text-balance break-keep">
           {error}
         </FieldError>
       </ItemContent>

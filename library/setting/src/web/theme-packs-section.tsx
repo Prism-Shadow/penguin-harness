@@ -14,7 +14,7 @@
  * The rows come from this browser's copy of the server's list while the page reads it again
  * (lib/account-sync/theme-packs.ts), so they never blank out, reorder or flicker while it loads.
  */
-import { useState, type ReactNode } from "react";
+import { useId, useLayoutEffect, useState, type ReactNode } from "react";
 import type { ThemeInvalidDetails, ThemePackDto } from "@prismshadow/penguin-library-setting/types";
 import {
   Badge,
@@ -130,6 +130,17 @@ export function ThemePacksSection() {
   const [importing, setImporting] = useState(false);
   /** Why the last file was refused: said in the import row, where the next one is chosen. */
   const [refused, setRefused] = useState<string | null>(null);
+  const importRow = useId();
+  // The row is the page's last, and a file dropped on the packs above it may find it out of sight.
+  useLayoutEffect(() => {
+    if (refused === null) return;
+    const reason = document.getElementById(`${importRow}-error`);
+    if (!reason) return;
+    const show = () => reason.scrollIntoView({ block: "nearest" });
+    show();
+    // It opens from no height: once it has its own, a reason of several lines comes in whole.
+    void Promise.allSettled(reason.getAnimations().map((motion) => motion.finished)).then(show);
+  }, [refused, importRow]);
   const [replacing, setReplacing] = useState<PendingReplace | null>(null);
   const [removing, setRemoving] = useState<ThemeEntry | null>(null);
   const [removeBusy, setRemoveBusy] = useState(false);
@@ -272,6 +283,7 @@ export function ThemePacksSection() {
           {card}
           <SettingsCard>
             <SettingsRow
+              rowId={importRow}
               icon={UploadIcon}
               label={T.importTitle}
               description={T.importHint}

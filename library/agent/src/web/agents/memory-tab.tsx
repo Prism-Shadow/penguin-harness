@@ -110,6 +110,7 @@ import {
   cn,
   useFileUpload,
   useHighlightedCode,
+  useFormDraft,
 } from "@prismshadow/penguin-kit";
 import {
   ArrowLeftIcon,
@@ -122,7 +123,7 @@ import {
   Trash2Icon,
   UploadIcon,
 } from "lucide-react";
-import { toastError, toastSuccess, useFormDraft } from "@prismshadow/penguin-ui";
+import { toastError, toastSuccess } from "@prismshadow/penguin-ui";
 
 import * as api from "@prismshadow/penguin-web/internal";
 import {
@@ -465,22 +466,20 @@ export function MemoryTab({
     if (!projectId || !prompts.dirty || savingPrompts) return;
     setSavingPrompts(true);
     try {
-      const res = await api.putAgentConfig(
-        projectId,
-        agentId,
-        {
-          config: {
-            memory: { prompt: prompts.draft.prompt, workspacePrompt: prompts.draft.workspace },
-          },
-        },
-        machineId,
-      );
-      const stored = {
-        prompt: res.config.memory.prompt,
-        workspace: res.config.memory.workspacePrompt,
-      };
-      setStoredPrompts(stored);
-      prompts.adopt(stored);
+      await prompts.save(async (draft) => {
+        const res = await api.putAgentConfig(
+          projectId,
+          agentId,
+          { config: { memory: { prompt: draft.prompt, workspacePrompt: draft.workspace } } },
+          machineId,
+        );
+        const stored = {
+          prompt: res.config.memory.prompt,
+          workspace: res.config.memory.workspacePrompt,
+        };
+        setStoredPrompts(stored);
+        return stored;
+      });
       toastSuccess(S.agent.savedTakesEffect);
       onConfigChanged?.();
     } catch (e) {
