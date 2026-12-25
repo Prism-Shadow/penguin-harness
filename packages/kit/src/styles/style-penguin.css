@@ -8295,7 +8295,12 @@
      in both modes. It shows while paused, on hover and while a control has focus. */
   .pk-video {
     /* Held at a small clip's own size (`w-fit`), it keeps the room its controls need. */
-    @apply min-w-[min(100%,--spacing(60))] rounded-xl bg-media-surface text-media-ink;
+    @apply min-w-[min(100%,--spacing(60))] rounded-xl border bg-media-surface bg-clip-padding text-media-ink;
+
+    /* Its line tells a white picture from a white page; the whole screen needs none. */
+    &:fullscreen {
+      @apply rounded-none border-0;
+    }
   }
 
   /* The shade is whole behind the bar, then fades: over a white picture the text and the marks keep
