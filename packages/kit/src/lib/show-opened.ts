@@ -34,22 +34,20 @@ export function showOpened(trigger: HTMLElement) {
     if (!whole) return
     const from = whole
     let scroller: Element | null = null
-    /** How far it may still go. */
-    let room = Infinity
+    let gone = 0
     const size = new ResizeObserver(() => {
       if (trigger.getAttribute("aria-expanded") !== "true") return stop()
       // Asked while it grows: the box may only overflow by what opens.
-      if (!scroller) {
-        scroller = scrollerOf(from)
-        if (!scroller) return
-        const whole = panel.getBoundingClientRect().top - from.getBoundingClientRect().top + panel.scrollHeight
-        if (whole > scroller.clientHeight) room = scroller.clientHeight / 2
-      }
+      scroller ??= scrollerOf(from)
+      if (!scroller) return
+      // Asked at every growth: a list may arrive after the opening.
+      const whole = panel.getBoundingClientRect().top - from.getBoundingClientRect().top + panel.scrollHeight
+      const room = whole > scroller.clientHeight ? scroller.clientHeight / 2 - gone : Infinity
       const top = scroller === document.scrollingElement ? 0 : scroller.getBoundingClientRect().top + scroller.clientTop
       const below = panel.getBoundingClientRect().bottom - (top + scroller.clientHeight)
       const by = Math.min(below, from.getBoundingClientRect().top - top, room)
       if (by <= 0) return
-      room -= by
+      gone += by
       scroller.scrollBy({ top: by, behavior: "instant" })
     })
     const own = new AbortController()

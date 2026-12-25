@@ -1,11 +1,10 @@
 /**
  * No native `title` tooltips in the Web App.
  *
- * Every hover hint shows in the shared tooltip (the UI package's overlays/tooltip/tooltip.tsx,
- * whose own tests read a `data-tooltip` request): through `data-tooltip` on the element, read by
- * the one `TooltipLayer`, or a `<Tooltip>` wrapper. A native `title` waits about a second, cannot
- * be themed and never shows on keyboard focus, so one left behind is a hint that looks and
- * behaves unlike every other in the app.
+ * Every hover hint shows in the kit's tooltip: through `data-tooltip` on the element, read by the
+ * one `TooltipHints` (src/lib/content-hint.ts, hint-text.test.ts), or a `Tooltip` around it. A
+ * native `title` waits about a second, cannot be themed and never shows on keyboard focus, so one
+ * left behind is a hint that looks and behaves unlike every other in the app.
  *
  * The check parses the real JSX with the TypeScript parser, because whether `title` is an
  * attribute of a DOM element or a prop of a component (a Modal's heading, an EmptyState's) is a
@@ -210,7 +209,7 @@ describe("native title tooltips", () => {
     expect(
       hits,
       "A data-tooltip names nothing to assistive technology: give a wordless element an " +
-        "aria-label (namedHint() in tooltip.tsx does both for a mark), or show the words.",
+        "aria-label, or show the words.",
     ).toEqual([]);
   });
 
