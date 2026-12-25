@@ -336,7 +336,6 @@ export {
 } from "./lib/page-asked";
 export { PAGE_DRAG_TYPE, pageSessionId } from "./lib/page-layout";
 export type { OpenPage } from "./lib/page-layout";
-export * from "./lib/canvas-view";
 export { settleOverlays, useAskingPage, useCloseOutsidePages } from "./lib/page-overlays";
 export * from "./lib/page-slot";
 export { onceLeft } from "./lib/swap-fade";

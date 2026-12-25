@@ -170,8 +170,8 @@ test("a subagent that asks is marked, nothing moves, and one press shows its que
   ]);
   await expect(reading).toBeVisible();
 
-  const graph = dock(page).getByRole("group", { name: "调用关系" });
-  await expect(graph.getByRole("button", { name: new RegExp(WORDS) })).toHaveCount(1);
+  const graph = dock(page).getByRole("tree", { name: "调用关系" });
+  await expect(graph.getByRole("treeitem", { name: new RegExp(WORDS) })).toHaveCount(1);
   await expect(dock(page).getByRole("tab", { selected: true })).toHaveAccessibleDescription(WORDS);
 
   await sign(page).click();
