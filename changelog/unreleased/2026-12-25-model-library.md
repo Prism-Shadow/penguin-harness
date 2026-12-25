@@ -6,7 +6,7 @@
 
 [中文版](2026-12-25-model-library.zh.md)
 
-The Models page used to stack every provider's models as cards, and to repeat on each card that no key was set. Now a list on the left holds what you can use, then what isn't connected yet, and the right side shows one provider. On a narrow page you see the list first, then the provider with the way back.
+The Models page used to stack every provider's models as cards, and to repeat on each card that no key was set. Now a list on the left holds what you can use, then what isn't connected yet, and the right side shows one provider. On a narrow page you see the list first, then the provider with the way back; one you opened stays on screen when the sidebar makes the page narrow.
 
 - **Connecting:** a provider without a key starts with the field for it, or with its sign-in. A new Project lists the usual providers right away, before it has any model of theirs.
 - **Comparing:** a provider's models are one table with their abilities, context window, and input and output price. A discount, a model in use and a key of its own stand beside the name.

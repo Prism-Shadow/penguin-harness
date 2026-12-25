@@ -5,6 +5,7 @@
  *   field; with one, the provider moves to those that can be used.
  * - What is open is open again after a reload, a search aside.
  * - A provider added by its address and key, from the header's menu, joins the list.
+ * - What was opened stays on screen when the page gets narrow, with what was typed in it.
  * - On a narrow page there is the list, then the provider with the way back, and the keyboard goes
  *   with it.
  */
@@ -90,6 +91,31 @@ test("a provider added by its address joins the list", async ({ page }) => {
   await expect(form).toBeHidden();
   await entry(page, "test-import").click();
   await expect(pane(page, "test-import").locator("[data-model]")).toHaveCount(1);
+});
+
+test("what is open stays when the page gets narrow, with the words typed in it", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await provisionAndLogin(page.request, "modelstays", "password123");
+  await setAccountPrefs(page.request, { lang: "en", initialPasswordBannerDismissed: true });
+  await page.goto("/models");
+  await entry(page, "openai").click();
+  const key = pane(page, "openai").getByLabel("API key", { exact: true });
+  await key.fill("made-up-key-0000");
+  // Beside the open sidebar there is room for both at 900 px.
+  await page.setViewportSize({ width: 900, height: 900 });
+  await expect(entry(page, "openai")).toBeVisible();
+  await expect(key).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(entry(page, "openai")).toBeHidden();
+  await expect(key).toHaveValue("made-up-key-0000");
+  await expect(page.locator('[data-slot="list-detail-back"]')).toBeVisible();
+  await page.reload();
+  await expect(pane(page, "openai")).toBeVisible();
+  await page.locator('[data-slot="list-detail-back"]').click();
+  await expect(entry(page, "openai")).toBeVisible();
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect(entry(page, "openai")).toHaveAttribute("aria-current", "true");
+  await expect(pane(page, "openai")).toBeVisible();
 });
 
 test("a narrow page has the list, then the provider with the way back", async ({ page }) => {

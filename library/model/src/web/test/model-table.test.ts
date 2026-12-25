@@ -69,8 +69,9 @@ it("a word with a hover note lies over the row's button, and a press on it opens
     ...document.querySelectorAll<HTMLElement>('[data-model] [data-slot="tooltip-trigger"]'),
   ];
   expect(noted.map((el) => el.textContent).join(" | ")).toContain(S.models.inUse);
-  // In use, the Tokens spent, the two readings, the input price, and the last column with both.
-  expect(noted).toHaveLength(6);
+  // In use and, for a narrow table, how much stands there; the Tokens spent, the two readings, and
+  // the two prices.
+  expect(noted).toHaveLength(7);
   const name = document.querySelector<HTMLElement>('[data-model] [data-slot="table-row-button"]')!;
   for (const el of noted) {
     onOpen.mockClear();

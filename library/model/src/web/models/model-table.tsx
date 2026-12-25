@@ -87,9 +87,11 @@ const AT = {
   abilities: "@max-md/models:hidden",
   context: "@max-lg/models:hidden",
   used: "@max-2xl/models:hidden",
-  /** The two prices side by side, or on a phone under each other in the last column. */
-  input: "@max-md/models:hidden",
-  phone: "@md/models:hidden",
+  /** A price's unit: the narrowest table has no room for it in two heads. */
+  unit: "@max-xs/models:hidden",
+  /** What stands after a name, and in its place how much it is: a row keeps its height. */
+  tags: "@max-md/models:hidden",
+  count: "@md/models:hidden",
 } as const;
 
 export function ModelTable({
@@ -129,7 +131,7 @@ export function ModelTable({
       ),
     [rows],
   );
-  const unit = <span className="block text-xs">{S.models.perMillion}</span>;
+  const unit = <span className={cn("block text-xs", AT.unit)}>{S.models.perMillion}</span>;
   return (
     <InsetGroupContent>
       <div className="@container/models">
@@ -148,12 +150,11 @@ export function ModelTable({
                 <TableHead className={cn("text-end", AT.used)}>{S.models.columns.used}</TableHead>
               )}
               {speed && <TableHead className="text-end">{S.models.columns.speed}</TableHead>}
-              <TableHead className={cn("text-end", AT.input)}>
+              <TableHead className="text-end">
                 {S.models.columns.input}
                 {unit}
               </TableHead>
               <TableHead className="text-end">
-                <span className={AT.phone}>{S.models.columns.input} / </span>
                 {S.models.bucketOutput}
                 {unit}
               </TableHead>
@@ -290,10 +291,21 @@ function ModelTableRow({
         <TooltipTrigger {...noted} render={<Badge variant={variant} />}>
           {label}
         </TooltipTrigger>
-        <TooltipContent>{title}</TooltipContent>
+        <TooltipContent className="whitespace-pre-line">{title}</TooltipContent>
       </Tooltip>
     );
   };
+  /** What stands after its name. */
+  const after: { id: string; label: string; title?: string | undefined; filled?: boolean }[] =
+    standing.map((t) => ({
+      id: t.key,
+      label: t.label,
+      title: t.title,
+      filled: t.tone === "info",
+    }));
+  if (key.source === "model")
+    after.push({ id: "key", label: S.models.ownKey, title: key.masked });
+  else if (!usable && group?.apiKeyMasked) after.push({ id: "key", label: S.models.noKey });
   const priceNote = `${S.models.cardPriceTitle(price("cacheRead"), price("cacheWrite"), price("output"))}${
     modalityNote === undefined ? "" : `\n${modalityNote}`
   }`;
@@ -325,7 +337,7 @@ function ModelTableRow({
         <TableCell className="w-full max-w-0 min-w-36 whitespace-normal">
           <div className="flex items-center gap-2">
             {mark && <ModelMark provider={row.provider} modelId={row.modelId} name={name} />}
-            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
+            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1 @max-md/models:flex-nowrap">
               <TableRowButton
                 ref={button}
                 onClick={() => onOpen(row)}
@@ -333,9 +345,16 @@ function ModelTableRow({
               >
                 {name}
               </TableRowButton>
-              {standing.map((t) => badge(t.key, t.label, t.title, t.tone === "info"))}
-              {key.source === "model" && badge("key", S.models.ownKey, key.masked)}
-              {!usable && group?.apiKeyMasked && badge("key", S.models.noKey)}
+              {after.length > 0 && (
+                <>
+                  <span className={cn("flex flex-wrap items-center gap-x-2 gap-y-1", AT.tags)}>
+                    {after.map((t) => badge(t.id, t.label, t.title, t.filled))}
+                  </span>
+                  <span className={AT.count}>
+                    {badge("count", `+${after.length}`, after.map((t) => t.label).join("\n"))}
+                  </span>
+                </>
+              )}
             </div>
           </div>
         </TableCell>
@@ -366,21 +385,14 @@ function ModelTableRow({
             <Speed row={row} speed={facts.speed} note={note} />
           </TableCell>
         )}
-        <TableCell className={cn("text-end tabular-nums", AT.input)}>
+        <TableCell className="text-end tabular-nums">
           {!free && priced && note(priceNote, cells.input)}
         </TableCell>
         <TableCell className="text-end tabular-nums">
           {free ? (
             S.models.freeBadge
           ) : priced ? (
-            note(
-              priceNote,
-              <>
-                <span className={AT.phone}>{cells.input}</span>
-                {cells.output}
-              </>,
-              "flex-col items-end gap-0",
-            )
+            note(priceNote, cells.output)
           ) : (
             <span className="text-muted-foreground">
               <Unknown words={S.models.priceUnknown} />
