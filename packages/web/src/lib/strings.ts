@@ -7849,6 +7849,9 @@ export const zh = {
     sessionList: {
       desks: "工位",
       deskOf: (name: string): string => `${name} 的工位`,
+      /** An empty desk: the tickets its employee has open, and those past the first few. */
+      deskTickets: (name: string): string => `${name} 未完成的工单`,
+      moreTickets: (n: number): string => `还有 ${n} 张，打开工单看板`,
       running: "运行中",
       noEmployees: "这个组织还没有员工",
       untitledSession: "未命名会话",
@@ -7862,53 +7865,17 @@ export const zh = {
       agentMissing: "Agent 已删除，无法打开工位",
     },
     overview: {
-      title: "概览",
-      employees: "员工",
-      onDesk: "在岗",
-      running: "运行中",
-      paused: "预算已暂停",
-      board: "看板",
-      blocked: "被阻塞",
+      /** The figures under the mission, each of which opens its page. */
+      employeesCount: (n: number, running = 0): string =>
+        running === 0 ? `${n} 位员工` : `${n} 位员工，${running} 位运行中`,
+      ticketsCount: (n: number): string => (n === 0 ? "没有未完成的工单" : `${n} 张未完成工单`),
+      todayCount: (n: number): string => (n === 0 ? "今天没有日程" : `今天 ${n} 项日程`),
+      spent: (cost: string, budget?: string): string =>
+        budget === undefined ? `本周期支出 ${cost}` : `本周期支出 ${cost} / ${budget}`,
+      finished: "本周期已完成",
       today: "今日日程",
-      todayEmpty: "今天没有日程",
-      spend: "本周期支出",
-      reviewTickets: "审核中的工单",
-      alerts: "告警",
-      alertsEmpty: "本周期没有预算告警",
-      /** A fresh organization: point the user at the CEO. */
-      firstStep: "组织刚建立：先打开 CEO 的工位会话，确认使命、招募员工并安排日程。",
-      /** The hero: who made it, how big it is, which period the spend counts. */
-      createdBy: (user: string): string => `由 ${user} 创建`,
-      employeesCount: (n: number): string => `${n} 位员工`,
-      period: (period: string): string => `${period} 周期`,
       openCeoDesk: "打开 CEO 工位",
-      /** The hero's mission, clamped to one line until the toggle opens it. */
-      mission: "使命",
-      expand: "展开",
-      collapse: "收起",
-      /** A stat card's one line: quiet counts, or the warning that waits on the reader. */
-      employeesLine: (onDesk: number, running: number): string =>
-        `${onDesk} 位在岗，${running} 位运行中`,
-      pausedCount: (n: number): string => `${n} 位预算已暂停`,
-      blockedCount: (n: number): string => `${n} 张被阻塞`,
-      reviewCount: (n: number): string => (n === 0 ? "没有待审核的工单" : `${n} 张待审核`),
-      failedCount: (n: number): string => `${n} 项未按时`,
-      upcomingCount: (n: number): string => `${n} 项待触发`,
-      /** The KPI strip. */
-      openTickets: "未完结工单",
-      boardTotal: (n: number): string => `共 ${n} 张`,
-      todayCount: (n: number): string => `${n} 项`,
       upcoming: "待触发",
-      failed: "未按时",
-      budgetLeft: (amount: string): string => `剩余 ${amount}`,
-      overBudget: (amount: string): string => `超支 ${amount}`,
-      /** The corner button of a KPI cell and of the hero's spend block: where it jumps to. */
-      openChart: "打开组织图",
-      openBoard: "打开工单看板",
-      openCalendar: "打开日历",
-      openFinance: "打开财务",
-      /** The counts under the board bar: each opens the board filtered to the column it counts. */
-      openColumn: (column: string): string => `查看「${column}」的工单`,
       /** The three first steps of a new organization (replaces the empty sections). */
       firstStepsTitle: "三步上手",
       firstStepsInfo:
@@ -7919,19 +7886,18 @@ export const zh = {
       stepHireBody: "在组织图里为 CEO 招募下属：选已有 Agent 或新建一个，给头衔与预算。",
       stepScheduleTitle: "安排日程",
       stepScheduleBody: "在日历里为员工安排巡检：到点即向它的工位会话发送提示词。",
-      stepDone: "已完成",
       goToChart: "去组织图",
       goToCalendar: "去日历",
-      /** The inbox: what names the reader, what is stuck and what has landed, newest first. */
-      inbox: "收件箱",
-      inboxInfo: "提到你或所有人的消息、被阻塞的工单、本周期完成的工单。",
-      inboxEmpty: "收件箱是空的",
-      /** The filter chips over the rows, each with its own count. */
-      inboxFilters: { all: "全部", mention: "@我", blocked: "被阻塞", done: "已完成" },
+      /** What names the reader and what is stuck, newest first. */
+      inbox: "等你处理",
+      inboxInfo: "提到你或所有人的消息，以及被阻塞的工单。",
+      inboxEmpty: "没有等你处理的事",
       /** The chip that leads a row, naming what the row is. */
-      inboxCategories: { mention: "@我", blocked: "被阻塞", done: "已完成" },
+      inboxCategories: { mention: "@我", blocked: "被阻塞" },
       /** Today's timeline. */
       timelineMore: (n: number): string => `还有 ${n} 项，打开日历查看`,
+      /** The hint of a figure that leads to the page it counts. */
+      opens: (page: string): string => `打开${page}`,
     },
     calendarOutcomes: {
       fired: "已运行",
@@ -8024,6 +7990,7 @@ export const zh = {
       agentHint: "只列出本 Project 中尚未加入组织的 Agent",
       clearBudget: "设为不限",
       manager: "上级",
+      chooseManager: "选择上级",
       reportsToHint: "只列出不在其下属范围内的员工；其下属随之一起移动",
       /** The thinking-level edit: it writes the employee's Agent config, the place a desk reads it from. */
       thinkingLevelInfo:
@@ -8241,7 +8208,7 @@ export const zh = {
       thisPeriod: "本周期",
       prevPeriod: "上周期",
       total: "合计",
-      unpriced: "* 部分用量使用了未配置价格的模型，成本为下限",
+      unpriced: "部分模型没有配置价格，实际支出更高。",
       budget: "预算",
       editBudget: "编辑预算",
       budgetPlaceholder: "不限",
@@ -8249,36 +8216,25 @@ export const zh = {
       budgetSaved: "预算已更新",
       own: "本人支出",
       cumulative: "累计支出",
-      /** The spend tree reads cumulative against budget in one column; own spend rides in the row tooltip. */
-      cumulativeBudget: "累计成本 / 预算",
       ratio: "占比",
       warned: "已告警",
       paused: "预算已暂停",
       spendTree: "按员工",
       ticketsTable: "工单支出",
       ticketsInfo: "每张工单的贡献会话成本；总成本沿父工单累加。挂到多张工单的会话按份数分摊。",
-      ticketsEmpty: "本周期没有工单支出",
       rolledUp: "总成本",
       /** The ledger's fold: child tickets are hidden until the parent's chevron opens them. */
       expandChildren: "展开子工单",
       collapseChildren: "收起子工单",
       childCount: (n: number): string => `${n} 张子工单`,
       trend: "趋势",
-      alerts: "告警与暂停",
-      alertsEmpty: "本周期没有告警",
-      alertWarned: (name: string, at: string): string => `${name} 于 ${at} 达到预算预警比例`,
-      alertPaused: (name: string, at: string): string =>
-        `${name} 于 ${at} 达到预算上限，已暂停自动触发`,
       alertsHint: "解除方式：调高该员工的预算，或清空预算；下一次巡检自动恢复。",
-      /** The KPI row under the title. */
+      /** The page's one figure. */
       kpiTotal: "合计支出",
-      orgBudget: "组织预算（CEO）",
-      kpiEmployees: "员工",
-      budgetsSet: (n: number): string => `${n} 人设了预算`,
+      ofBudget: (budget: string, used?: string): string =>
+        used === undefined ? `预算 ${budget}` : `预算 ${budget} · 已用 ${used}`,
       thresholds: (warn: string, pause: string): string =>
-        cjk`达到 ${warn} 告警，达到 ${pause} 暂停`,
-      kpiAlerts: "告警与暂停",
-      alertsSummary: (warned: number, paused: number): string => `${warned} 告警 · ${paused} 暂停`,
+        cjk`员工及其下属的支出达到预算的 ${warn} 时告警，达到 ${pause} 时暂停他们的自动触发。`,
       /** Column header explanations, and the tree's root mark. */
       cumulativeInfo: "本人加全部下属的支出之和；预算与占比按这个口径。",
       rolledUpInfo: "本工单与子工单的成本之和。",
@@ -8290,14 +8246,10 @@ export const zh = {
       editBudgetOf: (name: string): string => `编辑 ${name} 的预算`,
       /** The trend section. */
       trendInfo: "组织全部会话每天的成本合计，按组织时区分日；只画有支出的日子。",
-      trendEmpty: "本周期还没有支出记录",
-      /** The alert list. */
-      alertsInfo:
-        "每次巡检核对累计支出与预算：达到组织的预警比例记一次告警，达到暂停比例暂停该员工及其下属的自动触发；解除后自动恢复。",
-      pausedGroup: "已暂停自动触发",
-      warnedGroup: "已告警",
-      warnedAt: (at: string): string => `${at} 达到预警比例`,
-      pausedAt: (at: string): string => `${at} 达到暂停比例`,
+      listOf: (names: readonly string[]): string => names.join("、"),
+      withReports: "含全部下属",
+      warnedAlert: (who: string, _n: number): string => `${who}的支出快到预算了`,
+      pausedAlert: (who: string, _n: number): string => `${who}的预算已用完，自动触发已暂停`,
       /** A refetch failed while the last good data is still on screen. */
     },
     /**

@@ -509,7 +509,9 @@ function HireForm({
 }: Omit<HireDialogProps, "open"> &
   Required<DialogPresenceProps> & { library: HirePluginItem[] | null }) {
   const { agents, reloadAgents } = useProject();
-  const { currency } = useTheme();
+  const { currency: shownCurrency } = useTheme();
+  /** The currency the form was opened in: a number typed never changes its money. */
+  const [currency] = useState(shownCurrency);
   const company = useCompany();
 
   /** Agents of the Project not yet in the organization; never the system Agent, which takes no work. */
@@ -936,7 +938,9 @@ function EmployeeEditForm({
   open,
   onOpenChangeComplete,
 }: Omit<EmployeeEditDialogProps, "open"> & Required<DialogPresenceProps>) {
-  const { currency } = useTheme();
+  const { currency: shownCurrency } = useTheme();
+  /** The currency the form was opened in: a number typed never changes its money. */
+  const [currency] = useState(shownCurrency);
   const chart = S.company.chart;
   const missing = employee.agentMissing === true;
   const managers = managerCandidates(employees, employee.agentId);
@@ -1043,6 +1047,8 @@ function EmployeeEditForm({
           });
           // Written, whatever becomes of the level below: a second Save sends only that.
           form.adopt(draft);
+          // The page learns of it now: when the level fails, this part is saved all the same.
+          if (levelDirty) onChanged();
         }
         if (levelDirty) {
           // The PUT carries only this key: the server merges it into the YAML, nothing else moves.
@@ -1106,7 +1112,9 @@ function EmployeeEditForm({
           <SelectField
             label={chart.manager}
             info={chart.reportsToHint}
-            value={draft.reportsTo}
+            // A manager who is gone stands in no list: the box asks for one, not a bare id.
+            value={managers.some((m) => m.agentId === draft.reportsTo) ? draft.reportsTo : ""}
+            placeholder={chart.chooseManager}
             disabled={busy || managers.length === 0}
             items={managers.map((m) => ({ value: m.agentId, label: `${m.name} · ${m.title}` }))}
             {...(managers.length === 0 ? { error: chart.reportsToCycle } : {})}

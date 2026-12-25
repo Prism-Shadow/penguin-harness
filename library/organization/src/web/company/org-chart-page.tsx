@@ -109,14 +109,15 @@ export function OrgChartPage() {
   const [busy, setBusy] = useState(false);
   const load = useCallback(async () => {
     try {
-      // What people work on only adds to the chart: without it the chart still stands. Shown
-      // together, so no box grows a line a moment later.
-      const [next, read] = await Promise.all([
-        api.getOrgChart(projectId, orgId),
-        api.listOrgTickets(projectId, orgId).catch(() => null),
-      ]);
+      // What people work on only adds to the chart. Shown together, so no box grows a line a
+      // moment later; but a list that fails or hangs holds nobody back longer than a second.
+      const tickets = api.listOrgTickets(projectId, orgId).then(
+        (read) => setTickets(read.columns.in_progress),
+        () => undefined,
+      );
+      const next = await api.getOrgChart(projectId, orgId);
+      await Promise.race([tickets, new Promise((resolve) => setTimeout(resolve, 1000))]);
       setChart(next);
-      if (read !== null) setTickets(read.columns.in_progress);
       setFailed(null);
     } catch (e) {
       setFailed({ cause: e });
