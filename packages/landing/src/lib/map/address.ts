@@ -6,9 +6,14 @@
  *   /map/?at=<part>:<own id>                something only a part of the page draws: a step, a job
  *   /map/<id>/?example=<journey>&step=<n>   a step of a worked example, n from 1
  *   /map/?tree=<name>&mark=<what>           one tree of part 3, and what is marked in it
+ *   /map/?run=<route>                       one route of part 2; a step of one is an `at`
  */
 export const TREES = ["code", "cli", "data", "skills", "repositories"] as const;
 export type TreeName = (typeof TREES)[number];
+
+/** The routes of part 2; what they are is in runs.ts. */
+export const ROUTES = ["page", "chat", "remote", "chat-remote", "clock"] as const;
+export type RouteName = (typeof ROUTES)[number];
 
 /** Marks what is made for no feature, where `mark` would name one. */
 export const UNSERVED = "unserved";
@@ -21,6 +26,7 @@ export interface Address {
   tree: TreeName | null;
   /** A feature's id without `capabilities/`, `unserved`, or a repository's without its folder. */
   mark: string | null;
+  run: RouteName | null;
 }
 
 export function readAddress(pathname: string, search: string): Address {
@@ -31,6 +37,8 @@ export function readAddress(pathname: string, search: string): Address {
   const example = query.get("example");
   const at = id === "" ? query.get("at") : null;
   const tree = id === "" && at === null ? TREES.find((name) => name === query.get("tree")) : null;
+  const run =
+    id === "" && at === null && !tree ? ROUTES.find((name) => name === query.get("run")) : null;
   const step = Number.parseInt(query.get("step") ?? "1", 10);
   return {
     id: id === "" ? null : id,
@@ -39,16 +47,17 @@ export function readAddress(pathname: string, search: string): Address {
     step: example !== null && step > 0 ? step : example !== null ? 1 : 0,
     tree: tree ?? null,
     mark: tree ? query.get("mark") : null,
+    run: run ?? null,
   };
 }
 
 export function writeAddress(address: Partial<Address>): string {
-  const { id, at, example, step, tree, mark } = address;
+  const { id, at, example, step, tree, mark, run } = address;
   const path = id ? `/map/${id}/` : "/map/";
   if (example) return `${path}?example=${encodeURIComponent(example)}&step=${step ?? 1}`;
   if (id) return path;
   if (at) return `${path}?at=${at.split(":").map(encodeURIComponent).join(":")}`;
-  if (!tree) return path;
+  if (!tree) return run ? `${path}?run=${run}` : path;
   return `${path}?tree=${tree}${mark ? `&mark=${encodeURIComponent(mark)}` : ""}`;
 }
 

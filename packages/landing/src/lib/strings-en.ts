@@ -951,7 +951,7 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
     download: "Download",
     setup: "For developers: copy setup prompt",
     copied: "Copied",
-    item: { runs: "A step at run time", release: "A step of a release" },
+    item: "A step of a release",
     status: { shipped: "Shipped", experimental: "Experimental", planned: "Planned" },
     kind: {
       region: "Region",

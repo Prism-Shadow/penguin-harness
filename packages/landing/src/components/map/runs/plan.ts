@@ -64,6 +64,7 @@ export const WIDE: Plan = (() => {
       { x: centre.x - side * 24, y: 30 },
       pole(centre, WIDE_RADIUS, centre.x - side * 24, -1),
     ],
+    number: { x: (side < 0 ? model.x : model.x + model.width) + side * 72, y: 30 },
   });
   /** To and from the chat app: two lines side by side, round one corner. */
   const below = (centre: Point, side: -1 | 1) => {
@@ -125,7 +126,7 @@ const NARROW_RADIUS = 104;
 /** From above: the model, the computer that works, and below it whoever it works for. */
 export function narrowPlan(route: RunRoute): Plan {
   const middle = NARROW_WIDTH / 2;
-  const agent = { x: middle, y: 236 };
+  const agent = { x: middle, y: 256 };
   const foot = agent.y + NARROW_RADIUS;
   const { on } = route;
   const uses = boxesOf(route);
@@ -142,6 +143,8 @@ export function narrowPlan(route: RunRoute): Plan {
           { x: middle, y: 56 },
           { x: middle, y: agent.y - NARROW_RADIUS },
         ],
+        // Above the computer, not on its edge.
+        number: { x: middle, y: 80 },
       },
     },
   };
@@ -172,7 +175,7 @@ export function narrowPlan(route: RunRoute): Plan {
     );
   }
   const bottom = top + 56;
-  plan.computers[on] = box(0, 84, NARROW_WIDTH, (inside ? bottom : foot) + 16 - 84);
+  plan.computers[on] = box(0, 104, NARROW_WIDTH, (inside ? bottom : foot) + 16 - 104);
   if (passed) {
     plan.computers.here = box(0, top - 52, NARROW_WIDTH, 124);
     // Between the two computers.

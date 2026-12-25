@@ -7,13 +7,31 @@
   --runs-accent: var(--map-lit);
   --runs-tint: color-mix(in srgb, var(--map-lit) 5%, var(--map-land));
   --runs-off: 0.32;
+  --runs-off-line: 0.18;
   color: var(--map-ink);
 }
 
+/* A thin light line on dark is harder to see than its counterpart. */
+:root.dark .runs {
+  --runs-off-line: 0.28;
+}
+
 /* ---------- Drawing and steps ---------- */
-.runs-body {
+/* Every route takes the room of the longest. */
+.runs-views {
   display: grid;
   margin-top: 2rem;
+}
+.runs-views > * {
+  min-width: 0;
+  grid-area: 1 / 1;
+}
+.runs-room {
+  visibility: hidden;
+}
+.runs-body {
+  display: grid;
+  align-content: start;
   justify-items: center;
   gap: 2rem;
 }
@@ -72,6 +90,13 @@
 }
 .runs-drawing [data-state="off"] {
   opacity: var(--runs-off);
+}
+/* Lines and rings step back further than names, which have to be read. */
+.runs-lines [data-state="off"] {
+  opacity: var(--runs-off-line);
+}
+.runs-agent[data-state="off"] svg {
+  opacity: 0.6;
 }
 /* Only with a mouse: on a phone the colour would stay after a tap. */
 @media (hover: hover) {
@@ -213,8 +238,10 @@
   white-space: nowrap;
 }
 .runs-agent[data-state="works"] .runs-station {
-  padding-left: 0.3125rem;
   border-color: var(--runs-accent);
+}
+.runs-station:has(.runs-number) {
+  padding-left: 0.3125rem;
 }
 
 /* ---------- Lines and numbers ---------- */
@@ -251,7 +278,7 @@
   font-weight: 600;
   line-height: 1;
 }
-.runs-drawing .runs-number[data-pointed] {
+.runs-drawing .runs-number:is([data-pointed], [data-opened]) {
   box-shadow: 0 0 0 4px color-mix(in srgb, var(--runs-accent) 25%, transparent);
 }
 .runs-marks .runs-number {
@@ -281,8 +308,30 @@
 .runs-steps button:is(:hover, [data-pointed]) {
   background: var(--map-tile);
 }
-.runs-steps button[aria-pressed="true"] {
-  background: var(--map-hover);
+.runs-steps li {
+  border-radius: 8px;
+}
+.runs-steps li:has(> [aria-expanded="true"]) {
+  background: var(--map-tile);
+}
+.runs-more {
+  padding: 0 0.625rem 0.875rem 2.75rem;
+  font-size: 0.875rem;
+}
+.runs-more .map-about {
+  margin-top: 0;
+  font-size: 0.875rem;
+}
+.runs-more .map-names {
+  margin-top: 0.625rem;
+}
+.runs-more .map-developers {
+  margin-top: 0.625rem;
+  padding-top: 0;
+  border: 0;
+}
+.runs-more .map-code {
+  margin-top: 0.5rem;
 }
 .runs-title {
   display: flex;

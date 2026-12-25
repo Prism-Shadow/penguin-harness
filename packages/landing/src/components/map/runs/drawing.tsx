@@ -6,7 +6,7 @@ import type { ReactNode } from "react";
 import type { IconName } from "../../../../../ui/src/components/icons/icons";
 import { headAt, pathThrough } from "../../../lib/map/lines";
 import type { Point } from "../../../lib/map/lines";
-import { LOOP, boxesOf, linesOf } from "../../../lib/map/runs";
+import { LOOP, boxesOf, linesOf, runKey } from "../../../lib/map/runs";
 import type { Computer, RunBox, RunLine, RunRoute } from "../../../lib/map/runs";
 import { S } from "../../../lib/strings";
 import { MapIcon } from "../map-icon";
@@ -35,6 +35,8 @@ const onRing = (centre: Point, radius: number, degrees: number): Point => ({
 export interface DrawingProps {
   plan: Plan;
   route: RunRoute;
+  /** The open step, by its key. */
+  opened: string | null;
   /** The step the reader points at. */
   pointed: string | null;
   onPoint(step: string | null): void;
@@ -47,6 +49,7 @@ export interface DrawingProps {
 export function Drawing({
   plan,
   route,
+  opened,
   pointed,
   onPoint,
   onStep,
@@ -72,6 +75,7 @@ export function Drawing({
         aria-hidden="true"
         className="runs-number"
         data-pointed={pointed === step.id ? "" : undefined}
+        data-opened={opened === runKey(route.id, step.id) ? "" : undefined}
         style={style && { left: style.x, top: style.y }}
         onPointerEnter={() => onPoint(step.id)}
         onPointerLeave={() => onPoint(null)}
