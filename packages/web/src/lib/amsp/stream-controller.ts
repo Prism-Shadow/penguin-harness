@@ -55,7 +55,6 @@ import type {
   HistoryProgress,
   MessagesLiveTail,
   MessagesPageInfo,
-  PendingFollowUpInfo,
   SubagentRuntimeInfo,
   PendingSteeringInfo,
   ServerEvent,
@@ -63,6 +62,7 @@ import type {
 } from "@prismshadow/penguin-server/api";
 import type { HistoryStreamQuery } from "../../api/sse";
 import { carryIds } from "./carry-ids";
+import { createPendingFollowUps, type WaitingFollowUp } from "./pending-follow-ups";
 import { createPendingSteering } from "./pending-steering";
 import { BodyCache, foldedItems, takeHeldBodies } from "../history/folded-bodies";
 import { readBody, readHistory } from "../history/history-read";
@@ -109,6 +109,11 @@ function parseEventId(id: string): { epoch: string; seq: number } | null {
   const seq = Number.parseInt(id.slice(sep + 1), 10);
   if (!Number.isInteger(seq) || seq < 0) return null;
   return { epoch: id.slice(0, sep), seq };
+}
+
+/** Whether the record is part of the main session's conversation: a message, not an event about the run. */
+function isConversation(msg: AmspRecord): boolean {
+  return (msg.origin === undefined || msg.origin.length === 0) && msg.type === "model_msg";
 }
 
 /** Whether the record is the main session's delivered steering message (a whole `[user_steering]` user text). */
@@ -187,8 +192,6 @@ export interface StreamControllerDeps {
   onQueuedFollowUps?: (count: number) => void;
   /** Steering a finished run never delivered: the composer takes it back into its draft. */
   onReturnedSteering?: (items: PendingSteeringInfo[]) => void;
-  /** Queued follow-up tasks carried on task_state events (absent = none): each entry's content + recall handle, alongside the count. */
-  onPendingFollowUps?: (items: PendingFollowUpInfo[]) => void;
   /** Live subagent children carried on task_state events (absent = none): the panel's structural running marks — no tool-output text parsing for live sessions. */
   onSubagents?: (items: SubagentRuntimeInfo[]) => void;
   onLoading: (loading: boolean) => void;
@@ -269,7 +272,9 @@ export interface StreamController {
    * Changes arrive with the model's (`onModelChange`), so the two are drawn in one update.
    */
   readonly pendingSteering: readonly PendingSteeringInfo[];
-  /** This page took a queued steering message back (recalled or interrupted): its row leaves now. */
+  /** The follow-ups that wait for the run to end, and the one a run has just taken (pending-follow-ups.ts). */
+  readonly pendingFollowUps: readonly WaitingFollowUp[];
+  /** This page took a queued steering message back into its box: its row leaves now. */
   forgetSteering: (steerId: string) => void;
   /** Load history for the first time (called once after connect-first): the first paint, then older windows up to TAIL_UNITS Tasks or HISTORY_AUTO_LOAD_BYTES. */
   load: () => Promise<void>;
@@ -300,6 +305,7 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
 
   let model = createStreamModel(localDecisions);
   const steering = createPendingSteering();
+  const followUps = createPendingFollowUps();
   let disposed = false;
   let phase: "buffering" | "live" = "buffering";
   let buffer: BufferedEvent[] = [];
@@ -727,6 +733,7 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
     // queued row it replaces, it just draws nothing new.
     const delivered = isDeliveredSteering(msg);
     const replacing = steering.record(delivered);
+    const started = isConversation(msg) && followUps.record();
     adoptEarlierChild(msg.origin);
     // The SDK has already produced an approval_decision: sync the pending-approvals table (keyed by the origin composite key).
     if (isEventMessage(msg) && msg.payload.type === "approval_decision") {
@@ -743,6 +750,8 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
     pushMessage(model, msg, now());
     // The steering item the record just made (the reducer leaves it open for its images).
     if (replacing && model.openSteering !== null) model.openSteering.replacesPending = true;
+    const newest = model.items.at(-1);
+    if (started && newest?.kind === "user_text") newest.replacesPending = true;
     releaseIfNew(msg);
   };
 
@@ -784,11 +793,13 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
         deps.onTaskState(ev.state);
         deps.onQueuedFollowUps?.(ev.queued ?? 0);
         deps.onReturnedSteering?.(ev.returnedSteering ?? []);
-        deps.onPendingFollowUps?.(ev.pendingFollowUps ?? []);
         deps.onSubagents?.(ev.subagents ?? []);
         // In stream order with the records, unlike the input-area fields above: a queued row
-        // hands over to its record's bubble in the same update (pending-steering.ts).
-        if (steering.mirror(ev.pendingSteering ?? [], ev.state !== "idle")) deps.onModelChange();
+        // hands over to its record's bubble in the same update (pending-steering.ts,
+        // pending-follow-ups.ts).
+        const waiting = ev.pendingFollowUps ?? [];
+        const steered = steering.mirror(ev.pendingSteering ?? [], ev.state !== "idle", waiting);
+        if (followUps.mirror(waiting, ev.state) || steered) deps.onModelChange();
         if (ev.state === "idle") {
           // Task ended (or the snapshot confirms idle): finalize the current Task's stats.
           // The main session's approvals converged server-side with the run; a subagent
@@ -1379,6 +1390,9 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
     get pendingSteering(): readonly PendingSteeringInfo[] {
       return steering.shown;
     },
+    get pendingFollowUps(): readonly WaitingFollowUp[] {
+      return followUps.shown;
+    },
     forgetSteering: (steerId) => {
       if (!disposed && steering.forget(steerId)) deps.onModelChange();
     },
@@ -1449,7 +1463,7 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
           deps.onTaskState(ev.state);
           deps.onQueuedFollowUps?.(ev.queued ?? 0);
           deps.onReturnedSteering?.(ev.returnedSteering ?? []);
-          deps.onPendingFollowUps?.(ev.pendingFollowUps ?? []);
+          if (followUps.mirror(ev.pendingFollowUps ?? [], ev.state)) deps.onModelChange();
         }
         buffer.push({ kind: "server", ev, id: eventId });
         return;

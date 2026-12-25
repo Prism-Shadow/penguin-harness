@@ -461,6 +461,7 @@ export function MessageItem({
             body={scheduled ? scheduled.rest : afterOrgTrigger}
             images={followingImages}
             atMs={item.atMs}
+            animate={item.replacesPending !== true}
           />
         </>
       );
