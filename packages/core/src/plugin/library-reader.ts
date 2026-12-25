@@ -37,7 +37,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { formatFrontmatter } from "@prismshadow/skills";
 import { collectVaultRefs, resolveMCPServer } from "../environment/mcp/config.js";
-import type { HookCommand, QuickStart } from "./library.js";
+import type { HookCommand, QuickStart, SessionHooksConfig } from "./library.js";
 import { libraryContributions } from "./contributions.js";
 import { dirKey, fileStamp, stampSteps } from "./dir-stamp.js";
 import { isLibraryPackage, shipsServerModules } from "./kinds.js";
@@ -91,6 +91,8 @@ export interface HookManifest {
   pre_tool_use: HookCommand[];
   /** User-prompt expansion commands: run on every Prompt the user submits, or — `trigger: "host"` — only when the host starts the flow the package owns (goal mode's start). */
   user_prompt: HookCommand[];
+  /** Optional `.codex/hooks.json`-shaped session-event hooks keyed by PascalCase event name. */
+  hooks?: SessionHooksConfig;
 }
 
 /** A plugin's hook package as read from the library: the manifest to install and its directory's files (relative path → text). */
@@ -546,6 +548,7 @@ function readPluginDir(name: string, root: LibraryRoot): LibraryPlugin {
           stop: declaredHooks.stop,
           pre_tool_use: declaredHooks.pre_tool_use,
           user_prompt: declaredHooks.user_prompt,
+          ...(declaredHooks.hooks !== undefined ? { hooks: declaredHooks.hooks } : {}),
         },
         files,
       };

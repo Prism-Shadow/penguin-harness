@@ -68,6 +68,7 @@ import type {
 import { randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
+import { createServerSessionEvents, serverSessionHookAssembly } from "./session-hook-grants.js";
 import {
   createAgent,
   findLatestTraceFile,
@@ -4782,6 +4783,11 @@ export class SessionsModule {
 
     const assembly: AgentAssembly = {
       supportsChatAudio,
+      ...serverSessionHookAssembly(
+        createServerSessionEvents(config.root, process.env.PENGUIN_SESSION_HOOK_GRANTS),
+        (id) => sessionsRepo.findById(id)?.client,
+        (id) => orgCache.ownerOfSession(id) !== null,
+      ),
       // ModelScope's group key is an access token the bridge refreshes, so each request reads
       // it fresh. A model with a key of its own keeps that key (undefined = the credential
       // the client was built with stands); the rest use the group key, refreshed first, and a

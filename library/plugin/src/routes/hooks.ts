@@ -27,6 +27,7 @@ import {
   listInstalledHooks,
   parsePluginVersion,
   readInstalledIcon,
+  readSessionHooks,
   removeHook,
   replaceSkillDirectory,
   isWindowsReservedName,
@@ -133,14 +134,20 @@ function normalizeHookManifest(
     }
     lists[point] = list as HookCommand[];
   }
-  if (commands === 0) throw badRequest("hooks.json lists no hook-point commands.");
-  const { enabled: _dropped, ...rest } = manifest;
+  const warnings: string[] = [];
+  const sessionHooks = readSessionHooks(manifest.hooks, "hooks.json hooks", warnings);
+  if (warnings.length > 0) throw badRequest(warnings.join("; "));
+  if (commands === 0 && sessionHooks === undefined) {
+    throw badRequest("hooks.json lists no hook-point commands.");
+  }
+  const { enabled: _dropped, hooks: _rawHooks, ...rest } = manifest;
   return {
     ...rest,
     name: resolved,
     description: typeof manifest.description === "string" ? manifest.description : "",
     version: typeof manifest.version === "string" ? manifest.version : "",
     ...lists,
+    ...(sessionHooks !== undefined ? { hooks: sessionHooks } : {}),
   } as HookManifest;
 }
 

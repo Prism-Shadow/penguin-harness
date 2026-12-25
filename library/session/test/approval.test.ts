@@ -161,4 +161,85 @@ describe("makeApprove permission modes", () => {
     expect(await approve(writeTool())).toBe("allow");
     expect(prompted).toBe(2);
   });
+
+  it("consults permissionRequest only before genuine manual prompts and never bypasses command-policy ask", async () => {
+    let hookCalls = 0;
+    let prompted = 0;
+    const allowHook = async (): Promise<"allow" | "deny" | undefined> => {
+      hookCalls += 1;
+      return "allow";
+    };
+    const denyHook = async (): Promise<"allow" | "deny" | undefined> => {
+      hookCalls += 1;
+      return "deny";
+    };
+
+    // Auto modes do not invoke permissionRequest.
+    const allowAll = makeApprove({
+      mode: "allow-all",
+      toolPermission,
+      interactivePrompt: async () => {
+        prompted += 1;
+        return "deny";
+      },
+    });
+    expect(await allowAll(writeTool(), { permissionRequest: denyHook })).toBe("allow");
+    expect(hookCalls).toBe(0);
+    expect(prompted).toBe(0);
+
+    const denyAll = makeApprove({
+      mode: "deny-all",
+      toolPermission,
+      interactivePrompt: async () => {
+        prompted += 1;
+        return "allow";
+      },
+    });
+    expect(await denyAll(writeTool(), { permissionRequest: allowHook })).toBe("deny");
+    expect(
+      await denyAll(writeTool(), {
+        reason: { kind: "policy", rule: "rm-recursive-force" },
+        permissionRequest: allowHook,
+      }),
+    ).toBe("deny");
+    expect(hookCalls).toBe(0);
+    expect(prompted).toBe(0);
+
+    const readOnly = makeApprove({
+      mode: "read-only",
+      toolPermission,
+      interactivePrompt: async () => {
+        prompted += 1;
+        return "deny";
+      },
+    });
+    // Read-only auto-allow skips hook.
+    expect(await readOnly(readTool(), { permissionRequest: denyHook })).toBe("allow");
+    expect(hookCalls).toBe(0);
+    // Genuine manual route honors hook allow/deny and falls through on undefined/throw.
+    expect(await readOnly(writeTool(), { permissionRequest: allowHook })).toBe("allow");
+    expect(await readOnly(writeTool(), { permissionRequest: denyHook })).toBe("deny");
+    expect(prompted).toBe(0);
+    expect(await readOnly(writeTool(), { permissionRequest: async () => undefined })).toBe("deny");
+    expect(
+      await readOnly(writeTool(), {
+        permissionRequest: async () => {
+          throw new Error("boom");
+        },
+      }),
+    ).toBe("deny");
+    expect(prompted).toBe(2);
+
+    // Command-policy ask under allow-all still prompts human even when hook returns allow.
+    const policyReason = { kind: "policy" as const, rule: "rm-recursive-force" };
+    expect(
+      await allowAll(writeTool(), { reason: policyReason, permissionRequest: allowHook }),
+    ).toBe("deny");
+    expect(prompted).toBe(3);
+    // Hook deny on policy ask denies without prompting human.
+    expect(await allowAll(writeTool(), { reason: policyReason, permissionRequest: denyHook })).toBe(
+      "deny",
+    );
+    expect(prompted).toBe(3);
+  });
 });

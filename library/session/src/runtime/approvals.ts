@@ -29,6 +29,7 @@ import type {
   AmspRecord,
   ToolCallPayload,
 } from "@prismshadow/penguin-core";
+import { consultPermissionRequest } from "../permission-request.js";
 
 // The Approvals contract and PendingApproval moved to @prismshadow/penguin-library-session
 // (the AgentState closed shape reaches them); re-exported here for the existing import paths.
@@ -162,24 +163,27 @@ export function makeApprove(args: {
   unattended?: () => boolean;
 }): ApproveFn {
   const { getMode, toolPermission, registry, publishRequest, unattended } = args;
-  const manual = (
-    toolCall: AmspRecord<ToolCallPayload>,
-    reason?: ApprovalReason,
-  ): Promise<ApprovalDecision> => {
+  const manual: ApproveFn = (toolCall, context) => {
     if (unattended?.() === true) return Promise.resolve<ApprovalDecision>("deny");
-    const promise = registry.wait(toolCall, reason);
-    publishRequest({
-      toolCall,
-      ...(toolCall.origin !== undefined ? { origin: toolCall.origin } : {}),
-      ...(reason !== undefined ? { reason } : {}),
-    });
-    return promise;
+    const enqueue = (): Promise<ApprovalDecision> => {
+      if (unattended?.() === true) return Promise.resolve<ApprovalDecision>("deny");
+      const reason = context?.reason;
+      const promise =
+        reason === undefined ? registry.wait(toolCall) : registry.wait(toolCall, reason);
+      publishRequest({
+        toolCall,
+        ...(toolCall.origin !== undefined ? { origin: toolCall.origin } : {}),
+        ...(reason !== undefined ? { reason } : {}),
+      });
+      return promise;
+    };
+    return consultPermissionRequest(context, enqueue);
   };
   return async (toolCall, context) => {
     const mode = getMode();
-    // The Project's security policy wants a person: the mode's automatic yes does not apply.
-    if (context?.reason !== undefined) {
-      return mode === "deny-all" ? "deny" : manual(toolCall, context.reason);
+    // Policy or PreToolUse `ask` wants a person: the mode's automatic yes does not apply.
+    if (context?.reason !== undefined || context?.forceAsk === true) {
+      return mode === "deny-all" ? "deny" : manual(toolCall, context);
     }
     switch (mode) {
       case "allow-all":
@@ -189,10 +193,10 @@ export function makeApprove(args: {
       case "read-only":
         // Auto-approve read-only tools; route read-write/unknown tools to manual approval (matches CLI semantics).
         if (toolPermission(toolCall.payload.name) === "r") return "allow";
-        return manual(toolCall);
+        return manual(toolCall, context);
       case "always-ask":
       default:
-        return manual(toolCall);
+        return manual(toolCall, context);
     }
   };
 }

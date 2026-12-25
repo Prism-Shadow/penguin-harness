@@ -636,6 +636,75 @@ describe("withCommandPolicy (the approval-boundary wrapper)", () => {
 
     expect(reasons).toEqual(["git-push-force", "package-publish"]);
   });
+
+  it("forwards permissionRequest on policy ask without allowing hook auto-approve to bypass ask", async () => {
+    let hookCalls = 0;
+    let hookAnswer: "allow" | "deny" | undefined = "allow";
+    let forwardedResult: "allow" | "deny" | undefined = "allow";
+    const guarded = withCommandPolicy(
+      async (_tc, context) => {
+        expect(context?.reason).toEqual({ kind: "policy", rule: "gh-pr-merge-close" });
+        expect(context?.permissionRequest).toBeDefined();
+        forwardedResult = await context?.permissionRequest?.();
+        return forwardedResult ?? "deny";
+      },
+      () => ON,
+    );
+    const permissionRequest = async (): Promise<"allow" | "deny" | undefined> => {
+      hookCalls += 1;
+      return hookAnswer;
+    };
+    const askCall = toolCall({
+      name: "exec_command",
+      arguments: JSON.stringify({ cmd: "gh pr merge 12" }),
+      toolCallId: "c-ask",
+    });
+
+    // Hook allow is downgraded to undefined on policy ask so the human prompt still runs.
+    hookAnswer = "allow";
+    expect(await guarded(askCall, { permissionRequest })).toBe("deny");
+    expect(forwardedResult).toBeUndefined();
+    expect(hookCalls).toBe(1);
+
+    // Hook deny still narrows permissions and returns deny.
+    hookAnswer = "deny";
+    expect(await guarded(askCall, { permissionRequest })).toBe("deny");
+    expect(forwardedResult).toBe("deny");
+    expect(hookCalls).toBe(2);
+
+    // Policy deny returns forbidden without consulting approve or permissionRequest.
+    const denyGuarded = withCommandPolicy(
+      async () => "allow",
+      () => DENY_RM,
+    );
+    const rmCall = toolCall({
+      name: "exec_command",
+      arguments: JSON.stringify({ cmd: "rm -rf /tmp/x" }),
+      toolCallId: "c-deny",
+    });
+    expect(await denyGuarded(rmCall, { permissionRequest })).toBe("forbidden");
+    expect(hookCalls).toBe(2);
+
+    // Ordinary call (no policy hit) forwards permissionRequest untouched.
+    const safeCall = toolCall({
+      name: "exec_command",
+      arguments: JSON.stringify({ cmd: "ls" }),
+      toolCallId: "c-safe",
+    });
+    let ordinaryResult: "allow" | "deny" | undefined;
+    const plainGuarded = withCommandPolicy(
+      async (_tc, context) => {
+        expect(context?.reason).toBeUndefined();
+        ordinaryResult = await context?.permissionRequest?.();
+        return ordinaryResult ?? "deny";
+      },
+      () => ON,
+    );
+    hookAnswer = "allow";
+    expect(await plainGuarded(safeCall, { permissionRequest })).toBe("allow");
+    expect(ordinaryResult).toBe("allow");
+    expect(hookCalls).toBe(3);
+  });
 });
 
 describe("Session applies the policy at the approval boundary", () => {

@@ -27,13 +27,14 @@
  * through the same confiner (see `RunHookScriptOptions.confine`), and a confiner that
  * cannot enforce its policy fails the hook rather than running it unconfined.
  */
-import { spawn } from "node:child_process";
+import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import path from "node:path";
 import { appendPathEnv, prependPathEnv } from "../environment/tools/command/path-prepend.js";
 import { bundledRipgrepDir } from "../environment/tools/command/ripgrep.js";
 import { runnerLineFilter } from "../environment/tools/command/runner-lines.js";
 import type { ConfinedSpawn, SpawnConfiner } from "../interfaces/index.js";
 import type { UserPromptTrigger } from "../plugin/library.js";
+import { errorMessage } from "./answer.js";
 import type { StopHook, StopHookInput, StopHookResult } from "./stop-hook.js";
 import type { PreToolUseHook, PreToolUseHookInput, PreToolUseHookResult } from "./tool-hook.js";
 import type { UserPromptHook, UserPromptHookInput, UserPromptHookResult } from "./prompt-hook.js";
@@ -43,6 +44,150 @@ export const DEFAULT_HOOK_TIMEOUT_S = 60;
 
 /** Longest stderr tail kept in a failure reason. */
 const STDERR_TAIL = 400;
+
+const SUPPORTS_PGROUP = process.platform !== "win32";
+
+function killProcessGroup(child: ChildProcess): void {
+  const pid = child.pid;
+  try {
+    if (SUPPORTS_PGROUP && pid !== undefined && pid > 0) process.kill(-pid, "SIGKILL");
+    else if (process.platform === "win32" && pid !== undefined && pid > 0) {
+      const res = spawnSync("taskkill", ["/pid", String(pid), "/t", "/f"], {
+        stdio: "ignore",
+        windowsHide: true,
+      });
+      if (res.error || res.status !== 0) child.kill();
+    } else child.kill("SIGKILL");
+  } catch {
+    try {
+      child.kill("SIGKILL");
+    } catch {
+      /* already exited */
+    }
+  }
+}
+
+/** @internal Low-level subprocess options shared by script hooks and session event command hooks. */
+export interface RunHookChildOptions {
+  argv: readonly string[];
+  cwd: string;
+  env: NodeJS.ProcessEnv;
+  stdin: string;
+  timeoutMs: number;
+  signal?: AbortSignal;
+  confine?: (argv: readonly string[]) => ConfinedSpawn;
+  maxStdoutBytes?: number;
+  maxStderrBytes?: number;
+  unrefTimer?: boolean;
+}
+
+/** @internal Outcome of one confined hook child process. */
+export type HookChildResult =
+  | {
+      ok: true;
+      code: number | null;
+      signal: NodeJS.Signals | null;
+      stdout: string;
+      stderr: string;
+    }
+  | { ok: false; aborted: true }
+  | { ok: false; aborted: false; reason: string };
+
+/**
+ * @internal Spawns one hook subprocess with optional confinement, process-group kill on timeout
+ * or abort, optional stdout/stderr byte bounds, and sandbox runner-line filtering on stderr.
+ */
+export async function runHookChild(opts: RunHookChildOptions): Promise<HookChildResult> {
+  if (opts.signal?.aborted) return { ok: false, aborted: true };
+  let confined: ConfinedSpawn;
+  try {
+    confined = opts.confine ? opts.confine(opts.argv) : { argv: opts.argv };
+  } catch (err) {
+    return { ok: false, aborted: false, reason: `sandbox: ${errorMessage(err)}` };
+  }
+  const [program, ...args] = confined.argv;
+  if (program === undefined) {
+    return { ok: false, aborted: false, reason: "sandbox: the confiner returned an empty argv" };
+  }
+  let child: ChildProcess;
+  try {
+    child = spawn(program, args, {
+      cwd: opts.cwd,
+      env: confined.env === undefined ? opts.env : { ...opts.env, ...confined.env },
+      detached: SUPPORTS_PGROUP,
+      stdio: ["pipe", "pipe", "pipe"],
+      windowsHide: true,
+    });
+  } catch (err) {
+    return { ok: false, aborted: false, reason: errorMessage(err) };
+  }
+
+  const { maxStdoutBytes = Infinity, maxStderrBytes = Infinity } = opts;
+  return new Promise<HookChildResult>((resolve) => {
+    let stdout = "",
+      stdoutBytes = 0,
+      stderr = "",
+      stderrBytes = 0,
+      settled = false;
+    const finish = (res: HookChildResult): void => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      opts.signal?.removeEventListener("abort", onAbort);
+      resolve(res);
+    };
+    const fail = (reason: string): void => finish({ ok: false, aborted: false, reason });
+    const timer = setTimeout(() => {
+      killProcessGroup(child);
+      fail(`timed out after ${opts.timeoutMs / 1000}s`);
+    }, opts.timeoutMs);
+    if (opts.unrefTimer) timer.unref?.();
+    const onAbort = (): void => {
+      killProcessGroup(child);
+      finish({ ok: false, aborted: true });
+    };
+    opts.signal?.addEventListener("abort", onAbort, { once: true });
+
+    child.stdout?.setEncoding("utf8");
+    child.stdout?.on("data", (chunk: string) => {
+      if (settled) return;
+      stdoutBytes += Buffer.byteLength(chunk, "utf8");
+      if (stdoutBytes > maxStdoutBytes) {
+        killProcessGroup(child);
+        return fail(`stdout exceeded ${maxStdoutBytes} bytes`);
+      }
+      stdout += chunk;
+    });
+    const appendStderr = (chunk: string): void => {
+      if (settled || !chunk || stderrBytes >= maxStderrBytes) return;
+      const bytes = Buffer.byteLength(chunk, "utf8");
+      if (stderrBytes + bytes <= maxStderrBytes) {
+        stderr += chunk;
+        stderrBytes += bytes;
+        return;
+      }
+      stderr += new TextDecoder("utf-8", { ignoreBOM: true }).decode(
+        Buffer.from(chunk, "utf8").subarray(0, maxStderrBytes - stderrBytes),
+        { stream: true },
+      );
+      stderrBytes = maxStderrBytes;
+    };
+    // The runner's own report lines (ConfinedSpawn.runnerLines) are no reason for a failure.
+    const runner = runnerLineFilter(confined.runnerLines);
+    child.stderr?.setEncoding("utf8");
+    child.stderr?.on("data", runner ? (c: string) => appendStderr(runner.push(c)) : appendStderr);
+    if (runner) child.stderr?.on("end", () => appendStderr(runner.flush()));
+    child.on("error", (err) => fail(err.message));
+    child.on("close", (code, exitSignal) => {
+      if (opts.signal?.aborted) return finish({ ok: false, aborted: true });
+      finish({ ok: true, code, signal: exitSignal, stdout, stderr });
+    });
+    child.stdin?.on("error", () => {
+      // A script that exits without reading stdin closes the pipe; the exit code says the rest.
+    });
+    child.stdin?.end(opts.stdin);
+  });
+}
 
 export interface RunHookScriptOptions {
   /** Working directory of the script (defaults to its own directory). */
@@ -75,88 +220,36 @@ export async function runHookScript(
   input: unknown,
   opts: RunHookScriptOptions = {},
 ): Promise<unknown> {
-  const timeoutMs = (opts.timeoutS ?? DEFAULT_HOOK_TIMEOUT_S) * 1000;
-  // Confined before anything is spawned, so a policy nothing can enforce is the hook's
-  // failure and not a script running outside the sandbox.
-  const argv = [process.execPath, script];
-  let confined: ConfinedSpawn;
-  try {
-    confined = opts.confine ? opts.confine(argv) : { argv };
-  } catch (err) {
-    throw new Error(`sandbox: ${err instanceof Error ? err.message : String(err)}`);
-  }
-  const [program, ...args] = confined.argv;
-  if (program === undefined) throw new Error("sandbox: the confiner returned an empty argv");
-  return new Promise<unknown>((resolve, reject) => {
-    // In the desktop app process.execPath is the Electron binary: without this flag the
-    // spawn boots a whole Electron app (GPU process and all) instead of running the
-    // script, and dies on machines where that fails. A plain Node execPath ignores it.
-    // A runner's own entries (ConfinedSpawn.env) lie over that environment.
-    const rgDir = bundledRipgrepDir();
-    const env = appendPathEnv(
-      prependPathEnv({ ...process.env, ELECTRON_RUN_AS_NODE: "1" }, opts.pathPrepend ?? []),
-      rgDir === null ? [] : [rgDir],
-    );
-    const child = spawn(program, args, {
-      cwd: opts.cwd ?? path.dirname(script),
-      stdio: ["pipe", "pipe", "pipe"],
-      env: confined.env === undefined ? env : { ...env, ...confined.env },
-    });
-    let stdout = "";
-    let stderr = "";
-    let settled = false;
-    const finish = (fn: () => void): void => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      opts.signal?.removeEventListener("abort", onAbort);
-      fn();
-    };
-    const fail = (message: string): void => finish(() => reject(new Error(message)));
-    const timer = setTimeout(() => {
-      child.kill("SIGKILL");
-      fail(`timed out after ${timeoutMs / 1000}s`);
-    }, timeoutMs);
-    const onAbort = (): void => {
-      child.kill("SIGKILL");
-      fail("aborted");
-    };
-    opts.signal?.addEventListener("abort", onAbort, { once: true });
-    child.stdout.setEncoding("utf8").on("data", (chunk: string) => (stdout += chunk));
-    // The runner's own report lines (ConfinedSpawn.runnerLines) are no reason for a failure.
-    const runner = runnerLineFilter(confined.runnerLines);
-    if (runner === null) {
-      child.stderr.setEncoding("utf8").on("data", (chunk: string) => (stderr += chunk));
-    } else {
-      child.stderr
-        .setEncoding("utf8")
-        .on("data", (chunk: string) => (stderr += runner.push(chunk)));
-      child.stderr.on("end", () => (stderr += runner.flush()));
-    }
-    child.on("error", (err) => fail(err.message));
-    child.on("close", (code) => {
-      if (code !== 0) {
-        const tail = stderr.trim().slice(-STDERR_TAIL);
-        fail(`exit ${code}${tail ? `: ${tail}` : ""}`);
-        return;
-      }
-      const text = stdout.trim();
-      if (!text) {
-        finish(() => resolve(undefined));
-        return;
-      }
-      try {
-        const parsed: unknown = JSON.parse(text);
-        finish(() => resolve(parsed));
-      } catch {
-        fail(`stdout is not JSON: ${text.slice(0, 200)}`);
-      }
-    });
-    child.stdin.on("error", () => {
-      // A script that exits without reading stdin closes the pipe; the exit code says the rest.
-    });
-    child.stdin.end(`${JSON.stringify(input)}\n`);
+  // In the desktop app process.execPath is the Electron binary: without this flag the
+  // spawn boots a whole Electron app (GPU process and all) instead of running the
+  // script, and dies on machines where that fails. A plain Node execPath ignores it.
+  // A runner's own entries (ConfinedSpawn.env) lie over that environment inside runHookChild.
+  const rgDir = bundledRipgrepDir();
+  const env = appendPathEnv(
+    prependPathEnv({ ...process.env, ELECTRON_RUN_AS_NODE: "1" }, opts.pathPrepend ?? []),
+    rgDir === null ? [] : [rgDir],
+  );
+  const res = await runHookChild({
+    argv: [process.execPath, script],
+    cwd: opts.cwd ?? path.dirname(script),
+    env,
+    stdin: `${JSON.stringify(input)}\n`,
+    timeoutMs: (opts.timeoutS ?? DEFAULT_HOOK_TIMEOUT_S) * 1000,
+    ...(opts.signal !== undefined ? { signal: opts.signal } : {}),
+    ...(opts.confine !== undefined ? { confine: opts.confine } : {}),
   });
+  if (!res.ok) throw new Error(res.aborted ? "aborted" : res.reason);
+  if (res.code !== 0) {
+    const tail = res.stderr.trim().slice(-STDERR_TAIL);
+    throw new Error(`exit ${res.code}${tail ? `: ${tail}` : ""}`);
+  }
+  const text = res.stdout.trim();
+  if (!text) return undefined;
+  try {
+    return JSON.parse(text) as unknown;
+  } catch {
+    throw new Error(`stdout is not JSON: ${text.slice(0, 200)}`);
+  }
 }
 
 /** A script's parsed stdout as an object; anything else (a scalar, an array, null) reads as no opinion. */

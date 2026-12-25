@@ -15,6 +15,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { isMap, isSeq, parseDocument, parse as parseYaml, stringify as stringifyYaml } from "yaml";
 import type { YAMLSeq } from "yaml";
+import { readSessionHooks } from "../plugin/contributions.js";
 import { libraryPluginPackage, loadPreinstalledPlugins } from "../plugin/library-reader.js";
 import type { HookManifest, LibraryPlugin } from "../plugin/library-reader.js";
 import type { HookCommand } from "../plugin/library.js";
@@ -1026,6 +1027,7 @@ async function readHookManifest(dir: string): Promise<HookManifest | null> {
   }
   if (raw === null || typeof raw !== "object" || Array.isArray(raw)) return null;
   const manifest = raw as Record<string, unknown>;
+  const hooks = readSessionHooks(manifest.hooks);
   return {
     name: typeof manifest.name === "string" ? manifest.name : "",
     description: typeof manifest.description === "string" ? manifest.description : "",
@@ -1039,6 +1041,7 @@ async function readHookManifest(dir: string): Promise<HookManifest | null> {
     stop: readHookCommands(dir, manifest.stop),
     pre_tool_use: readHookCommands(dir, manifest.pre_tool_use),
     user_prompt: readHookCommands(dir, manifest.user_prompt),
+    ...(hooks !== undefined ? { hooks } : {}),
   };
 }
 
@@ -1068,6 +1071,15 @@ export async function installHook(
   assertValidId("agent_id", agentId);
   assertValidId("skill_name", manifest.name);
   for (const rel of Object.keys(files)) assertSafeSkillFile(rel);
+  if (manifest.hooks !== undefined) {
+    const warnings: string[] = [];
+    readSessionHooks(manifest.hooks, "hooks", warnings);
+    if (warnings.length > 0) {
+      throw new Error(
+        `Invalid hook manifest ${JSON.stringify(manifest.name)}: ${warnings.join("; ")}`,
+      );
+    }
+  }
   const dir = path.join(hooksDir(root, projectId, agentId), manifest.name);
   await replaceSkillDirectory(dir, [
     ["hooks.json", hookManifestText(manifest)],

@@ -32,3 +32,13 @@ export {
   scriptUserPromptHook,
 } from "./script-hook.js";
 export type { RunHookScriptOptions, ScriptHookOptions } from "./script-hook.js";
+export { SESSION_EVENT_NAMES, createSessionEvents } from "./session-events.js";
+export type {
+  SessionEventConfig,
+  SessionEventName,
+  SessionEventOptions,
+  SessionEventResult,
+  SessionEventRunner,
+  SessionHookGrant,
+  SessionHookHandlerSummary,
+} from "./session-events.js";

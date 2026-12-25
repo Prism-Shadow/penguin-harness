@@ -26,6 +26,7 @@ import type { ApproveFn } from "../interfaces/index.js";
 import { errorMessage, failedAnswer } from "./answer.js";
 import type { PreToolUseHook } from "./tool-hook.js";
 import type { UserPromptHook } from "./prompt-hook.js";
+import type { SessionEventRunner } from "./session-events.js";
 
 /** What a stop hook is told: where the Session's record is. */
 export interface StopHookInput {
@@ -93,6 +94,8 @@ export interface SessionHooks {
   userPrompt?: UserPromptHook[];
   /** How a `subagent` answer is honored; without it the request is recorded as unhonored. */
   spawnSubagent?: HookSubagentSpawner;
+  /** Unified session lifecycle / Codex-compatible event dispatcher (PRFC-0017). */
+  events?: SessionEventRunner;
 }
 
 /**

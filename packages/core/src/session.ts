@@ -19,6 +19,9 @@
  */
 import {
   abortEvent,
+  hookEvent,
+  isCompleteModelMessage,
+  isEventMessage,
   mcpConnectEnd,
   sessionMeta,
   sessionUpdate,
@@ -34,6 +37,8 @@ import {
 } from "@prismshadow/amsp/markers";
 import type {
   AmspRecord,
+  HookDecision,
+  HookPayload,
   SessionMetaMessage,
   SessionMetaPayload,
   StopReason,
@@ -49,6 +54,17 @@ import { runPreToolUseHooks } from "./hooks/tool-hook.js";
 import type { PreToolUseHook } from "./hooks/tool-hook.js";
 import { runUserPromptHooks } from "./hooks/prompt-hook.js";
 import type { UserPromptHook, UserPromptHookResult } from "./hooks/prompt-hook.js";
+import type {
+  SessionEventName,
+  SessionEventResult,
+  SessionEventRunner,
+} from "./hooks/session-events.js";
+import {
+  appendPreparedContext,
+  callSessionEvent,
+  DEFAULT_MAX_STOP_CONTINUATIONS,
+  extractUserPromptText,
+} from "./internal/session-events.js";
 import { pumpOpener } from "./internal/merge-queue.js";
 import { QuiescenceWait } from "./internal/quiescence-wait.js";
 import type { QuiescenceOutcome } from "./internal/quiescence-wait.js";
@@ -80,12 +96,16 @@ import type {
   CompactAvailability,
   CompactionSettings,
   CompactionToolGate,
+  ContextEngineDeps,
   EngineInitialState,
   OpenContextOptions,
   OpenedContext,
   RunOptions,
   TraceSink,
 } from "./engine/context-engine.js";
+
+/** Why a Session started, carried on SessionStart and ContextPrepare events. */
+export type SessionStartSource = "startup" | "resume";
 
 /**
  * A context as the composition layer opens it for a Session: the engine's
@@ -99,6 +119,8 @@ export interface SessionOpenedContext extends OpenedContext {
   hooks?: SessionHooks;
   /** Whether the opened context's model accepts image input (see SessionConfig.modelHasVision). Absent = as before. */
   modelHasVision?: boolean;
+  /** Composition-layer flag: ContextPrepare already ran for this context during assembly. */
+  contextPrepared?: boolean;
   /** Whether the opened context's model accepts audio input (see SessionConfig.modelHasAudio). Absent = as before. */
   modelHasAudio?: boolean;
 }
@@ -195,6 +217,14 @@ export interface SessionConfig {
    * absent = the Session's model cannot be switched.
    */
   modelSwitch?: ModelSwitchSupport;
+  /** Agent id owning this Session (for session lifecycle hook payloads); optional for standalone embedders. */
+  agentId?: string;
+  /** Why this Session started (`startup` or `resume`); defaults from `metaAlreadyWritten`. */
+  sessionStartSource?: SessionStartSource;
+  /** Composition-layer flag: ContextPrepare was already handled during initial context assembly. */
+  contextPrepared?: boolean;
+  /** Upper bound on consecutive Stop-hook continuations per `run` call; defaults to DEFAULT_MAX_STOP_CONTINUATIONS. */
+  maxStopContinuations?: number;
   /**
    * The first context's hooks — one list per hook point, and the spawner that honors a stop
    * hook's `subagent` answer (see hooks/stop-hook.ts). Absent = none. A context
@@ -383,6 +413,32 @@ function appendTitleText(
   return base ? `${base}\n${p.text}` : p.text;
 }
 
+const EVENTS_WITH_PERMISSION_MODE: ReadonlySet<SessionEventName> = new Set([
+  "SessionStart",
+  "UserPromptSubmit",
+  "PreToolUse",
+  "PermissionRequest",
+  "PostToolUse",
+  "Stop",
+  "Interrupt",
+  "SubagentStart",
+  "SubagentStop",
+]);
+
+const EVENTS_WITH_TURN_ID: ReadonlySet<SessionEventName> = new Set([
+  "UserPromptSubmit",
+  "PreToolUse",
+  "PermissionRequest",
+  "PostToolUse",
+  "Stop",
+  "Interrupt",
+  "SubagentStart",
+  "SubagentStop",
+  "PreCompact",
+  "PostCompact",
+  "AgentSettled",
+]);
+
 function recordLabel(record: AmspRecord): string {
   return (record.payload as { type: string }).type;
 }
@@ -456,6 +512,27 @@ export class Session {
   private preToolUseHooks: readonly PreToolUseHook[] = [];
   private userPromptHooks: readonly UserPromptHook[] = [];
   private spawnSubagent: HookSubagentSpawner | undefined;
+  private eventRunner: SessionEventRunner | undefined;
+  /** Live deps object owned by this Session and handed to ContextEngine; updated on rotation for late-bound sessionEvents. */
+  private activeEngineDeps: ContextEngineDeps | null = null;
+  private readonly agentId: string;
+  private readonly sessionStartSource: SessionStartSource;
+  private contextPrepared: boolean;
+  private sessionStarted = false;
+  private sessionEnded = false;
+  private disposePromise?: Promise<void>;
+  private pendingStartContext: string | undefined;
+  private haltedByStart = false;
+  private haltedByStartReason: string | undefined;
+  private readonly maxStopContinuations: number;
+  private turnSeq = 0;
+  private activeTurnId: string | undefined;
+  /** Whether a `runUntilQuiescent` call drives the Tasks: between them the loop waits, it is not idle (see agentSettled). */
+  private untilQuiescent = false;
+  /** The AgentSettled payload of the last Task of a `runUntilQuiescent` call, held until the call is quiescent. */
+  private heldSettled: Record<string, unknown> | null = null;
+  private readonly dispatchSessionEvent: SessionEventRunner = (name, data, signal) =>
+    this.fireEvent(name, data, signal);
   private readonly commandPolicy?: CommandPolicySource;
   private metaWritten = false;
   /**
@@ -511,6 +588,11 @@ export class Session {
     this.modelHasVision = config.modelHasVision;
     this.modelHasAudio = config.modelHasAudio ?? false;
     this.modelSwitch = config.modelSwitch;
+    this.agentId = config.agentId ?? "default";
+    this.sessionStartSource =
+      config.sessionStartSource ?? (this.metaWritten ? "resume" : "startup");
+    this.contextPrepared = config.contextPrepared ?? false;
+    this.maxStopContinuations = config.maxStopContinuations ?? DEFAULT_MAX_STOP_CONTINUATIONS;
     if (config.hooks) this.adoptHooks(config.hooks);
     if (config.commandPolicy) this.commandPolicy = config.commandPolicy;
     this.bootstrap = config.bootstrap;
@@ -528,12 +610,20 @@ export class Session {
       ...(config.openNextContext
         ? {
             openNextContext: async (opts: OpenContextOptions): Promise<OpenedContext> => {
-              const { hooks, modelHasVision, modelHasAudio, ...opened } =
+              const { hooks, modelHasVision, modelHasAudio, contextPrepared, ...opened } =
                 await config.openNextContext!({
                   ...opts,
                   ...(this.switchTarget ? { modelRef: this.switchTarget } : {}),
                 });
               this.adoptContext(opened.sessionMeta, { modelHasVision, modelHasAudio }, hooks);
+              if (!contextPrepared && opened.sessionMeta && this.eventRunner) {
+                const prepared = await this.prepareContextMeta(
+                  opened.sessionMeta as SessionMetaMessage,
+                  this.switchTarget ? "switch" : "compact",
+                );
+                opened.sessionMeta = prepared;
+                this.meta = prepared;
+              }
               return opened;
             },
           }
@@ -602,12 +692,139 @@ export class Session {
     return result ?? {};
   }
 
+  /** Absolute path of the Trace file the Session is currently writing; undefined when trace-less. */
+  get transcriptPath(): string | undefined {
+    return this.trace?.currentPath?.();
+  }
+
+  /** Whether this Session currently has a session-event runner attached. */
+  get hasSessionEvents(): boolean {
+    return this.eventRunner !== undefined;
+  }
+
+  /** Active Task turn id while a run is in flight; undefined while idle. */
+  get currentTurnId(): string | undefined {
+    return this.activeTurnId;
+  }
+
+  private get agentType(): string {
+    return this.meta.payload.source;
+  }
+
+  private fireEvent(
+    name: SessionEventName,
+    extra: Record<string, unknown> = {},
+    signal?: AbortSignal,
+  ): Promise<SessionEventResult> {
+    if (!this.eventRunner) return Promise.resolve({});
+    const tracePath = this.transcriptPath;
+    return callSessionEvent(
+      this.eventRunner,
+      name,
+      {
+        session_id: this.sessionId,
+        cwd: this.workspaceDir,
+        ...(name !== "SessionEnd" ? { model: this.modelId } : {}),
+        ...(EVENTS_WITH_PERMISSION_MODE.has(name) ? { permission_mode: "default" } : {}),
+        ...(EVENTS_WITH_TURN_ID.has(name) && this.activeTurnId !== undefined
+          ? { turn_id: this.activeTurnId }
+          : {}),
+        ...(tracePath !== undefined ? { transcript_path: tracePath } : {}),
+        ...extra,
+      },
+      signal,
+    );
+  }
+
+  /**
+   * AgentSettled fires when the loop is idle. A Task inside `runUntilQuiescent` may be followed by
+   * another in the same call once background work reports, so there it is held until the call
+   * finds nothing outstanding.
+   */
+  private async agentSettled(data: Record<string, unknown>): Promise<void> {
+    if (this.untilQuiescent) this.heldSettled = data;
+    else await this.fireEvent("AgentSettled", data);
+  }
+
+  private async prepareContextMeta(
+    meta: SessionMetaMessage,
+    source: "startup" | "resume" | "compact" | "switch",
+  ): Promise<SessionMetaMessage> {
+    const res = await this.fireEvent("ContextPrepare", {
+      source,
+      agent_id: this.agentId,
+      agent_type: this.agentType,
+    });
+    const nextPrompt = appendPreparedContext(meta.payload.system_prompt, res);
+    if (nextPrompt === meta.payload.system_prompt) return meta;
+    return { ...meta, payload: { ...meta.payload, system_prompt: nextPrompt } };
+  }
+
+  private async ensureInitialContextPrepared(): Promise<void> {
+    if (this.contextPrepared) return;
+    this.contextPrepared = true;
+    if (!this.metaWritten && this.eventRunner) {
+      this.meta = await this.prepareContextMeta(this.meta, this.sessionStartSource);
+    }
+  }
+
+  /**
+   * Fires SessionStart once for this Session (idempotent). Called by Agent on open/resume
+   * and lazily on the first `run` for directly constructed SDK Sessions.
+   */
+  async startSession(signal?: AbortSignal): Promise<void> {
+    if (this.sessionStarted) return;
+    await this.ensureInitialContextPrepared();
+    this.sessionStarted = true;
+    if (!this.eventRunner) return;
+    const res = await this.fireEvent("SessionStart", { source: this.sessionStartSource }, signal);
+    if (res.continue === false || res.decision === "deny") {
+      this.haltedByStart = true;
+      this.haltedByStartReason = res.reason;
+      return;
+    }
+    const ctx = res.additionalContext?.trim();
+    if (ctx) this.pendingStartContext = ctx;
+  }
+
+  /** Dispatches SubagentStart or SubagentStop through this parent Session's active event runner. */
+  runSubagentEvent(
+    name: "SubagentStart" | "SubagentStop",
+    data: Record<string, unknown>,
+    signal?: AbortSignal,
+  ): Promise<SessionEventResult> {
+    return this.fireEvent(name, data, signal);
+  }
+
+  /** Prepends SessionStart/UserPromptSubmit context records ahead of legacy user-prompt hooks. */
+  private async consultUserPrompt(
+    input: AmspRecord[],
+    signal?: AbortSignal,
+    extra: readonly AmspRecord[] = [],
+  ): Promise<{ records: AmspRecord[] } | null> {
+    const records: AmspRecord[] = [];
+    if (this.pendingStartContext !== undefined) {
+      records.push(userText(this.pendingStartContext, "harness"));
+      this.pendingStartContext = undefined;
+    }
+    if (extra.length > 0) records.push(...extra);
+    const legacy = await this.consultUserPromptHooks(input, signal);
+    if (legacy === null) return records.length > 0 ? { records } : null;
+    if (records.length === 0) return legacy;
+    return { records: [...records, ...legacy.records] };
+  }
+
   /** Takes a context's hooks as the Session's own, whole: a point the set does not list has none. */
   private adoptHooks(hooks: SessionHooks): void {
     this.stopHooks = hooks.stop ?? [];
     this.preToolUseHooks = hooks.preToolUse ?? [];
     this.userPromptHooks = hooks.userPrompt ?? [];
     this.spawnSubagent = hooks.spawnSubagent;
+    this.eventRunner = hooks.events;
+    if (this.activeEngineDeps) {
+      if (this.eventRunner) this.activeEngineDeps.sessionEvents = this.dispatchSessionEvent;
+      else delete this.activeEngineDeps.sessionEvents;
+    }
   }
 
   /**
@@ -739,108 +956,228 @@ export class Session {
       };
     }
     const approve = opts?.approve;
-    // User-prompt hooks ride the engine's consult seam too (RunOptions.userPrompt), for the
-    // call's own Prompt only: a Task a stop hook continues into starts from the hook's
-    // input, which no user submitted.
-    let taskOpts: SessionRunOptions | undefined = {
-      ...opts,
-      userPrompt: (prompt, signal) => this.consultUserPromptHooks(prompt, signal),
-    };
     let input = newMessages;
     /** Whether `input` is a stop hook's `continue`: yielded by the Session, since no host submitted it. */
     let continued = false;
-    for (;;) {
-      // The Task's pair opens ahead of everything the Task writes, behind the session_meta
-      // that heads the Session's first file. Written through the Session's own sink, never the
-      // engine's: a Task record must not open the file a completed compaction left pending —
-      // the summary is only in the old file until the next context's first message opens the
-      // new one (see TaskBeginPayload).
-      if (await this.ensureMetaWritten()) yield this.meta;
-      // Every Task that begins is closed in the Trace, whatever happens: the Trace is the only
-      // record of whether a Session runs (amsp taskRunState), so a pair left open would read as
-      // running until the next restart. `closed` is set as the close is written — the normal
-      // path's task_end or the failure close below — so it is written exactly once.
-      let closed = false;
-      let sawAbort = false;
-      let cutoff: RunCutoff | null = null;
-      let next: string | null = null;
-      let it: AsyncGenerator<AmspRecord, RunCutoff | null> | null = null;
-      try {
-        yield* this.sessionRecord(taskBegin());
-        if (continued) {
-          // The continued Task's input is the first thing it writes: a context a compaction left
-          // pending opens on it, so the new file's session_meta streams ahead of it, as on disk.
-          if (this.engine) yield* this.engine.openPendingContext();
-          yield input[0]!;
+    let stopContinuations = 0;
+
+    // Direct-SDK fallback: prepare a fresh context once before session_meta is written.
+    // Agent-constructed sessions set contextPrepared = true (running ContextPrepare on fresh
+    // contexts and skipping it on open Trace replay).
+    await this.ensureInitialContextPrepared();
+
+    try {
+      for (;;) {
+        this.activeTurnId = `turn-${++this.turnSeq}`;
+        // The Task's pair opens ahead of everything the Task writes, behind the session_meta
+        // that heads the Session's first file. Written through the Session's own sink, never the
+        // engine's: a Task record must not open the file a completed compaction left pending —
+        // the summary is only in the old file until the next context's first message opens the
+        // new one (see TaskBeginPayload).
+        if (await this.ensureMetaWritten()) yield this.meta;
+        if (!this.sessionStarted && !opts?.signal?.aborted) {
+          await this.startSession(opts?.signal);
         }
-        // Manual iteration (not for-await) so the engine's return value — how the Task ended —
-        // is read: a cutoff means the model never finished, which no `continue` may override.
-        it = this.runTask(input, taskOpts);
-        taskOpts = opts;
-        for (;;) {
-          const res = await it.next();
-          if (res.done) {
-            cutoff = res.value;
-            break;
+        // Every Task that begins is closed in the Trace, whatever happens: the Trace is the only
+        // record of whether a Session runs (amsp taskRunState), so a pair left open would read as
+        // running until the next restart. `closed` is set as the close is written — the normal
+        // path's task_end (a hook's refusal of the Task included) or the failure close below —
+        // so it is written exactly once.
+        let closed = false;
+        let sawAbort = false;
+        let cutoff: RunCutoff | null = null;
+        let next: string | null = null;
+        let it: AsyncGenerator<AmspRecord, RunCutoff | null> | null = null;
+        let lastAssistantMessage = "";
+        let sawRequest = false;
+        let haltedByStop = false;
+        let aborted = false;
+        try {
+          yield* this.sessionRecord(taskBegin());
+
+          if (!continued && this.haltedByStart) {
+            yield* this.emitHook("user_prompt", "SessionStart", "deny", this.haltedByStartReason);
+            closed = true;
+            yield* this.sessionRecord(taskEnd());
+            return null;
           }
-          if (isOwnAbort(res.value)) sawAbort = true;
-          yield res.value;
-        }
-        if (this.stopHooks.length > 0) {
-          const tracePath = this.trace?.currentPath?.();
-          const spawn = this.spawnSubagent;
-          const outcome = await runStopHooks(
-            this.stopHooks,
-            {
-              sessionId: this.sessionId,
-              ...(tracePath !== undefined ? { tracePath } : {}),
-              ...(opts?.signal ? { signal: opts.signal } : {}),
-            },
-            spawn ? (request) => spawn(request, approve) : undefined,
-          );
-          for (const ev of outcome.events) {
-            await this.writeTrace(ev, "hook event");
-            yield ev;
+
+          const extraPromptRecords: AmspRecord[] = [];
+          if (!continued && this.eventRunner && !opts?.signal?.aborted) {
+            const promptText = extractUserPromptText(input);
+            if (promptText !== null) {
+              const res = await this.fireEvent(
+                "UserPromptSubmit",
+                { prompt: promptText, agent_id: this.agentId, agent_type: this.agentType },
+                opts?.signal,
+              );
+              if (!opts?.signal?.aborted) {
+                if (res.decision === "deny" || res.continue === false) {
+                  yield* this.emitHook("user_prompt", "UserPromptSubmit", "deny", res.reason);
+                  closed = true;
+                  yield* this.sessionRecord(taskEnd());
+                  return null;
+                }
+                const ctx = res.additionalContext?.trim();
+                if (ctx) extraPromptRecords.push(userText(ctx, "harness"));
+              }
+            }
           }
-          next = outcome.next;
-        }
-        // Reached when the Task returned, however it ended; a throw or an abandoned run closes
-        // the pair below instead.
-        closed = true;
-        yield* this.sessionRecord(taskEnd());
-      } catch (err) {
-        // A throw from the Task or its hooks: the failure goes on the record (an abort naming
-        // the cause, unless the Task already recorded one), then the Task's end — streamed
-        // before the throw reaches the caller, so a live reader sees the Task end too.
-        // Both records reach the Trace before either is yielded, so a reader that stops at the
-        // abort cannot leave the pair open.
-        if (!closed) {
+
+          if (continued) {
+            // The continued Task's input is the first thing it writes: a context a compaction left
+            // pending opens on it, so the new file's session_meta streams ahead of it, as on disk.
+            if (this.engine) yield* this.engine.openPendingContext();
+            yield input[0]!;
+          }
+
+          // User-prompt hooks ride the engine's consult seam (RunOptions.userPrompt), for the
+          // call's own Prompt only: a Task a stop hook continues into starts from the hook's
+          // input, which no user submitted.
+          const taskOpts: SessionRunOptions | undefined = continued
+            ? opts
+            : {
+                ...opts,
+                userPrompt: (prompt, signal) =>
+                  this.consultUserPrompt(prompt, signal, extraPromptRecords),
+              };
+
+          // Manual iteration (not for-await) so the engine's return value — how the Task ended —
+          // is read: a cutoff means the model never finished, which no `continue` may override.
+          it = this.runTask(input, taskOpts);
+          for (;;) {
+            const res = await it.next();
+            if (res.done) {
+              cutoff = res.value;
+              break;
+            }
+            const msg = res.value;
+            if (isOwnAbort(msg)) sawAbort = true;
+            if (isEventMessage(msg) && msg.payload.type === "request_begin") {
+              sawRequest = true;
+            } else if (
+              isCompleteModelMessage(msg) &&
+              !(msg.origin && msg.origin.length > 0) &&
+              msg.payload.type === "text" &&
+              msg.payload.role === "assistant"
+            ) {
+              lastAssistantMessage = msg.payload.text;
+            }
+            yield msg;
+          }
+          if (this.stopHooks.length > 0) {
+            const tracePath = this.transcriptPath;
+            const spawn = this.spawnSubagent;
+            const outcome = await runStopHooks(
+              this.stopHooks,
+              {
+                sessionId: this.sessionId,
+                ...(tracePath !== undefined ? { tracePath } : {}),
+                ...(opts?.signal ? { signal: opts.signal } : {}),
+              },
+              spawn ? (request) => spawn(request, approve) : undefined,
+            );
+            for (const ev of outcome.events) yield* this.sessionRecord(ev, "hook event");
+            next = outcome.next;
+          }
+
+          aborted = cutoff?.kind === "abort" || opts?.signal?.aborted === true;
+          if (!aborted && cutoff === null && (input.length > 0 || sawRequest) && this.eventRunner) {
+            const res = await this.fireEvent(
+              "Stop",
+              { last_assistant_message: lastAssistantMessage, stop_hook_active: continued },
+              opts?.signal,
+            );
+            aborted = opts?.signal?.aborted === true;
+            if (!aborted) {
+              if (res.continue === false) {
+                next = null;
+                haltedByStop = true;
+                yield* this.emitHook("stop", "Stop", "stop", res.reason);
+              } else if (res.decision === "deny" && next === null) {
+                if (stopContinuations < this.maxStopContinuations) {
+                  stopContinuations += 1;
+                  const prompt = [res.reason?.trim(), res.additionalContext?.trim()]
+                    .filter(Boolean)
+                    .join("\n\n");
+                  next = prompt || "Continue working as requested by the Stop hook.";
+                  yield* this.emitHook("stop", "Stop", "continue", res.reason);
+                } else {
+                  yield* this.emitHook(
+                    "stop",
+                    "Stop",
+                    "stop",
+                    `stop continuation limit reached (${this.maxStopContinuations})`,
+                  );
+                }
+              }
+            }
+          }
+
+          aborted = aborted || opts?.signal?.aborted === true;
+          if (aborted && this.eventRunner) {
+            // Observational only: never pass the already-aborted signal, never resume cancelled work.
+            await this.fireEvent("Interrupt");
+          }
+
+          // Reached when the Task returned, however it ended; a throw or an abandoned run closes
+          // the pair below instead.
           closed = true;
-          const close = this.taskFailureClose(err, opts?.signal, sawAbort);
-          for (const record of close) await this.writeTrace(record, recordLabel(record));
-          for (const record of close) yield record;
-        }
-        throw err;
-      } finally {
-        // The caller stopped reading mid-Task (the generator was returned): the Task's own
-        // generator is returned too, so the engine leaves its run, and since nothing reads a
-        // yield any more, the close goes to the Trace alone. A request already in flight may
-        // still land its last records behind the close; the pair stays closed.
-        if (!closed) {
-          closed = true;
-          await it?.return(null).catch(() => {});
-          for (const record of this.taskFailureClose(null, opts?.signal, sawAbort)) {
-            await this.writeTrace(record, recordLabel(record));
+          yield* this.sessionRecord(taskEnd());
+        } catch (err) {
+          // A throw from the Task or its hooks: the failure goes on the record (an abort naming
+          // the cause, unless the Task already recorded one), then the Task's end — streamed
+          // before the throw reaches the caller, so a live reader sees the Task end too.
+          // Both records reach the Trace before either is yielded, so a reader that stops at the
+          // abort cannot leave the pair open.
+          if (!closed) {
+            closed = true;
+            const close = this.taskFailureClose(err, opts?.signal, sawAbort);
+            for (const record of close) await this.writeTrace(record, recordLabel(record));
+            for (const record of close) yield record;
+          }
+          throw err;
+        } finally {
+          // The caller stopped reading mid-Task (the generator was returned): the Task's own
+          // generator is returned too, so the engine leaves its run, and since nothing reads a
+          // yield any more, the close goes to the Trace alone. A request already in flight may
+          // still land its last records behind the close; the pair stays closed.
+          if (!closed) {
+            closed = true;
+            await it?.return(null).catch(() => {});
+            for (const record of this.taskFailureClose(null, opts?.signal, sawAbort)) {
+              await this.writeTrace(record, recordLabel(record));
+            }
           }
         }
+        // A user's interruption outranks every hook: after a cutoff, or with the signal
+        // already aborted between Tasks, a `continue` is recorded but never run — an aborted
+        // engine would only hold the injected input as carry-over and leak it into the
+        // user's next message.
+        aborted = aborted || opts?.signal?.aborted === true;
+        if (cutoff !== null || next === null || aborted) {
+          if (
+            !aborted &&
+            cutoff === null &&
+            !haltedByStop &&
+            (input.length > 0 || sawRequest) &&
+            this.eventRunner &&
+            this.pendingNotices.length === 0
+          ) {
+            await this.agentSettled({
+              last_assistant_message: lastAssistantMessage,
+              agent_id: this.agentId,
+              agent_type: this.agentType,
+              turn_id: this.activeTurnId,
+            });
+          }
+          return cutoff;
+        }
+        input = [userText(next, "harness")];
+        continued = true;
       }
-      // A user's interruption outranks every hook: after a cutoff, or with the signal
-      // already aborted between Tasks, a `continue` is recorded but never run — an aborted
-      // engine would only hold the injected input as carry-over and leak it into the
-      // user's next message.
-      if (next === null || cutoff !== null || opts?.signal?.aborted) return cutoff;
-      input = [userText(next, "harness")];
-      continued = true;
+    } finally {
+      this.activeTurnId = undefined;
     }
   }
 
@@ -870,19 +1207,25 @@ export class Session {
     let input = newMessages;
     let echo = false;
     for (;;) {
+      this.heldSettled = null;
+      this.untilQuiescent = true;
       const it = this.run(input, opts);
       let cutoff: RunCutoff | null;
-      for (;;) {
-        const res = await it.next();
-        if (res.done) {
-          cutoff = res.value;
-          break;
+      try {
+        for (;;) {
+          const res = await it.next();
+          if (res.done) {
+            cutoff = res.value;
+            break;
+          }
+          yield res.value;
+          if (echo && isTaskBegin(res.value) && !res.value.origin?.length) {
+            echo = false;
+            yield* input;
+          }
         }
-        yield res.value;
-        if (echo && isTaskBegin(res.value) && !res.value.origin?.length) {
-          echo = false;
-          yield* input;
-        }
+      } finally {
+        this.untilQuiescent = false;
       }
       if (cutoff !== null || opts?.signal?.aborted) return cutoff;
       const wait = new QuiescenceWait({
@@ -896,7 +1239,10 @@ export class Session {
       } finally {
         this.quiescenceWait = null;
       }
-      if (outcome === "quiet") return null;
+      if (outcome === "quiet") {
+        if (this.heldSettled) await this.fireEvent("AgentSettled", this.heldSettled);
+        return null;
+      }
       if (outcome === "aborted") return { kind: "abort", errorCode: "user_abort" };
       input = outcome.input;
       echo = true;
@@ -933,15 +1279,30 @@ export class Session {
   }
 
   /**
-   * Writes one record of the Session's own — a Task record (`task_begin` / `task_end`) or a
-   * completed switch's `session_update` — to the Trace through the Session's sink, then yields
-   * it. The Session's sink never rotates, so the record lands in the current file and never
-   * opens the one a closed context left pending. Best-effort like every Session write: the
-   * stream carries the record even when the write failed.
+   * Writes one record of the Session's own — a Task record (`task_begin` / `task_end`), a
+   * `hook` event or a completed switch's `session_update` — to the Trace through the Session's
+   * sink, then yields it. The Session's sink never rotates, so the record lands in the current
+   * file and never opens the one a closed context left pending. Best-effort like every Session
+   * write: the stream carries the record even when the write failed.
    */
-  private async *sessionRecord(msg: AmspRecord): AsyncGenerator<AmspRecord, void> {
-    await this.writeTrace(msg, (msg.payload as { type: string }).type);
+  private async *sessionRecord(
+    msg: AmspRecord,
+    label = (msg.payload as { type?: string }).type ?? msg.type,
+  ): AsyncGenerator<AmspRecord, void> {
+    await this.writeTrace(msg, label);
     yield msg;
+  }
+
+  private async *emitHook(
+    hook: HookPayload["hook"],
+    name: string,
+    decision: HookDecision,
+    reason?: string,
+  ): AsyncGenerator<AmspRecord, void> {
+    yield* this.sessionRecord(
+      hookEvent({ hook, name, decision, ...(reason !== undefined ? { reason } : {}) }),
+      "hook event",
+    );
   }
 
   /**
@@ -1116,14 +1477,17 @@ export class Session {
             ...(baseTrace.currentPath ? { currentPath: () => baseTrace.currentPath!() } : {}),
           }
         : baseTrace;
-    this.engine = new ContextEngine({
+    const deps: ContextEngineDeps = {
       ...this.engineDeps,
       ...(trace !== undefined ? { trace } : {}),
       llm,
       sessionMeta: this.meta,
       ...(toolsMsg !== undefined ? { toolList: toolsMsg } : {}),
       bootstrapRecords: connectRecords,
-    });
+      ...(this.eventRunner ? { sessionEvents: this.dispatchSessionEvent } : {}),
+    };
+    this.activeEngineDeps = deps;
+    this.engine = new ContextEngine(deps);
     // A level assigned before the first run was buffered on the Session: hand it to the
     // engine now that it exists, ahead of the first turn request.
     if (this.level !== undefined) this.engine.setThinkingLevel(this.level);
@@ -1264,9 +1628,17 @@ export class Session {
     if (!this.engine && !this.metaWritten) {
       // Never ran: no context to close and nothing recorded — the first context is simply
       // assembled again, on the target, and the first run writes that context's meta.
-      const { hooks, modelHasVision, modelHasAudio, ...first } =
+      const { hooks, modelHasVision, modelHasAudio, contextPrepared, ...first } =
         await this.modelSwitch.reassembleInitialContext(target);
       this.adoptContext(first.sessionMeta, { modelHasVision, modelHasAudio }, hooks);
+      if (contextPrepared) this.contextPrepared = true;
+      else if (first.sessionMeta && this.eventRunner) {
+        this.meta = await this.prepareContextMeta(
+          first.sessionMeta as SessionMetaMessage,
+          "switch",
+        );
+        this.contextPrepared = true;
+      }
       if (first.compaction) this.engineDeps.compaction = first.compaction;
       if (first.maxTurns !== undefined) this.engineDeps.maxTurns = first.maxTurns;
       await this.repinThinkingLevel(target);
@@ -1770,7 +2142,16 @@ export class Session {
    * Idempotent. Await the result before deleting the Session's files: background children
    * may still be writing their cancellation records after receiving the abort signal.
    */
-  dispose(): void | Promise<void> {
-    return this.environment.dispose?.();
+  dispose(reason?: string): void | Promise<void> {
+    if (this.sessionEnded) return this.disposePromise;
+    this.sessionEnded = true;
+    if (!this.eventRunner) return this.environment.dispose?.();
+    return (this.disposePromise = (async () => {
+      try {
+        await this.fireEvent("SessionEnd", { reason: reason ?? "other" });
+      } finally {
+        await this.environment.dispose?.();
+      }
+    })());
   }
 }

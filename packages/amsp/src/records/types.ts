@@ -808,6 +808,18 @@ export type EventPayload =
 export type AmspPayload = SessionMetaPayload | ModelPayload | EventPayload;
 
 /**
+ * Model-visible projection of a settled `tool_call_output` recorded beside the immutable raw
+ * payload (PRFC-0017 `ToolResultTransform`). Trace readers keep `payload.output`, `payload.status`,
+ * and any provider `fidelity` intact; model replay consumes `output` without re-invoking hooks.
+ */
+export interface HookProjection {
+  /** Projected replacement text shown to the model instead of `payload.output`. */
+  output: string;
+  /** Source identifier or content digest of the hook that produced this projection. */
+  source: string;
+}
+
+/**
  * One AMSP record: the envelope every Trace line and every unnamed Session-stream event is. The
  * outer `type` is `session_meta`, `model_msg` or `event_msg`; `origin` names the child Session
  * chain (outer→inner) a subagent's record came through, and is absent on the main Session's own
@@ -820,6 +832,8 @@ export interface AmspRecord<P extends AmspPayload = AmspPayload> {
   payload: P;
   /** Nested-origin marker: the chain of child Session ids ordered outer-to-inner; absent = from the main Session (see MessageOrigin). */
   origin?: MessageOrigin[];
+  /** Recorded model-visible projection for a settled `tool_call_output`, beside its immutable raw payload. */
+  hook_projection?: HookProjection;
 }
 
 // Convenience aliases for concrete message types --------------------------------

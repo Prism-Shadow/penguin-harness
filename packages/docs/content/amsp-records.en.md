@@ -7,7 +7,7 @@ An AMSP record is PenguinHarness's one message format. The SDK yields records, t
 
 They are the records of [AMSP](/amsp), the stream the [Agent API](/agent-api) serves to programs outside PenguinHarness: every line of a Trace is a valid AMSP record, so a change to the records is a change to that public protocol.
 
-This page starts with the envelope and its three message types, then lists every payload field by field, and ends with the rules that span every record: the streaming discipline, end reasons, `origin` and provider fidelity. The definitions live in `packages/amsp/src/records/` (the `@prismshadow/amsp` package, entry `@prismshadow/amsp/records`), and `@prismshadow/penguin-core` re-exports them from its root.
+This page starts with the envelope and its three message types, then lists every payload field by field, and ends with the rules that span every record: the streaming discipline, end reasons, `origin`, `hook_projection` and provider fidelity. The definitions live in `packages/amsp/src/records/` (the `@prismshadow/amsp` package, entry `@prismshadow/amsp/records`), and `@prismshadow/penguin-core` re-exports them from its root.
 
 ## The envelope
 
@@ -19,6 +19,10 @@ interface AmspRecord<P extends AmspPayload = AmspPayload> {
   type: "session_meta" | "model_msg" | "event_msg";
   payload: P;
   origin?: string[];        // child-Session chain (outer→inner); absent = main Session
+  hook_projection?: {       // model-visible projection on complete tool_call_output
+    output: string;
+    source: string;
+  };
 }
 ```
 
@@ -30,7 +34,7 @@ Each `type` carries different content:
 | `model_msg` | Content inside the model context (text, thinking, tool calls and results) | the bulk |
 | `event_msg` | Runtime events outside the context (approvals, usage, compaction, aborts, hook answers) | alongside |
 
-The optional `origin` field routes Subagent messages. See [origin: the Subagent chain](#origin-the-subagent-chain).
+The optional `origin` field routes Subagent messages (see [origin: the Subagent chain](#origin-the-subagent-chain)). The optional `hook_projection` field carries a `ToolResultTransform` hook's model-visible text on complete `tool_call_output` records (see [Hook projection](#hook-projection)).
 
 ## session_meta
 
@@ -145,7 +149,7 @@ interface InlineDataPayload {
 
 For a streamed thinking block or tool call, `started_at` is the UTC timestamp of its first fragment. The complete record’s timestamp closes the interval. A complete item received without fragments has no recorded start.
 
-`tool_call` and `tool_call_output` pair strictly via `tool_call_id`. The calls of a turn form one batch, and outputs are re-fed in the original call order (see [The Agent Loop](/agent-loop)).
+`tool_call` and `tool_call_output` pair strictly via `tool_call_id`. The calls of a turn form one batch, and outputs are re-fed in the original call order (see [The Agent Loop](/agent-loop)). When a `ToolResultTransform` hook reshapes a settled result, `tool_call_output.output` and `status` stay immutable in `payload`, and the model-visible text sits on the envelope's optional `hook_projection` (see [Hook projection](#hook-projection)).
 
 ## model_msg: streaming partials
 
@@ -498,6 +502,25 @@ Errors never cross an interface boundary as exceptions. They *are* messages (see
 ```
 
 Messages tagged with `origin` are not written to the parent Trace. The child Session has its own Trace, and the parent keeps only the `subagent` pointer event.
+
+## Hook projection
+
+`hook_projection` is an optional envelope field (`{ output: string; source: string }`) on complete `model_msg` records whose payload is `tool_call_output`:
+
+```ts
+// complete tool_call_output with a ToolResultTransform projection
+{
+  timestamp: "…",
+  type: "model_msg",
+  payload: { type: "tool_call_output", role: "user", output: "…", tool_call_id: "…", status: "completed" },
+  hook_projection: {
+    output: "…",            // model-visible tool output produced by ToolResultTransform
+    source: "…",            // hook source tagged with version or content digest
+  },
+}
+```
+
+When a `ToolResultTransform` session hook reshapes a settled tool result, `payload.output`, `payload.status` and any provider `fidelity` stay verbatim in the Trace, and the projected text is recorded alongside them on `hook_projection` under normal redaction and retention. When `hook_projection` is absent, the model reads `payload.output` directly. On recovery, Trace replay reuses recorded projections without invoking historical hooks.
 
 ## Provider-fidelity fields
 

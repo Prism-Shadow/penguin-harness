@@ -17,6 +17,7 @@ import type {
   PreToolUseFn,
   UserPromptFn,
 } from "../interfaces/index.js";
+import type { SessionEventRunner } from "../hooks/session-events.js";
 
 /** Trace sink: `write` a complete/event/meta message; `rotate` starts a new file (compaction splits files). */
 export interface TraceSink {
@@ -275,6 +276,11 @@ export interface ContextEngineDeps {
    * embedders).
    */
   backgroundNotices?: { drain(): AmspRecord[]; pending(): number };
+  /**
+   * Session-event hook dispatcher (PRFC-0017): invoked at tool, model, compaction and tool-batch
+   * boundaries when present. Absent = zero overhead and unchanged no-hook execution.
+   */
+  sessionEvents?: SessionEventRunner;
 }
 
 /** Whether compaction is possible; when not `ok`, `compact()` is a no-op and yields no messages (see ContextEngine.compactability). */

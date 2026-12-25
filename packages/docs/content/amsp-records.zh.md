@@ -7,7 +7,7 @@ AMSP 记录是 PenguinHarness 唯一的消息格式。SDK 产出记录，Trace �
 
 它们就是 [AMSP](/amsp) 的记录，即 [Agent API](/agent-api) 向 PenguinHarness 之外的程序提供的流：Trace 的每一行都是一条合法的 AMSP 记录，因此记录的改动就是这个公开协议的改动。
 
-本页先讲信封和三类消息，再逐字段列出全部 payload，最后是贯穿所有记录的规则：流式纪律、结束原因、`origin` 与保真字段。定义见 `packages/amsp/src/records/`（`@prismshadow/amsp` 包，入口 `@prismshadow/amsp/records`），`@prismshadow/penguin-core` 从包根原样再导出。
+本页先讲信封和三类消息，再逐字段列出全部 payload，最后是贯穿所有记录的规则：流式纪律、结束原因、`origin`、`hook_projection` 与保真字段。定义见 `packages/amsp/src/records/`（`@prismshadow/amsp` 包，入口 `@prismshadow/amsp/records`），`@prismshadow/penguin-core` 从包根原样再导出。
 
 ## 信封
 
@@ -19,6 +19,10 @@ interface AmspRecord<P extends AmspPayload = AmspPayload> {
   type: "session_meta" | "model_msg" | "event_msg";
   payload: P;
   origin?: string[];        // child-Session chain (outer→inner); absent = main Session
+  hook_projection?: {       // model-visible projection on complete tool_call_output
+    output: string;
+    source: string;
+  };
 }
 ```
 
@@ -30,7 +34,7 @@ interface AmspRecord<P extends AmspPayload = AmspPayload> {
 | `model_msg` | 模型上下文内的内容（文本、思考、工具调用和结果） | 主体 |
 | `event_msg` | 上下文之外的运行时事件（审批、用量、压缩、中断、钩子回答） | 伴随出现 |
 
-可选的 `origin` 字段用来路由子 Agent 的消息，见 [origin：子 Session 链](#origin子-session-链)。
+可选的 `origin` 字段用来路由子 Agent 的消息，见 [origin：子 Session 链](#origin子-session-链)。可选的 `hook_projection` 字段在完整的 `tool_call_output` 记录上承载 `ToolResultTransform` 钩子产出的模型可见文本，见[钩子投影](#钩子投影)。
 
 ## session_meta
 
@@ -145,7 +149,7 @@ interface InlineDataPayload {
 
 流式思考和工具调用的 `started_at` 记录首个片段的 UTC 时间，完整记录的时间戳表示结束。只收到完整记录时省略起点。
 
-`tool_call` 与 `tool_call_output` 通过 `tool_call_id` 严格配对。一轮内的调用构成一个批次，输出按原始调用顺序回填（见 [Agent 运行循环](/agent-loop)）。
+`tool_call` 与 `tool_call_output` 通过 `tool_call_id` 严格配对。一轮内的调用构成一个批次，输出按原始调用顺序回填（见 [Agent 运行循环](/agent-loop)）。当 `ToolResultTransform` 钩子重塑已落定的工具结果时，`payload` 中的原始 `tool_call_output.output` 与 `status` 保持不变，模型可见文本记录在信封的可选字段 `hook_projection` 上（见[钩子投影](#钩子投影)）。
 
 ## model_msg：流式分片
 
@@ -498,6 +502,25 @@ type ToolStatus = "completed" | "aborted" | "fatal";                // tool_call
 ```
 
 带 `origin` 的消息不写入父 Trace：子 Session 有自己的 Trace，父 Trace 只保留 `subagent` 指针事件。
+
+## 钩子投影
+
+`hook_projection` 是完整 `tool_call_output` 记录（`model_msg`）上的可选信封字段（`{ output: string; source: string }`）：
+
+```ts
+// complete tool_call_output with a ToolResultTransform projection
+{
+  timestamp: "…",
+  type: "model_msg",
+  payload: { type: "tool_call_output", role: "user", output: "…", tool_call_id: "…", status: "completed" },
+  hook_projection: {
+    output: "…",            // model-visible tool output produced by ToolResultTransform
+    source: "…",            // hook source tagged with version or content digest
+  },
+}
+```
+
+当 `ToolResultTransform` Session 钩子重塑已落定的工具结果时，Trace 中的 `payload.output`、`payload.status` 以及供应商 `fidelity` 均原样保留，投影文本按正常的脱敏与保留规则记录在同条记录的 `hook_projection` 字段中。未携带 `hook_projection` 时，模型直接读取 `payload.output`。恢复会话时，Trace 回放直接复用已记录的投影，不会重新调用历史钩子。
 
 ## 保真字段
 
