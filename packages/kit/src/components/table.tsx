@@ -8,7 +8,9 @@ import { useScrollFocusable } from "../lib/scroll"
 import { useComposedRefs } from "../lib/text"
 import { cn } from "../lib/utils"
 
-function Table({ className, getScrollLabel, ...props }: React.ComponentProps<"table"> & {
+/** `size="lg"` is for a table that is a page's list: taller rows, and room at both edges for their fill. */
+function Table({ className, getScrollLabel, size = "default", ...props }: React.ComponentProps<"table"> & {
+  size?: "default" | "lg"
   /** A name for the focusable scroll box, read only when columns overflow. */
   getScrollLabel?: (container: HTMLDivElement) => string
 }) {
@@ -18,6 +20,7 @@ function Table({ className, getScrollLabel, ...props }: React.ComponentProps<"ta
     <div ref={containerRef} data-slot="table-container" className="pk-table-container">
       <table
         data-slot="table"
+        data-size={size}
         className={cn("pk-table", className)}
         {...props}
       />
@@ -69,15 +72,17 @@ function TableRow(p: React.ComponentProps<"tr"> & {
   drop?: "before" | "after" | undefined
   /** The row in the hand: how far it has followed the pointer, in px. It stands above the others. */
   dragBy?: number | undefined
+  /** The next row belongs to it: no rule between them. */
+  joined?: boolean
 }) {
-  const { className, drop, dragBy, style, ...props } = p
+  const { className, joined, drop, dragBy, style, ...props } = p
   const dragging = dragBy !== undefined
   return (
     <tr
       data-slot="table-row"
       data-drop={drop}
       data-dragging={dragging || undefined}
-      className={cn("pk-table-row has-aria-expanded:bg-muted/50", dragging && "relative z-raised", className)}
+      className={cn("pk-table-row has-aria-expanded:bg-muted/50", dragging && "relative z-raised", joined && "*:shadow-none", className)}
       style={dragging ? { ...style, transform: `translateY(${dragBy}px)` } : style}
       {...props}
     />
@@ -90,6 +95,23 @@ function TableHead(p: React.ComponentProps<"th">) {
     <th
       data-slot="table-head"
       className={cn("pk-table-head", className)}
+      {...props}
+    />
+  )
+}
+
+/**
+ * The heading of a part of the table, as the first cell of a row: in the head row it stands in place
+ * of the first column's name, and over a later part it is a row of its own in that part's `TableBody`,
+ * with the `colSpan` of the whole table. The columns are then named once, over the first part.
+ */
+function TableGroupHead(p: React.ComponentProps<"th">) {
+  const { className, ...props } = p
+  return (
+    <th
+      data-slot="table-group-head"
+      scope={props.colSpan === undefined ? "col" : "rowgroup"}
+      className={cn("pk-table-group-head", className)}
       {...props}
     />
   )
@@ -151,6 +173,7 @@ export {
   TableBody,
   TableFooter,
   TableHead,
+  TableGroupHead,
   TableRow,
   TableCell,
   TableRowButton,

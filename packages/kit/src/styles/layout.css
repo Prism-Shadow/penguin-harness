@@ -20,6 +20,7 @@
 @source inline("*:focus-visible:z-10");
 @source inline("*:min-h-0");
 @source inline("*:min-w-0");
+@source inline("*:shadow-none");
 @source inline("*:w-full");
 @source inline("-bottom-1");
 @source inline("-bottom-12");
@@ -44,6 +45,7 @@
 @source inline("-translate-y-1/2");
 @source inline("@[40rem]/list-detail:gap-6");
 @source inline("@[40rem]/list-detail:w-53");
+@source inline("@[56rem]/list-detail:gap-12");
 @source inline("@container-[size]");
 @source inline("@container/card-header");
 @source inline("@container/entity-card");

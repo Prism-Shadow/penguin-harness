@@ -75,6 +75,12 @@ A `StatAction` here can hold the switches of what the page shows: it stands on t
 
 <ComponentPreview name="stat-large" />
 
+## Small
+
+`size="sm"` is for facts about one thing, such as a model’s price and context in its dialog. The value is one step above the text, and its description stands right under it.
+
+<ComponentPreview name="stat-facts" />
+
 ## Status Color
 
 To mark a value as good or bad, such as failed runs, add a status color class to `StatValue`, like `text-destructive`. Say it in the description too; color alone is not enough.
@@ -98,7 +104,7 @@ To count up to a new value, put an [Animated Number](/docs/components/animated-n
 | Prop        | Type                     | Default     | Description                                  |
 | ----------- | ------------------------ | ----------- | -------------------------------------------- |
 | `variant`   | `"default" \| "outline"` | `"default"` | `outline` sets the stat in its own tile.     |
-| `size` | `"default" \| "lg"` | `"default"` | `lg` is for the one reading a page is about. |
+| `size` | `"default" \| "sm" \| "lg"` | `"default"` | `sm` is for facts about one thing, `lg` for the one reading a page is about. |
 | `className` | `string`                 | -           | Additional classes to apply to the stat.     |
 
 ### StatGroup

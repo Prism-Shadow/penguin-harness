@@ -2,13 +2,13 @@
 
 Rows and columns of data, with an optional caption and footer.
 
-Import from `@prismshadow/penguin-kit`: `Table`, `TableHeader`, `TableBody`, `TableFooter`, `TableHead`, `TableRow`, `TableCell`, `TableRowButton`, `TableCaption`.
+Import from `@prismshadow/penguin-kit`: `Table`, `TableHeader`, `TableBody`, `TableFooter`, `TableHead`, `TableGroupHead`, `TableRow`, `TableCell`, `TableRowButton`, `TableCaption`.
 
 ## Props
 
-- **Table** `getScrollLabel?: (container: HTMLDivElement) => string`
+- **Table** `size?: "default" | "lg"`, `getScrollLabel?: (container: HTMLDivElement) => string`
 - **TableBody** `swapKey?: unknown`
-- **TableRow** `drop?: "after" | "before"`, `dragBy?: number`
+- **TableRow** `drop?: "after" | "before"`, `dragBy?: number`, `joined?: boolean`
 - **TableCell** `wrap?: boolean`
 
 ## Usage
@@ -74,68 +74,66 @@ Table
 └── TableFooter
 ```
 
-Row rules are drawn inside the cells, so a hover or selected fill never breaks the line. A `border-*` class on a `TableRow` doesn’t change the rule. To remove a row’s rule, add `*:shadow-none` to the row.
+Row rules are drawn inside the cells, so a hover or selected fill never breaks the line. A `border-*` class on a `TableRow` doesn’t change the rule. When the next row belongs to a row, such as a warning about it, set `joined` on it: no rule stands between the two.
 
 A `Button` in a `TableHead`, such as a sort control, takes the header’s font size and weight.
 
 ## A whole example
 
 ```tsx
-import { MoreHorizontalIcon } from "lucide-react"
-
 import {
-  Button,
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
+  Modalities,
   Table,
   TableBody,
   TableCell,
+  TableGroupHead,
   TableHead,
   TableHeader,
   TableRow,
+  TableRowButton,
+  type Modality,
 } from "@prismshadow/penguin-kit"
 
-const machines = [
-  { name: "This machine", status: "Online" },
-  { name: "build-box-02", status: "Online" },
-  { name: "gpu-runner", status: "Offline" },
-]
+type Model = { name: string; reads: Modality[]; price: string }
 
-export function TableActions() {
+const chat: Model[] = [
+  { name: "Gemini 4 Neon", reads: ["image", "video", "audio"], price: "$3 / $15" },
+  { name: "Claude Opus 5.5", reads: ["image"], price: "$5 / $25" },
+]
+const images: Model[] = [{ name: "Seedream 5.5", reads: ["image"], price: "$0 / $40" }]
+
+function Rows({ models }: { models: Model[] }) {
+  return models.map((model) => (
+    <TableRow key={model.name}>
+      <TableCell wrap className="font-medium">
+        <TableRowButton>{model.name}</TableRowButton>
+      </TableCell>
+      <TableCell>
+        <Modalities kinds={model.reads} className="relative" />
+      </TableCell>
+      <TableCell className="text-end tabular-nums">{model.price}</TableCell>
+    </TableRow>
+  ))
+}
+
+export function TableGroups() {
   return (
-    <Table>
+    <Table size="lg" className="max-w-xl">
       <TableHeader>
         <TableRow>
-          <TableHead>Machine</TableHead>
-          <TableHead>Status</TableHead>
-          <TableHead className="text-right">Actions</TableHead>
+          <TableGroupHead>Chat</TableGroupHead>
+          <TableHead>Also reads</TableHead>
+          <TableHead className="text-end">Input / output per 1M Tokens</TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>
-        {machines.map((machine) => (
-          <TableRow key={machine.name}>
-            <TableCell className="font-medium">{machine.name}</TableCell>
-            <TableCell>{machine.status}</TableCell>
-            <TableCell className="text-right">
-              <DropdownMenu>
-                <DropdownMenuTrigger
-                  render={<Button variant="ghost" size="icon" aria-label={`Actions for ${machine.name}`} />}
-                >
-                  <MoreHorizontalIcon />
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end">
-                  <DropdownMenuItem>Rename</DropdownMenuItem>
-                  <DropdownMenuItem>View chats</DropdownMenuItem>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem variant="destructive">Remove</DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-            </TableCell>
-          </TableRow>
-        ))}
+        <Rows models={chat} />
+      </TableBody>
+      <TableBody>
+        <TableRow>
+          <TableGroupHead colSpan={3}>Image generation</TableGroupHead>
+        </TableRow>
+        <Rows models={images} />
       </TableBody>
     </Table>
   )

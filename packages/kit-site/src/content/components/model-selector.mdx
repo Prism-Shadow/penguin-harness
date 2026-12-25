@@ -104,7 +104,7 @@ The kit ships no brand logos. Pass one to `ModelSelectorLogo` as `src`, as `mark
 
 On a model, show the mark of its maker, whichever provider serves it. For a model from several providers, use `ModelSelectorLogoGroup`.
 
-In a row of a list, use `variant="tile"`, which has the shape of an app icon. In a sentence, use `variant="ink"`: the mark alone, in the text's color and size.
+In a row of a list, use `variant="tile"`, which has the shape of an app icon. In a sentence, use `variant="ink"`: the mark alone, in the text's color and size. On the page itself, in a list or a heading, use `variant="plain"`: the mark alone in its own color.
 
 <ComponentPreview name="model-selector-logo" />
 
@@ -161,7 +161,7 @@ A `CommandItem`. `value` is required and is passed to `onValueChange`. Add `keyw
 | `provider` | `string` | - | The provider's name, set as `data-provider`. It is never drawn. |
 | `src` | `string` | - | An image URL for the logo. |
 | `mark` | `{ path: string; color?: string \| null }` | - | A one-path logo in a 24 by 24 box, as Simple Icons draws them. Without `color` it takes the text’s. |
-| `variant` | `"default" \| "tile" \| "ink"` | `"default"` | An 18px app icon for a list, or the mark alone in the text’s color and size. |
+| `variant` | `"default" \| "tile" \| "ink" \| "plain"` | `"default"` | An 18px app icon for a list, the mark alone in the text’s color and size, or the mark alone in its own color. |
 
 ### ModelSelectorLogoGroup
 

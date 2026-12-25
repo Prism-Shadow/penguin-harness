@@ -81,10 +81,8 @@ describe("the catalog actions send the server's sync in their own mode", () => {
   it('the "Add new models" button only opens its confirmation; it sends nothing itself', async () => {
     const fetch = stubFetch(() => json(ANSWER));
     let opened = 0;
-    await mount(
-      h(AddNewModelsButton, { onOpen: () => (opened += 1), disabled: false, note: "2 new" }),
-    );
-    await click(button(`${S.models.syncNewPresets} · 2 new`));
+    await mount(h(AddNewModelsButton, { onOpen: () => (opened += 1), disabled: false, count: 2 }));
+    await click(button(S.models.syncCount(2)));
 
     expect(opened).toBe(1);
     expect(syncRequests(fetch)).toEqual([]);

@@ -350,6 +350,25 @@ export function turnPricing(
 }
 
 /**
+ * The off-peak schedule a row's price follows, inside its peak hours too: the platform's, else the
+ * catalog's while the stored price is still exactly the catalog's peak price (discountedPrice).
+ */
+export function offPeakScheduleOf(
+  row: ModelRowLike & PricingBucketsLike,
+): OffPeakDiscount | undefined {
+  if (row.offPeak) return row.offPeak;
+  const entry = catalogEntryFor(row.provider, row.modelId);
+  // The whole table is compared, modality prices included.
+  const peak = pricingRatesOf(entry?.pricing);
+  const cacheRead = bucketValue(row.cacheRead);
+  const cacheWrite = bucketValue(row.cacheWrite);
+  const output = bucketValue(row.output);
+  if (cacheRead === undefined || cacheWrite === undefined || output === undefined) return undefined;
+  const stored = { cacheRead, cacheWrite, output, ...pickModalityPrices(row.modalityPrices ?? {}) };
+  return peak !== undefined && sameRates(stored, peak) ? entry?.offPeakDiscount : undefined;
+}
+
+/**
  * The discount decoration for one model row, or undefined for a row billed at its stored price.
  *
  * The stored price is always the list price, and two things can take something off it:
@@ -379,19 +398,7 @@ export function discountedPrice(
   // An unpriced row has no price to take anything off.
   if (cacheRead === undefined || cacheWrite === undefined || output === undefined) return undefined;
   const promotion = fractionOff(row.discount) ?? 0;
-  const entry = catalogEntryFor(row.provider, row.modelId);
-  // "Still the catalog's peak price" compares the whole table, modality prices included.
-  const peak = pricingRatesOf(entry?.pricing);
-  const schedule =
-    row.offPeak ??
-    (entry?.offPeakDiscount !== undefined &&
-    peak !== undefined &&
-    sameRates(
-      { cacheRead, cacheWrite, output, ...pickModalityPrices(row.modalityPrices ?? {}) },
-      peak,
-    )
-      ? entry.offPeakDiscount
-      : undefined);
+  const schedule = offPeakScheduleOf(row);
   const tier =
     schedule !== undefined && offPeakAt(schedule, now) ? (fractionOff(schedule.rate) ?? 0) : 0;
   if (promotion === 0 && tier === 0) return undefined;
@@ -409,7 +416,7 @@ export function discountedPrice(
   };
 }
 
-/** A card's price slot: the text price, or — where text is 0 and a modality has a price — that one. */
+/** A card's price slot: the text price, or a modality's where that is what the bucket mostly bills. */
 export interface CardPriceSlot {
   usd: number;
   /** The modality whose price the slot shows instead of text's. */
@@ -417,16 +424,25 @@ export interface CardPriceSlot {
 }
 
 /**
- * What a card prints for one bucket. Text first, as everywhere prices are shown; a bucket whose
- * text price is 0 while a modality has its own (an image model's output) shows that modality's,
- * tagged, so the card does not read as free. Image, then video, then audio; the output slot falls
- * back to the per-call price last.
+ * What a card prints for one bucket. The output slot shows what the model makes: a row with an
+ * output price of its own for images or video is an image or video model, and its text price is
+ * only that of its thoughts and captions (Nano Banana 3: $30 for images, $7.50 for text).
+ * Otherwise text first; a bucket whose text price is 0 while a modality has its own (a speech
+ * model's output) shows that modality's, tagged, so the card does not read as free. Image, then
+ * video, then audio; the output slot falls back to the per-call price last.
  */
 export function cardPriceSlot(
   rates: UsageRates,
   bucket: "cacheRead" | "cacheWrite" | "output",
 ): CardPriceSlot {
   const text = rates[bucket];
+  if (bucket === "output") {
+    for (const m of ["image", "video"] as const) {
+      const v = rates[m]?.output;
+      // The text price repeated is no price of its own.
+      if (v !== undefined && v !== 0 && v !== text) return { usd: v, tag: m };
+    }
+  }
   if (text !== 0) return { usd: text };
   for (const m of ["image", "video", "audio"] as const) {
     const v = rates[m]?.[bucket];

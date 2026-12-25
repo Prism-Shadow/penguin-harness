@@ -8,7 +8,7 @@ Import from `@prismshadow/penguin-kit`: `fitPageHeaders`, `PageBar`, `PageFrame`
 
 - **PageBar** `disabled?: boolean`, `windowDrag?: boolean`
 - **PageFrame** `width?: "default" | "full"`, `contentClassName?: string`
-- **PageHeader** `size?: "default" | "sm"`
+- **PageHeader** `size?: "default" | "md" | "sm"`
 
 ## Usage
 

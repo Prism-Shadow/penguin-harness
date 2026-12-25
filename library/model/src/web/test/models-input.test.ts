@@ -708,6 +708,7 @@ describe("the model dialogs' Details fold", () => {
   const fold = (open: boolean) =>
     renderToStaticMarkup(
       createElement(DetailsFold, {
+        label: S.models.advanced,
         open,
         onToggle: () => {},
         children: createElement("input", { id: "x" }),
@@ -719,7 +720,7 @@ describe("the model dialogs' Details fold", () => {
     expect(closed).toContain('aria-expanded="false"');
     expect(closed).toMatch(/ hidden=""/);
     expect(closed).toContain('id="x"');
-    expect(closed).toContain(S.models.details);
+    expect(closed).toContain(S.models.advanced);
     const open = fold(true);
     expect(open).toContain('aria-expanded="true"');
     expect(open).not.toMatch(/ hidden=""/);
@@ -732,9 +733,9 @@ describe("the model dialogs' Details fold", () => {
     );
   });
 
-  it("keeps the key and the use in view on a saved model, its name being in the title", () => {
+  it("leaves only the use in view on a saved model, under its name and its facts", () => {
     expect([...foldedSlots(false, false)].sort()).toEqual(
-      ["baseUrl", "capabilities", "identity", "limits", "pricing", "thinking"].sort(),
+      ["apiKey", "baseUrl", "capabilities", "identity", "limits", "pricing", "thinking"].sort(),
     );
   });
 

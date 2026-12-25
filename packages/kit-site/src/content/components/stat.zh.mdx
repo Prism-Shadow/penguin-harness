@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:32b9b5650c27 */}
+{/* en: sha256:ce3a40123823 */}
 
 
 <ComponentPreview name="stat-demo" />
@@ -78,6 +78,12 @@ StatGroup
 
 <ComponentPreview name="stat-large" />
 
+## 小号 \{#small\}
+
+`size="sm"` 用来列出一个事物的几项信息，例如模型对话框里的价格和上下文。数值只比正文大一级，说明紧跟在下面。
+
+<ComponentPreview name="stat-facts" />
+
 ## 状态色 \{#status-color\}
 
 要标出数值的好坏（比如失败的运行次数），给 `StatValue` 加状态色 class，例如 `text-destructive`。描述里也要写明；只靠颜色不够。
@@ -101,7 +107,7 @@ StatGroup
 | 属性        | 类型                     | 默认值     | 说明                                  |
 | ----------- | ------------------------ | ----------- | -------------------------------------------- |
 | `variant`   | `"default" \| "outline"` | `"default"` | `outline` 把 Stat 放进单独的方块。     |
-| `size` | `"default" \| "lg"` | `"default"` | `lg` 用在页面要回答的那一个数字上。 |
+| `size` | `"default" \| "sm" \| "lg"` | `"default"` | `sm` 用于一个事物的几项信息，`lg` 用在页面要回答的那一个数字上。 |
 | `className` | `string`                 | -           | 加在 Stat 上的额外 class。     |
 
 ### StatGroup

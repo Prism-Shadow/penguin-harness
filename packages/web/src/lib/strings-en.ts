@@ -3180,14 +3180,40 @@ export const en: Strings = {
     /** The table's columns. */
     columns: {
       model: "Model",
-      abilities: "Abilities",
+      reads: "Also reads",
       context: "Context",
-      used: "Tokens used",
       speed: "Speed",
-      input: "Input",
+      price: "Input / output per 1M Tokens",
     },
-    perMillion: "per 1M Tokens",
+    kinds: {
+      chat: "Chat",
+      image: "Image generation",
+      speech: "Text to speech",
+      video: "Video generation",
+      transcription: "Speech recognition",
+      embedding: "Embedding",
+      web: "Web search and reading",
+      other: "Other",
+    },
+    preview: "Preview",
     priceUnknown: "Price unknown",
+    facts: {
+      handles: "Input and output",
+      price: "Price per 1M Tokens",
+      priceAlone: "Price",
+      context: "Context",
+      maxOutput: "Max output",
+      usedAlone: "Tokens used so far",
+      unknown: "Unknown",
+      listPrice: (figures: string) => `List price ${figures}`,
+      cacheHit: (price: string) => `Cache hits ${price}`,
+      used: (tokens: string) => `${tokens} Tokens used so far`,
+      ownCap: (tokens: string) => `Set to at most ${tokens} a request`,
+    },
+    useAs: "Use as",
+    useAsDefault: "Set as default",
+    useAsVision: "Use",
+    advanced: "Key, address and advanced settings",
     /** The provider's key by its mask, under its name. */
     keyLine: (mask: string, from?: string): string =>
       `API key ${mask}${from === undefined ? "" : `, ${from}`}`,
@@ -3195,7 +3221,12 @@ export const en: Strings = {
     keysPerModel: "Keys are set on its models",
     /** A row whose key is its own, not its provider's. */
     ownKey: "Own key",
-    account: (label: string): string => `${label} account`,
+    connectByKey: "Enter an API key to use it",
+    connectBySignIn: (label: string): string => `Sign in to ${label} to use it`,
+    connectOrKey: "Or enter an API key",
+    pasteKey: "Paste the key",
+    getKey: "Get a key",
+    changeKey: "Change key",
     signInAction: "Sign in",
     signInHint: "Signing in fetches the key",
     apiKeyRequired: "Enter an API key.",
@@ -3287,6 +3318,7 @@ export const en: Strings = {
     searchPlaceholder: "Search models",
     searchLabel: "Search models or providers",
     noSearchResults: "No matching models",
+    syncCount: (n: number): string => (n === 1 ? "Add 1 new model" : `Add ${n} new models`),
     syncNewPresets: "Add new models",
     syncNewPresetsHint:
       "Adds only the built-in presets this Project lacks; the models already here, the models you added yourself, provider settings and API keys are left as they are",
@@ -3431,7 +3463,7 @@ export const en: Strings = {
     detectAudioOk: "This model accepts audio. Audio input is on.",
     detectAudioNo: "This connection does not accept audio. Audio input is off.",
     detectAudioFailed: "Could not check audio support. The audio input setting is unchanged.",
-    visionOffProxyHint: "Images are read via the vision proxy model",
+    visionOffProxyHint: "The vision model reads the images",
     thinkingLevels: "Thinking levels",
     thinkingLevelsInfo:
       "The thinking-level pickers in chat and settings list only the levels selected here. The choices are the levels this model actually tells apart on its current protocol; selecting all of them means no override. Stored levels are untouched and requests go out as before.",
@@ -3463,7 +3495,7 @@ export const en: Strings = {
     recommendedGroup: "Recommended",
     pinGroup: "Add to favorites",
     unpinGroup: "Remove from favorites",
-    foldedGroups: (n: number): string => (n === 1 ? "1 more provider" : `${n} more providers`),
+    foldedGroups: (n: number): string => `${n} more`,
     discountBadge: (pct: number): string => `${pct}% off`,
     discountTitle: (pct: number): string => `Promotion: ${pct}% off the list price`,
     offPeakTitle: (pct: number, peak: PeakWindows): string => {
@@ -3479,7 +3511,7 @@ export const en: Strings = {
       const hours = peak.hours.map(([from, to]) => `${clock(from)}–${clock(to)}`).join(" and ");
       return `Off-peak rate: ${pct}% off list. Peak hours bill at list price — ${hours} Beijing time, ${days}`;
     },
-    visionModelBadge: "Proxy vision",
+    visionModelBadge: "Vision model",
     usedTokens: (v: string) => `${v} tokens`,
     /** A model card's meta line: the context window, then the price billed now, each labelled. */
     cardContext: (v: string) => `${v} context`,
@@ -3487,7 +3519,6 @@ export const en: Strings = {
     cardPrice: (input: string, output: string) => `in ${input} / out ${output}`,
     cardPriceTitle: (hit: string, miss: string, output: string) =>
       `Per 1M tokens: cache hit ${hit}, cache miss ${miss}, output ${output}`,
-    usedTokensTitle: "Tokens this model has used, all time",
     visionModelHint:
       "Make this the vision model: it reads images for models without vision, and runs penguin tools i2t",
     priceUnitShort: "/M tok",
@@ -3500,6 +3531,7 @@ export const en: Strings = {
     priceOutput: "Output price",
     priceBlankHint: "Empty = not costed",
     modalityPricesToggle: "Price by modality",
+    modalityText: "Text",
     modalityImage: "Image",
     modalityVideo: "Video",
     modalityAudio: "Audio",
@@ -3510,6 +3542,7 @@ export const en: Strings = {
     modalityPriceBlank: "Same as text",
     modalityToolPriceBlank: "Not billed",
     priceUnitPerCall: "/call",
+    priceUnits: { character: "/M characters", byte: "/M bytes", second: "/hour", image: "/image" },
     modalityTag: { image: "image", video: "video", audio: "audio" },
     modalityPriceLine: (name: string, prices: string): string => `${name}: ${prices}`,
     modalityPricesSeparator: "; ",
@@ -3541,6 +3574,7 @@ export const en: Strings = {
     groupMenuTitle: (sort: string): string => `Settings · Sort: ${sort}`,
     sortHeading: "Sort",
     sortModes: {
+      newest: "Newest first",
       "price-asc": "Price (low to high)",
       "price-desc": "Price (high to low)",
       name: "Name (A→Z)",
@@ -3686,9 +3720,9 @@ export const en: Strings = {
     },
     envBaseUrlNote: (defaultBaseUrl: string, envBaseUrlKey: string): string =>
       `Requests go to ${defaultBaseUrl}, or to ${envBaseUrlKey} when it is set`,
-    confirmVisionModelTitle: "Set as proxy vision model",
+    confirmVisionModelTitle: "Set as vision model",
     confirmVisionModel: (name: string): string =>
-      `Make "${name}" the proxy vision model? Models without vision will read images through it when they call read_file, and penguin tools i2t runs on it.`,
+      `Make "${name}" the vision model? Models without vision will read images through it when they call read_file, and penguin tools i2t runs on it.`,
     addAction: "Add",
     confirmCancelPromotionTitle: "Cancel promotion",
     confirmCancelPromotion: (name: string, pct: number): string =>

@@ -78,7 +78,7 @@ Table
 └── TableFooter
 ```
 
-Row rules are drawn inside the cells, so a hover or selected fill never breaks the line. A `border-*` class on a `TableRow` doesn’t change the rule. To remove a row’s rule, add `*:shadow-none` to the row.
+Row rules are drawn inside the cells, so a hover or selected fill never breaks the line. A `border-*` class on a `TableRow` doesn’t change the rule. When the next row belongs to a row, such as a warning about it, set `joined` on it: no rule stands between the two.
 
 A `Button` in a `TableHead`, such as a sort control, takes the header’s font size and weight.
 
@@ -114,6 +114,14 @@ A link takes `render={<a href="…" />}`. Give anything else that can be pressed
 In an [InsetGroup](/docs/components/inset-group), the first and the last column keep the group’s padding.
 
 <ComponentPreview name="table-open" />
+
+## Parts
+
+To divide a table by what its rows are, give each part a `TableBody` and head it with a `TableGroupHead`. The first part’s heading stands in the head row, in place of the first column’s name, so the columns are named once. Each later part starts with a row that holds only its `TableGroupHead`, with the `colSpan` of the whole table.
+
+`size="lg"` on the `Table` is for a table that is the page’s list, without a card around it: the rows are taller, and their fill has room at both edges.
+
+<ComponentPreview name="table-groups" />
 
 ## Data Table
 

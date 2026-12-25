@@ -174,9 +174,12 @@ interface MarkLook {
   tile?: boolean;
   /** On a button or in a line that names a chosen model: one ink with the words, no tile. */
   ink?: boolean;
+  /** On the page itself, in a list or a heading: the mark alone, in its colour. */
+  plain?: boolean;
   className?: string;
 }
-const variantOf = ({ tile, ink }: MarkLook) => (ink ? "ink" : tile ? "tile" : "default");
+const variantOf = ({ tile, ink, plain }: MarkLook) =>
+  ink ? "ink" : tile ? "tile" : plain ? "plain" : "default";
 
 /**
  * A group's mark in the kit's logo slot: its brand mark, the product's logo for its own group, or

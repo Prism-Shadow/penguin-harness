@@ -1,13 +1,11 @@
 /**
  * The Models page's list: the default models first, then the providers that can be used now, then
  * those that are not connected yet, their favourites in view and the rest behind one row. Each row
- * is a mark, a name and how many models it has, or how many a search found there. A row drags within
- * its own part.
+ * is a mark and a name; how many models it has stands over them. A row drags within its own part.
  */
 import {
   SidebarGroupLabel,
   SidebarMenu,
-  SidebarMenuBadge,
   SidebarMenuButton,
   SidebarMenuItem,
   useReorder,
@@ -29,7 +27,7 @@ export function ProviderList({
   sections,
   shown,
   onChoose,
-  matches,
+  searching,
   folded,
   onFold,
   onReorder,
@@ -40,8 +38,8 @@ export function ProviderList({
   shown: string | null;
   /** Null asks for all matches. */
   onChoose: (entry: string | null) => void;
-  /** While a search runs, how many models it found; the default models then step aside. */
-  matches: number | null;
+  /** A search runs: all it found takes the default models' place. */
+  searching: boolean;
   folded: boolean;
   onFold: () => void;
   /** A row was let go right after `beside`, or right before it; null where the order stands. */
@@ -68,19 +66,13 @@ export function ProviderList({
         data-part={part === "open" && !favourite(id) ? "rest" : part}
       >
         <SidebarMenuButton
-          size="compact"
           isActive={shown === id}
           aria-current={shown === id || undefined}
           onClick={() => onChoose(id)}
         >
-          <ProviderMark id={id} label={label} />
+          <ProviderMark plain id={id} label={label} />
           <span>{label}</span>
         </SidebarMenuButton>
-        {group.rows.length > 0 && (
-          <SidebarMenuBadge aria-label={S.models.modelCount(group.rows.length)}>
-            {group.rows.length}
-          </SidebarMenuBadge>
-        )}
       </SidebarMenuItem>
     );
   };
@@ -98,9 +90,8 @@ export function ProviderList({
     <div className="flex flex-col gap-2" {...reorder.props}>
       <SidebarMenu compact>
         <SidebarMenuItem>
-          {matches === null ? (
+          {!searching ? (
             <SidebarMenuButton
-              size="compact"
               isActive={shown === DEFAULTS_VIEW}
               aria-current={shown === DEFAULTS_VIEW || undefined}
               onClick={() => onChoose(DEFAULTS_VIEW)}
@@ -109,20 +100,14 @@ export function ProviderList({
               <span>{S.models.defaultsEntry}</span>
             </SidebarMenuButton>
           ) : (
-            <>
-              <SidebarMenuButton
-                size="compact"
-                isActive={shown === null}
-                aria-current={shown === null || undefined}
-                onClick={() => onChoose(null)}
-              >
-                <SearchIcon />
-                <span>{S.models.allMatches}</span>
-              </SidebarMenuButton>
-              <SidebarMenuBadge aria-label={S.models.modelCount(matches)}>
-                {matches}
-              </SidebarMenuBadge>
-            </>
+            <SidebarMenuButton
+              isActive={shown === null}
+              aria-current={shown === null || undefined}
+              onClick={() => onChoose(null)}
+            >
+              <SearchIcon />
+              <span>{S.models.allMatches}</span>
+            </SidebarMenuButton>
           )}
         </SidebarMenuItem>
       </SidebarMenu>
@@ -133,12 +118,7 @@ export function ProviderList({
         sections.rest.length > 0 && (
           <>
             <SidebarMenuItem>
-              <SidebarMenuButton
-                size="compact"
-                data-slot="fold"
-                aria-expanded={!folded}
-                onClick={onFold}
-              >
+              <SidebarMenuButton data-slot="fold" aria-expanded={!folded} onClick={onFold}>
                 <ChevronRightIcon
                   className={folded ? "motion-chevron" : "motion-chevron rotate-90"}
                 />

@@ -280,9 +280,12 @@ export function menuItem(label: string): HTMLElement {
 }
 
 /** The text field named `label` (its `aria-label`, or the label it is associated with). */
-export function field(label: string): HTMLInputElement | HTMLTextAreaElement {
+export function field(
+  label: string,
+  scope: ParentNode = document,
+): HTMLInputElement | HTMLTextAreaElement {
   const fields = [
-    ...document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>("input, textarea"),
+    ...scope.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>("input, textarea"),
   ];
   const found = fields.find(
     (f) =>
@@ -291,6 +294,11 @@ export function field(label: string): HTMLInputElement | HTMLTextAreaElement {
   );
   if (found === undefined) throw new Error(`no field labelled ${JSON.stringify(label)}`);
   return found;
+}
+
+/** The field of that name in the dialog on top, where the page behind it has one of the same name. */
+export function dialogField(label: string): HTMLInputElement | HTMLTextAreaElement {
+  return field(label, dialogs().at(-1) ?? document);
 }
 
 /** The switch named `label`. */

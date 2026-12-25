@@ -2915,5 +2915,14 @@
  "October": "十月",
  "Paid": "已付",
  "Unpaid": "未付",
- "Create an agent that sorts my notes.\n\n- Keep one Markdown file for each topic, and an index of all files.\n- Merge what is said twice.\n- After each note, say which file it went to.": "创建一个帮我整理笔记的 Agent。\n\n- 每个主题一个 Markdown 文件，另有一份所有文件的索引。\n- 合并重复的内容。\n- 每收到一条笔记，回复它归到了哪个文件。"
+ "Create an agent that sorts my notes.\n\n- Keep one Markdown file for each topic, and an index of all files.\n- Merge what is said twice.\n- After each note, say which file it went to.": "创建一个帮我整理笔记的 Agent。\n\n- 每个主题一个 Markdown 文件，另有一份所有文件的索引。\n- 合并重复的内容。\n- 每收到一条笔记，回复它归到了哪个文件。",
+ "Also reads": "还能读",
+ "Input / output per 1M Tokens": "输入 / 输出，每百万 Token",
+ "Image generation": "图像生成",
+ "Price per 1M Tokens": "每百万 Token 价格",
+ "Cache hits $0.50": "缓存命中 $0.50",
+ "Input and output": "输入和输出",
+ "1M": "1M",
+ "Gemini 4 Neon": "Gemini 4 Neon",
+ "Seedream 5.5": "Seedream 5.5"
 }

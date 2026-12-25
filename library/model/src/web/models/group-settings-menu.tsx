@@ -48,6 +48,8 @@ export interface GroupMenuActions {
   addModel?: GroupMenuAction | undefined;
   /** Asks for the balance, while there is none beside the menu. */
   balance?: GroupMenuAction | undefined;
+  /** Starts the speed test. */
+  speedTest?: GroupMenuAction | undefined;
   deleteGroup?: GroupMenuAction | undefined;
 }
 
@@ -66,7 +68,7 @@ export function GroupSettingsMenu({
   /** The owner's actions on the group; none for a member. */
   actions?: GroupMenuActions;
 }) {
-  const { addModel, balance, deleteGroup } = actions;
+  const { addModel, balance, speedTest, deleteGroup } = actions;
   const item = (action: GroupMenuAction, hotkey: string, label: string, slot: string) => (
     <DropdownMenuItem
       data-action={slot}
@@ -79,12 +81,14 @@ export function GroupSettingsMenu({
   );
   return (
     <DropdownMenuContent align="end" className="w-52">
-      {(addModel !== undefined || balance !== undefined) && (
+      {(addModel ?? balance ?? speedTest) !== undefined && (
         <>
           <DropdownMenuGroup>
             {addModel !== undefined &&
               item(addModel, MENU_KEY.new, S.models.addToGroup, "add-model")}
             {balance !== undefined && item(balance, MENU_KEY.usage, S.models.balanceAsk, "balance")}
+            {speedTest !== undefined &&
+              item(speedTest, MENU_KEY.test, S.models.speedTest, "speed-test")}
           </DropdownMenuGroup>
           <DropdownMenuSeparator />
         </>

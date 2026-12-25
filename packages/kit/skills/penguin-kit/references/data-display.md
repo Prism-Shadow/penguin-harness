@@ -205,7 +205,7 @@ import { MotionItem, MotionList } from "@prismshadow/penguin-kit"
 
 Rows and columns of data, with an optional caption and footer.
 
-- Exports: `Table`, `TableHeader`, `TableBody`, `TableFooter`, `TableHead`, `TableRow`, `TableCell`, `TableRowButton`, `TableCaption`
+- Exports: `Table`, `TableHeader`, `TableBody`, `TableFooter`, `TableHead`, `TableGroupHead`, `TableRow`, `TableCell`, `TableRowButton`, `TableCaption`
 - Full page, every example's source inline: `/docs/components/table.md` on the kit site
 
 ### Usage
@@ -271,7 +271,7 @@ Table
 └── TableFooter
 ```
 
-Row rules are drawn inside the cells, so a hover or selected fill never breaks the line. A `border-*` class on a `TableRow` doesn’t change the rule. To remove a row’s rule, add `*:shadow-none` to the row.
+Row rules are drawn inside the cells, so a hover or selected fill never breaks the line. A `border-*` class on a `TableRow` doesn’t change the rule. When the next row belongs to a row, such as a warning about it, set `joined` on it: no rule stands between the two.
 
 A `Button` in a `TableHead`, such as a sort control, takes the header’s font size and weight.
 
@@ -664,6 +664,28 @@ MetaLine
 ```
 
 Leave out an item when its fact is missing; separators appear only between items.
+
+## Modalities
+
+What a model reads or makes, as small coloured tiles: text, images, video, audio, files, embeddings.
+
+- Exports: `Modalities`, `useModalityNames`
+- Types: `Modality`
+- Full page, every example's source inline: `/docs/components/modalities.md` on the kit site
+
+### Usage
+
+```tsx
+import { Modalities } from "@prismshadow/penguin-kit"
+```
+
+```tsx
+<Modalities kinds={["image", "audio"]} />
+```
+
+One tooltip over the tiles names them all, and a screen reader reads the same names. Leave out what goes without saying: in a list of chat models, every one reads text.
+
+In a table row that opens something, give it `className="relative"`, so it lies above the row’s button.
 
 ## Stat
 

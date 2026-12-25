@@ -19,6 +19,7 @@ const statVariants = cva("pk-stat @container/stat min-w-24", {
     },
     size: {
       default: "",
+      sm: "pk-stat-size-sm",
       lg: "pk-stat-size-lg",
     },
   },
@@ -28,7 +29,7 @@ const statVariants = cva("pk-stat @container/stat min-w-24", {
 /**
  * One reading: a label, the value under it and an optional line of detail. A reading is not a
  * control, so the stat is plain elements; `variant="outline"` sets it in its own tile. `size="lg"`
- * is for the one reading a page is about.
+ * is for the one reading a page is about, `size="sm"` for facts about one thing, in a dialog.
  */
 function Stat({
   className,

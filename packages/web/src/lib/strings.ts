@@ -15,6 +15,7 @@ import type { ThinkingLevelName } from "@prismshadow/penguin-core/interfaces";
 import type { PeakWindows } from "./peak-windows";
 import type { ProtocolClientType } from "./protocol-client-types";
 import type { CommandId } from "./shortcuts/types";
+import type { ModelKind } from "@prismshadow/penguin-library-model/web/models/model-kinds";
 import type { ModelGroupSort } from "@prismshadow/penguin-library-model/web/models/model-sort";
 import type { AgentAuthor, SemanticIdSuggestReason } from "@prismshadow/penguin-server/api";
 import { setWebLocale } from "@prismshadow/penguin-web-plugin/host";
@@ -3377,18 +3378,51 @@ export const zh = {
     /** The way back to the list, on a narrow page. */
     allProviders: "全部 Provider",
     allMatches: "全部结果",
-    /** The table's columns. */
+    /** The table's columns; the first is headed by what its models are for (`kinds`). */
     columns: {
       model: "模型",
-      abilities: "能力",
+      reads: "还能读",
       context: "上下文",
-      used: "已用 Token",
       speed: "测速",
-      input: "输入",
+      price: "输入 / 输出，每百万 Token",
     },
-    /** Under Input and Output in the table's head: what a price is for. */
-    perMillion: "每百万 Token",
+    /** The parts of a provider's table: what its models are for. */
+    kinds: {
+      chat: "对话",
+      image: "图像生成",
+      speech: "语音合成",
+      video: "视频生成",
+      transcription: "语音识别",
+      embedding: "嵌入",
+      web: "网页搜索与读取",
+      other: "其他",
+    } satisfies Record<ModelKind, string>,
+    /** After a model's name, in place of its "(Preview)". */
+    preview: "预览",
     priceUnknown: "价格未知",
+    /** A saved model's dialog: four facts, what it is used as, then the fold with the rest. */
+    facts: {
+      handles: "能处理",
+      price: "价格，每百万 Token",
+      priceAlone: "价格",
+      context: "上下文",
+      maxOutput: "最大输出",
+      /** In place of the max output, where nobody knows it. */
+      usedAlone: "已用 Token",
+      unknown: "未知",
+      /** Under the price, while something is taken off it. */
+      listPrice: (figures: string) => `原价 ${figures}`,
+      cacheHit: (price: string) => `缓存命中 ${price}`,
+      /** Under the context: what the model has used over its whole life. */
+      used: (tokens: string) => `累计用了 ${tokens} Token`,
+      /** Under the max output, where the person set a lower one. */
+      ownCap: (tokens: string) => `已设为每次最多 ${tokens}`,
+    },
+    useAs: "用作",
+    /** Beside "Default chat model" and "Vision model" in that dialog. */
+    useAsDefault: "设为默认",
+    useAsVision: "使用",
+    advanced: "密钥、地址与高级设置",
     /** The provider's key by its mask, under its name. */
     keyLine: (mask: string, from?: string): string =>
       `API 密钥 ${mask}${from === undefined ? "" : `，${from}`}`,
@@ -3396,7 +3430,14 @@ export const zh = {
     keysPerModel: "密钥设在各个模型上",
     /** A row whose key is its own, not its provider's. */
     ownKey: "单独密钥",
-    account: (label: string): string => `${label} 账户`,
+    /** What connects a provider, over its models. */
+    connectByKey: "填入 API 密钥就能使用",
+    connectBySignIn: (label: string): string => `登录 ${label} 就能使用`,
+    connectOrKey: "也可以填入 API 密钥",
+    pasteKey: "粘贴密钥",
+    getKey: "获取密钥",
+    /** Beside a connected provider's key: opens its settings. */
+    changeKey: "更换密钥",
     signInAction: "登录",
     signInHint: "登录后自动取得密钥",
     apiKeyRequired: "请填写 API 密钥。",
@@ -3495,6 +3536,8 @@ export const zh = {
     searchPlaceholder: "搜索模型",
     searchLabel: "搜索模型或 Provider",
     noSearchResults: "没有匹配的模型",
+    /** The top bar's quiet button while there are new presets: opens what would be added. */
+    syncCount: (n: number): string => `同步 ${n} 个新模型`,
     /** The header action that adds the catalog's presets the Project lacks — and nothing else. */
     syncNewPresets: "同步新增模型",
     /** What it does, as its tooltip and as the body of the notice's confirmation. */
@@ -3655,7 +3698,7 @@ export const zh = {
     detectAudioNo: "当前连接不支持音频输入，已关闭此选项。",
     detectAudioFailed: "无法判断该模型是否接受音频输入，音频输入设置保持不变。",
     /** Shown only while the vision switch is OFF: images are then read via the configured vision proxy model (read_file hands them to it). */
-    visionOffProxyHint: "使用视觉代理模型读图",
+    visionOffProxyHint: "由视觉模型读图",
     /** Field label for the per-model thinking-level override in the dialog's details: which of the model's levels the thinking pickers list. */
     thinkingLevels: "思考等级",
     /** The override's meaning, behind the label's "?": it narrows the pickers and nothing else. */
@@ -3700,7 +3743,7 @@ export const zh = {
     pinGroup: "收藏",
     unpinGroup: "取消收藏",
     /** The bar that folds the groups that are not favourites, naming how many it holds. */
-    foldedGroups: (n: number): string => `其余 ${n} 个 Provider`,
+    foldedGroups: (n: number): string => `其余 ${n} 个`,
     /** Badge on a row the seller is currently discounting: the rate off its list price. */
     discountBadge: (pct: number): string => `省 ${pct}%`,
     discountTitle: (pct: number): string => `促销价：已在牌价基础上打 ${pct}% 折扣`,
@@ -3719,10 +3762,9 @@ export const zh = {
       const hours = peak.hours.map(([from, to]) => `${from}:00–${to}:00`).join("、");
       return `空闲时段价：比牌价低 ${pct}%。高峰时段按牌价计费——北京时间${days} ${hours}`;
     },
-    visionModelBadge: "视觉代理",
+    visionModelBadge: "视觉模型",
     /** Card's right-edge figure: what this model has spent over its whole life. The unit stays English and is abbreviated the way the rest of the page abbreviates it — `tok/s`, `/M tok`. */
     usedTokens: (v: string) => `${v} Token`,
-    usedTokensTitle: "该模型累计消耗的 Token（不限时间范围）",
     /** A model card's meta line: the context window, then the price billed now, each labelled. */
     cardContext: (v: string) => `${v} 上下文`,
     cardContextUnknown: "上下文未知",
@@ -3742,6 +3784,7 @@ export const zh = {
     priceBlankHint: "留空则不计算费用",
     /** The model dialog's fold under the three (text) price fields: per-modality and per-call prices. */
     modalityPricesToggle: "按模态定价",
+    modalityText: "文本",
     modalityImage: "图像",
     modalityVideo: "视频",
     modalityAudio: "音频",
@@ -3754,6 +3797,8 @@ export const zh = {
     /** Placeholder of the per-call price: blank bills tool calls at nothing. */
     modalityToolPriceBlank: "不计费",
     priceUnitPerCall: "/次",
+    /** After a price that is not per million Tokens (ModelCatalogEntry.billedBy). */
+    priceUnits: { character: "/百万字符", byte: "/百万字节", second: "/小时", image: "/张" },
     /** The modality's name before a model card's price, where a bucket shows a modality's price instead of text (as MMSP's model page names it). */
     modalityTag: { image: "图像", video: "视频", audio: "音频" },
     /** Joins the modalities in the tooltip over a card's prices. */
@@ -3795,8 +3840,9 @@ export const zh = {
     groupMenuTitle: (sort: string): string => `设置 · 排序：${sort}`,
     /** The gear menu's first section: how the group's models are ordered (radio rows). */
     sortHeading: "排序",
-    /** The three orders; price is the blended rate billed right now. */
+    /** The orders; price is the blended rate billed right now. */
     sortModes: {
+      newest: "最新优先",
       "price-asc": "价格（从低到高）",
       "price-desc": "价格（从高到低）",
       name: "名称（A→Z）",
@@ -3963,9 +4009,9 @@ export const zh = {
     } as Record<string, string | undefined>,
     envBaseUrlNote: (defaultBaseUrl: string, envBaseUrlKey: string): string =>
       `请求发往 ${defaultBaseUrl}；环境里设置了 ${envBaseUrlKey} 时改发往该地址`,
-    confirmVisionModelTitle: "设为视觉代理模型",
+    confirmVisionModelTitle: "设为视觉模型",
     confirmVisionModel: (name: string): string =>
-      `确定把「${name}」设为视觉代理模型？不支持图片的模型用 read_file 读图时将由它代读，penguin tools i2t 也使用它。`,
+      `确定把「${name}」设为视觉模型？不支持图片的模型用 read_file 读图时将由它代读，penguin tools i2t 也使用它。`,
     /** The add-model dialog's footer verb (the settings dialog's is the common Save). */
     addAction: "添加",
     /** A save that changes a promoted row's price or identity: the server then drops the promotion. */

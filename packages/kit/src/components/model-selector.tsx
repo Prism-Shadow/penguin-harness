@@ -299,7 +299,8 @@ interface ModelSelectorLogoMark {
  * A provider's mark. Pass the logo as `src`, as `mark` (the path of a one-colour logo) or as
  * children (an SVG of your brand set); with none it draws one generic provider glyph (a box), the same for every provider without a
  * mark, and never a letter from the name. `variant="tile"` is an app icon's shape at 18px, for a row
- * of a list; `ink` is the mark alone, as large as the words it stands among.
+ * of a list; `ink` is the mark alone, as large as the words it stands among; `plain` is the mark alone
+ * in its own colour, for a list or a heading on the page, where its size is set with `className`.
  */
 function ModelSelectorLogo({
   provider,
@@ -313,7 +314,7 @@ function ModelSelectorLogo({
   provider: string
   src?: string
   mark?: ModelSelectorLogoMark | null
-  variant?: "default" | "tile" | "ink"
+  variant?: "default" | "tile" | "ink" | "plain"
 }) {
   return (
     <span
@@ -323,6 +324,7 @@ function ModelSelectorLogo({
       className={cn(
         "pk-model-selector-logo flex shrink-0 items-center justify-center overflow-hidden",
         variant === "tile" && [BRAND_GROUND, "size-4.5 [&_svg]:size-3 [&>img]:object-cover"],
+        variant === "plain" && "rounded-none bg-transparent [&_svg]:size-full",
         variant === "ink" && "size-[1.15em] rounded-none bg-transparent text-current [&_svg]:size-full",
         className
       )}

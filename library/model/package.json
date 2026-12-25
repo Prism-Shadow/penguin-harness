@@ -41,6 +41,8 @@
     "./web/models/model-dialog-details": "./src/web/models/model-dialog-details.tsx",
     "./web/models/model-group-pins": "./src/web/models/model-group-pins.ts",
     "./web/models/model-table": "./src/web/models/model-table.tsx",
+    "./web/models/model-price": "./src/web/models/model-price.tsx",
+    "./web/models/model-kinds": "./src/web/models/model-kinds.ts",
     "./web/models/model-sort": "./src/web/models/model-sort.ts",
     "./web/models/models-page": "./src/web/models/models-page.tsx",
     "./web/models/module": "./src/web/models/module.ts",
@@ -48,6 +50,7 @@
     "./web/models/protocol-path": "./src/web/models/protocol-path.ts",
     "./web/models/protocol-suffix": "./src/web/models/protocol-suffix.tsx",
     "./web/models/protocol-types": "./src/web/models/protocol-types.ts",
+    "./web/models/provider-pane": "./src/web/models/provider-pane.tsx",
     "./web/models/provider-settings-dialog": "./src/web/models/provider-settings-dialog.tsx",
     "./web/models/speed-test": "./src/web/models/speed-test.ts",
     ".": {

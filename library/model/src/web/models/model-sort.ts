@@ -3,9 +3,15 @@
  * where each group's choice is kept. The order of the groups themselves is model-group-order.ts's
  * business and is never touched here.
  *
- * Each group has one sort, picked from its header's gear menu:
+ * Each group has one sort, picked from its "…" menu:
  *
- * - **Price, low to high** (the default) and **high to low** compare one blended figure per row,
+ * - **Newest first** (the default). No release dates are stored, so it is read from two things:
+ *   the catalog keeps the models of one line together (MODEL_CATALOG), and that gives the
+ *   order of the lines; within a line the version in the name
+ *   decides, the higher one first, and the catalog's order again where two are the same. A model
+ *   the catalog doesn't have joins its line by its version (`claude-opus-4-8` stands with Claude
+ *   Opus); a line the catalog doesn't have comes after the others, in the order it was added.
+ * - **Price, low to high** and **high to low** compare one blended figure per row,
  *   `cache read × 85% + cache write × 10% + output × 5%` per million Tokens.
  *   The buckets are the ones the card prints, the rate billed right now (billedPrice: the list
  *   price less a running promotion, and less a live off-peak tier), so a promotion or an off-peak
@@ -24,6 +30,7 @@
  * Project with such a group. Storage is injectable (vitest runs in Node, no localStorage);
  * nothing stored, unrecognized values and throwing storage all read as the default.
  */
+import { MODEL_CATALOG } from "../../model-catalog/index";
 import {
   billedPrice,
   cardPriceSlot,
@@ -33,13 +40,18 @@ import {
 } from "@prismshadow/penguin-web/internal";
 
 /** How one group orders its models. */
-export type ModelGroupSort = "price-asc" | "price-desc" | "name";
+export type ModelGroupSort = "newest" | "price-asc" | "price-desc" | "name";
 
 /** Every sort, in the order the gear menu offers them. */
-export const MODEL_GROUP_SORTS: readonly ModelGroupSort[] = ["price-asc", "price-desc", "name"];
+export const MODEL_GROUP_SORTS: readonly ModelGroupSort[] = [
+  "newest",
+  "price-asc",
+  "price-desc",
+  "name",
+];
 
 /** Every group starts here, and choosing it again is how a group goes back. */
-export const DEFAULT_MODEL_GROUP_SORT: ModelGroupSort = "price-asc";
+export const DEFAULT_MODEL_GROUP_SORT: ModelGroupSort = "newest";
 
 /**
  * One row's blended price at `now`, in USD per million Tokens, from the buckets its card prints;
@@ -60,6 +72,49 @@ export function blendedPrice(
 /** What a row is called on its card: its display name, or its model id when it has none. */
 const rowName = (row: ModelRowLike): string => row.displayName?.trim() || row.modelId;
 
+/** A model's place in the catalog, by its pair; the retired rows have theirs too. */
+const CATALOG_PLACE = new Map(MODEL_CATALOG.map((m, i) => [`${m.provider}\u0000${m.modelId}`, i]));
+
+/**
+ * The line a model belongs to and its version in it, from its name: "Claude Opus 4.8" and
+ * `claude-opus-4-8` are both `claude opus`, [4, 8]. A date or a build after the version
+ * (`-20250929`, `-0731`) and a size (`35B`) are none of it.
+ */
+export function modelLine(name: string): { line: string; version: number[] } {
+  const own = name.slice(name.lastIndexOf("/") + 1).toLowerCase();
+  const at = /\d+(?:[.-]\d{1,2}(?![\da-z]))*/.exec(own);
+  const line = (at ? own.slice(0, at.index) : own).replace(/[^\p{L}]+/gu, " ").trim();
+  return { line, version: at ? at[0].split(/[.-]/).map(Number) : [] };
+}
+
+function byVersion(a: readonly number[], b: readonly number[]): number {
+  for (let i = 0; i < Math.max(a.length, b.length); i++) {
+    const step = (b[i] ?? 0) - (a[i] ?? 0);
+    if (step !== 0) return step;
+  }
+  return 0;
+}
+
+function newestFirst<T extends ModelRowLike>(rows: readonly T[]): T[] {
+  const placed = rows.map((row, i) => ({
+    row,
+    ...modelLine(rowName(row)),
+    place: CATALOG_PLACE.get(`${row.provider}\u0000${row.modelId}`) ?? MODEL_CATALOG.length + i,
+  }));
+  const lines = new Map<string, number>();
+  for (const { line, place } of placed) {
+    lines.set(line, Math.min(place, lines.get(line) ?? Infinity));
+  }
+  return placed
+    .sort(
+      (a, b) =>
+        lines.get(a.line)! - lines.get(b.line)! ||
+        byVersion(a.version, b.version) ||
+        a.place - b.place,
+    )
+    .map(({ row }) => row);
+}
+
 /**
  * One group's rows in the order `sort` puts them. A new array: the input is left as it was.
  * `locale` is the UI language (a BCP 47 tag), which only the name comparison reads.
@@ -72,6 +127,7 @@ export function sortGroupRows<T extends ModelRowLike & PricingBucketsLike>(
 ): T[] {
   const collator = new Intl.Collator(locale, { numeric: true, sensitivity: "base" });
   const byName = (a: T, b: T): number => collator.compare(rowName(a), rowName(b));
+  if (sort === "newest") return newestFirst(rows);
   if (sort === "name") return [...rows].sort(byName);
   const direction = sort === "price-desc" ? -1 : 1;
   return rows

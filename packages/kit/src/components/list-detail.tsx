@@ -81,7 +81,7 @@ function ListDetail({
         className={cn("group/list-detail @container/list-detail w-full min-w-0", className)}
         {...props}
       >
-        <div className="flex items-start gap-4 @[40rem]/list-detail:gap-6">{children}</div>
+        <div className="flex items-start gap-4 @[40rem]/list-detail:gap-6 @[56rem]/list-detail:gap-12">{children}</div>
       </div>
     </ListDetailContext>
   )
