@@ -6,18 +6,15 @@
  *   where the section does not already say it (Update available, Newer than library, Incomplete,
  *   Not in library: the glyph in the status's tone, the word in muted ink, the meaning on hover —
  *   naming the library's version where the server named it), the marks of its
- *   MCP servers while they wait for vault keys or a sign-in, and the Plugins page card's tags
- *   (`pluginTags`, each with its hover sentence; the category always, since the sub-page groups by
- *   installed and available rather than by category). The marks wrap under the name as a hook
- *   package's hook points do, and never truncate. A plugin that also ships server modules, whose
+ *   MCP servers while they wait for vault keys or a sign-in, and its category as a quiet word. They
+ *   wrap under the name as a hook package's hook points do, and never truncate. A plugin that also ships server modules, whose
  *   module does not run on the Agent's server, has one more mark after the status: why it does
  *   not (off, awaiting the administrator, stopped by them, failed to load, waiting for a
  *   restart), said on hover.
  * - Under the name, the plugin's one-line description, read as the card reads it. A plugin gone
  *   from the library has none to read, and no line, as a hook package without one has none.
- * - The npm version, quiet — the Agent's copy's own where its install recorded one, else the
- *   library's, but not beside a copy newer than it (agent-plugin-version.ts) — then the
- *   actions: Install for an available plugin; Update while an installed one is behind the library
+ * - While an update waits, the versions it moves between, where the install recorded one; the
+ *   detail names every plugin's (agent-plugin-version.ts). Then the actions: Install for an available plugin; Update while an installed one is behind the library
  *   or missing a part; Use library version while its copy is newer than the library's (the same
  *   reinstall, which then brings the older version back); Enable server module, or Ask the
  *   administrator, while its module is off (plugin-status.ts `agentModuleMark`); and the owner's
@@ -36,9 +33,7 @@ import {
   McpServerMarks,
   ModuleStatusMark,
   pluginMcpState,
-  pluginTags,
   rowShortDescription,
-  rowVersion,
   AgentInstalls,
   AgentModuleMark,
   AgentPluginGroup,
@@ -49,7 +44,7 @@ import {
 import type { AgentPluginActions } from "./agent-plugin-actions";
 import type { IconComponent } from "./kit-parts";
 import { PartRow, RowMenu, StatusWord, type StatusTone } from "./part-row";
-import { aheadVersionChange, rowMetaVersion } from "./agent-plugin-version";
+import { aheadVersionChange } from "./agent-plugin-version";
 
 /** Each status's tone; a status without one recedes. */
 const STATUS_TONE: Record<AgentPluginStatus, StatusTone | undefined> = {
@@ -326,7 +321,12 @@ export function AgentPluginRow({
   marked: boolean;
   onOpen: () => void;
 }) {
-  const version = rowMetaVersion(entry, row === undefined ? undefined : rowVersion(row));
+  // A version says something where another one waits; the detail names it for every plugin.
+  const { installedVersion: from, libraryVersion: to } = entry;
+  const change =
+    entry.status === "update" && from !== null && to !== null && from !== to
+      ? `v${from} → v${to}`
+      : undefined;
   return (
     <PartRow
       leading={
@@ -340,11 +340,13 @@ export function AgentPluginRow({
       titleTrail={
         <>
           <StatusWithMcp entry={entry} installs={installs} isOwner={isOwner} module={module} />
-          {row !== undefined && pluginTags(row, { categoryTitle })}
+          {categoryTitle !== undefined && (
+            <span className="text-xs font-normal text-muted-foreground">{categoryTitle}</span>
+          )}
         </>
       }
       description={row === undefined ? undefined : rowShortDescription(row, locale)}
-      meta={version === undefined ? undefined : `v${version}`}
+      meta={change}
       getItems={() =>
         actions !== undefined && actions.running === null && isOwner && entry.status !== "available"
           ? [deleteEntry(() => actions.uninstall(entry), S.skills.uninstall)]

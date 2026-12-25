@@ -539,7 +539,7 @@ describe("the Plugins sub-page of an Agent's settings", () => {
       server.requests().filter((r) => r.method === "GET" && r.path === `${AGENT_PATH}/plugins`)
         .length;
     const before = asked();
-    await click(button(en.agentPlugins.openMarket));
+    await click(button(en.agentPlugins.addFromMarket));
     await waitFor(() => whereIs(router) === "/plugins");
     // The market's row reads Open, and its badge counts this Agent.
     const row = () => document.querySelector('[data-plugin="notes-kit"]');

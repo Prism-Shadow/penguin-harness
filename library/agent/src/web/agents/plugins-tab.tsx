@@ -52,14 +52,7 @@ import {
   Segmented,
   SegmentedItem,
 } from "@prismshadow/penguin-kit";
-import {
-  AnvilIcon,
-  BookOpenIcon,
-  ExternalLinkIcon,
-  FishingHookIcon,
-  LockIcon,
-  UploadIcon,
-} from "lucide-react";
+import { AnvilIcon, BookOpenIcon, FishingHookIcon, LockIcon, UploadIcon } from "lucide-react";
 import * as api from "@prismshadow/penguin-web/internal";
 import {
   useAgentLocation,
@@ -423,6 +416,11 @@ export function PluginsTab({
   if (!projectId) return null;
 
   const loading = lists === null && failed === null;
+  const openMarket = () => {
+    // The market's current Agent is one of this server's; a machine's never is.
+    if (machineId === null && !system) setCurrentAgentId(agentId);
+    void navigate("/plugins");
+  };
   /** A sub-page's Import: the dialog of its kind, once the lists are in. */
   const importButton = (kind: ImportKind, label: string) => (
     <Button variant="outline" disabled={lists === null} onClick={() => setImporting(kind)}>
@@ -441,17 +439,6 @@ export function PluginsTab({
           aria-label={S.plugins.searchPlaceholder}
           onValueChange={setQuery}
         />
-        <Button
-          variant="outline"
-          onClick={() => {
-            // The Plugins page's current Agent is one of this server's; a machine's never is.
-            if (machineId === null && !system) setCurrentAgentId(agentId);
-            void navigate("/plugins");
-          }}
-        >
-          <ExternalLinkIcon aria-hidden />
-          {S.agentPlugins.openMarket}
-        </Button>
       </>
     ),
     skills: importButton("skill", S.skills.importSkill),
@@ -480,6 +467,7 @@ export function PluginsTab({
         onOpen={openPlugin}
         onClose={closePlugin}
         onManage={onSubPage}
+        onMarket={openMarket}
         onChanged={changed}
         onReload={() => void load()}
       />

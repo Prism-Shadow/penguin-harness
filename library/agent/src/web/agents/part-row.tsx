@@ -11,7 +11,6 @@
  */
 import {
   Children,
-  Fragment,
   useCallback,
   useEffect,
   useId,
@@ -37,9 +36,7 @@ import {
   ItemActions,
   ItemContent,
   ItemDescription,
-  ItemGroup,
   ItemMedia,
-  ItemSeparator,
   ItemTitle,
   Status,
   cn,
@@ -54,6 +51,7 @@ import {
   deleteEntry,
   type RowActionItem,
 } from "@prismshadow/penguin-web/internal";
+import { SettingsBlock } from "@prismshadow/penguin-library-setting/web/settings-kit";
 import { Loading, Tip } from "./kit-parts";
 import type { PartSource } from "./plugins-subpages";
 
@@ -219,19 +217,20 @@ export function ListEmpty({
   );
 }
 
-/** Rows in a card, ruled between, named for assistive technology. */
-export function PartGroup({ label, children }: { label: string; children: ReactNode }) {
-  const rows = Children.toArray(children);
+/** Rows in a card, ruled between, named for assistive technology; `foot` is what adds one to them. */
+export function PartGroup({
+  label,
+  foot,
+  children,
+}: {
+  label: string;
+  foot?: ReactNode;
+  children: ReactNode;
+}) {
   return (
-    <InsetGroupContent>
-      <ItemGroup aria-label={label}>
-        {rows.map((row, i) => (
-          <Fragment key={(row as { key?: string | null }).key ?? i}>
-            {i > 0 && <ItemSeparator />}
-            {row}
-          </Fragment>
-        ))}
-      </ItemGroup>
+    <InsetGroupContent role="group" aria-label={label}>
+      {children}
+      {shown(foot) && <SettingsBlock>{foot}</SettingsBlock>}
     </InsetGroupContent>
   );
 }
