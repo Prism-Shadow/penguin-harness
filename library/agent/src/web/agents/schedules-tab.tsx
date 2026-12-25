@@ -240,7 +240,19 @@ export function SchedulesTab({
         agentId={agentId}
         editing={form?.editing ?? null}
         onClose={() => setForm(null)}
-        onSaved={changed}
+        onSaved={(saved) => {
+          // As with the switch: the answer is the row's, at once.
+          setData(
+            (now) =>
+              now && {
+                ...now,
+                schedules: now.schedules.some((one) => one.name === saved.name)
+                  ? now.schedules.map((one) => (one.name === saved.name ? saved : one))
+                  : [...now.schedules, saved],
+              },
+          );
+          changed();
+        }}
       />
 
       {/* "Create with AI": the task is described to the Project's default agent in a new

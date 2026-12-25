@@ -54,6 +54,7 @@ import {
   SelectTrigger,
   SelectValue,
   Spinner,
+  Skeleton,
   Textarea,
   cn,
   toast,
@@ -259,7 +260,8 @@ export interface ScheduleFormModalProps {
   lockedSessionId?: string;
   onClose: () => void;
   /** After a successful create or update; the dialog has already closed. */
-  onSaved: () => void;
+  /** The task as the server keeps it now. */
+  onSaved: (saved: ScheduleItem) => void;
 }
 
 export function ScheduleFormModal(props: ScheduleFormModalProps) {
@@ -351,10 +353,11 @@ function ScheduleFormDialog({
   const [submitted, setSubmitted] = useState(false);
   const blocked = promptMissing || sessionMissing || whenWrong || needsModel;
 
-  // The names in use, and whether the Agent's server knows days of the week: until it says so (or
-  // when the read fails), the form offers none.
+  // The names in use, and whether the Agent's server knows days of the week. This server is as new
+  // as the app it serves; a machine may be older, so until it says so (or when the read fails) the
+  // form offers none.
   const [taken, setTaken] = useState<readonly string[]>([]);
-  const [daysKnown, setDaysKnown] = useState(false);
+  const [daysKnown, setDaysKnown] = useState(machineId === null);
   useEffect(() => {
     if (!projectId) return;
     let cancelled = false;
@@ -437,16 +440,19 @@ function ScheduleFormDialog({
     };
     setBusy(true);
     try {
-      if (editing !== null) {
-        await api.updateSchedule(projectId, agentId, editing.name, body, machineId);
-      } else {
-        const name = taskFileName(form.prompt, form.when.startAt, taken);
-        await api.createSchedule(projectId, agentId, { name, ...body }, machineId);
-      }
+      const saved =
+        editing !== null
+          ? await api.updateSchedule(projectId, agentId, editing.name, body, machineId)
+          : await api.createSchedule(
+              projectId,
+              agentId,
+              { name: taskFileName(form.prompt, form.when.startAt, taken), ...body },
+              machineId,
+            );
       toast.success(S.schedule.toastSaved);
       // Saved: nothing is unsaved, so the dialog closes without asking.
       onClose();
-      onSaved();
+      onSaved(saved);
     } catch (e) {
       // A 400 (validated with the same rules as hand-written files) isn't tied to one field — show it under the form.
       setFormError(failureNode(e, { what: "a scheduled task could not be saved" }));
@@ -514,9 +520,15 @@ function ScheduleFormDialog({
               {/* Where it runs. */}
               {lockedSessionId !== undefined ? (
                 // Pinned to one Session: the target is a fact of where the form was opened — shown, not chosen.
-                <FieldDescription>
-                  {chat == null ? S.schedule.targetThisSession : S.schedule.targetFact(chat)}
-                </FieldDescription>
+                chat === undefined ? (
+                  <Skeleton className="w-fit">
+                    <FieldDescription>{S.schedule.targetThisSession}</FieldDescription>
+                  </Skeleton>
+                ) : (
+                  <FieldDescription>
+                    {chat ? S.schedule.targetFact(chat) : S.schedule.targetThisSession}
+                  </FieldDescription>
+                )
               ) : (
                 <>
                   <Field>

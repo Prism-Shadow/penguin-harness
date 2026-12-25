@@ -41,8 +41,10 @@ import {
   EmptyMedia,
   EmptyTitle,
   InsetGroup,
+  InsetGroupAction,
   InsetGroupContent,
   InsetGroupDescription,
+  InsetGroupHeader,
   InsetGroupLabel,
   Item,
   ItemActions,
@@ -91,7 +93,7 @@ import {
   type ScheduleFilter,
 } from "./schedule-panel-state";
 
-import { refreshSchedules, useProjectSchedules } from "./schedule-store";
+import { noteSavedSchedule, refreshSchedules, useProjectSchedules } from "./schedule-store";
 import { ScheduleRow } from "./schedule-row";
 import { ScheduleSuggestions } from "./schedule-suggestions";
 import { taskTitle, toggleBody } from "./schedule-upsert";
@@ -131,7 +133,7 @@ export function SchedulePanel({
   active,
   onPrefillComposer,
 }: SchedulePanelProps) {
-  const { currentProject, reloadAgents } = useProject();
+  const { currentProject, reloadAgents, agentsFailure } = useProject();
   const projectId = currentProject?.projectId ?? null;
   const isOwner = currentProject?.role === "owner";
   /** The Agents of the server the conversation runs on: the AI dialog names its Agent from them. */
@@ -184,13 +186,14 @@ export function SchedulePanel({
     if (!projectId) return;
     setBusy(true);
     try {
-      await api.updateSchedule(
+      const saved = await api.updateSchedule(
         projectId,
         item.agentId,
         item.name,
         toggleBody(item, !item.enabled),
         machineId,
       );
+      noteSavedSchedule(projectId, { ...saved, agentId: item.agentId }, machineId);
       toast.success(item.enabled ? S.schedule.toastDisabled : S.schedule.toastEnabled);
       await refreshSchedules(projectId, machineId);
     } catch (e) {
@@ -246,7 +249,7 @@ export function SchedulePanel({
         <ScheduleRow
           key={`${item.agentId}/${item.name}`}
           item={item}
-          here={areHere}
+          group={areHere ? "here" : "others"}
           owner={isOwner}
           busy={busy}
           onToggle={() => void toggle(item)}
@@ -313,10 +316,10 @@ export function SchedulePanel({
           ) : (
             // The heading keeps its place, and the button with it, whatever a search leaves.
             <InsetGroup>
-              <div className="flex flex-wrap items-center justify-between gap-2">
+              <InsetGroupHeader>
                 <InsetGroupLabel>{S.schedule.panelHere}</InsetGroupLabel>
-                {create}
-              </div>
+                <InsetGroupAction>{create}</InsetGroupAction>
+              </InsetGroupHeader>
               {shownHere.length > 0
                 ? rows(shownHere, true)
                 : shown > 0 && (
@@ -352,9 +355,16 @@ export function SchedulePanel({
 
           {shownOthers.length > 0 && (
             <InsetGroup>
-              <InsetGroupLabel>
-                {S.schedule.panelOthers(agent ? agentDisplayName(agent) : session.agentId)}
-              </InsetGroupLabel>
+              {agent === undefined && agents.length === 0 && agentsFailure === null ? (
+                // Its name is still being read; the id is no name to show meanwhile.
+                <Skeleton className="w-fit">
+                  <InsetGroupLabel>{S.schedule.panelOthers(session.agentId)}</InsetGroupLabel>
+                </Skeleton>
+              ) : (
+                <InsetGroupLabel>
+                  {S.schedule.panelOthers(agent ? agentDisplayName(agent) : session.agentId)}
+                </InsetGroupLabel>
+              )}
               {rows(shownOthers, false)}
             </InsetGroup>
           )}
@@ -376,7 +386,11 @@ export function SchedulePanel({
             ? { lockedSessionId: session.sessionId }
             : {})}
           onClose={() => setForm(null)}
-          onSaved={changed}
+          onSaved={(saved) => {
+            const agentId = form?.editing?.agentId ?? session.agentId;
+            if (projectId) noteSavedSchedule(projectId, { ...saved, agentId }, machineId);
+            changed();
+          }}
         />
       </AgentLocationContext.Provider>
 

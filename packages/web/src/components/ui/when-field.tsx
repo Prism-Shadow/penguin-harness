@@ -101,7 +101,8 @@ export function WhenField({
     <>
       <Field data-invalid={(problem !== undefined && problem !== "end") || undefined}>
         <FieldLabel htmlFor={uid}>{words.label}</FieldLabel>
-        <div className="grid grid-cols-2 gap-2">
+        {/* A narrow form has no room for the repeat and what belongs to it on one line. */}
+        <div className="grid grid-cols-1 gap-2 @sm/field-group:grid-cols-2">
           <Select
             items={repeats.map((r) => ({ value: r, label: words.repeats[r] }))}
             value={repeat}
@@ -179,6 +180,7 @@ export function WhenField({
             multiple={daysKnown}
             variant="solid"
             spacing={1}
+            className="flex-wrap"
             aria-label={words.days}
             value={daysOfWeek(value)}
             // The last day stays pressed: a week without a day has no next run.
@@ -206,7 +208,10 @@ export function WhenField({
         )}
       </Field>
       {repeat !== "once" && (
-        <div className="grid grid-cols-2 gap-2">
+        // Below each other where the form is narrow. The column is as wide as a date with its time,
+        // which at the largest text on a phone needs a hair more than the form has; its time is
+        // never cut.
+        <div className="grid gap-x-2 gap-y-5 @sm/field-group:grid-cols-2">
           {repeat === "every" ? (
             <Field>
               <FieldLabel htmlFor={`${uid}-from`}>{words.first}</FieldLabel>

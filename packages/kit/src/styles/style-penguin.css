@@ -1812,6 +1812,11 @@
     @apply text-muted-foreground text-left text-sm leading-normal group-data-[size=xs]/item:text-xs;
   }
 
+  /* A pack's hover wash may carry its accent (GitHub's): the quiet words keep 4.5:1 on it. */
+  .pk-item:is(a, button):is(:hover, :active) .pk-item-description {
+    color: color-mix(in oklab, var(--muted-foreground) 80%, var(--foreground));
+  }
+
   /* Actions that no longer fit beside the text wrap to their own line and keep the trailing edge
      there, as a footer's and an EntityCard's do: at the start they would sit under the media
      column, left of the title they belong to. Beside the text the margin is empty space. */
@@ -3050,13 +3055,8 @@
   .pk-toggle-variant-solid {
     --toggle-on: var(--primary);
     --toggle-on-text: var(--primary-foreground);
-    --toggle-hover: var(--muted);
 
     @apply border-input text-muted-foreground border bg-transparent aria-pressed:border-transparent aria-pressed:bg-(--toggle-on) aria-pressed:text-(color:--toggle-on-text);
-
-    &[aria-pressed="true"] {
-      --toggle-hover: color-mix(in oklab, var(--toggle-on) 90%, transparent);
-    }
 
     &:is(.dark *) {
       --toggle-on: var(--foreground);
