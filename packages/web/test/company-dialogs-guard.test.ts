@@ -615,6 +615,9 @@ describe("hiring", () => {
 
   it("asks on Hire for the name alone, and hires nothing without it", async () => {
     const { network, onHired } = await openHire();
+    // The choice of new or existing stands above the name; the name has the caret.
+    expect(document.querySelectorAll('[role="radio"]')).toHaveLength(2);
+    await waitFor(() => document.activeElement === field(en.company.chart.employeeName));
     expect(document.body.textContent).not.toContain(en.company.chart.agentIdHint);
     expect(button(en.company.chart.hire).disabled).toBe(false);
     await click(button(en.company.chart.hire));

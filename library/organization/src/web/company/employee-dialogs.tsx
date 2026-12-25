@@ -132,10 +132,13 @@ import { managerCandidates } from "./org-chart-tree";
 /** The plugins a new employee starts with: the organization procedures and the development skills. */
 const DEFAULT_EMPLOYEE_PLUGINS = ["agent-company", "agent-development"];
 
-/** The open dialog's first field: a text box or a pick-one list, never a label's "?". */
+/**
+ * The open dialog's first field: a text box or a pick-one list, never a label's "?", nor the
+ * hidden input that a choice of two above it keeps for forms.
+ */
 function firstFormControl(): HTMLElement | null {
   return inOpenDialog(
-    '[data-slot="dialog-body"] :is(input, textarea, [data-slot="select-trigger"]):not([disabled])',
+    '[data-slot="dialog-body"] :is(input:not([aria-hidden="true"]), textarea, [data-slot="select-trigger"]):not([disabled])',
   );
 }
 
