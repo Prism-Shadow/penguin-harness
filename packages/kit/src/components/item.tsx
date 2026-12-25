@@ -189,7 +189,15 @@ function ItemMedia({
 
 const ItemContent = part("div", "pk-item-content", "flex min-w-0 flex-1 flex-col [&+[data-slot=item-content]]:flex-none")
 
-function ItemTitle({ className, children, ...props }: React.ComponentProps<"div">) {
+function ItemTitle({
+  className,
+  children,
+  lines = 1,
+  ...props
+}: React.ComponentProps<"div"> & {
+  /** `2` for a title that is a sentence: it wraps once before it is cut. */
+  lines?: 1 | 2
+}) {
   return (
     <div
       data-slot="item-title"
@@ -199,7 +207,10 @@ function ItemTitle({ className, children, ...props }: React.ComponentProps<"div"
       )}
       {...props}
     >
-      {truncateText(children, undefined, { titled: props.title == null })}
+      {truncateText(children, lines === 2 ? "line-clamp-2 min-w-0 text-start" : undefined, {
+        titled: props.title == null,
+        lines: lines === 2,
+      })}
     </div>
   )
 }

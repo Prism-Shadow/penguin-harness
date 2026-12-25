@@ -212,6 +212,7 @@ import {
   AttachmentTray,
   COARSE_POINTER_QUERY,
   S,
+  useOutsideWords,
   agentDisplayName,
   buildSkillsMessage,
   currentPlatform,
@@ -262,6 +263,7 @@ import type {
   ComposerReference,
   DraftUploads,
   IntakeRefusal,
+  OutsideWords,
   PermissionPick,
   TrayFile,
   TrayImage,
@@ -1172,6 +1174,7 @@ export function ChatInput({
   onSkillsChange,
   onHandoff,
   initialText,
+  outsideWords,
   alreadySent = null,
   onAlreadySent,
   onTextChange,
@@ -1455,8 +1458,13 @@ export function ChatInput({
   switches?: ComposerSwitches;
   /** Callback when selected skills change (check/prune; the clear after a successful send does not call back, same as onTextChange). */
   onSkillsChange?: (names: string[], steering?: string[]) => void;
-  /** Draft's initial text (restored on mount; paired with onTextChange for draft auto-caching). */
-  initialText?: string;
+  /**
+   * Draft's initial text (restored on mount; paired with onTextChange for draft auto-caching).
+   * Undefined when the draft is not stored: the box's own text of before counts then.
+   */
+  initialText?: string | undefined;
+  /** What other devices and windows write into the same draft. */
+  outsideWords?: OutsideWords;
   /**
    * A message still in the box that the conversation turned out to have (sent-draft.ts,
    * `arrivedHere`): it leaves, and `onAlreadySent` drops the host's stored copy.
@@ -1552,7 +1560,7 @@ export function ChatInput({
   const savedComposer = persistUi
     ? readSessionUiSnapshot(persistUi.scopeKey, persistUi.sessionId)?.composer
     : undefined;
-  const [text, setText] = useState(() => savedComposer?.text ?? initialText ?? "");
+  const [text, setText] = useState(() => initialText ?? savedComposer?.text ?? "");
   /** Live text mirror for slash-command run() closures (the commands memo deliberately doesn't depend on text). */
   const textRef = useRef(text);
   textRef.current = text;
@@ -2199,6 +2207,7 @@ export function ChatInput({
   }, []);
   const leavingRef = useRef(leaving);
   leavingRef.current = leaving;
+  const outside = useOutsideWords(outsideWords, textareaRef, { leaving, show: setText });
   const askLater = (id: string, ms = ASK_AGAIN_MS) =>
     window.setTimeout(() => {
       if (!mounted.current || doneIds.current.has(id)) return;
@@ -4597,6 +4606,7 @@ export function ChatInput({
                     if (textRef.current.includes("/"))
                       setCaret(e.currentTarget.selectionStart ?? 0);
                   }}
+                  {...outside.composition}
                   onKeyDown={onKeyDown}
                   sends={sends}
                   onPaste={onPaste}

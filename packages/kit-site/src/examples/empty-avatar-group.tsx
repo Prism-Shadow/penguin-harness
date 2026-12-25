@@ -3,6 +3,7 @@ import { PlusIcon } from "lucide-react"
 import {
   Avatar,
   AvatarFallback,
+  AvatarGroup,
   AvatarImage,
   Button,
   Empty,
@@ -20,14 +21,14 @@ export default function EmptyAvatarGroup() {
     <Empty>
       <EmptyHeader>
         <EmptyMedia>
-          <div className="flex -space-x-2 *:data-[slot=avatar]:size-12 *:data-[slot=avatar]:ring-2 *:data-[slot=avatar]:ring-background *:data-[slot=avatar]:grayscale">
+          <AvatarGroup>
             {teammateList.map((t) => (
-              <Avatar key={t.email}>
+              <Avatar key={t.email} size="lg">
                 {t.avatar ? <AvatarImage src={`${import.meta.env.BASE_URL}${t.avatar}`} alt={t.name} /> : null}
                 <AvatarFallback />
               </Avatar>
             ))}
-          </div>
+          </AvatarGroup>
         </EmptyMedia>
         <EmptyTitle>{`${teammateList.length} teammates not invited`}</EmptyTitle>
         <EmptyDescription>

@@ -1,17 +1,15 @@
 import * as React from "react"
-import { BlocksIcon, CheckCheckIcon, DownloadIcon, PackageIcon, SearchIcon } from "lucide-react"
+import { CheckCheckIcon, DownloadIcon, PackageIcon } from "lucide-react"
 
 import {
   Badge,
   Button,
   Empty,
+  EmptyContent,
   EmptyDescription,
   EmptyHeader,
   EmptyMedia,
   EmptyTitle,
-  InputGroup,
-  InputGroupAddon,
-  InputGroupInput,
   Item,
   ItemActions,
   ItemContent,
@@ -20,6 +18,12 @@ import {
   ItemMedia,
   ItemSeparator,
   ItemTitle,
+  PageFrame,
+  PageHeader,
+  PageHeaderActions,
+  PageHeaderContent,
+  PageHeaderTitle,
+  SearchInput,
   Segmented,
   SegmentedItem,
   Switch,
@@ -51,6 +55,8 @@ const copy = {
     upToDateHint: "Plugins update on their own when a session is not using them.",
     checkNow: "Check now",
     official: "Official",
+    none: (query: string) => `No plugins match “${query}”`,
+    clear: "Clear search",
   },
   zh: {
     title: "插件",
@@ -64,6 +70,8 @@ const copy = {
     upToDateHint: "插件会在没有会话使用时自动更新。",
     checkNow: "立即检查",
     official: "官方",
+    none: (query: string) => `没有插件匹配「${query}」`,
+    clear: "清除搜索",
   },
 }
 
@@ -94,100 +102,111 @@ const catalog = [
   { name: "Figma", official: false, detail: { en: "Read frames and export assets.", zh: "读取画框并导出资源。" } },
 ]
 
+type Plugin = { name: string; detail: { en: string; zh: string }; on?: boolean; official?: boolean }
+
+const lists: Record<Page, Plugin[]> = { installed, browse: catalog, updates: [] }
+
 export default function SubPageBarBlock() {
   const lang = useKitLocale() === "zh" ? "zh" : "en"
   const t = copy[lang]
   const [page, setPage] = React.useState<Page>("installed")
+  // One query for all pages: a switch keeps what was typed.
+  const [query, setQuery] = React.useState("")
+  const search = query.trim()
+  const shown = lists[page].filter((p) => `${p.name} ${p.detail[lang]}`.toLowerCase().includes(search.toLowerCase()))
 
   return (
-    <main className="mx-auto flex min-h-svh w-full max-w-3xl flex-col gap-6 p-4 sm:p-8">
-      <header className="flex flex-col gap-1">
-        <h1 className="font-heading text-xl font-semibold tracking-tight">{t.title}</h1>
-      </header>
-
-      {/* The bar: the switch spans the row on a phone and holds a fixed width from sm up, so its
-          labels never move; the controls wrap under it on a narrow screen. */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <Segmented value={page} onValueChange={(v) => setPage(v as Page)} aria-label={t.switch} className="w-full sm:w-80">
-          {(Object.keys(t.pages) as Page[]).map((p) => (
-            <SegmentedItem key={p} value={p}>
-              {t.pages[p]}
-            </SegmentedItem>
-          ))}
-        </Segmented>
-        <div className="flex min-w-0 flex-wrap items-center gap-2 max-sm:w-full">
-          <InputGroup className="min-w-0 flex-1 sm:w-56 sm:flex-none">
-            <InputGroupAddon>
-              <SearchIcon />
-            </InputGroupAddon>
-            <InputGroupInput placeholder={t.search[page]} aria-label={t.search[page]} />
-          </InputGroup>
+    <PageFrame>
+      <PageHeader>
+        <PageHeaderContent>
+          <PageHeaderTitle>{t.title}</PageHeaderTitle>
+        </PageHeaderContent>
+        <PageHeaderActions>
           <Button variant="outline">
             <DownloadIcon />
             {t.import}
           </Button>
-        </div>
-      </div>
+        </PageHeaderActions>
+      </PageHeader>
 
-      {page === "installed" ? (
-        <ItemGroup className="rounded-xl border">
-          {installed.map((p, i) => (
-            <React.Fragment key={p.name}>
-              {i > 0 ? <ItemSeparator /> : null}
-              <Item>
-                <ItemMedia variant="icon">
-                  <PackageIcon />
-                </ItemMedia>
-                <ItemContent>
-                  <ItemTitle>{p.name}</ItemTitle>
-                  <ItemDescription>{p.detail[lang]}</ItemDescription>
-                </ItemContent>
-                <ItemActions>
-                  <Switch defaultChecked={p.on} aria-label={t.enable(p.name)} />
-                </ItemActions>
-              </Item>
-            </React.Fragment>
-          ))}
-        </ItemGroup>
-      ) : page === "browse" ? (
-        <ItemGroup className="rounded-xl border">
-          {catalog.map((p, i) => (
-            <React.Fragment key={p.name}>
-              {i > 0 ? <ItemSeparator /> : null}
-              <Item>
-                <ItemMedia variant="icon">
-                  <BlocksIcon />
-                </ItemMedia>
-                <ItemContent>
-                  <ItemTitle>
-                    {p.name}
-                    {p.official ? <Badge variant="secondary">{t.official}</Badge> : null}
-                  </ItemTitle>
-                  <ItemDescription>{p.detail[lang]}</ItemDescription>
-                </ItemContent>
-                <ItemActions>
-                  <Button variant="outline" size="sm">
-                    {t.install}
-                  </Button>
-                </ItemActions>
-              </Item>
-            </React.Fragment>
-          ))}
-        </ItemGroup>
-      ) : (
-        <Empty className="flex-none border">
-          <EmptyHeader>
-            <EmptyMedia variant="icon">
-              <CheckCheckIcon />
-            </EmptyMedia>
-            <EmptyTitle>{t.upToDate}</EmptyTitle>
-            <EmptyDescription>{t.upToDateHint}</EmptyDescription>
-          </EmptyHeader>
-          <Button variant="outline" size="sm">
-            {t.checkNow}
-          </Button>
-        </Empty>
-      )}
-    </main>
+      <div className="flex flex-col gap-4">
+        <div className="flex flex-wrap items-center gap-2">
+          <Segmented value={page} onValueChange={(value) => setPage(value as Page)} aria-label={t.switch}>
+            {(Object.keys(t.pages) as Page[]).map((p) => (
+              <SegmentedItem key={p} value={p}>
+                {t.pages[p]}
+              </SegmentedItem>
+            ))}
+          </Segmented>
+          {lists[page].length > 0 ? (
+            <SearchInput
+              value={query}
+              onValueChange={setQuery}
+              placeholder={t.search[page]}
+              aria-label={t.search[page]}
+              className="min-w-40 flex-1 sm:ms-auto sm:max-w-56"
+            />
+          ) : null}
+        </div>
+
+        {lists[page].length === 0 ? (
+          <Empty>
+            <EmptyHeader>
+              <EmptyMedia variant="icon">
+                <CheckCheckIcon />
+              </EmptyMedia>
+              <EmptyTitle>{t.upToDate}</EmptyTitle>
+              <EmptyDescription>{t.upToDateHint}</EmptyDescription>
+            </EmptyHeader>
+            <EmptyContent>
+              <Button variant="outline">{t.checkNow}</Button>
+            </EmptyContent>
+          </Empty>
+        ) : shown.length === 0 ? (
+          <Empty>
+            <EmptyHeader>
+              <EmptyTitle>{t.none(search)}</EmptyTitle>
+            </EmptyHeader>
+            <EmptyContent>
+              <Button variant="outline" onClick={() => setQuery("")}>
+                {t.clear}
+              </Button>
+            </EmptyContent>
+          </Empty>
+        ) : (
+          // Out by a row's own padding, so that names stand under the title.
+          <div className="-mx-3">
+            <ItemGroup>
+              {shown.map((p, i) => (
+                <React.Fragment key={p.name}>
+                  {i > 0 ? <ItemSeparator /> : null}
+                  <Item>
+                    <ItemMedia variant="icon">
+                      <PackageIcon />
+                    </ItemMedia>
+                    <ItemContent>
+                      <ItemTitle>
+                        {p.name}
+                        {p.official ? <Badge variant="secondary">{t.official}</Badge> : null}
+                      </ItemTitle>
+                      <ItemDescription>{p.detail[lang]}</ItemDescription>
+                    </ItemContent>
+                    <ItemActions>
+                      {page === "installed" ? (
+                        <Switch defaultChecked={p.on} aria-label={t.enable(p.name)} />
+                      ) : (
+                        <Button variant="outline" size="sm">
+                          {t.install}
+                        </Button>
+                      )}
+                    </ItemActions>
+                  </Item>
+                </React.Fragment>
+              ))}
+            </ItemGroup>
+          </div>
+        )}
+      </div>
+    </PageFrame>
   )
 }

@@ -34,7 +34,7 @@ export interface DockPanelData {
   /** The panel's name on its tab and in the docks' menus, in English and in Chinese. */
   title: string;
   titleZh: string;
-  /** Its mark: a key of the UI package's icon registry (`ICONS`). */
+  /** Its icon, by name (`packages/web/src/lib/named-icons.ts`). */
   icon: string;
   /** Its place in the docks' menus, ascending. */
   order: number;
@@ -103,14 +103,14 @@ export type DockLayoutListener = () => void;
 
 // ------------------------------------------------------------------ SettingsModule
 
-/** `SettingsModule.sections`, data half: one page of the Settings dialog. */
+/** `SettingsModule.sections`, data half: one part of Settings, on a page of its own or a plugin's. */
 export interface SettingsSectionData {
   /** The page's key: what `requestSettings({ section })` names. */
   key: string;
   /**
-   * The rail heading it sits under: the viewer's own preferences, the whole server's, or a
-   * plugin's — `plugin` joins the page of the plugin `plugin` names instead of taking a rail entry
-   * of its own, in its personal part (`visibility: "everyone"`) or its server part (`"admin"`).
+   * Whose settings they are: the viewer's own, the whole server's, or a plugin's — `plugin` joins
+   * the page of the plugin `plugin` names, in its personal part (`visibility: "everyone"`) or its
+   * server part (`"admin"`). The App Center opens that page.
    */
   group: "personal" | "server" | "plugin";
   /** With `group: "plugin"`: the npm package of the plugin whose page it joins. */
@@ -118,16 +118,19 @@ export interface SettingsSectionData {
   /** Who sees it: every signed-in viewer, or admins alone. */
   visibility: "everyone" | "admin";
   /**
-   * Its rail glyph: a key of the UI package's icon registry (`ICONS`). In a plugin's page, the
+   * Its icon, by name (`packages/web/src/lib/named-icons.ts`). In a plugin's page, the
    * page's glyph when the plugin library has no icon for the plugin.
    */
   icon: string;
-  /** Its place in the rail among every page, the Web App's own included, ascending; in a plugin's page, its place there. */
+  /** Its place among the parts of the page it is on, ascending. */
   order: number;
   /**
-   * The Settings category whose page it joins, drawn after that page's own cards (`device`,
-   * `conversations`, `backup`…). Without one, a `personal` or `server` page is a page of its own
-   * in Settings › Plugins, and a `plugin` page joins its plugin's page.
+   * The Settings page it joins, drawn after that page's own cards: `appearance`, `chat`,
+   * `keyboard`, `account`, `access` (Agent access), `storage`, `server` or `general`. The
+   * names of the pages before those still work and mean the page that has their settings now
+   * (`conversations` and `backup` are `storage`, `sandbox` is `access`). Without one, a `personal`
+   * or `server` part is a page of its own, which a row of General & updates opens, and a `plugin`
+   * part joins its plugin's page.
    */
   category?: string;
 }
@@ -216,8 +219,10 @@ export type SessionHandover = (fromScope: string, toSessionId: string) => Promis
 
 /** One row of a web link's context menu. */
 export interface LinkRow {
-  /** Its glyph's path (an `ICONS` value). */
-  glyph: string;
+  /** Its icon's name, as a page names its own (`PageData.icon`). */
+  icon?: string;
+  /** Older plugins hand over the path data of a 24×24 line drawing instead. */
+  glyph?: string;
   label: string;
   onSelect: () => void;
 }

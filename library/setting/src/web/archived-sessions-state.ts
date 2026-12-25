@@ -32,7 +32,7 @@
  * against the fetch fake (the component only renders it and asks before a delete).
  */
 import { createStore } from "zustand/vanilla";
-import type { Failure } from "@prismshadow/penguin-ui";
+import type { Failure } from "@prismshadow/penguin-web/internal";
 import type {
   ArchivedSessionGroup,
   ArchivedSessionGroupsResponse,

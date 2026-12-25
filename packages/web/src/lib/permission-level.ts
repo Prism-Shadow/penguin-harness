@@ -17,7 +17,6 @@ import type {
   SessionSandboxPreset,
   ShownPermission,
 } from "@prismshadow/penguin-server/api";
-import { ICONS } from "@prismshadow/penguin-ui";
 import type { Tone } from "./tone";
 
 export type PermissionLevel = "all" | "partial" | "read-only" | "off";
@@ -49,17 +48,6 @@ export const PERMISSION_LEVEL_TONE: Record<PermissionLevel, Tone> = {
   partial: "attention",
   "read-only": "success",
   off: "muted",
-};
-
-/**
- * One shield per level, so the level reads without colour: the exclamation (all), the half
- * (partial), the check (read-only) and the struck-through shield (off).
- */
-export const PERMISSION_LEVEL_GLYPH: Record<PermissionLevel, string> = {
-  all: ICONS.shieldAlert,
-  partial: ICONS.shieldHalf,
-  "read-only": ICONS.shieldCheck,
-  off: ICONS.shieldOff,
 };
 
 /**

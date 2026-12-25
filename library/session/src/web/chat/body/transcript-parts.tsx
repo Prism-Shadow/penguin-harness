@@ -82,8 +82,13 @@ import {
   PauseIcon,
   RotateCwIcon,
 } from "lucide-react";
-import { openReport, type ErrorReport } from "@prismshadow/penguin-ui";
-import { S, humanizeDuration, humanizeDurationLive } from "@prismshadow/penguin-web/internal";
+import type { ErrorReport } from "@prismshadow/penguin-web/internal";
+import {
+  openReport,
+  S,
+  humanizeDuration,
+  humanizeDurationLive,
+} from "@prismshadow/penguin-web/internal";
 
 import { useSwapFade } from "../presence";
 import { readRowDisclosure, useSessionUiContext, writeRowDisclosure } from "../session-ui-state";

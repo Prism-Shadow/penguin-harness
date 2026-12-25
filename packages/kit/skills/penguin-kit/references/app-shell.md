@@ -119,6 +119,38 @@ TitleBar
     └── TitleBarControl action="close"
 ```
 
+## App Title Row
+
+The title and the buttons of an app’s page, on the window’s top row where there is one.
+
+- Exports: `AppTitleRow`
+- Types: `AppTitleRowAction`, `AppTitleRowButton`, `AppTitleRowEntry`
+- Full page, every example's source inline: `/docs/components/app-title-row.md` on the kit site
+
+### Usage
+
+```tsx
+import { AppTitleRow, toast } from "@prismshadow/penguin-kit"
+```
+
+```tsx
+<AppTitleRow
+  title="Fourth quarter plan"
+  status="Saved"
+  back={{ id: "all", label: "All decks", onPress: () => history.back() }}
+  buttons={[
+    {
+      id: "file",
+      label: "File",
+      menu: [[{ id: "save", label: "Save", shortcut: "⌘S", onPress: () => toast("Saved") }]],
+    },
+    { id: "present", label: "Present", icon: "play", primary: true, onPress: () => toast("Present") },
+  ]}
+/>
+```
+
+Put it first on the page, once. Give the page no header of its own beside it.
+
 ## Page Header
 
 A page’s title, description and actions.
@@ -216,7 +248,7 @@ Section
 
 A settings section, its heading over one rounded card of rows divided by inset hairlines.
 
-- Exports: `InsetGroup`, `InsetGroupLabel`, `InsetGroupDescription`, `InsetGroupContent`, `InsetGroupFootnote`, `InsetGroupFooter`
+- Exports: `InsetGroup`, `InsetGroupHeader`, `InsetGroupAction`, `InsetGroupLabel`, `InsetGroupDescription`, `InsetGroupContent`, `InsetGroupFootnote`, `InsetGroupFooter`
 - Full page, every example's source inline: `/docs/components/inset-group.md` on the kit site
 
 ### Usage
@@ -260,8 +292,10 @@ import {
 
 ```text
 InsetGroup
-├── InsetGroupLabel
-├── InsetGroupDescription
+├── InsetGroupHeader
+│   ├── InsetGroupLabel
+│   ├── InsetGroupDescription
+│   └── InsetGroupAction
 ├── InsetGroupContent
 │   ├── Item
 │   ├── Item
@@ -311,7 +345,7 @@ SettingsHero
 
 A panel at the bottom or end of the page, with closable tabs and a size people drag.
 
-- Exports: `Dock`, `DockHeader`, `DockTabList`, `DockTab`, `DockTabAction`, `DockActions`, `DockSubBar`, `DockContent`, `DockClose`, `DockResizeHandle`, `useDock`
+- Exports: `Dock`, `DockHeader`, `DockTabList`, `DockTab`, `DockTabAction`, `DockActions`, `DockSubBar`, `DockContent`, `DockClose`, `DockResizeHandle`, `DockDropTarget`, `useDock`
 - Types: `DockSide`
 - Full page, every example's source inline: `/docs/components/dock.md` on the kit site
 

@@ -73,16 +73,43 @@ describe("a form's draft", () => {
     expect([form.draft.name, form.baseline.name, form.dirty]).toEqual(["mine", "c", true])
   })
 
-  it("keeps what was typed while a save ran, as an edit", async () => {
-    await render(<Form stored={{ name: "a" }} />)
+  /** Saves "sent", with `since` typed meanwhile; the page takes the answer over before the form does. */
+  async function saveWith(since: string, answer: string | null) {
+    await render(<Form stored={{ name: "old" }} />)
     await edit("sent")
-    const sent = form.draft
-    await edit("sent, and more")
-    await act(async () => form.adopt({ name: "sent" }, sent))
-    expect([form.draft.name, form.baseline.name, form.dirty]).toEqual(["sent, and more", "sent", true])
-    // Nothing typed since: the server's answer shows.
-    await act(async () => form.adopt({ name: "Sent" }, form.draft))
-    expect([form.draft.name, form.dirty]).toEqual(["Sent", false])
+    let respond = () => {}
+    let saved = Promise.resolve()
+    await act(async () => {
+      saved = form.save(async (draft) => {
+        expect(draft).toEqual({ name: "sent" })
+        await new Promise<void>((resolve) => (respond = resolve))
+        return answer === null ? null : { name: answer }
+      })
+    })
+    await edit(since)
+    expect(hasUnsaved()).toBe(true)
+    if (answer !== null) await render(<Form stored={{ name: answer }} />)
+    await act(async () => {
+      respond()
+      await saved
+    })
+    return [form.draft.name, form.baseline.name, form.dirty]
+  }
+
+  it.each(["sent, and more", "old", ""])("keeps %j, typed while a save ran, as an edit", async (since) => {
+    expect(await saveWith(since, "Sent")).toEqual([since, "Sent", true])
+  })
+
+  it("takes a save's answer when nothing was typed since", async () => {
+    expect(await saveWith("sent", "Sent")).toEqual(["Sent", "Sent", false])
+  })
+
+  it("keeps the edits when nothing was stored, and when the save fails", async () => {
+    expect(await saveWith("sent", null)).toEqual(["sent", "old", true])
+    await act(async () => {
+      await expect(form.save(() => Promise.reject(new Error("refused")))).rejects.toThrow("refused")
+    })
+    expect([form.draft.name, form.baseline.name, form.dirty]).toEqual(["sent", "old", true])
   })
 
   it("goes with its component", async () => {

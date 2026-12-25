@@ -1,182 +1,163 @@
 /**
- * The one fake of an extension page's document the unit tests share. `openPage("pair")` builds
- * the page from its real HTML (every element with an id, so a script that looks up an id the page
- * lacks fails as it would in Chrome), installs it as `document` with a browser `navigator`, and
- * runs the page's script in a fresh module registry, as Chrome does when it opens the page. Only
- * the DOM surface the pages use is there. Install `installChrome()` first; `vi.unstubAllGlobals()`
- * in `afterEach` removes both.
+ * The one way the unit tests open an extension page: `openPage("pair")` loads the page's real HTML
+ * into a window of its own, in a browser whose language and light or dark setting the test
+ * decides, and runs the page's bundled script in it, as Chrome does when it opens the page. What a test reads and presses is what a person does: texts, buttons by their name, fields by
+ * their label. Install `installChrome()` first; `vi.unstubAllGlobals()` in `afterEach` removes both.
  */
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { vi } from "vitest";
+// @ts-expect-error jsdom ships no types; what the pages need of a window is written below.
+import { JSDOM } from "jsdom";
+import { bundlePages } from "../../scripts/pages.mjs";
 import { userGesture } from "./chrome.js";
-
-type Listener = (event: { type: string; preventDefault(): void }) => void;
-
-export class FakeElement {
-  id = "";
-  className = "";
-  hidden = false;
-  title = "";
-  lang = "";
-  type = "";
-  disabled = false;
-  placeholder = "";
-  value = "";
-  href = "";
-  readonly dataset: Record<string, string> = {};
-  readonly children: FakeElement[] = [];
-  private ownText = "";
-  private readonly attributes = new Map<string, string>();
-  private readonly listeners = new Map<string, Listener[]>();
-
-  constructor(readonly tagName: string) {}
-
-  get textContent(): string {
-    return this.ownText + this.children.map((child) => child.textContent).join("");
-  }
-
-  set textContent(text: string) {
-    this.ownText = text;
-    this.children.length = 0;
-  }
-
-  append(...nodes: FakeElement[]): void {
-    this.children.push(...nodes);
-  }
-
-  replaceChildren(...nodes: FakeElement[]): void {
-    this.children.splice(0, this.children.length, ...nodes);
-  }
-
-  setAttribute(name: string, value: string): void {
-    this.attributes.set(name, String(value));
-  }
-
-  getAttribute(name: string): string | null {
-    return this.attributes.get(name) ?? null;
-  }
-
-  addEventListener(type: string, listener: Listener): void {
-    this.listeners.set(type, [...(this.listeners.get(type) ?? []), listener]);
-  }
-
-  /** A user's click: nothing happens on a disabled control. Its listeners run in the gesture. */
-  click(): void {
-    if (this.disabled) return;
-    userGesture.active = true;
-    try {
-      this.dispatch("click");
-    } finally {
-      userGesture.active = false;
-    }
-  }
-
-  /** An event such as a form's `submit`. */
-  dispatch(type: string): void {
-    for (const listener of this.listeners.get(type) ?? []) {
-      listener({ type, preventDefault() {} });
-    }
-  }
-
-  /** This element and everything below it, depth first. */
-  *walk(): Generator<FakeElement> {
-    yield this;
-    for (const child of this.children) yield* child.walk();
-  }
-}
 
 export interface FakePage {
   /** The `lang` the page set on its document. */
   readonly lang: string;
-  /** The theme the page forced on its document (`data-theme`), or undefined to follow the device. */
-  readonly theme: string | undefined;
-  byId(id: string): FakeElement;
-  /**
-   * All the page's copy, hidden elements included: every text, placeholder, tooltip and label.
-   * The language switch counts by its label only, since it names each language in that language.
-   */
+  /** Whether the page draws itself dark. */
+  readonly dark: boolean;
+  /** Everything the page says: its text, and its fields' placeholders and names. */
   text(): string;
-  /** The first element below `id` whose `data-<key>` is `value`. */
-  find(id: string, key: string, value: string): FakeElement | undefined;
+  /** The button, switch or option with this name; it fails when the page has none. */
+  control(name: string): HTMLElement;
+  has(name: string): boolean;
+  /** A click of the person's, and what it starts run to the end. */
+  press(name: string): Promise<void>;
+  /** Types into the field with this label. */
+  type(label: string, text: string): void;
+  /** The device turns dark or light. */
+  setSystemDark(dark: boolean): Promise<void>;
 }
 
 const pagesDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../pages");
 
-const scripts = {
-  pair: () => import("../../pages/pair.js"),
-  popup: () => import("../../pages/popup.js"),
-  consent: () => import("../../pages/consent.js"),
-};
+/** The pages' scripts, bundled once for a test file as the build bundles them for Chrome. */
+const scripts = new Map(
+  (await bundlePages({ format: "iife", outdir: "test", logLevel: "error" })).outputFiles.map(
+    (file) => [path.basename(file.path, ".js"), file.text],
+  ),
+);
 
 /**
  * Opens an extension page in a browser whose language is `browserLanguage`, at the address's
  * query `search` (such as `?id=…`).
  */
 export async function openPage(
-  name: keyof typeof scripts,
-  { browserLanguage = "en-US", search = "" }: { browserLanguage?: string; search?: string } = {},
+  name: "pair" | "popup" | "consent",
+  {
+    browserLanguage = "en-US",
+    search = "",
+    dark = false,
+  }: { browserLanguage?: string; search?: string; dark?: boolean } = {},
 ): Promise<FakePage> {
-  const html = readFileSync(path.join(pagesDir, `${name}.html`), "utf8");
-  const byId = new Map<string, FakeElement>();
-  for (const [, tag, id] of html.matchAll(/<([a-z0-9]+)\b[^>]*?\sid="([^"]+)"/g)) {
-    const node = new FakeElement(tag!.toUpperCase());
-    node.id = id!;
-    byId.set(id!, node);
-  }
-  const root = { lang: "", dataset: {} as Record<string, string> };
-  vi.stubGlobal("document", {
-    documentElement: root,
-    getElementById: (id: string) => byId.get(id) ?? null,
-    createElement: (tag: string) => new FakeElement(tag.toUpperCase()),
+  const { window } = new JSDOM(readFileSync(path.join(pagesDir, `${name}.html`), "utf8"), {
+    url: `https://extension.test/pages/${name}.html${search}`,
+    pretendToBeVisual: true,
+    runScripts: "outside-only",
   });
-  vi.stubGlobal("navigator", {
+  const { document } = window;
+  const system = Object.assign(new window.EventTarget(), { matches: dark });
+  const none = Object.assign(new window.EventTarget(), { matches: false });
+  const matchMedia = (query: string) => (query.includes("color-scheme: dark") ? system : none);
+  class Observer {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  }
+  const { chrome, fetch } = globalThis;
+  Object.assign(window, {
+    matchMedia,
+    ResizeObserver: Observer,
+    IntersectionObserver: Observer,
+    // Chrome's own language is this browser's (the pages ask chrome.i18n for it).
+    chrome: Object.create(chrome, {
+      i18n: { value: { getUILanguage: () => browserLanguage } },
+    }) as typeof chrome,
+    fetch,
+  });
+  window.Element.prototype.getAnimations = () => [];
+  window.Element.prototype.scrollIntoView = () => {};
+  for (const [key, value] of Object.entries({
     language: browserLanguage,
     languages: [browserLanguage],
     userAgent: "Mozilla/5.0 (X11; Linux x86_64) Chrome/130.0.6723.58 Safari/537.36",
     platform: "Linux x86_64",
-  });
-  vi.stubGlobal("location", { search });
-
-  vi.resetModules();
-  await scripts[name]();
+  }))
+    Object.defineProperty(window.navigator, key, { value });
+  window.eval(scripts.get(name)!);
+  // The first draw waits for the person's choices and for what the page shows.
+  const drawn = () => document.getElementById("root")!.childElementCount > 0;
+  for (let i = 0; i < 200 && !drawn(); i++) await settled();
   await settled();
 
+  const named = (element: Element): string => {
+    const by = element.getAttribute("aria-labelledby");
+    return (
+      (by !== null && document.getElementById(by)?.textContent) ||
+      element.getAttribute("aria-label") ||
+      element.textContent ||
+      ""
+    ).trim();
+  };
+  const find = (label: string) =>
+    [
+      ...document.querySelectorAll<HTMLElement>(
+        "button, [role=switch], [role=radio], [role=option]",
+      ),
+    ]
+      .filter((element) => element.closest("[hidden]") === null)
+      .find((element) => named(element) === label);
+  const control = (label: string) => {
+    const found = find(label);
+    if (found === undefined) throw new Error(`${name} has no control named “${label}”`);
+    return found;
+  };
   return {
     get lang() {
-      return root.lang;
+      return document.documentElement.lang;
     },
-    get theme() {
-      return root.dataset.theme;
-    },
-    byId(id) {
-      const node = byId.get(id);
-      if (node === undefined) throw new Error(`${name}.html has no #${id}`);
-      return node;
+    get dark() {
+      return document.documentElement.classList.contains("dark");
     },
     text() {
-      return [...byId.values()]
-        .flatMap((node) =>
-          node.id === "language"
-            ? [node.getAttribute("aria-label")]
-            : [...node.walk()].flatMap((each) => [
-                each.textContent,
-                each.placeholder,
-                each.title,
-                each.getAttribute("aria-label"),
-              ]),
-        )
-        .filter((text): text is string => text !== null && text !== "")
-        .join("\n");
+      const said = [document.body.textContent ?? ""];
+      for (const element of document.querySelectorAll("[placeholder], [aria-label]"))
+        said.push(
+          element.getAttribute("placeholder") ?? "",
+          element.getAttribute("aria-label") ?? "",
+        );
+      return said.join("\n");
     },
-    find(id, key, value) {
-      return [...(byId.get(id)?.walk() ?? [])].find((node) => node.dataset[key] === value);
+    control,
+    has: (label) => find(label) !== undefined,
+    async press(label) {
+      const element = control(label);
+      userGesture.active = true;
+      try {
+        for (const type of ["pointerdown", "mousedown", "pointerup", "mouseup"])
+          element.dispatchEvent(new window.MouseEvent(type, { bubbles: true, cancelable: true }));
+        element.click();
+      } finally {
+        userGesture.active = false;
+      }
+      await settled();
+    },
+    type(label, text) {
+      const of = [...document.querySelectorAll("label")].find((l) => l.textContent === label);
+      const field = document.getElementById(of?.htmlFor ?? "") as HTMLInputElement | null;
+      if (field === null) throw new Error(`${name} has no field labelled “${label}”`);
+      field.value = text;
+    },
+    async setSystemDark(next) {
+      system.matches = next;
+      system.dispatchEvent(new window.Event("change"));
+      await settled();
     },
   };
 }
 
 /** Lets every storage read and render the last action started run to the end. */
-export function settled(): Promise<void> {
-  return new Promise((resolve) => setImmediate(resolve));
+export async function settled(): Promise<void> {
+  for (let i = 0; i < 6; i++) await new Promise((resolve) => setTimeout(resolve, 4));
 }

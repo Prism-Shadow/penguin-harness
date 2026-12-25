@@ -1,0 +1,4 @@
+/* The component kit in a framed Workbench page, as the server serves it, with the classes the
+   bundled pages use. */
+@import "../../../kit/src/workbench/page.css";
+@source "../../../../plugins/*/workbenches/*/ui";

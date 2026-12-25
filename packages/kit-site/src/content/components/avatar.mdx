@@ -72,15 +72,7 @@ Add an `AvatarBadge` to show a status. It sits at the bottom right.
 
 <ComponentPreview name="avatar-badge" />
 
-Use `className` to recolor the badge, such as `bg-success` for online.
-
-```tsx showLineNumbers
-<Avatar>
-  <AvatarImage src="/avatars/02.png" alt="Mia Lin" />
-  <AvatarFallback />
-  <AvatarBadge className="bg-success" />
-</Avatar>
-```
+Set `variant="success"` when the person is online.
 
 ## Badge with Icon
 
@@ -128,7 +120,7 @@ An `AvatarFallback` with no children draws the default: a person glyph at half t
 
 `AgentAvatar` uses a rounded square to distinguish an Agent from a person. Pass a stable `id` and an optional image URL in `src`. A missing or failed image shows a penguin whose color and outfit follow the id through renames.
 
-Set `size` to `"sm"`, `"default"` (the default), `"lg"` or a number of pixels. `"xs"` is the size of an icon beside a line of text, and grows with the text size. Nest an `AvatarBadge` with `bg-success` to mark a running Agent.
+Set `size` to `"sm"`, `"default"` (the default), `"lg"` or a number of pixels. `"xs"` is the size of an icon beside a line of text, and grows with the text size. Nest an `AvatarBadge` with `variant="success"` to mark a running Agent.
 
 <ComponentPreview name="avatar-agent" />
 
@@ -173,6 +165,7 @@ Sits at the bottom right.
 
 | Prop        | Type     | Default |
 | ----------- | -------- | ------- |
+| `variant` | `"default" \| "success"` | `"default"` |
 | `className` | `string` | -       |
 
 ### AvatarGroup

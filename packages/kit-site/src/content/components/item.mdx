@@ -121,7 +121,7 @@ Use `ItemHeader` to add a header above the item content.
 
 ## Link
 
-Use the `render` prop to render the item as a link or a button. The hover and focus states will be applied to that element.
+Use the `render` prop to render the item as a link, or as a `<button>` when it opens something in place. Its hover, press and focus states come with it: add no `hover:bg-…` of your own.
 
 <ComponentPreview name="item-link" />
 
@@ -218,6 +218,10 @@ Displays the title of the item.
 ```tsx
 <ItemTitle>Item Title</ItemTitle>
 ```
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `lines` | `1 \| 2` | `1` | Lines before the title is cut. `2` suits a title that is a sentence. |
 
 ### ItemDescription
 

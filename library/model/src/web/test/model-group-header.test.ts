@@ -12,15 +12,13 @@
  *   group offers a separate "Enter key": the group key is set in the settings (or by Connect).
  * - A member keeps the two read-only parts and the gear, and nothing that writes.
  * - "Connected" is the GROUP holding a key: a key set on one model is that model's alone.
- * - Not connected, the owner's status is one button: it shows "Not connected" and pressing it
- *   starts the connect flow (once per press; never while the page is busy). Connected, one
- *   "Connected" menu with Sync models (Penguin Go only), Reconnect and Disconnect in the danger
- *   tone. A member reads the status as plain text, with nothing to press.
+ * - Holding a key, a provider that signs in has one "Connected" menu with Sync models (Penguin Go
+ *   only), Reconnect and Disconnect in the danger tone.
  * - The balance is one control whose menu is exactly three lines: pin to the bottom-left (or
  *   unpin), refresh, and — not a row to choose — when it was read, in local time; or, for a
  *   failed read, "Update failed" with the reason, the amount reading as a dash.
  * - Given Disconnect confirmed, one `PUT …/models/providers/:id` clears the group key and the
- *   table the server answers with is adopted, so the group reads "Not connected" without a
+ *   table the server answers with is adopted, so the page offers to connect again without a
  *   reload; given the server refuses, nothing is adopted and the group stays connected.
  * - The gear keeps its name and opens a menu: the three sorts as radio rows, the group's current
  *   one checked, then Group settings…. Choosing a sort reports it; Group settings… opens the
@@ -42,7 +40,6 @@ import {
 } from "@prismshadow/penguin-server/model-catalog";
 import {
   connectedMenuItems,
-  connectionStatus,
   groupHeaderActions,
   groupKeyFromEnv,
   groupKeyStored,
@@ -52,7 +49,6 @@ import {
   ConnectionMenu,
   DisconnectConfirm,
   GroupConnection,
-  NotConnectedButton,
   type DisconnectHost,
 } from "@prismshadow/penguin-library-model/web/models/group-connection";
 
@@ -247,12 +243,11 @@ describe("a key lent by the server's environment", () => {
     ]);
   });
 
-  it("is read off the rows' masked preview, and does not make a group connected", () => {
+  it("is read off the rows' masked preview", () => {
     const envRows = [{ envKeyMasked: "sk-d…0003" }, {}];
     expect(groupKeyFromEnv(envRows)).toBe(true);
     expect(groupKeyFromEnv([{}, {}])).toBe(false);
     expect(groupKeyFromEnv([])).toBe(false);
-    expect(connectionStatus(builtIn(FIXED, { flow: "oauth" }), undefined)).toBe("notConnected");
   });
 });
 
@@ -261,84 +256,12 @@ describe("the connection status", () => {
     expect(groupKeyStored(keyedGroup)).toBe(true);
     expect(groupKeyStored(keylessGroup)).toBe(false);
     expect(groupKeyStored(undefined)).toBe(false);
-    expect(connectionStatus(builtIn(FIXED, { flow: "oauth" }), keyedGroup)).toBe("connected");
-    // A group table with an endpoint but no key, or none at all: models keyed one by one do
-    // not connect the group.
-    expect(connectionStatus(builtIn(FIXED, { flow: "bridge" }), keylessGroup)).toBe("notConnected");
-    expect(connectionStatus(builtIn(FIXED, { flow: "bridge" }), undefined)).toBe("notConnected");
-  });
-
-  it("is absent on a group that does not connect", () => {
-    expect(connectionStatus(builtIn(FIXED, { balance: true }), keyedGroup)).toBeNull();
-    expect(connectionStatus(userProviderInfo("my-own-group"), keyedGroup)).toBeNull();
   });
 });
 
 afterEach(() => unmountAll());
 
 describe("the connection control", () => {
-  const render = (id: string, connected: boolean, isOwner: boolean) =>
-    renderToStaticMarkup(
-      createElement(GroupConnection, {
-        provider: group(id),
-        connected,
-        isOwner,
-        busy: false,
-        actions: noActions,
-      }),
-    );
-
-  it("not connected: the owner's status is the one button, named for what it shows and does", () => {
-    for (const id of ["tokendance", "penguin-go", "modelscope"]) {
-      const html = render(id, false, true);
-      expect(html.match(/<button/g), id).toHaveLength(1);
-      expect(
-        renderedText(
-          createElement(GroupConnection, {
-            provider: group(id),
-            connected: false,
-            isOwner: true,
-            busy: false,
-            actions: noActions,
-          }),
-        ),
-        id,
-      ).toBe(S.models.notConnectedStatus);
-      const label = html.match(/aria-label="([^"]*)"/)?.[1] ?? "";
-      expect(label.startsWith(S.models.notConnectedStatus), id).toBe(true);
-      expect(label, id).toContain(`${S.models.oauthKey} ${group(id).label}`);
-      expect(html, id).not.toContain('aria-haspopup="menu"');
-    }
-  });
-
-  it("pressing Not connected starts the connect flow once, and a busy page waits", () => {
-    const onConnect = vi.fn();
-    const press = (busy: boolean) => {
-      const button = NotConnectedButton({ provider: group("modelscope"), busy, onConnect });
-      return button as ReactElement<{ onClick: () => void; disabled: boolean }>;
-    };
-    press(false).props.onClick();
-    expect(onConnect).toHaveBeenCalledTimes(1);
-    expect(press(false).props.disabled).toBe(false);
-    expect(press(true).props.disabled).toBe(true);
-  });
-
-  it("connected: the owner gets one Connected trigger that opens a menu, and no Connect button", () => {
-    const html = render("penguin-go", true, true);
-    expect(html).toContain(`aria-label="${S.models.connectedStatus} ${group("penguin-go").label}"`);
-    expect(html).toContain('aria-haspopup="menu"');
-    expect(html.match(/<button/g)).toHaveLength(1);
-    expect(html).not.toContain(S.models.notConnectedStatus);
-  });
-
-  it("a member reads the status as plain text, connected or not, with nothing to press", () => {
-    for (const connected of [true, false]) {
-      const html = render("tokendance", connected, false);
-      expect(html).toContain(connected ? S.models.connectedStatus : S.models.notConnectedStatus);
-      expect(html).not.toContain("<button");
-    }
-  });
-
   it("the Connected menu offers Sync models on Penguin Go only, then Reconnect and Disconnect", async () => {
     expect(connectedMenuItems(group("penguin-go"))).toEqual([
       "syncModels",
@@ -379,8 +302,6 @@ describe("the connection control", () => {
     await mount(
       createElement(GroupConnection, {
         provider: group("tokendance"),
-        connected: true,
-        isOwner: true,
         busy: false,
         actions: noActions,
       }),
@@ -514,12 +435,9 @@ describe("Disconnect", () => {
       onClose: host.close,
     }) as ReactElement<{ onConfirm: () => void }>;
 
-  it("clears the group key and reads Not connected from the server's answer", async () => {
+  it("clears the group key and takes it from the server's answer", async () => {
     const fetch = stubFetch(() => json(CLEARED));
     const host = page();
-    // The group connects by a flow of its own, whatever the catalogue gives it today.
-    const connecting = builtIn(group("tokendance"), { flow: "oauth" });
-    expect(connectionStatus(connecting, keyedGroup)).toBe("connected");
     confirm(host).props.onConfirm();
     await host.closed;
 
@@ -527,9 +445,7 @@ describe("Disconnect", () => {
       ["PUT", "/api/projects/p1/models/providers/tokendance", { clearApiKey: true }],
     ]);
     expect(host.adopted).toEqual([CLEARED]);
-    expect(connectionStatus(connecting, host.adopted[0]!.providers.tokendance)).toBe(
-      "notConnected",
-    );
+    expect(groupKeyStored(host.adopted[0]!.providers.tokendance)).toBe(false);
     expect(host.busy).toEqual([true, false]);
   });
 

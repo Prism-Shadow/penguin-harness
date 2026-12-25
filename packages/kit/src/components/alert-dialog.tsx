@@ -137,8 +137,8 @@ function AlertDialogFooter(allProps: React.ComponentProps<"div">) {
   )
 }
 
-function AlertDialogMedia(allProps: React.ComponentProps<"div">) {
-  const { className, ref, ...props } = allProps
+function AlertDialogMedia(allProps: React.ComponentProps<"div"> & { variant?: "default" | "destructive" }) {
+  const { className, variant = "default", ref, ...props } = allProps
   const mediaRef = React.useRef<HTMLDivElement>(null)
   const composedRef = useComposedRefs(mediaRef, ref)
   useAncestorFlag(mediaRef, '[data-slot="alert-dialog-header"]', "data-has-media")
@@ -147,7 +147,8 @@ function AlertDialogMedia(allProps: React.ComponentProps<"div">) {
     <div
       ref={composedRef}
       data-slot="alert-dialog-media"
-      className={cn("pk-alert-dialog-media", className)}
+      data-variant={variant}
+      className={cn("pk-alert-dialog-media", variant === "destructive" && "bg-destructive/10 text-destructive dark:bg-destructive/20", className)}
       {...props}
     />
   )

@@ -10,8 +10,9 @@
  * A request that found no server at all while the shell's banner says so raises no toast: the
  * banner is the one place that says it, for as long as it lasts (lib/server-reach.ts).
  */
+import type { Failure } from "./report";
 import { toastError } from "@prismshadow/penguin-ui";
-import type { Failure, ToastAction } from "@prismshadow/penguin-ui";
+import type { ToastAction } from "@prismshadow/penguin-ui";
 import { failureOf } from "./failure";
 import type { FailureContext } from "./failure";
 import { ApiError } from "../api/client";
