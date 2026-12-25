@@ -248,11 +248,15 @@ test("what is typed right after Escape is in the message box", async ({ page }) 
   await expect(message).toBeFocused();
 });
 
-test("Escape and the first key in one moment: no key is lost, whatever was open", async ({ page }) => {
+test("Escape and the first key in one moment: no key is lost, whatever was open", async ({
+  page,
+}) => {
   await open(page, "focusatonce");
   const pane = page.locator("[data-pane]");
   const message = pane.locator('[data-slot="composer"] textarea');
-  const popup = page.locator('[data-base-ui-portal] :is([role="dialog"], [role="menu"])[data-open]');
+  const popup = page.locator(
+    '[data-base-ui-portal] :is([role="dialog"], [role="menu"])[data-open]',
+  );
   const buttons = [
     pane.getByRole("button", { name: /claude-4-8/ }),
     page.getByRole("button", { name: "More input options" }),
