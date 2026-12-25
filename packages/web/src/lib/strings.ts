@@ -1801,8 +1801,8 @@ export const zh = {
     /** 「用 AI 修复」 could not read the Agents it picks the default one from: the failure's words follow. */
     repairAgentsFailed: (reason: string) => `没能读取接手修复的 Agent：${reason}`,
     history: "历史",
-    /** The full-page route while it is still finding out which page it should show. */
-    loadingPage: "正在打开页面…",
+    /** An app that has been opening for a few seconds: only a first opening, which compiles it, takes so long. */
+    preparingPage: "正在准备这个应用，首次打开会久一点…",
     noHistory: "还没有记录过版本。",
     current: "当前",
     restore: "恢复",
@@ -2470,15 +2470,15 @@ export const zh = {
    * an Agent's, an organization's and a channel's.
    */
   semanticId: {
-    /**
-     * The id field's generate button — its label says who proposes the id, its tooltip says
-     * what the proposal is derived from — and the clause the hint appends for it. The clause
-     * carries its own leading separator: what joins two clauses is punctuation, and
-     * punctuation belongs to the language.
-     */
+    /** The fold a create dialog keeps the id in: left empty, the id is made from the name. */
+    details: "详细",
+    /** Said when the dialog was closed while the request ran, and the thing was created all the same. */
+    createdAnyway: (name: string): string => `「${name}」已创建`,
+    /** Said when it failed after the dialog was closed. */
+    notCreated: (name: string, reason: string): string => `「${name}」没有创建成功：${reason}`,
+    /** The button beside the box: who proposes the id; its tooltip says from what. */
     generateIdLabel: "用 AI 生成",
     generateId: "从名称生成 ID",
-    idGenerateHint: "；也可以从显示名生成",
     /** What the field says about the id a proposal just filled in (see id-suggest-notice.ts). */
     idSuggest: {
       /** Under an id transliterated from the name: quiet, because nothing went wrong. */
@@ -2615,10 +2615,8 @@ export const zh = {
     idHint: "2~64 位：小写字母开头，仅小写字母、数字与下划线；创建后不可修改",
     idPrefixHint: "id 固定以「用户名-」为前缀，后接小写字母、数字或下划线；创建后不可修改",
     displayName: "显示名",
-    /** Create dialog only: leaving the name empty falls back to the id. In Project settings the saved name cannot be blanked. */
-    displayNameHint: "留空则使用 Project id 作为名称",
-    /** Under an empty id, after Create. */
-    idRequired: "请填写 id，或根据显示名称生成。",
+    /** Under an empty name, after Create, while no id is typed either. */
+    nameRequired: "请填写 Project 名称。",
     settings: "Project 设置",
     settingsTitle: "Project 设置",
     members: "成员",
@@ -2782,11 +2780,8 @@ export const zh = {
     createTitle: "创建 Agent",
     id: "Agent id",
     idHint: "2~64 位，小写字母开头，仅小写字母、数字和下划线；创建后不可改",
-    /** Under an empty id, after Create. */
-    idRequired: "请填写 id，或根据名称生成。",
-    /** The id field's generation clause: none, since the Generate button beside the box says it. */
-    idGenerateHint: "",
-    nameHint: "留空则使用 Agent id 作为名称",
+    /** Under an empty name, after Create, while no id is typed either. */
+    nameRequired: "请填写 Agent 名称。",
     description: "描述",
     /** Create dialog's skill picker: the library skills installed into the new Agent. */
     createPlugins: "插件",
@@ -3481,7 +3476,8 @@ export const zh = {
     deleteGroupConfirm: (label: string, n: number): string =>
       `确定删除 Provider「${label}」？其中 ${n} 个模型及其 API 密钥配置将一并移除。`,
     groupDeleted: (n: number): string => `已删除 Provider（${n} 个模型）`,
-    searchPlaceholder: "搜索模型或 Provider",
+    searchPlaceholder: "搜索模型",
+    searchLabel: "搜索模型或 Provider",
     noSearchResults: "没有匹配的模型",
     /** The header action that adds the catalog's presets the Project lacks — and nothing else. */
     syncNewPresets: "同步新增模型",
@@ -5932,15 +5928,15 @@ export const zh = {
     steerQueued: "排队中",
     /** Accessible name of the queued tray: the steering messages waiting for the agent's next turn. */
     steerQueuedList: "排队中的引导",
-    /** Mid-run send-mode setting: steer (delivered mid-run), follow-up (queued until the run ends) or interrupt (stop, then send). */
+    /** Settings › Chat: where a message goes during a run, and what the chosen way does: steer (delivered mid-run), follow-up (queued until the run ends) or interrupt (stop, then send). */
     steerModeLabel: "运行中发送方式",
     steerModeSteer: "引导",
-    steerModeSteerHint: "立即引导：随下一轮对话送达运行中的 Agent",
+    steerModeSteerHint: "随下一轮对话送达运行中的 Agent。",
     steerModeFollowUp: "排队",
-    steerModeFollowUpHint: "排队跟进：本轮结束后自动作为新消息发送",
+    steerModeFollowUpHint: "等本轮运行结束后自动发送。",
     steerModeInterrupt: "打断",
-    steerModeInterruptHint: "打断本轮：停止运行，消息接在被打断的那一轮之后立即发送",
-    /** "Upload original images" switch in the "+" menu's settings rows, and what it changes, behind its "?". */
+    steerModeInterruptHint: "停止本轮运行，立即发送。",
+    /** Settings › Chat: whether pictures go as they were picked, and what that means. */
     uploadOriginal: "上传原图",
     uploadOriginalInfo:
       "照片保持原尺寸和画质，更耗流量；超过 3.75MB 或 8000 像素时仍会压缩，以便模型接收。",
@@ -6217,15 +6213,17 @@ export const zh = {
     /** The hint on a sent image that did not load (its file was removed, or its machine is out of reach). */
     imageUnavailable: "图片无法加载",
     toolImageAlt: "工具输出的图片",
+    /** At the end of "Upload image" in the "+" menu, on a model that can't see pictures. */
+    imagesAsFileNote: "模型看不了图，作为文件发送",
     imagesAsPathHint:
       "当前模型不支持直接查看图片：发送时图片将保存到会话临时目录，以文件路径转交（模型经 read_file 查看）",
     /** Shown while an audio file is attached on a model without audio input (PRFC-0041). */
     audioAsFileHint: "当前模型不支持音频输入。音频将作为文件交给 Agent。",
     /** The "+" menu's record entry (PRFC-0041), and why it is off when the model cannot hear audio. */
     recordAudio: "录音",
-    recordAudioUnsupported: "当前模型不支持音频",
-    /** Under "Upload file" in the "+" menu, on a model that hears audio. */
-    uploadFileAudioDesc: "WAV 和 MP3 会由模型直接听取",
+    recordAudioUnsupported: "当前模型不支持",
+    /** At the end of "Upload file" there, on a model that hears audio. */
+    uploadFileAudioNote: "能听 WAV、MP3",
     recordingFull: "录音满十分钟，已停止并附加到消息。",
     recordingSilent: "麦克风没有收到声音。",
     /** The cancel control of a running clip recording. */
@@ -6797,6 +6795,17 @@ export const zh = {
       composing: "正在生成组件…",
       /** Over a block that cannot be drawn; its source follows. */
       cannotShow: (reason: string) => `无法显示此组件：${reason}`,
+      /** The one line a card that can't be drawn leaves; it opens what the model wrote. */
+      notDrawn: "这张卡片画不出来，查看原文",
+      notDrawnWhy: "内容不符合卡片的格式。可以让智能体重写一次。",
+      /** A form's errors: a field that needs an answer, and a form with none at all. */
+      fillThis: "请填写这一项",
+      fillOne: "至少填写一项",
+      /** The button of a question with several answers, pressed with none ticked. */
+      pickOne: "至少选一项",
+      /** A form's name for a screen reader when the model gave it no title. */
+      form: "表单",
+      steps: "步骤",
       /** A rendered Mermaid diagram's accessible name. */
       diagram: "图表",
       /** The toggle that shows a diagram's source. */
@@ -6832,6 +6841,16 @@ export const zh = {
       precipitation: "降水",
       high: "最高",
       low: "最低",
+      highLow: "最高 / 最低",
+      /** The word beside a reading past one of its marks, by the side that is bad. */
+      ratherHigh: "偏高",
+      tooHigh: "过高",
+      ratherLow: "偏低",
+      tooLow: "过低",
+      /** What a reading is part of: "共 32 GB". */
+      ofWhole: (whole: string) => `共 ${whole}`,
+      /** A reading's small line, named for a screen reader. */
+      course: (label: string) => `${label}的近期走势`,
       hourly: "逐小时",
       daily: "未来几天",
       today: "今天",
@@ -7802,7 +7821,6 @@ export const zh = {
   /** Company mode: the organization switcher and dialogs, and the six organization pages. */
   company: {
     /** Under an empty required field, after Create or Save: what to put there. */
-    orgIdRequired: "请填写组织 id，或从显示名称生成一个。",
     nameRequired: "请填写组织名称。",
     missionRequired: "请写下组织的使命：它要做成什么。",
     timezoneRequired: "请填写 IANA 时区名，例如 Asia/Shanghai。",
@@ -7843,9 +7861,8 @@ export const zh = {
     orgId: "组织 id",
     orgIdHint: "2~64 位：小写字母开头，仅小写字母、数字与下划线",
     /** Behind the org id's "?": what the id is beyond its format. */
-    orgIdInfo: "组织 id 也是组织的目录名，创建后不可修改；可以点「用 AI 生成」从显示名或使命生成。",
+    orgIdInfo: "组织 id 也是组织的目录名，创建后不可修改；默认从显示名生成。",
     displayName: "显示名",
-    displayNameHint: "留空则使用组织 id",
     mission: "使命",
     missionHint: "一句话说明这个组织存在的目的；CEO 的初始化会话从它开始",
     missionPlaceholder: "例如：为 PenguinHarness 维护文档站，并每周发布一期更新摘要",
@@ -8021,6 +8038,9 @@ export const zh = {
     sessionList: {
       desks: "工位",
       deskOf: (name: string): string => `${name} 的工位`,
+      /** An empty desk: the tickets its employee has open, and those past the first few. */
+      deskTickets: (name: string): string => `${name} 未完成的工单`,
+      moreTickets: (n: number): string => `还有 ${n} 张，打开工单看板`,
       running: "运行中",
       noEmployees: "这个组织还没有员工",
       untitledSession: "未命名会话",
@@ -8034,53 +8054,17 @@ export const zh = {
       agentMissing: "Agent 已删除，无法打开工位",
     },
     overview: {
-      title: "概览",
-      employees: "员工",
-      onDesk: "在岗",
-      running: "运行中",
-      paused: "预算已暂停",
-      board: "看板",
-      blocked: "被阻塞",
+      /** The figures under the mission, each of which opens its page. */
+      employeesCount: (n: number, running = 0): string =>
+        running === 0 ? `${n} 位员工` : `${n} 位员工，${running} 位运行中`,
+      ticketsCount: (n: number): string => (n === 0 ? "没有未完成的工单" : `${n} 张未完成工单`),
+      todayCount: (n: number): string => (n === 0 ? "今天没有日程" : `今天 ${n} 项日程`),
+      spent: (cost: string, budget?: string): string =>
+        budget === undefined ? `本周期支出 ${cost}` : `本周期支出 ${cost} / ${budget}`,
+      finished: "本周期已完成",
       today: "今日日程",
-      todayEmpty: "今天没有日程",
-      spend: "本周期支出",
-      reviewTickets: "审核中的工单",
-      alerts: "告警",
-      alertsEmpty: "本周期没有预算告警",
-      /** A fresh organization: point the user at the CEO. */
-      firstStep: "组织刚建立：先打开 CEO 的工位会话，确认使命、招募员工并安排日程。",
-      /** The hero: who made it, how big it is, which period the spend counts. */
-      createdBy: (user: string): string => `由 ${user} 创建`,
-      employeesCount: (n: number): string => `${n} 位员工`,
-      period: (period: string): string => `${period} 周期`,
       openCeoDesk: "打开 CEO 工位",
-      /** The hero's mission, clamped to one line until the toggle opens it. */
-      mission: "使命",
-      expand: "展开",
-      collapse: "收起",
-      /** A stat card's one line: quiet counts, or the warning that waits on the reader. */
-      employeesLine: (onDesk: number, running: number): string =>
-        `${onDesk} 位在岗，${running} 位运行中`,
-      pausedCount: (n: number): string => `${n} 位预算已暂停`,
-      blockedCount: (n: number): string => `${n} 张被阻塞`,
-      reviewCount: (n: number): string => (n === 0 ? "没有待审核的工单" : `${n} 张待审核`),
-      failedCount: (n: number): string => `${n} 项未按时`,
-      upcomingCount: (n: number): string => `${n} 项待触发`,
-      /** The KPI strip. */
-      openTickets: "未完结工单",
-      boardTotal: (n: number): string => `共 ${n} 张`,
-      todayCount: (n: number): string => `${n} 项`,
       upcoming: "待触发",
-      failed: "未按时",
-      budgetLeft: (amount: string): string => `剩余 ${amount}`,
-      overBudget: (amount: string): string => `超支 ${amount}`,
-      /** The corner button of a KPI cell and of the hero's spend block: where it jumps to. */
-      openChart: "打开组织图",
-      openBoard: "打开工单看板",
-      openCalendar: "打开日历",
-      openFinance: "打开财务",
-      /** The counts under the board bar: each opens the board filtered to the column it counts. */
-      openColumn: (column: string): string => `查看「${column}」的工单`,
       /** The three first steps of a new organization (replaces the empty sections). */
       firstStepsTitle: "三步上手",
       firstStepsInfo:
@@ -8091,19 +8075,18 @@ export const zh = {
       stepHireBody: "在组织图里为 CEO 招募下属：选已有 Agent 或新建一个，给头衔与预算。",
       stepScheduleTitle: "安排日程",
       stepScheduleBody: "在日历里为员工安排巡检：到点即向它的工位会话发送提示词。",
-      stepDone: "已完成",
       goToChart: "去组织图",
       goToCalendar: "去日历",
-      /** The inbox: what names the reader, what is stuck and what has landed, newest first. */
-      inbox: "收件箱",
-      inboxInfo: "提到你或所有人的消息、被阻塞的工单、本周期完成的工单。",
-      inboxEmpty: "收件箱是空的",
-      /** The filter chips over the rows, each with its own count. */
-      inboxFilters: { all: "全部", mention: "@我", blocked: "被阻塞", done: "已完成" },
+      /** What names the reader and what is stuck, newest first. */
+      inbox: "等你处理",
+      inboxInfo: "提到你或所有人的消息，以及被阻塞的工单。",
+      inboxEmpty: "没有等你处理的事",
       /** The chip that leads a row, naming what the row is. */
-      inboxCategories: { mention: "@我", blocked: "被阻塞", done: "已完成" },
+      inboxCategories: { mention: "@我", blocked: "被阻塞" },
       /** Today's timeline. */
       timelineMore: (n: number): string => `还有 ${n} 项，打开日历查看`,
+      /** The hint of a figure that leads to the page it counts. */
+      opens: (page: string): string => `打开${page}`,
     },
     calendarOutcomes: {
       fired: "已运行",
@@ -8420,7 +8403,7 @@ export const zh = {
       thisPeriod: "本周期",
       prevPeriod: "上周期",
       total: "合计",
-      unpriced: "* 部分用量使用了未配置价格的模型，成本为下限",
+      unpriced: "部分模型没有配置价格，实际支出更高。",
       budget: "预算",
       editBudget: "编辑预算",
       budgetPlaceholder: "不限",
@@ -8428,36 +8411,25 @@ export const zh = {
       budgetSaved: "预算已更新",
       own: "本人支出",
       cumulative: "累计支出",
-      /** The spend tree reads cumulative against budget in one column; own spend rides in the row tooltip. */
-      cumulativeBudget: "累计成本 / 预算",
       ratio: "占比",
       warned: "已告警",
       paused: "预算已暂停",
       spendTree: "按员工",
       ticketsTable: "工单支出",
       ticketsInfo: "每张工单的贡献会话成本；总成本沿父工单累加。挂到多张工单的会话按份数分摊。",
-      ticketsEmpty: "本周期没有工单支出",
       rolledUp: "总成本",
       /** The ledger's fold: child tickets are hidden until the parent's chevron opens them. */
       expandChildren: "展开子工单",
       collapseChildren: "收起子工单",
       childCount: (n: number): string => `${n} 张子工单`,
       trend: "趋势",
-      alerts: "告警与暂停",
-      alertsEmpty: "本周期没有告警",
-      alertWarned: (name: string, at: string): string => `${name} 于 ${at} 达到预算预警比例`,
-      alertPaused: (name: string, at: string): string =>
-        `${name} 于 ${at} 达到预算上限，已暂停自动触发`,
       alertsHint: "解除方式：调高该员工的预算，或清空预算；下一次巡检自动恢复。",
-      /** The KPI row under the title. */
+      /** The page's one figure. */
       kpiTotal: "合计支出",
-      orgBudget: "组织预算（CEO）",
-      kpiEmployees: "员工",
-      budgetsSet: (n: number): string => `${n} 人设了预算`,
+      ofBudget: (budget: string, used?: string): string =>
+        used === undefined ? `预算 ${budget}` : `预算 ${budget} · 已用 ${used}`,
       thresholds: (warn: string, pause: string): string =>
-        cjk`达到 ${warn} 告警，达到 ${pause} 暂停`,
-      kpiAlerts: "告警与暂停",
-      alertsSummary: (warned: number, paused: number): string => `${warned} 告警 · ${paused} 暂停`,
+        cjk`员工及其下属的支出达到预算的 ${warn} 时告警，达到 ${pause} 时暂停他们的自动触发。`,
       /** Column header explanations, and the tree's root mark. */
       cumulativeInfo: "本人加全部下属的支出之和；预算与占比按这个口径。",
       rolledUpInfo: "本工单与子工单的成本之和。",
@@ -8469,14 +8441,10 @@ export const zh = {
       editBudgetOf: (name: string): string => `编辑 ${name} 的预算`,
       /** The trend section. */
       trendInfo: "组织全部会话每天的成本合计，按组织时区分日；只画有支出的日子。",
-      trendEmpty: "本周期还没有支出记录",
-      /** The alert list. */
-      alertsInfo:
-        "每次巡检核对累计支出与预算：达到组织的预警比例记一次告警，达到暂停比例暂停该员工及其下属的自动触发；解除后自动恢复。",
-      pausedGroup: "已暂停自动触发",
-      warnedGroup: "已告警",
-      warnedAt: (at: string): string => `${at} 达到预警比例`,
-      pausedAt: (at: string): string => `${at} 达到暂停比例`,
+      listOf: (names: readonly string[]): string => names.join("、"),
+      withReports: "含全部下属",
+      warnedAlert: (who: string, _n: number): string => `${who}的支出快到预算了`,
+      pausedAlert: (who: string, _n: number): string => `${who}的预算已用完，自动触发已暂停`,
       /** A refetch failed while the last good data is still on screen. */
     },
     /**
@@ -8543,9 +8511,8 @@ export const zh = {
       createTitle: "新建频道",
       creating: "创建中…",
       created: "频道已创建",
-      ownId: "自定频道 id",
       idField: "频道 id",
-      /** Save pressed with the channel's name emptied. */
+      /** Save pressed with the channel's name emptied, or Create with neither a name nor an id. */
       nameRequired: "请填写频道名称。",
       idHint: "2–64 位，小写字母开头，可含小写字母、数字和下划线",
       idReserved: "default_channel 留给全员频道",

@@ -6,7 +6,7 @@ Import from `@prismshadow/penguin-kit`: `Link`, `linkVariants`.
 
 ## Props
 
-- **Link** `variant?: "inline" | "standalone"`, `external?: boolean`
+- **Link** `variant?: "inline" | "standalone"`, `tone?: "default" | "destructive"`, `external?: boolean`
 
 ## Usage
 

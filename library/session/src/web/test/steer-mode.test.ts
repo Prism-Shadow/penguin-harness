@@ -7,7 +7,8 @@
  * - Given a switch is on, it waits: steering would leave out what the switch adds.
  */
 import { stubLocalStorage } from "@prismshadow/penguin-web/test-helpers/storage";
-import { ifBusy, writeSteerMode } from "@prismshadow/penguin-library-session/web/chat/steer-mode";
+import { setSteerMode } from "@prismshadow/penguin-web/internal";
+import { ifBusy } from "@prismshadow/penguin-library-session/web/chat/steer-mode";
 import { beforeEach, expect, it } from "vitest";
 
 beforeEach(() => stubLocalStorage());
@@ -16,7 +17,7 @@ it("goes into a run nobody saw only where messages do, and with no switch on", (
   expect(ifBusy([])).toEqual({ steerIfBusy: true });
   expect(ifBusy(["plan"])).toEqual({ queueIfBusy: true });
   for (const mode of ["followup", "interrupt"] as const) {
-    writeSteerMode(mode);
+    setSteerMode(mode);
     expect(ifBusy([])).toEqual({ queueIfBusy: true });
   }
 });

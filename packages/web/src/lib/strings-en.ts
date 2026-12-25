@@ -1639,8 +1639,8 @@ export const en: Strings = {
     repairAgentsFailed: (reason: string) =>
       `Couldn’t read the Agents to hand the repair to: ${reason}`,
     history: "History",
-    /** The full-page route while it is still finding out which page it should show. */
-    loadingPage: "Opening the page…",
+    /** An app that has been opening for a few seconds: only a first opening, which compiles it, takes so long. */
+    preparingPage: "Getting the app ready. The first opening takes a little longer…",
     noHistory: "No versions recorded yet.",
     current: "current",
     restore: "Restore",
@@ -2294,15 +2294,15 @@ export const en: Strings = {
    * an Agent's, an organization's and a channel's.
    */
   semanticId: {
-    /**
-     * The id field's generate button — its label says who proposes the id, its tooltip says
-     * what the proposal is derived from — and the clause the hint appends for it. The clause
-     * carries its own leading separator: what joins two clauses is punctuation, and
-     * punctuation belongs to the language.
-     */
+    /** The fold a create dialog keeps the id in: left empty, the id is made from the name. */
+    details: "Details",
+    /** Said when the dialog was closed while the request ran, and the thing was created all the same. */
+    createdAnyway: (name: string): string => `“${name}” was created`,
+    /** Said when it failed after the dialog was closed. */
+    notCreated: (name: string, reason: string): string => `“${name}” was not created: ${reason}`,
+    /** The button beside the box: who proposes the id; its tooltip says from what. */
     generateIdLabel: "Generate with AI",
     generateId: "Generate an id from the name",
-    idGenerateHint: "; you can also generate one from the display name",
     /** What the field says about the id a proposal just filled in (see id-suggest-notice.ts). */
     idSuggest: {
       /** Under an id transliterated from the name: quiet, because nothing went wrong. */
@@ -2439,10 +2439,7 @@ export const en: Strings = {
     idPrefixHint:
       "The id is prefixed with your username and a hyphen; append lowercase letters, digits or underscores; cannot be changed later",
     displayName: "Display name",
-    /** Create dialog only: leaving the name empty falls back to the id. In Project settings the saved name cannot be blanked. */
-    displayNameHint: "Leave empty to use the Project id as the name",
-    /** Under an empty id, after Create. */
-    idRequired: "Enter an id, or generate one from the display name.",
+    nameRequired: "Enter a name for the Project.",
     settings: "Project settings",
     settingsTitle: "Project settings",
     members: "Members",
@@ -2602,11 +2599,7 @@ export const en: Strings = {
     id: "Agent ID",
     idHint:
       "2–64 chars: a lowercase letter first, then lowercase letters, digits or _; can’t be changed",
-    /** Under an empty id, after Create. */
-    idRequired: "Enter an ID, or generate one from the name.",
-    /** The id field's generation clause: none, since the Generate button beside the box says it. */
-    idGenerateHint: "",
-    nameHint: "Leave empty to use the Agent ID as the name",
+    nameRequired: "Enter a name for the Agent.",
     description: "Description",
     createPlugins: "Plugins",
     createPluginsPlaceholder: "No plugins selected",
@@ -3280,7 +3273,8 @@ export const en: Strings = {
       `Delete the provider “${label}”? ${n === 1 ? "Its 1 model and its" : `Its ${n} models and their`} API key configuration will be removed.`,
     groupDeleted: (n: number): string =>
       `Provider deleted (${n === 1 ? "1 model" : `${n} models`})`,
-    searchPlaceholder: "Search models or providers",
+    searchPlaceholder: "Search models",
+    searchLabel: "Search models or providers",
     noSearchResults: "No matching models",
     syncNewPresets: "Add new models",
     syncNewPresetsHint:
@@ -5678,16 +5672,14 @@ Example: Optimize the current app's interface so complete beginners with no tech
     steerQueued: "Queued",
     /** Accessible name of the queued tray: the steering messages waiting for the agent's next turn. */
     steerQueuedList: "Queued steering",
-    /** Mid-run send-mode setting: steer (delivered mid-run), follow-up (queued until the run ends) or interrupt (stop, then send). */
+    /** Settings › Chat: where a message goes during a run, and what the chosen way does: steer (delivered mid-run), follow-up (queued until the run ends) or interrupt (stop, then send). */
     steerModeLabel: "Mid-run send mode",
     steerModeSteer: "Steer",
-    steerModeSteerHint: "Steer now: delivered to the running agent with the next turn",
+    steerModeSteerHint: "Goes into the run with the agent’s next turn.",
     steerModeFollowUp: "Queue",
-    steerModeFollowUpHint:
-      "Queue a follow-up: sent automatically as a new message when this run finishes",
+    steerModeFollowUpHint: "Waits, and is sent when the run ends.",
     steerModeInterrupt: "Interrupt",
-    steerModeInterruptHint:
-      "Interrupt this run: stop it and send the message right after the turn it cut",
+    steerModeInterruptHint: "Stops the run and is sent right away.",
     uploadOriginal: "Upload original images",
     uploadOriginalInfo:
       "Photos keep full size and quality, using more data. Over 3.75 MB or 8000 px they are still compressed for the model.",
@@ -5928,13 +5920,16 @@ Example: Optimize the current app's interface so complete beginners with no tech
     /** The hint on a sent image that did not load (its file was removed, or its machine is out of reach). */
     imageUnavailable: "This image could not be loaded",
     toolImageAlt: "Image from tool output",
+    /** At the end of "Upload image" in the "+" menu, on a model that can't see pictures. */
+    imagesAsFileNote: "No vision: sent as a file",
     imagesAsPathHint:
       "This model cannot view images directly: on send, images are saved to the session scratchpad and passed as file paths (viewed via read_file)",
     audioAsFileHint:
       "This model does not support audio input. The Agent will receive the audio as a file.",
     recordAudio: "Record audio",
-    uploadFileAudioDesc: "The model hears WAV and MP3",
-    recordAudioUnsupported: "The current model does not support audio",
+    recordAudioUnsupported: "Not with this model",
+    /** At the end of "Upload file" there, on a model that hears audio. */
+    uploadFileAudioNote: "Hears WAV, MP3",
     recordingFull: "The recording stopped at ten minutes and is attached.",
     recordingSilent: "The microphone picked up no sound.",
     cancelRecording: "Cancel recording",
@@ -6429,6 +6424,21 @@ Example: Optimize the current app's interface so complete beginners with no tech
       caution: "Caution",
       warning: "Warning",
       composing: "Composing…",
+      notDrawn: "This card can't be drawn. View what was written",
+      notDrawnWhy:
+        "It doesn't follow the format of a card. You can ask the agent to write it again.",
+      fillThis: "Answer this one",
+      fillOne: "Answer at least one",
+      pickOne: "Pick at least one",
+      form: "Form",
+      steps: "Steps",
+      highLow: "High / low",
+      ratherHigh: "High",
+      tooHigh: "Too high",
+      ratherLow: "Low",
+      tooLow: "Too low",
+      ofWhole: (whole: string) => `of ${whole}`,
+      course: (label: string) => `${label}, recent course`,
       cannotShow: (reason: string) => `This component can't be shown: ${reason}`,
       diagram: "Diagram",
       showSource: "Show source",
@@ -7428,7 +7438,6 @@ Example: Optimize the current app's interface so complete beginners with no tech
   /** Company mode: the organization switcher and dialogs, and the six organization pages. */
   company: {
     /** Under an empty required field, after Create or Save: what to put there. */
-    orgIdRequired: "Enter an id for the organization, or generate one from the display name.",
     nameRequired: "Enter a name for the organization.",
     missionRequired: "Write the organization's mission: what it is there to get done.",
     timezoneRequired: "Enter an IANA timezone, such as Asia/Shanghai.",
@@ -7469,9 +7478,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
     orgId: "Organization id",
     orgIdHint: "2–64 characters: a lowercase letter, then lowercase letters, digits or underscores",
     orgIdInfo:
-      "The organization id is also its directory name and cannot change once created. Select Generate with AI to derive one from the display name or the mission.",
+      "The organization id is also its directory name and cannot change once created. It is made from the display name unless you type one.",
     displayName: "Display name",
-    displayNameHint: "Leave empty to use the organization id",
     mission: "Mission",
     missionHint:
       "One sentence on why this organization exists; the CEO's first session starts from it",
@@ -7654,6 +7662,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
     sessionList: {
       desks: "Desks",
       deskOf: (name: string): string => `${name}'s desk`,
+      deskTickets: (name: string): string => `${name}'s open tickets`,
+      moreTickets: (n: number): string => `${n} more on the board`,
       running: "Running",
       noEmployees: "This organization has no employees yet",
       untitledSession: "Untitled session",
@@ -7664,54 +7674,20 @@ Example: Optimize the current app's interface so complete beginners with no tech
       agentMissing: "Agent deleted; its desk cannot be opened",
     },
     overview: {
-      title: "Overview",
-      employees: "Employees",
-      onDesk: "On desk",
-      running: "Running",
-      paused: "Budget paused",
-      board: "Board",
-      blocked: "Blocked",
+      employeesCount: (n: number, running = 0): string =>
+        `${n} ${n === 1 ? "employee" : "employees"}${running === 0 ? "" : `, ${running} running`}`,
+      ticketsCount: (n: number): string =>
+        n === 0 ? "No open tickets" : `${n} open ${n === 1 ? "ticket" : "tickets"}`,
+      todayCount: (n: number): string =>
+        n === 0 ? "Nothing scheduled today" : `${n} scheduled today`,
+      spent: (cost: string, budget?: string): string =>
+        budget === undefined
+          ? `${cost} spent this period`
+          : `${cost} of ${budget} spent this period`,
+      finished: "Finished this period",
       today: "Today's calendar",
-      todayEmpty: "Nothing scheduled today",
-      spend: "This period's spend",
-      reviewTickets: "Tickets in review",
-      alerts: "Alerts",
-      alertsEmpty: "No budget alerts this period",
-      /** A fresh organization: point the user at the CEO. */
-      firstStep:
-        "The organization is brand new: open the CEO's desk session to confirm the mission, hire employees and set up the calendar.",
-      /** The hero: who made it, how big it is, which period the spend counts. */
-      createdBy: (user: string): string => `Created by ${user}`,
-      employeesCount: (n: number): string => `${n} employee${n === 1 ? "" : "s"}`,
-      period: (period: string): string => `Period ${period}`,
       openCeoDesk: "Open the CEO's desk",
-      /** The hero's mission, clamped to one line until the toggle opens it. */
-      mission: "Mission",
-      expand: "Expand",
-      collapse: "Collapse",
-      /** A stat card's one line: quiet counts, or the warning that waits on the reader. */
-      employeesLine: (onDesk: number, running: number): string =>
-        `${onDesk} on desk, ${running} running`,
-      pausedCount: (n: number): string => `${n} budget paused`,
-      blockedCount: (n: number): string => `${n} blocked`,
-      reviewCount: (n: number): string => (n === 0 ? "Nothing in review" : `${n} in review`),
-      failedCount: (n: number): string => `${n} not on time`,
-      upcomingCount: (n: number): string => `${n} upcoming`,
-      /** The KPI strip. */
-      openTickets: "Open tickets",
-      boardTotal: (n: number): string => `${n} in total`,
-      todayCount: (n: number): string => `${n} event${n === 1 ? "" : "s"}`,
       upcoming: "Upcoming",
-      failed: "Not on time",
-      budgetLeft: (amount: string): string => `${amount} left`,
-      overBudget: (amount: string): string => `${amount} over`,
-      /** The corner button of a KPI cell and of the hero's spend block: where it jumps to. */
-      openChart: "Open the org chart",
-      openBoard: "Open the ticket board",
-      openCalendar: "Open the calendar",
-      openFinance: "Open finance",
-      /** The counts under the board bar: each opens the board filtered to the column it counts. */
-      openColumn: (column: string): string => `Open the "${column}" tickets`,
       /** The three first steps of a new organization (replaces the empty sections). */
       firstStepsTitle: "First steps",
       firstStepsInfo:
@@ -7725,19 +7701,17 @@ Example: Optimize the current app's interface so complete beginners with no tech
       stepScheduleTitle: "Schedule the work",
       stepScheduleBody:
         "On the calendar, give employees their rounds: when one is due, its prompt goes to the employee's desk session.",
-      stepDone: "Done",
       goToChart: "Open the org chart",
       goToCalendar: "Open the calendar",
-      /** The inbox: what names the reader, what is stuck and what has landed, newest first. */
-      inbox: "Inbox",
-      inboxInfo: "Mentions of you or everyone, blocked tickets, and tickets done this period.",
-      inboxEmpty: "Nothing in the inbox.",
-      /** The filter chips over the rows, each with its own count. */
-      inboxFilters: { all: "All", mention: "@me", blocked: "Blocked", done: "Done" },
+      /** What names the reader and what is stuck, newest first. */
+      inbox: "Needs you",
+      inboxInfo: "Mentions of you or everyone, and blocked tickets.",
+      inboxEmpty: "Nothing needs you right now",
       /** The chip that leads a row, naming what the row is. */
-      inboxCategories: { mention: "@me", blocked: "Blocked", done: "Done" },
+      inboxCategories: { mention: "@me", blocked: "Blocked" },
       /** Today's timeline. */
       timelineMore: (n: number): string => `${n} more — open the calendar`,
+      opens: (page: string): string => `Open ${page}`,
     },
     calendarOutcomes: {
       fired: "Ran",
@@ -8074,7 +8048,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
       thisPeriod: "This period",
       prevPeriod: "Previous period",
       total: "Total",
-      unpriced: "* Some usage ran on a model without pricing; the cost is a lower bound",
+      unpriced: "Some models have no price, so the real spend is higher.",
       budget: "Budget",
       editBudget: "Edit budget",
       budgetPlaceholder: "Unbounded",
@@ -8082,8 +8056,6 @@ Example: Optimize the current app's interface so complete beginners with no tech
       budgetSaved: "Budget updated",
       own: "Own spend",
       cumulative: "Cumulative",
-      /** The spend tree reads cumulative against budget in one column; own spend rides in the row tooltip. */
-      cumulativeBudget: "Cumulative spend / budget",
       ratio: "Ratio",
       warned: "Warned",
       paused: "Budget paused",
@@ -8091,30 +8063,20 @@ Example: Optimize the current app's interface so complete beginners with no tech
       ticketsTable: "Ticket spend",
       ticketsInfo:
         "Each ticket's contributing-session cost; the total cost adds up along parent tickets. A session attached to several tickets is shared between them.",
-      ticketsEmpty: "No ticket spend this period",
       rolledUp: "Total cost",
       /** The ledger's fold: child tickets are hidden until the parent's chevron opens them. */
       expandChildren: "Show child tickets",
       collapseChildren: "Hide child tickets",
       childCount: (n: number): string => `${n} child ticket${n === 1 ? "" : "s"}`,
       trend: "Trend",
-      alerts: "Alerts and pauses",
-      alertsEmpty: "No alerts this period",
-      alertWarned: (name: string, at: string): string =>
-        `${name} reached the warning ratio of its budget at ${at}`,
-      alertPaused: (name: string, at: string): string =>
-        `${name} reached its budget at ${at}; automatic triggers paused`,
       alertsHint:
         "To lift a pause, raise the employee's budget or clear it; the next check resumes it automatically.",
-      /** The KPI row under the title. */
+      /** The page's one figure. */
       kpiTotal: "Total spend",
-      orgBudget: "Organization budget (CEO)",
-      kpiEmployees: "Employees",
-      budgetsSet: (n: number): string => `${n} with a budget`,
-      thresholds: (warn: string, pause: string): string => `${warn} warns, ${pause} pauses`,
-      kpiAlerts: "Alerts and pauses",
-      alertsSummary: (warned: number, paused: number): string =>
-        `${warned} warned · ${paused} paused`,
+      ofBudget: (budget: string, used?: string): string =>
+        used === undefined ? `Budget ${budget}` : `Budget ${budget} · ${used} used`,
+      thresholds: (warn: string, pause: string): string =>
+        `An employee and everyone under them are warned at ${warn} of their budget; at ${pause} their automatic runs pause.`,
       /** Column header explanations, and the tree's root mark. */
       cumulativeInfo:
         "The employee's own spend plus every subordinate's; budget and ratio use this measure.",
@@ -8128,14 +8090,12 @@ Example: Optimize the current app's interface so complete beginners with no tech
       /** The trend section. */
       trendInfo:
         "The daily cost of every session in the organization, by the organization's timezone; only days with spend are drawn.",
-      trendEmpty: "No spend recorded this period yet",
-      /** The alert list. */
-      alertsInfo:
-        "Every check compares cumulative spend with the budget: reaching the organization's warning ratio records a warning, reaching its pause ratio pauses the employee's and its subordinates' automatic triggers; lifting the pause resumes them.",
-      pausedGroup: "Automatic triggers paused",
-      warnedGroup: "Warned",
-      warnedAt: (at: string): string => `reached the warning ratio at ${at}`,
-      pausedAt: (at: string): string => `reached the pause ratio at ${at}`,
+      listOf: (names: readonly string[]): string => new Intl.ListFormat("en").format(names),
+      withReports: "with everyone below",
+      warnedAlert: (who: string, n: number): string =>
+        `${who} ${n === 1 ? "is" : "are"} close to their budget`,
+      pausedAlert: (who: string, n: number): string =>
+        `${who} ${n === 1 ? "has" : "have"} used up their budget; automatic runs are paused`,
       /** A refetch failed while the last good data is still on screen. */
     },
     channels: {
@@ -8192,7 +8152,6 @@ Example: Optimize the current app's interface so complete beginners with no tech
       createTitle: "New channel",
       creating: "Creating…",
       created: "Channel created",
-      ownId: "Set your own channel id",
       idField: "Channel id",
       /** Save pressed with the channel's name emptied. */
       nameRequired: "Enter a name for the channel.",

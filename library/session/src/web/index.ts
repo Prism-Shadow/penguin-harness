@@ -41,7 +41,6 @@ export {
   HistoryFileLoading,
   MachineCover,
   MessageItems,
-  STEER_MODE_KEY,
   afterEdit,
   clearDraft,
   clearDraftChatDefaults,

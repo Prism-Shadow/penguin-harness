@@ -12,7 +12,7 @@ import { useCallback, useEffect, useMemo, useState, type ComponentProps } from "
 import { Navigate, useNavigate } from "react-router";
 import type { SettingsSectionCode } from "@prismshadow/penguin-web-plugin";
 import { webLocale } from "@prismshadow/penguin-web-plugin";
-import { Badge, Skeleton, cn } from "@prismshadow/penguin-kit";
+import { Badge, Skeleton } from "@prismshadow/penguin-kit";
 import {
   S,
   localizedText,
@@ -26,7 +26,7 @@ import { usePluginPagesIndex, type MarketHoldings } from "./plugin-pages-index";
 import { PluginPageBody, PluginPageIcon, pluginVersionLabel } from "./plugin-page";
 import { PluginsSection } from "./plugins-section";
 import { useSectionProps } from "./section-props";
-import { LIT_ROWS, SettingsCard, SettingsLinkRow, pageIcon } from "./settings-kit";
+import { SettingsCard, SettingsLinkRow, pageIcon } from "./settings-kit";
 import { contributedVisible, useSettingsModel, type SettingsModel } from "./settings-model";
 import { SubPageHero } from "./settings-heroes";
 import { settingsReturnPath } from "./settings-runtime";
@@ -196,10 +196,7 @@ function StandalonePage({ sectionKey, model }: { sectionKey: string; model: Sett
         title={section.code.label()}
         description={section.code.info?.()}
       />
-      <div
-        data-settings-anchor={section.data.key}
-        className={cn("flex scroll-mt-6 flex-col gap-6", LIT_ROWS)}
-      >
+      <div data-settings-anchor={section.data.key} className="flex scroll-mt-6 flex-col gap-6">
         <Body {...props} />
       </div>
     </>

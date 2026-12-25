@@ -1742,6 +1742,16 @@
     background-color: transparent;
   }
 
+  /* A link or a search result led here: the focus ring's colour for a moment, inset, where the
+     card's clip can't cut it. */
+  :is(.pk-item, .pk-inset-group-content, .pk-inset-group-content > *)[data-highlight] {
+    @apply ring-2 ring-ring ring-inset;
+  }
+
+  .pk-item[data-disabled] > .pk-item-content {
+    opacity: 0.5;
+  }
+
   .pk-item-variant-default {
     @apply border-transparent;
   }
@@ -1930,16 +1940,16 @@
      and never runs past the card (the tile's room is taken off its width). A switch (and the input
      it hides beside itself) stays while the text has 7rem beside it; icon buttons always do. */
   @container (width < 28rem) {
-    .pk-item-content:has(+ .pk-item-actions > .pk-switch) {
+    .pk-item-content:has(+ .pk-item-actions > .pk-switch), .pk-inset-group-content .pk-item-content:has(+ [data-beside]) {
       flex-basis: 7rem !important;
     }
 
-    .pk-inset-group-content .pk-item-actions:has(> :not(.pk-switch, .pk-segmented, [class*=size-icon], input[aria-hidden])) {
+    .pk-inset-group-content .pk-item-actions:not([data-beside]):has(> :not(.pk-switch, .pk-segmented, [class*=size-icon], input[aria-hidden])) {
       flex-basis: 100%;
       justify-content: flex-start;
     }
 
-    .pk-inset-group-content .pk-item-media ~ .pk-item-actions:has(> :not(.pk-switch, .pk-segmented, [class*=size-icon], input[aria-hidden])) {
+    .pk-inset-group-content .pk-item-media ~ .pk-item-actions:not([data-beside]):has(> :not(.pk-switch, .pk-segmented, [class*=size-icon], input[aria-hidden])) {
       margin-inline-start: calc(var(--spacing) * 11);
       max-width: calc(100% - var(--spacing) * 11);
     }
@@ -2350,6 +2360,20 @@
 
   .pk-radio-group-indicator-icon {
     @apply bg-primary-foreground absolute top-1/2 left-1/2 size-2 -translate-x-1/2 -translate-y-1/2 rounded-full;
+  }
+
+  /* MARK: Picture Choice */
+  /* The picture says which one is chosen by its ring; under the pointer it keeps it. */
+  .pk-picture-choice-media {
+    @apply relative block overflow-hidden bg-background ring-1 ring-foreground/15 outline-ring transition-shadow duration-(--duration-state) ease-(--ease-out) group-hover/picture:ring-foreground/30 peer-focus-visible:outline-2 peer-focus-visible:outline-solid peer-focus-visible:outline-offset-6 peer-disabled:opacity-50;
+
+    .peer[data-checked] ~ & {
+      @apply ring-2 ring-primary ring-offset-2 ring-offset-card;
+    }
+  }
+
+  .pk-picture-choice-empty {
+    @apply flex items-center justify-center border border-dashed border-foreground/25 outline-ring group-hover/picture:border-foreground/40 group-aria-expanded/picture:border-foreground/40 group-focus-visible/picture:outline-2 group-focus-visible/picture:outline-solid group-focus-visible/picture:outline-offset-2;
   }
 
   /* MARK: Resizable */
@@ -2906,6 +2930,24 @@
     @apply hover:bg-muted/50 data-[state=selected]:bg-muted *:shadow-[inset_0_-1px_0_var(--border)];
   }
 
+  /* Where a dragged row would land: over the rule between two rows, so no row moves for it. */
+  .pk-table-row[data-drop=before] > * {
+    box-shadow: inset 0 2px 0 var(--primary);
+  }
+
+  .pk-table-row[data-drop=after] > * {
+    box-shadow: inset 0 -2px 0 var(--primary);
+  }
+
+  .pk-table-row[data-dragging] {
+    @apply bg-popover shadow-lg;
+  }
+
+  /* A chosen column, from its head to its last cell; the rows' own hover still shows in it. */
+  :is(.pk-table-head, .pk-table-cell)[data-state=selected] {
+    @apply bg-foreground/5;
+  }
+
   /* A header cell reads as a label, not as data: 13px in muted ink over 14px body cells, so the
      levels hold without a heavier face (a pack may ship none). */
   .pk-table-head {
@@ -2999,7 +3041,7 @@
   }
 
   .pk-toggle-variant-outline {
-    @apply border-input hover:bg-muted border bg-transparent;
+    @apply border-input hover:bg-muted aria-pressed:bg-sidebar-accent border bg-transparent aria-pressed:border-transparent;
   }
 
   /* On as a Switch is on (MARK: Switch): `primary` in light, the ink itself in dark, whatever a
@@ -3145,8 +3187,9 @@
   }
 
   /* MARK: Bubble */
+  /* Four fifths of the line, and on a phone, where that is too little for a file's name, 18rem. */
   .pk-bubble {
-    @apply gap-1 data-[align=end]:self-end max-w-[80%] data-[variant=ghost]:max-w-full group-data-[align=end]/message:self-end;
+    @apply gap-1 data-[align=end]:self-end max-w-[max(80%,min(100%,18rem))] data-[variant=ghost]:max-w-full group-data-[align=end]/message:self-end;
   }
 
   .pk-bubble-content {
@@ -3573,7 +3616,7 @@
      ring of foreground at 5%, padded 16px. The docs site's own well (kit-site app.css) shares the
      corners, the fill and the 16px inset. */
   .pk-code-block {
-    @apply rounded-2xl text-sm in-data-[slot=tool]:rounded-xl in-data-[slot=confirmation]:rounded-xl data-[size=sm]:text-xs;
+    @apply rounded-2xl text-sm in-data-[slot=tool]:rounded-xl in-data-[slot=confirmation]:rounded-xl in-data-[slot=card]:rounded-xl data-[size=sm]:text-xs;
   }
 
   .pk-code-block-variant-default {
@@ -6264,7 +6307,7 @@
      and an orphan. The track's floor is the N-way share; a switch (a difference times 9999,
      clamped) lifts it to the whole row once N tracks of --stat-min and their gaps pass 100%. Four
      and six columns (--_stat-half: 2, 3) first step to half the columns, so four tiles are 2 by 2
-     on a phone before they stack. */
+     on a phone before they stack; six go on to two columns there (--_stat-last). */
   .pk-stat-group[data-columns] {
     --_stat-gap: var(--stat-gap, calc(var(--spacing) * 4));
     --_stat-min: min(var(--stat-min, 9rem), 100%);
@@ -6282,7 +6325,7 @@
           clamp(
             0px,
             (var(--_stat-half) * var(--_stat-min) + (var(--_stat-half) - 1) * var(--_stat-gap) - 100%) * 9999,
-            100%
+            var(--_stat-last, 100%)
           )
         ),
         1fr
@@ -6296,6 +6339,7 @@
 
   .pk-stat-group[data-columns="6"] {
     --_stat-half: 3;
+    --_stat-last: calc((100% - var(--_stat-gap)) / 2);
   }
 
   /* The label wraps to two lines (StatLabel); an icon sits on the first line's centre. */
@@ -6957,47 +7001,49 @@
       @apply scroll-m-20 font-heading font-semibold text-pretty text-foreground;
     }
 
-    & :where(h1) {
+    & :where(h1:not(.not-prose *)) {
       @apply mt-8 mb-4 text-3xl leading-tight tracking-tight;
     }
 
-    & :where(h2) {
+    & :where(h2:not(.not-prose *)) {
       @apply mt-8 mb-3 border-b pb-2 text-2xl leading-snug tracking-tight;
     }
 
-    & :where(h3) {
+    & :where(h3:not(.not-prose *)) {
       @apply mt-6 mb-2 text-xl leading-snug;
     }
 
-    & :where(h4) {
+    & :where(h4:not(.not-prose *)) {
       @apply mt-5 mb-2 text-base leading-snug;
     }
 
-    & :where(h5, h6) {
+    & :where(h5:not(.not-prose *), h6:not(.not-prose *)) {
       @apply mt-4 mb-1.5 text-sm leading-snug;
     }
 
-    &:where(.pk-typography-size-sm) :where(h1) {
+    &:where(.pk-typography-size-sm) :where(h1:not(.not-prose *)) {
       @apply mt-6 mb-3 text-xl;
     }
 
-    &:where(.pk-typography-size-sm) :where(h2) {
+    &:where(.pk-typography-size-sm) :where(h2:not(.not-prose *)) {
       @apply mt-6 mb-2 pb-1.5 text-lg;
     }
 
-    &:where(.pk-typography-size-sm) :where(h3) {
+    &:where(.pk-typography-size-sm) :where(h3:not(.not-prose *)) {
       @apply mt-5 mb-1.5 text-base;
     }
 
-    &:where(.pk-typography-size-sm) :where(h4, h5, h6) {
+    &:where(.pk-typography-size-sm) :where(h4:not(.not-prose *), h5:not(.not-prose *), h6:not(.not-prose *)) {
       @apply mt-4 mb-1 text-sm;
     }
 
-    & :where(p) {
+    /* The boundary of the prose: whatever stands inside `not-prose` (a card of a reply), and a
+       part's own text and lists (they carry a slot), keep their own look. */
+    & :where(p:not([data-slot], .not-prose *)) {
       @apply my-4;
     }
 
-    &:where(.pk-typography-size-sm) :where(p) {
+    &:where(.pk-typography-size-sm) :where(p:not([data-slot], .not-prose *)) {
       @apply my-3;
     }
 
@@ -7009,23 +7055,23 @@
       @apply font-semibold;
     }
 
-    & :where(blockquote) {
+    & :where(blockquote:not(.not-prose *)) {
       @apply my-4 border-l-2 ps-4 text-muted-foreground;
     }
 
-    & :where(ul, ol) {
+    & :where(ul:not([data-slot], .not-prose *), ol:not([data-slot], .not-prose *)) {
       @apply my-4 ms-6;
     }
 
-    & :where(ul) {
+    & :where(ul:not([data-slot], .not-prose *)) {
       @apply list-disc;
     }
 
-    & :where(ol) {
+    & :where(ol:not([data-slot], .not-prose *)) {
       @apply list-decimal;
     }
 
-    & :where(li) {
+    & :where(li:not([data-slot], .not-prose *)) {
       @apply mt-1.5 ps-1 marker:text-muted-foreground;
     }
 
@@ -7062,11 +7108,11 @@
       @apply inline-block max-w-full wrap-anywhere;
     }
 
-    & :where(hr) {
+    & :where(hr:not(.not-prose *)) {
       @apply my-8 border-t;
     }
 
-    & :where(img, video) {
+    & :where(img:not(.not-prose *), video:not(.not-prose *)) {
       @apply my-4 max-w-full rounded-xl;
     }
 
@@ -7090,15 +7136,15 @@
       @apply bg-muted/30;
     }
 
-    & :where(dl) {
+    & :where(dl:not([data-slot], .not-prose *)) {
       @apply my-4;
     }
 
-    & :where(dt) {
+    & :where(dt:not([data-slot], .not-prose *)) {
       @apply mt-3 font-semibold;
     }
 
-    & :where(dd) {
+    & :where(dd:not([data-slot], .not-prose *)) {
       @apply ms-4 text-muted-foreground;
     }
 

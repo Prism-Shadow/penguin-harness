@@ -565,6 +565,113 @@ RadioGroup
 └── RadioGroupItem
 ```
 
+## Picture Choice
+
+A choice made by its picture, such as a theme, a typeface or a background.
+
+- Exports: `PictureChoices`, `PictureChoice`, `PictureChoiceMedia`, `PictureChoiceLabel`, `PictureChoiceNote`, `PictureChoiceAdd`
+- Full page, every example's source inline: `/docs/components/picture-choice.md` on the kit site
+
+### Usage
+
+```tsx
+import {
+  PictureChoice,
+  PictureChoiceAdd,
+  PictureChoiceLabel,
+  PictureChoiceMedia,
+  PictureChoiceNote,
+  PictureChoices,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx
+<PictureChoices aria-label="Typeface" defaultValue="sans" className="grid-cols-3">
+  <PictureChoice value="sans">
+    <PictureChoiceMedia className="h-14">Aa</PictureChoiceMedia>
+    <PictureChoiceLabel>Sans</PictureChoiceLabel>
+  </PictureChoice>
+</PictureChoices>
+```
+
+Set the columns on `PictureChoices` and the picture’s height on `PictureChoiceMedia`. To put a `PictureChoiceAdd` into the same grid, give `PictureChoices` the class `contents`.
+
+### Composition
+
+```text
+PictureChoices
+└── PictureChoice
+    ├── PictureChoiceMedia
+    └── PictureChoiceLabel
+        └── PictureChoiceNote
+
+PictureChoiceAdd
+└── PictureChoiceMedia
+```
+
+## Alignment Picker
+
+Nine points to choose where a picture stands in its box.
+
+- Exports: `AlignmentPicker`, `ALIGNMENTS`
+- Types: `Alignment`
+- Full page, every example's source inline: `/docs/components/alignment-picker.md` on the kit site
+
+### Usage
+
+```tsx
+import { AlignmentPicker } from "@prismshadow/penguin-kit"
+```
+
+```tsx fragment
+<AlignmentPicker
+  aria-label="Picture position"
+  value={position}
+  onValueChange={setPosition}
+  getLabel={(point) => names[point]}
+/>
+```
+
+The left and right arrow keys go through the points; up and down go through the rows.
+
+## Option List
+
+Answers to pick from, one to a full-width row, in a card that asks something.
+
+- Exports: `OptionList`, `OptionListItem`, `OptionListTitle`, `OptionListDescription`
+- Full page, every example's source inline: `/docs/components/option-list.md` on the kit site
+
+### Usage
+
+```tsx
+import {
+  OptionList,
+  OptionListDescription,
+  OptionListItem,
+  OptionListTitle,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx
+<OptionList aria-label="Store" onValueChange={(value) => console.log(value)}>
+  <OptionListItem value="file">
+    <OptionListTitle>One file</OptionListTitle>
+    <OptionListDescription>No server to run.</OptionListDescription>
+  </OptionListItem>
+</OptionList>
+```
+
+### Composition
+
+```text
+OptionList
+└── OptionListItem
+    ├── OptionListTitle
+    └── OptionListDescription
+```
+
+Put it straight into a [Card](data-display.md#card) after the header, without `CardContent`: the rows reach the card’s edges. It also closes the space under itself, at the end of a card as before a `CardFooter`.
+
 ## Switch
 
 Turns a setting on or off, and the change takes effect at once.

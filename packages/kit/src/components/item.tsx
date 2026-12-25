@@ -103,7 +103,8 @@ const itemVariants = cva(
 /**
  * A row of media, content and actions. `interactive` is for an Item that is one target as a whole
  * and reads as a card (a ticket on a board): it takes Card's interactive recipe, the ring
- * at rest and the hover wash under the pointer.
+ * at rest and the hover wash under the pointer. `data-disabled` dims its text, and
+ * `data-highlight`, set for a moment, rings the row that a link or a search result led to.
  */
 function Item({
   className,
@@ -146,6 +147,30 @@ function Item({
         {element}
       </div>
     </ItemListContext.Provider>
+  )
+}
+
+/**
+ * An Item that is one button as a whole: a row that opens what it names, over the page or beside it.
+ * A row that leads to a page is a link instead (`<Item render={<Link />}>`). Its props are the
+ * button's. In a list, wrap the rows in GlideHighlight for the hover fill.
+ */
+function ItemButton({
+  variant,
+  size,
+  className,
+  children,
+  ...props
+}: React.ComponentProps<"button"> & VariantProps<typeof itemVariants>) {
+  return (
+    <Item
+      variant={variant}
+      size={size}
+      className={cn("text-start", className)}
+      render={<button type="button" {...props} />}
+    >
+      {children}
+    </Item>
   )
 }
 
@@ -227,7 +252,20 @@ function ItemDescription({ className, ref, ...props }: React.ComponentProps<"p">
   )
 }
 
-const ItemActions = part("div", "pk-item-actions", "flex items-center")
+/**
+ * The row's controls, at its end. In a narrow InsetGroup they go under the text; `beside` keeps a
+ * short button at the row's end there too.
+ */
+function ItemActions({ beside, className, ...props }: React.ComponentProps<"div"> & { beside?: boolean }) {
+  return (
+    <div
+      data-slot="item-actions"
+      data-beside={beside ? "" : undefined}
+      className={cn("pk-item-actions flex items-center", className)}
+      {...props}
+    />
+  )
+}
 
 /**
  * The end of a row that only leads somewhere (the whole Item is the link): the count or the date
@@ -248,6 +286,7 @@ const ItemFooter = part("div", "pk-item-footer", "flex basis-full items-center j
 
 export {
   Item,
+  ItemButton,
   ItemMedia,
   ItemContent,
   ItemActions,

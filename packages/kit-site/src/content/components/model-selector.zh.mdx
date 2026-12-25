@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:1c1e73d21d80 */}
+{/* en: sha256:866417354f69 */}
 
 <ComponentPreview
   name="model-selector-demo"
@@ -102,7 +102,7 @@ ModelSelector
 
 ## 标志 \{#logos\}
 
-组件库不自带品牌标志。用 `src` 或 `ModelSelectorLogo` 的子元素传入；没有时绘制一个通用的 Provider 图标（方盒），所有 Provider 相同，不显示字母。
+组件库不自带品牌标志。用 `ModelSelectorLogo` 的 `src`、`mark`（单色标志的路径）或子元素传入；没有时绘制一个通用的 Provider 图标（方盒），所有 Provider 相同，不显示字母。
 
 模型旁显示它的开发者的标志，不论由哪个 Provider 提供。由多个 Provider 提供的模型，用 `ModelSelectorLogoGroup`。
 
@@ -157,6 +157,7 @@ ModelSelector
 | --- | --- | --- | --- |
 | `provider` | `string` | - | Provider 的名称，写入 `data-provider`，不会绘制出来。 |
 | `src` | `string` | - | 标志的图片 URL。 |
+| `mark` | `{ path: string; color?: string \| null }` | - | 单一路径的标志，画在 24 × 24 的框里，与 Simple Icons 的画法相同。不传 `color` 时用文字的颜色。 |
 
 ### ModelSelectorLogoGroup
 

@@ -61,10 +61,9 @@
  * While a Task is running the input stays enabled and the box keeps ONE action button:
  * an empty composer shows Stop (abort), and typing turns that same button into Send, which
  * follows the remembered mid-run send mode — steer (delivered between turns as a
- * [user_steering] user message) or queue-as-follow-up — chosen from the "+" menu's settings
- * rows (available in draft state too, a preference of the account); sending is disabled with a
- * reason shown while compacting. The same rows hold "Upload original images", which decides how
- * the images picked next are sent (upload-original.ts).
+ * [user_steering] user message) or queue-as-follow-up — set under Settings › Chat & notifications,
+ * as is whether the images picked next go as they are (web/src/lib/sending-prefs.ts); sending is
+ * disabled with a reason shown while compacting.
  * Renders only the box and its row: outer positioning such as bottom-docking or vertical
  * centering is decided by the page.
  *
@@ -121,7 +120,6 @@ import {
   ImageIcon,
   PaperclipIcon,
   RefreshCwIcon,
-  SlidersHorizontalIcon,
   SquareIcon,
   TriangleAlertIcon,
   XIcon,
@@ -161,17 +159,11 @@ import {
   CommandList,
   DropdownMenuCheckboxItem,
   DropdownMenuItem,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
   DropdownMenuSeparator,
-  DropdownMenuSub,
-  DropdownMenuSubContent,
-  DropdownMenuSubTrigger,
   Field,
   FieldDescription,
   FieldError,
   FieldLabel,
-  InfoPopover,
   Input,
   Item,
   ItemContent,
@@ -236,6 +228,8 @@ import {
   useKeepCornerClear,
   useLocale,
   useSendShortcut,
+  useSteerMode,
+  useUploadOriginal,
   rememberRecentModel,
   useProjectIfAny,
 } from "@prismshadow/penguin-web/internal";
@@ -260,6 +254,7 @@ import type {
   Chord,
   ComposerReference,
   DraftUploads,
+  IntakeContext,
   IntakeRefusal,
   OutsideWords,
   PermissionPick,
@@ -306,6 +301,7 @@ import { isStopAction, midRunAction } from "./composer-send";
 import { composerNotice } from "./composer-notice";
 import { focusAfterSend, useComposerAutoFocus } from "./composer-autofocus";
 import { useTypeAhead } from "./type-ahead";
+import type { HeldDraft } from "./session-box-draft";
 import { RefusedHandoffDetails, RefusedHandoffNotice } from "./refused-handoff-notice";
 import { FileDropZone } from "./drop-zone";
 import { Presence, FadeSwap } from "./presence";
@@ -319,9 +315,6 @@ import {
   QueuedSteering,
   queuedWords,
 } from "./queued-steering";
-import { readSteerMode, writeSteerMode } from "./steer-mode";
-import type { SteerMode } from "./steer-mode";
-import { imageQualityOf, useUploadOriginal } from "./upload-original";
 import {
   clearComposerUiSnapshot,
   ensureSessionUiSnapshot,
@@ -543,56 +536,6 @@ function SlashList({
   );
 }
 
-/**
- * The mid-run send mode, as a submenu at the foot of the "+" menu: Steer (default) / Queue as a
- * follow-up / Interrupt, each with what it does under its name. Picking one keeps the menu open
- * — it is a setting, not an action — and it is never disabled: the preference is settable
- * before and during a run.
- */
-function SteerModeMenu({
-  steerMode,
-  onChangeSteerMode,
-}: {
-  steerMode: SteerMode;
-  onChangeSteerMode: (mode: SteerMode) => void;
-}) {
-  const modes: { mode: SteerMode; label: string; hint: string }[] = [
-    { mode: "steer", label: S.chat.steerModeSteer, hint: S.chat.steerModeSteerHint },
-    { mode: "followup", label: S.chat.steerModeFollowUp, hint: S.chat.steerModeFollowUpHint },
-    { mode: "interrupt", label: S.chat.steerModeInterrupt, hint: S.chat.steerModeInterruptHint },
-  ];
-  const current = modes.find((m) => m.mode === steerMode) ?? modes[0]!;
-  return (
-    <DropdownMenuSub>
-      <DropdownMenuSubTrigger>
-        <SlidersHorizontalIcon className="text-muted-foreground" />
-        <span className="min-w-0 flex-1">{S.chat.steerModeLabel}</span>
-        <span className="ml-3 text-xs text-muted-foreground">{current.label}</span>
-      </DropdownMenuSubTrigger>
-      <DropdownMenuSubContent className="w-72">
-        <DropdownMenuRadioGroup
-          value={steerMode}
-          onValueChange={(value) => onChangeSteerMode(value as SteerMode)}
-        >
-          {modes.map((m) => (
-            <DropdownMenuRadioItem
-              key={m.mode}
-              value={m.mode}
-              closeOnClick={false}
-              className="items-start"
-            >
-              <span className="flex min-w-0 flex-1 flex-col">
-                <span>{m.label}</span>
-                <span className="text-xs text-pretty text-muted-foreground">{m.hint}</span>
-              </span>
-            </DropdownMenuRadioItem>
-          ))}
-        </DropdownMenuRadioGroup>
-      </DropdownMenuSubContent>
-    </DropdownMenuSub>
-  );
-}
-
 const ESCAPE: Chord = { code: "Escape", mod: false, ctrl: false, alt: false, shift: false };
 
 /** A toolbar control named only by its icon: the accessible name, and the same words on hover. */
@@ -614,49 +557,6 @@ function ToolbarTip({
         {keys !== undefined && <ChordKbd chord={keys} />}
       </TooltipContent>
     </Tooltip>
-  );
-}
-
-/**
- * "Upload original images", the "+" menu's second settings row: the image icon, the name with
- * its "?" and the check. What turning it on changes sits behind the "?" (a hover opens it, a
- * click pins it; a tap on a touch screen), never as a line under the name; a pick on the name
- * flips it. A pick commits at once and keeps the menu open (a setting, not an action); it is
- * settable before and during a run and applies to the images picked after it.
- */
-function UploadOriginalRow({ on, onChange }: { on: boolean; onChange: (on: boolean) => void }) {
-  // The "?" is its own control inside the row: a press on it opens the explanation and must not
-  // reach the menu item, which would flip the setting.
-  const keep = (e: { stopPropagation: () => void }) => e.stopPropagation();
-  return (
-    <DropdownMenuCheckboxItem
-      checked={on}
-      onCheckedChange={(checked) => onChange(checked)}
-      closeOnClick={false}
-      aria-description={S.chat.uploadOriginalInfo}
-    >
-      <ImageIcon className="text-muted-foreground" />
-      {/* The name, then its "?" right after it (a "?" sits after its title). */}
-      <span className="flex min-w-0 flex-1 items-center gap-1.5">
-        {S.chat.uploadOriginal}
-        <InfoPopover
-          subject={S.chat.uploadOriginal}
-          // A menu opened with the mouse gives the focus to the first control in it that Tab reaches:
-          // this one lit its row, and Enter then flipped the setting.
-          tabIndex={-1}
-          side="right"
-          contentClassName="max-w-72"
-          onClick={keep}
-          onPointerDown={keep}
-          onPointerUp={keep}
-          onMouseDown={keep}
-          onMouseUp={keep}
-          onKeyDown={keep}
-        >
-          {S.chat.uploadOriginalInfo}
-        </InfoPopover>
-      </span>
-    </DropdownMenuCheckboxItem>
   );
 }
 
@@ -714,10 +614,12 @@ interface PlusMenuItem {
   /** A Lucide icon, or a mark of its own (a plugin's icon). */
   icon: ReactNode;
   label: string;
-  /** A line under the name, only where it adds what the name does not say (a consequence). */
+  /** What a mode does, a line under its name. */
   desc?: string;
-  /** Whether the entry is currently engaged (rendered with a check mark; picking toggles). */
-  active: boolean;
+  /** A few words at the row's end: how the model at hand takes it, or that it can't. */
+  note?: string;
+  /** Whether a mode is on: it has a check mark, and picking it switches it. What is added has none. */
+  active?: boolean;
   /** Grayed out and inert (e.g. goal mode while a run is in progress); the menu still opens. */
   disabled?: boolean;
   /** Opens a list of its own, which takes the keyboard; after any other pick the text has it. */
@@ -730,21 +632,19 @@ interface PlusMenuItem {
 }
 
 /**
- * The composer's "+" extension menu: a general-purpose entry point for input add-ons (uploads,
- * goal mode, the Agent's composer modes) plus input settings (`footer`: the mid-run send mode and "Upload original images").
- * Data-driven — the caller passes the item list and footer; the menu itself knows nothing about
- * the entries. The button is never disabled: settings must stay reachable during a run, so
- * unavailable *items* gray out individually instead.
+ * The message box's "+": what can be added to the message, one line each, then the modes it can be
+ * sent in, each with what it does. It holds actions only: how messages are sent is under Settings ›
+ * Chat & notifications. The button is never disabled: an entry that can't be used now is grey by itself.
  */
 function PlusMenu({
   items,
-  footer,
+  modes,
   direction = "up",
   triggerRef,
   returnFocus,
 }: {
   items: PlusMenuItem[];
-  footer?: ReactNode;
+  modes: PlusMenuItem[];
   direction?: "up" | "down";
   triggerRef?: RefObject<HTMLButtonElement | null>;
   /** The text of the message, which has the keyboard once an entry is picked. */
@@ -752,9 +652,46 @@ function PlusMenu({
 }) {
   // The entry picked: closed without one, the menu gives the keyboard back to its button.
   const pickedRef = useRef<PlusMenuItem | null>(null);
-  // An entry is a toggle checked while engaged, or opens a list of its own (Skills, whose picks
-  // are the chips over the text). A pick closes the menu as it acts — an upload entry opens the file dialog, which must happen inside the click. A description, where
-  // an entry has one, sits under the name, muted.
+  // A pick closes the menu as it acts: an upload entry opens the file dialog, which must happen
+  // inside the click.
+  const row = (item: PlusMenuItem) => {
+    const trailing = item.trailing ?? item.note;
+    const props = {
+      disabled: item.disabled ?? false,
+      closeOnClick: true,
+      className: item.desc === undefined ? undefined : "items-start",
+      onClick: () => {
+        pickedRef.current = item;
+        item.onSelect();
+      },
+      children: (
+        <>
+          {/* One width for every mark, a plugin's own too, so the names stand in one line. */}
+          <span className="flex h-lh w-4 shrink-0 items-center justify-center text-muted-foreground">
+            {item.icon}
+          </span>
+          <span className="flex min-w-0 flex-1 flex-col">
+            <span className={item.offer ? "text-muted-foreground" : undefined}>{item.label}</span>
+            {item.desc !== undefined && (
+              <span className="text-xs text-pretty text-muted-foreground">{item.desc}</span>
+            )}
+          </span>
+          {trailing !== undefined && (
+            <span className="ml-2 shrink-0 text-xs text-muted-foreground">{trailing}</span>
+          )}
+        </>
+      ),
+    };
+    return item.active === undefined ? (
+      <DropdownMenuItem
+        key={item.key}
+        {...(item.opens ? { "aria-haspopup": "dialog" as const } : {})}
+        {...props}
+      />
+    ) : (
+      <DropdownMenuCheckboxItem key={item.key} checked={item.active} {...props} />
+    );
+  };
   return (
     <PromptInputActionMenu
       onOpenChange={(open) => {
@@ -766,53 +703,16 @@ function PlusMenu({
       </ToolbarTip>
       <PromptInputActionMenuContent
         side={direction === "up" ? "top" : "bottom"}
-        className="w-80 max-w-[calc(100vw-2rem)]"
+        className="w-72"
         finalFocus={(by) => {
           if (pickedRef.current?.opens) return false;
           // A tap leaves the on-screen keyboard down.
           return pickedRef.current && by !== "touch" ? returnFocus.current : true;
         }}
       >
-        {items.map((item) => {
-          const row = {
-            disabled: item.disabled ?? false,
-            closeOnClick: true,
-            className: "items-start",
-            onClick: () => {
-              pickedRef.current = item;
-              item.onSelect();
-            },
-            children: (
-              <>
-                <span className="mt-0.5 flex size-4 shrink-0 items-center justify-center text-muted-foreground [&_svg]:size-4">
-                  {item.icon}
-                </span>
-                <span className="flex min-w-0 flex-1 flex-col">
-                  <span className={item.offer ? "text-muted-foreground" : undefined}>
-                    {item.label}
-                  </span>
-                  {item.desc !== undefined && (
-                    <span className="text-xs text-pretty text-muted-foreground">{item.desc}</span>
-                  )}
-                </span>
-                {item.trailing !== undefined && (
-                  <span className="ml-2 shrink-0 text-xs">{item.trailing}</span>
-                )}
-              </>
-            ),
-          };
-          return item.opens ? (
-            <DropdownMenuItem key={item.key} aria-haspopup="dialog" {...row} />
-          ) : (
-            <DropdownMenuCheckboxItem key={item.key} checked={item.active} {...row} />
-          );
-        })}
-        {footer !== undefined && (
-          <>
-            <DropdownMenuSeparator />
-            {footer}
-          </>
-        )}
+        {items.map(row)}
+        <DropdownMenuSeparator />
+        {modes.map(row)}
       </PromptInputActionMenuContent>
     </PromptInputActionMenu>
   );
@@ -1178,6 +1078,7 @@ export function ChatInput({
   onHandoff,
   initialText,
   outsideWords,
+  onTakeOver,
   alreadySent = null,
   onAlreadySent,
   onTextChange,
@@ -1468,6 +1369,8 @@ export function ChatInput({
   initialText?: string | undefined;
   /** What other devices and windows write into the same draft. */
   outsideWords?: OutsideWords;
+  /** The box goes on with the draft of a stand-in, whose text it is given next (type-ahead.ts). */
+  onTakeOver?: (held: HeldDraft) => void;
   /**
    * A message still in the box that the conversation turned out to have (sent-draft.ts,
    * `arrivedHere`): it leaves, and `onAlreadySent` drops the host's stored copy.
@@ -1679,7 +1582,7 @@ export function ChatInput({
   useComposerAutoFocus(textareaRef, autoFocus === true);
   // What was typed for this conversation before its composer was on screen.
   const pageSession = usePageSession();
-  const draftRef = useRef({ isEmpty: true, send: async () => {} });
+  const draftRef = useRef({ isEmpty: true, send: async () => {}, takeOver: onTakeOver });
   useTypeAhead(
     textareaRef,
     rootRef,
@@ -1933,17 +1836,10 @@ export function ChatInput({
   //
   // Mid-run send mode (owner directive): the user chooses between "steer" (delivered mid-run
   // as a [user_steering] input) and "follow-up" (held server-side and auto-sent as an ordinary
-  // next task once this run finishes). Set from the "+" menu's settings row — available in
-  // draft state and active sessions alike — and **remembered** across sessions, reloads and
-  // browsers (a preference of the account, see steer-mode.ts).
-  const [steerMode, setSteerModeState] = useState<SteerMode>(() => readSteerMode());
-  const setSteerMode = (mode: SteerMode): void => {
-    setSteerModeState(mode);
-    writeSteerMode(mode);
-  };
-  // "Upload original images" (upload-original.ts): how the images picked from now on are sent,
-  // a preference of the account switched in the same settings rows.
-  const [uploadOriginal, setUploadOriginal] = useUploadOriginal();
+  // next task once this run finishes). Set under Settings › Chat & notifications, a
+  // preference of the account like the way pictures are sent.
+  const steerMode = useSteerMode();
+  const uploadOriginal = useUploadOriginal();
   const followUpMode = steerMode === "followup" && onQueueFollowUp !== undefined;
   const interruptMode = steerMode === "interrupt" && onInterruptSend !== undefined;
   // Which of the two channels this draft can use, or Stop when neither will take it — the whole
@@ -3088,7 +2984,7 @@ export function ChatInput({
     }
     await sendNormal();
   };
-  draftRef.current = { isEmpty: !draftHasContent, send };
+  draftRef.current = { isEmpty: !draftHasContent, send, takeOver: onTakeOver };
 
   /**
    * Applies a history step: the recalled text goes through the normal draft path
@@ -3228,11 +3124,11 @@ export function ChatInput({
    * What the tray needs from this composer at intake: where it uploads, the limits, the toast,
    * and how the images are sent ("Upload original images" as it stands now).
    */
-  const intake = () => ({
+  const intake = (): IntakeContext => ({
     server: machineId,
     limits: uploadLimits,
-    refuse: (refusal: IntakeRefusal) => toastError(refusalText(refusal)),
-    quality: imageQualityOf(uploadOriginal),
+    refuse: (refusal) => toastError(refusalText(refusal)),
+    quality: uploadOriginal ? "original" : "normalized",
   });
 
   const addFiles = (files: Iterable<File>) => {
@@ -3616,8 +3512,6 @@ export function ChatInput({
     toggleGoal,
     flipSwitch,
     installSwitch,
-    setSteerMode,
-    setUploadOriginal,
     onChangePermission,
     toggleSkill,
     onChangeCompactionLimit,
@@ -3645,8 +3539,6 @@ export function ChatInput({
     toggleGoal,
     flipSwitch,
     installSwitch,
-    setSteerMode,
-    setUploadOriginal,
     onChangePermission,
     toggleSkill,
     onChangeCompactionLimit,
@@ -4162,16 +4054,14 @@ export function ChatInput({
                     key: "image",
                     icon: <ImageIcon />,
                     label: S.chat.uploadImage,
-                    ...(vision ? {} : { desc: S.chat.imagesAsPathHint }),
-                    active: hasImages,
+                    ...(vision ? {} : { note: S.chat.imagesAsFileNote }),
                     onSelect: () => imageInputRef.current?.click(),
                   },
                   {
                     key: "file",
                     icon: <PaperclipIcon />,
                     label: S.chat.uploadFile,
-                    ...(audio ? { desc: S.chat.uploadFileAudioDesc } : {}),
-                    active: hasAttachments,
+                    ...(audio ? { note: S.chat.uploadFileAudioNote } : {}),
                     disabled: goalOn,
                     onSelect: () => attachmentInputRef.current?.click(),
                   },
@@ -4179,8 +4069,7 @@ export function ChatInput({
                     key: "record",
                     icon: <AudioLinesIcon />,
                     label: S.chat.recordAudio,
-                    ...(audio ? {} : { desc: S.chat.recordAudioUnsupported }),
-                    active: false,
+                    ...(audio ? {} : { note: S.chat.recordAudioUnsupported }),
                     disabled: !audio || busy || capturing,
                     onSelect: () => void liveRef.current.record(),
                   },
@@ -4188,11 +4077,12 @@ export function ChatInput({
                     key: "skills",
                     icon: <BookOpenIcon />,
                     label: S.chat.skillsSelect,
-                    active: selectedSkills.length > 0,
                     disabled: running || compacting || busy,
                     opens: true,
                     onSelect: () => setSkillsOpen(true),
                   },
+                ]}
+                modes={[
                   {
                     key: "goal",
                     icon: <GoalIcon />,
@@ -4217,7 +4107,6 @@ export function ChatInput({
                       icon: modeIcon(mode.icon, 16),
                       label: mode.title,
                       desc: mode.description,
-                      active: false,
                       offer: true,
                       trailing: mode.installing ? (
                         <span className="text-muted-foreground">{S.chat.switchInstalling}</span>
@@ -4231,18 +4120,6 @@ export function ChatInput({
                     }),
                   ),
                 ]}
-                footer={
-                  <>
-                    <SteerModeMenu
-                      steerMode={steerMode}
-                      onChangeSteerMode={(m) => liveRef.current.setSteerMode(m)}
-                    />
-                    <UploadOriginalRow
-                      on={uploadOriginal}
-                      onChange={(on) => liveRef.current.setUploadOriginal(on)}
-                    />
-                  </>
-                }
                 direction={direction}
                 triggerRef={plusRef}
                 returnFocus={textareaRef}
@@ -4309,15 +4186,11 @@ export function ChatInput({
       variant,
       vision,
       audio,
-      hasImages,
-      hasAttachments,
       goalOn,
       running,
       compacting,
       busy,
       switches,
-      steerMode,
-      uploadOriginal,
       direction,
       onItsWay,
       waitLabel,

@@ -8,8 +8,8 @@
  * - And when the width changes in the middle of such a movement, the line the reader is at stays, and
  *   from then on the word.
  * - And when older messages come in above as the scroll ends, the word is known all the same.
- * - And when a notice above the page has gone since the scroll ended, the word stays at the next
- *   width too.
+ * - And when a notice above the page goes after the scroll ended, the word stays, then and at the
+ *   next width.
  *
  * Counted, not timed: the time of a step depends on the machine and on what else runs there.
  */
@@ -221,7 +221,6 @@ test("the word stays at a new width after a notice above has gone", async ({ pag
   await expect(notice).toHaveCount(0);
   await page.waitForTimeout(800);
   expect(top - (await topOf()), "the notice took room").toBeGreaterThan(20);
-  // How far the notice itself takes the text along is notice-reading-place.test.ts's to say.
   const was = await page.evaluate(() => window.__reader.placeOf());
   const off = [];
   for (const width of [760, 1180]) {
@@ -230,5 +229,6 @@ test("the word stays at a new width after a notice above has gone", async ({ pag
     off.push((await page.evaluate(() => window.__reader.placeOf())) - was);
   }
   console.log("SCROLL NOTICE", JSON.stringify({ was, off, notice: was - before }));
+  expect(Math.abs(was - before), "how far the notice took it").toBeLessThanOrEqual(1);
   for (const far of off) expect(Math.abs(far), "how far the word went").toBeLessThanOrEqual(1);
 });

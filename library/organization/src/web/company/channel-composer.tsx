@@ -164,8 +164,8 @@ export function ChannelComposer({
   const [named, setNamed] = useState(names);
   if (named !== names) {
     setNamed(names);
-    if (initialText !== "" && draftWireText(draft) === initialText) {
-      const next = draftFromWire(initialText, labelOf);
+    const next = draftFromWire(initialText, labelOf);
+    if (next.text !== text && draftWireText(draft) === initialText) {
       setDraftState(next);
       setCaret(next.text.length);
     }

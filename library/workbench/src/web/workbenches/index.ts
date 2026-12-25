@@ -1,3 +1,5 @@
+export { AppOpening } from "./app-opening";
+
 export { WorkbenchFrame } from "./workbench-frame";
 
 export { useAppPageTab } from "./use-app-page-tab";
