@@ -477,6 +477,8 @@ test("previous and next turns retain the original child through another send and
 }) => {
   test.setTimeout(120_000);
   const { sessionId } = await provisionSession(page, "childturnreader");
+  // Its last part reads the panel in English, and leaves the account so for whoever runs it again.
+  await setAccountPrefs(page.request, { lang: "zh" });
   await page.goto(`${BASE}/chat/${sessionId}`);
   const parent = page.locator(`[data-workspace-page="chat:${sessionId}"]`);
   const graph = page.getByRole("group", { name: "调用关系" });
