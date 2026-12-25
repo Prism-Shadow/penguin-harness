@@ -3,7 +3,7 @@
 - **Date:** 2026-12-25
 - **Type:** feature
 - **Scope:** `plugins/evolve`, `packages/docs`
-- **PR:** PR_URL
+- **PR:** [#2537](https://github.com/Prism-Shadow/penguin-harness/pull/2537)
 
 [English](2026-12-25-rsi-situations.md)
 
