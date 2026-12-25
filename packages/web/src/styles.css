@@ -65,11 +65,9 @@
   }
 }
 
-/* Tailwind scans the Vite root only: the package's components carry class strings too. The test
-   helpers are excluded, so the class patterns they spell never enter the app's sheet. */
-@source "../../ui/src";
-@source not "../../ui/src/testing";
-/* A shipped plugin's web half is compiled with the app (plugin-web.gen.ts) and keeps its source
+/* Tailwind scans the Vite root only. The old library's classes are not the app's: a plugin that
+   draws with it brings a sheet of its own (older-plugins/older-utilities.css).
+   A shipped plugin's web half is compiled with the app (plugin-web.gen.ts) and keeps its source
    under its package's src/web/, and so does each domain's (library/<domain>/src/web/), so their
    class strings are scanned there; the gallery's frames load this same entry and are covered by
    it as well. Both are file globs: a pattern with a wildcard is matched against file paths, so a

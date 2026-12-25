@@ -7,6 +7,9 @@
  */
 @import "../../../web/src/styles.css";
 @source "../../../web/src";
+/* The app's sheet leaves the old library out; what is framed here still draws with it. */
+@source "../../../ui/src";
+@source not "../../../ui/src/testing";
 /* The moved library web halves' markup the boards read carries class strings too. */
 @source "../../../../library/machine/src/web";
 @source "../../../../library/sandbox/src/web";

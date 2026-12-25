@@ -3,8 +3,8 @@
  *
  * Tailwind writes a utility into the sheet only when it finds the class string in a file it
  * scans. Its Vite plugin scans the app's own root by itself; everything else the app compiles in —
- * the shared UI package, each plugin's web half (`plugins/<name>/src/web/`) and each domain's
- * (`library/<domain>/src/web/`) — is reached only through an `@source` line of the sheet. A line
+ * each plugin's web half (`plugins/<name>/src/web/`) and each domain's (`library/<domain>/src/web/`)
+ * — is reached only through an `@source` line of the sheet. A line
  * whose pattern matches no file is not an error to Tailwind: it scans nothing, and every class
  * used only behind it silently leaves the sheet (a wildcard pattern naming directories, such as
  * `plugins/<wildcard>/src/web`, did exactly that, and the Task Manager's wider-screen column
@@ -13,9 +13,12 @@
  * Given the sheet compiled the way the app's Vite plugin compiles it, and Tailwind's own scanner
  * built over the sources the sheet declares:
  * - when each declared source is scanned on its own, it finds at least one file;
- * - when the declared sources are scanned together, every TypeScript file of the UI package (bar
- *   the test helpers the sheet excludes), of every plugin web half and of every domain web half is
- *   among the scanned files, but for the tests beside them;
+ * - when the declared sources are scanned together, every TypeScript file of every plugin web half
+ *   and of every domain web half is among the scanned files, but for the tests beside them, and no
+ *   file of the old library (packages/ui);
+ * - the sheet that only plugins built with the old library bring (older-utilities.css) scans that
+ *   library, and all the app's sheet scans, so that sheet alone decides between two utilities: a
+ *   wide screen's padding wins over the plain one, whichever of the two only one side uses.
  * - when the app's own root is scanned with them, no test or spec is among the scanned files.
  */
 import { readFileSync, realpathSync } from "node:fs";
@@ -27,6 +30,7 @@ import { describe, expect, it } from "vitest";
 import { REPO_ROOT, expectEveryRootScanned, scanSources } from "./helpers/roots";
 
 const ENTRY = fileURLToPath(new URL("../src/styles.css", import.meta.url));
+const OLDER = fileURLToPath(new URL("../src/older-plugins/older-utilities.css", import.meta.url));
 
 /** Tests and the UI package's test helpers: the sheet leaves them out on purpose (`@source not`). */
 const isTest = (id: string): boolean =>
@@ -38,10 +42,10 @@ interface Source {
   readonly negated: boolean;
 }
 
-/** The sources the sheet declares, as the compiler reads them from its `@source` lines. */
-async function declaredSources(): Promise<readonly Source[]> {
-  const compiler = await compile(readFileSync(ENTRY, "utf8"), {
-    base: dirname(ENTRY),
+/** The sources a sheet declares, as the compiler reads them from its `@source` lines. */
+async function declaredSources(entry = ENTRY): Promise<readonly Source[]> {
+  const compiler = await compile(readFileSync(entry, "utf8"), {
+    base: dirname(entry),
     onDependency: () => {},
   });
   return compiler.sources;
@@ -76,15 +80,26 @@ describe("the Web App stylesheet's sources", () => {
     ).toEqual([]);
   });
 
-  it("scans every file of the UI package, the plugin web halves and the domain web halves", async () => {
+  it("scans every file of the plugin web halves and the domain web halves", async () => {
     const scanned = scannedFiles(await declaredSources());
     const scan = scanSources([".ts", ".tsx"]);
     expectEveryRootScanned(scan);
     const missed = scan.files
-      .filter((file) => file.root !== "web" && !isTest(file.id))
+      .filter((file) => file.root !== "web" && file.root !== "ui" && !isTest(file.id))
       .map((file) => file.id)
       .filter((id) => !scanned.has(id));
     expect(missed, "files the app compiles in that the stylesheet never scans").toEqual([]);
+  });
+
+  it("leaves the old library to the sheet its plugins bring, which has the app's classes too", async () => {
+    const app = scannedFiles(await declaredSources());
+    const older = scannedFiles(await declaredSources(OLDER));
+    expect([...app].filter((id) => id.startsWith("packages/ui/"))).toEqual([]);
+    expect([...app].filter((id) => !older.has(id))).toEqual([]);
+    const missed = scanSources([".ts", ".tsx"])
+      .files.filter((file) => file.root === "ui" && !isTest(file.id) && !older.has(file.id))
+      .map((file) => file.id);
+    expect(missed).toEqual([]);
   });
 
   it("scans no test, so that a class named only by one stays out of the app", async () => {
@@ -93,5 +108,26 @@ describe("the Web App stylesheet's sources", () => {
     const scanned = [...scannedFiles([root, ...(await declaredSources())])];
     expect(scanned).toContain("packages/web/src/main.tsx");
     expect(scanned.filter(isTest)).toEqual([]);
+  });
+
+  it("decides between two utilities in one sheet, for an old part and for a screen", async () => {
+    // Given each pair, the first used by both sides and the second by one, or by none yet.
+    const pairs = [
+      ["px-2", "sm:px-4"],
+      ["hidden", "md:flex"],
+      ["opacity-0", "hover:opacity-100"],
+    ] as const;
+    const compiler = await compile(readFileSync(OLDER, "utf8"), {
+      base: dirname(OLDER),
+      onDependency: () => {},
+    });
+    const css = compiler.build(pairs.flat());
+    // Both stand in the layer that outranks the app's own utilities, the second one later.
+    const layer = css.slice(css.indexOf("@layer older-utilities {"));
+    for (const [plain, special] of pairs) {
+      const at = (name: string) => layer.indexOf(`.${name.replaceAll(":", "\\:")} {`);
+      expect(at(plain), plain).toBeGreaterThan(0);
+      expect(at(special), special).toBeGreaterThan(at(plain));
+    }
   });
 });
