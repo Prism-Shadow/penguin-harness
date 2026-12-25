@@ -4883,6 +4883,8 @@ export class SessionsModule {
   @Use() private readonly messagingRepo!: MessagingBindings;
   /** Company-mode caches: which organization owns a Session (read at every command spawn). */
   @Use() private readonly orgCache!: OrgCache;
+  /** Telemetry, for the task.accept/session.load spans and the memory snapshot; optional — absent in a tree that stands none in. */
+  @Use() private readonly telemetry?: Telemetry;
   @Provide() manager!: Sessions;
   @Provide() sessionService!: SessionServiceIface;
   @Provide() env!: SessionEnv;
