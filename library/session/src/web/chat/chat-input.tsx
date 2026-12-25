@@ -360,7 +360,8 @@ function ComposerChip({ chip }: { chip: StagedChip }) {
       ) : (
         name
       )}
-      {chip.control}
+      {/* Not a direct child: the badge makes such a button the round one that takes the chip away. */}
+      {chip.control !== undefined && <span className="flex min-w-0">{chip.control}</span>}
       <Tooltip>
         <TooltipTrigger
           render={
