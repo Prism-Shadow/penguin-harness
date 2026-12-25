@@ -6,9 +6,9 @@
  * - Given the server refuses, the change is reported as failed, with no Undo to press.
  */
 import { createElement as h } from "react";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Toaster } from "@prismshadow/penguin-kit";
-import { toastStore } from "@prismshadow/penguin-ui";
+import { hearToasts } from "@prismshadow/penguin-web/test-helpers/toasts";
 import { S } from "@prismshadow/penguin-web/internal";
 import { changeCompactionLimit } from "@prismshadow/penguin-library-session/web/chat/session/change-compaction-limit";
 import { apiError, json, stubFetch } from "@prismshadow/penguin-web/test-helpers/fetch";
@@ -24,7 +24,6 @@ let refuses: boolean;
 beforeEach(() => {
   stored = shown = 300_000;
   refuses = false;
-  toastStore.setState({ items: [] });
   stubFetch(({ path, method, body }) => {
     if (path !== CONFIG || method !== "PUT" || refuses) return apiError(500, "internal");
     const { config } = body as { config: { compaction: { maxContextLength: number } } };
@@ -32,7 +31,10 @@ beforeEach(() => {
     return json({ config });
   });
 });
-afterEach(unmountAll);
+afterEach(async () => {
+  await unmountAll();
+  vi.restoreAllMocks();
+});
 
 const undo = () =>
   [...document.querySelectorAll("button")].find((b) => b.textContent.startsWith(S.common.undo));
@@ -56,14 +58,15 @@ describe("changing the compaction threshold", () => {
     await click(undo()!);
     await settle();
     expect([stored, shown]).toEqual([300_000, 300_000]);
-    expect(toastStore.getState().items.at(-1)?.text).toBe(S.chat.contextThresholdRestored("300k"));
+    expect(document.body.textContent).toContain(S.chat.contextThresholdRestored("300k"));
   });
 
   it("offers no Undo for a change the server refused", async () => {
     refuses = true;
+    const toasts = hearToasts();
     await expect(change(175_000)).rejects.toThrow();
     expect(shown).toBe(300_000);
-    expect(toastStore.getState().items.map((toast) => toast.kind)).toEqual(["error"]);
+    expect(toasts.map(([kind]) => kind)).toEqual(["error"]);
     expect(undo()).toBeUndefined();
   });
 });

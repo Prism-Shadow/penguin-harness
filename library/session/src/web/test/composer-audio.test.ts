@@ -15,7 +15,7 @@
 import { act, createElement as h, type ComponentProps } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router";
-import { Toaster } from "@prismshadow/penguin-ui";
+import { Toaster } from "@prismshadow/penguin-kit";
 import { AuthProvider, LocaleProvider, S } from "@prismshadow/penguin-web/internal";
 import { ChatInput } from "@prismshadow/penguin-library-session/web/chat/chat-input";
 import {

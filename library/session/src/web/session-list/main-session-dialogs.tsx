@@ -14,8 +14,9 @@ import {
   FieldDescription,
   FieldLabel,
   Input,
+  useFormDraft,
+  useGuardedClose,
 } from "@prismshadow/penguin-kit";
-import { useFormDraft, useGuardedClose } from "@prismshadow/penguin-ui";
 import { S, useCloseOutsidePages, workspaceLabel } from "@prismshadow/penguin-web/internal";
 
 import { draftSessionTitle } from "../chat";

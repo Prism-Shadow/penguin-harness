@@ -24,7 +24,7 @@
  */
 import { createElement as h } from "react";
 import { MemoryRouter } from "react-router";
-import { ComposerCard } from "@prismshadow/penguin-ui";
+import { PromptInputCover } from "@prismshadow/penguin-kit";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { HistoryStreamError } from "@prismshadow/penguin-server/api";
 import type { MachineInfo, MachinesResponse } from "@prismshadow/penguin-library-machine/contract";
@@ -146,12 +146,15 @@ function Conversation() {
         ? h(OfflineHistoryNote, { copy: offline.copy })
         : h("p", null, "live"),
     ),
-    h(ComposerCard, {
-      textarea: { defaultValue: "Look at the hooks cases" },
-      cover: offline
-        ? h(MachineCover, { projectId: "p", reading: offlineCover(offline), drafted: true })
-        : null,
-    }),
+    h(
+      PromptInputCover,
+      {
+        cover: offline
+          ? h(MachineCover, { projectId: "p", reading: offlineCover(offline), drafted: true })
+          : null,
+      },
+      h("textarea", { defaultValue: "Look at the hooks cases" }),
+    ),
   );
 }
 

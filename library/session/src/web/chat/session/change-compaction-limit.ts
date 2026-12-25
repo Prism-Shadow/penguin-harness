@@ -3,7 +3,7 @@
  * the button of the notice about a model that can't hold it. The setting is the Agent's and holds
  * in all its conversations: the line says so, with Undo to put the old value back.
  */
-import { toastSuccess } from "@prismshadow/penguin-ui";
+import { toast } from "@prismshadow/penguin-kit";
 import {
   S,
   api,
@@ -46,7 +46,7 @@ export async function changeCompactionLimit({
   await save(to);
   offerUndo(S.chat.contextThresholdChanged(humanizeTokens(from), humanizeTokens(to)), () =>
     save(from).then(
-      () => toastSuccess(S.chat.contextThresholdRestored(humanizeTokens(from))),
+      () => toast.success(S.chat.contextThresholdRestored(humanizeTokens(from))),
       () => {},
     ),
   );

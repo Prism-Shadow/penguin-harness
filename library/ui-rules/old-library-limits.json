@@ -24,7 +24,7 @@
   "themes/modern/recipes.css": 1,
   "toastAttention": 4,
   "toastError": 10,
-  "toastInfo": 9,
+  "toastInfo": 8,
   "toastStore": 1,
   "toastSuccess": 5,
   "useClipboardWriter": 1,
@@ -32,5 +32,8 @@
   "useGuardedClose": 5,
   "useUnsavedPrompt": 1,
   "watchEscLayers": 1,
-  "withdrawToast": 2
+  "withdrawToast": 2,
+  "guardLeave": 1,
+  "useSaving": 2,
+  "useUnsavedChanges": 2
 }

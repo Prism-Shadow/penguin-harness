@@ -13,8 +13,7 @@
  * - Given a draft on a machine, the permission menu's More… opens Settings › Agent access on that
  *   machine.
  */
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { toastStore } from "@prismshadow/penguin-ui";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ChatDefaultsDto } from "@prismshadow/penguin-server/api";
 import { S, onSettingsRequest } from "@prismshadow/penguin-web/internal";
 import { draftKey, saveDraft } from "@prismshadow/penguin-library-session/web";
@@ -64,7 +63,6 @@ const startsWith = (mode: "allow-all" | "always-ask"): ChatDefaultsDto => ({
   sandbox: { mode: "danger-full-access", network: "open", defaultApprovalMode: mode },
 });
 
-beforeEach(() => toastStore.setState({ items: [] }));
 afterEach(async () => {
   await unmountAll();
   localStorage.clear();
