@@ -3,8 +3,7 @@
  * (rfcs/PRFC-0024-cli-modules.md, "Shipped plugins' CLI modules"). One `@Component` contributes the
  * command to the CLI's `ShippedCommandsModule.commands`: the entry is its data half (its key and
  * one-line summary), the `@Bind(entry.id)` field its code half. The default export hands the CLI
- * the class, the table it boots against (`cli-ifaces.json`, generated over src/cli alone, so the
- * server table never carries this module) and the browser's own message group.
+ * the class, the package's unified table (`ifaces.json`) and the browser's own message group.
  *
  * The code reaches the host only through the core contract, the CLI face
  * (`@prismshadow/penguin-library-cli`) and the API's types (`@prismshadow/penguin-server/api`,
@@ -19,7 +18,7 @@ import type {
   CliModule,
 } from "@prismshadow/penguin-core/cli";
 import type { Command } from "commander";
-import table from "../../cli-ifaces.json" with { type: "json" };
+import table from "../../ifaces.json" with { type: "json" };
 import { registerBrowserCommand } from "./browser.js";
 import { browserEn, browserZh, type BrowserMessages } from "./browser.messages.js";
 

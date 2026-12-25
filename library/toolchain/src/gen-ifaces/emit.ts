@@ -20,6 +20,7 @@ export function formatTableJson(state: GenState): string {
     modules: sortKeys(state.manifests),
     ...(state.pluginDecl === null ? {} : { plugin: state.pluginDecl }),
     ...(state.browserDecl === null ? {} : { browser: state.browserDecl }),
+    ...(state.cliDecl === null ? {} : { cli: state.cliDecl }),
     ...(state.features !== undefined ? { features: sortKeys(state.features) } : {}),
     ...(state.byFeature !== undefined ? { byFeature: state.byFeature } : {}),
     ...(state.deps !== undefined ? { deps: state.deps } : {}),

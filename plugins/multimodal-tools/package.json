@@ -40,7 +40,6 @@
     "workbenches",
     "icon.svg",
     "ifaces.json",
-    "cli-ifaces.json",
     "LICENSE",
     "README.md",
     "README.zh.md",
@@ -50,7 +49,7 @@
     "access": "public"
   },
   "scripts": {
-    "build": "node ../../scripts/penguin-kit.mjs build --project tsconfig.server.json --sources src --exclude \"src/cli/**\" --out ifaces.json && node ../../scripts/penguin-kit.mjs build --project tsconfig.cli.json --sources src/cli --out cli-ifaces.json && tsup && node ../../scripts/penguin-kit.mjs docs --project tsconfig.server.json --project tsconfig.cli.json --sources src --out docs",
+    "build": "node ../../scripts/penguin-kit.mjs build --project tsconfig.json --sources src --out ifaces.json && tsup && node ../../scripts/penguin-kit.mjs docs --project tsconfig.json --sources src --out docs",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run"
   },

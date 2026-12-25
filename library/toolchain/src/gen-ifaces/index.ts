@@ -153,6 +153,7 @@ export function runGenIfaces(options: CliOptions, host: GenIfacesHost): void {
     manifests: {},
     pluginDecl: null,
     browserDecl: null,
+    cliDecl: null,
     ownPackage: undefined,
     moduleNameByClassName: new Map(),
     moduleNameBySymbol: new Map(),

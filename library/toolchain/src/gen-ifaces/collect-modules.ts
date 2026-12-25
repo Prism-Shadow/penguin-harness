@@ -147,34 +147,56 @@ export function collectPluginDeclaration(
         }
       }
       if (!isPlugin) continue;
-      // VS Code-style `browser` entry in package.json (or `exports["."].browser`):
-      // never scanned recursively — only the exact declared browser entry file is separated
-      // into the `browser` section of the single `ifaces.json`.
-      const browserEntryRaw = (() => {
+      // Separate declared secondary entry points (`browser` and `./cli`) from the default
+      // server `plugin` declaration so a package carries ONE unified `ifaces.json`.
+      const entryKind = (() => {
         const pkgFile = path.join(process.cwd(), "package.json");
         if (!fs.existsSync(pkgFile)) return null;
         try {
           const pkg = JSON.parse(fs.readFileSync(pkgFile, "utf8")) as {
             browser?: unknown;
-            exports?: Record<string, { browser?: unknown }>;
+            exports?: Record<string, unknown>;
           };
-          const raw =
+          const fileAbs = path.resolve(sf.fileName);
+          const rootExport = pkg.exports?.["."];
+          const browserRaw =
             typeof pkg.browser === "string"
               ? pkg.browser
-              : pkg.exports?.["."]?.browser && typeof pkg.exports["."].browser === "string"
-                ? pkg.exports["."].browser
+              : rootExport &&
+                  typeof rootExport === "object" &&
+                  typeof (rootExport as { browser?: unknown }).browser === "string"
+                ? (rootExport as { browser: string }).browser
                 : null;
-          if (typeof raw !== "string") return null;
-          return path.resolve(process.cwd(), raw) === path.resolve(sf.fileName) ? raw : null;
+          if (
+            typeof browserRaw === "string" &&
+            path.resolve(process.cwd(), browserRaw) === fileAbs
+          ) {
+            return { kind: "browser" as const, raw: browserRaw };
+          }
+          const cliExport = pkg.exports?.["./cli"];
+          const cliRaw =
+            typeof cliExport === "string"
+              ? cliExport
+              : cliExport && typeof cliExport === "object"
+                ? typeof (cliExport as { import?: unknown }).import === "string"
+                  ? (cliExport as { import: string }).import
+                  : typeof (cliExport as { default?: unknown }).default === "string"
+                    ? (cliExport as { default: string }).default
+                    : null
+                : null;
+          if (typeof cliRaw === "string" && path.resolve(process.cwd(), cliRaw) === fileAbs) {
+            return { kind: "cli" as const, raw: cliRaw };
+          }
+          return null;
         } catch {
           return null;
         }
       })();
-      if (browserEntryRaw !== null) {
-        const normalized = browserEntryRaw.startsWith("./")
-          ? browserEntryRaw
-          : `./${browserEntryRaw}`;
-        state.browserDecl = { entry: normalized, modules: lists.modules, replaces: lists.replaces };
+      if (entryKind !== null) {
+        const normalized = entryKind.raw.startsWith("./") ? entryKind.raw : `./${entryKind.raw}`;
+        const decl = { entry: normalized, modules: lists.modules, replaces: lists.replaces };
+        if (entryKind.kind === "browser") state.browserDecl = decl;
+        else state.cliDecl = decl;
         continue;
       }
       if (state.pluginDecl !== null) {

@@ -37,7 +37,6 @@
     "skills",
     "icon.svg",
     "ifaces.json",
-    "cli-ifaces.json",
     "LICENSE",
     "docs"
   ],
@@ -47,7 +46,7 @@
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run",
-    "build": "node ../../scripts/penguin-kit.mjs build --project tsconfig.server.json --sources src --out ifaces.json && node ../../scripts/penguin-kit.mjs build --project tsconfig.cli.json --sources src/cli --out cli-ifaces.json && tsup && node ../../scripts/penguin-kit.mjs docs --project tsconfig.server.json --project tsconfig.cli.json --project tsconfig.web.json --sources src --out docs"
+    "build": "node ../../scripts/penguin-kit.mjs build --project tsconfig.json --sources src --exclude \"src/web/**\" --out ifaces.json && tsup && node ../../scripts/penguin-kit.mjs docs --project tsconfig.json --project tsconfig.web.json --sources src --out docs"
   },
   "devDependencies": {
     "@prismshadow/penguin-core": "workspace:*",

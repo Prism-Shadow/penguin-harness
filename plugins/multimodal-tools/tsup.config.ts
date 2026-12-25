@@ -6,7 +6,6 @@ export default defineConfig({
   entry: ["src/index.ts"],
   format: ["esm"],
   target: "node24",
-  tsconfig: "tsconfig.server.json",
   clean: true,
   sourcemap: true,
 });

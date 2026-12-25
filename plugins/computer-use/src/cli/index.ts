@@ -6,7 +6,7 @@
 import { Bind, Component } from "@prismshadow/penguin-core/plugin";
 import type { CliCommandCode, CliCommandSummary, CliModule } from "@prismshadow/penguin-core/cli";
 import type { CliHostMessages } from "@prismshadow/penguin-library-cli";
-import table from "../../cli-ifaces.json" with { type: "json" };
+import table from "../../ifaces.json" with { type: "json" };
 import { computerCliCommand } from "./computer.js";
 
 @Component({

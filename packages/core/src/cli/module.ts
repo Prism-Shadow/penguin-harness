@@ -27,7 +27,7 @@ export interface CliModuleTable {
 export interface CliModule {
   /** The command classes: `@Component`s contributing to `ShippedCommandsModule.commands`. */
   readonly modules: readonly ModuleClass[];
-  /** The package's own generated table over its CLI sources (not the server table of its `.` entry). */
+  /** The package's generated interface table (`ifaces.json`, carrying its `cli` modules). */
   readonly ifaces: CliModuleTable;
   /**
    * The message groups the commands read, per language. The host adds the invocation's to the

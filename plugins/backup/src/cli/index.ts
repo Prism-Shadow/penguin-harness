@@ -2,7 +2,7 @@
  * `penguin backup` — the plugin's CLI half (`./cli`), the CLI module the CLI's build compiles in
  * (rfcs/PRFC-0024-cli-modules.md, "Shipped plugins' CLI modules"). One `@Component` contributes the
  * command to the CLI's `ShippedCommandsModule.commands`; the default export hands the CLI the
- * class, the table it boots against (`cli-ifaces.json`) and the command's own message group.
+ * class, the package's unified table (`ifaces.json`) and the command's own message group.
  *
  * The code reaches the host only through the core contract, the CLI face
  * (`@prismshadow/penguin-library-cli`) and the plugin's own wire types and driver.
@@ -15,7 +15,7 @@ import type {
   CliModule,
 } from "@prismshadow/penguin-core/cli";
 import type { Command } from "commander";
-import table from "../../cli-ifaces.json" with { type: "json" };
+import table from "../../ifaces.json" with { type: "json" };
 import { registerBackupCommand } from "./backup.js";
 import { backupEn, backupZh, type BackupMessages } from "./backup.messages.js";
 

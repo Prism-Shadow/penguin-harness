@@ -41,7 +41,6 @@
     "THIRD-PARTY-NOTICES.md",
     "icon.svg",
     "ifaces.json",
-    "cli-ifaces.json",
     "LICENSE",
     "docs"
   ],
@@ -51,7 +50,7 @@
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run --passWithNoTests",
-    "build": "node ../../scripts/penguin-kit.mjs build --project tsconfig.server.json --sources src --exclude \"src/cli/**\" --out ifaces.json && node ../../scripts/penguin-kit.mjs build --project tsconfig.cli.json --sources src/cli --out cli-ifaces.json && tsup && node ../../scripts/penguin-kit.mjs docs --project tsconfig.server.json --project tsconfig.cli.json --sources src --out docs",
+    "build": "node ../../scripts/penguin-kit.mjs build --project tsconfig.json --sources src --out ifaces.json && tsup && node ../../scripts/penguin-kit.mjs docs --project tsconfig.json --sources src --out docs",
     "smoke": "node scripts/smoke.mjs"
   },
   "devDependencies": {

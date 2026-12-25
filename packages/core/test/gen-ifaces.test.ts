@@ -522,6 +522,7 @@ describe("a plugin with both main and browser entries in one tsconfig", () => {
           browser: "./src/web/index.ts",
           exports: {
             ".": { import: "./dist/index.js" },
+            "./cli": "./src/cli/index.ts",
           },
         }),
       );
@@ -545,6 +546,7 @@ describe("a plugin with both main and browser entries in one tsconfig", () => {
         }),
       );
       fs.mkdirSync(path.join(dir, "src", "web"), { recursive: true });
+      fs.mkdirSync(path.join(dir, "src", "cli"), { recursive: true });
       fs.writeFileSync(
         path.join(dir, "src", "index.ts"),
         `import { Module } from "@prismshadow/penguin-core/kernel";
@@ -561,6 +563,14 @@ export class DualWebModule {}
 export default { modules: [DualWebModule] };
 `,
       );
+      fs.writeFileSync(
+        path.join(dir, "src", "cli", "index.ts"),
+        `import { Module } from "@prismshadow/penguin-core/kernel";
+@Module()
+export class DualCliModule {}
+export default { modules: [DualCliModule] };
+`,
+      );
       const res = spawnSync(
         process.execPath,
         [BIN, "--project", "tsconfig.json", "--out", "ifaces.json"],
@@ -574,12 +584,22 @@ export default { modules: [DualWebModule] };
         modules: Record<string, unknown>;
         plugin: { modules: string[]; replaces: string[] };
         browser: { entry: string; modules: string[]; replaces: string[] };
+        cli: { entry: string; modules: string[]; replaces: string[] };
       };
-      expect(Object.keys(table.modules).sort()).toEqual(["DualServerModule", "DualWebModule"]);
+      expect(Object.keys(table.modules).sort()).toEqual([
+        "DualCliModule",
+        "DualServerModule",
+        "DualWebModule",
+      ]);
       expect(table.plugin).toEqual({ modules: ["DualServerModule"], replaces: [] });
       expect(table.browser).toEqual({
         entry: "./src/web/index.ts",
         modules: ["DualWebModule"],
+        replaces: [],
+      });
+      expect(table.cli).toEqual({
+        entry: "./src/cli/index.ts",
+        modules: ["DualCliModule"],
         replaces: [],
       });
     } finally {

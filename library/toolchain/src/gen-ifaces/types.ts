@@ -101,6 +101,12 @@ export interface BrowserDecl {
   replaces: string[];
 }
 
+export interface CliDecl {
+  entry: string;
+  modules: string[];
+  replaces: string[];
+}
+
 export interface NameResolvers {
   packageNameOf(fileName: string): string | null;
   namespaceOf(fileName: string): string;
@@ -122,6 +128,7 @@ export interface GenState {
   readonly manifests: Record<string, ManifestEntry>;
   pluginDecl: PluginDecl | null;
   browserDecl: BrowserDecl | null;
+  cliDecl: CliDecl | null;
   features?: Record<string, PluginTableFeature>;
   byFeature?: string[];
   deps?: PluginTableDep[];

@@ -274,7 +274,7 @@ async function compileEntry(entry, outfile) {
   // The platform and the CLI each import their generated interface table; make sure both
   // are current.
   const { execFileSync } = await import("node:child_process");
-  // So are the tables the CLI's shipped modules boot against (a plugin's `cli-ifaces.json`,
+  // So are the tables the CLI's shipped modules boot against (each plugin's unified `ifaces.json`,
   // which the CLI bundle inlines): each is written by its plugin's own build, rerun here so a
   // push never carries the one an earlier build left.
   const windows = process.platform === "win32";
@@ -319,9 +319,11 @@ async function compileEntry(entry, outfile) {
           ];
     for (const [p, dir] of sources) args.push("--sources", path.join(ROOT, "packages", p, dir));
     args.push("--sources", path.join(ROOT, "library"));
+    args.push("--sources", path.join(ROOT, "plugins", "webui"));
     args.push("--exclude", path.join(ROOT, "library", "*", "src", "web", "**"));
     args.push("--exclude", path.join(ROOT, "library", "*", "src", "plugin.ts"));
     args.push("--exclude", path.join(ROOT, "plugins", "*", "src", "web", "**"));
+    args.push("--exclude", path.join(ROOT, "plugins", "webui", "*", "src", "web", "**"));
     args.push("--out", path.join(ROOT, "packages", pkg, "src", "ifaces.json"));
     if (pkg === "cli")
       args.push("--components-out", path.join(ROOT, "packages/cli/src/cli-commands.gen.ts"));
