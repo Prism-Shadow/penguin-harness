@@ -39,7 +39,8 @@ test("a narrow Settings deep link names its page, on the page and in the list", 
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto(`${chat}&open=settings.account`);
+  // The key that opens the page at its top: `account` goes to the password, `users` to the users.
+  await page.goto(`${chat}&open=settings.profile`);
   const title = page.getByRole("heading", { level: 1, name: "Account & users" });
   // The whole name, not only a part of it: nothing past its box or the window's edges.
   const expectWhole = (item) =>
