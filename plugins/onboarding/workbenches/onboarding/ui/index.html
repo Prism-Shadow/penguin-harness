@@ -1,0 +1,1224 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="referrer" content="no-referrer" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'self'; base-uri 'none'; form-action 'none'"
+    />
+    <link rel="icon" href="data:," />
+    <title>Install Penguin Harness</title>
+    <style>
+      :root {
+        --bg: #fafafa;
+        --surface: #fff;
+        --muted: #f3f4f5;
+        --help: #eceeef;
+        --border: #e6e8ea;
+        --b2: #d0d3d6;
+        --fg: #232527;
+        --fg2: #686c71;
+        --fg3: #8b9096;
+        --acc: #006838;
+        --acch: #00542d;
+        --accw: rgba(0, 104, 56, 0.08);
+        --accl: rgba(0, 104, 56, 0.28);
+        --accfg: #fff;
+        --err: #c43d3d;
+        --evo: #015dfc;
+        --tune: #006838;
+        --grid: rgba(35, 37, 39, 0.085);
+      }
+      :root.dark {
+        --bg: #18191b;
+        --surface: #202225;
+        --muted: #24262a;
+        --help: #2a2d32;
+        --border: #303338;
+        --b2: #42464d;
+        --fg: #f3f4f5;
+        --fg2: #9ea3aa;
+        --fg3: #7a8088;
+        --acc: #4aa45c;
+        --acch: #5ab66c;
+        --accw: rgba(74, 164, 92, 0.14);
+        --accl: rgba(74, 164, 92, 0.36);
+        --accfg: #0e1610;
+        --err: #e26d6d;
+        --evo: #3b82ff;
+        --tune: #4aa45c;
+        --grid: rgba(243, 244, 245, 0.07);
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        background: var(--bg);
+        color: var(--fg);
+        font:
+          14px/1.5 -apple-system,
+          BlinkMacSystemFont,
+          "Segoe UI",
+          "PingFang SC",
+          "Microsoft YaHei",
+          sans-serif;
+        -webkit-font-smoothing: antialiased;
+        transition:
+          background 0.18s,
+          color 0.18s;
+      }
+      .shell {
+        min-height: 100vh;
+        display: grid;
+        grid-template-columns: minmax(0, 60fr) minmax(420px, 40fr);
+        background: var(--bg);
+        transition: background 0.18s;
+      }
+
+      /* Left 60%: theme-matched unified canvas, zero slogan, zero seam */
+      #philosophy {
+        position: relative;
+        overflow: hidden;
+        min-height: 100vh;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        background: transparent;
+      }
+      #philosophy::before {
+        content: "";
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        background-image: radial-gradient(circle, var(--grid) 1px, transparent 1.15px);
+        background-size: 24px 24px;
+        -webkit-mask-image: radial-gradient(ellipse 88% 82% at 46% 48%, #000 30%, transparent 96%);
+        mask-image: radial-gradient(ellipse 88% 82% at 46% 48%, #000 30%, transparent 96%);
+      }
+      #evoCanvas {
+        position: relative;
+        z-index: 1;
+        width: 100%;
+        height: 100%;
+        display: block;
+      }
+      .ph-nav {
+        position: absolute;
+        left: 50%;
+        bottom: 20px;
+        transform: translateX(-50%);
+        z-index: 3;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+      }
+      .ph-dot {
+        border: 0;
+        background: transparent;
+        padding: 4px 9px;
+        border-radius: 999px;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        font:
+          500 11px/1 ui-monospace,
+          SFMono-Regular,
+          Menlo,
+          Consolas,
+          monospace;
+        color: var(--fg3);
+        transition:
+          color 0.18s,
+          background 0.18s;
+      }
+      .ph-dot i {
+        width: 5px;
+        height: 5px;
+        border-radius: 999px;
+        background: var(--b2);
+        transition:
+          background 0.18s,
+          transform 0.18s;
+      }
+      .ph-dot:hover {
+        color: var(--fg2);
+      }
+      .ph-dot.on {
+        color: var(--fg);
+        background: var(--muted);
+      }
+      .ph-dot.on i {
+        background: var(--evo);
+        transform: scale(1.25);
+      }
+
+      /* Right 40%: installer on identical theme surface */
+      #installer {
+        display: flex;
+        flex-direction: column;
+        min-height: 100vh;
+        background: transparent;
+      }
+      #installer header {
+        padding: 20px 24px 0;
+        display: flex;
+        justify-content: flex-end;
+        gap: 8px;
+      }
+      .seg {
+        display: inline-flex;
+        padding: 2px;
+        border-radius: 999px;
+        background: var(--muted);
+        font-size: 12px;
+      }
+      .seg button {
+        border: 0;
+        background: transparent;
+        color: var(--fg2);
+        padding: 4px 10px;
+        border-radius: 999px;
+        cursor: pointer;
+        font-size: 12px;
+        font-weight: 500;
+      }
+      .seg button.on {
+        background: var(--surface);
+        color: var(--fg);
+        box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+      }
+      #installer main {
+        flex: 1;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 20px 28px 56px;
+      }
+      .box {
+        width: 100%;
+        max-width: 440px;
+      }
+      .brand {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        margin-bottom: 24px;
+        text-align: center;
+      }
+      .logo {
+        width: 44px;
+        height: 44px;
+        border-radius: 12px;
+        overflow: hidden;
+        border: 1px solid var(--border);
+        margin-bottom: 12px;
+      }
+      h1 {
+        margin: 0;
+        font-size: 20px;
+        font-weight: 500;
+        letter-spacing: -0.02em;
+      }
+      .grp {
+        background: var(--muted);
+        border-radius: 16px;
+        overflow: hidden;
+        border: 1px solid var(--border);
+      }
+      .item + .item {
+        border-top: 1px solid var(--border);
+      }
+      .row {
+        min-height: 52px;
+        padding: 10px 16px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+      }
+      .lbl {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        flex-shrink: 0;
+        font-size: 13px;
+        font-weight: 500;
+        color: var(--fg);
+      }
+      .sub {
+        font-size: 11px;
+        line-height: 1.35;
+        color: var(--fg2);
+      }
+      .cta {
+        width: 100%;
+        margin-top: 20px;
+        height: 42px;
+        border: 0;
+        border-radius: 999px;
+        background: var(--acc);
+        color: var(--accfg);
+        font-size: 14px;
+        font-weight: 500;
+        cursor: pointer;
+        transition:
+          background 0.15s,
+          opacity 0.15s;
+      }
+      .cta:hover:not(:disabled) {
+        background: var(--acch);
+      }
+      .msg {
+        margin-top: 12px;
+        text-align: center;
+        font-size: 12px;
+        min-height: 18px;
+        color: var(--fg2);
+        line-height: 1.5;
+      }
+      @media (max-width: 920px) {
+        .shell {
+          grid-template-columns: 1fr;
+        }
+        #philosophy {
+          min-height: 0;
+          height: clamp(260px, 36vh, 350px);
+        }
+        .ph-nav {
+          bottom: 10px;
+        }
+        #installer {
+          min-height: 0;
+          flex: 1;
+        }
+        #installer header {
+          padding: 12px 20px 0;
+        }
+        #installer main {
+          padding: 12px 20px 32px;
+          align-items: flex-start;
+        }
+      }
+      @media (max-width: 640px) {
+        #philosophy {
+          height: clamp(205px, 30vh, 255px);
+        }
+        .ph-nav {
+          display: none;
+        }
+        #installer header {
+          padding: 10px 16px 0;
+        }
+        #installer main {
+          padding: 10px 16px 26px;
+        }
+        .brand {
+          margin-bottom: 14px;
+        }
+        .logo {
+          margin-bottom: 8px;
+        }
+        .cta {
+          margin-top: 16px;
+        }
+      }
+      progress {
+        width: 100%;
+        height: 8px;
+        accent-color: var(--acc);
+        margin: 18px 0 0;
+      }
+      .value {
+        max-width: 68%;
+        font:
+          12px ui-monospace,
+          monospace;
+        color: var(--fg2);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        direction: rtl;
+      }
+      #msg {
+        overflow-wrap: anywhere;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="shell">
+      <section id="philosophy" aria-label="Penguin Self-Evolving Agent Network">
+        <canvas id="evoCanvas" aria-hidden="true"></canvas>
+        <div class="ph-nav" role="group" aria-label="Evolution stage">
+          <button type="button" class="ph-dot on" data-stage="0">
+            <i></i><span>01 Full run</span>
+          </button>
+          <button type="button" class="ph-dot" data-stage="1">
+            <i></i><span>02 Self-tune</span>
+          </button>
+          <button type="button" class="ph-dot" data-stage="2">
+            <i></i><span>03 Replace</span>
+          </button>
+          <button type="button" class="ph-dot" data-stage="3">
+            <i></i><span>04 Converge</span>
+          </button>
+        </div>
+      </section>
+      <section id="installer">
+        <header>
+          <div class="seg" role="group" aria-label="Theme">
+            <button type="button" id="tL" class="on" aria-pressed="true">Light</button
+            ><button type="button" id="tD" aria-pressed="false">Dark</button>
+          </div>
+        </header>
+        <main>
+          <div class="box">
+            <div class="brand">
+              <div class="logo">
+                <svg
+                  xmlns="http://www.w3.org/2000/svg"
+                  xmlns:xlink="http://www.w3.org/1999/xlink"
+                  viewBox="139 129 954 954"
+                  width="44"
+                  height="44"
+                  style="display: block"
+                >
+                  <defs>
+                    <clipPath id="r">
+                      <rect x="139" y="129" width="954" height="954" rx="230" />
+                    </clipPath>
+                    <linearGradient
+                      id="a"
+                      x1="432"
+                      x2="978"
+                      y1="304"
+                      y2="884"
+                      gradientUnits="userSpaceOnUse"
+                    >
+                      <stop stop-color="#111b2a" />
+                      <stop offset="1" stop-color="#091423" />
+                    </linearGradient>
+                    <linearGradient id="b">
+                      <stop stop-color="#0e1928" />
+                      <stop offset=".4" stop-color="#0b2963" />
+                      <stop offset=".7" stop-color="#054ac8" />
+                      <stop offset=".82" stop-color="#0258f4" />
+                      <stop offset="1" stop-color="#015dfc" />
+                    </linearGradient>
+                    <linearGradient
+                      xlink:href="#b"
+                      id="c"
+                      x1="964"
+                      x2="1065"
+                      y1="451"
+                      y2="423"
+                      gradientUnits="userSpaceOnUse"
+                    />
+                    <linearGradient
+                      xlink:href="#b"
+                      id="d"
+                      x1="365"
+                      x2="260"
+                      y1="800"
+                      y2="860"
+                      gradientUnits="userSpaceOnUse"
+                    />
+                    <linearGradient
+                      xlink:href="#b"
+                      id="e"
+                      x1="442"
+                      x2="350"
+                      y1="836"
+                      y2="905"
+                      gradientUnits="userSpaceOnUse"
+                    />
+                  </defs>
+                  <g clip-path="url(#r)">
+                    <path fill="#fefefe" d="M0 0h1254v1254H0Z" />
+                    <path
+                      fill="#015dfc"
+                      d="M475 558v3c-1 0-3 1-4 1-16 4-31 9-47 14-1 0-2 1-4 1-76 26-179 67-217 143-7 15-9 29-4 45 2 5 4 10 8 14s4 4 4 6c1 1 3 1 4 2s2 1 3 2c9 6 18 10 29 14 4 1 4 1 8 3v2c-23 4-48-1-67-14-12-9-19-19-22-34-2-28 8-50 27-71 1-2 3-4 5-6s4-4 5-6l3-3h2c1-1 1-3 2-4 20-19 44-35 69-48 1-1 3-2 4-2 14-8 29-15 44-21l9-3c36-15 74-26 112-34 1 0 2 0 3-1 17-3 17-3 24-3m571 110c-7 13-22 25-33 35l-3 3c-7 6-15 12-23 18-1 1-2 2-3 2-71 54-153 93-236 122-1 0-2 1-3 1-31 11-63 20-95 27-1 0-1 0-4 1-65 14-132 17-198 8 0-1-1-1-1-2 4-1 7-2 11-2 141-16 278-54 423-118 1 0 2-1 3-1 26-12 51-24 75-38 1 0 1 0 5-3 14-8 27-16 40-24 1-1 2-1 4-2 11-8 21-16 32-24 4-3 4-3 6-3"
+                    />
+                    <path
+                      fill="url(#a)"
+                      d="M532 329c35 18 68 41 97 68l9 6 12 12c3 3 6 6 10 9 3 3 6 5 8 8 36 34 36 34 56 42l-3-3-17-17c1-5 2-8 5-13 0-1 0-1 2-4 1-2 1-4 2-5 1-2 2-3 2-5 13-26 25-51 45-72 0-1 0-1 2-3 24-26 60-37 94-39 20-1 39 1 58 6 19 6 39 8 58 2-1 6-3 10-7 14-3 2-6 4-9 5 1 1 2 1 3 2 16 11 26 24 30 44 3 18 3 18 0 24h3c50-4 50-4 71 10 2 2 2 2 3 7-5 5-10 6-16 8-31 9-53 23-72 49-1 1-2 2-3 4-24 33-41 70-57 108-17 42-39 80-68 114-1 1-1 2-2 2-10 12-22 24-34 34-2 1-4 3-6 5-12 10-24 18-37 26-1 1-3 2-4 3-73 47-165 69-251 56-21-3-38 2-58 8-1 0-1 0-4 1-2 1-3 1-4 2-2 0-3 0-4 1-6 2-8 7-11 13-4 7-8 14-13 20l-3 3c-9 11-19 23-34 26-6 0-7 0-11-4-2-3-1-6-1-10v-3c-1 1-3 2-4 3-7 4-12 6-20 5-4-2-5-3-6-7 0-8 3-13 8-18h-3c-4-1-4-1-6-3-2-4-2-5-1-9 17-29 46-44 77-53-17-3-37-6-53 2-2 2-4 5-6 7-4 6-9 11-14 16l-3 3c-12 12-27 25-45 29-5 0-6 0-10-4-2-2-2-2-2-6 1-5 2-7 4-11-10 3-10 3-13 4-5 1-8 1-13 0-4-4-4-4-5-8 1-7 6-11 11-16-2-1-3-1-5-2l-2-2c1-11 11-18 19-25 18-16 40-27 63-35 5-2 9-4 13-8l4-4c-2 0-3-1-5-1-18-4-34-10-50-21v-3h3c33-3 64-17 86-42 3-3 6-7 8-11 3-3 6-7 10-10 2-3 4-5 6-8 6-7 13-14 19-21 2-1 3-2 4-3 7-7 14-14 22-20 2-2 4-4 6-5 32-27 68-49 104-69l3 3c9 7 20 10 32 12-2-1-3-2-5-3-24-15-41-37-55-62 0-1 0-1-3-5-5-8-9-16-14-25-15-27-32-52-51-76-1-1-2-3-3-4-6-8-13-15-19-23-4-4-8-9-12-14-1-1-2-2-3-4-12-15-12-15-12-23 1-4 1-4 3-6 25-15 74 11 97 22m288 38-3 3c-16 14-26 35-27 56 0 15 1 27 8 40 1 1 1 2 2 3 10 18 25 29 44 38 2 0 3 1 5 1v2l-3 1c-43 10-81 41-108 76-2 2-4 5-6 7-4 5-8 11-12 16-5 7-11 14-17 21-2 3-5 7-8 10-47 58-107 90-180 104-30 6-56 19-81 38-2 2-4 3-6 4-2 2-3 3-5 4 3 3 9 4 13 6 7 2 14 4 21 7 27 10 54 17 83 20h4c80 7 163-20 228-65 1-1 2-2 4-3 25-17 50-37 69-61 2-2 3-5 5-7 28-32 46-71 62-109 17-40 36-78 63-112-3-2-6-3-10-4-15-4-26-12-37-23 1-2 2-3 3-5 7-10 9-21 7-33-4-19-12-32-29-43-29-16-64-13-89 8"
+                    />
+                    <path
+                      fill="url(#c)"
+                      d="M985 405h3c0 2 1 4 1 6h4c49-5 49-5 67 7 4 4 4 4 6 7-1 2-1 3-2 5-1 0-2 1-4 1-3 1-6 2-10 3l-9 3c-19 6-35 15-49 30l-3 3-5 5-6 6c-3-1-5-3-8-4 1-5 2-7 6-11l-12-3c0-1-1-3-1-4 1-1 1-2 2-3 3-5 5-9 6-14 1-2 1-3 2-5 2-6 2-6 2-8l3-3c1-3 1-5 2-8 1-5 2-8 5-13"
+                    />
+                    <path
+                      fill="url(#d)"
+                      d="M308 782c1 0 1 1 2 1v4c1 1 3 1 4 2v2c2 0 3-1 5-1l2 2c8 8 15 11 26 11 3 1 7 3 10 4h5l3 1c-2 8-8 14-14 20-2 3-3 5-5 7-13 14-31 31-51 32-5 0-5 0-9-3-2-6 0-11 3-17q-4.5 0-9 3c-5 2-10 2-15 1-3-1-3-1-6-4-1-5 0-8 3-12 2-3 4-5 7-8l-6-3c0-2-1-4-1-6 10-12 21-23 35-31h3v-2c3-1 5-2 8-3"
+                    />
+                    <path
+                      fill="url(#e)"
+                      d="M393 824c1 1 2 1 3 2h4c6 1 7 3 11 6 3 1 7 2 10 3 1 1 2 1 4 2 3 1 3 1 8 2 6 1 7 2 10 7l-1 3h-2c-1 2-1 3-2 5-9 19-25 45-45 53-6 2-10 4-16 2-4-4-4-5-4-10 0-2 1-4 1-6-1 0-2 1-3 1-1 1-2 2-3 2-1 1-3 2-4 2-5 3-9 3-15 3-3-2-5-3-6-7 0-7 3-13 8-18-1 0-3-1-4-1-4-1-4-1-6-3-1-5 0-7 2-11 1-2 2-3 3-4s1-2 2-3l8-8c0-1 0-1 3-3 23-22 23-22 34-19"
+                    />
+                    <path
+                      fill="#0e1827"
+                      d="M880 387c10 6 19 13 23 25 1 7 1 12-2 18-4 5-8 8-15 8-8 0-11-2-16-7-4-9-3-17 0-25 2-4 2-4 6-8h2c-4-6-10-8-17-10h-15c2-4 2-4 5-6 10-3 20 1 29 5m-3 16c-2 2-2 2-2 6s0 4 4 8c5-3 5-3 6-6 0-3 0-3-3-8Z"
+                    />
+                  </g>
+                </svg>
+              </div>
+              <h1 id="title">Install Penguin Harness</h1>
+            </div>
+            <div class="grp">
+              <div class="item row">
+                <span class="lbl">Data folder</span><bdi class="value" id="home">—</bdi>
+              </div>
+              <div class="item row">
+                <span class="lbl">Source</span><bdi class="value" id="source">—</bdi>
+              </div>
+              <div class="item row">
+                <span class="lbl">Packages</span
+                ><span class="sub" id="count">Verifying release…</span>
+              </div>
+            </div>
+            <progress aria-label="Packages installed" id="progress"></progress>
+            <div id="msg" class="msg" role="status" aria-live="polite">
+              Connecting to the local installer…
+            </div>
+            <button type="button" id="retry" class="cta" hidden>Retry download</button>
+          </div>
+        </main>
+      </section>
+    </div>
+    <script>
+      const $ = (id) => document.getElementById(id);
+      function theme(dark) {
+        document.documentElement.classList.toggle("dark", dark);
+        for (const id of ["tL", "tD"]) {
+          const on = (id === "tD") === dark;
+          $(id).classList.toggle("on", on);
+          $(id).setAttribute("aria-pressed", String(on));
+        }
+      }
+      $("tL").onclick = () => theme(false);
+      $("tD").onclick = () => theme(true);
+      theme(matchMedia("(prefers-color-scheme: dark)").matches);
+
+      // Authenticated by PenguinHarness's own HttpOnly session cookie (minted by
+      // /api/auth/claim before landing here). Once full Harness mounts, /api/onboarding/status
+      // disappears (404) or reports phase "ready", and navigating to "/" opens the signed-in app.
+      const statusURL = "/api/onboarding/";
+      const getOptions = {
+        cache: "no-store",
+        credentials: "same-origin",
+        redirect: "manual",
+        mode: "same-origin",
+      };
+      function show(state) {
+        $("home").title = $("home").textContent = state.homePath || "—";
+        $("source").title = $("source").textContent = state.registry
+          ? new URL(state.registry).host
+          : "—";
+        $("progress").max = Math.max(1, state.total || 1);
+        $("progress").value = state.fetched || 0;
+        $("count").textContent = (state.fetched || 0) + " / " + (state.total || 0);
+        $("msg").textContent =
+          state.phase === "error"
+            ? "Could not download " + state.name + (state.error ? " (" + state.error + ")" : "")
+            : state.phase === "booting" || state.phase === "ready"
+              ? "Opening Penguin Harness…"
+              : state.name || "Preparing packages…";
+        $("retry").hidden = state.phase !== "error";
+      }
+      let misses = 0;
+      async function refresh() {
+        try {
+          const res = await fetch(statusURL + "status", getOptions);
+          if (res.ok && res.headers.get("content-type")?.includes("application/json")) {
+            const state = await res.json();
+            show(state);
+            misses = 0;
+            if (state.phase === "ready") {
+              setTimeout(() => location.replace("/"), 250);
+              return;
+            }
+          } else if (res.status === 404) {
+            location.replace("/");
+            return;
+          } else {
+            const me = await fetch("/api/me", getOptions);
+            if (me.ok) {
+              location.replace("/");
+              return;
+            }
+            $("retry").hidden = true;
+            $("msg").textContent = "Open the latest setup link printed in your terminal.";
+          }
+        } catch {
+          $("retry").hidden = true;
+          $("msg").textContent =
+            ++misses < 5
+              ? "Reconnecting to the local installer…"
+              : "Check the installer in your terminal. If it stopped, run it again and open the new link.";
+        }
+        setTimeout(refresh, misses < 5 ? 400 : 1500);
+      }
+      $("retry").onclick = async () => {
+        $("retry").hidden = true;
+        $("msg").textContent = "Retrying download…";
+        try {
+          const res = await fetch(statusURL + "retry", {
+            ...getOptions,
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: "{}",
+          });
+          if (!res.ok) $("retry").hidden = false;
+        } catch {
+          $("retry").hidden = false;
+        }
+      };
+      refresh();
+    </script>
+    <!-- Preserve the standalone Canvas illustration's drawing tables and timing. -->
+    <!-- prettier-ignore -->
+    <script>
+const labels = {cReq:"Request", cOut:"Delivered", cTune:"Self-tune subagent", cAg1:"Long-lived agent",
+  cAg2:"Replaced agent", cAg3:"Converged agent", cSub:"Specialist subagent", cSubTune:"Tuning subagent",
+  mSpd:"Speed", mCost:"Cost", mAct:"Active agents"};
+(()=>{
+  const cv=$("evoCanvas"), ctx=cv.getContext("2d");
+  const navBtns=[...document.querySelectorAll(".ph-dot")];
+  const reduced=matchMedia&&matchMedia("(prefers-reduced-motion:reduce)").matches;
+
+  const VW=920, VH=820;
+
+  // Curated 17-agent sculpted neural topology (generous 82-96px spacing, zero collisions!)
+  // keep: 1=pruned at Step 2, 2=pruned at Step 3, 3=replaced at Step 4, 4=kept permanently
+  const spec=[
+    // Layer 0: Input
+    {id:0,  l:0, x:84,  y:330, role:"in",         keep:4, tag:"IN",  fireAt:0.10},
+    // Layer 1 (5 ad-hoc agents)
+    {id:1,  l:1, x:224, y:134, role:"adhoc",      keep:1, tag:"A1",  fireAt:0.65},
+    {id:2,  l:1, x:214, y:232, role:"adhoc",      keep:2, tag:"A2",  fireAt:0.78},
+    {id:3,  l:1, x:232, y:330, role:"relay",      keep:3, tag:"A3",  fireAt:0.55},
+    {id:4,  l:1, x:214, y:428, role:"adhoc",      keep:2, tag:"A4",  fireAt:0.86},
+    {id:5,  l:1, x:224, y:526, role:"adhoc",      keep:1, tag:"A5",  fireAt:0.95},
+    // Layer 2 (7 agents: Tuning Subagent, Long-Lived Core, Retained Subagent #1, + 4 ad-hoc)
+    {id:6,  l:2, x:468, y:96,  role:"adhoc",      keep:1, tag:"B1",  fireAt:1.65},
+    {id:7,  l:2, x:428, y:168, role:"sub_tune",   keep:2, tag:"TN",  fireAt:1.52},
+    {id:8,  l:2, x:376, y:246, role:"adhoc",      keep:1, tag:"B2",  fireAt:1.42},
+    {id:9,  l:2, x:442, y:330, role:"agent_core", keep:4, tag:"v1",  fireAt:1.35},
+    {id:10, l:2, x:376, y:414, role:"adhoc",      keep:2, tag:"B3",  fireAt:1.60},
+    {id:11, l:2, x:458, y:492, role:"sub_keep",   keep:4, tag:"S1",  fireAt:1.72},
+    {id:12, l:2, x:468, y:560, role:"adhoc",      keep:1, tag:"B4",  fireAt:1.85},
+    // Layer 3 (5 agents: Retained Subagent #2, Relay, + 3 ad-hoc)
+    {id:13, l:3, x:646, y:134, role:"adhoc",      keep:1, tag:"C1",  fireAt:2.65},
+    {id:14, l:3, x:636, y:232, role:"sub_keep2",  keep:4, tag:"S2",  fireAt:2.48},
+    {id:15, l:3, x:650, y:330, role:"relay2",     keep:3, tag:"C2",  fireAt:2.40},
+    {id:16, l:3, x:636, y:428, role:"adhoc",      keep:2, tag:"C3",  fireAt:2.58},
+    {id:17, l:3, x:646, y:526, role:"adhoc",      keep:1, tag:"C4",  fireAt:2.75},
+    // Layer 4: Output
+    {id:18, l:4, x:832, y:330, role:"out",        keep:4, tag:"OUT", fireAt:3.65},
+  ];
+
+  // Build rich full-coverage forward synapses so EVERY single agent receives & emits signals in Stage 0!
+  const edges=[];
+  const byL=[[0],[1,2,3,4,5],[6,7,8,9,10,11,12],[13,14,15,16,17],[18]];
+  const addEdge=(a,b)=>{
+    if(edges.some(e=>e.a===a&&e.b===b))return;
+    const na=spec[a], nb=spec[b];
+    edges.push({a,b,keep:Math.min(na.keep,nb.keep),hot:(na.role==="agent_core"||nb.role==="agent_core")});
+  };
+  // Input -> ALL 5 L1 agents
+  for(const b of byL[1])addEdge(0,b);
+  // L1 -> ALL 7 L2 agents (dense overlapping neural fan-out!)
+  const l12=[[1,6],[1,7],[1,8],[2,7],[2,8],[2,9],[3,8],[3,9],[3,10],[4,9],[4,10],[4,11],[5,10],[5,11],[5,12],[2,6],[4,12],[1,9],[5,9]];
+  for(const [a,b] of l12)addEdge(a,b);
+  // L2 -> ALL 5 L3 agents
+  const l23=[[6,13],[6,14],[7,13],[7,14],[8,14],[8,15],[9,14],[9,15],[9,16],[10,15],[10,16],[11,15],[11,16],[11,17],[12,16],[12,17],[7,15],[10,14]];
+  for(const [a,b] of l23)addEdge(a,b);
+  // ALL 5 L3 agents -> Output
+  for(const a of byL[3])addEdge(a,18);
+
+  const clamp01=v=>v<0?0:v>1?1:v;
+  const smooth=v=>{v=clamp01(v);return v*v*(3-2*v);};
+  const lerp=(a,b,t)=>a+(b-a)*t;
+  const bell=(t,center,half)=>{const d=Math.abs(t-center)/half;return d>=1?0:0.5*(1+Math.cos(Math.PI*d));};
+
+  function cbez(p0x,p0y,c1x,c1y,c2x,c2y,p1x,p1y,t){
+    const u=1-t, tt=t*t, uu=u*u, uuu=uu*u, ttt=tt*t;
+    return [uuu*p0x+3*uu*t*c1x+3*u*tt*c2x+ttt*p1x, uuu*p0y+3*uu*t*c1y+3*u*tt*c2y+ttt*p1y];
+  }
+  function edgeCtrl(na,nb){
+    const dx=(nb.x-na.x)*0.48;
+    return [na.x,na.y, na.x+dx,na.y, nb.x-dx,nb.y, nb.x,nb.y];
+  }
+
+  function rrect(x,y,w,h,r){
+    ctx.beginPath();
+    ctx.moveTo(x+r,y);
+    ctx.lineTo(x+w-r,y);ctx.quadraticCurveTo(x+w,y,x+w,y+r);
+    ctx.lineTo(x+w,y+h-r);ctx.quadraticCurveTo(x+w,y+h,x+w-r,y+h);
+    ctx.lineTo(x+r,y+h);ctx.quadraticCurveTo(x,y+h,x,y+h-r);
+    ctx.lineTo(x,y+r);ctx.quadraticCurveTo(x,y,x+r,y);
+    ctx.closePath();
+  }
+
+  // Crisp vector agent glyph inside each node chassis (no generic dot!)
+  function drawAgentGlyph(cx,cy,s,color,variant){
+    ctx.save();
+    ctx.strokeStyle=color;ctx.fillStyle=color;
+    ctx.lineWidth=Math.max(1.0,s*0.14);ctx.lineCap="round";ctx.lineJoin="round";
+    if(variant==="spark"){
+      // 4-point autonomous AI agent spark
+      ctx.beginPath();
+      ctx.moveTo(cx,cy-s);ctx.quadraticCurveTo(cx,cy,cx+s,cy);
+      ctx.quadraticCurveTo(cx,cy,cx,cy+s);ctx.quadraticCurveTo(cx,cy,cx-s,cy);
+      ctx.quadraticCurveTo(cx,cy,cx,cy-s);ctx.closePath();ctx.fill();
+    }else if(variant==="tuner"){
+      // Calibration crosshair + central core (Tuning Subagent)
+      ctx.beginPath();
+      ctx.arc(cx,cy,s*0.42,0,Math.PI*2);ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(cx-s,cy);ctx.lineTo(cx-s*0.62,cy);ctx.moveTo(cx+s*0.62,cy);ctx.lineTo(cx+s,cy);
+      ctx.moveTo(cx,cy-s);ctx.lineTo(cx,cy-s*0.62);ctx.moveTo(cx,cy+s*0.62);ctx.lineTo(cx,cy+s);
+      ctx.stroke();
+    }else if(variant==="sub"){
+      // Mini specialist agent node: paired orbital core + directional chevron
+      ctx.beginPath();ctx.arc(cx-s*0.12,cy,s*0.36,0,Math.PI*2);ctx.fill();
+      ctx.beginPath();ctx.moveTo(cx+s*0.38,cy-s*0.45);ctx.lineTo(cx+s*0.85,cy);ctx.lineTo(cx+s*0.38,cy+s*0.45);ctx.stroke();
+    }else{
+      // Ad-hoc agent glyph: clean miniature prompt/agent aperture (>_)
+      ctx.beginPath();
+      ctx.moveTo(cx-s*0.58,cy-s*0.44);ctx.lineTo(cx-s*0.06,cy);ctx.lineTo(cx-s*0.58,cy+s*0.44);
+      ctx.moveTo(cx+s*0.14,cy+s*0.40);ctx.lineTo(cx+s*0.68,cy+s*0.40);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function pal(){
+    const d=document.documentElement.classList.contains("dark");
+    return d ? {
+      dark:true,bg:"#18191b",surface:"#202225",muted:"#26292e",border:"#383c43",b2:"#4d535c",
+      fg:"#f3f4f5",fg2:"#9ea3aa",fg3:"#7a8088",
+      rawLine:"rgba(158,163,170,0.20)",rawActive:"rgba(232,235,240,0.72)",rawGlow:"rgba(220,225,232,0.20)",
+      ghost:"rgba(122,128,136,0.20)",
+      tune:"#4aa45c",tuneSoft:"rgba(74,164,92,0.24)",tuneFill:"#182b1e",
+      acc:"#3b82ff",accHi:"#72a8ff",accSoft:"rgba(45,116,255,0.26)",accFill:"#162338",
+      cost:"#9ea3aa",axis:"rgba(243,244,245,0.12)",haloBg:"rgba(24,25,27,0.92)"
+    } : {
+      dark:false,bg:"#fafafa",surface:"#ffffff",muted:"#f0f2f4",border:"#d5d9de",b2:"#b8bec6",
+      fg:"#232527",fg2:"#686c71",fg3:"#8b9096",
+      rawLine:"rgba(35,37,39,0.13)",rawActive:"rgba(35,37,39,0.68)",rawGlow:"rgba(35,37,39,0.12)",
+      ghost:"rgba(104,108,113,0.20)",
+      tune:"#006838",tuneSoft:"rgba(0,104,56,0.16)",tuneFill:"#ebf5ef",
+      acc:"#015dfc",accHi:"#2b77ff",accSoft:"rgba(1,93,252,0.16)",accFill:"#edf3ff",
+      cost:"#686c71",axis:"rgba(35,37,39,0.12)",haloBg:"rgba(250,250,250,0.94)"
+    };
+  }
+
+  const CYCLE=18.5;
+  let simT=reduced?16.2:0, lastNow=performance.now(), curStage=-1;
+  navBtns.forEach(b=>b.onclick=()=>{simT=[0.3,5.2,10.2,14.8][+b.getAttribute("data-stage")]||0;});
+
+  function drawText(txt,x,y,color,size,weight,align,mono,p){
+    ctx.save();
+    ctx.font=`${weight||500} ${size||11}px ${mono?'ui-monospace,SFMono-Regular,Menlo,Consolas,monospace':'-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif'}`;
+    ctx.textAlign=align||"center";ctx.textBaseline="middle";ctx.lineJoin="round";ctx.lineWidth=4;
+    ctx.strokeStyle=p.haloBg;ctx.strokeText(txt,x,y);ctx.fillStyle=color;ctx.fillText(txt,x,y);
+    ctx.restore();
+  }
+
+  function drawPulse(x,y,r,color,ga){
+    const g=ctx.createRadialGradient(x,y,0,x,y,r*4.0);
+    g.addColorStop(0,color);g.addColorStop(0.35,color);g.addColorStop(1,"rgba(0,0,0,0)");
+    ctx.save();ctx.globalAlpha=ga||0.42;ctx.fillStyle=g;ctx.beginPath();ctx.arc(x,y,r*4.0,0,Math.PI*2);ctx.fill();
+    ctx.globalAlpha=1;ctx.fillStyle=color;ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill();ctx.restore();
+  }
+
+  function drawPartialBezier(pts,tStart,tEnd,color,width,alpha,dashed){
+    if(tEnd<=tStart+0.002)return;
+    ctx.save();ctx.beginPath();
+    for(let i=0;i<=26;i++){
+      const tt=tStart+(tEnd-tStart)*(i/26);
+      const [x,y]=cbez(pts[0],pts[1],pts[2],pts[3],pts[4],pts[5],pts[6],pts[7],tt);
+      if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);
+    }
+    ctx.strokeStyle=color;ctx.lineWidth=width;ctx.lineCap="round";ctx.globalAlpha=alpha;
+    if(dashed)ctx.setLineDash(dashed);ctx.stroke();ctx.restore();
+  }
+
+  function drawComet(pts,u,len,color,width,r){
+    const t0=Math.max(0,u-len), t1=Math.min(1,u);if(t1<=t0)return;
+    drawPartialBezier(pts,t0,t1,color,width*2.2,0.16);
+    drawPartialBezier(pts,Math.max(t0,t1-len*0.6),t1,color,width,0.88);
+    const [hx,hy]=cbez(pts[0],pts[1],pts[2],pts[3],pts[4],pts[5],pts[6],pts[7],t1);
+    drawPulse(hx,hy,r,color,0.38);
+  }
+
+  // Draw a complete recognizable Agent module (squircle chassis + glyph + live activity arc + optional version badge)
+  function drawAgentBox(x,y,sz,rad,opts,p,nowSec){
+    const {fill,stroke,glyph,glyphType,act,glowColor,badge,dashed,alpha,spinSpeed}=opts;
+    ctx.save();
+    ctx.globalAlpha=(alpha===undefined?1:alpha);
+    // Soft activation aura when agent is firing/active
+    if(act>0.03 && glowColor){
+      const gr=sz*1.35 + act*sz*0.45;
+      const g=ctx.createRadialGradient(x,y,sz*0.2,x,y,gr);
+      g.addColorStop(0,glowColor);g.addColorStop(1,"rgba(0,0,0,0)");
+      ctx.save();ctx.globalAlpha=(alpha===undefined?1:alpha)*act*0.9;
+      ctx.fillStyle=g;ctx.beginPath();ctx.arc(x,y,gr,0,Math.PI*2);ctx.fill();
+      ctx.restore();
+    }
+    // Chassis squircle
+    rrect(x-sz/2, y-sz/2, sz, sz, rad);
+    if(fill){ctx.fillStyle=fill;ctx.fill();}
+    ctx.strokeStyle=stroke;
+    ctx.lineWidth=act>0.15?1.65:1.15;
+    if(dashed)ctx.setLineDash(dashed);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Live spinning thinking/activity orbital arc around active agents!
+    if(act>0.08 && !dashed){
+      const rr=sz*0.68;
+      const ang=nowSec*(spinSpeed||3.2);
+      ctx.save();
+      ctx.strokeStyle=stroke;ctx.lineWidth=1.25;ctx.lineCap="round";
+      ctx.globalAlpha=(alpha===undefined?1:alpha)*act*0.85;
+      ctx.beginPath();ctx.arc(x,y,rr,ang,ang+Math.PI*0.72);ctx.stroke();
+      ctx.beginPath();ctx.arc(x,y,rr,ang+Math.PI,ang+Math.PI*1.35);ctx.stroke();
+      ctx.restore();
+    }
+
+    // Internal Agent icon glyph
+    if(glyph){
+      drawAgentGlyph(x,y,sz*0.25,glyph,glyphType||"adhoc");
+    }
+
+    // Active corner status LED dot
+    if(act>0.15 && !dashed){
+      ctx.save();
+      ctx.fillStyle=stroke;
+      ctx.beginPath();ctx.arc(x+sz*0.32, y-sz*0.32, Math.max(1.8,sz*0.075), 0, Math.PI*2);ctx.fill();
+      ctx.restore();
+    }
+
+    // Crisp version pill badge (v1 / v2 / v3) on Long-Lived Evolved Agent
+    if(badge){
+      const bw=24, bh=14, bx=x+sz*0.44, by=y-sz*0.48;
+      rrect(bx-bw/2, by-bh/2, bw, bh, 7);
+      ctx.fillStyle=stroke;ctx.fill();
+      ctx.font='600 9.5px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace';
+      ctx.fillStyle="#ffffff";
+      ctx.textAlign="center";ctx.textBaseline="middle";
+      ctx.fillText(badge, bx, by+0.5);
+    }
+    ctx.restore();
+  }
+
+  function drawFrame(now){
+    const dt=Math.min(0.05,(now-lastNow)/1000);lastNow=now;
+    if(!reduced)simT=(simT+dt)%CYCLE;
+    const nowSec=now/1000;
+
+    const dpr=Math.min(window.devicePixelRatio||1,2);
+    const W=Math.max(1,cv.clientWidth||864), H=Math.max(1,cv.clientHeight||900);
+    if(cv.width!==Math.round(W*dpr)||cv.height!==Math.round(H*dpr)){
+      cv.width=Math.round(W*dpr);cv.height=Math.round(H*dpr);
+    }
+    ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,W,H);
+    const sc=Math.min(W/VW, H/VH), ox=(W-VW*sc)/2, oy=(H-VH*sc)/2;
+    ctx.save();ctx.translate(ox,oy);ctx.scale(sc,sc);
+
+    const p=pal(), L=labels, t=simT;
+    const st=t<4.8?0:(t<9.8?1:(t<14.0?2:3));
+    if(st!==curStage){curStage=st;navBtns.forEach((b,idx)=>b.classList.toggle("on",idx===st));}
+
+    const p1Done=smooth((t-3.8)/0.8);
+    const tuneWave=clamp01((t-4.6)/3.0);
+    const prune1=smooth((t-5.8)/1.8);
+    const agentV1=smooth((t-6.4)/1.6);
+    const prune2=smooth((t-10.0)/1.8);
+    const skipV2=smooth((t-10.2)/1.6);
+    const prune3=smooth((t-13.8)/1.5);
+    const convV3=smooth((t-14.0)/1.5);
+    const resetFade=t>17.7?1-smooth((t-17.7)/0.8):1;
+
+    // Upgrade shockwave rings when v1 -> v2 (t=10.3) and v2 -> v3 (t=14.1)
+    const upg2=clamp01((t-10.3)/0.95);
+    const upg3=clamp01((t-14.1)/0.95);
+
+    const inp=spec[0], out=spec[18], core=spec[9], subT=spec[7], subK1=spec[11], subK2=spec[14];
+
+    // Per-node live activation energy (0..1) computed from actual signal arrivals!
+    const actMap=new Float32Array(spec.length);
+
+    // Stage 0 (0..4.8s): FULL-NETWORK CASCADE — ALL 17 agents ignite in wave order!
+    if(t<5.4){
+      const sf=t>4.4?1-smooth((t-4.4)/1.0):1;
+      for(const n of spec){
+        const a=bell(t, n.fireAt+0.42, 1.05);
+        actMap[n.id]=Math.max(actMap[n.id], a*sf);
+      }
+    }
+
+    // Stage 1 (6.9..10.2s): Accelerated passes firing Input -> Relay1 -> Agent v1 + Subagent S1 -> Relay2 -> Output
+    if(t>=6.9 && t<10.4){
+      const sf=smooth((t-6.9)/0.35)*(t>9.7?1-smooth((t-9.7)/0.7):1);
+      const cyc=((t-6.9)%1.6)/1.6;
+      actMap[0]=Math.max(actMap[0], bell(cyc,0.08,0.18)*sf);
+      actMap[3]=Math.max(actMap[3], bell(cyc,0.26,0.20)*sf);
+      actMap[9]=Math.max(actMap[9], bell(cyc,0.48,0.26)*sf);
+      actMap[11]=Math.max(actMap[11], bell(cyc,0.62,0.22)*sf);
+      actMap[15]=Math.max(actMap[15], bell(cyc,0.76,0.20)*sf);
+      actMap[18]=Math.max(actMap[18], bell(cyc,0.92,0.18)*sf);
+    }
+
+    // Stage 2 (10.1..14.3s): Replaced v2 passes firing Input -> Agent v2 -> both Subagents S1 & S2 -> Output
+    if(t>=10.1 && t<14.4){
+      const sf=smooth((t-10.1)/0.35)*(t>13.8?1-smooth((t-13.8)/0.6):1);
+      const cyc=((t-10.1)%1.15)/1.15;
+      actMap[0]=Math.max(actMap[0], bell(cyc,0.08,0.20)*sf);
+      actMap[9]=Math.max(actMap[9], (0.35+0.65*bell(cyc,0.46,0.30))*sf);
+      actMap[11]=Math.max(actMap[11], (0.25+0.75*bell(cyc,0.64,0.26))*sf);
+      actMap[14]=Math.max(actMap[14], (0.25+0.75*bell(cyc,0.68,0.26))*sf);
+      actMap[18]=Math.max(actMap[18], bell(cyc,0.92,0.20)*sf);
+    }
+
+    // Stage 3 (13.8..18.5s): Rapid converged v3 + continuously active parallel Specialist Subagents S1 & S2
+    if(t>=13.8){
+      const sf=smooth((t-13.8)/0.35);
+      const cyc=((t-13.8)%0.86)/0.86;
+      actMap[0]=Math.max(actMap[0], (0.25+0.75*bell(cyc,0.10,0.22))*sf);
+      actMap[9]=Math.max(actMap[9], (0.55+0.45*bell(cyc,0.48,0.34))*sf);
+      actMap[14]=Math.max(actMap[14], (0.35+0.65*bell(cyc,0.64,0.30))*sf);
+      actMap[11]=Math.max(actMap[11], (0.35+0.65*bell((cyc+0.45)%1,0.64,0.30))*sf);
+      actMap[18]=Math.max(actMap[18], (0.3+0.7*bell(cyc,0.92,0.22))*sf);
+    }
+
+    ctx.globalAlpha=resetFade;
+
+    // 1. Background atmospheric glow behind crystallized Agent core
+    if(agentV1>0.02){
+      const rad=145+convV3*42;
+      const g=ctx.createRadialGradient(core.x,core.y,0,core.x,core.y,rad);
+      g.addColorStop(0,p.accSoft);g.addColorStop(1,"rgba(0,0,0,0)");
+      ctx.save();ctx.globalAlpha=resetFade*agentV1*(p.dark?0.85:0.75);
+      ctx.fillStyle=g;ctx.beginPath();ctx.arc(core.x,core.y,rad,0,Math.PI*2);ctx.fill();ctx.restore();
+    }
+
+    // 2. Dense Synaptic Mesh + Live Activation Illumination + Pruning to Dashed Ghosts
+    for(const e of edges){
+      const na=spec[e.a], nb=spec[e.b], pts=edgeCtrl(na,nb);
+      let alive=1;
+      if(e.keep===1)alive=1-prune1;
+      else if(e.keep===2)alive=1-prune2;
+      else if(e.keep===3)alive=1-prune3*0.86;
+
+      if(alive<0.98){
+        drawPartialBezier(pts,0,1,p.ghost,0.7,(1-alive)*0.9,[2.5,5]);
+      }
+      if(alive>0.03){
+        const edgeAct=Math.min(actMap[e.a],1)*0.6 + Math.min(actMap[e.b],1)*0.6;
+        const isEv=e.hot && agentV1>0.12;
+        if(isEv){
+          drawPartialBezier(pts,0,1,p.acc,lerp(0.9,1.35,agentV1),lerp(0.28,0.58,agentV1)*alive);
+        }else{
+          // In Stage 0, edges light up brightly as the activation wave sweeps across ALL layers!
+          const col=edgeAct>0.25?p.rawActive:p.rawLine;
+          const w=0.75+edgeAct*0.75;
+          const al=Math.min(1,(0.55+edgeAct*0.45))*alive;
+          drawPartialBezier(pts,0,1,col,w,al);
+        }
+      }
+    }
+
+    // 3. Stage 0 FULL-NETWORK COMETS — every single layer ripples with visible firing packets!
+    if(t<5.0){
+      const sf=t>4.2?1-smooth((t-4.2)/0.8):1;
+      ctx.save();ctx.globalAlpha=resetFade*sf;
+      for(const e of edges){
+        const na=spec[e.a], nb=spec[e.b];
+        const t0=na.fireAt, dur=Math.max(0.55,(nb.fireAt-na.fireAt)+0.35);
+        const u=(t-t0)/dur;
+        if(u>0 && u<1){
+          drawComet(edgeCtrl(na,nb),u,0.34,p.rawActive,1.25,2.2);
+        }
+      }
+      ctx.restore();
+    }
+
+    // 4. Residual Skip-Connections & Specialist Subagent Couplings (Emerald)
+    const skipInCore=[inp.x,inp.y, 210,inp.y-8, 315,core.y, core.x,core.y];
+    const skipCoreOut=[core.x,core.y, 565,core.y, 705,out.y-8, out.x,out.y];
+    const skipArchLow=[inp.x,inp.y, 260,520, 640,520, out.x,out.y];
+    const subLink1=[core.x,core.y, core.x+24,core.y+72, subK1.x+22,subK1.y-42, subK1.x,subK1.y];
+    const subLink1Out=[subK1.x,subK1.y, 608,subK1.y, 725,out.y+46, out.x,out.y];
+    const subLink2=[core.x,core.y, 526,core.y-58, 566,subK2.y, subK2.x,subK2.y];
+    const subLink2Out=[subK2.x,subK2.y, 718,subK2.y, 762,out.y-30, out.x,out.y];
+
+    if(agentV1>0.01){
+      drawPartialBezier(skipInCore,0,agentV1,p.acc,lerp(1.3,2.3,convV3),lerp(0.36,0.90,skipV2));
+      drawPartialBezier(skipCoreOut,0,agentV1,p.acc,lerp(1.3,2.3,convV3),lerp(0.36,0.90,skipV2));
+      if(skipV2>0.05){
+        drawPartialBezier(skipInCore,0,1,p.acc,6.0,0.09*skipV2);
+        drawPartialBezier(skipCoreOut,0,1,p.acc,6.0,0.09*skipV2);
+      }
+      drawPartialBezier(subLink1,0,agentV1,p.acc,1.3,0.76*agentV1);
+      drawPartialBezier(subLink1Out,0,agentV1,p.acc,1.05,0.48*agentV1);
+    }
+    if(skipV2>0.01){
+      drawPartialBezier(skipArchLow,0,skipV2,p.acc,1.15,0.42*skipV2,[5,4]);
+      drawPartialBezier(subLink2,0,skipV2,p.acc,1.3,0.80*skipV2);
+      drawPartialBezier(subLink2Out,0,skipV2,p.acc,1.15,0.62*skipV2);
+    }
+    // Feather filament extending gently toward the right installer edge
+    if(agentV1>0.1){
+      const feather=[out.x,out.y, 870,out.y, 898,out.y, 920,out.y];
+      const fg=ctx.createLinearGradient(out.x,out.y,920,out.y);
+      fg.addColorStop(0,p.acc);fg.addColorStop(1,"rgba(0,0,0,0)");
+      drawPartialBezier(feather,0,1,fg,1.6,0.55*agentV1);
+    }
+
+    // 5. Overhead Self-Tuning / Meta-Optimization Loop (Penguin Blue)
+    const metaArc=[out.x,out.y-14, 750,48, 500,52, subT.x,subT.y-14];
+    const tuneDown=[subT.x,subT.y+12, subT.x+10,subT.y+72, core.x-8,core.y-66, core.x,core.y-18];
+    const metaVis=st===1?smooth((t-4.6)/0.6)*(1-smooth((t-9.4)/0.6)):(st===2?0.22*(1-smooth((t-12.8)/1.0)):0);
+    if(metaVis>0.01){
+      const dp=st===1?smooth((t-4.6)/1.2):1;
+      drawPartialBezier(metaArc,0,dp,p.tune,4.8,0.12*metaVis);
+      drawPartialBezier(metaArc,0,dp,p.tune,1.55,0.92*metaVis);
+      drawPartialBezier(tuneDown,0,clamp01((t-5.6)/0.9),p.tune,1.4,0.86*metaVis,[3,3]);
+      // Surgical blue pruning beams from Tuning Subagent down into outer ad-hoc agents
+      if(t>=5.4 && t<=8.4){
+        const pv=Math.sin(clamp01((t-5.4)/3.0)*Math.PI);
+        for(const tid of [1,5,6,8,12,13,17]){
+          const tn=spec[tid];
+          drawPartialBezier(edgeCtrl(subT,tn),0,1,p.tune,0.85,0.28*pv,[2,4]);
+        }
+      }
+      if(t>=4.6 && t<=9.2)drawComet(metaArc,((t-4.6)%2.2)/2.2,0.22,p.tune,2.1,3.4);
+      if(t>=5.7 && t<=9.4)drawComet(tuneDown,((t-5.7)%1.4)/1.4,0.35,p.tune,1.6,2.8);
+    }
+    // Step 3 iterative replacement feedback arc
+    if(t>=9.6 && t<=13.8){
+      const repArc=[out.x,out.y-12, 735,108, 548,116, core.x+6,core.y-22];
+      const rv=smooth((t-9.6)/0.5)*(1-smooth((t-13.1)/0.7));
+      drawPartialBezier(repArc,0,1,p.tune,1.2,0.68*rv,[3,4]);
+      drawComet(repArc,((t-9.6)%1.8)/1.8,0.25,p.tune,1.7,2.9);
+    }
+
+    // 6. Accelerated Emerald Comets in Stages 1 -> 2 -> 3
+    if(t>=6.9 && t<10.4){
+      const sf=smooth((t-6.9)/0.35)*(t>9.7?1-smooth((t-9.7)/0.7):1);
+      ctx.save();ctx.globalAlpha=resetFade*sf;
+      const cyc=((t-6.9)%1.6)/1.6;
+      if(cyc<0.5)drawComet(skipInCore,cyc*2,0.32,p.accHi,1.9,3.2);
+      else drawComet(skipCoreOut,(cyc-0.5)*2,0.32,p.accHi,1.9,3.2);
+      const scyc=((t-7.2)%1.6)/1.6;
+      if(scyc<0.45)drawComet(subLink1,scyc/0.45,0.36,p.acc,1.35,2.4);
+      else if(scyc<0.9)drawComet(subLink1Out,(scyc-0.45)/0.45,0.36,p.acc,1.35,2.4);
+      ctx.restore();
+    }
+    if(t>=10.1 && t<14.4){
+      const sf=smooth((t-10.1)/0.35)*(t>13.8?1-smooth((t-13.8)/0.6):1);
+      ctx.save();ctx.globalAlpha=resetFade*sf;
+      for(let k=0;k<2;k++){
+        const cyc=((t-10.1+k*0.575)%1.15)/1.15;
+        if(cyc<0.5)drawComet(skipInCore,cyc*2,0.38,p.accHi,2.1,3.4);
+        else drawComet(skipCoreOut,(cyc-0.5)*2,0.38,p.accHi,2.1,3.4);
+      }
+      const s2=((t-10.3)%1.15)/1.15;
+      if(s2<0.5)drawComet(subLink2,s2*2,0.4,p.acc,1.45,2.5);
+      else drawComet(subLink2Out,(s2-0.5)*2,0.4,p.acc,1.45,2.5);
+      const s1=((t-10.6)%1.15)/1.15;
+      if(s1<0.5)drawComet(subLink1,s1*2,0.4,p.acc,1.4,2.4);
+      else drawComet(subLink1Out,(s1-0.5)*2,0.4,p.acc,1.4,2.4);
+      ctx.restore();
+    }
+    if(t>=13.8){
+      const sf=smooth((t-13.8)/0.35);
+      ctx.save();ctx.globalAlpha=resetFade*sf;
+      for(let k=0;k<3;k++){
+        const cyc=((t-13.8+k*0.286)%0.86)/0.86;
+        if(cyc<0.5)drawComet(skipInCore,cyc*2,0.44,p.accHi,2.3,3.5);
+        else drawComet(skipCoreOut,(cyc-0.5)*2,0.44,p.accHi,2.3,3.5);
+      }
+      const sa=((t-13.8)%0.86)/0.86;
+      if(sa<0.5)drawComet(subLink2,sa*2,0.42,p.acc,1.5,2.5);
+      else drawComet(subLink2Out,(sa-0.5)*2,0.42,p.acc,1.5,2.5);
+      const sb=((t-14.23)%0.86)/0.86;
+      if(sb<0.5)drawComet(subLink1,sb*2,0.42,p.acc,1.45,2.4);
+      else drawComet(subLink1Out,(sb-0.5)*2,0.42,p.acc,1.45,2.4);
+      drawComet(skipArchLow,((t-13.8)%1.08)/1.08,0.22,p.acc,1.3,2.3);
+      ctx.restore();
+    }
+
+    // 7. Upgrade shockwave rings on v1 -> v2 and v2 -> v3 replacements
+    for(const upg of [upg2,upg3]){
+      if(upg>0 && upg<1){
+        ctx.save();
+        ctx.strokeStyle=p.acc;ctx.lineWidth=1.5*(1-upg);
+        ctx.globalAlpha=resetFade*(1-upg)*0.8;
+        ctx.beginPath();ctx.arc(core.x,core.y,22+upg*52,0,Math.PI*2);ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    // 8. RENDER ALL 19 NODES AS RECOGNIZABLE AGENT MODULES!
+    // Ad-hoc & relay agents
+    for(const n of spec){
+      if(n.role==="in"||n.role==="out"||n.role==="agent_core"||n.role.startsWith("sub"))continue;
+      let alive=1;
+      if(n.keep===1)alive=1-prune1;
+      else if(n.keep===2)alive=1-prune2;
+      else if(n.keep===3)alive=1-prune3*0.88;
+
+      const a=actMap[n.id];
+      if(alive<0.94){
+        // Pruned decommissioned agent ghost silhouette
+        drawAgentBox(n.x,n.y,18,5,{fill:null,stroke:p.ghost,glyph:null,act:0,dashed:[2,3],alpha:resetFade*(1-alive)*0.95},p,nowSec);
+      }
+      if(alive>0.04){
+        const strokeCol=a>0.2?p.fg:p.border;
+        const glyphCol=a>0.2?p.fg:p.fg2;
+        const fillCol=a>0.2?p.surface:p.muted;
+        drawAgentBox(n.x,n.y,20,6,{
+          fill:fillCol,stroke:strokeCol,glyph:glyphCol,glyphType:"adhoc",
+          act:a,glowColor:p.rawGlow,alpha:resetFade*alive,spinSpeed:2.8+(n.id%3)*0.6
+        },p,nowSec);
+      }
+    }
+
+    // Input & Output Port Modules
+    for(const port of [inp,out]){
+      const isOut=(port===out);
+      const hot=isOut?(p1Done>0.5||agentV1>0.2):true;
+      const act=actMap[port.id];
+      const scCol=(isOut&&hot)?p.acc:(act>0.2?p.fg:p.b2);
+      drawAgentBox(port.x,port.y,24,7,{
+        fill:p.surface,stroke:scCol,glyph:scCol,glyphType:isOut?"spark":"adhoc",
+        act:act,glowColor:(isOut&&hot)?p.accSoft:p.rawGlow,alpha:resetFade,spinSpeed:2.6
+      },p,nowSec);
+    }
+
+    // Tuning Subagent (Penguin Blue during Step 2, acts as ad-hoc agent in Step 1, prunes to ghost after Step 3)
+    {
+      const tv=st===1?smooth((t-4.8)/0.65)*(1-smooth((t-9.4)/0.5)):0;
+      const alive=1-prune2;
+      if(tv>0.04){
+        drawAgentBox(subT.x,subT.y,26,8,{
+          fill:p.tuneFill,stroke:p.tune,glyph:p.tune,glyphType:"tuner",
+          act:0.65+0.35*Math.sin(nowSec*5),glowColor:p.tuneSoft,alpha:resetFade*tv,spinSpeed:4.2
+        },p,nowSec);
+      }else if(alive>0.05){
+        const a=actMap[subT.id];
+        drawAgentBox(subT.x,subT.y,20,6,{
+          fill:a>0.2?p.surface:p.muted,stroke:a>0.2?p.fg:p.border,glyph:a>0.2?p.fg:p.fg2,glyphType:"adhoc",
+          act:a,glowColor:p.rawGlow,alpha:resetFade*alive,spinSpeed:3.0
+        },p,nowSec);
+      }else{
+        drawAgentBox(subT.x,subT.y,18,5,{fill:null,stroke:p.ghost,glyph:null,act:0,dashed:[2,3],alpha:resetFade*0.9},p,nowSec);
+      }
+    }
+
+    // Specialist Subagents retained through Step 4 (compact emerald Agent modules firing actively!)
+    for(const [sn,vis] of [[subK1,agentV1],[subK2,skipV2]]){
+      const a=actMap[sn.id];
+      if(vis<0.06){
+        drawAgentBox(sn.x,sn.y,20,6,{
+          fill:a>0.2?p.surface:p.muted,stroke:a>0.2?p.fg:p.border,glyph:a>0.2?p.fg:p.fg2,glyphType:"adhoc",
+          act:a,glowColor:p.rawGlow,alpha:resetFade,spinSpeed:3.0
+        },p,nowSec);
+      }else{
+        drawAgentBox(sn.x,sn.y,24,7,{
+          fill:p.accFill,stroke:p.acc,glyph:p.acc,glyphType:"sub",
+          act:Math.max(0.28*vis,a),glowColor:p.accSoft,alpha:resetFade,spinSpeed:3.6
+        },p,nowSec);
+      }
+    }
+
+    // Long-Lived Evolved Agent Core (morphs from ordinary 20px ad-hoc agent -> sculpted 36px emerald squircle v1 -> v2 -> v3!)
+    {
+      const a=actMap[core.id];
+      if(agentV1<0.06){
+        drawAgentBox(core.x,core.y,20,6,{
+          fill:a>0.2?p.surface:p.muted,stroke:a>0.2?p.fg:p.border,glyph:a>0.2?p.fg:p.fg2,glyphType:"adhoc",
+          act:a,glowColor:p.rawGlow,alpha:resetFade,spinSpeed:3.1
+        },p,nowSec);
+      }else{
+        const sz=lerp(22,36,agentV1)+convV3*2;
+        const badge=st<=1?"v1":(st===2?"v2":"v3");
+        drawAgentBox(core.x,core.y,sz,10,{
+          fill:p.accFill,stroke:p.acc,glyph:p.acc,glyphType:"spark",
+          act:Math.max(0.45*agentV1,a),glowColor:p.accSoft,badge:agentV1>0.65?badge:null,alpha:resetFade,spinSpeed:2.4+convV3*1.6
+        },p,nowSec);
+      }
+    }
+
+    // 9. Surgical Stage-Sensitive In-Canvas Labels (Zero Slogan!)
+    drawText(L.cReq, inp.x, inp.y-28, p.fg, 11.5, 600, "center", false, p);
+    drawText(L.cOut, out.x, out.y-28, (p1Done>0.5||agentV1>0.2)?p.acc:p.fg2, 11.5, 600, "center", false, p);
+
+    if(metaVis>0.12){
+      ctx.save();ctx.globalAlpha=resetFade*metaVis;
+      drawText(L.cTune, 616, 68, p.tune, 11.5, 600, "center", false, p);
+      if(st===1) drawText(L.cSubTune, subT.x, subT.y-26, p.tune, 10.5, 500, "center", false, p);
+      ctx.restore();
+    }
+    if(agentV1>0.18){
+      const agLbl=st<=1?L.cAg1:(st===2?L.cAg2:L.cAg3);
+      ctx.save();ctx.globalAlpha=resetFade*agentV1;
+      drawText(agLbl, core.x, core.y+40, p.acc, 12, 600, "center", false, p);
+      drawText(L.cSub, subK1.x, subK1.y+26, p.fg2, 10.5, 500, "center", false, p);
+      ctx.restore();
+    }
+    if(skipV2>0.18){
+      ctx.save();ctx.globalAlpha=resetFade*skipV2;
+      drawText(L.cSub, subK2.x, subK2.y-26, p.fg2, 10.5, 500, "center", false, p);
+      ctx.restore();
+    }
+
+    // 10. Live Continuous Metrics Horizon (Speed ↑, Cost ↓, Active Agents 17 -> 3)
+    const mx0=84, mx1=832, myTop=618, myBot=726;
+    const prog=clamp01(t/15.6);
+    const spdVal=1.0 + 1.1*agentV1 + 1.0*skipV2 + 0.7*convV3;
+    const costPct=Math.round(100 - 44*agentV1 - 18*skipV2 - 10*convV3);
+    const activeAgents=Math.round(17 - 10*agentV1 - 3*skipV2 - 1*convV3); // 17 -> 7 -> 4 -> 3 (1 evolved + 2 subagents)
+
+    ctx.save();
+    ctx.strokeStyle=p.axis;ctx.lineWidth=0.9;
+    ctx.beginPath();ctx.moveTo(mx0,myBot);ctx.lineTo(mx1,myBot);ctx.stroke();
+    ctx.setLineDash([2,5]);
+    ctx.beginPath();ctx.moveTo(mx0,myTop);ctx.lineTo(mx1,myTop);ctx.stroke();
+    ctx.restore();
+
+    const costPts=[mx0,myTop+10, mx0+250,myTop+16, mx0+480,myBot-24, mx1,myBot-10];
+    const spdPts =[mx0,myBot-10, mx0+250,myBot-16, mx0+480,myTop+24, mx1,myTop+8];
+    drawPartialBezier(costPts,0,1,p.axis,0.8,0.5,[2,4]);
+    drawPartialBezier(spdPts, 0,1,p.axis,0.8,0.5,[2,4]);
+    const du=Math.max(0.06,prog);
+    drawPartialBezier(costPts,0,du,p.cost,1.6,0.82);
+    drawPartialBezier(spdPts, 0,du,p.acc, 2.0,0.95);
+    const [cxC,cyC]=cbez(costPts[0],costPts[1],costPts[2],costPts[3],costPts[4],costPts[5],costPts[6],costPts[7],du);
+    const [cxS,cyS]=cbez(spdPts[0],spdPts[1],spdPts[2],spdPts[3],spdPts[4],spdPts[5],spdPts[6],spdPts[7],du);
+    drawPulse(cxC,cyC,3.0,p.cost,0.28);
+    drawPulse(cxS,cyS,3.6,p.acc, 0.42);
+
+    drawText(`${L.mSpd}  ${spdVal.toFixed(1)}×`, mx0, myTop-18, p.acc, 12, 600, "left", true, p);
+    drawText(costPct===100?`${L.mCost}  100%`:`${L.mCost}  −${100-costPct}%`, mx0+164, myTop-18, p.fg2, 11.5, 500, "left", true, p);
+    drawText(`${L.mAct}  ${activeAgents}`, mx1, myTop-18, p.fg3, 11, 500, "right", true, p);
+
+    ctx.restore();
+    if(!reduced)requestAnimationFrame(drawFrame);
+  }
+
+  for(const id of ["tD","tL"])$(id).addEventListener("click",()=>{if(reduced)drawFrame(performance.now());});
+  if(window.ResizeObserver)new ResizeObserver(()=>{if(reduced)drawFrame(performance.now());}).observe(cv);
+  requestAnimationFrame(drawFrame);
+})();
+</script>
+  </body>
+</html>

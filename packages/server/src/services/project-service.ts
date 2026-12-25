@@ -6,6 +6,7 @@
  * and ports by hand and re-exports the moved shapes for the server's own import paths.
  */
 import { Bind, Component, Module, Provide, Use } from "@prismshadow/penguin-core/kernel";
+import type { StartupHooks } from "@prismshadow/penguin-library-platform/startup-hooks";
 import type {
   FirstAdminCreatedHook,
   UserRow,
@@ -132,6 +133,9 @@ export class ProjectServiceProvider {
 })
 export class InitialProjectHooks implements FirstAdminCreatedHook {
   @Use() private readonly projectService!: ProjectLifecycle;
+  @Use() private readonly users!: Users;
+  @Use() private readonly projects!: Projects;
+  @Use() private readonly startupHooks!: StartupHooks;
   /** The hook the contribution binds — the one this component contributes. */
   @Bind("InitialProjectHooks.firstAdmin") firstAdminHook!: FirstAdminCreatedHook;
 
@@ -141,5 +145,18 @@ export class InitialProjectHooks implements FirstAdminCreatedHook {
 
   setup(): void {
     this.firstAdminHook = this;
+    // When the built-in admin was seeded during a minimal-core boot (before ProjectsModule
+    // existed), provision default_project once the full platform mounts.
+    this.startupHooks.onStart(
+      "projects.ensure-initial-admin",
+      async () => {
+        if (this.projects.listAll().length > 0) return;
+        const admin = this.users.findById("admin");
+        if (admin !== null && admin.passwordIsInitial) {
+          await this.projectService.provisionInitialProject(admin, true);
+        }
+      },
+      { priority: 90, blocking: true },
+    );
   }
 }
