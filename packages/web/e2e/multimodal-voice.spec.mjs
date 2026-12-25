@@ -282,8 +282,10 @@ test("A recording can be heard, cancelled and kept, and only the chosen clips ar
   await page.waitForTimeout(300);
   // Any page of the sidebar: an app such as Models has a row there only while it is open.
   await page.getByRole("link", { name: "Agents", exact: true }).click();
-  // The chat may stay behind the next page, out of sight; the recording ends all the same.
+  // The chat stays behind the next page, out of sight. Once that page stands, the recording has
+  // ended; back sooner than that, it goes on.
   await expect(composer).toBeHidden();
+  await expect(composer.locator("audio")).toHaveCount(3);
   await page.goBack();
   await expect(composer.locator("audio")).toHaveCount(3);
   await page.reload();
