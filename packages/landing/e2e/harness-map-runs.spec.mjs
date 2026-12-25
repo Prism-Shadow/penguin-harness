@@ -115,7 +115,9 @@ test("there is one computer with one circle, and what a route does not use is fa
   await expect(box("clock")).toHaveAttribute("data-state", "off");
 });
 
-test("the computer may be yours or a remote one: it is drawn once and says so", async ({ page }) => {
+test("the computer may be yours or a remote one: it is drawn once and says so", async ({
+  page,
+}) => {
   await open(page);
   await expect(drawing(page).locator(".runs-computer")).toHaveText(/yours, or a remote machine/);
 });
@@ -177,7 +179,9 @@ test("a step opens where it stands, with its links and its code, and is marked i
   await expect(drawing(page).locator(".runs-number[data-opened]")).toHaveText("3");
   await expect(page.locator(".map-panel")).toHaveCount(0);
   // Reading on, or a click beside it, does not shut it.
-  await drawing(page).locator(".runs-computer").click({ position: { x: 300, y: 20 } });
+  await drawing(page)
+    .locator(".runs-computer")
+    .click({ position: { x: 300, y: 20 } });
   await expect(step(page, /The AI acts/)).toHaveAttribute("aria-expanded", "true");
   // What it links to opens in the drawer; the step is still open when that closes.
   await item.getByRole("link").first().click();
