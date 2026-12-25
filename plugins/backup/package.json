@@ -2,7 +2,7 @@
   "name": "@penguinharness/backup",
   "version": "0.2.23",
   "type": "module",
-  "description": "Back up a PenguinHarness server by part — each Project's models and settings, the plugin list, the Agents' States, the conversations — or all four in one file, with no secrets in it, and restore each part here or on another computer. In Settings › Backup & move and as penguin backup.",
+  "description": "Back up a PenguinHarness server by part — each Project's models and settings, the plugin list, the Agents' States, the conversations — or all four in one file, with no secrets in it, and restore each part here or on another computer. In Settings › Storage & backup and as penguin backup.",
   "keywords": [
     "penguin-plugin",
     "penguinharness",

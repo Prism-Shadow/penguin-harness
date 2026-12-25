@@ -6,7 +6,8 @@
  *   one row lie over each other, and every name in the list can be read.
  * - Given a window narrowed until the legend needs a second line, it stays clear of the dates.
  * - Given a range in which two days had use, the axis still runs over the whole range.
- * - Given the page and Settings › Usage & costs, both show the same answer, switches and list.
+ * - Given the address the usage had in Settings, the Cost Center opens, with its answer, switches
+ *   and list.
  */
 import { test, expect } from "@playwright/test";
 import { ADMIN_ID, ADMIN_PASSWORD, login } from "./auth.mjs";
@@ -188,20 +189,14 @@ test("draws the whole range, not only the days with use", async ({ page }) => {
   await expect(page.locator(".recharts-xAxis .recharts-cartesian-axis-tick")).toHaveCount(7);
 });
 
-test("shows the same in Settings", async ({ page }) => {
+test("opens at the address it had in Settings", async ({ page }) => {
   await setAccountPrefs(page.request, { lang: "en" });
   await page.setViewportSize({ width: 1440, height: 1000 });
-  const said = async (path) => {
-    await page.goto(`${BASE}${path}`);
-    await expect(answer(page)).toBeVisible();
-    return {
-      answer: await answer(page).allInnerTexts(),
-      switches: await switches(page).allInnerTexts(),
-      list: await list(page).locator("td:last-child").allInnerTexts(),
-    };
-  };
-  const own = await said("/usage");
+  await page.goto(`${BASE}/settings/usage`);
+  await expect(page).toHaveURL(/\/usage$/);
+  await expect(page).not.toHaveURL(/settings/);
+  await expect(answer(page)).toBeVisible();
+  await expect(switches(page).first()).toBeVisible();
   // One line more than Agents: it marks those the chart draws together.
-  expect(own.list).toHaveLength(AGENTS.length + 1);
-  expect(await said("/settings/usage")).toEqual(own);
+  await expect(list(page).locator("td:last-child")).toHaveCount(AGENTS.length + 1);
 });

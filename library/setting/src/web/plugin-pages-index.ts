@@ -24,6 +24,8 @@ export interface PluginPagesIndex {
   entries: PluginConfigEntry[];
   /** The machines that have answered, in the Project's order, each with its settings groups. */
   machines: Array<{ machine: string; entries: PluginConfigEntry[] }>;
+  /** Whether a machine has not answered yet: a plugin that only it has may still come. */
+  waiting: boolean;
   /** Why this server's plugin settings could not be read, in words. */
   failed?: string;
   /** Asks this server again; resolves once what it answered is here. */
@@ -50,7 +52,10 @@ export function usePluginPagesIndex(
   const readsLibrary = market === undefined;
   const known = market === undefined ? undefined : (market.library ?? NO_PLUGINS);
   const held = market?.held;
-  const [local, setLocal] = useState<Omit<PluginPagesIndex, "machines" | "retry"> | null>(null);
+  const [local, setLocal] = useState<Omit<
+    PluginPagesIndex,
+    "machines" | "waiting" | "retry"
+  > | null>(null);
   const [answers, setAnswers] = useState<ReadonlyMap<string, PluginConfigEntry[]>>(new Map());
   const localSnapRef = useRef<{ isAdmin: boolean; sig: string } | null>(null);
   const reading = useRef(0);
@@ -102,8 +107,9 @@ export function usePluginPagesIndex(
           if (!cancelled) setAnswers((prev) => new Map(prev).set(machine, r.plugins));
         },
         () => {
-          // A machine that cannot answer adds no page; its groups stay out of reach until the
-          // dialog opens again.
+          // A machine that cannot answer adds no page; its groups stay out of reach until
+          // Settings opens again. What it answered before stays.
+          if (!cancelled) setAnswers((prev) => new Map(prev).set(machine, prev.get(machine) ?? []));
         },
       );
     }
@@ -119,6 +125,7 @@ export function usePluginPagesIndex(
       const entries = answers.get(machine);
       return entries === undefined ? [] : [{ machine, entries }];
     });
-    return { ...local, ...(known !== undefined && { library: known }), machines, retry };
-  }, [local, known, machinesKey, answers, retry]);
+    const waiting = isAdmin && machines.length < ids.length;
+    return { ...local, ...(known !== undefined && { library: known }), machines, waiting, retry };
+  }, [local, known, machinesKey, answers, isAdmin, retry]);
 }

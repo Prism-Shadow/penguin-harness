@@ -242,6 +242,20 @@ export function harnessTypesFile(dir: string): string {
   return path.join(dir, HARNESS_DIR, TYPES_FILE);
 }
 
+/** The two files of {@link harnessIdentity} as this harness writes them. */
+function harnessFiles(
+  platform: IfaceTable,
+  keys: readonly string[],
+): [types: string, table: string] {
+  const { text, slice } = renderDts(platform, keys);
+  return [`${text}\n${PACKAGE_TYPES}`, `${JSON.stringify(slice, null, 1)}\n`];
+}
+
+/** {@link harnessIdentity} of a workbench that takes its types from this harness. */
+export function ownHarnessIdentity(platform: IfaceTable, keys: readonly string[]): string {
+  return harnessFiles(platform, keys).map(digest).join(":");
+}
+
 /** Writes this harness's types into the workbench folder, unless it already holds some. */
 export function installHarnessTypes(
   dir: string,
@@ -254,13 +268,13 @@ export function installHarnessTypes(
     writeReadme(target);
     return;
   }
-  const { text, slice } = renderDts(platform, keys);
+  const [types, table] = harnessFiles(platform, keys);
   // Built aside and moved into place: a half-written directory must never read as installed.
   const staging = `${target}.${process.pid}.tmp`;
   fs.rmSync(staging, { recursive: true, force: true });
   fs.mkdirSync(staging, { recursive: true });
-  fs.writeFileSync(path.join(staging, TYPES_FILE), `${text}\n${PACKAGE_TYPES}`);
-  fs.writeFileSync(path.join(staging, TABLE_FILE), `${JSON.stringify(slice, null, 1)}\n`);
+  fs.writeFileSync(path.join(staging, TYPES_FILE), types);
+  fs.writeFileSync(path.join(staging, TABLE_FILE), table);
   fs.writeFileSync(
     path.join(staging, "harness.json"),
     `${JSON.stringify({ ifaces: platform.hash ?? null, installedAt: now.toISOString() }, null, 1)}\n`,

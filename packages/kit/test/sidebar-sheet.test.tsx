@@ -98,11 +98,12 @@ describe("a row in the sidebar's sheet", () => {
     expect(sidebar.openMobile).toBe(true)
   })
 
-  it("leaves it open when the row opens a menu, folds or acts", () => {
+  it("leaves it open when the row opens a menu, folds, acts or is disabled", () => {
     for (const row of [
       <SidebarMenuButton key="menu" id="row" isActive aria-haspopup="menu" />,
       <SidebarMenuButton key="fold" id="row" isActive aria-expanded={false} />,
       <SidebarMenuButton key="act" id="row" />,
+      <SidebarMenuButton key="disabled" id="row" isActive={false} aria-disabled />,
     ]) {
       open(row)
       click()

@@ -1,5 +1,5 @@
 /**
- * Clean up old chats and Manage chats (Settings › Conversations & storage): the conversations of
+ * Clean up old chats and Manage chats (Settings › Storage & backup): the conversations of
  * the Projects the user can open, by size or by last activity, to delete the ones chosen. Like the
  * temporary files review, each is a page of its own (settings-page.ts) in the reviews' frame
  * (storage-review-body.tsx).

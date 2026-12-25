@@ -16,27 +16,33 @@ import type { ChatDefaultsDto } from "@prismshadow/penguin-server/api";
 const PROJECT_DEFAULTS_SAVED = "penguin:chat-defaults-changed";
 
 export type StartRead =
+  /** The person has no Project. */
   | { state: "none" }
   | { state: "reading" }
   | { state: "failed"; reason: string }
   | { state: "ready"; defaults: ChatDefaultsDto };
+
+/** No Project to ask about: the list of them is still read, can't be read, or is empty. */
+function withoutProject(list: ReturnType<typeof useProjectIfAny>): StartRead {
+  const failure = list?.projectsFailure ?? null;
+  if (failure !== null) return { state: "failed", reason: apiErrorText(failure.cause) };
+  return { state: list?.projectsLoading === true ? "reading" : "none" };
+}
 
 export function useStart(machine: string | null): {
   read: StartRead;
   project: { id: string; name: string } | null;
   reload: () => Promise<void>;
 } {
-  const current = useProjectIfAny()?.currentProject ?? null;
+  const list = useProjectIfAny();
+  const current = list?.currentProject ?? null;
   const projectId = current?.projectId ?? null;
   const [read, setRead] = useState<StartRead>({ state: "reading" });
   const turn = useRef(0);
 
-  const reload = useCallback(async () => {
+  const ask = useCallback(async () => {
     const mine = ++turn.current;
-    if (projectId === null) {
-      setRead({ state: "none" });
-      return;
-    }
+    if (projectId === null) return;
     let next: StartRead;
     try {
       next = { state: "ready", defaults: await getChatDefaults(projectId, machine) };
@@ -49,8 +55,8 @@ export function useStart(machine: string | null): {
 
   useEffect(() => {
     setRead({ state: "reading" });
-    void reload();
-    const again = () => void reload();
+    void ask();
+    const again = () => void ask();
     const unsubscribe = onPluginConfigSaved("sandbox", again);
     window.addEventListener(PROJECT_DEFAULTS_SAVED, again);
     return () => {
@@ -58,10 +64,17 @@ export function useStart(machine: string | null): {
       unsubscribe();
       window.removeEventListener(PROJECT_DEFAULTS_SAVED, again);
     };
-  }, [reload]);
+  }, [ask]);
+
+  const reloadProjects = list?.reloadProjects;
+  const reload = useCallback(async () => {
+    // A failure here is said again by the list itself, which also reads itself anew.
+    if (projectId === null) await reloadProjects?.().catch(() => undefined);
+    else await ask();
+  }, [projectId, reloadProjects, ask]);
 
   return {
-    read,
+    read: projectId === null ? withoutProject(list) : read,
     project: projectId === null ? null : { id: projectId, name: current?.name ?? projectId },
     reload,
   };

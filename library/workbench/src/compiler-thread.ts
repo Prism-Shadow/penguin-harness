@@ -33,7 +33,8 @@ export type ThreadOrder =
   | { data: ThreadData }
   | { id: number; job: ThreadJob }
   | { id: number; hints: HintsJob }
-  | { nodeTypes: string | null };
+  | { nodeTypes: string | null }
+  | { pageTypes: { dir: string; web: WebFiles; kit: boolean } };
 export type ThreadAnswer =
   | { ready: true }
   | { taken: number }
@@ -136,6 +137,8 @@ export class CompilerThread {
   private readonly jobs: Waiting[] = [];
   private idle: NodeJS.Timeout | null = null;
   private limit: NodeJS.Timeout | null = null;
+  /** Whether the thread was asked for something that takes the compiler and its declarations. */
+  private warmed = false;
   private next = 0;
   private closed = false;
   private readonly idleMs: number;
@@ -192,14 +195,31 @@ export class CompilerThread {
 
   /** Has a thread ready for a job that is likely to come: it ends like one that has done its last. */
   warm(nodeTypes: string | null): void {
-    if (this.closed || this.worker !== null) return;
+    if (this.closed || this.warmed) return;
     try {
-      this.worker = this.start();
+      this.worker ??= this.start();
+      this.warmed = true;
       this.worker.post({ nodeTypes });
       this.begin();
     } catch {
       // The job will find out, and say so.
       this.stop();
+    }
+  }
+
+  /**
+   * Has the page runtime's declarations written into a workbench's folder, after the jobs before it;
+   * the component kit's with them for pages that draw with it.
+   */
+  givePageTypes(dir: string, web: WebFiles, kit: boolean): void {
+    if (this.closed) return;
+    try {
+      this.worker ??= this.start();
+      this.worker.post({ pageTypes: { dir, web: pageRuntimeOf(web), kit } });
+      if (this.jobs.length === 0) this.begin();
+    } catch {
+      // The next compile writes them.
+      if (this.jobs.length === 0) this.stop();
     }
   }
 
@@ -224,7 +244,10 @@ export class CompilerThread {
     first.given++;
     try {
       this.worker ??= this.start();
-      this.worker.post({ id, ...order() });
+      const sent = order();
+      // Looking for hints needs no compiler: the next app still wants it got ready.
+      if ("job" in sent) this.warmed = true;
+      this.worker.post({ id, ...sent });
     } catch (err) {
       this.stop();
       this.unavailable(err instanceof Error ? err.message : String(err));
@@ -299,6 +322,7 @@ export class CompilerThread {
     clearInterval(this.limit ?? undefined);
     const { worker } = this;
     this.worker = null;
+    this.warmed = false;
     worker?.end();
   }
 

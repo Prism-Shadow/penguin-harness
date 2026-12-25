@@ -12,6 +12,7 @@ import { pathToFileURL } from "node:url";
 import type { TypeScript } from "@prismshadow/penguin-library-http/typescript";
 import { buildWorkbench, parseDeclarations } from "./build.js";
 import { findHints } from "./page-hints.js";
+import { installUiTypes, requireUiRuntime, type WebFiles } from "./ui-runtime.js";
 import type { ThreadAnswer, ThreadData, ThreadOrder } from "./compiler-thread.js";
 
 let data: ThreadData | null = null;
@@ -19,6 +20,14 @@ let ts: Promise<TypeScript> | null = null;
 
 const answer = (message: ThreadAnswer) =>
   parentPort === null ? process.send!(message) : parentPort.postMessage(message);
+
+/** Buffers arrive as plain byte arrays; the page runtime is read as Buffers. */
+function asBuffers(web: WebFiles): WebFiles {
+  if (web.kind === "mem") {
+    for (const [name, body] of web.files) web.files.set(name, Buffer.from(body));
+  }
+  return web;
+}
 
 const onOrder = (order: ThreadOrder) => {
   if ("data" in order) {
@@ -35,6 +44,15 @@ const onOrder = (order: ThreadOrder) => {
     }
     return;
   }
+  if ("pageTypes" in order) {
+    const { dir, web, kit } = order.pageTypes;
+    try {
+      installUiTypes(dir, requireUiRuntime(asBuffers(web)), kit);
+    } catch {
+      // The workbench is gone, or the next compile writes them.
+    }
+    return;
+  }
   const { compiler, platform, keys } = data!;
   ts ??= import(pathToFileURL(compiler).href).then(
     (mod: { default?: TypeScript } & TypeScript) => mod.default ?? mod,
@@ -48,11 +66,7 @@ const onOrder = (order: ThreadOrder) => {
   ts.then(async (loaded) => {
     // Only now: the declarations asked for before it may still have been to parse.
     answer({ taken: id });
-    // Buffers arrive as plain byte arrays; the page runtime is read as Buffers.
-    const web = job.web;
-    if (web.kind === "mem") {
-      for (const [name, body] of web.files) web.files.set(name, Buffer.from(body));
-    }
+    asBuffers(job.web);
     answer({ id, output: await buildWorkbench(loaded, platform, keys, job) });
   }).catch((err: unknown) => {
     answer({ id, error: err instanceof Error ? err.message : String(err) });

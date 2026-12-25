@@ -182,7 +182,13 @@ function FreeUp({
           icon={MessageSquareTextIcon}
           title={S.storage.manageSessions}
           hint={S.storage.manageSessionsHint}
-          amount={<Amount bytes={freeable?.oldChats.bytes} waiting={waiting} />}
+          amount={
+            <Amount
+              bytes={freeable?.oldChats.bytes}
+              waiting={waiting}
+              nothing={S.storage.free.noOldChats}
+            />
+          }
         >
           <Button size="sm" variant="outline" onClick={() => openSubPage("old-chats")}>
             {f.oldChats}
@@ -255,10 +261,19 @@ function FreeRow({
 const WIDEST = 888.8 * 1024 ** 2;
 
 /**
- * What a row can give back. Its room is kept from the start, so the row's text stays where it is
- * when the amount arrives; where there is none to say it stays empty.
+ * What a row can give back. Its room is kept from the start, so nothing moves when
+ * the amount arrives, and it always ends in words, also when there is none or it could not be read.
  */
-function Amount({ bytes, waiting }: { bytes: number | undefined; waiting: boolean }) {
+function Amount({
+  bytes,
+  waiting,
+  nothing = S.storage.free.nothing,
+}: {
+  bytes: number | undefined;
+  waiting: boolean;
+  /** Said of 0 bytes. */
+  nothing?: string;
+}) {
   const f = S.storage.free;
   return (
     <span className="grid items-center text-sm whitespace-nowrap text-muted-foreground tabular-nums *:[grid-area:1/1] @md:justify-items-end">
@@ -266,9 +281,11 @@ function Amount({ bytes, waiting }: { bytes: number | undefined; waiting: boolea
         {f.amount(formatSize(WIDEST))}
       </span>
       {bytes !== undefined ? (
-        <span>{bytes > 0 ? f.amount(formatSize(bytes)) : f.nothing}</span>
+        <span>{bytes > 0 ? f.amount(formatSize(bytes)) : nothing}</span>
+      ) : waiting ? (
+        <Skeleton aria-hidden className="h-4 w-24" />
       ) : (
-        waiting && <Skeleton aria-hidden className="h-4 w-24" />
+        <span>{f.unknown}</span>
       )}
     </span>
   );
@@ -333,7 +350,7 @@ function UsageOverview({
       {...(problem !== null && !measured ? { "aria-hidden": true, className: "invisible" } : {})}
     >
       <UsageBarTrack />
-      <UsageBarLegend showEmpty className="[&>li>span:last-child]:min-w-[8ch]" />
+      <UsageBarLegend showEmpty columns />
     </UsageBar>
   );
   return (
