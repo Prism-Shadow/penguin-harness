@@ -256,9 +256,7 @@ function wanted(run) {
   }
   // A job nobody above would do: one that has to be done over.
   const known = [...main, ...side, ...plain, ...late].flat(2);
-  const left = run.jobs.filter(
-    (j) => j.state === "issued" && !j.worker && !known.some((name) => fits(j.step, name)),
-  );
+  const left = unassigned(run).filter((j) => !known.some((name) => fits(j.step, name)));
   if (!alone) {
     side.push([...steps(`case-${k + 1}`), ...guard(1)]);
     for (const n of [1, 2]) side.push([...guard(n + 1), ...both(q, n)]);
@@ -269,6 +267,24 @@ function wanted(run) {
     ...[...main, ...left.map((j) => steps(j.step))].map((turns) => ({ turns, main: true })),
     ...side.map((turns) => ({ turns, main: last })),
   ];
+}
+
+/** The jobs that wait for somebody. */
+const unassigned = (run) => run.jobs.filter((j) => j.state === "issued" && !j.worker);
+
+/**
+ * With less room than asked for, those who would only wait must not keep out who can begin: they
+ * would go home one after the other and be started again, with the one job that all wait for left
+ * lying. Where tests measure the result the crew keeps its order, which has no such stretch; where
+ * judges score it, it can come once a gain is confirmed, and on every harder task.
+ */
+function inOrder(run, list) {
+  const k = run.at ?? 0;
+  const c = run.cases[k];
+  if (!c || (c.standard && isMeasured(c)) || (k === 0 && !c.gain)) return list;
+  const ready = ({ turns }) =>
+    turns.flat().some((name) => unassigned(run).some((j) => fits(j.step, name)));
+  return [...list.filter(ready), ...list.filter((x) => !ready(x))];
 }
 
 /** Whether somebody at work will do a step. */
@@ -282,7 +298,7 @@ const taken = (run, name) =>
 /** Has whoever is missing started, as far as the harness has room, and hands out what is there. */
 export function hire(run) {
   run.crew ??= [];
-  const list = wanted(run);
+  const list = inOrder(run, wanted(run));
   if (list.every((x) => x.main)) for (const w of alive(run)) w.main = true;
   for (const { turns, main } of list) {
     const there = alive(run).filter((w) => w.state === "called" || busy(run, w) || turnFor(run, w));
@@ -443,6 +459,13 @@ export const signs = (run) =>
 /** How many may go home one after the other instead of waiting; then this model does not wait. */
 const MOST_QUIT = 6;
 export const nobodyWaits = (run) => run.quits >= MOST_QUIT;
+
+/** So many in a row, three full crews, were started and sent home without a part: it leads nowhere. */
+const MOST_IDLE = 3 * MOST_AT_ONCE;
+export const goesNowhere = (run) => {
+  const left = crewOf(run).filter((w) => w.over && w.state !== "put off");
+  return left.length - 1 - left.findLastIndex((w) => w.job) >= MOST_IDLE;
+};
 
 /** Whether a job has to be done over, or settles something wrong, that nobody at work was started for. */
 export const lostWork = (run) =>

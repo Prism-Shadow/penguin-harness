@@ -375,6 +375,11 @@ export class Stage {
     } else if (kind === "read") {
       const cannot = script.cannot?.[this.counts.readers++] ?? [];
       write(path.join(dir, "read.json"), JSON.stringify({ cannot }));
+    } else if (kind === "trials" && !script.trials) {
+      write(
+        path.join(dir, "trials.json"),
+        JSON.stringify({ none: "nobody can say what is right" }),
+      );
     } else if (kind === "trials") {
       const nth = script.guard && guardAuthor(dir);
       const trials = nth
