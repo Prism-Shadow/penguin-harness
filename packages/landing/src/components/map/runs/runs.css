@@ -35,6 +35,12 @@
   justify-items: center;
   gap: 2rem;
 }
+/* On a phone what is below is out of sight, and the room would only be a hole. */
+@media (max-width: 767px) {
+  .runs-room {
+    display: none;
+  }
+}
 .runs-wide {
   display: none;
 }

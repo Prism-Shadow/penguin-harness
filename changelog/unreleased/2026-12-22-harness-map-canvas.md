@@ -11,10 +11,10 @@
 
 ## Details
 
-- **What it does** has the sixteen features in four groups, each with one sentence and the things it can do. A click opens a drawer: what the feature is for, what you can do with it and where to begin. The commands, libraries, data and Skills made for it are folded under **For developers**.
-- **How it runs** is one drawing with five routes to choose from, from a sentence typed on the page to a remote machine that takes its work from a chat app. The steps of the chosen route are numbered in the drawing and told beside it.
+- **What it does** has the sixteen features in four groups, each with one sentence and the things it can do. A click opens a drawer: what the feature is for, what to know before relying on it, what you can do with it and how to begin. The commands, libraries, data and Skills made for it are folded under **For developers**.
+- **How it runs** is one drawing with five routes to choose from, from a sentence typed on the page to a remote machine that takes its work from a chat app. The steps of the chosen route are numbered in the drawing and told beside it; a step opens where it stands.
 - **What it is made of** shows one tree at a time: the code, the CLI's commands, the data folder, the Skills. Lines join each feature with what is made for it, sizes stand beside the entries, and the number of entries is shown with the limit CI holds it to. The repositories have a list with their development Skills and a prompt to copy.
 - **Take part** says in three steps how to set up a development copy with your coding agent, and which Skill is for which task. **Good to know** holds the defaults to watch, the versions and releases, and the three kinds of documents, closed until you open them.
-- Three worked examples go through the features step by step.
+- Three steps for the first time, from the download to the first sentence, and three worked examples that go through the features step by step.
 - Every place, tree and step has its own address, and Back returns to the one before. Ctrl+K (Cmd+K on a Mac) finds a place by its name in either language.
 - The GitHub link in the sites' navigation bar shows only the mark when the number of stars is not known, in place of a dash.

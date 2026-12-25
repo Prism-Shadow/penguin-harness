@@ -193,7 +193,7 @@ test("a place opened from the drawing leaves the route as it was", async ({ page
   await expect(route(page, "Write in Feishu")).toHaveAttribute("aria-selected", "true");
 });
 
-for (const width of [1440, 1024, 768, 390])
+for (const width of [1440, 1024, 768])
   for (const locale of ["zh", "en"])
     test(`the page below stays where it is from route to route, ${width} ${locale}`, async ({
       page,
