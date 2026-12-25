@@ -546,7 +546,7 @@ import { AspectRatio } from "@prismshadow/penguin-kit"
 
 ```tsx
 <AspectRatio ratio={16 / 9}>
-  <img src="/photo.jpg" alt="Photo" className="size-full rounded-md object-cover" />
+  <img src="/harbour.jpg" alt="The harbour at low tide" className="size-full rounded-md object-cover" />
 </AspectRatio>
 ```
 
