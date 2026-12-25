@@ -39,6 +39,8 @@ export default defineConfig([
       "src/plugin/host.ts",
       // Zero-SDK atomic file/stream replacement writer.
       "src/internal/atomic-write.ts",
+      // OS-locked, concurrency-safe TOML/YAML config file abstractions shared by core and libraries.
+      "src/internal/config-file.ts",
       // Zero-import SDK version identity and User-Agent helper.
       "src/internal/version.ts",
     ],

@@ -9,12 +9,27 @@
  * once emptied, the file is removed to avoid leaving a stray empty .vault.toml.
  * Docs: /docs/configuration § "Vault".
  */
-import fs from "node:fs/promises";
-import path from "node:path";
 import { parse as parseToml, stringify as stringifyToml } from "smol-toml";
-import { atomicWriteFile } from "../internal/atomic-write.js";
+import { TomlConfigFile, configLockDir } from "../internal/config-file.js";
 import { agentVaultPath } from "./paths.js";
 import { assertValidId } from "./agent-state.js";
+
+function createAgentVaultFile(root: string, projectId: string, agentId: string): TomlConfigFile {
+  return new TomlConfigFile(agentVaultPath(root, projectId, agentId), {
+    mode: 0o600,
+    lockDir: configLockDir(root),
+  });
+}
+
+function normalizeVaultTable(parsed: unknown): Record<string, string> {
+  const vault: Record<string, string> = {};
+  if (parsed !== null && typeof parsed === "object" && !Array.isArray(parsed)) {
+    for (const [k, v] of Object.entries(parsed)) {
+      if (typeof v === "string" && isValidVaultKey(k)) vault[k] = v;
+    }
+  }
+  return vault;
+}
 
 /** Vault key-name constraint: matches shell environment variable names (starts with a letter or underscore, followed by letters/digits/underscores only). */
 const VAULT_KEY_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*$/;
@@ -65,20 +80,14 @@ export async function loadAgentVault(
 ): Promise<Record<string, string>> {
   assertValidId("project_id", projectId);
   assertValidId("agent_id", agentId);
-  let raw: string;
+  let raw: string | null;
   try {
-    raw = await fs.readFile(agentVaultPath(root, projectId, agentId), "utf8");
+    raw = await createAgentVaultFile(root, projectId, agentId).readRaw();
   } catch {
     return {};
   }
-  const parsed: unknown = parseToml(raw) ?? {};
-  const vault: Record<string, string> = {};
-  if (parsed !== null && typeof parsed === "object" && !Array.isArray(parsed)) {
-    for (const [k, v] of Object.entries(parsed)) {
-      if (typeof v === "string" && isValidVaultKey(k)) vault[k] = v;
-    }
-  }
-  return vault;
+  if (raw === null) return {};
+  return normalizeVaultTable(parseToml(raw) ?? {});
 }
 
 /**
@@ -96,15 +105,13 @@ export async function saveAgentVault(
   assertValidId("project_id", projectId);
   assertValidId("agent_id", agentId);
   for (const key of Object.keys(vault)) assertValidVaultKey(key);
-  const file = agentVaultPath(root, projectId, agentId);
-  if (Object.keys(vault).length === 0) {
-    await fs.rm(file, { force: true });
-    return;
-  }
-  await fs.mkdir(path.dirname(file), { recursive: true });
-  // The secret file is written to disk with mode 0600 (a hidden file blocks `ls`, not reads); the
-  // atomic write applies that mode to every replacement, so an existing file converges to it too.
-  await atomicWriteFile(file, `${stringifyToml(vault)}\n`, { mode: 0o600, followSymlinks: true });
+  const empty = Object.keys(vault).length === 0;
+  // The secret file is written to disk with mode 0600 (a hidden file blocks `ls`, not reads);
+  // TomlConfigFile applies that mode and serializes cross-process access under the shared lock.
+  await createAgentVaultFile(root, projectId, agentId).updateRaw(() => ({
+    text: empty ? null : `${stringifyToml(vault)}\n`,
+    result: undefined,
+  }));
 }
 
 /**
@@ -120,12 +127,15 @@ export async function setVaultEntry(
   key: string,
   value: string,
 ): Promise<Record<string, string>> {
+  assertValidId("project_id", projectId);
+  assertValidId("agent_id", agentId);
   assertValidVaultKey(key);
   assertValidVaultValue(key, value);
-  const vault = await loadAgentVault(root, projectId, agentId);
-  vault[key] = value;
-  await saveAgentVault(root, projectId, agentId, vault);
-  return vault;
+  return createAgentVaultFile(root, projectId, agentId).updateTable((current) => {
+    const vault = normalizeVaultTable(current);
+    vault[key] = value;
+    return { table: vault, result: vault };
+  });
 }
 
 /**
@@ -138,9 +148,12 @@ export async function removeVaultEntry(
   agentId: string,
   key: string,
 ): Promise<Record<string, string>> {
-  const vault = await loadAgentVault(root, projectId, agentId);
-  if (!(key in vault)) return vault;
-  delete vault[key];
-  await saveAgentVault(root, projectId, agentId, vault);
-  return vault;
+  assertValidId("project_id", projectId);
+  assertValidId("agent_id", agentId);
+  return createAgentVaultFile(root, projectId, agentId).updateTable((current) => {
+    const vault = normalizeVaultTable(current);
+    if (!(key in vault)) return { table: vault, result: vault, changed: false };
+    delete vault[key];
+    return { table: vault, result: vault, deleteFile: Object.keys(vault).length === 0 };
+  });
 }

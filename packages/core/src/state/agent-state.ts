@@ -13,7 +13,7 @@
  */
 import fs from "node:fs/promises";
 import path from "node:path";
-import { isMap, isSeq, parseDocument, parse as parseYaml, stringify as stringifyYaml } from "yaml";
+import { isMap, isSeq, parse as parseYaml, stringify as stringifyYaml } from "yaml";
 import type { YAMLSeq } from "yaml";
 import { libraryPluginPackage, loadPreinstalledPlugins } from "../plugin/library-reader.js";
 import type { HookManifest, LibraryPlugin } from "../plugin/library-reader.js";
@@ -32,6 +32,7 @@ import {
   readsVaultReferences,
 } from "../environment/mcp/config.js";
 import { atomicWriteFile } from "../internal/atomic-write.js";
+import { YamlConfigFile, configLockDir } from "../internal/config-file.js";
 import {
   assertPluginWorkbenchesInstallable,
   installPluginWorkbenches,
@@ -262,7 +263,10 @@ export async function loadAgentState(opts?: {
   // system_config.yaml is written last: its existence is the "initialization complete" marker
   // (the load/init decision point). If this fails partway (disk full / crash), the next run
   // still takes the init path and self-heals, so no half-initialized state with missing Skills is left behind.
-  await atomicWriteFile(configPath, stringifyYaml(systemConfig), { followSymlinks: true });
+  await new YamlConfigFile(configPath, { lockDir: configLockDir(root) }).updateRaw(() => ({
+    text: stringifyYaml(systemConfig),
+    result: undefined,
+  }));
 
   return { root, projectId, agentId, stateDir, systemConfig, agentsMd };
 }
@@ -358,25 +362,27 @@ export async function resetSystemConfigToDefaults(
   assertValidId("project_id", projectId);
   assertValidId("agent_id", agentId);
   const configPath = systemConfigPath(root, projectId, agentId);
-  if (!(await fileExists(configPath))) {
-    throw new Error(`Agent State config not found: ${configPath} (the Agent does not exist).`);
-  }
-  const parsed = parseYaml(await fs.readFile(configPath, "utf8")) as unknown;
-  const prev = (
-    parsed !== null && typeof parsed === "object" ? parsed : {}
-  ) as Partial<SystemConfig>;
-  const next: SystemConfig = {
-    ...(typeof prev.name === "string" ? { name: prev.name } : {}),
-    ...(typeof prev.description === "string" ? { description: prev.description } : {}),
-    // Kept as written, an unknown value included: who made the Agent is not a default.
-    ...(prev.author !== undefined ? { author: prev.author } : {}),
-    // What the Agent is, not a default: the system Agent stays the system Agent.
-    ...(prev.system === true ? { system: true } : {}),
-    ...(await seededSystemConfig(root, projectId)),
-    version: agentStateVersion(prev),
-  };
-  await atomicWriteFile(configPath, stringifyYaml(next), { followSymlinks: true });
-  return next;
+  const seeded = await seededSystemConfig(root, projectId);
+  return new YamlConfigFile(configPath, { lockDir: configLockDir(root) }).updateRaw((raw) => {
+    if (raw === null) {
+      throw new Error(`Agent State config not found: ${configPath} (the Agent does not exist).`);
+    }
+    const parsed = parseYaml(raw) as unknown;
+    const prev = (
+      parsed !== null && typeof parsed === "object" ? parsed : {}
+    ) as Partial<SystemConfig>;
+    const next: SystemConfig = {
+      ...(typeof prev.name === "string" ? { name: prev.name } : {}),
+      ...(typeof prev.description === "string" ? { description: prev.description } : {}),
+      // Kept as written, an unknown value included: who made the Agent is not a default.
+      ...(prev.author !== undefined ? { author: prev.author } : {}),
+      // What the Agent is, not a default: the system Agent stays the system Agent.
+      ...(prev.system === true ? { system: true } : {}),
+      ...seeded,
+      version: agentStateVersion(prev),
+    };
+    return { text: stringifyYaml(next), result: next };
+  });
 }
 
 /**
@@ -870,18 +876,24 @@ async function writePluginMcpServers(
   plugin: LibraryPlugin,
 ): Promise<void> {
   const file = systemConfigPath(root, projectId, agentId);
-  const doc = parseDocument(await fs.readFile(file, "utf8"));
-  const js = doc.toJS() as unknown;
-  const stored = isRecord(js) && isRecord(js.tools) ? js.tools.mcpServers : undefined;
-  withPluginMcpServers(Array.isArray(stored) ? stored : [], plugin, agentId);
-  const current = doc.getIn(["tools", "mcpServers"]);
-  const list = isSeq(current) ? current : (doc.createNode([]) as YAMLSeq);
-  list.items = list.items.filter((item) => !(isMap(item) && item.get("plugin") === plugin.name));
-  for (const entry of pluginMcpServerEntries(plugin)) list.items.push(doc.createNode(entry));
-  // The default config writes an empty list in flow style (`[]`); entries read as a block.
-  list.flow = false;
-  if (list !== current) doc.setIn(["tools", "mcpServers"], list);
-  await atomicWriteFile(file, doc.toString(), { followSymlinks: true });
+  await new YamlConfigFile(file, { lockDir: configLockDir(root) }).updateDocument((doc) => {
+    if (doc === null) {
+      const err = new Error(`ENOENT: no such file or directory, open '${file}'`);
+      (err as NodeJS.ErrnoException).code = "ENOENT";
+      throw err;
+    }
+    const js = doc.toJS() as unknown;
+    const stored = isRecord(js) && isRecord(js.tools) ? js.tools.mcpServers : undefined;
+    withPluginMcpServers(Array.isArray(stored) ? stored : [], plugin, agentId);
+    const current = doc.getIn(["tools", "mcpServers"]);
+    const list = isSeq(current) ? current : (doc.createNode([]) as YAMLSeq);
+    list.items = list.items.filter((item) => !(isMap(item) && item.get("plugin") === plugin.name));
+    for (const entry of pluginMcpServerEntries(plugin)) list.items.push(doc.createNode(entry));
+    // The default config writes an empty list in flow style (`[]`); entries read as a block.
+    list.flow = false;
+    if (list !== current) doc.setIn(["tools", "mcpServers"], list);
+    return { result: undefined };
+  });
 }
 
 /**
@@ -897,14 +909,19 @@ export async function uninstallMcpServer(
   assertValidId("project_id", projectId);
   assertValidId("agent_id", agentId);
   const file = systemConfigPath(root, projectId, agentId);
-  const doc = parseDocument(await fs.readFile(file, "utf8"));
-  const list = doc.getIn(["tools", "mcpServers"]);
-  if (!isSeq(list)) return false;
-  const index = list.items.findIndex((item) => isMap(item) && item.get("name") === name);
-  if (index < 0) return false;
-  list.items.splice(index, 1);
-  await atomicWriteFile(file, doc.toString(), { followSymlinks: true });
-  return true;
+  return new YamlConfigFile(file, { lockDir: configLockDir(root) }).updateDocument((doc) => {
+    if (doc === null) {
+      const err = new Error(`ENOENT: no such file or directory, open '${file}'`);
+      (err as NodeJS.ErrnoException).code = "ENOENT";
+      throw err;
+    }
+    const list = doc.getIn(["tools", "mcpServers"]);
+    if (!isSeq(list)) return { result: false, changed: false };
+    const index = list.items.findIndex((item) => isMap(item) && item.get("name") === name);
+    if (index < 0) return { result: false, changed: false };
+    list.items.splice(index, 1);
+    return { result: true };
+  });
 }
 
 /**
@@ -922,18 +939,23 @@ export async function uninstallPluginMcpServers(
   assertValidId("project_id", projectId);
   assertValidId("agent_id", agentId);
   const file = systemConfigPath(root, projectId, agentId);
-  const doc = parseDocument(await fs.readFile(file, "utf8"));
-  const list = doc.getIn(["tools", "mcpServers"]);
-  if (!isSeq(list)) return [];
-  const kept = list.items.filter((item) => !isMap(item) || item.get("plugin") !== plugin);
-  if (kept.length === list.items.length) return [];
-  const removed = list.items
-    .filter((item) => !kept.includes(item))
-    .map((item) => (isMap(item) ? item.get("name") : undefined))
-    .filter((name): name is string => typeof name === "string");
-  list.items = kept;
-  await atomicWriteFile(file, doc.toString(), { followSymlinks: true });
-  return removed;
+  return new YamlConfigFile(file, { lockDir: configLockDir(root) }).updateDocument((doc) => {
+    if (doc === null) {
+      const err = new Error(`ENOENT: no such file or directory, open '${file}'`);
+      (err as NodeJS.ErrnoException).code = "ENOENT";
+      throw err;
+    }
+    const list = doc.getIn(["tools", "mcpServers"]);
+    if (!isSeq(list)) return { result: [], changed: false };
+    const kept = list.items.filter((item) => !isMap(item) || item.get("plugin") !== plugin);
+    if (kept.length === list.items.length) return { result: [], changed: false };
+    const removed = list.items
+      .filter((item) => !kept.includes(item))
+      .map((item) => (isMap(item) ? item.get("name") : undefined))
+      .filter((name): name is string => typeof name === "string");
+    list.items = kept;
+    return { result: removed };
+  });
 }
 
 /** One `tools.mcpServers` entry of an Agent, with what stands between it and a connection. */

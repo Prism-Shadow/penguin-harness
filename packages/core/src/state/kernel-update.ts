@@ -21,9 +21,7 @@
  * file is edited via yaml `parseDocument`, so comments and untouched content survive (same
  * mechanism as the config PUT); finally the config is stamped `kernel_version: KERNEL_VERSION`.
  */
-import fs from "node:fs/promises";
-import { parseDocument, parse as parseYaml } from "yaml";
-import { atomicWriteFile } from "../internal/atomic-write.js";
+import { YamlConfigFile, configLockDir } from "../internal/config-file.js";
 import { defaultSystemConfig } from "./default-config.js";
 import {
   KERNEL_SUPERSEDED_TAB_HASHES,
@@ -68,65 +66,62 @@ export async function applyKernelUpdate(
   assertValidId("project_id", projectId);
   assertValidId("agent_id", agentId);
   const configPath = systemConfigPath(root, projectId, agentId);
-  let raw: string;
-  try {
-    raw = await fs.readFile(configPath, "utf8");
-  } catch {
-    throw new Error(`Agent State config not found: ${configPath} (the Agent does not exist).`);
-  }
-  const parsed = parseYaml(raw) as unknown;
-  const stored = isPlainObject(parsed) ? parsed : {};
-  const doc = parseDocument(raw);
+  return new YamlConfigFile(configPath, { lockDir: configLockDir(root) }).updateDocument((doc) => {
+    if (doc === null) {
+      throw new Error(`Agent State config not found: ${configPath} (the Agent does not exist).`);
+    }
+    const parsed = doc.toJS() as unknown;
+    const stored = isPlainObject(parsed) ? parsed : {};
 
-  const superseded = options?.supersededTabs ?? KERNEL_SUPERSEDED_TAB_HASHES;
-  const advanced: KernelTab[] = [];
-  const kept: KernelTab[] = [];
+    const superseded = options?.supersededTabs ?? KERNEL_SUPERSEDED_TAB_HASHES;
+    const advanced: KernelTab[] = [];
+    const kept: KernelTab[] = [];
 
-  /**
-   * setIn that tolerates an invalid intermediate node — a hand-edited dangling `tools:` key
-   * parses as null, and `doc.setIn(["tools", …])` would throw "Expected YAML collection" on
-   * it. Such a section is effectively missing on the read side (the tab reads absent and gets
-   * materialized), so it is replaced by a map first — once, tracked so a later write to the
-   * same section does not wipe the earlier one.
-   */
-  const replacedSections = new Set<string>();
-  const setDeep = (segments: string[], value: unknown): void => {
-    for (let i = 1; i < segments.length; i++) {
-      const ancestor = segments.slice(0, i);
-      const key = ancestor.join(".");
-      if (replacedSections.has(key)) continue;
-      const existing = valueAtPath(stored, ancestor);
-      if (existing !== undefined && !isPlainObject(existing)) {
-        // createNode: a bare `{}` would be stored verbatim as a JS object, not a YAMLMap,
-        // and the child setIn below would still throw.
-        doc.setIn(ancestor, doc.createNode({}));
-        replacedSections.add(key);
+    /**
+     * setIn that tolerates an invalid intermediate node — a hand-edited dangling `tools:` key
+     * parses as null, and `doc.setIn(["tools", …])` would throw "Expected YAML collection" on
+     * it. Such a section is effectively missing on the read side (the tab reads absent and gets
+     * materialized), so it is replaced by a map first — once, tracked so a later write to the
+     * same section does not wipe the earlier one.
+     */
+    const replacedSections = new Set<string>();
+    const setDeep = (segments: string[], value: unknown): void => {
+      for (let i = 1; i < segments.length; i++) {
+        const ancestor = segments.slice(0, i);
+        const key = ancestor.join(".");
+        if (replacedSections.has(key)) continue;
+        const existing = valueAtPath(stored, ancestor);
+        if (existing !== undefined && !isPlainObject(existing)) {
+          // createNode: a bare `{}` would be stored verbatim as a JS object, not a YAMLMap,
+          // and the child setIn below would still throw.
+          doc.setIn(ancestor, doc.createNode({}));
+          replacedSections.add(key);
+        }
       }
-    }
-    doc.setIn(segments, value);
-  };
+      doc.setIn(segments, value);
+    };
 
-  const defaults = defaultSystemConfig();
+    const defaults = defaultSystemConfig();
 
-  for (const tab of KERNEL_TAB_KEYS) {
-    const storedHash = kernelTabHash(stored, tab);
-    if (storedHash !== null) {
-      if (storedHash === kernelTabHash(defaults, tab)) continue;
-      if (!isSupersededTab(tab, storedHash, superseded)) {
-        kept.push(tab);
-        continue;
+    for (const tab of KERNEL_TAB_KEYS) {
+      const storedHash = kernelTabHash(stored, tab);
+      if (storedHash !== null) {
+        if (storedHash === kernelTabHash(defaults, tab)) continue;
+        if (!isSupersededTab(tab, storedHash, superseded)) {
+          kept.push(tab);
+          continue;
+        }
       }
+      // Absent, or an untouched old default: write every path the tab owns from the defaults.
+      for (const path of KERNEL_TABS[tab]) {
+        const segments = path.split(".");
+        const value = valueAtPath(defaults, segments);
+        if (value !== undefined) setDeep(segments, value);
+      }
+      advanced.push(tab);
     }
-    // Absent, or an untouched old default: write every path the tab owns from the defaults.
-    for (const path of KERNEL_TABS[tab]) {
-      const segments = path.split(".");
-      const value = valueAtPath(defaults, segments);
-      if (value !== undefined) setDeep(segments, value);
-    }
-    advanced.push(tab);
-  }
 
-  doc.setIn(["kernel_version"], KERNEL_VERSION);
-  await atomicWriteFile(configPath, doc.toString(), { followSymlinks: true });
-  return { advanced, kept, kernelVersion: KERNEL_VERSION };
+    doc.setIn(["kernel_version"], KERNEL_VERSION);
+    return { result: { advanced, kept, kernelVersion: KERNEL_VERSION } };
+  });
 }

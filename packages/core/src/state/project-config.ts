@@ -26,8 +26,6 @@
  * lookup, because resolving it would silently point credentials and pricing at a vendor the
  * caller never named.
  */
-import fs from "node:fs/promises";
-import path from "node:path";
 import { parse as parseToml, stringify as stringifyToml } from "smol-toml";
 import type {
   CommandPolicyConfig,
@@ -35,7 +33,7 @@ import type {
   ThinkingLevelName,
 } from "../interfaces/index.js";
 import { THINKING_LEVEL_NAMES } from "../interfaces/index.js";
-import { atomicWriteFile } from "../internal/atomic-write.js";
+import { TomlConfigFile, configLockDir } from "../internal/config-file.js";
 import { DEFAULT_COMMAND_POLICY_RULES } from "./command-policy-defaults.js";
 import { canonicalClientType, sameClientType } from "./client-type.js";
 import { groupKeyReaches, sameEndpoint } from "./model-connection.js";
@@ -865,23 +863,31 @@ export function parseProjectConfigToml(text: string): Record<string, unknown> {
  * layer); reports a clear error when the old format (a string reference / an entry missing
  * provider) is read.
  */
+function createProjectConfigFile(root: string, projectId: string): TomlConfigFile {
+  return new TomlConfigFile(projectConfigPath(root, projectId), {
+    mode: 0o600,
+    lockDir: configLockDir(root),
+    parse: parseProjectConfigToml,
+    render: renderProjectConfigToml,
+  });
+}
+
 export async function loadProjectConfig(root: string, projectId: string): Promise<ProjectConfig> {
   const file = projectConfigPath(root, projectId);
-  let raw: string;
-  try {
-    raw = await fs.readFile(file, "utf8");
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === "ENOENT") return defaultProjectConfig();
-    throw err;
-  }
-  const table = parseProjectConfigToml(raw);
+  const configFile = createProjectConfigFile(root, projectId);
+  const raw = await configFile.readRaw();
+  if (raw === null) return defaultProjectConfig();
+  let table = parseProjectConfigToml(raw);
   // The raw table is written back, not the typed config, so every key the file carries
   // survives the rewrite (this loader keeps known keys only).
   if (migrateProjectConfigTable(table)) {
-    await atomicWriteFile(file, renderProjectConfigToml(table), {
-      mode: 0o600,
-      followSymlinks: true,
+    const updated = await configFile.updateTable((current) => {
+      if (current === null) return { table: {}, result: null, changed: false };
+      const next = { ...current };
+      const migrated = migrateProjectConfigTable(next);
+      return { table: next, result: next, changed: migrated };
     });
+    if (updated !== null) table = updated;
   }
   return projectConfigFromTable(file, table);
 }
@@ -1027,15 +1033,13 @@ export async function saveProjectConfig(
   projectId: string,
   cfg: ProjectConfig,
 ): Promise<void> {
-  const file = projectConfigPath(root, projectId);
-  await fs.mkdir(path.dirname(file), { recursive: true });
   const { plugins, ...rest } = cfg;
   const table = plugins === undefined ? rest : { ...rest, plugins: pluginTablesToToml(plugins) };
   // `providers` is already TOML-shaped (ProviderTable is the file's own spelling).
-  await atomicWriteFile(file, renderProjectConfigToml(table), {
-    mode: 0o600,
-    followSymlinks: true,
-  });
+  await createProjectConfigFile(root, projectId).updateRaw(() => ({
+    text: renderProjectConfigToml(table),
+    result: undefined,
+  }));
 }
 
 /** One of addModel's connection fields: omitted keeps the row's value, `null` or blank clears it. */
