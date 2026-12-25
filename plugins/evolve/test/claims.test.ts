@@ -90,6 +90,20 @@ Limits:
     expect(programAnswer("It is in `a.py`. The total comes last.", wrong)).toBe("It is in `a.py`.");
   });
 
+  it("are shown without praise from the first result on, which keeps its author's words for the judges", () => {
+    const seen: string[] = [];
+    const { chat } = evolve({
+      concludes: (kind) =>
+        kind === "work" ? "in calc.awk. It handles all numbers" : "in calc.awk",
+      act: ({ kind, dir }) => {
+        if (kind === "review") seen.push(fs.readFileSync(path.join(dir, "work/answer.md"), "utf8"));
+      },
+    });
+    expect(chat.said.join("\n")).toContain("quality 16. It is in calc.awk.");
+    expect(chat.said.join("\n")).not.toContain("handles all numbers");
+    expect(seen.join()).toContain("It handles all numbers.");
+  });
+
   it("go back to their author with praise, and reach the user without what a judge found wrong", () => {
     let told = "";
     const { chat, report } = evolve({

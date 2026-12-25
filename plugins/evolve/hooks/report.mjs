@@ -331,7 +331,7 @@ export function newsOf(run) {
     news.push({
       id: "result",
       text: t.shown(files ? visiblePath(firstFiles(run)) : null),
-      result: answerOf(run, "base"),
+      result: wordsOf(run, "base") || listFiles(firstFiles(run)).join(", "),
     });
   }
   run.cases.forEach((c, k) => {
@@ -736,18 +736,19 @@ export function stoppedText(run) {
   return `${text}\n\n${button("onLabel", t.on)}`;
 }
 
-const answerOf = (run, step) => readText(path.join(frozenDir(run, step), "answer.md")).trim();
+/** A result in its author's words. Of those that come with a program, only what `programAnswer` lets by. */
+function wordsOf(run, step, wrong = []) {
+  const answer = readText(path.join(frozenDir(run, step), "answer.md")).trim();
+  return hasProgram(path.join(frozenWork(run, step), "files"))
+    ? programAnswer(answer, wrong)
+    : answer;
+}
 
-/**
- * The result for a message; one the user has read already is not shown again. The words that come
- * with a better program are held against what tests and judges found.
- */
+/** The result for a message; one the user has read already is not shown again. */
 export function answerText(run) {
   const t = TEXT[run.language];
   if (run.best === "base" && run.told?.includes("result")) return t.stands(run.delivered.files);
-  const answer = answerOf(run, run.best);
-  if (!hasProgram(path.join(frozenWork(run, run.best), "files"))) return answer;
   const passages = run.cases[0].confirmations?.flatMap((x) => x.doubted[run.best] ?? []) ?? [];
   const wrong = passages.filter((p) => p.wrong);
-  return programAnswer(answer, wrong) || t.placed(run.delivered.files);
+  return wordsOf(run, run.best, wrong) || t.placed(run.delivered.files);
 }
