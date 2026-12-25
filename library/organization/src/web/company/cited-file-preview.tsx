@@ -13,13 +13,14 @@
 import { useEffect, useState } from "react";
 import { CopyButton, Tooltip, TooltipContent, TooltipTrigger } from "@prismshadow/penguin-kit";
 import { DownloadIcon, FileIcon, XIcon } from "lucide-react";
-import { languageForFileName, useMarkdownReader } from "@prismshadow/penguin-ui";
 import {
   S,
   api,
   apiErrorText,
   previewKindOf,
   useReaderFind,
+  languageForFileName,
+  useMarkdownReader,
 } from "@prismshadow/penguin-web/internal";
 import { FilesAction } from "@prismshadow/penguin-library-workspace/web/files/frame";
 import {

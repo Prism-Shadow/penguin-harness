@@ -12,7 +12,6 @@ import {
   takePrefetchedTextPreview,
 } from "@prismshadow/penguin-library-workspace/web/files/files-prefetch";
 import { useElementWidth } from "@prismshadow/penguin-library-workspace/web/files/frame";
-import { useLiveSize } from "@prismshadow/penguin-ui";
 import {
   dockBodyWidthFor,
   dockWidthFor,
@@ -26,8 +25,7 @@ import {
   AuthProvider,
   filesApi,
   filesScopeKey,
-  setNativeBrowserForTest,
-} from "@prismshadow/penguin-web/internal";
+  setNativeBrowserForTest, useLiveSize } from "@prismshadow/penguin-web/internal";
 import { ADMIN_ME } from "@prismshadow/penguin-web/test-helpers/admin-settings";
 import { mount, unmountAll, waitFor } from "@prismshadow/penguin-web/test-helpers/dom";
 import { apiError, json, stubFetch } from "@prismshadow/penguin-web/test-helpers/fetch";

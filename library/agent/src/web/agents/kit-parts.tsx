@@ -42,7 +42,6 @@ import {
   cn,
 } from "@prismshadow/penguin-kit";
 import { ChevronDownIcon } from "lucide-react";
-import { useUiStrings } from "@prismshadow/penguin-ui";
 import { S } from "@prismshadow/penguin-web/internal";
 
 /** A Lucide icon (or any SVG component the kit sizes). */
@@ -309,9 +308,8 @@ export function HelpFold({
   className?: string;
   defaultOpen?: boolean;
 }) {
-  const strings = useUiStrings();
   const name =
-    title === undefined && label !== undefined ? strings.moreInfoAbout(label) : undefined;
+    title === undefined && label !== undefined ? S.common.moreInfoAbout(label) : undefined;
   return (
     <Fold defaultOpen={defaultOpen} className={className}>
       {/* The trigger fills while it is open, so its box starts on the column line (the kit's
@@ -321,7 +319,7 @@ export function HelpFold({
         className="ms-0"
         {...(name !== undefined ? { "aria-label": name } : {})}
       >
-        {title ?? strings.moreInfo}
+        {title ?? S.common.moreInfo}
       </FoldTrigger>
       <FoldContent keepMounted className="pt-1 text-sm text-pretty text-muted-foreground">
         {children}

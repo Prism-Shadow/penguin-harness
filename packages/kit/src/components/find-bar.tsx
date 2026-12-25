@@ -2,6 +2,7 @@
 
 import * as React from "react"
 import { ArrowDownIcon, ArrowUpIcon, CaseSensitiveIcon, SearchIcon, XIcon } from "lucide-react"
+import { paintFind } from "../lib/find-paint"
 import { backInPlace, beforeField, standOf, type Stand } from "../lib/return-focus"
 import { cn } from "../lib/utils"
 import { useKitStrings } from "./kit-provider"
@@ -78,38 +79,6 @@ function indexHits(root: HTMLElement, query: string, matchCase: boolean): Range[
   return ranges
 }
 
-type Highlights = { set(name: string, value: unknown): void; get(name: string): { add(r: Range): void; delete(r: Range): boolean } | undefined; delete(name: string): void }
-
-function highlights(): Highlights | undefined {
-  const css = (globalThis as { CSS?: { highlights?: Highlights } }).CSS
-  return css?.highlights
-}
-
-function makeHighlight(ranges: Range[]) {
-  const Ctor = (globalThis as { Highlight?: new (...r: Range[]) => unknown }).Highlight
-  return Ctor ? new Ctor(...ranges) : undefined
-}
-
-let reachChecked = false
-/**
- * Before the first paint: the styles colour the styled root's highlights, and an engine that does
- * not hand them down (css-pseudo's highlight inheritance) would paint nothing on `text`, the
- * element of a hit. There the same colours go on every element. Asking for a name nobody styles
- * tells an answer from no answer.
- */
-function reachEveryElement(text: Element) {
-  if (reachChecked || !("adoptedStyleSheets" in document)) return
-  reachChecked = true
-  const wash = (name: string) => getComputedStyle(text, `::highlight(${name})`).backgroundColor
-  if (wash("pk-find") !== wash("pk-find-unstyled")) return
-  const sheet = new CSSStyleSheet()
-  sheet.replaceSync(
-    `::highlight(pk-find) { background-color: var(--find-hit); color: inherit; }
-     ::highlight(pk-find-current) { background-color: var(--find-current); color: inherit; }`
-  )
-  document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet]
-}
-
 /** Scrolls the hit into the middle of its nearest scroll box, without moving anything around it. */
 function reveal(range: Range) {
   const element = range.startContainer.parentElement
@@ -156,20 +125,12 @@ function useFind(root: React.RefObject<HTMLElement | null>, { open = true }: { o
   }, [root, query, matchCase, generation, open])
 
   // Paint.
+  const owner = React.useRef({}).current
   React.useEffect(() => {
-    const registry = highlights()
-    if (!registry || !open) return
-    const text = hits[0]?.startContainer.parentElement
-    if (text) reachEveryElement(text)
-    const all = makeHighlight(hits)
-    const current = makeHighlight(index >= 0 ? [hits[index]!] : [])
-    if (all) registry.set("pk-find", all)
-    if (current) registry.set("pk-find-current", current)
-    return () => {
-      registry.delete("pk-find")
-      registry.delete("pk-find-current")
-    }
-  }, [hits, index, open])
+    if (!open) return
+    paintFind(owner, hits, index)
+    return () => paintFind(owner, [], -1)
+  }, [owner, hits, index, open])
 
   // The text changing under an open search re-indexes once it settles.
   React.useEffect(() => {
@@ -474,6 +435,7 @@ function FindBarClose(props: React.ComponentProps<typeof InputGroupButton>) {
 }
 
 export {
+  paintFind,
   FindBar,
   FindBarInput,
   FindBarControls,

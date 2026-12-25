@@ -17,7 +17,7 @@
  * on the window, not on the page, as nobody here can tell whether the app used it.
  */
 import { useEffect, useRef } from "react";
-import { hasEscLayers } from "@prismshadow/penguin-ui";
+import { hasEscLayers } from "./esc-layers";
 import { kitLayerOpen } from "./kit-layers";
 
 /** Who leaves on Escape, in the order they came: the last one has the key, and the next press is

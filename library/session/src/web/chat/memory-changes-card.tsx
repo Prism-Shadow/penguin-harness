@@ -31,11 +31,7 @@ import { S, memoryRowKey, orderUnderTopics } from "@prismshadow/penguin-web/inte
 import type { MemoryChangeRow } from "@prismshadow/penguin-web/internal";
 
 import { scopeTitle } from "./memory-view";
-import {
-  readRowDisclosure,
-  useSessionUiContext,
-  writeRowDisclosure,
-} from "./session-ui-state";
+import { readRowDisclosure, useSessionUiContext, writeRowDisclosure } from "./session-ui-state";
 import { whenOffScreen } from "./when-off-screen";
 
 /** A memory's scope as its mark, named (the person's own, or a Workspace's). */
@@ -77,9 +73,7 @@ export function MemoryChangesCard({
     if (keys.every((key) => deletedKeys.has(key) === (gone?.has(key) ?? false))) return;
     return whenOffScreen(placeRef.current, () => setGone(deletedKeys));
   }, [rows, deletedKeys, gone]);
-  const alive = orderUnderTopics(
-    gone ? rows.filter((row) => !gone.has(memoryRowKey(row))) : rows,
-  );
+  const alive = orderUnderTopics(gone ? rows.filter((row) => !gone.has(memoryRowKey(row))) : rows);
   if (alive.length === 0) return null;
 
   return (
@@ -110,9 +104,16 @@ export function MemoryChangesCard({
           const op = row.op === "write" ? S.chat.memoryOpWrite : S.chat.memoryOpEdit;
           const parts = (
             <>
-              <ScopeMark scope={row.scope} {...(row.scopeKey !== undefined ? { scopeKey: row.scopeKey } : {})} />
+              <ScopeMark
+                scope={row.scope}
+                {...(row.scopeKey !== undefined ? { scopeKey: row.scopeKey } : {})}
+              />
               <ChangesPath path={row.file} />
-              <span role="img" aria-label={op} className="flex shrink-0 text-muted-foreground [&_svg]:size-3.5">
+              <span
+                role="img"
+                aria-label={op}
+                className="flex shrink-0 text-muted-foreground [&_svg]:size-3.5"
+              >
                 {row.op === "write" ? <FilePlusIcon /> : <PenLineIcon />}
               </span>
               {onLocateChange && <ChangesItemHint>{S.chat.memoryRowOpen}</ChangesItemHint>}

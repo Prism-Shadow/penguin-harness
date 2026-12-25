@@ -104,20 +104,7 @@ import {
   TriangleAlertIcon,
   WrapTextIcon,
 } from "lucide-react";
-import {
-  LiveSize,
-  keepReadingPlace,
-  languageForFileName,
-  readCodePlace,
-  restoreCodePlace,
-  toastError,
-  toastInfo,
-  toastSuccess,
-  useMarkdownReader,
-  type CodePlace,
-  type KeptPlace,
-  type ReadingPlace,
-} from "@prismshadow/penguin-ui";
+import { toastError, toastInfo, toastSuccess } from "@prismshadow/penguin-ui";
 import type { Components } from "react-markdown";
 
 import type {
@@ -186,6 +173,15 @@ import {
   useProjectIfAny,
   usePageWorkspace,
   startDownload,
+  LiveSize,
+  keepReadingPlace,
+  languageForFileName,
+  readCodePlace,
+  restoreCodePlace,
+  useMarkdownReader,
+  type CodePlace,
+  type KeptPlace,
+  type ReadingPlace,
 } from "@prismshadow/penguin-web/internal";
 import {
   QUIET_MS,

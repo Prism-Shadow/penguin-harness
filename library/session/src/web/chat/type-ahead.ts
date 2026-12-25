@@ -31,7 +31,6 @@
  */
 import { useEffect, useRef, type RefObject } from "react";
 import { flushSync } from "react-dom";
-import { hasEscLayers } from "@prismshadow/penguin-ui";
 import {
   COARSE_POINTER_QUERY,
   isSessionLeft,
@@ -39,6 +38,7 @@ import {
   paletteLeaving,
   readPaste,
   usePageArrival,
+  hasEscLayers,
 } from "@prismshadow/penguin-web/internal";
 import { focusHolder } from "./composer-focus-rule";
 

@@ -12,13 +12,10 @@ import {
   type RefObject,
 } from "react";
 import { Markdown, type MarkdownOptions } from "@prismshadow/penguin-kit";
-import {
-  pinArrivals,
-  rehypeStreamArrivals,
-  useStreamReveal,
-  useStreamStyle,
-} from "@prismshadow/penguin-ui";
 import { documentGrammar, renderDocumentFence } from "@prismshadow/penguin-web/internal";
+import { pinArrivals, rehypeStreamArrivals } from "./stream/stream-arrivals";
+import { useStreamStyle } from "./stream/stream-style";
+import { useStreamReveal } from "./stream/use-stream-reveal";
 import { readRowDisclosure, useSessionUiContext, writeRowDisclosure } from "./session-ui-state";
 
 type BlockPluginsCache = Map<

@@ -202,8 +202,8 @@ import {
   useCloseWithPage,
   useKitStrings,
 } from "@prismshadow/penguin-kit";
-// Non-visual helpers (the app's toasts, focus across the machine cover).
-import { toastError, toastInfo, useCoverFocus } from "@prismshadow/penguin-ui";
+// Non-visual helpers (the app's toasts).
+import { toastError, toastInfo } from "@prismshadow/penguin-ui";
 
 import {
   ChordKbd,
@@ -268,6 +268,7 @@ import type {
   WaitingFollowUp,
 } from "@prismshadow/penguin-web/internal";
 
+import { useCoverFocus } from "./cover-focus";
 import { useClipRecording } from "./voice/clip-recording";
 import { useDictation } from "./voice/dictation";
 import { isAudioFileName, splitAudioClips } from "./audio-clips";

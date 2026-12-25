@@ -69,6 +69,8 @@ Pass `open` to `useFind` and `onClose` to the bar. `Escape` closes the bar but n
 
 Without `useFind`, pass `query`, `index`, `count` and the handlers yourself. Pass `searching` while your search is still running.
 
+Paint your hits with `paintFind(owner, ranges, current)`, in the colours of `useFind`. `owner` is an object of your own, such as a ref's value: several searches on a page each keep their marks. An empty list clears them.
+
 <ComponentPreview
   name="find-bar-custom"
   previewClassName="h-auto"
@@ -135,3 +137,17 @@ Searches the text of `ref.current`, highlights the matches and returns the props
 | -------- | ------------------------------- | --------------------------------------------------- |
 | `ref`    | `RefObject<HTMLElement \| null>` | The element whose text is searched.                |
 | `open`   | `boolean`                       | Highlights only while `true`. Default `true`.      |
+
+### paintFind
+
+```tsx fragment
+paintFind(owner, ranges, current)
+```
+
+Paints the hits of your own search. Where the browser has no CSS Custom Highlight API, it paints nothing.
+
+| Argument  | Type               | Description                                              |
+| --------- | ------------------ | -------------------------------------------------------- |
+| `owner`   | `object`           | Whose hits these are. Its next call replaces them.       |
+| `ranges`  | `readonly Range[]` | The hits. An empty list clears them.                     |
+| `current` | `number`           | The index of the current hit, or `-1`.                   |

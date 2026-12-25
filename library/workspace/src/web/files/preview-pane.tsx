@@ -41,7 +41,7 @@ import { FileSource } from "./source";
 import { MediaPreview, type MediaKind } from "./media-preview";
 import { FileDocument } from "./reader-tools";
 import { useSwapFade } from "../motion";
-import { type MarkdownReaderState } from "@prismshadow/penguin-ui";
+import type { MarkdownReaderState } from "@prismshadow/penguin-web/internal";
 
 import { TreeSkeleton } from "./tree-pane";
 

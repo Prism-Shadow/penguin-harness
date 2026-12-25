@@ -18,7 +18,7 @@
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 // Non-visual helpers: the app's toasts, the shared Escape stack and the level sampler.
-import { toastError, toastInfo, useEscLayer } from "@prismshadow/penguin-ui";
+import { toastError, toastInfo } from "@prismshadow/penguin-ui";
 import {
   S,
   apiErrorText,
@@ -26,6 +26,7 @@ import {
   getVoicePolish,
   polishTranscript,
   transcribeRecording,
+  useEscLayer,
 } from "@prismshadow/penguin-web/internal";
 
 import { canRecordSpeech, captureSpeech, recordingData } from "./recording";

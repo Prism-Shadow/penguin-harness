@@ -1,4 +1,3 @@
-import type { ToolCallDuration } from "@prismshadow/penguin-ui";
 import {
   S,
   approvalKey,
@@ -8,6 +7,13 @@ import {
 import type { ToolCallItem } from "@prismshadow/penguin-web/internal";
 
 import type { RunState } from "./body/transcript-parts";
+
+/**
+ * How long a call took: a settled span, or a live clock counting from `sinceMs` on top of an earlier
+ * settled segment (`offsetMs`); a live clock with no known start shows an ellipsis.
+ */
+type ToolCallDuration =
+  { live: false; ms: number } | { live: true; sinceMs?: number; offsetMs?: number };
 
 /**
  * Whether the call was refused and never ran. The refusal feeds the model an `aborted` output, so

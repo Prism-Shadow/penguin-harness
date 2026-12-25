@@ -16,7 +16,7 @@
  * so standalone renders and unit tests never share state across mounts.
  */
 
-import type { ReadingPlace } from "@prismshadow/penguin-ui";
+import type { ReadingPlace } from "@prismshadow/penguin-web/internal";
 
 const MAX_STORED_FILE_SCOPES = 40;
 const MAX_STORED_WORKSPACES = 2;

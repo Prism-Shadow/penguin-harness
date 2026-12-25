@@ -39,8 +39,12 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { Link } from "react-router";
-import { hasEscLayers } from "@prismshadow/penguin-ui";
-import { ControlIcon, S, hasNativeResizeObserver } from "@prismshadow/penguin-web/internal";
+import {
+  ControlIcon,
+  S,
+  hasNativeResizeObserver,
+  hasEscLayers,
+} from "@prismshadow/penguin-web/internal";
 import { fadeIn, fadeOut, observeFillFade, warmSwapTokens } from "./lib/swap-fade";
 import {
   AlertDialog,

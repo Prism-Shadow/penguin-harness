@@ -5,12 +5,13 @@
  * browser under `penguin.pluginsLayout` for the page's first render (lib/account-sync).
  */
 import { useEffect, useState } from "react";
-import type { ShowcaseLayout } from "@prismshadow/penguin-ui";
 import {
   PLUGINS_LAYOUT_KEY,
   subscribeAccountApplied,
   writeCached,
 } from "@prismshadow/penguin-web/internal";
+
+export type ShowcaseLayout = "cards" | "list";
 
 /** The cached view; anything but an explicit "cards" — absent, unknown, unreadable — is the list. */
 export function readMarketLayout(storage?: Pick<Storage, "getItem">): ShowcaseLayout {
