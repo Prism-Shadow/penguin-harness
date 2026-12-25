@@ -4102,6 +4102,7 @@
      it, room for a focus ring), and the text's own inset is all the room under it. */
   .pk-prompt-input-header {
     @apply px-2 pt-2 pb-0 gap-2;
+    padding-inline-end: var(--expand-room, calc(var(--spacing) * 2));
   }
 
   /* The 3-unit inset above the text is a transparent top border, not padding: a border sits
@@ -4109,6 +4110,7 @@
      up into the composer's rounded top. At rest the first line sits where padding put it. */
   .pk-prompt-input-textarea {
     @apply min-h-14 max-h-44 overflow-y-auto px-3 pt-0 pb-1 leading-relaxed;
+    padding-inline-end: var(--expand-room, calc(var(--spacing) * 3));
     border-top: calc(var(--spacing) * 3) solid transparent;
 
     /* The Textarea's focus and invalid edge colours must not paint the inset. */
@@ -4253,7 +4255,7 @@
     & .pk-prompt-input-textarea {
       min-height: 0 !important;
       border-top-width: calc(var(--spacing) * 5.5 - 0.5lh - 1px);
-      padding-inline: calc(var(--spacing) * 4 - 1px);
+      padding-inline: calc(var(--spacing) * 4 - 1px) var(--expand-room, calc(var(--spacing) * 4 - 1px));
     }
   }
 
@@ -4268,14 +4270,6 @@
   /* The expand button's room at the end of what stands beside it. */
   .pk-prompt-input:not([data-inline]) > .pk-prompt-input-group:has(> .pk-prompt-input-expand) {
     --expand-room: calc(var(--spacing) * 11);
-  }
-
-  .pk-prompt-input:not([data-inline]) > .pk-prompt-input-group .pk-prompt-input-textarea {
-    padding-inline-end: var(--expand-room, calc(var(--spacing) * 3));
-  }
-
-  .pk-prompt-input:not([data-inline]) > .pk-prompt-input-group .pk-prompt-input-header {
-    padding-inline-end: var(--expand-room, calc(var(--spacing) * 2));
   }
 
   /* A list's own rows are inset; the band around it stays even on both sides. */
