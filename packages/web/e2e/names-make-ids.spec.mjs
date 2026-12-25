@@ -28,7 +28,11 @@ test("a new Project takes only a name, and a refused id unfolds with its reason"
   await page.goto(`${BASE}/agents`);
   const dialog = page.getByRole("dialog", { name: "新建 Project" });
   const open = async () => {
-    await page.locator(".pk-sidebar-container .sidebar-row").first().click();
+    // The switcher at the sidebar's head.
+    await page
+      .locator('aside [data-sidebar="header"] button[aria-haspopup="menu"]')
+      .first()
+      .click();
     await page.getByRole("menuitem", { name: "新建 Project" }).click();
     await expect(dialog).toBeVisible();
   };
