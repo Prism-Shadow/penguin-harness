@@ -53,7 +53,7 @@ test("the examples of a dialog stand with their drawings", async ({ page }) => {
   await expect(page.getByRole("textbox").first()).toBeVisible();
   await expect.poll(() => scripts.length).toBe(1);
   await page.waitForLoadState("networkidle");
-  await page.getByRole("link", { name: "Agent", exact: true }).first().click();
+  await page.locator('a[href="/agents"]').first().click();
   const open = page.getByRole("button", { name: "用 AI 创建" }).first();
   await expect(open).toBeVisible();
   const seen = firstFrame(page, '[role="dialog"]');
