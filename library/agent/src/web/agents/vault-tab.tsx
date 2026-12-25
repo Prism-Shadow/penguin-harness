@@ -1,6 +1,6 @@
 /**
- * An Agent's keys (agent_state/.vault.toml): the switch that lets the model know their names, the
- * keys as rows with their masked values, and folded under them what the model is told.
+ * An Agent's keys (agent_state/.vault.toml): the keys as rows with their masked values, then the
+ * switch that lets the model know their names, and folded at the end what it is told.
  *
  * A write replaces the whole table: a key left out of it is deleted, and a key sent without a value
  * keeps the one it has, since no value ever comes back from the server. Only an owner writes. The
@@ -12,6 +12,8 @@ import {
   Alert,
   AlertDescription,
   CreateMenu,
+  InsetGroup,
+  InsetGroupFootnote,
   Item,
   ItemActions,
   ItemContent,
@@ -20,7 +22,6 @@ import {
   toast,
 } from "@prismshadow/penguin-kit";
 import { TriangleAlertIcon } from "lucide-react";
-import { KeyRoundIcon } from "kubai-icons-react/line";
 import type { Failure } from "@prismshadow/penguin-web/internal";
 import * as api from "@prismshadow/penguin-web/internal";
 import {
@@ -36,14 +37,9 @@ import {
   useAgentsOn,
 } from "@prismshadow/penguin-web/internal";
 import { AiCreateModal } from "@prismshadow/penguin-web/internal-hub";
-import {
-  RowMedia,
-  SettingsBlock,
-  SettingsCard,
-  SettingsRow,
-  sentences,
-} from "@prismshadow/penguin-library-setting/web/settings-kit";
+import { SettingsRow, sentences } from "@prismshadow/penguin-library-setting/web/settings-kit";
 import { ConfirmDialog, Loading } from "./kit-parts";
+import { PartGroup } from "./part-row";
 import { usePromptInjection } from "./prompt-injection-controls";
 
 import { VaultAddDialog } from "./vault-add-dialog";
@@ -163,65 +159,67 @@ export function VaultTab({
         )
       ) : (
         <>
+          <InsetGroup>
+            <PartGroup
+              label={S.agent.tabVault}
+              foot={
+                isOwner && (
+                  <CreateMenu
+                    variant="outline"
+                    align="start"
+                    label={S.vault.add}
+                    disabled={busy}
+                    ways={[
+                      {
+                        key: "own",
+                        title: S.vault.create.own,
+                        hint: S.vault.create.ownHint,
+                        onSelect: () => setAdding(true),
+                      },
+                      {
+                        key: "ai",
+                        title: S.vault.create.ai,
+                        hint: S.vault.create.aiHint,
+                        onSelect: () => setAiAdding(true),
+                      },
+                    ]}
+                  />
+                )
+              }
+            >
+              {entries.length === 0 && <SettingsRow label={S.vault.empty} />}
+              {entries.map((entry) => (
+                <ThingMenu
+                  key={entry.key}
+                  getItems={() =>
+                    isOwner && !busy
+                      ? [deleteEntry(() => setDeleting(entry.key), S.vault.remove)]
+                      : []
+                  }
+                  render={<Item size="sm" />}
+                >
+                  <ItemContent className="min-w-0">
+                    <ItemTitle className="font-mono font-normal break-all">{entry.key}</ItemTitle>
+                    <ItemDescription className="font-mono">
+                      <span className="sr-only">{S.vault.valueMasked}: </span>
+                      {entry.valueMasked}
+                    </ItemDescription>
+                  </ItemContent>
+                  {isOwner && (
+                    <ItemActions>
+                      <ThingMenuButton label={S.vault.rowActions(entry.key)} disabled={busy} />
+                    </ItemActions>
+                  )}
+                </ThingMenu>
+              ))}
+            </PartGroup>
+            <InsetGroupFootnote>
+              {sentences(S.vault.desc, !isOwner && S.vault.readOnlyHint)}
+            </InsetGroupFootnote>
+          </InsetGroup>
+
           {toggleCard}
           {alertStrip}
-
-          <SettingsCard
-            title={S.agent.tabVault}
-            footnote={sentences(S.vault.desc, !isOwner && S.vault.readOnlyHint)}
-          >
-            {entries.length === 0 && <SettingsRow label={S.vault.empty} />}
-            {entries.map((entry) => (
-              <ThingMenu
-                key={entry.key}
-                getItems={() =>
-                  isOwner && !busy
-                    ? [deleteEntry(() => setDeleting(entry.key), S.vault.remove)]
-                    : []
-                }
-                render={<Item size="sm" />}
-              >
-                <RowMedia icon={KeyRoundIcon} />
-                <ItemContent className="min-w-0">
-                  <ItemTitle className="font-mono font-normal break-all">{entry.key}</ItemTitle>
-                  <ItemDescription className="font-mono">
-                    <span className="sr-only">{S.vault.valueMasked}: </span>
-                    {entry.valueMasked}
-                  </ItemDescription>
-                </ItemContent>
-                {isOwner && (
-                  <ItemActions>
-                    <ThingMenuButton label={S.vault.rowActions(entry.key)} disabled={busy} />
-                  </ItemActions>
-                )}
-              </ThingMenu>
-            ))}
-            {isOwner && (
-              <SettingsBlock>
-                <CreateMenu
-                  variant="outline"
-                  align="start"
-                  label={S.vault.add}
-                  disabled={busy}
-                  ways={[
-                    {
-                      key: "own",
-                      title: S.vault.create.own,
-                      hint: S.vault.create.ownHint,
-                      onSelect: () => setAdding(true),
-                    },
-                    {
-                      key: "ai",
-                      title: S.vault.create.ai,
-                      hint: S.vault.create.aiHint,
-                      onSelect: () => setAiAdding(true),
-                    },
-                  ]}
-                />
-              </SettingsBlock>
-            )}
-          </SettingsCard>
-
           {promptSection}
         </>
       )}

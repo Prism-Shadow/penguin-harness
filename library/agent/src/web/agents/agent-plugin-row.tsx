@@ -49,8 +49,8 @@ import { aheadVersionChange } from "./agent-plugin-version";
 /** Each status's tone; a status without one recedes. */
 const STATUS_TONE: Record<AgentPluginStatus, StatusTone | undefined> = {
   installed: "success",
-  update: "warning",
-  ahead: "warning",
+  update: undefined,
+  ahead: undefined,
   incomplete: "warning",
   "not-in-library": undefined,
   available: undefined,

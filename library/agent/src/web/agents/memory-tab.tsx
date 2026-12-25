@@ -66,7 +66,7 @@ import {
 } from "@prismshadow/penguin-library-setting/web/settings-kit";
 import { CardFormFooter, useCardForm } from "./agent-forms";
 import { useMemoryActions, type MemoryPlace } from "./memory-actions";
-import { memoryDate } from "./memory-date";
+import { memoryDate, memoryDateInFull } from "./memory-date";
 import { MemoryDetail, MemoryFileCode, MemoryRow } from "./memory-parts";
 import { memorySentence } from "./memory-text";
 import { PromptArea } from "./prompt-area";
@@ -470,6 +470,7 @@ export function MemoryTab({
             title={memorySentence(file)}
             {...(file.files.length > 0 ? { note: S.memory.fileCount(file.files.length) } : {})}
             date={memoryDate(file, locale)}
+            dateInFull={memoryDateInFull(file, locale)}
             onOpen={() => void openView(scope, file)}
             onEdit={() => editTopic(scope, file)}
             onDelete={() => actions.remove({ kind: "topic", place: placeOf(scope), file })}
@@ -484,6 +485,7 @@ export function MemoryTab({
             title={file.path}
             note={formatBytes(file.size)}
             date={memoryDate(file, locale)}
+            dateInFull={memoryDateInFull(file, locale)}
             onOpen={() => void openFileView(scope, file, null)}
             onDelete={() =>
               actions.remove({ kind: "file", place: placeOf(scope), path: file.path })

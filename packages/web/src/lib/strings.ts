@@ -3302,9 +3302,10 @@ export const zh = {
     apiKeysEmpty: "还没有密钥。",
     apiNewKey: "新建密钥",
     apiKeyName: "密钥名称",
-    apiKeyCreated: "创建",
-    apiKeyLastUsed: "最近使用",
-    apiKeyNever: "从未",
+    /** A day as the lists write it: 今天, 昨天, 12月4日. */
+    apiKeyCreated: (day: string): string => `${day}创建`,
+    apiKeyUsed: (day: string): string => `${day}用过`,
+    apiKeyNever: "还没用过",
     apiKeyShownOnce: "此密钥只显示一次，请立即复制。",
     apiCopySecret: "复制密钥",
     apiKeyDone: "完成",
@@ -4109,7 +4110,7 @@ export const zh = {
   },
 
   vault: {
-    desc: "值只注入本 Agent 的 shell 命令；模型只看到键名，看不到值。修改从下一个任务起生效。",
+    desc: "值只交给本 Agent 的 shell 命令；模型只看到键名，看不到值。修改从下一个任务起生效。",
     key: "键名",
     value: "值",
     valueMasked: "值（掩码）",
@@ -4183,7 +4184,7 @@ export const zh = {
     /** Prompt-injection controls (toggle card / template alert / prompt editor), mirroring the memory tab's set. */
     injection: {
       enable: "让 Agent 看到密钥的名字",
-      enableHint: "关闭后不再向提示词注入密钥说明和名字；值照常注入本 Agent 的 shell 命令。",
+      enableHint: "关闭后，不再告诉 Agent 有哪些密钥；shell 命令里仍能用。",
       templateMissing: "提示词模板中没有 {{VAULT}} 占位符，密钥小节不会进入上下文。",
       legacyTemplate:
         "模板仍是旧版硬编码的 # Vault 段落：一键迁移会将该段落原位替换为 {{VAULT}} 占位符，措辞不变，此后可在下方编辑。",
@@ -4393,7 +4394,7 @@ export const zh = {
     /** Prompt-injection controls (toggle card / template alert / prompt editor), mirroring the memory tab's set. */
     injection: {
       enable: "让 Agent 自己管理定时任务",
-      enableHint: "关闭后不再向提示词注入定时任务说明；已配置的任务照常运行。",
+      enableHint: "关闭后，不再告诉 Agent 怎样新建和修改定时任务；已有的任务照常运行。",
       templateMissing: "提示词模板中没有 {{SCHEDULES}} 占位符，定时任务小节不会进入上下文。",
       insertPlaceholder: "插入 {{SCHEDULES}} 占位符",
       promptSection: "定时任务提示词",

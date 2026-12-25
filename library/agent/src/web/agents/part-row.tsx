@@ -162,7 +162,7 @@ export function PartRow({
         )}
       </ItemContent>
       {(shown(meta) || shown(trailing)) && (
-        <ItemActions>
+        <ItemActions beside>
           {shown(meta) && <span className="font-mono text-xs text-muted-foreground">{meta}</span>}
           {trailing}
         </ItemActions>
@@ -301,14 +301,15 @@ export function StatusWord({
   label: string;
   hint?: string | undefined;
 }) {
-  const mark = (
-    <Status
-      status={tone === undefined ? "idle" : TONE_STATUS[tone]}
-      className="shrink-0 text-xs font-normal"
-    >
-      {label}
-    </Status>
-  );
+  // Without a tone it is a plain fact: a mark before it would say that something is up.
+  const mark =
+    tone === undefined ? (
+      <span className="shrink-0 text-xs font-normal">{label}</span>
+    ) : (
+      <Status status={TONE_STATUS[tone]} className="shrink-0 text-xs font-normal">
+        {label}
+      </Status>
+    );
   return hint !== undefined ? <Tip label={hint}>{mark}</Tip> : mark;
 }
 

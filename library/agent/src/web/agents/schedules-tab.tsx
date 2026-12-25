@@ -1,18 +1,25 @@
 /**
- * An Agent's scheduled tasks (agent_state/schedule/*.toml): the switch that tells the model it may
- * manage them, the tasks as in the chat's own panel (ScheduleRow) with the button that makes one at
- * their foot, files that could not be read, and folded at the end what the model is told. With no
+ * An Agent's scheduled tasks (agent_state/schedule/*.toml): the tasks as in the chat's own panel
+ * (ScheduleRow) with the button that makes one at their foot, files that could not be read, then the
+ * switch that tells the model it may manage them, and folded at the end what it is told. With no
  * task, everyday schedules to start from.
  *
  * Any member reads them; only an owner changes one. A write replaces the whole file, so a switch on
- * a row resends every field. The switch at the top never stops the server from running a task.
+ * a row resends every field. The switch under them never stops the server from running a task.
  */
 import { useCallback, useEffect, useState } from "react";
 import type {
   ScheduleItem,
   SchedulesResponse,
 } from "@prismshadow/penguin-library-session/schedules";
-import { Alert, AlertDescription, AlertTitle, toast } from "@prismshadow/penguin-kit";
+import {
+  Alert,
+  AlertDescription,
+  AlertTitle,
+  InsetGroup,
+  InsetGroupFootnote,
+  toast,
+} from "@prismshadow/penguin-kit";
 import { TriangleAlertIcon } from "lucide-react";
 import * as api from "@prismshadow/penguin-web/internal";
 import {
@@ -34,12 +41,8 @@ import {
   toggleBody,
 } from "@prismshadow/penguin-web/internal-hub";
 import { ConfirmDialog, Loading } from "./kit-parts";
-import {
-  SettingsBlock,
-  SettingsCard,
-  SettingsRow,
-  sentences,
-} from "@prismshadow/penguin-library-setting/web/settings-kit";
+import { SettingsRow, sentences } from "@prismshadow/penguin-library-setting/web/settings-kit";
+import { PartGroup } from "./part-row";
 import { usePromptInjection } from "./prompt-injection-controls";
 import { useAgentListReload } from "./use-agent-list-reload";
 
@@ -176,34 +179,35 @@ export function SchedulesTab({
         failed === null && <Loading rows={4} />
       ) : (
         <>
-          {toggleCard}
-          {alertStrip}
-
-          <SettingsCard
-            title={S.schedule.panelTitle}
-            footnote={sentences(S.schedule.desc, !isOwner && S.schedule.readOnlyHint)}
-          >
-            {schedules.length === 0 && <SettingsRow label={S.schedule.empty} />}
-            {schedules.map((item) => (
-              <ScheduleRow
-                key={item.name}
-                item={item}
-                owner={isOwner}
-                busy={busy}
-                onToggle={() => void toggle(item)}
-                onEdit={() => setForm({ editing: item })}
-                onDelete={() => setDeleting(item)}
-              />
-            ))}
-            {/* A member, who cannot write files here, asks the agent: that is a message, not a write. */}
-            <SettingsBlock>
-              <ScheduleCreate
-                variant="outline"
-                onAi={() => openAi("")}
-                {...(isOwner ? { onManual: () => setForm({ editing: null }) } : {})}
-              />
-            </SettingsBlock>
-          </SettingsCard>
+          <InsetGroup>
+            <PartGroup
+              label={S.schedule.panelTitle}
+              foot={
+                /* A member, who cannot write files here, asks the agent: that is a message, not a write. */
+                <ScheduleCreate
+                  variant="outline"
+                  onAi={() => openAi("")}
+                  {...(isOwner ? { onManual: () => setForm({ editing: null }) } : {})}
+                />
+              }
+            >
+              {schedules.length === 0 && <SettingsRow label={S.schedule.empty} />}
+              {schedules.map((item) => (
+                <ScheduleRow
+                  key={item.name}
+                  item={item}
+                  owner={isOwner}
+                  busy={busy}
+                  onToggle={() => void toggle(item)}
+                  onEdit={() => setForm({ editing: item })}
+                  onDelete={() => setDeleting(item)}
+                />
+              ))}
+            </PartGroup>
+            <InsetGroupFootnote>
+              {sentences(S.schedule.desc, !isOwner && S.schedule.readOnlyHint)}
+            </InsetGroupFootnote>
+          </InsetGroup>
           {/* Nothing yet: the everyday schedules, each opening the AI dialog with its prompt filled in. */}
           {schedules.length === 0 && <ScheduleSuggestions mode="agent" onPick={openAi} />}
 
@@ -223,6 +227,8 @@ export function SchedulesTab({
             </Alert>
           )}
 
+          {toggleCard}
+          {alertStrip}
           {promptSection}
         </>
       )}

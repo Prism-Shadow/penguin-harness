@@ -68,12 +68,13 @@ import {
   TabsTrigger,
 } from "@prismshadow/penguin-kit";
 import { PlusIcon, TriangleAlertIcon } from "lucide-react";
-import { BotIcon, KeyRoundIcon, LinkIcon } from "kubai-icons-react/line";
+import { KeyRoundIcon } from "kubai-icons-react/line";
 import { useUnsavedChanges } from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
 import {
   formatDateTime,
   S,
+  useLocale,
   useAgentLocation,
   useMachineInfo,
   toastApiError,
@@ -85,17 +86,16 @@ import {
 } from "@prismshadow/penguin-web/internal";
 import { APPROVAL_MODES } from "@prismshadow/penguin-web/internal-hub";
 import {
-  RowMedia,
   SettingsBlock,
   SettingsCard,
   SettingsRow,
   ChoiceSelect,
   SettingsSwitchRow,
-  type RowIcon,
 } from "@prismshadow/penguin-library-setting/web/settings-kit";
 import { ApiSessionSettings, ApiConcurrencySettings } from "./api-session-settings";
 import { ApiTryPanel } from "./api-try-panel";
 import { ConfirmDialog, Loading, Tip } from "./kit-parts";
+import { memoryDate } from "./memory-date";
 import { useAgentListReload } from "./use-agent-list-reload";
 export const AGENT_API_DOCS_URL = "https://penguin.ooo/docs/agent-api";
 
@@ -305,13 +305,9 @@ export function DeleteKeyConfirm({
 }
 
 /** One value a program needs, with its copy button. */
-function ConnectionRow({ icon, label, value }: { icon: RowIcon; label: string; value: string }) {
+function ConnectionRow({ label, value }: { label: string; value: string }) {
   return (
-    <SettingsRow
-      icon={icon}
-      label={label}
-      description={<span className="font-mono break-all">{value}</span>}
-    >
+    <SettingsRow label={label} description={<span className="font-mono break-all">{value}</span>}>
       <Tip label={S.agent.apiCopy(label)}>
         <CopyButton value={value} size="icon-sm" aria-label={S.agent.apiCopy(label)} />
       </Tip>
@@ -343,6 +339,16 @@ export function OneTimeKey({ secret, onDone }: { secret: string; onDone: () => v
   );
 }
 
+/** What happened to a key and on which day; the exact time is its hint. */
+function KeyDay({ at, say }: { at: string; say: (day: string) => string }) {
+  const { locale } = useLocale();
+  return (
+    <Tip label={formatDateTime(at)}>
+      <time dateTime={at}>{say(memoryDate({ modifiedAt: at }, locale) ?? at)}</time>
+    </Tip>
+  );
+}
+
 /**
  * One key: its name, and under it the prefix it is told apart by, when it was made and when
  * it was last used. The owner's row ends in its menu, which holds Delete.
@@ -363,7 +369,6 @@ function KeyRow({
       }
       render={<Item data-testid="api-key" size="sm" />}
     >
-      <RowMedia icon={KeyRoundIcon} />
       <ItemContent className="min-w-0">
         <ItemTitle className="font-normal">{record.name}</ItemTitle>
         {/* A MetaLine never wraps: each fact is its own line, side by side when there is room
@@ -374,18 +379,14 @@ function KeyRow({
           </MetaLine>
           <MetaLine>
             <MetaLineItem>
-              {S.agent.apiKeyCreated}&nbsp;
-              <span className="tabular-nums">{formatDateTime(record.createdAt)}</span>
+              <KeyDay at={record.createdAt} say={S.agent.apiKeyCreated} />
             </MetaLineItem>
-          </MetaLine>
-          <MetaLine>
             <MetaLineItem>
-              {S.agent.apiKeyLastUsed}&nbsp;
-              <span className="tabular-nums">
-                {record.lastUsedAt === null
-                  ? S.agent.apiKeyNever
-                  : formatDateTime(record.lastUsedAt)}
-              </span>
+              {record.lastUsedAt === null ? (
+                S.agent.apiKeyNever
+              ) : (
+                <KeyDay at={record.lastUsedAt} say={S.agent.apiKeyUsed} />
+              )}
             </MetaLineItem>
           </MetaLine>
         </div>
@@ -474,12 +475,8 @@ export function ApiTabView(p: ApiTabViewProps) {
       {p.settings.enabled && (
         <>
           <SettingsCard title={S.agent.apiConnection}>
-            <ConnectionRow
-              icon={LinkIcon}
-              label={p.baseUrlLabel ?? S.agent.apiBaseUrl}
-              value={p.baseUrl}
-            />
-            <ConnectionRow icon={BotIcon} label={S.agent.apiAgentId} value={p.agentRef} />
+            <ConnectionRow label={p.baseUrlLabel ?? S.agent.apiBaseUrl} value={p.baseUrl} />
+            <ConnectionRow label={S.agent.apiAgentId} value={p.agentRef} />
           </SettingsCard>
 
           <SettingsCard title={S.agent.apiKeys}>

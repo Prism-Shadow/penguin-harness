@@ -3109,9 +3109,9 @@ export const en: Strings = {
     apiKeysEmpty: "No keys yet.",
     apiNewKey: "New key",
     apiKeyName: "Key name",
-    apiKeyCreated: "Created",
-    apiKeyLastUsed: "Last used",
-    apiKeyNever: "never",
+    apiKeyCreated: (day: string): string => `Created ${day}`,
+    apiKeyUsed: (day: string): string => `Used ${day}`,
+    apiKeyNever: "Not used yet",
     apiKeyShownOnce: "This key is shown once; copy it now.",
     apiCopySecret: "Copy key",
     apiKeyDone: "Done",
@@ -3898,7 +3898,7 @@ export const en: Strings = {
     injection: {
       enable: "Show key names to the Agent",
       enableHint:
-        "When off, the prompt no longer carries the keys section or its key names. Values still reach this Agent's shell commands.",
+        "When off, the Agent isn't told which keys there are. They still work in its shell commands.",
       templateMissing:
         "The prompt template has no {{VAULT}} placeholder, so the keys section never enters the context.",
       legacyTemplate:
@@ -4118,7 +4118,7 @@ export const en: Strings = {
     injection: {
       enable: "Let the Agent manage schedules",
       enableHint:
-        "When off, the prompt no longer teaches the Agent about scheduled tasks. Configured tasks still run.",
+        "When off, the Agent isn't told how to create or change schedules. Those you have still run.",
       templateMissing:
         "The prompt template has no {{SCHEDULES}} placeholder, so the scheduled-tasks section never enters the context.",
       insertPlaceholder: "Insert the {{SCHEDULES}} placeholder",
