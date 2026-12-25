@@ -26,7 +26,7 @@ import {
   htmlWithDeck,
   isEmpty,
   parseDeck,
-  rebase,
+  replay,
 } from "./sync.js";
 import type { DeckDoc, DeckRow } from "./types.js";
 
@@ -434,15 +434,13 @@ async function takeTheirs(o: OpenDeck, rev: string, text: string, explicit = fal
   for (let round = 0; round < 4; round++) {
     const { base, mine: used } = o;
     const pending = unsaved(o);
-    let doc = theirs;
-    clashes = [];
-    for (const edits of pending) {
-      if (!madeOn.has(edits)) madeOn.set(edits, base);
-      const merged = rebase(doc, edits, madeOn.get(edits));
-      doc = merged.doc;
-      clashes.push(...merged.clashes);
-    }
-    const loaded = await loadIntoEditor(o, doc);
+    for (const edits of pending) if (!madeOn.has(edits)) madeOn.set(edits, base);
+    const merged = replay(
+      theirs,
+      pending.map((edits) => ({ edits, base: madeOn.get(edits) })),
+    );
+    clashes = merged.clashes;
+    const loaded = await loadIntoEditor(o, merged.doc);
     if (current() !== o) return;
     // What the person did between our reading of the editor and the editor taking the document.
     const late = diff(used, loaded.before);

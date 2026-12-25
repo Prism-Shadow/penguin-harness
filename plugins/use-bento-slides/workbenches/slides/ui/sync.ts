@@ -250,6 +250,32 @@ export function rebase(
   return { doc, clashes };
 }
 
+/** The value a clash is about, as `doc` has it. */
+function valueAt(doc: DeckDoc, { slide, element, key }: Clash): unknown {
+  if (slide === undefined) return (doc as Record<string, unknown>)[key];
+  const on = doc.slides?.find(({ id }) => id === slide);
+  const of = element === undefined ? on : on?.elements?.find(({ id }) => id === element);
+  return (of as Record<string, unknown> | undefined)?.[key];
+}
+
+/**
+ * Several sets of edits of one person, replayed in their order, each with the document it was made
+ * on. Where a later set goes over an earlier one, that is the person writing on and no clash.
+ */
+export function replay(
+  theirs: DeckDoc,
+  sets: readonly { edits: Edits; base: DeckDoc | undefined }[],
+): { doc: DeckDoc; clashes: Clash[] } {
+  let doc = theirs;
+  const clashes: Clash[] = [];
+  for (const { edits, base } of sets) {
+    const merged = rebase(doc, edits, base);
+    doc = merged.doc;
+    clashes.push(...merged.clashes.filter((c) => same(c.theirs, valueAt(theirs, c))));
+  }
+  return { doc, clashes };
+}
+
 /**
  * A deck as the file holds it: valid JSON laid out one slide header, one element and one asset
  * per line, so a text tool can find and replace a single element and a diff reads slide by

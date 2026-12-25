@@ -253,8 +253,9 @@ export default {
           return run;
         };
 
-        /** The text this handler last wrote for a deck: what an outside write replaces. */
-        const written = new Map<string, { rev: string; text: string }>();
+        /** The text this handler last wrote for a deck: what an outside write replaces. `told`:
+         *  the pages have heard of it. */
+        const written = new Map<string, { rev: string; text: string; told?: boolean }>();
 
         /** The versions of a deck the history holds, newest first. */
         const versionsOf = async (id: string) =>
@@ -306,16 +307,20 @@ export default {
           const removed = [...before.keys()].filter((id) => !now.has(id));
           if (changed.length === 0 && removed.length === 0) return;
           // The version this handler wrote and something else has now replaced is kept.
+          const news: string[] = [];
           for (const id of changed) {
-            const mine = written.get(id);
-            if (mine === undefined) continue;
-            const text = await readDeck(id).catch(() => null);
-            if (text !== null && (await revisionOf(text)) !== mine.rev) {
+            // In turn with the saves of the deck: never between a write and the note of it.
+            await locked(id, async () => {
+              const mine = written.get(id);
+              const text = mine && (await readDeck(id).catch(() => null));
+              const own = mine && text != null && (await revisionOf(text)) === mine.rev;
+              if (!own || !mine.told) news.push(id);
+              if (own || !mine || text === null) return;
               await keep(id, mine.text, "editor");
               written.delete(id);
-            }
+            });
           }
-          announce(changed, removed);
+          if (news.length > 0 || removed.length > 0) announce(news, removed);
         };
         const listen = (send: Listener) => {
           listeners.add(send);
@@ -566,9 +571,8 @@ export default {
                       if (written.get(deck)?.rev !== rev) await keep(deck, current, "agent");
                       else if (body.clashed === true) await keep(deck, current, "editor");
                       await writeDeck(deck, text);
-                      written.set(deck, { rev: next, text });
                       // Another window may have this deck open: it hears of this now, once.
-                      if (seen !== null) seen = await stamps().catch(() => seen);
+                      written.set(deck, { rev: next, text, told: true });
                       announce([deck], [], next);
                       return json({ rev: next });
                     });

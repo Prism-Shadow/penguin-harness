@@ -261,10 +261,12 @@ export function bridge(token: string) {
       last = now;
       post({ type: "ready", doc: doc, version: bento().updates?.version || null });
     } else if (now !== last || (told !== null && !typing())) {
-      // Also when a box was left without a change: the page has the copy.
+      // Also when a box was left without a change: the page has the copy. And with the words of a
+      // box that is still open, where something else changed: the page would lose them again.
       last = now;
-      told = null;
-      post({ type: "changed", doc: doc });
+      const copy = withOpenBox(doc);
+      told = copy && signature(copy);
+      post({ type: "changed", doc: copy ?? doc });
     } else if (written > 0 && Date.now() - written > PAUSE_MS) {
       written = 0;
       const copy = withOpenBox(doc);

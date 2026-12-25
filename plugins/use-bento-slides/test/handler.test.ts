@@ -290,6 +290,29 @@ describe("two windows on one deck", () => {
     for (const events of streams) await events.return?.();
     dispose();
   });
+
+  it("hears of a deck the Agent wrote just before a save of another one", async () => {
+    const { host, agentWrites } = await fakeHost();
+    const { call, dispose } = mount(host);
+    const mine = (await call("POST", "/decks", { id: "mine", text: deckText("start") })).body.rev;
+    await call("POST", "/decks", { id: "other", text: deckText("the page's") });
+    const events = (await call("GET", "/events")).stream![Symbol.asyncIterator]();
+    expect((await events.next()).value).toBe(": open\n\n");
+    await sleep(1_500);
+
+    await agentWrites("decks/other.bento.json", deckText("the Agent's"));
+    const saved = await call("PUT", "/decks/mine", { text: deckText("words"), base: mine });
+    const heard = [(await events.next()).value, (await events.next()).value];
+    expect(heard.map((event) => JSON.parse(event!.split("data: ")[1]!))).toEqual([
+      { changed: ["mine"], removed: [], rev: saved.body.rev },
+      // Without the page's own save, which it has heard of.
+      { changed: ["other"], removed: [] },
+    ]);
+    const { versions } = (await call("GET", "/decks/other/history")).body;
+    expect(versions.map((version: { by: string }) => version.by)).toEqual(["editor"]);
+    await events.return?.();
+    dispose();
+  });
 });
 
 describe("asking the Agent", () => {
