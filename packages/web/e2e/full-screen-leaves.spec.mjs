@@ -21,9 +21,11 @@ const row = (page, key) =>
   page.getByRole("navigation", { name: "Apps", exact: true }).locator(`[data-app-row="${key}"]`);
 const sidebar = (page) => page.locator('[data-slot="sidebar-container"]');
 const ball = (page) => page.getByRole("button", { name: "Exit full screen", exact: true });
+/** Null as long as it has no box: a panel is told of its page before it has laid it out, and a poll
+ * goes on after a value, not after an error. */
 const box = async (locator) => {
-  const { x, y, width, height } = await locator.boundingBox();
-  return [x, y, width, height].map(Math.round);
+  const at = await locator.boundingBox();
+  return at && [at.x, at.y, at.width, at.height].map(Math.round);
 };
 async function fullScreen(page, key) {
   await row(page, key).click({ button: "right" });
@@ -123,7 +125,7 @@ test("from a panel it comes back to that panel, with the keyboard", async ({ pag
     await page.goto(`${path}beside=${sessionId}`);
     const app = slot(page, `app:${key}`);
     await expect(app).toHaveAttribute("data-pane", "right");
-    await expect.poll(async () => (await box(app))[2]).toBeGreaterThan(200);
+    await expect.poll(async () => (await box(app))?.[2] ?? 0).toBeGreaterThan(200);
     await page.waitForTimeout(600);
     const before = await box(app);
     await fullScreen(page, key);
