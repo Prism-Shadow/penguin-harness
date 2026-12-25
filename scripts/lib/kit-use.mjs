@@ -36,6 +36,10 @@ const NOT_READ = [
     /^(packages\/desktop\/src\/start-window-page|packages\/server\/src\/hmr\/starting-page|library\/model\/src\/sign-in-page)\.generated\.ts$/,
     "written by packages/outer-pages/scripts/generate.mjs from the kit's own parts, whose source is read; generate.mjs --check fails when they are touched by hand",
   ],
+  [
+    /^plugins\/agent-development\/skills\/penguin-plugin\/kit\//,
+    "the kit site's pages and examples again, for Agents, written by packages/kit-site/scripts/gen-agent-kit.mjs, whose --check runs with that site's tests; they are read where they are written",
+  ],
   [/(^|\/)scripts\//, "programs that run in a terminal"],
 ];
 const OWN = {
