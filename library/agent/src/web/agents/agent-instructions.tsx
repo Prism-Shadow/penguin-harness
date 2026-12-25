@@ -6,44 +6,41 @@ import type {
   AgentConfigResponse,
   AgentConfigUpdateRequest,
 } from "@prismshadow/penguin-library-agent/types";
-import {
-  DescriptionList,
-  DescriptionListDetails,
-  DescriptionListItem,
-  DescriptionListTerm,
-} from "@prismshadow/penguin-kit";
 import { S } from "@prismshadow/penguin-web/internal";
 import { SettingsBlock, SettingsCard } from "@prismshadow/penguin-library-setting/web/settings-kit";
 import { SettingsFold } from "@prismshadow/penguin-library-setting/web/pages/fold";
 import type { SaveConfig } from "./agent-runtime";
-import { CardFormFooter, useCardForm } from "./agent-forms";
+import { CardFormFooter, useCardForm, type CardForm } from "./agent-forms";
 import { PromptArea } from "./prompt-area";
+import { PlaceholdersCard } from "./prompt-fold";
 
-/** One text and its Save. It compares exactly: whitespace is part of a prompt. */
+/** One text's form. It compares exactly: whitespace is part of a prompt. */
+const useTextForm = (
+  stored: string,
+  read: (res: AgentConfigResponse) => string,
+  update: (text: string) => AgentConfigUpdateRequest,
+  onSave: SaveConfig,
+) =>
+  useCardForm(stored, async (text) => {
+    const res = await onSave(update(text));
+    return res && read(res);
+  });
+
+/** One text and its Save. */
 function TextCard({
+  at,
   title,
   label,
   rows,
   tokens,
-  stored,
-  read,
-  update,
-  onSave,
 }: {
+  at: CardForm<string>;
   /** None where the fold around the card says it. */
   title?: string;
   label: string;
   rows: number;
   tokens?: readonly string[];
-  stored: string;
-  read: (res: AgentConfigResponse) => string;
-  update: (text: string) => AgentConfigUpdateRequest;
-  onSave: SaveConfig;
 }) {
-  const at = useCardForm(stored, async (text) => {
-    const res = await onSave(update(text));
-    return res && read(res);
-  });
   return (
     <SettingsCard title={title} footer={<CardFormFooter at={at} />}>
       <SettingsBlock>
@@ -67,43 +64,33 @@ export function AgentInstructions({
   onSave: SaveConfig;
 }) {
   const T = S.agent.home;
+  const agentsMd = useTextForm(
+    data.agentsMd,
+    (res) => res.agentsMd,
+    (text) => ({ agentsMd: text }),
+    onSave,
+  );
+  const systemPrompt = useTextForm(
+    data.config.systemPrompt,
+    (res) => res.config.systemPrompt,
+    (text) => ({ config: { systemPrompt: text } }),
+    onSave,
+  );
   return (
     <div className="flex flex-col gap-6">
-      <TextCard
-        title={S.agent.agentsMd}
-        label={T.agentsMdLabel}
-        rows={14}
-        stored={data.agentsMd}
-        read={(res) => res.agentsMd}
-        update={(agentsMd) => ({ agentsMd })}
-        onSave={onSave}
-      />
+      <TextCard at={agentsMd} title={S.agent.agentsMd} label={T.agentsMdLabel} rows={14} />
       <SettingsFold
         id="agent-system-prompt"
         title={S.agent.systemPrompt}
-        holds={T.systemPromptHolds}
+        holds={systemPrompt.form.dirty ? T.unsavedInside : T.systemPromptHolds}
       >
         <TextCard
+          at={systemPrompt}
           label={T.systemPromptLabel}
           rows={12}
           tokens={S.agent.placeholders.map(([token]) => token)}
-          stored={data.config.systemPrompt}
-          read={(res) => res.config.systemPrompt}
-          update={(systemPrompt) => ({ config: { systemPrompt } })}
-          onSave={onSave}
         />
-        <SettingsCard title={T.placeholders}>
-          <SettingsBlock>
-            <DescriptionList size="sm">
-              {S.agent.placeholders.map(([token, meaning]) => (
-                <DescriptionListItem key={token}>
-                  <DescriptionListTerm>{token}</DescriptionListTerm>
-                  <DescriptionListDetails>{meaning}</DescriptionListDetails>
-                </DescriptionListItem>
-              ))}
-            </DescriptionList>
-          </SettingsBlock>
-        </SettingsCard>
+        <PlaceholdersCard placeholders={S.agent.placeholders} />
       </SettingsFold>
     </div>
   );

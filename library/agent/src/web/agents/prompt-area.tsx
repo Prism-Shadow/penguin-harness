@@ -15,6 +15,7 @@ export function PromptArea({
   rows,
   value,
   onChange,
+  readOnly = false,
 }: {
   label: string;
   info?: string;
@@ -23,6 +24,8 @@ export function PromptArea({
   rows: number;
   value: string;
   onChange: (value: string) => void;
+  /** For a reader who may not write it: the text stays selectable, the chips go. */
+  readOnly?: boolean;
 }) {
   const id = useId();
   const box = useRef<HTMLTextAreaElement>(null);
@@ -52,12 +55,13 @@ export function PromptArea({
         ref={box}
         id={id}
         rows={rows}
+        readOnly={readOnly}
         className="font-mono text-xs"
         value={value}
         {...(hint !== undefined ? { "aria-describedby": `${id}-hint` } : {})}
         onChange={(e) => onChange(e.target.value)}
       />
-      {tokens !== undefined && (
+      {tokens !== undefined && !readOnly && (
         <div
           role="group"
           aria-label={`${label} ${S.agent.placeholderChips}`}

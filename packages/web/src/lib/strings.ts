@@ -768,6 +768,8 @@ export const zh = {
     closeOtherTabs: "关闭其他面板",
     /** The dock header's ×: the dock hides, its tabs stay for the next open. */
     hideDock: "收起侧边栏",
+    /** On the place an app dragged from the sidebar would take. */
+    openOnRight: "在右侧打开",
     moveToRight: "移到右侧",
     moveToBottom: "移到下方",
     /** The "+" menu's last entry: the whole dock with all its tabs goes to the other edge. */
@@ -2896,7 +2898,7 @@ export const zh = {
     /** Order must match the default system prompt (core default-config.ts DEFAULT_SYSTEM_PROMPT). Inner tokens ({{VAULT_KEYS}} 等) live in each feature tab's promptPlaceholders instead. */
     placeholders: [
       ["{{AGENTS_MD}}", "注入 AGENTS.md 内容"],
-      ["{{VAULT}}", "注入保险柜区块（vault.prompt，含键名清单）；开关关闭时为空"],
+      ["{{VAULT}}", "注入密钥区块（vault.prompt，含键名清单）；开关关闭时为空"],
       ["{{SKILLS}}", "注入技能区块（skills.prompt，含已安装技能元数据）；开关关闭时为空"],
       [
         "{{MEMORY}}",
@@ -2985,13 +2987,13 @@ export const zh = {
     mcpArgsHint: "每行一个参数",
     mcpEnv: "环境变量",
     mcpEnvHint:
-      "每行一条 KEY=value；值中的 ${KEY} 在连接时取自该 Agent 的密钥保险柜，保险柜的其余内容不注入 MCP Server 进程",
+      "每行一条 KEY=value；值中的 ${KEY} 在连接时取自该 Agent 的密钥，其他密钥不会注入 MCP Server 进程",
     mcpCwd: "工作目录",
     mcpCwdHint: "留空则使用本次 Session 的 Workspace",
     mcpUrl: "服务地址",
     mcpHeaders: "请求头",
     mcpHeadersHint:
-      "每行一条 Header-Name: value（如 Authorization 等认证头）；值中的 ${KEY} 在连接时取自该 Agent 的密钥保险柜",
+      "每行一条 Header-Name: value（如 Authorization 等认证头）；值中的 ${KEY} 在连接时取自该 Agent 的密钥",
     mcpPermission: "访问权限",
     mcpPermissionAuto: "自动识别",
     mcpPermissionAutoLabel: "自动识别",
@@ -3019,7 +3021,7 @@ export const zh = {
     /** The MCP table header's button: tests every server in turn (a single one is tested from its edit dialog). */
     mcpTestAll: "全部测试",
     /** A test of an entry that reads the vault and is not saved as it is: the server fills nothing in (the edit dialog's note, the badge's hover). */
-    mcpTestSaveFirst: "先保存，再测试：用到密钥保险柜中的值的条目，只按保存后的内容测试。",
+    mcpTestSaveFirst: "先保存，再测试：用到密钥的条目，只按保存后的内容测试。",
     mcpTestSaveFirstBadge: "先保存",
     mcpTesting: "测试中…",
     mcpTestOk: (toolCount: number, latencyMs?: number): string => {
@@ -3118,23 +3120,28 @@ export const zh = {
       keptParts: (parts: string): string => `你改过的部分没有变：${parts}`,
       /** The Instructions row: how much its AGENTS.md says. */
       instructionsHint: (lines: number): string =>
-        lines === 0 ? "AGENTS.md 是空的" : `AGENTS.md，${lines} 行`,
+        lines === 0 ? "AGENTS.md 是空的" : `AGENTS.md · ${lines} 行`,
       toolsHint: (n: number, mcp: number): string =>
-        `${n} 个内置${mcp > 0 ? `，${mcp} 个 MCP` : ""}`,
+        `${n} 个内置${mcp > 0 ? ` · ${mcp} 个 MCP` : ""}`,
+      /** How many plugins and updates; without a plugin, the first kind of what it has. */
       pluginsHint: (p: number | undefined, s: number, h: number, w: number, u: number): string =>
         [
-          !p ? "" : `${p} 个插件`,
-          s > 0 ? `${s} 个技能` : "",
-          h > 0 ? `${h} 个钩子包` : "",
-          w > 0 ? `${w} 个工作台` : "",
+          p
+            ? `${p} 个插件`
+            : s > 0
+              ? `${s} 个技能`
+              : h > 0
+                ? `${h} 个钩子包`
+                : w > 0
+                  ? `${w} 个工作台`
+                  : "",
           u > 0 ? `${u} 个更新` : "",
         ]
           .filter(Boolean)
-          .join("、") || (p === undefined ? "" : "还没有"),
+          .join(" · ") || (p === undefined ? "" : "还没有"),
       appsHint: (n: number): string => `${n} 个系统应用`,
-      /** The three rows in a card too narrow for the whole of it. */
+      /** The two rows in a card too narrow for the whole of it. */
       instructionsShort: (lines: number): string => (lines === 0 ? "空的" : `${lines} 行`),
-      pluginsShort: (p: number, u: number): string => `${p} 个插件${u > 0 ? `，${u} 个更新` : ""}`,
       turnsShort: (turns: number | undefined): string =>
         turns === undefined || turns < 0 ? "轮数不限" : `最多 ${turns} 轮`,
       limitsHint: (thinking: string | undefined, turns: number | undefined): string =>
@@ -3143,7 +3150,7 @@ export const zh = {
           turns === undefined || turns < 0 ? "轮数不限" : `单次任务最多 ${turns} 轮`,
         ]
           .filter(Boolean)
-          .join("，"),
+          .join(" · "),
       memoryHint: (n: number): string => (n === 0 ? "还没有" : `${n} 条`),
       off: "已关闭",
       keysHint: (n: number): string => (n === 0 ? "还没有" : `${n} 个`),
@@ -3181,12 +3188,20 @@ export const zh = {
       systemPromptLabel: "发给模型的模板，占位符在开始对话时填入",
       systemPromptHolds: "模板和占位符",
       placeholders: "占位符",
+      promptHolds: "发给模型的说明",
+      /** The add button at the foot of a card of rows. */
+      showAll: (n: number): string => `显示全部 ${n} 条`,
+      showFewer: "收起",
+      /** On a fold that may be closed over a text with edits. */
+      unsavedInside: "有未保存的修改",
+      defaults: "默认配置",
+      defaultsLatest: "已是最新版本",
       reset: "还原为默认配置",
       resetHint: "提示词、工具、运行参数和 MCP Server 全部恢复默认，不能撤销",
       resetAction: "还原…",
     },
     transferDesc:
-      "「导出…」把该 Agent 打成一个 zip；「从文件替换…」用导出的文件替换它的 Agent State，对话、保险柜与 API 密钥保留，替换前先写一份备份快照。",
+      "「导出…」把该 Agent 打成一个 zip；「从文件替换…」用导出的文件替换它的 Agent State，对话与全部密钥保留，替换前先写一份备份快照。",
     exportOpen: "导出…",
     replaceOpen: "从文件替换…",
     exportAgent: "导出 Agent",
@@ -3204,7 +3219,7 @@ export const zh = {
     exportTracesLast: "最近 N 条",
     exportTracesRange: "日期范围",
     exportTracesCount: "对话条数",
-    exportVaultNote: "保险柜从不进包；配置里直接写的字面值会原样带出。",
+    exportVaultNote: "密钥从不进包；配置里直接写的字面值会原样带出。",
     exportAction: "导出",
     exporting: "导出中…",
     replaceTitle: (name: string): string => `从文件替换：${name}`,
@@ -3228,7 +3243,7 @@ export const zh = {
         "- 绝不复制密钥、令牌或密码的值，只记下需要填写的键名。",
         "- 在临时目录里按技能说明的 Agent zip 布局写出新 Agent。",
         `- 运行 \`penguin agent import <该目录> --project-id ${projectId}\` 导入；id 已被占用时用 --agent-id 换一个。`,
-        "- 最后告诉我：新 Agent 的 id，映射了哪些内容，哪些没能映射及原因，以及需要在保险柜里填写的键。",
+        "- 最后告诉我：新 Agent 的 id，映射了哪些内容，哪些没能映射及原因，以及需要在「密钥」里填写的键。",
       ].join("\n"),
     /** The import dialog's two ways in: the choice's accessible name and its segments. */
     importWayLabel: "导入方式",
@@ -3248,7 +3263,7 @@ export const zh = {
     replaceAction: "替换",
     overwriteTitle: "替换 Agent State",
     overwriteBody: (agentId: string, file: string): string =>
-      `用「${file}」替换「${agentId}」的 Agent State？文件里没有的部件、它的对话、保险柜与 API 密钥保留；替换前会先写一份备份快照。`,
+      `用「${file}」替换「${agentId}」的 Agent State？文件里没有的部件、它的对话与全部密钥保留；替换前会先写一份备份快照。`,
     importDone: (name: string, overwritten: boolean, imported: number, skipped: number): string =>
       `${overwritten ? "已覆盖" : "已导入"} Agent「${name}」；对话：导入 ${imported} 个，略过已有的 ${skipped} 个`,
     resetConfigTitle: "还原为默认配置",
@@ -3299,9 +3314,10 @@ export const zh = {
     apiKeysEmpty: "还没有密钥。",
     apiNewKey: "新建密钥",
     apiKeyName: "密钥名称",
-    apiKeyCreated: "创建",
-    apiKeyLastUsed: "最近使用",
-    apiKeyNever: "从未",
+    /** A day as the lists write it: 今天, 昨天, 12月4日. */
+    apiKeyCreated: (day: string): string => `${day}创建`,
+    apiKeyUsed: (day: string): string => `${day}用过`,
+    apiKeyNever: "还没用过",
     apiKeyShownOnce: "此密钥只显示一次，请立即复制。",
     apiCopySecret: "复制密钥",
     apiKeyDone: "完成",
@@ -4109,23 +4125,28 @@ export const zh = {
   },
 
   vault: {
-    desc: "值只注入本 Agent 的 shell 命令；模型只看到键名，看不到值。修改从下一个任务起生效。",
+    desc: "值只交给本 Agent 的 shell 命令；模型只看到键名，看不到值。修改从下一个任务起生效。",
     key: "键名",
     value: "值",
     valueMasked: "值（掩码）",
     add: "添加",
-    addTitle: "添加环境变量",
+    /** The two ways to add a key, in the menu of the add button. */
+    create: {
+      own: "自己填写",
+      ownHint: "键名和值只保存在这里",
+      ai: "让 AI 准备",
+      aiHint: "先建好键名，值由你填写",
+    },
+    addTitle: "添加密钥",
     remove: "删除",
-    deleteTitle: "删除环境变量",
-    deleteConfirm: (key: string): string => `确认删除环境变量「${key}」？值不可恢复。`,
-    overwriteTitle: "覆盖已有环境变量",
+    deleteTitle: "删除密钥",
+    deleteConfirm: (key: string): string => `确认删除密钥「${key}」？值不可恢复。`,
+    overwriteTitle: "覆盖已有密钥",
     overwriteConfirm: (key: string): string => `「${key}」已存在，保存将覆盖原值且不可恢复。`,
-    empty: "尚未配置任何环境变量",
-    /** The heading over the variable list. */
-    listTitle: "环境变量",
+    empty: "还没有密钥",
     /** A variable row's menu, named with its key. */
     rowActions: (key: string): string => `${key} 的更多操作`,
-    readOnlyHint: "member 只读；Vault 修改仅 owner 可执行",
+    readOnlyHint: "只有所有者能修改密钥",
     keyHint: "字母、数字与下划线，不能以数字开头",
     keyInvalid: "键名不合法：仅字母、数字与下划线，且不能以数字开头",
     /** Under an empty field, after Add. */
@@ -4142,7 +4163,7 @@ export const zh = {
      */
     aiAddTitle: "用 AI 创建密钥",
     aiAddIntro:
-      "写进提示词的密钥值会发给模型服务商、写入对话记录（Trace），还会出现在 Agent 执行的命令里。更稳妥的做法是让 AI 只创建键名并告诉你用途，值在保险柜里手动填写。",
+      "写进提示词的密钥值会发给模型服务商、写入对话记录（Trace），还会出现在 Agent 执行的命令里。更稳妥的做法是让 AI 只创建键名并告诉你用途，值在「密钥」里手动填写。",
     aiAddPlaceholder: "让它检查这个 Agent 需要哪些 API 密钥，或说明要建哪些键名…",
     aiAddExamples: [
       {
@@ -4150,14 +4171,14 @@ export const zh = {
         label: "盘点这个 Agent 需要的密钥",
         description: "先建键名，值稍后手动填",
         prompt:
-          "检查这个 Agent 已安装的技能需要哪些 API 密钥，先把键名建好，并逐个告诉我用途和申请地址——值我自己在保险柜里填。",
+          "检查这个 Agent 已安装的技能需要哪些 API 密钥，先把键名建好，并逐个告诉我用途和申请地址——值我自己在「密钥」里填。",
       },
       {
         key: "rotate",
         label: "重置一个过期 token",
         description: "把值清成占位符，新值手动填",
         prompt:
-          "GH_TOKEN 已经过期，把它重置为占位值，并告诉我去哪里申请新的——新 token 我自己在保险柜里填。",
+          "GH_TOKEN 已经过期，把它重置为占位值，并告诉我去哪里申请新的——新 token 我自己在「密钥」里填。",
       },
       {
         key: "endpoint",
@@ -4169,26 +4190,26 @@ export const zh = {
     ],
     aiAddTail: (agentId: string, projectId: string): string =>
       [
-        `请使用 penguin-config 技能，把上面的密钥写进 Agent ${agentId} 的保险柜（Project ${projectId}）：`,
-        "- 下面每条命令都要带 `--root <数据根目录>`：环境信息中的 App Data Dir 为 `<数据根目录>/projects/<project id>`，数据根目录即它往上两级的目录。命令的环境里没有这个值，不带 `--root` 会写到另一个数据根目录，这个 Agent 的保险柜仍然是空的。",
+        `请使用 penguin-config 技能，把上面的密钥存进 Agent ${agentId}（Project ${projectId}）：`,
+        "- 下面每条命令都要带 `--root <数据根目录>`：环境信息中的 App Data Dir 为 `<数据根目录>/projects/<project id>`，数据根目录即它往上两级的目录。命令的环境里没有这个值，不带 `--root` 会写到另一个数据根目录，这个 Agent 仍然没有这些密钥。",
         `- 每个密钥执行一次 \`penguin config vault set --key <键名> --value <值> --agent-id ${agentId} --project-id ${projectId} --root <数据根目录>\`；只需创建键名时，值先填占位符 TODO，并告诉我该键的用途与申请地址。`,
         "- 不要在回复里复述任何值，不要读取 .vault.toml。",
         `- 最后运行 \`penguin config vault list --agent-id ${agentId} --project-id ${projectId} --root <数据根目录>\` 列出键名。`,
       ].join("\n"),
     /** Prompt-injection controls (toggle card / template alert / prompt editor), mirroring the memory tab's set. */
     injection: {
-      enable: "让 Agent 看到保险柜键名",
-      enableHint: "关闭后不再向提示词注入保险柜说明和键名；值照常注入本 Agent 的 shell 命令。",
-      templateMissing: "提示词模板中没有 {{VAULT}} 占位符，保险柜小节不会进入上下文。",
+      enable: "让 Agent 看到密钥的名字",
+      enableHint: "关闭后，不再告诉 Agent 有哪些密钥；shell 命令里仍能用。",
+      templateMissing: "提示词模板中没有 {{VAULT}} 占位符，密钥小节不会进入上下文。",
       legacyTemplate:
         "模板仍是旧版硬编码的 # Vault 段落：一键迁移会将该段落原位替换为 {{VAULT}} 占位符，措辞不变，此后可在下方编辑。",
       insertPlaceholder: "插入 {{VAULT}} 占位符",
       migrate: "迁移为 {{VAULT}} 占位符",
-      promptSection: "保险柜提示词",
+      promptSection: "密钥提示词",
       promptSectionHint: "注入模板 {{VAULT}} 占位符的内容；开关关闭或模板无占位符时不注入。",
       promptLabel: "提示词",
       promptPlaceholders: [
-        ["{{VAULT_KEYS}}", "保险柜键名列表（每键一行「- KEY」，仅键名，值永不注入；无键时为空）"],
+        ["{{VAULT_KEYS}}", "密钥的名字列表（每键一行「- KEY」，仅键名，值永不注入；无键时为空）"],
       ] as ReadonlyArray<readonly [string, string]>,
     },
   },
@@ -4388,7 +4409,7 @@ export const zh = {
     /** Prompt-injection controls (toggle card / template alert / prompt editor), mirroring the memory tab's set. */
     injection: {
       enable: "让 Agent 自己管理定时任务",
-      enableHint: "关闭后不再向提示词注入定时任务说明；已配置的任务照常运行。",
+      enableHint: "关闭后，不再告诉 Agent 怎样新建和修改定时任务；已有的任务照常运行。",
       templateMissing: "提示词模板中没有 {{SCHEDULES}} 占位符，定时任务小节不会进入上下文。",
       insertPlaceholder: "插入 {{SCHEDULES}} 占位符",
       promptSection: "定时任务提示词",
@@ -5025,7 +5046,7 @@ export const zh = {
         cjk`找到下面描述的 PenguinHarness 插件并安装到本服务端：${source}`,
     },
     importPromptTail: (projectId: string) =>
-      cjk`PenguinHarness 插件是一个 npm 包：package.json（npm 字段：name、version、description），\`src/index.ts\`（其装饰器声明插件携带的一切：卡片、\`skills/<name>/SKILL.md\`、MCP 服务器），以及构建时据此写出的 \`ifaces.json\`——服务端读取的正是它。无论来源是什么，安装前先读完它的 package.json、src/index.ts 和随附的全部脚本，说明它做什么、会运行什么；有任何可疑之处就停下来告诉我。来源本身已是这样的包时——在 npm 上、在指向 git 仓库或 tarball 的 https 链接处，或在本地文件夹中（先构建：\`npm install && npm run build\`）——用 \`penguin plugin install <npm 包名、https 链接或文件夹> --project-id ${projectId}\` 安装。来源是其他形态时——GitHub 仓库中的文件夹或文件、Codex（\`.codex-plugin\`）或 Claude Code（\`.claude-plugin\`）插件、Skill 仓库——先读 \`plugin-porting\` Skill 并照做：在固定的 commit 上获取来源，在临时文件夹中构建插件包并审阅，再以同样的方式安装该文件夹。插件的 MCP 服务器（\`.mcp.json\` 或 \`mcpServers\` 映射）是插件的一部分：把它们转成模块的 \`mcpServers\` 条目带入，包内绝不写入任何密钥值。最后报告装上的包名和版本、包含的 Skill 与 MCP 服务器、我需要为这些服务器在密钥保险柜中设置的键，以及你舍弃了哪些内容。`,
+      cjk`PenguinHarness 插件是一个 npm 包：package.json（npm 字段：name、version、description），\`src/index.ts\`（其装饰器声明插件携带的一切：卡片、\`skills/<name>/SKILL.md\`、MCP 服务器），以及构建时据此写出的 \`ifaces.json\`——服务端读取的正是它。无论来源是什么，安装前先读完它的 package.json、src/index.ts 和随附的全部脚本，说明它做什么、会运行什么；有任何可疑之处就停下来告诉我。来源本身已是这样的包时——在 npm 上、在指向 git 仓库或 tarball 的 https 链接处，或在本地文件夹中（先构建：\`npm install && npm run build\`）——用 \`penguin plugin install <npm 包名、https 链接或文件夹> --project-id ${projectId}\` 安装。来源是其他形态时——GitHub 仓库中的文件夹或文件、Codex（\`.codex-plugin\`）或 Claude Code（\`.claude-plugin\`）插件、Skill 仓库——先读 \`plugin-porting\` Skill 并照做：在固定的 commit 上获取来源，在临时文件夹中构建插件包并审阅，再以同样的方式安装该文件夹。插件的 MCP 服务器（\`.mcp.json\` 或 \`mcpServers\` 映射）是插件的一部分：把它们转成模块的 \`mcpServers\` 条目带入，包内绝不写入任何密钥值。最后报告装上的包名和版本、包含的 Skill 与 MCP 服务器、我需要在 Agent 的「密钥」里为这些服务器填写的键，以及你舍弃了哪些内容。`,
     importUploadDesc:
       "zip 或 npm 打包的 .tgz：package.json 位于根目录或唯一顶层目录，不含 node_modules。",
     importUploadAction: "选择 zip 或 .tgz 文件",
@@ -5121,10 +5142,10 @@ export const zh = {
     /** The Set up form (Project owner): the vault values a plugin's MCP servers wait for. */
     setUp: "设置",
     setUpTitle: (plugin: string, agent: string): string => cjk`为 ${agent} 设置 ${plugin}`,
-    setUpDesc: "填写的值存入该 Agent 的密钥保险柜，MCP 服务器连接时读取。",
+    setUpDesc: "填写的值存为该 Agent 的密钥，MCP 服务器连接时读取。",
     /** A key the vault already holds: the server receives that value, so it is named, not asked for. */
     setUpKeySet: "已设置",
-    setUpKeySetHint: "密钥保险柜中已有这个值，MCP 服务器会收到它",
+    setUpKeySetHint: "这个密钥已有值，MCP 服务器会收到它",
     setUpHelpLink: "去哪里获取",
     /** An update's parts: an MCP server entry is rewritten whole (it carries no version). */
     updatePartMcp: "MCP 服务器",
@@ -5158,7 +5179,7 @@ export const zh = {
       hooks: "「启用钩子」只有 Project 所有者可以修改。",
       workbenches: "「启用工作台」和每个工作台的开关只有 Project 所有者可以修改。",
     },
-    openMarket: "打开插件市场",
+    addFromMarket: "从插件市场添加",
     /** The Plugins sub-page's two sections. */
     installedSection: "已安装",
     availableSection: "可安装",
@@ -8686,7 +8707,7 @@ export const zh = {
     usage: "无法加载成本数据",
     machines: "无法加载机器列表",
     dictation: "无法加载语音输入设置",
-    vault: "无法加载密钥保险柜",
+    vault: "无法加载密钥",
     memory: "无法加载记忆",
     memoryScope: "无法加载这一组记忆",
     schedules: "无法加载定时任务",

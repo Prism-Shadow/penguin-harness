@@ -439,6 +439,7 @@
      pointer: over other things nothing is see-through. */
   .pk-drag-picture {
     position: absolute;
+    border-radius: var(--radius-md);
     background: var(--popover);
     display: grid;
     grid-template: 100% / 100%;
@@ -474,6 +475,16 @@
     opacity: 0;
   }
 
+  /* The place a dragged thing left, and the one it would take: quiet, with nothing in it. */
+  [data-lifted] {
+    border-radius: var(--drag-place-radius, var(--radius-md));
+    background: oklch(from var(--foreground) l c h / 0.035);
+
+    & > * {
+      opacity: 0;
+    }
+  }
+
   /* MARK: Destination Grid (destination-grid.tsx): two columns at least, more from 10rem each. */
   .pk-destination-grid {
     display: grid;
@@ -489,16 +500,7 @@
     display: grid;
     grid-template-columns: 100%;
     min-width: 0;
-  }
-
-  /* The place a dragged card left, and the one it would take: quiet, with nothing in it. */
-  .pk-destination-item[data-lifted] {
-    border-radius: var(--radius-3xl);
-    background: oklch(from var(--foreground) l c h / 0.035);
-
-    & > .pk-destination-card {
-      opacity: 0;
-    }
+    --drag-place-radius: var(--radius-3xl);
   }
 
   /* The brightest surface there is (`--tile`), a hairline and a wide, faint shadow: the card lies on
@@ -2181,8 +2183,9 @@
   /* A ghost button at a row's end stands on the card's end line by what is seen of it, its glyph
      or its label. Its box hangs over the line, so it may be wider than the actions by the overhang
      (a fold's trigger has one on both sides): held to their width, a label that fits would break.
-     An open menu puts its focus guards beside its button, which then still is the last. */
-  .pk-inset-group-content .pk-item-actions > .pk-button-variant-ghost:nth-last-child(1 of :not([data-base-ui-focus-guard], span[aria-owns])) {
+     An open menu puts its focus guards beside its button, and a copy button its spoken answer:
+     the button still is the last. */
+  .pk-inset-group-content .pk-item-actions > .pk-button-variant-ghost:nth-last-child(1 of :not([data-base-ui-focus-guard], span[aria-owns], .sr-only)) {
     max-width: calc(100% + var(--spacing) * 5) !important;
     margin-inline-end: calc(var(--spacing) * -2);
   }
@@ -2197,12 +2200,12 @@
       flex-basis: 7rem !important;
     }
 
-    .pk-inset-group-content .pk-item-actions:not([data-beside]):has(> :not(.pk-switch, .pk-segmented, [class*=size-icon], input[aria-hidden])) {
+    .pk-inset-group-content .pk-item-actions:not([data-beside]):has(> :not(.pk-switch, .pk-segmented, [class*=size-icon], input[aria-hidden], .sr-only)) {
       flex-basis: 100%;
       justify-content: flex-start;
     }
 
-    .pk-inset-group-content .pk-item-media ~ .pk-item-actions:not([data-beside]):has(> :not(.pk-switch, .pk-segmented, [class*=size-icon], input[aria-hidden])) {
+    .pk-inset-group-content .pk-item-media ~ .pk-item-actions:not([data-beside]):has(> :not(.pk-switch, .pk-segmented, [class*=size-icon], input[aria-hidden], .sr-only)) {
       margin-inline-start: calc(var(--spacing) * 11);
       max-width: calc(100% - var(--spacing) * 11);
     }

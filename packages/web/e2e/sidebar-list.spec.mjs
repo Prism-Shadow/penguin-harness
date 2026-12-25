@@ -33,6 +33,8 @@
  *   two; what has to move, at the top or at the end of the list, glides there and nowhere else.
  * - The row that shows the rest of a folder glides with it, fades where it stood once nothing is
  *   left to show, and hands the keyboard's focus on to a row that stays.
+ * - Under the manual order a conversation and a folder are dragged to another place: the picture is
+ *   the row alone, the others make room, the drop moves nothing more, and the order is kept.
  * - A conversation opened from elsewhere shows its row, as its folder opens or in one step without
  *   motion, whatever stands below that folder.
  */
@@ -1107,6 +1109,144 @@ test("no row moves by Agent, while one is dragged, or for a modifier key", async
     },
     () => page.mouse.up(),
   );
+});
+
+const handOf = (page) => page.locator(".pk-drag-picture");
+/** Takes a thing by its middle to a height, on the way there one step at a time. */
+const take = async (page, thing, y) => {
+  await thing.scrollIntoViewIfNeeded();
+  const box = await thing.boundingBox();
+  const x = box.x + box.width / 2;
+  await page.mouse.move(x, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(x, box.y + box.height / 2 + 8);
+  await expect(handOf(page)).toHaveCount(1);
+  await page.mouse.move(x, await y(), { steps: 8 });
+};
+/** Lets go of the row in the hand, and how far from where it stands then the picture ended. */
+const landing = async (page, row, letGo) => {
+  await page.evaluate(() => {
+    window.pictureTop = null;
+    const look = () => {
+      const picture = document.querySelector(".pk-drag-picture");
+      if (picture === null && window.pictureTop !== null) return;
+      if (picture !== null) window.pictureTop = picture.getBoundingClientRect().top;
+      requestAnimationFrame(look);
+    };
+    look();
+  });
+  await letGo();
+  await expect(handOf(page)).toHaveCount(0);
+  await page.waitForTimeout(500);
+  const top = await page.evaluate(() => window.pictureTop);
+  return Math.abs(top - (await row.boundingBox()).y);
+};
+
+test("a conversation and a folder are put in order by hand, each drawn alone", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("penguin.sidebarSortMode", "manual"));
+  await openList(page);
+  const list = sidebarOf(page);
+  const hand = handOf(page);
+  const folders = () =>
+    list
+      .locator("[data-group-key]")
+      .evaluateAll((all) => all.map((el) => el.dataset.groupKey.split("/").at(-1)));
+  const folder = list.locator('[data-group-key$="/few"]');
+  const rows = folder.locator("[data-session-id]");
+  const ids = () => rows.evaluateAll((all) => all.map((el) => el.dataset.sessionId));
+  const middleOf = (thing) => async () => {
+    const box = await thing.boundingBox();
+    return box.y + box.height / 2;
+  };
+
+  const [first, second, third] = await ids();
+  const last = middleOf(rows.nth(2));
+  await take(page, rows.nth(0), async () => (await last()) + 4);
+  await expect(hand.locator("[data-session-id]")).toHaveCount(1);
+  // It is as large as it was, and stands over the row whose place it takes.
+  const [held, row] = [await hand.boundingBox(), await rows.nth(1).boundingBox()];
+  expect(Math.abs(held.height - row.height * 1.03)).toBeLessThan(1.5);
+  await expect(folder.locator("li[data-lifted]")).toHaveCount(1);
+  await page.waitForTimeout(500);
+  const stood = await places(page);
+  await page.mouse.up();
+  // The release's own frame is the picture's: the list hears of the drop right after it.
+  await expect.poll(ids).toEqual([second, third, first]);
+  await expect(hand).toHaveCount(0);
+  // The others had made room, so the drop itself moved nothing.
+  expect((await places(page)).toSorted()).toEqual(stood.toSorted());
+
+  // Called off after the others made room, it goes home, not to the room.
+  await take(page, rows.nth(0), last);
+  await page.waitForTimeout(500);
+  expect(await landing(page, rows.nth(0), () => page.keyboard.press("Escape"))).toBeLessThan(4);
+  await page.mouse.up();
+  expect(await ids()).toEqual([second, third, first]);
+  // Let go while they still make it, it goes where it then stands.
+  await take(page, rows.nth(0), async () => (await last()) + 4);
+  const dropped = folder.locator(`[data-session-id="${second}"]`);
+  expect(await landing(page, dropped, () => page.mouse.up())).toBeLessThan(4);
+  expect(await ids()).toEqual([third, first, second]);
+  await expect(folder.locator("[data-lifted]")).toHaveCount(0);
+
+  const before = await folders();
+  const at = before.indexOf("few");
+  const [target, order] = at === 0 ? [1, "after"] : [at - 1, "before"];
+  const other = list.locator("[data-group-key]").nth(target);
+  await take(page, folder.locator("[data-session-group-head]"), async () => {
+    const box = await other.boundingBox();
+    return order === "after" ? box.y + box.height - 4 : box.y + 4;
+  });
+  // The folder's own row alone is in the hand, and the open folders are their own rows, one under
+  // the other, with an empty place no taller than one of them.
+  await expect(hand.locator("[data-session-id]")).toHaveCount(0);
+  const [place, next] = [list.locator("[data-lifted]"), await other.boundingBox()];
+  expect(next.height).toBeLessThan(44);
+  expect((await place.boundingBox()).height).toBeLessThan(44);
+  expect(
+    await landing(page, folder.locator("[data-session-group-head] button").first(), () =>
+      page.mouse.up(),
+    ),
+  ).toBeLessThan(4);
+  await expect(rows.first()).toBeVisible();
+  const moved = before.with(at, before[target]).with(target, "few");
+  await expect.poll(folders).toEqual(moved);
+
+  await page.reload();
+  await expect.poll(folders).toEqual(moved);
+  expect(await ids()).toEqual([third, first, second]);
+});
+
+test("a conversation dragged by hand scrolls its folder to the end, and no further", async ({
+  page,
+}) => {
+  await page.addInitScript(() => localStorage.setItem("penguin.sidebarSortMode", "manual"));
+  await openList(page);
+  const list = sidebarOf(page);
+  // Let go while the list still scrolls under it, the row stands where the picture ends, and the
+  // list scrolls no further than the end of the folder.
+  const long = list.locator('[data-group-key$="/many"]');
+  await long.getByRole("button", { name: /展开其余/ }).click();
+  await expect.poll(() => long.locator("[data-session-id]").count()).toBeGreaterThan(FIRST_PAGE);
+  const top = long.locator("[data-session-id]").nth(1);
+  const id = await top.getAttribute("data-session-id");
+  const column = await list.locator('[data-slot="sidebar-content"]').boundingBox();
+  await take(page, top, () => column.y + column.height - 20);
+  await page.waitForTimeout(700);
+  const taken = long.locator(`[data-session-id="${id}"]`);
+  expect(await landing(page, taken, () => page.mouse.up())).toBeLessThan(4);
+  await take(page, taken, () => column.y + column.height - 20);
+  const end = async () => {
+    const box = await long.boundingBox();
+    return Math.round(box.y + box.height);
+  };
+  await page.waitForTimeout(4000);
+  const stopped = await end();
+  await page.waitForTimeout(500);
+  expect(await end()).toBe(stopped);
+  expect(stopped).toBeGreaterThan(column.y + column.height - 60);
+  await page.keyboard.press("Escape");
+  await page.mouse.up();
 });
 
 test("an archive here takes only its own row, and a deletion leaves the list where it is", async ({

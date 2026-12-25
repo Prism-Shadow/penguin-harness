@@ -6,6 +6,9 @@
  * place, nothing is made up for: a conversation that rises from the middle of the view only passes
  * the ones above it.
  *
+ * Nothing is made up for while a row or a folder is in the hand: the others have made room for it by
+ * then, so a drop changes nothing that is seen, and a list of folders folds and scrolls by itself.
+ *
  * The browser's own scroll anchoring is off for the list: the two would correct each other. It
  * does not know what was clicked, passes over pinned heads, and cannot follow a row inside a box
  * that a scroll-driven transform moves, as every row is over the macOS material (`HeadCut`,
@@ -197,7 +200,18 @@ export function holdPlace(
           if (atOnce) glideUp();
           atOnce = false;
         });
+  /** When the list last changed with something of it in the hand: heights are told of a little later. */
+  let inHand = -Infinity;
   const hold = () => {
+    const time = performance.now();
+    const lifted = list.querySelector("[data-lifted]") !== null;
+    if (lifted) inHand = time;
+    if (time - inHand < 100) {
+      top = scroller.scrollTop;
+      places = measure();
+      owed = 0;
+      return;
+    }
     // By the scrolling before the change: a list that got shorter has been moved to its new end.
     if (scroller.scrollTop !== top) scroller.scrollTop = top;
     const now = measure();

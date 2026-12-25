@@ -16,10 +16,9 @@ export function renderMainGroupByAgent(scope: MainSidebarState) {
     collapsedGroups,
     pinnedGroups,
     orderedAgents,
-    agentGroupSequence,
     searching,
     filterRows,
-    groupDragProps,
+    canDragGroups,
     groupBody,
     rowsFrom,
     folderActs,
@@ -34,7 +33,6 @@ export function renderMainGroupByAgent(scope: MainSidebarState) {
         const groupRows = filterRows(byAgent.get(agent.agentId) ?? []);
         if (searching && groupRows.length === 0) return null;
         const collapsed = !searching && collapsedGroups.has(agent.agentId);
-        const { header, dropEdge } = groupDragProps(agent.agentId, agentGroupSequence);
         /** An organization's employee says so in its header's tooltip. */
         const employments = employmentsOf(agent);
         return (
@@ -49,8 +47,7 @@ export function renderMainGroupByAgent(scope: MainSidebarState) {
               title: employments.length === 0 ? null : S.agent.employeeMark(employments),
               agent: { agentId: agent.agentId, src: avatarSrc(agent.agentId) },
               pinned: pinnedGroups.has(agent.agentId),
-              draggable: header.draggable === true,
-              dropEdge,
+              movable: canDragGroups,
               body: collapsed
                 ? null
                 : groupBody(
