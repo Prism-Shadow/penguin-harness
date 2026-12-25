@@ -3,7 +3,19 @@
 import * as React from "react"
 import { XIcon } from "lucide-react"
 
-import { Badge, Button, SearchInput } from "@prismshadow/penguin-kit"
+import {
+  Badge,
+  Button,
+  Empty,
+  EmptyContent,
+  EmptyHeader,
+  EmptyTitle,
+  Item,
+  ItemContent,
+  ItemGroup,
+  ItemTitle,
+  SearchInput,
+} from "@prismshadow/penguin-kit"
 
 // demo-data's sessions, newest first: "flaky" matches two titles, both in penguin-harness on this machine.
 const sessions = [
@@ -34,7 +46,7 @@ function Highlight({ text, query }: { text: string; query: string }) {
   return (
     <>
       {text.slice(0, at)}
-      <mark className="bg-foreground/10 text-foreground rounded-[3px] px-px font-medium">{text.slice(at, at + query.length)}</mark>
+      <strong className="font-semibold">{text.slice(at, at + query.length)}</strong>
       {text.slice(at + query.length)}
     </>
   )
@@ -62,8 +74,8 @@ export function PatternSearchFilter() {
   )
   const filtered = Boolean(project || machine)
   return (
-    <div className="flex w-full max-w-sm flex-col rounded-xl border text-sm">
-      <div className="flex flex-col gap-2 border-b p-2.5">
+    <div className="flex w-full max-w-sm flex-col gap-2 text-sm">
+      <div className="flex flex-col gap-2">
         <SearchInput value={query} onValueChange={setQuery} placeholder="Search chats…" aria-label="Search chats" />
         <div className="flex flex-wrap items-center gap-1.5">
           {project ? (
@@ -93,34 +105,39 @@ export function PatternSearchFilter() {
         </div>
       </div>
       {shown.length === 0 ? (
-        <div className="flex flex-col items-center gap-2 p-6 text-center">
-          {filtered ? (
-            <>
-              <span className="font-medium">{`No chats match “${query.trim()}” with these filters`}</span>
-              <Button size="sm" variant="outline" onClick={() => (setProject(null), setMachine(null))}>
+        <Empty>
+          <EmptyHeader>
+            <EmptyTitle>
+              {filtered ? `No chats match “${query.trim()}” with these filters` : `No chats match “${query.trim()}”`}
+            </EmptyTitle>
+          </EmptyHeader>
+          <EmptyContent>
+            {filtered ? (
+              <Button variant="outline" size="sm" onClick={() => (setProject(null), setMachine(null))}>
                 Clear filters
               </Button>
-            </>
-          ) : (
-            <>
-              <span className="font-medium">{`No chats match “${query.trim()}”`}</span>
-              <Button size="sm" variant="outline" onClick={() => setQuery("")}>
+            ) : (
+              <Button variant="outline" size="sm" onClick={() => setQuery("")}>
                 Clear search
               </Button>
-            </>
-          )}
-        </div>
+            )}
+          </EmptyContent>
+        </Empty>
       ) : (
-        <ul className="max-h-72 overflow-y-auto">
+        <ItemGroup className="gap-0">
           {shown.map((s) => (
-            <li key={s.title} className="flex min-h-9 items-center justify-between gap-3 border-b px-3 py-2 last:border-b-0">
-              <span className="min-w-0 truncate">
-                <Highlight text={s.title} query={query.trim()} />
-              </span>
-              <span className="text-muted-foreground shrink-0">{s.machine}</span>
-            </li>
+            <Item key={s.title} size="sm">
+              <ItemContent>
+                <ItemTitle className="font-normal">
+                  <span>
+                    <Highlight text={s.title} query={query.trim()} />
+                  </span>
+                </ItemTitle>
+              </ItemContent>
+              <ItemContent className="flex-none text-muted-foreground">{s.machine}</ItemContent>
+            </Item>
           ))}
-        </ul>
+        </ItemGroup>
       )}
     </div>
   )

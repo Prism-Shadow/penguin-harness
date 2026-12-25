@@ -6,7 +6,7 @@
 
 [中文版](2026-12-23-settings-rows-say-what-they-do.zh.md)
 
-Each shortcut in Settings › Keyboard now has an icon and a line saying what it does. In Settings › Plugins and Agent sandbox, each plugin has its short description under its name.
+Each shortcut in Settings › Keyboard now has an icon and a line saying what it does. Each plugin with options, and each sandbox backend in Settings › Agent access, has its short description under its name.
 
 ## Details
 

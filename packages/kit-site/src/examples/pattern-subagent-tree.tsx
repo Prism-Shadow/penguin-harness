@@ -31,7 +31,7 @@ export function PatternSubagentTree() {
   const fixer = rollupSubagentStatus(["running", migrator])
   return (
     <div className="flex w-full max-w-md flex-col gap-4">
-      <SubagentTree defaultExpanded={["lead"]} className="rounded-xl border bg-card p-2">
+      <SubagentTree defaultExpanded={["lead"]}>
         <SubagentTreeItem value="lead" status={rollupSubagentStatus(["done", fixer])}>
           <SubagentTreeRow>
             <SubagentChipAvatar>

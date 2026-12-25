@@ -39,6 +39,7 @@
   "library/organization": {
     "box": 10,
     "excused-raw-control": 1,
+    "excused-width": 1,
     "forced": 6,
     "frame": 8,
     "reach": 16,
@@ -163,7 +164,6 @@
     "fixed-color": 1,
     "forced": 8,
     "frame": 9,
-    "kit-class": 2,
     "page-background": 1,
     "px-text": 2,
     "raw-control": 6,

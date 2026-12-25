@@ -59,10 +59,6 @@ const TITLED_BY_HAND: Readonly<Record<string, readonly string[]>> = {
   "library/session/src/web/schedules/schedule-form-modal.tsx": [
     "the task form's Enabled switch: a name only, in the form's field style",
   ],
-  "library/messaging/src/web/messaging-binding-editor.tsx": [
-    "a delivery switch in the binding form's field style: FieldLabel, its '?', the switch",
-    "the binding's Enabled switch in the status line; the line under it is the gate's reason",
-  ],
   "library/model/src/web/models/models-page.tsx": [
     "the add dialog pairs each input switch with its own Detect button",
     "Fast mode in the model dialog: FieldLabel and its '?' beside the switch",

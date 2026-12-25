@@ -61,6 +61,7 @@ import {
   PromptInputBody,
   PromptInputSubmit,
   PromptInputTextarea,
+  Mention,
 } from "@prismshadow/penguin-kit";
 import {
   S,
@@ -68,7 +69,9 @@ import {
   currentPlatform,
   isSendShortcut,
   refusePastedFiles,
+  useOutsideWords,
   useSendShortcut,
+  type OutsideWords,
 } from "@prismshadow/penguin-web/internal";
 
 import { PrincipalChip } from "./shared";
@@ -87,6 +90,7 @@ import {
   draftApplyClip,
   draftApplyEdit,
   draftFollowEdit,
+  draftFromWire,
   draftInsertMention,
   draftRecall,
   draftRemember,
@@ -136,6 +140,7 @@ export function ChannelComposer({
   names,
   initialText = "",
   onTextChange,
+  outsideWords,
   onSend,
 }: {
   /** The channel's name, which the box's hint addresses. */
@@ -146,15 +151,25 @@ export function ChannelComposer({
   initialText?: string;
   /** Every change of the box's text, the clearing after a send included. */
   onTextChange?: (text: string) => void;
+  /** What other devices and windows write into the same draft. */
+  outsideWords?: OutsideWords;
   /** Sends the draft; resolves true once it is in the stream (the draft is then cleared). */
   onSend: (text: string) => Promise<boolean>;
 }) {
-  const [draft, setDraftState] = useState<MentionDraft>(() => ({
-    text: initialText,
-    mentions: [],
-  }));
+  const labelOf = (wire: string) => mentionLabel(wire, names, S.company.principalAll);
+  const [draft, setDraftState] = useState<MentionDraft>(() => draftFromWire(initialText, labelOf));
   const text = draft.text;
-  const [caret, setCaret] = useState(initialText.length);
+  const [caret, setCaret] = useState(text.length);
+  // The names can arrive after the box: a kept text nobody has changed yet takes them then.
+  const [named, setNamed] = useState(names);
+  if (named !== names) {
+    setNamed(names);
+    if (initialText !== "" && draftWireText(draft) === initialText) {
+      const next = draftFromWire(initialText, labelOf);
+      setDraftState(next);
+      setCaret(next.text.length);
+    }
+  }
   const setDraft = (next: MentionDraft) => {
     setDraftState(next);
     onTextChange?.(draftWireText(next));
@@ -242,6 +257,17 @@ export function ChannelComposer({
     }
   }, [draft]);
 
+  const outside = useOutsideWords(outsideWords, inputRef, {
+    leaving: sending,
+    show: (next) => {
+      setDraftState({ text: next, mentions: [] });
+      setCaret(next.length);
+    },
+    // A picked mention reads another way here than in the stored text, whose places don't fit
+    // then. The words stay stored, and stand in the box when the channel is opened again.
+    canShow: (next) => next === "" || draft.mentions.length === 0,
+  });
+
   /** Takes an edit's result; a text that differs from what the box shows is written back, caret included. */
   const takeEdit = (result: { draft: MentionDraft; caret: number }, shown: string) => {
     setDraft(result.draft);
@@ -281,8 +307,6 @@ export function ChannelComposer({
    * The name a mention of this token shows: exactly what a sent message's chip renders
    * (channel-markdown). A pick writes it, and a pasted mention must still read it.
    */
-  const labelOf = (wire: string) => mentionLabel(wire, names, S.company.principalAll);
-
   const pick = (c: MentionCandidate) => {
     if (mention === null) return;
     const wire = mentionInsertId(c, candidates);
@@ -387,9 +411,7 @@ export function ChannelComposer({
     <PromptInput
       // The raised card, as the chat composer (one composer across the app).
       variant="raised"
-      // The group is as tall as its text (one line at rest), not an input's fixed height: the
-      // kit's own `has-[>textarea]:h-auto` cannot see the box through the layer's frame.
-      className="shrink-0 *:data-[slot=prompt-input-group]:h-auto"
+      className="shrink-0"
       {...TEXT_ONLY_BOX}
       onSubmit={() => send()}
     >
@@ -403,13 +425,9 @@ export function ChannelComposer({
           >
             {segments.map((seg, i) =>
               seg.mention ? (
-                <span
-                  key={i}
-                  data-mention=""
-                  className="rounded-sm bg-foreground/10 ring-2 ring-foreground/10"
-                >
+                <Mention key={i} variant="backdrop" data-mention="">
                   {seg.text}
-                </span>
+                </Mention>
               ) : (
                 <span key={i}>{seg.text}</span>
               ),
@@ -459,10 +477,12 @@ export function ChannelComposer({
             }}
             onCompositionStart={() => {
               composingFrom.current = draft;
+              outside.composition.onCompositionStart();
             }}
             onCompositionEnd={(e) => {
               const base = composingFrom.current;
               composingFrom.current = null;
+              outside.composition.onCompositionEnd();
               if (base === null) return;
               const el = e.currentTarget;
               takeEdit(draftApplyEdit(base, el.value, el.selectionEnd), el.value);

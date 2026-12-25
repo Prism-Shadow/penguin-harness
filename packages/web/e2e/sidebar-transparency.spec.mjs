@@ -203,13 +203,19 @@ test("another theme reads the same value its own way and rewrites nothing", asyn
   await open(page, { themeMode: "light", own: MOSS });
   const knob = page.getByRole("slider", { name: "Sidebar transparency" });
   const themes = page.getByRole("radiogroup", { name: "Theme", exact: true });
-  // A click while the last theme still fades in is not taken.
-  const wear = (name) =>
-    expect(async () => {
+  // A press while a theme still fades in reaches nothing, neither the next tile nor the slider.
+  const faded = () =>
+    expect
+      .poll(() => page.evaluate(() => document.documentElement.matches(":active-view-transition")))
+      .toBe(false);
+  const wear = async (name) => {
+    await expect(async () => {
       const tile = themes.getByRole("radio", { name: new RegExp(`^${name}`) });
       await tile.click({ force: true });
       await expect(tile).toBeChecked({ timeout: 1000 });
     }).toPass();
+    await faded();
+  };
   await knob.press("Home");
   await expect.poll(() => kept(page)).toBe("0");
 

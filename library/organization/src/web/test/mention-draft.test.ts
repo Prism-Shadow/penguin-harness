@@ -13,6 +13,7 @@ import {
   draftApplyClip,
   draftApplyEdit,
   draftFollowEdit,
+  draftFromWire,
   draftInsertMention,
   draftRecall,
   draftRemember,
@@ -517,5 +518,23 @@ describe("draftSegments", () => {
 
   it("is empty for an empty draft", () => {
     expect(draftSegments(EMPTY_DRAFT)).toEqual([]);
+  });
+});
+
+describe("draftFromWire", () => {
+  const names: Record<string, string> = { ceo: "Ada Lovelace", all: "everyone" };
+  const labelOf = (wire: string) => names[wire.replace(/^agent:/, "")] ?? wire;
+
+  it("gives a kept text its names back, and sends the same text", () => {
+    const wire = "Ask @ceo and @agent:ceo, then @all.";
+    const draft = draftFromWire(wire, labelOf);
+    expect(draft.text).toBe("Ask @Ada Lovelace and @Ada Lovelace, then @everyone.");
+    expect(draft.mentions.map((m) => m.wire)).toEqual(["ceo", "agent:ceo", "all"]);
+    expect(draftWireText(draft)).toBe(wire);
+  });
+
+  it("leaves a token without a name, and an address, as written", () => {
+    const wire = "a@ceo.com, @nobody";
+    expect(draftFromWire(wire, labelOf)).toEqual({ text: wire, mentions: [] });
   });
 });
