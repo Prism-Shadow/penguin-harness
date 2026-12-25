@@ -248,7 +248,7 @@ Section
 
 A settings section, its heading over one rounded card of rows divided by inset hairlines.
 
-- Exports: `InsetGroup`, `InsetGroupLabel`, `InsetGroupDescription`, `InsetGroupContent`, `InsetGroupFootnote`, `InsetGroupFooter`
+- Exports: `InsetGroup`, `InsetGroupHeader`, `InsetGroupAction`, `InsetGroupLabel`, `InsetGroupDescription`, `InsetGroupContent`, `InsetGroupFootnote`, `InsetGroupFooter`
 - Full page, every example's source inline: `/docs/components/inset-group.md` on the kit site
 
 ### Usage
@@ -292,8 +292,10 @@ import {
 
 ```text
 InsetGroup
-├── InsetGroupLabel
-├── InsetGroupDescription
+├── InsetGroupHeader
+│   ├── InsetGroupLabel
+│   ├── InsetGroupDescription
+│   └── InsetGroupAction
 ├── InsetGroupContent
 │   ├── Item
 │   ├── Item

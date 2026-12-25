@@ -888,7 +888,7 @@ function SidebarMenuBadge(allProps: React.ComponentProps<"div">) {
       data-slot="sidebar-menu-badge"
       data-sidebar="menu-badge"
       className={cn(
-        "pk-sidebar-menu-badge flex items-center justify-center select-none sidebar-icon:hidden",
+        "pk-sidebar-menu-badge flex items-center justify-end select-none sidebar-icon:hidden",
         className
       )}
       {...props}

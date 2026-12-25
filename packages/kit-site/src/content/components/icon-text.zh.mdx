@@ -1,0 +1,52 @@
+---
+title: Icon Text
+description: "An icon with a few words or a figure beside it: a count, a link out, a reason."
+descriptionZh: "图标加上旁边的几个字或一个数字：计数、外部链接、原因。"
+base: base
+component: true
+---
+
+{/* en: sha256:eb995947c132 */}
+
+<ComponentPreview name="icon-text-demo" />
+
+`IconText` 决定图标的大小，文字被截断时图标也保持完整，所以不要给图标另设尺寸。
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含该组件。组件库的配置见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx showLineNumbers
+import { IconText } from "@prismshadow/penguin-kit"
+import { UsersIcon } from "lucide-react"
+```
+
+```tsx showLineNumbers
+<IconText icon={<UsersIcon />} label="Agents that use it">
+  3
+</IconText>
+```
+
+单独一个数字看不出数的是什么。用 `label` 说明：它显示在工具提示里，屏幕阅读器在数字之后读出。
+
+一行里有多项信息时，用 [Meta Line](/docs/components/meta-line)。
+
+## 链接 \{#link\}
+
+用 `render` 渲染成别的元素。
+
+<ComponentPreview name="icon-text-link" />
+
+## API 参考 \{#api-reference\}
+
+### IconText
+
+| 属性 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `icon` | `React.ReactNode` | - | 图标。 |
+| `size` | `"sm" \| "default"` | `"sm"` | 小号文字配 14px 图标，正文配 16px 图标。 |
+| `label` | `string` | - | 单独的数字数的是什么。 |
+| `render` | `React.ReactElement` | - | 渲染成别的元素，比如链接。 |
+| `className` | `string` | - | 附加的类名，比如字号或颜色。 |
