@@ -30,6 +30,8 @@ export class ApiError extends Error {
   readonly code: string;
   readonly retryAfterSeconds?: number;
   readonly details?: ErrorDetails;
+  /** Which request failed ({@link onRequestDone}'s words for it); absent on an error no request made. */
+  request?: string;
 
   constructor(
     status: number,
@@ -234,10 +236,37 @@ export async function apiFetch<T>(path: string, options: ApiFetchOptions = {}): 
   return (await apiFetchWithMeta<T>(path, options)).data;
 }
 
+const doneListeners = new Set<(request: string) => void>();
+
+/**
+ * Tells `listener` of every request that was answered well, as its method, machine and path: an
+ * error that carries the same `request` has been put right by it. Returns how to stop.
+ */
+export function onRequestDone(listener: (request: string) => void): () => void {
+  doneListeners.add(listener);
+  return () => void doneListeners.delete(listener);
+}
+
 /** {@link apiFetch} plus the response metadata in {@link ApiFetchMeta}; identical in every other respect. */
 export async function apiFetchWithMeta<T>(
   path: string,
   options: ApiFetchOptions = {},
+): Promise<{ data: T } & ApiFetchMeta> {
+  const machine = "server" in options ? (options.server ?? null) : machineForPath(path);
+  const request = `${options.method ?? "GET"} ${machine ?? ""} ${path}`;
+  try {
+    const answer = await fetchWithMeta<T>(path, options);
+    for (const listener of doneListeners) listener(request);
+    return answer;
+  } catch (err) {
+    if (err instanceof ApiError) err.request = request;
+    throw err;
+  }
+}
+
+async function fetchWithMeta<T>(
+  path: string,
+  options: ApiFetchOptions,
 ): Promise<{ data: T } & ApiFetchMeta> {
   // Two routing rules, in order: an explicit `server` wins, otherwise a Session-scoped path
   // goes to the machine that Session lives on. Everything else stays here.

@@ -4,29 +4,19 @@
  *
  * The app raises its toasts as before — `toastSuccess`, `toastInfo`, `toastAttention`,
  * `toastError` (with a problem report), `toastApiError` — and they still land in the UI package's
- * `toastStore`, which suites read and which times each one out. `AppToasts` forwards every new
- * entry to the kit's `toast()` with the same kind and lifetime; an error that carries a report
+ * `toastStore`, which suites read. `AppToasts` forwards every new entry to the kit's `toast()` with
+ * the same kind, and the kit decides how long it stays; an error that carries a report
  * gets the kit toast's action, which opens the report and closes the toast, and so does a toast
- * with an action of its own. One the app takes back (`withdrawToast`) closes there too;
- * otherwise the kit's own timer closes it, which waits while the pointer is on it. Mount it once,
- * beside the kit `Toaster`.
+ * with an action of its own. One the app takes back (`withdrawToast`) closes there too, and an
+ * error whose cause is over (standing-errors.ts). Mount it once, beside the kit `Toaster`.
  */
 import { useEffect } from "react";
 import { toast } from "@prismshadow/penguin-kit";
 import { toastStore } from "@prismshadow/penguin-ui";
 import type { ToastItem } from "@prismshadow/penguin-ui";
+import { errorToastId } from "./standing-errors";
 import { openReport } from "./report";
 import { S } from "./strings";
-
-/** How long each kind stays, ms: the UI package's lifetimes, so a toast reads as long as before. */
-const DURATION: Readonly<Record<ToastItem["kind"], number>> = {
-  success: 2500,
-  info: 4000,
-  attention: 6000,
-  error: 6000,
-};
-/** A toast with a report or an action stays long enough to reach it. */
-const ACTION_DURATION = 10_000;
 
 const KIT_TYPE: Readonly<Record<ToastItem["kind"], "success" | "info" | "warning" | "error">> = {
   success: "success",
@@ -56,7 +46,7 @@ export function AppToasts() {
         const id = toast.add({
           title: item.text,
           type: KIT_TYPE[item.kind],
-          timeout: action === undefined ? DURATION[item.kind] : ACTION_DURATION,
+          ...(item.kind === "error" && { id: errorToastId(item.text) }),
           ...(action !== undefined && {
             actionProps: {
               children: action.label,

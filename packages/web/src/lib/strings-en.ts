@@ -7765,8 +7765,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
       stepCeoBody:
         "Open the CEO's desk session, confirm the mission and let it propose the structure and the first tickets.",
       stepHireTitle: "Hire employees",
-      stepHireBody:
-        "On the org chart, hire subordinates for the CEO: an existing Agent or a new one, with a title and a budget.",
+      stepHireBody: "On the org chart, give a new employee a name, or pick an existing Agent.",
       stepScheduleTitle: "Schedule the work",
       stepScheduleBody:
         "On the calendar, give employees their rounds: when one is due, its prompt goes to the employee's desk session.",
@@ -7808,8 +7807,6 @@ Example: Optimize the current app's interface so complete beginners with no tech
       employeeName: "Name",
       employeeNameHint: (agentId: string) =>
         `What people call this employee here, in any language; it works after @ like the id (${agentId}). Two employees with the same name are shown with their ids noted. Empty: the Agent's own name.`,
-      employeeNameHireHint:
-        "What people call this employee here, in any language — it works after @ like the id. Empty: the Agent's own name.",
       renewDesk: "New desk session",
       leave: "Leave the organization",
       agentMissing: "Agent deleted",
@@ -7818,19 +7815,16 @@ Example: Optimize the current app's interface so complete beginners with no tech
       /** Hire dialog. */
       hireTitle: (manager: string): string => `Hire a subordinate for ${manager}`,
       hireSource: "Source",
-      hireExisting: "Pick an existing Agent",
-      hireNew: "Create a new Agent",
+      hireExisting: "Existing Agent",
+      hireNew: "New employee",
+      hireNameRequired: "Give the new employee a name.",
       agent: "Agent",
-      pickAgent: "Pick an Agent…",
       noAgentsLeft: "No Agent in this Project is left to hire",
       agentSearch: "Search Agents",
       agentNoMatch: "No Agent matches",
       agentId: "Agent id",
       agentIdHint:
         "2–64 characters: a lowercase letter, then lowercase letters, digits or underscores",
-      agentName: "Name",
-      agentNameHint: "Leave empty to use the Agent id",
-      agentDescription: "Description",
       plugins: "Plugins",
       pluginsHint:
         "agent-company (the organization procedures) and agent-development (development skills) are installed by default",
@@ -7838,9 +7832,10 @@ Example: Optimize the current app's interface so complete beginners with no tech
       pluginsPicked: (n: number): string => `${n} plugin${n === 1 ? "" : "s"} picked`,
       pluginsEmpty: "The plugin library has nothing to install",
       employeeTitle: "Title",
-      employeeTitlePlaceholder: "e.g. Docs engineer",
+      defaultTitle: "Employee",
       duties: "Duties",
       dutiesHint: "Written into the chart; the employee reads it at every work run",
+      dutiesEmpty: "Left empty, they work by their title alone",
       workspace: "Workspace",
       workspaceHint:
         "A sub-directory of the shared workspace (`.` for all of it), or an absolute path that already exists",
@@ -7849,6 +7844,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
         "A monthly cap, leave empty for unbounded; counts the employee plus every subordinate",
       hireStdioQuestion: (name: string): string => `Hire ${name}?`,
       hired: (name: string): string => `Hired ${name}`,
+      hiredWithoutLevel: (name: string, reason: string): string =>
+        `Hired ${name}, but the thinking level was not saved: ${reason}`,
       /** Budget / reporting line / desk renewal / leave dialogs. */
       reportsToCycle: "Cannot report to itself or to one of its own subordinates",
       renewDeskTitle: (name: string): string => `A new desk session for ${name}`,
@@ -7858,8 +7855,6 @@ Example: Optimize the current app's interface so complete beginners with no tech
         "Invalid workspace: it must be a sub-directory of the shared workspace, or an absolute path that already exists.",
       /** Under an empty required field, after Hire or Renew: what to put there. */
       agentRequired: "Choose the Agent to hire.",
-      agentIdRequired: "Enter an id for the new Agent, such as docs_writer.",
-      titleRequired: "Enter the position's title, such as Technical writer.",
       workspaceRequired: "Enter a workspace; for the shared workspace itself, enter a dot (.).",
       renewed: "Moved to a new desk session",
       leaveConfirm: (name: string): string =>
@@ -7871,9 +7866,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
       detached: "Manager not in the chart",
       detachedNotice: (n: number): string =>
         `${n} employee${n === 1 ? "" : "s"} cannot reach the CEO along the reporting line: the manager left the organization, or the line loops. Edit them and pick a manager.`,
-      /** Hire and edit dialogs: the two sections, the current value, and the field hints. */
-      hireAgentSection: "Agent",
-      hirePositionSection: "Position",
+      /** Hire and edit dialogs: the field hints. */
       agentHint: "Only Agents of this Project not yet in the organization",
       clearBudget: "Set unbounded",
       manager: "Manager",

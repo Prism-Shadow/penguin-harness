@@ -5,6 +5,7 @@
  *
  * - Given a company listed once, when the app starts again and the list is still on its way, then
  *   the sidebar shows its name and state, and once the list comes, what that says.
+ * - Given the Projects are still on their way too, then no id stands in for the Project's name.
  * - Given another account in the same browser, then it reads nothing of it.
  * - Given a sign-out while the list is on its way, then its late answer is not kept.
  * - Given a refusal, then the names of that Project are forgotten; a server that fails takes none.
@@ -75,11 +76,16 @@ it("names the open company after a restart, before the list has come", async () 
   agentServer();
   const others = globalThis.fetch;
   let answer = (_: Response): void => {};
+  let answerProjects = (): void => {};
   vi.stubGlobal("fetch", (...asked: Parameters<typeof fetch>) => {
     if (String(asked[0]) === "/api/me")
       return Promise.resolve(json({ ...ADMIN_ME, companyMode: true }));
     if (String(asked[0]) === `/api/projects/${PROJECT_ID}/organizations`)
       return new Promise<Response>((resolve) => (answer = resolve));
+    if (String(asked[0]) === "/api/projects")
+      return new Promise<Response>((resolve) => {
+        answerProjects = () => resolve(others(...asked));
+      });
     return others(...asked);
   });
   await mountAgentApp(
@@ -92,6 +98,10 @@ it("names the open company after a restart, before the list has come", async () 
 
   await waitFor(() => document.body.textContent!.includes("Harbour"));
   expect(document.body.textContent).toContain(en.company.statusPaused);
+  // The Projects have not come: the row says nothing of the one it is in, and no id.
+  expect(document.body.textContent).not.toMatch(/proj/i);
+  await run(() => answerProjects());
+  await waitFor(() => document.body.textContent!.includes("Project"));
   await run(() => answer(listed(summary("Harbour Works"))));
   await waitFor(() => document.body.textContent!.includes("Harbour Works"));
   expect(document.body.textContent).not.toContain(en.company.statusPaused);
