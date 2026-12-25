@@ -3,7 +3,7 @@
  * own colours, corners and type, and a terminal in the colours it takes.
  *
  * A window is drawn from values alone. An element that carries `data-theme-scope` resolves a
- * built-in theme's tokens (packages/ui/src/themes), whatever the page wears, so nothing here
+ * built-in theme's tokens (packages/kit/src/themes), whatever the page wears, so nothing here
  * repeats a theme's colours. An imported pack's stylesheet is loaded only while the pack is worn;
  * its picture is drawn in Frost's shape from the three colours its manifest gives for each mode.
  * No component is drawn in a scope: what a theme does to one is the page root's alone. Each is
@@ -11,8 +11,8 @@
  */
 import { memo, type CSSProperties } from "react";
 import { cn } from "@prismshadow/penguin-kit";
-import { INITIAL_THEME_ID } from "@prismshadow/penguin-ui";
-import type { ThemePaint } from "@prismshadow/penguin-ui/boot";
+import { INITIAL_THEME_ID } from "@prismshadow/penguin-kit/themes";
+import type { ThemePaint } from "@prismshadow/penguin-kit/boot";
 import {
   accentSwatches,
   effectiveAccent,

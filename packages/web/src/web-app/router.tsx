@@ -47,7 +47,7 @@ import {
 } from "@prismshadow/penguin-kit";
 import { TriangleAlertIcon } from "lucide-react";
 import { S, zh } from "../lib/strings";
-import { releaseBootWallpaper } from "@prismshadow/penguin-ui/boot";
+import { releaseBootWallpaper } from "@prismshadow/penguin-kit/boot";
 import { routePattern } from "../lib/route-pattern";
 import { NavigationGuard } from "../lib/unsaved/navigation-guard";
 import { useAuth } from "../state/auth";

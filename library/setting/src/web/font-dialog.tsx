@@ -33,7 +33,7 @@ import {
 } from "@prismshadow/penguin-kit";
 import { ApiError, S, api, apiErrorText, formatBytes } from "@prismshadow/penguin-web/internal";
 import type { StoredFont } from "@prismshadow/penguin-server/api";
-import type { OwnFont, OwnFontKind, OwnFonts } from "@prismshadow/penguin-ui/boot";
+import type { OwnFont, OwnFontKind, OwnFonts } from "@prismshadow/penguin-kit/boot";
 import { PlusIcon, Trash2Icon } from "lucide-react";
 import { COMMON_HAN, checkFont, isInstalled, localSource, type FontCheck } from "./lib/font-check";
 import {

@@ -3,7 +3,7 @@
  */
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { INITIAL_THEME_ID, THEME_IDS, THEME_MODES } from "@prismshadow/penguin-ui";
+import { INITIAL_THEME_ID, THEME_IDS, THEME_MODES } from "@prismshadow/penguin-kit/themes";
 import {
   analyzePack,
   composite,
@@ -33,6 +33,13 @@ const kit = new Map(
 const base = analyzePack(INITIAL_THEME_ID);
 const LOOKS = THEME_IDS.flatMap((id) => THEME_MODES.map((mode) => ({ id, mode })));
 
+const kitTokens = readFileSync(new URL("../../kit/src/styles/tokens.css", import.meta.url), "utf8");
+/** A share the kit mixes a colour with: the first in tokens.css is light's, the last is dark's. */
+function mixShare(name: string, mode: (typeof THEME_MODES)[number]): string | undefined {
+  const found = [...kitTokens.matchAll(new RegExp(`^\\s*${name}:\\s*(\\d+%);`, "gm"))];
+  return found.at(mode === "dark" ? -1 : 0)?.[1];
+}
+
 /** `value` with every variable replaced by what it is in one look. */
 function resolved(value: string, { id, mode }: (typeof LOOKS)[number]): string {
   let out = value;
@@ -40,7 +47,10 @@ function resolved(value: string, { id, mode }: (typeof LOOKS)[number]): string {
     out = out.replace(
       /var\((--[\w-]+)\)/g,
       (_, name: string) =>
-        kit.get(name) ?? resolveThemeValue(name, mode, analyzePack(id), base, null) ?? name,
+        kit.get(name) ??
+        resolveThemeValue(name, mode, analyzePack(id), base, null) ??
+        mixShare(name, mode) ??
+        name,
     );
   // The two mixes differ by a hair; the reader of colours here knows the one in sRGB.
   return out.replace("in oklab", "in srgb");
@@ -54,6 +64,11 @@ function painted(classes: string, kind: "text" | "bg"): string {
   )!;
   if (own !== undefined) return `var(${own})`;
   if (any !== undefined) return any.replaceAll("_", " ");
+  // A colour the kit mixes itself (`success-ink`) stands beside its utilities, in tokens.css.
+  const mixed = new RegExp(`^\\s*--color-${name}:\\s*(color-mix\\([^;]+);`, "m").exec(
+    kitTokens,
+  )?.[1];
+  if (mixed !== undefined && share === undefined) return mixed;
   return share === undefined
     ? `var(--${name})`
     : `color-mix(in srgb, var(--${name}) ${share}%, transparent)`;

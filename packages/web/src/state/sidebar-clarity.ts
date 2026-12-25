@@ -12,9 +12,9 @@ import {
   SIDEBAR_CLARITY_KEY,
   readSidebarClarity,
   sidebarClarityValue,
-} from "@prismshadow/penguin-ui/boot";
+} from "@prismshadow/penguin-kit/boot";
 
-export { DEFAULT_SIDEBAR_CLARITY } from "@prismshadow/penguin-ui/boot";
+export { DEFAULT_SIDEBAR_CLARITY } from "@prismshadow/penguin-kit/boot";
 
 const root = () => document.documentElement;
 
