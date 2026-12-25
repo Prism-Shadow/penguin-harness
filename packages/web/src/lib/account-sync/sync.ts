@@ -64,6 +64,8 @@ export const syncPendingKey = (userId: string): string => `penguin.syncPending.$
 
 interface SyncState {
   userId: string;
+  /** The account's preferences as the sign-in read them; null until they are there. */
+  account: UiPrefs | null;
   /** Names with an unacknowledged edit: preference fields, and the account's draft keys. */
   prefs: Set<PendingPref>;
   drafts: Set<string>;
@@ -375,6 +377,7 @@ export async function startAccountSync(userId: string): Promise<boolean> {
   const journal = readJournal(userId);
   const s: SyncState = {
     userId,
+    account: null,
     prefs: new Set([...journal.prefs, ...signedOutEdits]),
     drafts: new Set(journal.drafts),
     edits: new Map(),
@@ -397,7 +400,11 @@ export async function startAccountSync(userId: string): Promise<boolean> {
   };
   const prefsRead = api
     .getPrefs()
-    .then((res) => (state === s ? applyPrefs(s, res.prefs) : undefined))
+    .then((res) => {
+      if (state !== s) return undefined;
+      s.account = res.prefs;
+      return applyPrefs(s, res.prefs);
+    })
     .catch(failed);
   const draftsRead = api
     .getDrafts()
@@ -423,6 +430,17 @@ export async function startAccountSync(userId: string): Promise<boolean> {
   }
   if (state === s && (s.prefs.size > 0 || s.drafts.size > 0)) schedule(s, 0);
   return true;
+}
+
+/**
+ * What the sign-in read of the account's preferences, for a part of the shell that has to know one
+ * in its first frame. Null when the read failed, or was not back within {@link SYNC_WAIT_MS}.
+ */
+export const accountPrefsRead = (): Readonly<UiPrefs> | null => state?.account ?? null;
+
+/** Notes what a part of the shell wrote to the account itself, so a later mount of it knows. */
+export function noteAccountPrefs(written: Partial<UiPrefs>): void {
+  if (state !== null && state.account !== null) state.account = { ...state.account, ...written };
 }
 
 /** Sends what is pending now (before signing out, or when the page is hidden). Never rejects. */

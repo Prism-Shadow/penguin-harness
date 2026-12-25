@@ -145,6 +145,9 @@ before any request. The helpers decide, so a call site never does:
   comes with its conversation, or opens by itself, waits behind its button when the sidebar would have
   to fold for it (`keepDockBack` in `packages/web/src/web-app/app-layout.tsx`). A figure that arrives or
   grows pushes no button aside.
+  A notice about the whole app stands above the page only if the sign-in already knows it
+  (`accountPrefsRead`), so it is there in the first frame. One that comes with a later answer lies over
+  the page in the strip (`packages/web/src/web-app/page-strip.tsx`).
 - **A folded sidebar keeps its column of icons** (owner, 2026-12-24, later the same day than "gone
   completely", which it replaces). The top bar stays as it is and only the start edge of the page's
   surface moves; a dot on an icon says that something waits there, and one on the sidebar button that
