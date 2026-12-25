@@ -19,16 +19,9 @@
     "svg": 1,
     "width": 1
   },
-  "library/observability": {
-    "box": 1,
-    "frame": 1,
-    "resized": 1
-  },
   "library/organization": {
-    "box": 1,
     "excused-raw-control": 1,
-    "excused-width": 1,
-    "resized": 10
+    "excused-width": 1
   },
   "library/plugin": {
     "box": 4,
@@ -41,9 +34,7 @@
     "excused-box": 2,
     "excused-raw-control": 1,
     "excused-size": 1,
-    "excused-svg": 1,
-    "frame": 1,
-    "resized": 8
+    "excused-svg": 1
   },
   "library/setting": {
     "excused-box": 9,
@@ -53,13 +44,6 @@
     "excused-width": 5,
     "frame": 1,
     "resized": 3
-  },
-  "library/terminal": {
-    "frame": 2
-  },
-  "library/trace": {
-    "frame": 1,
-    "size": 1
   },
   "library/workbench": {
     "frame": 4,
@@ -158,15 +142,10 @@
   "packages/web": {
     "excused-css": 56,
     "excused-raw-control": 1,
-    "forced": 5,
-    "frame": 2,
-    "resized": 7,
-    "size": 1,
     "excused-box": 1,
     "excused-size": 1
   },
   "plugins/browser-automation": {
-    "frame": 1,
     "excused-box": 1,
     "excused-svg": 1
   },
