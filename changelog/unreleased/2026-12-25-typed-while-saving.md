@@ -3,7 +3,7 @@
 - **Date:** 2026-12-25
 - **Type:** fix
 - **Scope:** `web`
-- **PR:** [#2488](https://github.com/Prism-Shadow/penguin-harness/pull/2488)
+- **PR:** [#2519](https://github.com/Prism-Shadow/penguin-harness/pull/2519), [#2488](https://github.com/Prism-Shadow/penguin-harness/pull/2488)
 
 [中文版](2026-12-25-typed-while-saving.zh.md)
 

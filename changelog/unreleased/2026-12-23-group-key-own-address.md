@@ -3,7 +3,7 @@
 - **Date:** 2026-12-23
 - **Type:** fix
 - **Scope:** `model`, `project`, `platform`, `web`, `docs`
-- **PR:** [#2396](https://github.com/Prism-Shadow/penguin-harness/pull/2396)
+- **PR:** [#2519](https://github.com/Prism-Shadow/penguin-harness/pull/2519), [#2396](https://github.com/Prism-Shadow/penguin-harness/pull/2396)
 
 [中文版](2026-12-23-group-key-own-address.zh.md)
 
