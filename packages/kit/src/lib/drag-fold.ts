@@ -1,11 +1,9 @@
 import { prefersReducedMotion, timingOf } from "./presence"
 import { scrollerOf } from "./drag"
 
-/**
- * A list of headed groups while one of them is in the hand: only the headings show, so the groups
- * are a few rows apart, however much each holds. The heading in the hand stays under the pointer,
- * by scrolling and by room at the list's ends; the others glide.
- */
+// A list of headed groups while one of them is in the hand: only the headings show, so the groups
+// are a few rows apart, however much each holds. The heading in the hand stays under the pointer,
+// by scrolling and by room at the list's ends; the others glide.
 export class DragFold {
   private readonly list: HTMLElement
   private readonly scroller: Element | null
