@@ -29,7 +29,13 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
 import type { Plugin } from "vite";
-import { dropNonWoff2FontSources, penguinUi } from "../ui/src/vite-plugin";
+import { penguinThemes } from "../kit/src/themes/vite-plugin";
+import {
+  dropNonWoff2FontSources,
+  FONT_LICENSES_DIR,
+  penguinUi,
+  THEME_PACKS_DIR,
+} from "../ui/src/vite-plugin";
 import { WEB_APP_CSP } from "../../library/http/src/page-csp";
 import { penguinManifest } from "./scripts/penguin-manifest";
 import { penguinSharedRuntime } from "./scripts/plugin-shared-runtime";
@@ -167,6 +173,16 @@ const kitAliases = [
     find: /^@prismshadow\/penguin-kit$/,
     replacement: fileURLToPath(new URL("../kit/src/index.ts", import.meta.url)),
   },
+  // The themes' code stands outside the kit's index: what runs before the first paint, the packs'
+  // names and manifests, and the credits (packages/kit/package.json, `exports`).
+  ...Object.entries({
+    boot: "themes/boot.ts",
+    themes: "themes/entry.ts",
+    credits: "fonts/credits.ts",
+  }).map(([name, file]) => ({
+    find: new RegExp(`^@prismshadow/penguin-kit/${name}$`),
+    replacement: fileURLToPath(new URL(`../kit/src/${file}`, import.meta.url)),
+  })),
   {
     find: /^lucide-react$/,
     replacement: path.join(packageDir("lucide-react"), "dist/esm/lucide-react.mjs"),
@@ -1331,6 +1347,24 @@ function optimizeBlinkCss(): Plugin {
   };
 }
 
+/**
+ * The runtime of Agents' pages, the one thing the app's build still takes from the old library: its
+ * themes and licences come from the kit (`penguinThemes`).
+ */
+function workbenchRuntime(): ReturnType<typeof penguinUi> {
+  const plugin = penguinUi({ workbenchRuntime: true });
+  return {
+    ...plugin,
+    generateBundle(options, bundle) {
+      const emitFile: typeof this.emitFile = (file) =>
+        [FONT_LICENSES_DIR, THEME_PACKS_DIR].some((dir) => file.fileName.startsWith(`${dir}/`))
+          ? ""
+          : this.emitFile(file);
+      plugin.generateBundle.call({ emitFile }, options, bundle);
+    },
+  };
+}
+
 export default defineConfig({
   resolve: {
     alias: libraryWebAliases,
@@ -1341,7 +1375,8 @@ export default defineConfig({
   },
   plugins: [
     penguinManifest(),
-    penguinUi({ workbenchRuntime: true }),
+    penguinThemes(),
+    workbenchRuntime(),
     penguinSharedRuntime(),
     react(),
     minifySurely(tailwindcss({ optimize: false }), import.meta.url),

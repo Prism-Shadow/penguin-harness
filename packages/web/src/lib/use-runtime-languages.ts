@@ -11,7 +11,8 @@
  */
 import { useEffect } from "react";
 import * as api from "../api/endpoints";
-import { registerRuntimeLanguages } from "@prismshadow/penguin-ui";
+import { registerRuntimeLanguages as registerForOlderPlugins } from "@prismshadow/penguin-ui";
+import { registerRuntimeLanguages } from "./highlight/code-languages";
 
 export function useRuntimeLanguages(signedIn: boolean): void {
   useEffect(() => {
@@ -21,7 +22,10 @@ export function useRuntimeLanguages(signedIn: boolean): void {
     void api
       .getLanguages()
       .then((res) => {
-        if (!cancelled) registerRuntimeLanguages(res.languages);
+        if (cancelled) return;
+        registerRuntimeLanguages(res.languages);
+        // The code blocks of a panel built against the shared UI package ask that package.
+        registerForOlderPlugins(res.languages);
       })
       .catch(() => {});
     return () => {

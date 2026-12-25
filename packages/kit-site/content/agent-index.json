@@ -25,6 +25,7 @@
         { "meet": "a question answered by one press on a row", "parts": ["option-list"] },
         { "meet": "one of up to about ten", "parts": ["select", "native-select"] },
         { "meet": "one of many, found by typing: a customer, a product", "parts": ["combobox"] },
+        { "meet": "one of hundreds, too many to draw at once", "parts": ["listbox"] },
         { "meet": "yes or no", "parts": ["switch", "checkbox"] },
         { "meet": "several labels or tags", "parts": ["tag-input", "toggle-group"] },
         { "meet": "a value on a scale, stars, a color", "parts": ["slider", "rating", "color-picker"] },
@@ -50,12 +51,13 @@
         { "meet": "folders, files, things inside things", "parts": ["tree", "file-icon"] },
         { "meet": "who reports to whom: people or teams joined by lines", "parts": ["org-chart"] },
         { "meet": "a state such as running, done, failed", "parts": ["status", "badge"], "flow": "status" },
+        { "meet": "a count or a dot on an icon", "parts": ["corner-mark"] },
         { "meet": "a picture, several pictures, a film", "parts": ["image", "carousel", "video", "aspect-ratio"] },
         { "meet": "a person, an app, an icon", "parts": ["avatar", "app-icon", "icon"] },
         { "meet": "the time as a dial", "parts": ["clock-face"] },
         { "meet": "text from a model or a file", "parts": ["markdown", "typography", "math-formula", "mermaid"] },
         { "meet": "code, a change to it, a log", "parts": ["code-block", "code-editor", "diff", "log-view"] },
-        { "meet": "HTML to preview, a QR code", "parts": ["html-preview", "qr-code"] },
+        { "meet": "HTML to preview, a whole document, a QR code", "parts": ["html-preview", "qr-code", "document-frame"] },
         { "meet": "long text or names", "parts": ["clamped-text", "truncate", "scroll-area"], "flow": "long-content" },
         { "meet": "text changed where it stands", "parts": ["editable-text", "emoji-picker"] }
       ]
@@ -64,7 +66,8 @@
       "title": "Things that happen",
       "rows": [
         { "meet": "a press: button, link, copy", "parts": ["button", "button-group", "link", "copy-button", "toggle"] },
-        { "meet": "deleting something", "parts": ["alert-dialog", "toast"], "flow": "destructive-actions" },
+        { "meet": "words that change without anything moving", "parts": ["keep-room"] },
+        { "meet": "deleting something", "parts": ["confirm-dialog", "alert-dialog", "toast"], "flow": "destructive-actions" },
         { "meet": "several ways to make one new thing", "parts": ["create-menu"] },
         { "meet": "more actions on one thing", "parts": ["dropdown-menu", "context-menu"], "flow": "choosing-a-surface" },
         { "meet": "a short task over the page", "parts": ["dialog", "sheet", "drawer", "popover"], "flow": "choosing-a-surface" },
@@ -76,7 +79,7 @@
         { "meet": "a hint, an explanation", "parts": ["tooltip", "info-popover", "hover-card"], "flow": "onboarding" },
         { "meet": "shortcuts, a list of commands", "parts": ["kbd", "command", "menubar"], "flow": "keyboard-shortcuts" },
         { "meet": "putting things in order by hand", "parts": ["sortable-list"] },
-        { "meet": "finding a word on the page", "parts": ["find-bar"] }
+        { "meet": "finding a word on the page", "parts": ["find-bar", "match-text"] }
       ]
     },
     {

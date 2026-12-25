@@ -18,7 +18,6 @@
  */
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { toastStore } from "@prismshadow/penguin-ui";
 import type {
   ChatDefaultsDto,
   SessionCreateRequest,
@@ -106,7 +105,6 @@ async function comeBack() {
 }
 
 beforeEach(() => {
-  toastStore.setState({ items: [] });
   // It also keeps going by itself, for the helpers that settle on it.
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"], shouldAdvanceTime: true });
 });

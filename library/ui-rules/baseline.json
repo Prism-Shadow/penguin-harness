@@ -23,10 +23,6 @@
     "library/session/src/web/chat/conversation-outline.tsx raw-control": {
       "a rail tick is a hit target around a 2px bar, not a kit Button": ["<button"]
     },
-    "library/setting/src/web/font-dialog.tsx raw-control": {
-      "a line of the listbox above.": ["role=\"option\""],
-      "hundreds of fonts, of which only those in sight are drawn.": ["role=\"listbox\""]
-    },
     "library/setting/src/web/settings-kit.tsx fixed-color": {
       "each page's own accent, which tells it from its neighbours in any theme": [
         "\"theme-packs\": page(PackageIcon, Line.PackageIcon, \"#EC4899\"),",
@@ -99,7 +95,7 @@
     },
     "library/terminal/src/web/terminal-page.tsx page-background": {
       "a page outside the shell, on the terminal's own light or dark": [
-        "className={`flex h-[100dvh] w-full flex-col bg-background text-foreground ${chrome.root.className}`}"
+        "className={`flex h-dvh w-full flex-col bg-background text-foreground ${chrome.root.className}`}"
       ]
     },
     "library/terminal/src/web/terminal-panel.tsx page-background": {
@@ -122,6 +118,16 @@
         "error: error instanceof Error ? error.message : String(error),"
       ]
     },
+    "packages/kit/src/workbench/page.css has-around": {
+      "asked only on paper, where nothing arrives any more": [
+        "body:has(> * [data-open]:is([data-slot=\"dialog-content\"]:not(.pk-command-dialog), [data-slot=\"alert-dialog-content\"], [data-slot=\"sheet-content\"], [data-slot=\"drawer-popup\"], [data-slot=\"image-lightbox-content\"]))"
+      ],
+      "asked only while a dialog or a menu covers the page and holds its room": [
+        "& :is([data-slot=\"dialog-content\"], [data-slot=\"alert-dialog-content\"]) {",
+        "& :is([data-slot=\"toast-viewport\"], [data-slot=\"floating-panel-content\"][data-placement$=\"right\"]) {",
+        "& [data-slot=\"image-lightbox-content\"] {"
+      ]
+    },
     "packages/ui/src/components/overlays/command-palette/command-palette.tsx focus-hidden": {
       "the palette's one stop, focused for as long as it is open; the caret is in it": [
         "className=\"w-full border-b border-line bg-transparent px-4 py-3 text-sm outline-none placeholder:text-fg-subtle\""
@@ -137,11 +143,6 @@
     },
     "packages/web/src/components/palette/palette-dialog.tsx raw-control": {
       "the kit's CommandInput keeps cmdk's text and highlight; the panel has its own": ["<input"]
-    },
-    "packages/web/src/components/palette/palette-rows.tsx raw-control": {
-      "the kit's command items move the highlight among mounted rows; these are the few on screen": [
-        "role=\"option\""
-      ]
     },
     "packages/web/src/pages/login.tsx page-background": {
       "before sign-in there is no shell and no wallpaper to cover": [

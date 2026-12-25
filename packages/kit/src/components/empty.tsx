@@ -1,8 +1,26 @@
+import * as React from "react"
 import { cva, type VariantProps } from "class-variance-authority"
 import { cn } from "../lib/utils"
 import { part } from "../lib/part"
 
-const Empty = part("div", "pk-empty", "flex w-full min-w-0 flex-1 flex-col items-center justify-center text-center text-balance")
+/** `variant="outline"` frames it, where it stands for a list or a file that isn't there yet. */
+function Empty({
+  variant = "default",
+  className,
+  ...props
+}: React.ComponentProps<"div"> & { variant?: "default" | "outline" }) {
+  return (
+    <div
+      data-slot="empty"
+      className={cn(
+        "pk-empty flex w-full min-w-0 flex-1 flex-col items-center justify-center text-center text-balance",
+        variant === "outline" && "border",
+        className
+      )}
+      {...props}
+    />
+  )
+}
 
 const EmptyHeader = part("div", "pk-empty-header", "flex max-w-sm flex-col items-center")
 

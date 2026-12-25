@@ -13,6 +13,9 @@ import {
   AGENT_ID,
   agentServer,
   mountAgentApp,
+  openAddKey,
+  buttonIn,
+  topDialog,
 } from "@prismshadow/penguin-web/test-helpers/agent-app";
 import {
   button,
@@ -118,12 +121,11 @@ describe("a box edited while its tab saves", () => {
   it("takes nothing in the add dialog of a key, which closes on the server's answer", async () => {
     agentServer();
     await mountAgentApp(h(AgentSettingsPage), { at: `/agents/${AGENT_ID}?tab=vault` });
-    await waitFor(() => hasButton(en.aiCreate.manual));
-    await click(button(en.aiCreate.manual));
+    await openAddKey();
     const release = holdWrites();
     await type(field(en.vault.key), "NEW_KEY");
     await type(field(en.vault.value), "made-up");
-    await click(button(en.vault.add));
+    await click(buttonIn(topDialog(), en.vault.add));
     expect(field(en.vault.key).readOnly).toBe(true);
     expect(field(en.vault.value).readOnly).toBe(true);
     await run(release);

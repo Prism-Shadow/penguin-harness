@@ -10,8 +10,14 @@ import {
   type ReactNode,
 } from "react";
 import { SquareIcon, Volume2Icon } from "lucide-react";
-import { Button, Spinner, Tooltip, TooltipContent, TooltipTrigger } from "@prismshadow/penguin-kit";
-import { toastError } from "@prismshadow/penguin-ui";
+import {
+  Button,
+  Spinner,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+  toast,
+} from "@prismshadow/penguin-kit";
 import {
   S,
   apiErrorText,
@@ -145,7 +151,7 @@ export function VoiceScope({
           if (current.current === item) {
             replays.current.delete(id);
             stop();
-            toastError(S.voice.audioError);
+            toast.error(S.voice.audioError);
           }
         };
         audio.src = apiUrl(url, server);
@@ -160,7 +166,7 @@ export function VoiceScope({
       }
       replays.current.delete(id);
       stop();
-      toastError(apiErrorText(e));
+      toast.error(apiErrorText(e));
     }
   };
   return (

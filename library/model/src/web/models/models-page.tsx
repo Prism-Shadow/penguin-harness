@@ -50,8 +50,6 @@ import {
   useRef,
   useState,
   useDeferredValue,
-  type ComponentProps,
-  type DragEvent as ReactDragEvent,
   type ReactNode,
 } from "react";
 import { useSearchParams } from "react-router";
@@ -71,13 +69,6 @@ import type {
   ProviderConnectionDto,
   ProviderConnectionUpdate,
 } from "@prismshadow/penguin-server/api";
-import {
-  toastError,
-  toastInfo,
-  toastSuccess,
-  useFormDraft,
-  useGuardedClose,
-} from "@prismshadow/penguin-ui";
 import {
   CircleAlertIcon,
   ExternalLinkIcon,
@@ -162,6 +153,9 @@ import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
+  toast,
+  useFormDraft,
+  useGuardedClose,
 } from "@prismshadow/penguin-kit";
 import * as api from "@prismshadow/penguin-web/internal";
 import {
@@ -249,7 +243,7 @@ import {
   shownProvider,
 } from "./chosen-provider";
 import { ProviderConnect } from "./provider-connect";
-import { ProviderList, type RowDrag } from "./provider-list";
+import { ProviderList } from "./provider-list";
 import { ProviderPane } from "./provider-pane";
 import { ModelTable } from "./model-table";
 import {
@@ -460,9 +454,6 @@ interface DetectOutcome {
   clientType: string;
   baseUrl?: string;
 }
-
-/** The parts of the list a row drags within. */
-type DragPart = Parameters<ComponentProps<typeof ProviderList>["dragOf"]>[1];
 
 /** Local edit state for one model row (string-typed for form use; parsed uniformly on save). */
 export interface RowState {
@@ -971,29 +962,9 @@ export function rowToEntry(row: RowState, group?: ProviderConnectionDto): ModelU
   return entry;
 }
 
-/**
- * Private drag payload type of a provider-group reorder. Deliberately NOT the sidebar's
- * group MIME: the sidebar renders alongside this page, so one shared type would let a
- * group dragged out of the conversation list paint a drop line here (and vice versa) —
- * two unrelated orders that happen to be dragged the same way.
- */
-const MODEL_GROUP_DRAG_MIME = "application/x-penguin-model-group";
-
-/**
- * Is the drag in flight one of our group reorders? `types` is readable during dragover
- * (unlike getData), so the payload authorizes the drop rather than React state alone:
- * without it, a `dragGroup` left behind by a header that unmounted mid-drag would make the
- * page swallow an unrelated drag, paint a phantom line, and commit on release.
- */
-const isModelGroupDrag = (e: ReactDragEvent): boolean =>
-  e.dataTransfer.types.includes(MODEL_GROUP_DRAG_MIME);
-
-/** Dragging a group needs a pointer that can drag — HTML5 drag-and-drop never fires from touch (the sidebar's query). */
-const DRAG_POINTER_QUERY = "(hover: hover) and (pointer: fine)";
-
 export function ModelsPage() {
   useDocumentTitle(S.models.title);
-  const { currentProject, agents } = useProject();
+  const { currentProject } = useProject();
   const projectId = currentProject?.projectId ?? null;
   const isOwner = currentProject?.role === "owner";
   /** The Models trail's raised badge, or undefined — "Add new models" and the notice appear with it. */
@@ -1099,21 +1070,6 @@ export function ModelsPage() {
   const { locale } = useLocale();
   /** Whether the providers neither connected nor favourites are folded away; folded by default, remembered per browser. */
   const [groupsFolded, setGroupsFolded] = useState(initialModelGroupsFolded);
-  /**
-   * Whether the reorder gesture is offered at all. A stored order still APPLIES without
-   * it: the arrangement is per Project and implicit, so there is nothing to degrade —
-   * a phone renders what its owner arranged at a desk.
-   */
-  const [canDrag, setCanDrag] = useState(() => window.matchMedia(DRAG_POINTER_QUERY).matches);
-  useEffect(() => {
-    const mq = window.matchMedia(DRAG_POINTER_QUERY);
-    const onChange = (e: MediaQueryListEvent) => setCanDrag(e.matches);
-    mq.addEventListener("change", onChange);
-    return () => mq.removeEventListener("change", onChange);
-  }, []);
-  /** The row being dragged (its provider id and its part of the list) and the live drop hint (target group + which edge). */
-  const [dragGroup, setDragGroup] = useState<{ key: string; part: DragPart } | null>(null);
-  const [groupDropHint, setGroupDropHint] = useState<{ key: string; after: boolean } | null>(null);
   /** Group (provider id) whose Disconnect confirmation is open (its Connected menu's last row). */
   const [disconnectFor, setDisconnectFor] = useState<string | null>(null);
   /** Group (provider id) whose settings dialog (the header's gear) is open. */
@@ -1228,7 +1184,7 @@ export function ModelsPage() {
     for (const target of usageOf(row).filter((t) => !t.current)) {
       if (await toolBindings.bind(target.key, ref)) taken.push(target.title);
     }
-    if (taken.length > 0) toastSuccess(S.models.used(taken));
+    if (taken.length > 0) toast.success(S.models.used(taken));
     return taken.length > 0;
   };
 
@@ -1243,7 +1199,7 @@ export function ModelsPage() {
     for (const target of usageOf(row).filter((t) => t.current)) {
       if (await toolBindings.bind(target.key, null)) removed.push(target.title);
     }
-    if (removed.length > 0) toastSuccess(S.models.stoppedUsing(removed));
+    if (removed.length > 0) toast.success(S.models.stoppedUsing(removed));
     return removed.length > 0;
   };
 
@@ -1294,7 +1250,7 @@ export function ModelsPage() {
       if (userId && res.defaultModel && !sameModelRef(res.defaultModel, defaultModel)) {
         clearDraftModelRef(userId, projectId);
       }
-      if (successText !== null) toastSuccess(successText ?? S.common.saved);
+      if (successText !== null) toast.success(successText ?? S.common.saved);
       return true;
     } catch (e) {
       toastApiError(e);
@@ -1416,12 +1372,12 @@ export function ModelsPage() {
     try {
       const res = await api.syncPlatformModels(projectId);
       adopt(res);
-      if (res.added === 0 && res.updated === 0) toastInfo(S.models.platformUpToDate);
-      else toastSuccess(S.models.platformSyncResult(res.added, res.updated));
+      if (res.added === 0 && res.updated === 0) toast.info(S.models.platformUpToDate);
+      else toast.success(S.models.platformSyncResult(res.added, res.updated));
       // Built-in Penguin Go models the platform's catalog does not list: the sync cannot add them,
       // and saying nothing would read as "there is nothing to add".
       if (res.unlisted !== undefined && res.unlisted.length > 0) {
-        toastInfo(S.models.platformUnlisted(res.unlisted.length));
+        toast.info(S.models.platformUnlisted(res.unlisted.length));
       }
     } catch (error) {
       if (error instanceof ApiError && error.code === "platform_reauthorization_required") {
@@ -1592,82 +1548,16 @@ export function ModelsPage() {
     setGroupsFolded(next);
   };
 
-  /**
-   * Drag-reorder wiring of one row of the list. Nothing at all where the gesture is not offered:
-   * without a drag-capable pointer, and while a search runs, whose matches are a part of the list a
-   * drop would arrange. A row lands only within its own part: what is connected stands above what
-   * isn't, whatever the order says.
-   */
-  const dragOf = (key: string, part: DragPart): RowDrag => {
-    if (!canDrag || searching) return { props: {}, drop: null };
-    const dragging = dragGroup;
-    /** Which half of the row the pointer is in — the edge the drop would land on. */
-    const edgeOf = (e: ReactDragEvent) => {
-      const rect = e.currentTarget.getBoundingClientRect();
-      return e.clientY - rect.top > rect.height / 2;
-    };
-    const acceptsDrop = dragging !== null && dragging.key !== key && dragging.part === part;
-    return {
-      props: {
-        draggable: true,
-        onDragStart: (e: ReactDragEvent) => {
-          // dragstart fires AT the source node, so target === currentTarget exactly when
-          // the row itself is what the browser picked up. A drag begun on anything
-          // inside it that is natively draggable (selected text, a link) belongs to that
-          // element, and claiming it would overwrite its payload and effect and turn a
-          // release over any other row into a silent reorder.
-          if (e.target !== e.currentTarget) return;
-          e.dataTransfer.setData(MODEL_GROUP_DRAG_MIME, key);
-          e.dataTransfer.effectAllowed = "move" as const;
-          setDragGroup({ key, part });
-        },
-        onDragEnd: () => {
-          setDragGroup(null);
-          setGroupDropHint(null);
-        },
-        onDragOver: (e: ReactDragEvent) => {
-          if (!acceptsDrop || !isModelGroupDrag(e)) return;
-          e.preventDefault();
-          // preventDefault alone only says "a drop may land here"; the effect still has to
-          // be one effectAllowed permits, or a modifier held during the drag resolves it to
-          // "none" and the drop event never fires.
-          e.dataTransfer.dropEffect = "move";
-          const after = edgeOf(e);
-          setGroupDropHint((prev) =>
-            prev?.key === key && prev.after === after ? prev : { key, after },
-          );
-        },
-        // dragleave also fires when the pointer merely crosses onto one of the row's OWN
-        // children, so clearing unconditionally strobes the indicator. relatedTarget is
-        // where the drag is going: still inside means nothing changed.
-        onDragLeave: (e: ReactDragEvent) => {
-          const to = e.relatedTarget;
-          if (to instanceof Node && e.currentTarget.contains(to)) return;
-          setGroupDropHint((prev) => (prev?.key === key ? null : prev));
-        },
-        onDrop: (e: ReactDragEvent) => {
-          if (!acceptsDrop || dragging === null || !isModelGroupDrag(e)) return;
-          e.preventDefault();
-          const next = commitModelGroupOrder(groupOrder, allKeys, dragging.key, key, edgeOf(e));
-          // commitModelGroupOrder hands back its input for a drop that moves nothing: no state
-          // update, and no freshly allocated identical array written to storage.
-          if (next !== groupOrder) {
-            setGroupOrder(next);
-            saveModelGroupOrder(projectId, next);
-          }
-          // Beside a favourite it becomes one, and beside another it is none any more.
-          savePins(pinsAfterDrop(groupPins, dragging.key, key));
-          setDragGroup(null);
-          setGroupDropHint(null);
-        },
-      },
-      drop:
-        acceptsDrop && groupDropHint?.key === key
-          ? groupDropHint.after
-            ? "below"
-            : "above"
-          : null,
-    };
+  /** Puts a provider's row right after `beside`, or right before it (provider-list.tsx). */
+  const reorder = (id: string, beside: string, after: boolean) => {
+    const next = commitModelGroupOrder(groupOrder, allKeys, id, beside, after);
+    // Its input comes back for a drop that moves nothing.
+    if (next !== groupOrder) {
+      setGroupOrder(next);
+      saveModelGroupOrder(projectId, next);
+    }
+    // Among those that can be used, it becomes a favourite beside one, and beside another it is none.
+    savePins(pinsAfterDrop(groupPins, id, beside));
   };
 
   // Which dialog the open authorization runs: the group's descriptor decides, so a group with
@@ -1820,7 +1710,7 @@ export function ModelsPage() {
                 // A dialog that follows is the answer itself: a toast would lie over its buttons.
                 if (lacksPresets) setSyncConfirmOpen(true);
                 else if (res.defaultOffer !== undefined) offerDefault(res.defaultOffer);
-                else toastSuccess(S.models.connectedNow(provider.label));
+                else toast.success(S.models.connectedNow(provider.label));
               }}
             />
           )
@@ -2007,7 +1897,9 @@ export function ModelsPage() {
               matches={searching ? matches : null}
               folded={groupsFolded}
               onFold={toggleGroupsFolded}
-              dragOf={dragOf}
+              // A search shows a part of the list a drop would arrange.
+              onReorder={searching ? null : reorder}
+              favourite={(id) => isModelGroupPinned(id, groupPins)}
             />
           </ListDetailList>
           <ListDetailContent>
@@ -2239,7 +2131,6 @@ export function ModelsPage() {
             icon: <ProviderMark id={example.key} label={example.key} className="size-5" />,
           }))}
           tail={S.models.aiAddTail(projectId)}
-          agents={agents}
         />
       )}
 
@@ -2486,9 +2377,9 @@ function AddGroupDialog({
         // the field takes it and the toast says so.
         if (res.baseUrl !== undefined && res.baseUrl !== url) {
           form.patch({ baseUrl: res.baseUrl });
-          toastSuccess(S.models.detectedProtocolAndUrl(name, res.baseUrl));
+          toast.success(S.models.detectedProtocolAndUrl(name, res.baseUrl));
         } else {
-          toastSuccess(S.models.detectedProtocol(name));
+          toast.success(S.models.detectedProtocol(name));
         }
       } else {
         setDetectFailed(true);
@@ -2675,7 +2566,7 @@ function AddGroupDialog({
         clientType,
         ...(key ? { apiKey: key } : {}),
       });
-      if (res.ok) toastSuccess(S.models.groupManualTestOk(modelId, res.latencyMs ?? 0));
+      if (res.ok) toast.success(S.models.groupManualTestOk(modelId, res.latencyMs ?? 0));
       else failed(res.message ?? "");
     } catch (e) {
       failed(apiErrorText(e), e);
@@ -3289,7 +3180,7 @@ function ModelDialog({
       // exactly the draft's serving tier.
       body.fastMode = form.fastMode;
       const res = await api.testModel(projectId, body);
-      if (res.ok) toastSuccess(S.models.testOk(res.latencyMs ?? 0));
+      if (res.ok) toast.success(S.models.testOk(res.latencyMs ?? 0));
       else reportTestFailure(res.message ?? "");
     } catch (e) {
       reportTestFailure(apiErrorText(e), e);
@@ -3310,8 +3201,8 @@ function ModelDialog({
    * Google detection requires a successful listing, and may need a key.
    *
    * Outcomes are announced with a toast, like the connectivity test in this same dialog:
-   * transient and non-blocking, nothing to dismiss before carrying on. The Toaster portals
-   * to document.body on the `toast` layer, above the dialogs, so a toast raised from inside
+   * transient and non-blocking, nothing to dismiss before carrying on. The kit's Toaster portals
+   * to document.body, above the dialogs, so a toast raised from inside
    * this dialog renders above it rather than behind or clipped by it.
    *
    * Every failure — unreachable, timeout, gateway junk, nothing matched, an invalid URL
@@ -3330,7 +3221,7 @@ function ModelDialog({
     const failed = (miss: DetectMiss) => {
       if (mode === "input") return;
       setDetectFailed(true);
-      if (mode === "save") toastInfo(S.models.detectFellBack);
+      if (mode === "save") toast.info(S.models.detectFellBack);
       else toastDetectFailed(miss);
     };
     // The model's own base URL, or — left blank — the one it follows, so a model in a group
@@ -3399,7 +3290,7 @@ function ModelDialog({
     const detected = await runDetect("manual");
     if (detected === null) return; // detectOnce already raised the failure toast
     const name = S.models.protocolNames[detected.clientType] ?? detected.clientType;
-    toastSuccess(
+    toast.success(
       detected.baseUrl === undefined
         ? S.models.detectedProtocol(name)
         : S.models.detectedProtocolAndUrl(name, detected.baseUrl),
@@ -3412,7 +3303,7 @@ function ModelDialog({
     if (!isNew || !canEdit || saving || inputProbe.current) return;
     const modelId = form.modelId.trim();
     if (!modelId) {
-      toastError(S.models.detectInputNeedsId);
+      toast.error(S.models.detectInputNeedsId);
       return;
     }
     const body: ModelVisionDetectRequest = {
@@ -3451,8 +3342,8 @@ function ModelDialog({
         }
         const supported = res.outcome === "supported";
         setDetectedInputs((prev) => ({ ...prev, [kind]: supported }));
-        if (supported) toastSuccess(vision ? S.models.detectVisionOk : S.models.detectAudioOk);
-        else toastInfo(vision ? S.models.detectVisionNo : S.models.detectAudioNo);
+        if (supported) toast.success(vision ? S.models.detectVisionOk : S.models.detectAudioOk);
+        else toast.info(vision ? S.models.detectVisionNo : S.models.detectAudioNo);
       } else {
         toastFailure(
           toldFailure(text, {

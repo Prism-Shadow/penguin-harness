@@ -146,7 +146,8 @@ test("skills: library list and cards -> manage-install Modal -> quick-invoke pre
   // The plugin's icon beside its name in the detail is the one its card wears: its own drawing,
   // which has arrived, never the default app icon or a glyph inlined as an <svg>.
   const drawing = card("default-rsi-toolkit").locator(".pk-app-icon img");
-  await expect(drawing).toHaveAttribute("src", /default-rsi-toolkit/);
+  // A drawing this small is built into the page and has no name in its address.
+  await expect(drawing).toHaveAttribute("src", /default-rsi-toolkit|^data:image\/svg\+xml/);
   const drawn = await drawing.getAttribute("src");
   await card("default-rsi-toolkit").locator("[data-store-open]").click();
   const detail = page.getByRole("dialog");

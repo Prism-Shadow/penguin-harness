@@ -7,6 +7,7 @@
  * tab's parts on screen.
  */
 import { createElement as h } from "react";
+import { beforeEach } from "vitest";
 import type { ReactElement } from "react";
 import type {
   AgentMcpServerItem,
@@ -19,7 +20,8 @@ import { toastStore } from "@prismshadow/penguin-ui";
 import { AgentSettingsPage } from "@prismshadow/penguin-library-agent/web/agents/agent-settings-page";
 import { en } from "../../src/lib/strings-en";
 import { AGENT_ID, PROJECT_ID, agentServer, mountAgentApp } from "./agent-app";
-import { button, menuItem, run, waitFor } from "./dom";
+import { button, field, menuItem, run, type, waitFor } from "./dom";
+import { hearToasts } from "./toasts";
 
 export const AGENT_PATH = `/api/projects/${PROJECT_ID}/agents/${AGENT_ID}`;
 
@@ -160,12 +162,13 @@ export function rowOf(name: string): HTMLElement {
   return found;
 }
 
-/** The plugin rows on screen, every section's. */
-const pluginRows = (): HTMLElement[] => [
-  ...document.querySelectorAll<HTMLElement>(
-    'section [role="list"][aria-label] > [role="listitem"]',
-  ),
-];
+/** The plugin rows of the page, every card's; a detail dialog lists parts in rows of the same kind. */
+const pluginRows = (): HTMLElement[] =>
+  [
+    ...document.querySelectorAll<HTMLElement>(
+      '[role="list"][aria-label] > [data-slot="item"][role="listitem"]',
+    ),
+  ].filter((row) => row.closest('[role="dialog"]') === null);
 
 /** A plugin row's name: its button, which opens the detail. */
 export const pluginRowButton = (title: string): HTMLButtonElement =>
@@ -185,14 +188,19 @@ export function pluginRow(title: string): HTMLElement {
   return found;
 }
 
+/** Types into the plugins' search box: what the Agent does not carry is listed only then. */
+export async function searchPlugins(text: string): Promise<void> {
+  await type(field(en.plugins.searchPlaceholder), text);
+}
+
 /** The names of the plugin rows on screen, top to bottom. */
 export const pluginRowTitles = (): string[] =>
   pluginRows().map((row) => row.querySelector("button")?.textContent?.trim() ?? "");
 
-/** The titles of the sections of plugin rows on screen (each a kit `Fold`). */
+/** The titles over the cards of plugin rows on screen, which only a search has. */
 export const sectionTitles = (): string[] =>
-  [...document.querySelectorAll('section > [data-slot="fold-trigger"] > span:first-of-type')].map(
-    (span) => span.textContent?.trim() ?? "",
+  [...document.querySelectorAll('[data-slot="inset-group-label"]')].map(
+    (title) => title.textContent?.trim() ?? "",
   );
 
 /** The title of the section (Installed / Available) a plugin's row is listed in. */
@@ -244,8 +252,15 @@ export const deletes = (server: ReturnType<typeof agentServer>) =>
     .map((r) => r.path);
 
 /** The toasts on screen, by kind. */
-export const toasts = (kind: "success" | "error") =>
-  toastStore
+export const toasts = (kind: "success" | "error") => [
+  ...heard.filter(([said]) => said === kind).map(([, text]) => text),
+  // A failed request still says so in the older library's store.
+  ...toastStore
     .getState()
     .items.filter((item) => item.kind === kind)
-    .map((item) => item.text);
+    .map((item) => item.text),
+];
+let heard: ReturnType<typeof hearToasts> = [];
+beforeEach(() => {
+  heard = hearToasts();
+});

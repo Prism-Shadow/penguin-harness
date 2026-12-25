@@ -212,7 +212,7 @@ export function ListIconButton({
             size="icon-xs"
             aria-label={label}
             className={cn(
-              "text-muted-foreground hover:text-foreground aria-expanded:bg-sidebar-accent aria-expanded:text-foreground",
+              "text-muted-foreground hover:text-foreground",
               // A finger's size in the sidebar's list, as its rows have it.
               "in-data-[sidebar=content]:pointer-coarse:size-10",
               className,

@@ -27,15 +27,16 @@ import { PairedChromes, RevokeConfirm } from "../../src/web/browser-section";
 import { ExtensionsOffConfirm } from "../../src/web/chrome-extension-section";
 import { S as B } from "../../src/web/strings";
 import { apiError, json, stubFetch } from "@prismshadow/penguin-web/test-helpers/fetch";
+import { hearToasts } from "@prismshadow/penguin-web/test-helpers/toasts";
 
-const toasts = vi.hoisted(() => [] as string[]);
+/** What is said in a toast during a test: the kit's, and the failures `toastApiError` says. */
+let toasts: ReturnType<typeof hearToasts>;
 
 vi.mock("@prismshadow/penguin-ui", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@prismshadow/penguin-ui")>();
   return {
     ...actual,
-    toastSuccess: (text: string) => toasts.push(`success: ${text}`),
-    toastError: (text: string) => toasts.push(`error: ${text}`),
+    toastError: (text: string) => toasts.push(["error", text]),
   };
 });
 
@@ -55,13 +56,13 @@ const LINUX: BrowserExtensionRecord = {
   connected: false,
 };
 
-/** The props a ConfirmModal element was given. */
+/** The props a ConfirmDialog element was given. */
 type Confirm = ReactElement<{
   open: boolean;
-  tone?: string;
+  variant?: string;
   title: string;
   confirmLabel: string;
-  children: ReactNode;
+  description: string;
   onConfirm: () => void;
 }>;
 
@@ -78,7 +79,7 @@ function find(node: ReactNode, type: unknown): ReactElement<Record<string, unkno
 }
 
 beforeEach(() => {
-  toasts.length = 0;
+  toasts = hearToasts();
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -127,11 +128,9 @@ describe("revoking a Chrome", () => {
     }) as Confirm;
     expect(confirm.props.open).toBe(true);
     // The confirm's default tone is danger; nothing here lowers it.
-    expect(confirm.props.tone).toBeUndefined();
+    expect(confirm.props.variant).toBe("destructive");
     expect(confirm.props.confirmLabel).toBe(B.browserSettings.revoke);
-    expect(renderToStaticMarkup(confirm.props.children as ReactElement)).toContain(
-      B.browserSettings.revokeBody(MAC.name),
-    );
+    expect(confirm.props.description).toContain(B.browserSettings.revokeBody(MAC.name));
     const closed = RevokeConfirm({ record: null, onClose: () => {}, onRevoked: () => {} });
     expect((closed as Confirm).props.open).toBe(false);
   });
@@ -146,7 +145,7 @@ describe("revoking a Chrome", () => {
     expect(fetch.requests.map((r) => `${r.method} ${r.path}`)).toEqual([
       "DELETE /api/builtin-browser/extension/ext-mac",
     ]);
-    expect(toasts).toEqual([`success: ${B.browserSettings.revoked(MAC.name)}`]);
+    expect(toasts).toEqual([["success", B.browserSettings.revoked(MAC.name)]]);
   });
 
   it("says why a refused revoke failed, and reloads nothing", async () => {
@@ -156,7 +155,7 @@ describe("revoking a Chrome", () => {
     const onRevoked = vi.fn();
     (RevokeConfirm({ record: MAC, onClose: () => {}, onRevoked }) as Confirm).props.onConfirm();
     await vi.waitFor(() => expect(toasts).toHaveLength(1));
-    expect(toasts[0]).toMatch(/^error: /);
+    expect(toasts[0]![0]).toBe("error");
     expect(onRevoked).not.toHaveBeenCalled();
   });
 });
@@ -182,12 +181,10 @@ describe("turning Chrome connections off server-wide", () => {
       onWriting: () => {},
       onSettled: () => {},
     }) as Confirm;
-    expect(confirm.props.tone).toBeUndefined();
+    expect(confirm.props.variant).toBe("destructive");
     expect(confirm.props.title).toBe(B.browserSettings.offTitle);
     expect(confirm.props.confirmLabel).toBe(B.browserSettings.off);
-    expect(renderToStaticMarkup(confirm.props.children as ReactElement)).toContain(
-      B.browserSettings.offBody,
-    );
+    expect(confirm.props.description).toContain(B.browserSettings.offBody);
   });
 
   it("writes the switch off once answered yes, and hands on what the server stored", async () => {

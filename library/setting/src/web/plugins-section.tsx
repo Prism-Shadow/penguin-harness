@@ -38,6 +38,7 @@ import {
   localizedText,
   apiErrorText,
   useSessionsIfAny,
+  useAgentsToAsk,
   useProjectIfAny,
   toastApiError,
   toastFailure,
@@ -70,10 +71,11 @@ import {
   EmptyDescription,
   EmptyHeader,
   EmptyMedia,
+  guardLeave,
+  toast,
 } from "@prismshadow/penguin-kit";
 import { ServerIcon } from "kubai-icons-react/line";
 import { PackageIcon, TriangleAlertIcon } from "lucide-react";
-import { guardLeave, toastSuccess, toastError } from "@prismshadow/penguin-ui";
 import { focusControl } from "./settings-anchor";
 import { ConfirmDialog, SettingsCard, SettingsRow, SettingsSection } from "./settings-kit";
 
@@ -286,10 +288,17 @@ export function PluginsSection({
   const [offeredRunning, setOfferedRunning] = useState(false);
   const offeredRunningRef = useRef(false);
   const offerJobSeq = useRef(0);
+  const agentsToAsk = useAgentsToAsk();
   const configureSourcesWithAi = async (failed: readonly FailedPluginDownload[]) => {
-    const request = pluginSourceConfigRequest(failed, projectCtx?.agents ?? []);
+    let request;
+    try {
+      request = pluginSourceConfigRequest(failed, await agentsToAsk(null));
+    } catch (err) {
+      toastApiError(err, { text: S.listFailed.agents });
+      return;
+    }
     if (request === null) {
-      toastError(S.plugins.installModel.configureWithAiNoAgent);
+      toast.error(S.plugins.installModel.configureWithAiNoAgent);
       return;
     }
     if (onCloseDialog !== undefined) {
@@ -419,7 +428,7 @@ export function PluginsSection({
       const res = await api.adminRunPluginConfigAction({ name: entry.name, action }, machine);
       setEntries(res.plugins);
       const message = localized(res.message, res.messageZh) ?? res.message;
-      if (res.ok) toastSuccess(message);
+      if (res.ok) toast.success(message);
       else
         toastFailure(
           toldFailure(message, {
@@ -569,7 +578,7 @@ export function PluginsSection({
             (machine !== null || initialMachine !== null) &&
             loadError === null &&
             cards.length === 0 && (
-              <Empty className="border">
+              <Empty variant="outline">
                 <EmptyHeader>
                   <EmptyMedia variant="icon">
                     <PackageIcon />
@@ -591,7 +600,7 @@ export function PluginsSection({
             )}
           {/* A host page with no group to draw says so, where its cards would be. */}
           {sourcesPage && loadError === null && cards.length === 0 && (
-            <Empty className="border">
+            <Empty variant="outline">
               <EmptyHeader>
                 <EmptyMedia variant="icon">
                   <PackageIcon />

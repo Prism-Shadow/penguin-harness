@@ -9,7 +9,7 @@ import {
   useCodeHighlighter,
   useCodeLayout,
   type CodeHighlighter,
-} from "@prismshadow/penguin-ui";
+} from "@prismshadow/penguin-web/internal";
 
 const positioning = { readCodePlace, restoreCodePlace, lineStartOffset, caretAfterReplace };
 

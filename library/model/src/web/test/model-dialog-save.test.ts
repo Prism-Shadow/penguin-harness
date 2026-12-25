@@ -73,7 +73,7 @@ import type {
   ProjectSummary,
 } from "@prismshadow/penguin-server/api";
 import { providerInfo } from "@prismshadow/penguin-server/model-catalog";
-import { toastStore } from "@prismshadow/penguin-ui";
+import { hearToasts } from "@prismshadow/penguin-web/test-helpers/toasts";
 import {
   MULTIMODAL_TOOLS_PACKAGE,
   type ToolBinding,
@@ -419,13 +419,16 @@ async function fetchList(firstId: string) {
 const idsIn = (put: ModelsUpdateRequest, group: string) =>
   put.models.filter((m) => m.provider === group).map((m) => m.modelId);
 
+/** What is said in toasts, as its kind and its words. */
+let said: ReturnType<typeof hearToasts>;
+
 const promptOpen = () => hasButton(en.common.discard);
 
 describe("the model config dialog", () => {
   beforeAll(() => setActiveStrings(en));
   afterAll(() => setActiveStrings(zh));
   beforeEach(() => {
-    toastStore.setState({ items: [] });
+    said = hearToasts();
     localStorage.setItem("penguin.lang", "en");
     // What jsdom does not implement and the page reads: the pointer query, and the observer
     // an input with a unit inside it sizes its padding by.
@@ -446,6 +449,7 @@ describe("the model config dialog", () => {
   });
   afterEach(async () => {
     await unmountAll();
+    vi.restoreAllMocks();
     localStorage.clear();
   });
 
@@ -939,7 +943,7 @@ describe("the model config dialog", () => {
     });
     await waitFor(() => dialogs().length === 0);
     // Two imported; the repeated m-b is skipped, the unticked m-b is not counted.
-    expect(toastStore.getState().items.map((t) => t.text)).toContain(en.models.groupImported(2, 1));
+    expect(said.map(([, text]) => text)).toContain(en.models.groupImported(2, 1));
   });
 
   it("imports nothing on the second click of a double-click, and imports on a single click", async () => {
@@ -1121,9 +1125,7 @@ describe("the model config dialog", () => {
     expect(added.baseUrl).toBeUndefined();
     expect(added.clientType).toBeUndefined();
     await waitFor(() => dialogs().length === 0);
-    expect(toastStore.getState().items.map((t) => t.text)).toContain(
-      en.models.groupManualAdded(2, 1),
-    );
+    expect(said.map(([, text]) => text)).toContain(en.models.groupManualAdded(2, 1));
   });
 
   it("tests the first typed id against the endpoint as typed, and writes nothing", async () => {
@@ -1139,9 +1141,7 @@ describe("the model config dialog", () => {
       clientType: "openai-chat",
       apiKey: "sk-acme",
     });
-    await waitFor(() =>
-      toastStore.getState().items.some((t) => t.text === en.models.groupManualTestOk("m-x", 820)),
-    );
+    await waitFor(() => said.some(([, text]) => text === en.models.groupManualTestOk("m-x", 820)));
     expect(server.puts).toHaveLength(0);
     expect(dialogs()).toHaveLength(1);
   });

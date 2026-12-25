@@ -16,7 +16,7 @@
  * so standalone renders and unit tests never share state across mounts.
  */
 
-import type { ReadingPlace } from "@prismshadow/penguin-ui";
+import type { ReadingPlace } from "@prismshadow/penguin-web/internal";
 
 const MAX_STORED_FILE_SCOPES = 40;
 const MAX_STORED_WORKSPACES = 2;
@@ -157,7 +157,8 @@ export function writeFilesViewSnapshot(
   const next: FilesViewSnapshot = {
     expanded: patch.expanded ?? prev?.expanded ?? [],
     currentDir: patch.currentDir ?? prev?.currentDir ?? "",
-    selectedPath: patch.selectedPath !== undefined ? patch.selectedPath : (prev?.selectedPath ?? null),
+    selectedPath:
+      patch.selectedPath !== undefined ? patch.selectedPath : (prev?.selectedPath ?? null),
     richView: patch.richView ?? prev?.richView ?? "rendered",
     previewPlace: patch.previewPlace ?? (sameText ? (prev?.previewPlace ?? null) : null),
     treeScrollTop: patch.treeScrollTop ?? prev?.treeScrollTop ?? 0,
@@ -172,10 +173,7 @@ export function writeFilesViewSnapshot(
   }
 }
 
-export function deleteFilesViewSnapshot(
-  workspaceKey: string | null,
-  scopeKey: string,
-): void {
+export function deleteFilesViewSnapshot(workspaceKey: string | null, scopeKey: string): void {
   if (!workspaceKey || !scopeKey) return;
   workspaces.get(workspaceKey)?.delete(scopeKey);
   store(workspaceKey, scopeKey, null);

@@ -1,10 +1,10 @@
 /**
- * The org chart's personnel dialogs. Hire a subordinate — in two sections: the Agent (an
- * existing one of the Project, or a new one: id, name, description, plugins defaulting to
- * agent-company and agent-development) and the position (the employee's name, title, duties,
- * workspace, budget); one
- * form for everything the organization says about a person (picture, name, manager, budget and
- * thinking level), whose Save writes only what changed; and the desk renewal, which writes the workspace and opens a fresh desk session in one
+ * The org chart's personnel dialogs. Hire: a new employee takes only a name, the id is made from it,
+ * and everything that can stay as it is stands folded under Details (title, manager, duties, plugins
+ * defaulting to agent-company and agent-development, thinking level, budget, workspace, id); an
+ * existing Agent of the Project is picked instead. Edit: one form for everything the organization
+ * says about a person (picture, name, manager, budget and thinking level), whose Save writes only
+ * what changed. The desk renewal writes the workspace and opens a fresh desk session in one
  * confirm. Hire and Save write at once. Hire and Renew are always pressable and Save once the
  * value differs from the stored one; pressing one checks the form (the kit's Forms pattern):
  * each empty or malformed field says what to type under it, the caret goes to the first, and
@@ -18,7 +18,7 @@
  * session pins only that session, which then no longer follows the config; the dialog says so
  * when the current desk is pinned.
  */
-import { useEffect, useId, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 
 import type { AgentModelConfigDto } from "@prismshadow/penguin-library-agent/types";
 import type {
@@ -54,9 +54,6 @@ import {
   FieldError,
   FieldGroup,
   FieldLabel,
-  FieldLegend,
-  FieldSeparator,
-  FieldSet,
   Input,
   Popover,
   PopoverContent,
@@ -70,15 +67,13 @@ import {
   SelectValue,
   Spinner,
   Textarea,
-  toast,
-} from "@prismshadow/penguin-kit";
-import { ChevronDownIcon, TerminalIcon } from "lucide-react";
-import {
   discardUnsaved,
+  toast,
   useFormDraft,
   useGuardedClose,
   useUnsavedChanges,
-} from "@prismshadow/penguin-ui";
+} from "@prismshadow/penguin-kit";
+import { ChevronDownIcon, TerminalIcon } from "lucide-react";
 import {
   api,
   ApiError,
@@ -90,7 +85,9 @@ import {
   useTheme,
   AvatarPicker,
   toastApiError,
+  toastFailure,
   failureNode,
+  failureOf,
   appliedLevel,
   effectiveThinkingLevel,
   modelDefaultLevel,
@@ -103,6 +100,13 @@ import {
   inOpenDialog,
 } from "@prismshadow/penguin-web/internal";
 import type { ThinkingRow } from "@prismshadow/penguin-web/internal";
+import {
+  DetailsFold,
+  MadeIdField,
+  sayNotCreated,
+  useCreateRun,
+  useSemanticId,
+} from "@prismshadow/penguin-web/features/semantic-id";
 
 import {
   SkillPickList,
@@ -128,10 +132,13 @@ import { managerCandidates } from "./org-chart-tree";
 /** The plugins a new employee starts with: the organization procedures and the development skills. */
 const DEFAULT_EMPLOYEE_PLUGINS = ["agent-company", "agent-development"];
 
-/** The open dialog's first field: a text box, a pick-one list or a switch of two, never a label's "?". */
+/**
+ * The open dialog's first field: a text box or a pick-one list, never a label's "?", nor the
+ * hidden input that a choice of two above it keeps for forms.
+ */
 function firstFormControl(): HTMLElement | null {
   return inOpenDialog(
-    '[data-slot="dialog-body"] :is(input, textarea, [data-slot="select-trigger"], [data-slot="segmented-item"][tabindex="0"]):not([disabled])',
+    '[data-slot="dialog-body"] :is(input:not([aria-hidden="true"]), textarea, [data-slot="select-trigger"]):not([disabled])',
   );
 }
 
@@ -282,11 +289,14 @@ interface AgentChoice {
 
 function AgentField({
   choices,
+  loading,
   value,
   error,
   onChange,
 }: {
   choices: readonly AgentChoice[];
+  /** The Project's Agents are still being read: that is said, not that nobody is left. */
+  loading: boolean;
   value: string;
   /** Hire pressed with no Agent chosen: said under the box. */
   error?: string | undefined;
@@ -315,7 +325,13 @@ function AgentField({
           required
           aria-invalid={error !== undefined || undefined}
           {...(error !== undefined ? { "aria-describedby": under } : {})}
-          placeholder={none ? S.company.chart.noAgentsLeft : S.company.chart.agentSearch}
+          placeholder={
+            !none
+              ? S.company.chart.agentSearch
+              : loading
+                ? S.common.loading
+                : S.company.chart.noAgentsLeft
+          }
         />
         <ComboboxContent>
           <ComboboxEmpty>{S.company.chart.agentNoMatch}</ComboboxEmpty>
@@ -348,6 +364,7 @@ function FormDialog({
   actionDisabled,
   onAction,
   busy,
+  closable = false,
   wide = false,
   children,
 }: {
@@ -362,6 +379,8 @@ function FormDialog({
   actionDisabled: boolean;
   onAction: () => void;
   busy: boolean;
+  /** Cancel stays live while the action runs: the caller says its end elsewhere. */
+  closable?: boolean;
   wide?: boolean;
   children: ReactNode;
 }) {
@@ -389,7 +408,7 @@ function FormDialog({
         {/* The one scroller: the title and the actions stay whole however long the form is. */}
         <DialogBody>{children}</DialogBody>
         <DialogFooter>
-          <Button variant="outline" onClick={onRequestClose} disabled={busy}>
+          <Button variant="outline" onClick={onRequestClose} disabled={busy && !closable}>
             {S.common.cancel}
           </Button>
           <Button disabled={actionDisabled} onClick={onAction}>
@@ -437,31 +456,38 @@ function FormPresence({
 
 /** The hire form's fields, as typed. */
 interface HireDraft {
-  source: "existing" | "new";
+  source: "new" | "existing";
+  /** The existing Agent picked. */
   agentId: string;
+  /** The new employee's name: its Agent's, and so what the organization calls it. */
+  name: string;
+  /** The id typed under Details; empty, it is made from the name. */
   newId: string;
-  newName: string;
-  newDescription: string;
-  plugins: string[];
-  /** What the organization calls the employee; for a new Agent its name stands in when empty. */
-  employeeName: string;
   title: string;
   reportsTo: string;
+  /** Also the new Agent's description. */
   duties: string;
-  workspace: string;
+  plugins: string[];
+  /** The new Agent's thinking level; empty for the Project's default. */
+  level: string;
   budget: string;
+  workspace: string;
 }
 
 interface HireDialogProps extends DialogPresenceProps {
   open: boolean;
   projectId: string;
   orgId: string;
-  /** The employee the new hire reports to; with `chooseManager`, the one the form opens on. */
+  /** The employee the new hire reports to unless Details says otherwise. */
   manager: OrgEmployeeItem;
-  /** Opened for the whole company rather than from one person: the form asks whom to report to. */
+  /** Opened for the whole company rather than from one person, who is then in the title. */
   chooseManager?: boolean;
   employees: readonly OrgEmployeeItem[];
   onClose: () => void;
+  /**
+   * Somebody was hired, or may have been (no answer came): the chart is to be read again. Called
+   * also when the dialog was closed before the answer.
+   */
   onHired: () => void;
 }
 
@@ -508,7 +534,7 @@ function HireForm({
   onOpenChangeComplete,
 }: Omit<HireDialogProps, "open"> &
   Required<DialogPresenceProps> & { library: HirePluginItem[] | null }) {
-  const { agents, reloadAgents } = useProject();
+  const { agents, agentsLoading, reloadAgents } = useProject();
   const { currency: shownCurrency } = useTheme();
   /** The currency the form was opened in: a number typed never changes its money. */
   const [currency] = useState(shownCurrency);
@@ -518,73 +544,80 @@ function HireForm({
   const employed = new Set(employees.map((e) => e.agentId));
   const candidates = agents.filter((a) => isConversationAgent(a) && !employed.has(a.agentId));
 
-  // Where the form opens: an existing Agent when there is one to pick, else a new one.
   const [opening] = useState<HireDraft>(() => ({
-    source: candidates.length > 0 ? "existing" : "new",
-    agentId: candidates[0]?.agentId ?? "",
+    source: "new",
+    agentId: "",
+    name: "",
     newId: "",
-    newName: "",
-    newDescription: "",
-    plugins: DEFAULT_EMPLOYEE_PLUGINS,
-    employeeName: "",
     title: "",
     reportsTo: manager.agentId,
     duties: "",
-    workspace: "",
+    plugins: DEFAULT_EMPLOYEE_PLUGINS,
+    level: "",
     budget: "",
+    workspace: "",
   }));
   const form = useFormDraft(opening, {
     normalize: (d) => ({
       ...d,
+      name: d.name.trim(),
       newId: d.newId.trim(),
-      newName: d.newName.trim(),
-      newDescription: d.newDescription.trim(),
-      plugins: [...d.plugins].sort(),
-      employeeName: d.employeeName.trim(),
       title: d.title.trim(),
       duties: d.duties.trim(),
-      workspace: d.workspace.trim(),
+      plugins: [...d.plugins].sort(),
       budget: d.budget.trim(),
+      workspace: d.workspace.trim(),
     }),
   });
-  const { source, agentId, newId, newName, newDescription, plugins } = form.draft;
-  const { employeeName, title, duties, workspace, budget } = form.draft;
+  const { source, agentId, name, newId, title, duties, plugins, level, budget, workspace } =
+    form.draft;
   const [pluginsOpen, setPluginsOpen] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const levels = useNewcomerLevels(projectId, orgId);
+  /** What the server refused about the typed id, under it until the next edit. */
+  const [refused, setRefused] = useState<ReactNode>(undefined);
+  /** Any other failure of the hire. */
+  const [failed, setFailed] = useState<ReactNode>(undefined);
+  const run = useCreateRun(() => discardUnsaved(form.scope));
+  const { busy } = run;
+  /**
+   * A new employee whose hire got no answer, or a server's failure: they may stand on the chart all
+   * the same, and the next press looks there first instead of hiring them a second time.
+   */
+  const unsure = useRef<{ agentId: string; name: string } | null>(null);
   /** Hiring waits on the confirmation a new Agent's stdio MCP server asks for: the command it runs on this server. */
   const [stdioConfirmOpen, setStdioConfirmOpen] = useState(false);
-  const requestClose = useGuardedClose(onClose, form.scope, { locked: busy });
+  const askClose = useGuardedClose(onClose, form.scope);
 
-  const picked = agents.find((a) => a.agentId === agentId);
+  const ids = useSemanticId({
+    typed: newId,
+    name,
+    kind: "agent",
+    // Somebody whose Agent was deleted keeps their id on the chart.
+    taken: [...agents.map((a) => a.agentId), ...employed],
+  });
   // Left empty, the server partitions the shared workspace by Agent id, so the placeholder
-  // shows the directory this hire will actually get rather than the root, which is nobody's desk.
-  const hireAgentId = (source === "existing" ? agentId : newId.trim()) || ".";
+  // shows the directory this hire will actually get; nothing while nobody is picked.
+  const hireAgentId = source === "existing" ? agentId : ids.value;
+  const picked = agents.find((a) => a.agentId === agentId);
   const hireName =
-    source === "existing"
-      ? picked !== undefined
+    source === "new"
+      ? name.trim() || ids.value
+      : picked !== undefined
         ? agentDisplayName(picked)
-        : agentId
-      : newName.trim() || newId.trim();
+        : agentId;
 
   // Checked on Hire (the kit's Forms pattern); after the first press, as the fields change.
   const [submitted, setSubmitted] = useState(false);
   const idBroken = newId.trim() !== "" && !SEMANTIC_ID_PATTERN.test(newId.trim());
-  const budgetBroken = !isBudgetText(budget);
   const problems = {
     agentId: source === "existing" && agentId === "" ? S.company.chart.agentRequired : undefined,
-    newId:
-      source !== "new"
-        ? undefined
-        : newId.trim() === ""
-          ? S.company.chart.agentIdRequired
-          : idBroken
-            ? S.company.chart.agentIdHint
-            : undefined,
-    title: title.trim() === "" ? S.company.chart.titleRequired : undefined,
-    budget: budgetBroken ? S.company.chart.budgetHint : undefined,
+    name: source === "new" && ids.value === "" ? S.company.chart.hireNameRequired : undefined,
+    newId: source === "new" && idBroken ? S.company.chart.agentIdHint : undefined,
+    budget: isBudgetText(budget) ? undefined : S.company.chart.budgetHint,
   };
   const valid = Object.values(problems).every((p) => p === undefined);
   const shown: Partial<typeof problems> = submitted ? problems : {};
+  const idError = refused ?? shown.newId;
 
   /** The new Agent's picked plugins that carry a stdio MCP server: hiring runs their commands on this server. */
   const stdioSeeds =
@@ -605,29 +638,59 @@ function HireForm({
       setStdioConfirmOpen(true);
       return;
     }
-    setBusy(true);
+    const current = run.start();
+    setRefused(undefined);
+    setFailed(undefined);
+    /** The new employee's id this press sent last. */
+    let sent: string | null = null;
     try {
+      // Another name is another person; the one before stands on the chart if they were hired.
+      const before = unsure.current;
+      const landed =
+        source === "new" && before !== null && before.name === name.trim()
+          ? (await api.getOrgChart(projectId, orgId)).employees.find(
+              (e) => e.agentId === before.agentId,
+            )
+          : undefined;
       // The box speaks the reader's currency; the chart file holds USD.
       const budgetUsd = toStoredUsd(budget, currency);
-      const body: OrgHireRequest = {
-        ...(employeeName.trim() ? { name: employeeName.trim() } : {}),
-        title: title.trim(),
+      const about = duties.trim();
+      const position: Omit<OrgHireRequest, "agentId" | "newAgent"> = {
+        title: title.trim() || S.company.chart.defaultTitle,
         reportsTo: form.draft.reportsTo,
-        ...(source === "existing"
-          ? { agentId }
-          : {
-              newAgent: {
-                agentId: newId.trim(),
-                ...(newName.trim() ? { name: newName.trim() } : {}),
-                ...(newDescription.trim() ? { description: newDescription.trim() } : {}),
-                plugins,
-              },
-            }),
         ...(workspace.trim() ? { workspace: workspace.trim() } : {}),
         ...(budgetUsd !== null ? { budget: budgetUsd } : {}),
-        ...(duties.trim() ? { duties: duties.trim() } : {}),
+        ...(about ? { duties: about } : {}),
       };
-      await api.hireOrgEmployee(projectId, orgId, body);
+      const hired =
+        source === "existing"
+          ? await api.hireOrgEmployee(projectId, orgId, { ...position, agentId })
+          : (landed ??
+            (await ids.create((made) => {
+              sent = made;
+              return api.hireOrgEmployee(projectId, orgId, {
+                ...position,
+                newAgent: {
+                  agentId: made,
+                  ...(name.trim() ? { name: name.trim() } : {}),
+                  ...(about ? { description: about } : {}),
+                  plugins,
+                },
+              });
+            }, current)));
+      unsure.current = null;
+      // The hire stands from here on: a level that can't be written is said by itself.
+      let levelFailed: unknown;
+      if (source === "new" && level !== "") {
+        await api
+          .putAgentConfig(
+            projectId,
+            hired.agentId,
+            { config: { model: { thinkingLevel: level as AgentModelConfigDto["thinkingLevel"] } } },
+            null,
+          )
+          .catch((e: unknown) => (levelFailed = e));
+      }
       // The hire opened the newcomer's desk session: re-read the organization's sessions so
       // the sidebar's 工位 row carries its real id straight away, rather than a row that
       // cannot be opened or bound until some later event happens to refresh the cache.
@@ -635,14 +698,31 @@ function HireForm({
       // The Agent is an employee now (and may be a new one): the Agent list carries every
       // employment mark the shell shows — the Agents page's delete button among them.
       void reloadAgents().catch(() => undefined);
-      toast.success(S.company.chart.hired(hireName));
-      setStdioConfirmOpen(false);
+      if (levelFailed === undefined) toast.success(S.company.chart.hired(hireName));
+      else {
+        const failure = failureOf(levelFailed, {
+          what: "a new employee's thinking level could not be saved",
+        });
+        toastFailure({
+          ...failure,
+          text: S.company.chart.hiredWithoutLevel(hireName, failure.text),
+        });
+      }
       onHired();
+      if (!current.left) {
+        discardUnsaved(form.scope);
+        onClose();
+      }
     } catch (e) {
-      setStdioConfirmOpen(false);
-      toastApiError(e);
+      const what = "an employee could not be hired";
+      // A refusal (4xx) hired nobody, and its id may be somebody else's.
+      const refusal = e instanceof ApiError && e.status >= 400 && e.status < 500;
+      if (sent !== null) unsure.current = refusal ? null : { agentId: sent, name: name.trim() };
+      if (sent !== null && !refusal) onHired();
+      if (current.left) sayNotCreated(hireName, e, what);
+      else (ids.refusesTyped(e) ? setRefused : setFailed)(failureNode(e, { what }));
     } finally {
-      setBusy(false);
+      run.end(current);
     }
   };
 
@@ -654,185 +734,189 @@ function HireForm({
         title={
           chooseManager ? S.company.chart.hireEmployee : S.company.chart.hireTitle(manager.name)
         }
-        onRequestClose={requestClose}
+        // A hire under way holds nobody: closed meanwhile, its end is said in a toast.
+        onRequestClose={() => run.leave(askClose, onClose)}
         action={chooseManager ? S.company.chart.hireAction : S.company.chart.hire}
         actionDisabled={busy}
         onAction={() => void hire()}
         busy={busy}
+        closable
         wide
       >
-        <FieldGroup>
-          <FieldSet>
-            <FieldLegend>{S.company.chart.hireAgentSection}</FieldLegend>
+        <FieldGroup className="gap-4">
+          {/* Always here, so that nothing moves the name when the Agents arrive. */}
+          <Segmented
+            aria-label={S.company.chart.hireSource}
+            value={source}
+            disabled={busy}
+            onValueChange={(next) => form.patch({ source: next as HireDraft["source"] })}
+            className="w-full"
+          >
+            <SegmentedItem value="new">{S.company.chart.hireNew}</SegmentedItem>
+            <SegmentedItem value="existing">{S.company.chart.hireExisting}</SegmentedItem>
+          </Segmented>
+          {source === "existing" ? (
+            <AgentField
+              loading={agentsLoading}
+              choices={candidates.map((a) => ({
+                value: a.agentId,
+                label: `${agentDisplayName(a)} (${a.agentId})`,
+              }))}
+              value={agentId}
+              error={shown.agentId}
+              onChange={(next) => form.patch({ agentId: next })}
+            />
+          ) : (
+            // The name is all it takes: the id is made from it, and stands at the end of Details.
+            <TextField
+              label={S.company.chart.employeeName}
+              value={name}
+              maxLength={64}
+              disabled={busy}
+              {...(shown.name !== undefined ? { error: shown.name } : {})}
+              onChange={(next) => form.patch({ name: next })}
+            />
+          )}
+          {/* Each field shows what applies while it stays empty. */}
+          <DetailsFold needed={idError !== undefined || shown.budget !== undefined}>
             <FieldGroup className="gap-4">
-              <Field>
-                <FieldLabel>{S.company.chart.hireSource}</FieldLabel>
-                <Segmented
-                  aria-label={S.company.chart.hireSource}
-                  value={source}
-                  onValueChange={(next) =>
-                    // Turning to an existing Agent picks the first one still free, so the
-                    // field never shows a choice the form does not hold.
-                    form.patch(
-                      next === "existing" && !candidates.some((a) => a.agentId === agentId)
-                        ? { source: "existing", agentId: candidates[0]?.agentId ?? "" }
-                        : { source: next as HireDraft["source"] },
-                    )
-                  }
-                  className="w-full"
-                >
-                  <SegmentedItem value="existing">{S.company.chart.hireExisting}</SegmentedItem>
-                  <SegmentedItem value="new">{S.company.chart.hireNew}</SegmentedItem>
-                </Segmented>
-              </Field>
-              {source === "existing" ? (
-                <AgentField
-                  choices={candidates.map((a) => ({
-                    value: a.agentId,
-                    label: `${agentDisplayName(a)} (${a.agentId})`,
-                  }))}
-                  value={agentId}
-                  error={shown.agentId}
-                  onChange={(next) => form.patch({ agentId: next })}
-                />
-              ) : (
-                <>
-                  <TextField
-                    label={S.company.chart.agentId}
-                    required
-                    mono
-                    value={newId}
-                    description={S.company.chart.agentIdHint}
-                    {...(shown.newId !== undefined ? { error: shown.newId } : {})}
-                    onChange={(next) => form.patch({ newId: next })}
-                  />
-                  <TextField
-                    label={S.company.chart.agentName}
-                    optional
-                    value={newName}
-                    info={S.company.chart.agentNameHint}
-                    onChange={(next) => form.patch({ newName: next })}
-                  />
-                  <TextField
-                    label={S.company.chart.agentDescription}
-                    optional
-                    rows={2}
-                    value={newDescription}
-                    onChange={(next) => form.patch({ newDescription: next })}
-                  />
-                  <Field>
-                    <FieldLabel
-                      info={S.company.chart.pluginsHint}
-                      infoSubject={S.company.chart.plugins}
-                    >
-                      {S.company.chart.plugins}
-                    </FieldLabel>
-                    <Popover open={pluginsOpen} onOpenChange={setPluginsOpen}>
-                      <PopoverTrigger
-                        render={
-                          <Button
-                            variant="outline"
-                            aria-label={S.company.chart.plugins}
-                            disabled={busy}
-                            className="w-full justify-between font-normal"
-                          />
-                        }
-                      >
-                        <span
-                          className={`min-w-0 truncate ${plugins.length === 0 ? "text-muted-foreground" : ""}`}
-                        >
-                          {plugins.length === 0
-                            ? S.company.chart.pluginsPlaceholder
-                            : S.company.chart.pluginsPicked(plugins.length)}
-                        </span>
-                        <ChevronDownIcon className="text-muted-foreground" />
-                      </PopoverTrigger>
-                      <PopoverContent align="start" className="w-md max-w-(--available-width) p-1">
-                        <SkillPickList
-                          skills={library ?? []}
-                          selected={plugins}
-                          onToggle={(name) =>
-                            form.patch({ plugins: toggleSkillName(plugins, name) })
-                          }
-                          onSelectAll={(names) =>
-                            form.patch({ plugins: addSkillNames(plugins, names) })
-                          }
-                          onSelectNone={(names) =>
-                            form.patch({ plugins: removeSkillNames(plugins, names) })
-                          }
-                          emptyHint={
-                            library === null ? S.common.loading : S.company.chart.pluginsEmpty
-                          }
-                          searchPlaceholder={S.plugins.searchPlaceholder}
-                          noMatchHint={S.chat.pluginsNoMatch}
-                        />
-                      </PopoverContent>
-                    </Popover>
-                  </Field>
-                </>
-              )}
-            </FieldGroup>
-          </FieldSet>
-          <FieldSeparator />
-          <FieldSet>
-            <FieldLegend>{S.company.chart.hirePositionSection}</FieldLegend>
-            <FieldGroup className="gap-4">
-              <TextField
-                label={S.company.chart.employeeName}
-                optional
-                value={employeeName}
-                maxLength={64}
-                description={S.company.chart.employeeNameHireHint}
-                onChange={(next) => form.patch({ employeeName: next })}
-              />
               <TextField
                 label={S.company.chart.employeeTitle}
-                required
                 value={title}
-                placeholder={S.company.chart.employeeTitlePlaceholder}
-                {...(shown.title !== undefined ? { error: shown.title } : {})}
+                disabled={busy}
+                placeholder={S.company.chart.defaultTitle}
                 onChange={(next) => form.patch({ title: next })}
               />
-              {chooseManager && (
-                <SelectField
-                  label={S.company.chart.manager}
-                  value={form.draft.reportsTo}
-                  items={employees.map((e) => ({
-                    value: e.agentId,
-                    label: `${e.name} · ${e.title}`,
-                  }))}
-                  onChange={(next) => form.patch({ reportsTo: next })}
-                />
-              )}
+              <SelectField
+                label={S.company.chart.manager}
+                value={form.draft.reportsTo}
+                disabled={busy}
+                items={employees.map((e) => ({
+                  value: e.agentId,
+                  label: `${e.name} · ${e.title}`,
+                }))}
+                onChange={(next) => form.patch({ reportsTo: next })}
+              />
               <TextField
                 label={S.company.chart.duties}
-                optional
                 rows={2}
                 value={duties}
+                disabled={busy}
                 info={S.company.chart.dutiesHint}
+                placeholder={S.company.chart.dutiesEmpty}
                 onChange={(next) => form.patch({ duties: next })}
               />
-              <TextField
-                label={S.company.chart.workspace}
-                optional
-                mono
-                value={workspace}
-                description={S.company.chart.workspaceHint}
-                placeholder={hireAgentId}
-                onChange={(next) => form.patch({ workspace: next })}
-              />
+              {source === "new" && (
+                <Field>
+                  <FieldLabel
+                    info={S.company.chart.pluginsHint}
+                    infoSubject={S.company.chart.plugins}
+                  >
+                    {S.company.chart.plugins}
+                  </FieldLabel>
+                  <Popover open={pluginsOpen} onOpenChange={setPluginsOpen}>
+                    <PopoverTrigger
+                      render={
+                        <Button
+                          variant="outline"
+                          aria-label={S.company.chart.plugins}
+                          disabled={busy}
+                          className="w-full justify-between font-normal"
+                        />
+                      }
+                    >
+                      <span
+                        className={`min-w-0 truncate ${plugins.length === 0 ? "text-muted-foreground" : ""}`}
+                      >
+                        {plugins.length === 0
+                          ? S.company.chart.pluginsPlaceholder
+                          : S.company.chart.pluginsPicked(plugins.length)}
+                      </span>
+                      <ChevronDownIcon className="text-muted-foreground" />
+                    </PopoverTrigger>
+                    <PopoverContent align="start" className="w-md max-w-(--available-width) p-1">
+                      <SkillPickList
+                        skills={library ?? []}
+                        selected={plugins}
+                        onToggle={(plugin) =>
+                          form.patch({ plugins: toggleSkillName(plugins, plugin) })
+                        }
+                        onSelectAll={(names) =>
+                          form.patch({ plugins: addSkillNames(plugins, names) })
+                        }
+                        onSelectNone={(names) =>
+                          form.patch({ plugins: removeSkillNames(plugins, names) })
+                        }
+                        emptyHint={
+                          library === null ? S.common.loading : S.company.chart.pluginsEmpty
+                        }
+                        searchPlaceholder={S.plugins.searchPlaceholder}
+                        noMatchHint={S.chat.pluginsNoMatch}
+                      />
+                    </PopoverContent>
+                  </Popover>
+                </Field>
+              )}
+              {/* Only with a model that has levels to choose from. */}
+              {source === "new" && levels !== null && (
+                <SelectField
+                  label={S.chat.thinkingLevel}
+                  value={level || PROJECT_LEVEL}
+                  disabled={busy}
+                  items={[
+                    {
+                      value: PROJECT_LEVEL,
+                      label: S.company.chart.thinkingLevelDefault(
+                        levelName(levels.row, levels.effective ?? ""),
+                      ),
+                    },
+                    ...pickerLevels(levels.row).map((value) => ({
+                      value,
+                      label: levelName(levels.row, value),
+                    })),
+                  ]}
+                  onChange={(next) => form.patch({ level: next === PROJECT_LEVEL ? "" : next })}
+                />
+              )}
               <MoneyPerMonthInput
                 label={S.company.chart.budget}
                 currency={currency}
                 value={budget}
                 placeholder={S.company.noBudget}
                 info={S.company.chart.budgetHint}
-                optional
+                disabled={busy}
                 {...(shown.budget !== undefined ? { error: shown.budget } : {})}
                 onChange={(text) => form.patch({ budget: text })}
               />
+              <TextField
+                label={S.company.chart.workspace}
+                mono
+                value={workspace}
+                disabled={busy}
+                info={S.company.chart.workspaceHint}
+                placeholder={hireAgentId}
+                onChange={(next) => form.patch({ workspace: next })}
+              />
+              {source === "new" && (
+                <MadeIdField
+                  projectId={projectId}
+                  kind="agent"
+                  label={S.company.chart.agentId}
+                  hint={S.company.chart.agentIdHint}
+                  value={newId}
+                  made={ids.value}
+                  source={name.trim() || duties}
+                  error={idError}
+                  disabled={busy}
+                  onChange={(next) => {
+                    form.patch({ newId: next });
+                    setRefused(undefined);
+                  }}
+                />
+              )}
             </FieldGroup>
-          </FieldSet>
+          </DetailsFold>
+          <FieldError>{failed}</FieldError>
         </FieldGroup>
       </FormDialog>
       {/* Only a new Agent whose picked plugin brings a stdio MCP server asks before the hire: that
@@ -841,7 +925,7 @@ function HireForm({
       <AlertDialog
         open={stdioConfirmOpen}
         onOpenChange={(next) => {
-          if (!next && !busy) setStdioConfirmOpen(false);
+          if (!next) setStdioConfirmOpen(false);
         }}
       >
         <AlertDialogContent>
@@ -853,9 +937,13 @@ function HireForm({
           </AlertDialogHeader>
           <StdioDisclosure plugins={stdioSeeds} />
           <AlertDialogFooter>
-            <AlertDialogCancel disabled={busy}>{S.common.cancel}</AlertDialogCancel>
-            <AlertDialogAction disabled={busy} onClick={() => void hire(true)}>
-              {busy && <Spinner />}
+            <AlertDialogCancel>{S.common.cancel}</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                setStdioConfirmOpen(false);
+                void hire(true);
+              }}
+            >
               {S.company.chart.hire}
             </AlertDialogAction>
           </AlertDialogFooter>
@@ -884,6 +972,43 @@ interface ThinkingLevelReading {
  */
 const levelName = (row: ThinkingRow | undefined, level: string): string =>
   thinkingLevelName(row, level);
+
+/** Stands for the Project's own level in the newcomer's list; no level has this name. */
+const PROJECT_LEVEL = "project-default";
+
+/**
+ * The levels a new employee can start on: those of the model its desk will take (the organization's,
+ * else the Project's default), and the Project's level, which applies unless one is picked. Null
+ * while they are read, and for a model without levels. A reading that fails leaves the plain
+ * levels: the hire waits for none.
+ */
+function useNewcomerLevels(projectId: string, orgId: string) {
+  const [read, setRead] = useState<{
+    row: ThinkingRow | undefined;
+    effective: string;
+  } | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    void Promise.all([
+      api.getChatDefaults(projectId, null).catch(() => null),
+      api.getModels(projectId, null).catch(() => null),
+      api.getOrganization(projectId, orgId).catch(() => null),
+    ]).then(([defaults, models, org]) => {
+      if (cancelled) return;
+      const ref = org?.settings.model ?? models?.defaultModel;
+      const row = ref ? models?.models.find((m) => sameModelRef(m, ref)) : undefined;
+      if (!offersThinkingChoice(pickerLevels(row))) return;
+      setRead({
+        row,
+        effective: menuLevel(row, effectiveThinkingLevel("", defaults?.thinkingLevel, row)),
+      });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [projectId, orgId]);
+  return read;
+}
 
 /** Where the menu starts for a level in effect: the level it applies as, or the model's default for one the menu does not offer. */
 const menuLevel = (row: ThinkingRow | undefined, effective: string): string => {

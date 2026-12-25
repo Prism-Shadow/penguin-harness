@@ -94,3 +94,23 @@ it("looks again when its content got narrower, and only then", () => {
   now.wrapped = 580
   expect(at(600), "smaller text").toBe("none")
 })
+
+it("lets a cell that people fill wrap, and leaves the others on one line", () => {
+  act(() =>
+    root.render(
+      <Table>
+        <TableBody>
+          <TableRow>
+            <TableCell wrap>ErgonomicMeshOfficeChairWithHeadrest</TableCell>
+            <TableCell>$98,765.43</TableCell>
+          </TableRow>
+        </TableBody>
+      </Table>,
+    ),
+  )
+  const [name, amount] = host.querySelectorAll('[data-slot="table-cell"]')
+  expect(name?.classList).toContain("wrap-anywhere")
+  expect(name?.classList).toContain("whitespace-normal")
+  expect(name?.hasAttribute("wrap")).toBe(false)
+  expect(amount?.classList).not.toContain("wrap-anywhere")
+})

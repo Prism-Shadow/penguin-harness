@@ -215,6 +215,9 @@ describe("the system Agent's settings page", () => {
     expect(document.querySelector('a[href$="tab=plugins"]')?.textContent).toBe(en.agent.tabPlugins);
     expect(en.agent.home.pluginsHint(undefined, 0, 0, 0, 0)).toBe("");
     expect(en.agent.home.pluginsHint(0, 0, 0, 0, 0)).toBe("None");
+    // A summary: the plugins and what waits for them; their parts are counted on their own page.
+    expect(en.agent.home.pluginsHint(18, 34, 2, 3, 3)).toBe("18 plugins, 3 updates");
+    expect(en.agent.home.pluginsHint(0, 0, 1, 2, 0)).toBe("1 hook package");
   });
 
   it("names it from the dictionary on a read-only overview", async () => {

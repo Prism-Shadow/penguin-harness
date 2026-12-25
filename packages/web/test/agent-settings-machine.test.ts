@@ -29,6 +29,7 @@ import {
   mountAgentApp,
   topDialog,
   whereIs,
+  openAddKey,
 } from "./helpers/agent-app";
 import type { FakeMachine } from "./helpers/agent-app";
 import { button, click, field, hasButton, type, unmountAll, waitFor } from "./helpers/dom";
@@ -104,7 +105,7 @@ describe("a machine's Agent on its settings page", () => {
     const { server } = await openPage();
     await waitFor(() => link("vault") !== null);
     await click(link("vault")!);
-    await waitFor(() => hasButton(en.aiCreate.manual));
+    await waitFor(() => hasButton(en.vault.add));
     const lists = () =>
       server.fetch.requests.filter(
         (r) =>
@@ -113,7 +114,7 @@ describe("a machine's Agent on its settings page", () => {
           r.path === `/api/projects/${PROJECT_ID}/agents`,
       ).length;
     const before = lists();
-    await click(button(en.aiCreate.manual));
+    await openAddKey();
     await type(fieldIn(topDialog(), en.vault.key), "NEW_TOKEN");
     await type(fieldIn(topDialog(), en.vault.value), "made-up");
     await click(buttonIn(topDialog(), en.vault.add));

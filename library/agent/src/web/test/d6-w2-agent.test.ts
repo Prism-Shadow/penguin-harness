@@ -14,7 +14,7 @@ import { describe, expect, it } from "vitest";
 const source = (rel: string) => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), "utf8");
 
 describe("placeholder chips", () => {
-  const controls = source("../agents/prompt-injection-controls.tsx");
+  const controls = source("../agents/prompt-fold.tsx");
   it("sizes the term column to the widest chip", () => {
     expect(controls).toContain('<DescriptionListTerm className="min-w-max">');
   });

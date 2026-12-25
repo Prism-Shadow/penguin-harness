@@ -275,10 +275,9 @@ export function PageArea({
       // The shell's skip link lands here; a container that holds focus, not a stop in the Tab order.
       tabIndex={-1}
       data-page-viewport
-      {...appDrop.events}
       // Clipped rather than hidden: hidden can still be scrolled, and focus going into a page that
       // stands a pixel over its panel's edge would move every page.
-      className={`relative isolate min-h-0 min-w-0 flex-1 overflow-clip outline-none ${HOLDING} ${appDrop.draggingId ? "[&_iframe]:pointer-events-none" : ""}`}
+      className={`relative isolate min-h-0 min-w-0 flex-1 overflow-clip outline-none ${HOLDING}`}
     >
       {unread !== null && (
         <div data-page-route="" className="relative h-full">
@@ -330,12 +329,13 @@ export function PageArea({
         </PageSlot>
       ))}
       {layers}
-      {appDrop.indicator}
+      {appDrop}
       {ballShown && lastExit.current && (
         <div
           ref={ballBox}
           onPointerDownCapture={() => (heldBefore.current = document.activeElement)}
           inert={!exitFullScreen}
+          // ui-allow hand-reach, hand-forced: for the length of one change
           // Leaving, the ball fades where it stands: the page resizing under it does not slide it.
           className={`pointer-events-none absolute inset-0 ${exitFullScreen ? "" : "[&_*]:transition-none!"}`}
         >

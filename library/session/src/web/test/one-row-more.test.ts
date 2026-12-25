@@ -72,15 +72,12 @@ async function list(first: LaidOutSession[]) {
     activeSessionStore: createSidebarActiveSessionStore(null),
     sessionSeen: {},
     pinnedSessions: new Set<string>(),
-    dragSession: null,
-    dropHint: null,
     gone: new Set<string>(),
     searching: false,
     agentNameById: new Map<string, string>(),
     openSession: () => {},
     rowActs: () => ({}),
-    dragScopeByRowRef: { current: new Map() },
-    drag: {},
+    listByRowRef: { current: new Map() },
   } as unknown as RowsFrom;
   const of = (rows: LaidOutSession[]) =>
     h(

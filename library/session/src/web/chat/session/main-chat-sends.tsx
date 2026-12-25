@@ -16,7 +16,7 @@ import {
   shownPermission,
   toastApiError,
 } from "@prismshadow/penguin-web/internal";
-import { toastAttention, toastError, withdrawToast } from "@prismshadow/penguin-ui";
+import { toast } from "@prismshadow/penguin-kit";
 import { switchDeskModel } from "@prismshadow/penguin-web/internal-hub";
 
 import { discardUnstartedSession, sessionKey } from "../unstarted-session";
@@ -100,6 +100,8 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
 
   /** The message whose answer was lost here, while nobody knows yet whether it arrived. */
   const askedAfter = useRef<string | null>(null);
+  /** The notice that this is being found out: closed once it is known. */
+  const asking = useRef<string | null>(null);
   /** It failed: the text is a draft again, unless the server may have it. */
   const notSent = useCallback(
     (e: unknown, sent: SentDraft, sending: Sending) => {
@@ -113,7 +115,8 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
   );
   /** Says why a message did not go, or that this is being found out (main-chat-transcript.tsx). */
   const sayNotSent = useCallback((e: unknown, context: Parameters<typeof toastApiError>[1]) => {
-    if (askedAfter.current !== null && answerLost(e)) toastAttention(S.chat.answerLost);
+    if (askedAfter.current !== null && answerLost(e))
+      asking.current = toast.warning(S.chat.answerLost);
     else toastApiError(e, context);
   }, []);
   // Then what was found: one that arrived shows in the conversation, and leaves the box by itself.
@@ -122,8 +125,9 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
     const open = unanswered?.sentAt === askedAfter.current;
     if (open && sendWaiting) return;
     askedAfter.current = null;
-    withdrawToast(S.chat.answerLost);
-    if (open && alreadySent === null && handedOn === null) toastError(S.chat.notArrived);
+    if (asking.current !== null) toast.close(asking.current);
+    asking.current = null;
+    if (open && alreadySent === null && handedOn === null) toast.error(S.chat.notArrived);
   }, [unanswered, sendWaiting, alreadySent, handedOn]);
 
   /**

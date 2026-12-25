@@ -31,9 +31,9 @@ import {
   TooltipContent,
   TooltipTrigger,
   cn,
+  toast,
 } from "@prismshadow/penguin-kit";
 import { DownloadIcon, Trash2Icon } from "lucide-react";
-import { toastSuccess } from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
 import {
   ApiError,
@@ -170,7 +170,7 @@ export function ThemePacksSection() {
     try {
       const { theme } = await api.importThemePack(file, replace);
       acceptThemePacks(withPack(installed, theme));
-      toastSuccess(
+      toast.success(
         (replace ? S.settings.themePacks.replaced : S.settings.themePacks.imported)(nameOf(theme)),
       );
     } catch (err) {
@@ -214,7 +214,7 @@ export function ThemePacksSection() {
     try {
       await api.deleteThemePack(removing.id);
       acceptThemePacks(installed.filter((p) => p.id !== removing.id));
-      toastSuccess(S.settings.themePacks.removed(nameOf(removing)));
+      toast.success(S.settings.themePacks.removed(nameOf(removing)));
     } catch (err) {
       toastApiError(err);
     } finally {

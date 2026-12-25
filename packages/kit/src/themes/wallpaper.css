@@ -1,0 +1,110 @@
+/* The first frames of a reload, before the app has decided what to show: the stored image, laid
+   exactly as the shell's own wallpaper layer lays it, on properties the pre-paint script writes
+   (boot.ts). Without it the window shows the bare page colour where the image will be until the
+   shell mounts. The first screen to mount ends it (`releaseBootWallpaper`); the shell paints its
+   own layer in that same frame. */
+:root[data-boot-wallpaper]::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: var(--layer-behind);
+  pointer-events: none;
+  background-image: var(--boot-wallpaper-image);
+  background-size: var(--boot-wallpaper-size);
+  background-repeat: var(--boot-wallpaper-repeat);
+  background-position: var(--boot-wallpaper-position);
+  opacity: var(--boot-wallpaper-opacity);
+}
+/* A page's own ground (`data-wallpaper-surface="canvas"`) is clear, so the image shows; what floats
+   over it keeps its theme surface. */
+.ui-shell[data-wallpaper],
+.ui-shell[data-wallpaper] > [data-slot="dock"],
+.ui-shell[data-wallpaper] [data-wallpaper-surface="canvas"]:not([role="dialog"] *) {
+  background-color: transparent;
+}
+.ui-shell[data-wallpaper] [data-wallpaper-layer] {
+  position: fixed;
+  inset: 0;
+  z-index: var(--layer-behind);
+  pointer-events: none;
+}
+/* A floating panel reads against its own surface, including one mounted inside the shell.
+   Reset the inherited fills there, so a bubble or a notice inside one keeps its page form. */
+[role="dialog"] {
+  --wallpaper-control-fill: initial;
+  --wallpaper-hover-fill: initial;
+  --wallpaper-selected-fill: initial;
+  --wallpaper-well-fill: initial;
+  --wallpaper-choice-fill: initial;
+  --wallpaper-neutral-fill: initial;
+  --wallpaper-tint-fill: initial;
+}
+/* The fills a role reads on the image, each with its theme token as the fallback where the role
+   is unset. A bubble's neutral fill is a light wash of the ink; a fill tinted by the accent
+   becomes the accent's own translucent wash. Reduced transparency sets none, so every role
+   falls back to its opaque token. */
+@media not (prefers-reduced-transparency: reduce) {
+  .ui-shell[data-wallpaper] {
+    --wallpaper-neutral-fill: color-mix(in srgb, var(--ui-fg) 7%, transparent);
+    --wallpaper-tint-fill: var(--ui-accent-muted);
+    --wallpaper-control-fill: color-mix(in srgb, var(--ui-surface) 24%, transparent);
+    --wallpaper-hover-fill: color-mix(in srgb, var(--ui-fg) 5%, transparent);
+    --wallpaper-selected-fill: color-mix(in srgb, var(--ui-fg) 8%, transparent);
+    --wallpaper-well-fill: color-mix(in srgb, var(--ui-fg) 3%, transparent);
+    --wallpaper-choice-fill: color-mix(in srgb, var(--ui-surface) 40%, transparent);
+    /* The code gutter has no fill, so on the image its numbers take the secondary
+       ink rather than the theme's faint gutter grey, which a busy image washes out. */
+    --ui-code-gutter: var(--ui-fg-muted);
+  }
+}
+/* A pinned head of the transcript (the kit's `data-sticky-head`) hides the text that scrolls under
+   it, over an image as everywhere: it paints the page colour and, on it, the image again, fixed to
+   the window as the shell's own layer is, so nothing shows of the head but its words. Both reach
+   from the scroller's left edge, past the head's indent, to the head's own right edge, where the
+   column of text ends: a box that ran on to the right would make the transcript scroll sideways.
+   The image itself comes from the app, as a rule for this same box (web, state/background.tsx).
+   Safari on a phone has no fixed backgrounds: the
+   head keeps the plain page colour there. A dialog has its own surface, and so have its heads. */
+@media not (prefers-reduced-transparency: reduce) {
+  .ui-shell[data-wallpaper] [data-sticky-head][data-stuck]:not([role="dialog"] *) {
+    --trace-sticky-fill: var(--ui-canvas);
+    --trace-sticky-rule: var(--ui-canvas);
+    border-image-outset: 2px 2px 1px 100vw;
+  }
+  @supports not (-webkit-touch-callout: none) {
+    .ui-shell[data-wallpaper] [data-sticky-head][data-stuck]:not([role="dialog"] *)::before {
+      content: "";
+      position: absolute;
+      inset: -2px -2px -1px -100vw;
+      z-index: var(--layer-behind);
+      pointer-events: none;
+    }
+  }
+  /* A page's own bar pins outside a transcript, where nothing lays the page colour beside it: it
+     covers its own box and no more, or the strip beside it would show the image twice. Its rule
+     lies on the image, not on the page colour under it. */
+  .ui-shell[data-wallpaper]
+    [data-sticky-head][data-stuck]:not(
+      [role="dialog"] *,
+      [data-slot="message-scroller-viewport"] *
+    ) {
+    background-color: var(--ui-canvas);
+  }
+  .ui-shell[data-wallpaper]
+    [data-sticky-head][data-stuck]:not(
+      [role="dialog"] *,
+      [data-slot="message-scroller-viewport"] *
+    )::before {
+    inset: 0 0 -1px;
+    border-bottom: inherit;
+  }
+}
+/* The lifted dock owns an opaque canvas and a copy of the viewport-aligned image. Its cards
+   reveal that image, never the conversation underneath, throughout the resize animation. */
+.ui-shell[data-wallpaper] [data-fullscreen] > [data-dock-content] {
+  background-color: var(--ui-canvas);
+}
+.ui-shell[data-wallpaper] [data-dock-content] > [data-wallpaper-layer] {
+  position: absolute;
+  background-attachment: fixed;
+}

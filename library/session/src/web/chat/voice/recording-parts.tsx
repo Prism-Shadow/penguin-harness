@@ -13,7 +13,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@prismshadow/penguin-kit";
-import { useMicrophoneLevels } from "@prismshadow/penguin-ui";
+import { useMicrophoneLevels } from "./microphone-levels";
 
 /** An open microphone, and the context that already reads it. */
 export interface Microphone {

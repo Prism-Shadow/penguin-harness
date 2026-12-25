@@ -14,6 +14,8 @@ import {
   contextualDockPage,
   dockPageId,
   usePageWorkspace,
+  LiveSize,
+  useLiveSize,
 } from "@prismshadow/penguin-web/internal";
 import { borrowedDockPanel, dockTabs, fullscreenDock, type DockPosition } from "./dock-state";
 import {
@@ -23,7 +25,6 @@ import {
   RESIZE_HANDLE_PX,
   usePanelWidthValue,
 } from "./use-panel-width";
-import { LiveSize, useLiveSize } from "@prismshadow/penguin-ui";
 import { DockOwnerProvider, type DockOwner } from "./dock-owner";
 import type { DockMount } from "./use-dock-mount";
 

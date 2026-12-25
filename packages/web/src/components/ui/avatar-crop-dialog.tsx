@@ -99,6 +99,7 @@ export function AvatarCropDialog({
           <DialogDescription>{S.profile.cropAvatarHint}</DialogDescription>
         </DialogHeader>
         <div className="flex flex-col items-center gap-3">
+          {/* ui-allow hand-box: the picture in it follows the hand, at the size the crop is computed for */}
           <div
             role="img"
             aria-label={S.profile.cropAvatarHint}

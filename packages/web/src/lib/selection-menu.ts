@@ -5,11 +5,22 @@
  * keyboard asked for it, and what an excerpt becomes once it is added to the conversation.
  * Kept free of the DOM so they can be tested in this package's node-only vitest environment.
  */
-import { isLongPressPointer, type AnchorRect } from "@prismshadow/penguin-ui";
-
 import type { ExcerptReference } from "./workspace-tree";
 import { takesSelectionCopy } from "./selection-copy";
 import type { SelectionCopyRequest } from "./selection-copy";
+
+/** Viewport-space box a menu is placed against. */
+export interface AnchorRect {
+  top: number;
+  bottom: number;
+  left: number;
+  right: number;
+}
+
+/** Only touch and pen press-and-hold; a mouse has a secondary button and uses it. */
+export function isLongPressPointer(pointerType: string): boolean {
+  return pointerType === "touch" || pointerType === "pen";
+}
 
 /**
  * What the rules need to know about a gesture and the selection it found: the copy rule's

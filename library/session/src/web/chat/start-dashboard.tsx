@@ -59,7 +59,7 @@ export function StartDashboard({
     // `ui-start`: the whole start page, the composer included (the theme hook).
     <div
       data-prompt-input-room=""
-      className="group/start ui-start relative flex min-h-0 flex-1 flex-col"
+      className="ui-start has-[[data-composer-list]]:[--beside-list:hidden] has-[[data-composer-list]]:[--beside-list-opacity:0] relative flex min-h-0 flex-1 flex-col"
     >
       {/* The conversation's transcript before its first message: the region a conversation
           scrolls in, holding the brand and the quick starts, centred in the room

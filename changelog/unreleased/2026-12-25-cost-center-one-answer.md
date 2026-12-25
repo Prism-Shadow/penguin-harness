@@ -15,7 +15,6 @@ The Cost Center opens with one figure, what the chosen time cost, over one chart
 - One chart takes the place of four. Two switches say what it counts (cost, Tokens or requests) and how it is split: by Agent, by model, and for Tokens by kind. With requests, the success rate is drawn too.
 - The chart shows every day of the range, also those without use. How wide a bar is goes by the number of bars and no longer by the room: 24 hours in a wide window are fuller than before, 14 days on a phone thinner.
 - Under it, Agents or models stand in order of cost, with their requests, success rate and Tokens. A line marks where those begin that the chart draws together as "others".
-- On a narrow page a long model name is cut in the middle, so the version at its end stays readable.
 - As the sidebar folds, the figures, the switches and the chart keep their height, and the figures their size.
 - When the filters hide all use, one button clears them. A project that was never used says so.
 - Errors appear only when there are any.

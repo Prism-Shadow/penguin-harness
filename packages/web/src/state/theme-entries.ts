@@ -18,8 +18,8 @@ import {
   type ThemeModeName,
   type ThemePackManifest,
   type ThemePackSwatch,
-} from "@prismshadow/penguin-ui";
-import { themePackHref } from "@prismshadow/penguin-ui/boot";
+} from "@prismshadow/penguin-kit/themes";
+import { themePackHref } from "@prismshadow/penguin-kit/boot";
 import { S } from "../lib/strings";
 import type { Locale } from "./locale";
 

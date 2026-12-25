@@ -186,32 +186,29 @@ export default function FilterSidebarBlock() {
               </EmptyContent>
             </Empty>
           ) : (
-            // Out by a row's own padding, so that names stand under the title.
-            <div className="-mx-3">
-              <ItemGroup>
-                {results.map((m, i) => (
-                  <React.Fragment key={m.id}>
-                    {i > 0 ? <ItemSeparator /> : null}
-                    <Item>
-                      <ItemMedia>
-                        <ModelSelectorLogo provider={m.provider}>
-                          {m.provider === "Local" ? <MonitorIcon /> : brandMark(m.provider)}
-                        </ModelSelectorLogo>
-                      </ItemMedia>
-                      <ItemContent>
-                        <ItemTitle>{m.name}</ItemTitle>
-                        <ItemDescription>{m.note[lang]}</ItemDescription>
-                        <MetaLine>
-                          <MetaLineItem>{t.providerName(m.provider)}</MetaLineItem>
-                          <MetaLineItem>{t.context(m.context)}</MetaLineItem>
-                          <MetaLineItem>{m.caps.map((c) => t.caps[c]).join(t.comma)}</MetaLineItem>
-                        </MetaLine>
-                      </ItemContent>
-                    </Item>
-                  </React.Fragment>
-                ))}
-              </ItemGroup>
-            </div>
+            <ItemGroup flush>
+              {results.map((m, i) => (
+                <React.Fragment key={m.id}>
+                  {i > 0 ? <ItemSeparator /> : null}
+                  <Item>
+                    <ItemMedia>
+                      <ModelSelectorLogo provider={m.provider}>
+                        {m.provider === "Local" ? <MonitorIcon /> : brandMark(m.provider)}
+                      </ModelSelectorLogo>
+                    </ItemMedia>
+                    <ItemContent>
+                      <ItemTitle>{m.name}</ItemTitle>
+                      <ItemDescription>{m.note[lang]}</ItemDescription>
+                      <MetaLine>
+                        <MetaLineItem>{t.providerName(m.provider)}</MetaLineItem>
+                        <MetaLineItem>{t.context(m.context)}</MetaLineItem>
+                        <MetaLineItem>{m.caps.map((c) => t.caps[c]).join(t.comma)}</MetaLineItem>
+                      </MetaLine>
+                    </ItemContent>
+                  </Item>
+                </React.Fragment>
+              ))}
+            </ItemGroup>
           )}
         </PageFrame>
       </SidebarInset>

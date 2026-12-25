@@ -22,8 +22,8 @@ import { createElement as h } from "react";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router";
 import type { MeResponse, ThemePackDto } from "@prismshadow/penguin-server/api";
-import { BUILTIN_PACKS, builtinPack, toastStore, type ThemeId } from "@prismshadow/penguin-ui";
-import { THEME_STORAGE_KEYS } from "@prismshadow/penguin-ui/boot";
+import { BUILTIN_PACKS, builtinPack, type ThemeId } from "@prismshadow/penguin-kit/themes";
+import { THEME_STORAGE_KEYS } from "@prismshadow/penguin-kit/boot";
 import { AppearancePage as AppearanceSection } from "@prismshadow/penguin-library-setting/web/appearance-page";
 import { ThemePacksSection } from "@prismshadow/penguin-library-setting/web/theme-packs-section";
 import { publishUserEvent } from "../src/lib/amsp/user-events";
@@ -47,6 +47,7 @@ import {
 } from "./helpers/dom";
 import { apiError, json, stubFetch, type FetchRequest } from "./helpers/fetch";
 import { SignedIn } from "./helpers/signed-in";
+import { hearToasts } from "./helpers/toasts";
 
 const T = en.settings.themePacks;
 /** The built-in packs' names as the screen shows them, in the order every theme list puts first. */
@@ -184,7 +185,7 @@ const nameOf = (radio: Element) =>
 /** The pack rows' names, in order: the text the row's name line shows. */
 const rowNames = () =>
   [...document.querySelectorAll<HTMLElement>("[data-pack-id]")].map((el) => el.textContent);
-const toasts = () => toastStore.getState().items.map((t) => [t.kind, t.text]);
+let toasts: ReturnType<typeof hearToasts>;
 const zip = (bytes = 4) =>
   new File([new Uint8Array(bytes)], "ink.zip", { type: "application/zip" });
 const fileInput = () => document.querySelector<HTMLInputElement>('input[type="file"]');
@@ -193,7 +194,7 @@ describe("theme packs in Settings", () => {
   beforeAll(() => setActiveStrings(en));
   afterAll(() => setActiveStrings(zh));
   beforeEach(() => {
-    toastStore.setState({ items: [] });
+    toasts = hearToasts();
     localStorage.setItem("penguin.lang", "en");
     vi.stubGlobal("matchMedia", () => ({
       matches: false,
@@ -320,7 +321,7 @@ describe("theme packs in Settings", () => {
     await pickFile(fileInput()!, zip(16 * 1024 * 1024 + 1));
     expect(s.requests.filter((r) => r.method === "POST").length).toBe(posts);
     expect(told()).toBe(T.tooLarge);
-    expect(toasts()).toEqual([]);
+    expect(toasts).toEqual([]);
   });
 
   it("keeps the rows as they are while the list is read again, and a page opened meanwhile joins the read", async () => {

@@ -47,10 +47,12 @@ import {
   SelectValue,
   Spinner,
   Textarea,
+  toast,
+  useFormDraft,
+  useGuardedClose,
 } from "@prismshadow/penguin-kit";
 import { CircleAlertIcon, KeyRoundIcon, PlugIcon } from "lucide-react";
 import type { Failure } from "@prismshadow/penguin-web/internal";
-import { toastSuccess, useFormDraft, useGuardedClose } from "@prismshadow/penguin-ui";
 
 import * as api from "@prismshadow/penguin-web/internal";
 import {
@@ -102,6 +104,8 @@ function TextField({
   placeholder?: string;
   rows?: number;
   inputMode?: ComponentProps<"input">["inputMode"];
+  /** While the dialog saves: it closes on the answer, over anything typed meanwhile. */
+  readOnly?: boolean;
 }) {
   const id = useId();
   const described = [hint ? `${id}-hint` : null, error ? `${id}-error` : null]
@@ -293,7 +297,7 @@ export function McpServerDialog({
     setSaveFirst(false);
     try {
       const res = await api.testAgentMcpServer(projectId, agentId, tested.server, machineId);
-      if (res.ok) toastSuccess(S.agent.mcpTestOk(res.tools?.length ?? 0, res.latencyMs));
+      if (res.ok) toast.success(S.agent.mcpTestOk(res.tools?.length ?? 0, res.latencyMs));
       else if (res.saveFirst === true) setSaveFirst(true);
       // The report carries the server's words masked: a stdio child can print its command
       // line, a URL or an environment value.
@@ -363,6 +367,7 @@ export function McpServerDialog({
                 aria-labelledby={transportId}
                 className="w-full"
                 value={draft.transport}
+                disabled={busy}
                 onValueChange={(v) => {
                   const next = transportOptions.find((o) => o.value === v);
                   if (next !== undefined) patch({ transport: next.value });
@@ -377,6 +382,7 @@ export function McpServerDialog({
               <FieldDescription>{transportHints[draft.transport]}</FieldDescription>
             </Field>
             <TextField
+              readOnly={busy}
               label={S.agent.mcpName}
               required
               hint={S.agent.mcpNameHint}
@@ -388,6 +394,7 @@ export function McpServerDialog({
             {draft.transport === "stdio" ? (
               <>
                 <TextField
+                  readOnly={busy}
                   label={S.agent.mcpCommand}
                   required
                   error={errorOf("command")}
@@ -396,6 +403,7 @@ export function McpServerDialog({
                   placeholder="npx"
                 />
                 <TextField
+                  readOnly={busy}
                   multiline
                   label={S.agent.mcpArgs}
                   optional
@@ -406,6 +414,7 @@ export function McpServerDialog({
                   placeholder={"-y\n@modelcontextprotocol/server-filesystem\n."}
                 />
                 <TextField
+                  readOnly={busy}
                   multiline
                   label={S.agent.mcpEnv}
                   optional
@@ -417,6 +426,7 @@ export function McpServerDialog({
                   placeholder="API_TOKEN=..."
                 />
                 <TextField
+                  readOnly={busy}
                   label={S.agent.mcpCwd}
                   optional
                   hint={S.agent.mcpCwdHint}
@@ -427,6 +437,7 @@ export function McpServerDialog({
             ) : (
               <>
                 <TextField
+                  readOnly={busy}
                   label={S.agent.mcpUrl}
                   required
                   error={errorOf("url")}
@@ -435,6 +446,7 @@ export function McpServerDialog({
                   placeholder="https://example.com/mcp"
                 />
                 <TextField
+                  readOnly={busy}
                   multiline
                   label={S.agent.mcpHeaders}
                   optional
@@ -453,6 +465,7 @@ export function McpServerDialog({
               <Select
                 items={permissionOptions.map((o) => ({ value: o.value, label: o.triggerLabel }))}
                 value={draft.permission}
+                disabled={busy}
                 onValueChange={(v) => {
                   const next = permissionOptions.find((o) => o.value === v);
                   if (next !== undefined) patch({ permission: next.value });
@@ -487,6 +500,7 @@ export function McpServerDialog({
             <div className="flex flex-col gap-2">
               <div className="grid grid-cols-1 items-start gap-3 sm:grid-cols-3">
                 <TextField
+                  readOnly={busy}
                   label={S.agent.mcpConnectTimeout}
                   error={errorOf("connectTimeoutMs")}
                   value={draft.connectTimeoutMs}
@@ -494,6 +508,7 @@ export function McpServerDialog({
                   onChange={(e) => patch({ connectTimeoutMs: e.target.value })}
                 />
                 <TextField
+                  readOnly={busy}
                   label={S.agent.toolTimeout}
                   error={errorOf("timeoutMs")}
                   value={draft.timeoutMs}
@@ -501,6 +516,7 @@ export function McpServerDialog({
                   onChange={(e) => patch({ timeoutMs: e.target.value })}
                 />
                 <TextField
+                  readOnly={busy}
                   label={S.agent.toolMaxOutput}
                   error={errorOf("maxOutputLength")}
                   value={draft.maxOutputLength}

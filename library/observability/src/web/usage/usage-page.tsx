@@ -191,9 +191,11 @@ function UsageOverview() {
   // preset (7/30/90 days), or a custom from/to pair — plus the time-series
   // precision. A range change keeps the precision when the new preset still
   // offers it, otherwise snaps to the preset's default.
-  const [preset, setPreset] = useState<RangePreset>("7d");
-  const [from, setFrom] = useState(() => presetRange("7d", new Date()).from);
-  const [to, setTo] = useState(() => presetRange("7d", new Date()).to);
+  // A link says how far back its own figure counts (`?range=30d`), and the page opens there.
+  const opened = searchParams.get("range") === "30d" ? "30d" : "7d";
+  const [preset, setPreset] = useState<RangePreset>(opened);
+  const [from, setFrom] = useState(() => presetRange(opened, new Date()).from);
+  const [to, setTo] = useState(() => presetRange(opened, new Date()).to);
   const applyRange = (nextPreset: RangePreset, nextFrom: string, nextTo: string) => {
     setPreset(nextPreset);
     setFrom(nextFrom);

@@ -14,7 +14,8 @@
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createElement as h } from "react";
-import { hasUnsaved, toastStore } from "@prismshadow/penguin-ui";
+import { hasUnsaved } from "@prismshadow/penguin-kit";
+import { toastStore } from "@prismshadow/penguin-ui";
 import { setActiveStrings, zh, en } from "@prismshadow/penguin-web/internal";
 import { VaultTab } from "@prismshadow/penguin-library-agent/web/agents/vault-tab";
 import {

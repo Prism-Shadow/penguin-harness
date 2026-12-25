@@ -87,7 +87,7 @@ describe("a low panel's line", () => {
 });
 
 describe("the closed panel's button", () => {
-  const marked = () => all("button:has([data-corner-status='pending'])");
+  const marked = () => all("button:has([data-slot='corner-mark'] [data-status='pending'])");
 
   it("wears the mark of a subagent that waits, and goes to its question", async () => {
     const onShow = vi.fn();

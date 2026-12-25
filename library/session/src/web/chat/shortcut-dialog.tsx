@@ -13,8 +13,9 @@ import {
   FieldLabel,
   Input,
   Textarea,
+  useFormDraft,
+  useGuardedClose,
 } from "@prismshadow/penguin-kit";
-import { useFormDraft, useGuardedClose } from "@prismshadow/penguin-ui";
 import { S } from "@prismshadow/penguin-web/internal";
 import { SHORTCUT_PROMPT_MAX, SHORTCUT_TITLE_MAX, type ShortcutDraft } from "./user-shortcuts";
 

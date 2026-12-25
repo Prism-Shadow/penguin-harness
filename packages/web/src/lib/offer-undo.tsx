@@ -13,7 +13,7 @@
  * worked shows in the thing coming back.
  */
 import { toast } from "@prismshadow/penguin-kit";
-import { hasEscLayers } from "@prismshadow/penguin-ui";
+import { hasEscLayers } from "./esc-layers";
 
 import { CommandKbd } from "../components/ui/chord-kbd";
 import { kitLayerOverPage } from "./kit-layers";

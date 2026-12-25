@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:7db2c5147d68 */}
+{/* en: sha256:25ae527d954a */}
 
 
 <ComponentPreview name="tree-demo" />
@@ -74,6 +74,7 @@ Tree
 | `expanded`         | `string[]`                     | -       | 展开的分支。与 `onExpandedChange` 一起传入。 |
 | `defaultExpanded`  | `string[]`                     | `[]`    | 初始展开的分支。                    |
 | `onExpandedChange` | `(expanded: string[]) => void` | -       | 分支展开或收起时调用。          |
+| `foldable`         | `boolean`                      | `true`  | 传 `false` 时所有分组始终展开，不画箭头，点击父节点只会选中它。 |
 | `aria-label`       | `string`                       | -       | 树的无障碍名称。                    |
 
 ### TreeItem
@@ -89,6 +90,8 @@ Tree
 行本身。接受 `<div>` 的 props；在 `onClick` 里调用 `event.preventDefault()` 可以阻止选中。
 
 拖动时，将目标行的 `dropTarget` 设为 `true` 即可突出显示它。松开或取消拖动时清除这个值。这个标记不会改变选中项或展开分支。
+
+右键菜单打开时，在对应的行上设 `marked`。
 
 ### TreeGroup
 

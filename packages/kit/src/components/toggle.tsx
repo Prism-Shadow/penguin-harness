@@ -19,6 +19,8 @@ const toggleVariants = cva(
         default: "pk-toggle-size-default",
         sm: "pk-toggle-size-sm",
         lg: "pk-toggle-size-lg",
+        icon: "pk-toggle-size-icon",
+        "icon-sm": "pk-toggle-size-icon-sm",
       },
     },
     defaultVariants: {

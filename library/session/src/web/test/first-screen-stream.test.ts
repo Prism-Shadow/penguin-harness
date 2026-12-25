@@ -26,6 +26,7 @@ import {
   approvalKey,
   type ChatItem,
   type TaskStats,
+  LiveSize,
 } from "@prismshadow/penguin-web/internal";
 import {
   MessageItems,
@@ -38,7 +39,6 @@ import {
   initialScreenRange,
 } from "@prismshadow/penguin-library-session/web/chat/transcript-rows";
 import { ConversationOutline } from "@prismshadow/penguin-library-session/web/chat/conversation-outline";
-import { LiveSize } from "@prismshadow/penguin-ui";
 import { useMainChatActions } from "@prismshadow/penguin-library-session/web/chat/session/main-chat-actions";
 import { mount, unmountAll } from "@prismshadow/penguin-web/test-helpers/dom";
 import { memoryStorage, stubLocalStorage } from "@prismshadow/penguin-web/test-helpers/storage";

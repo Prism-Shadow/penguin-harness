@@ -12,12 +12,6 @@ import {
   type RefObject,
 } from "react";
 import { Markdown, type MarkdownOptions } from "@prismshadow/penguin-kit";
-import {
-  pinArrivals,
-  rehypeStreamArrivals,
-  useStreamReveal,
-  useStreamStyle,
-} from "@prismshadow/penguin-ui";
 import { documentGrammar, renderDocumentFence } from "@prismshadow/penguin-web/internal";
 import { useReplyParts, type TranscriptFollowing } from "./reply-parts";
 import {
@@ -27,6 +21,9 @@ import {
   useSessionUiContext,
   writeRowDisclosure,
 } from "./session-ui-state";
+import { pinArrivals, rehypeStreamArrivals } from "./stream/stream-arrivals";
+import { useStreamStyle } from "./stream/stream-style";
+import { useStreamReveal } from "./stream/use-stream-reveal";
 
 type BlockPluginsCache = Map<
   number,
@@ -73,8 +70,8 @@ export const ReplyMarkdown = memo(function ReplyMarkdown({
   // the stream at once), that runs once: the attribute goes when it has played, and that is kept
   // with the conversation, whose page unmounts when it is left, so a return to one still streaming
   // does not play it again. A fading theme reveals by the run and a
-  // typewriter theme by the character instead: the attribute stays, for the reader sheet, and the
-  // UI package's `ui-reveal` leaves those replies alone (theme.css).
+  // typewriter theme by the character instead: the attribute stays, for the reader sheet
+  // (packages/kit/src/styles/reader.css), which fades the block of an `instant` theme alone.
   const arriving = live || settling || arrivals.length > 0;
   const uiCtx = useSessionUiContext();
   const [opening] = useState(() => streaming && painted?.current === false);
@@ -222,7 +219,8 @@ export const ReplyMarkdown = memo(function ReplyMarkdown({
       className="my-3"
       data-reveal={revealAttr}
       onAnimationEnd={(event: AnimationEvent<HTMLDivElement>) => {
-        if (event.target !== event.currentTarget || event.animationName !== "ui-reveal") return;
+        // The reply's own box has one animation, its arrival; its words' are their own elements'.
+        if (event.target !== event.currentTarget) return;
         setBlockRevealed(true);
         writeRowDisclosure(uiCtx, persistKey, true);
       }}

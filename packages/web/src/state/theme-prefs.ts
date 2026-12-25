@@ -7,7 +7,7 @@
  * Every key and every value list comes from the shared UI package, which also owns the boot
  * script: the first frame and the running app then cannot disagree about a stored value.
  */
-import { ACCENT_PRESET_IDS, INITIAL_THEME_ID, isThemeId } from "@prismshadow/penguin-ui";
+import { ACCENT_PRESET_IDS, INITIAL_THEME_ID, isThemeId } from "@prismshadow/penguin-kit/themes";
 
 import {
   FONT_CJK_OPTIONS,
@@ -23,7 +23,7 @@ import {
   type FontMono,
   type TextSize,
   type ThemeAttributes,
-} from "@prismshadow/penguin-ui/boot";
+} from "@prismshadow/penguin-kit/boot";
 import type { ThemeEntry } from "./theme-entries";
 
 export type { FontCjk, FontLatin, TextSize };
@@ -46,8 +46,11 @@ export const TERMINAL_THEME_KEY = "penguin.terminal.theme";
 export const TOOL_ALIASES_KEY = "penguin.toolAliases";
 /** The conversation activity display mode's cached key. */
 export const ACTIVITY_DISPLAY_MODE_KEY = "penguin.activityDisplayMode";
+/** How a conversation shows what the Agent did between two texts: folded to one line by default. */
+export type ActivityDisplayMode = "standard" | "expanded" | "compact";
+export const DEFAULT_ACTIVITY_DISPLAY_MODE: ActivityDisplayMode = "compact";
 /** A cached or synced display mode; anything this build does not know (a newer build's) reads as null. */
-export function activityDisplayModeValue(value: unknown) {
+export function activityDisplayModeValue(value: unknown): ActivityDisplayMode | null {
   return value === "standard" || value === "expanded" || value === "compact" ? value : null;
 }
 

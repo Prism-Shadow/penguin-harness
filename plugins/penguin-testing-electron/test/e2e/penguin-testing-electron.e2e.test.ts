@@ -70,22 +70,15 @@ describe.skipIf(!available)("penguin-testing-electron e2e", () => {
     }
   }, 120_000);
 
-  it("opens the Settings dialog on the Plugins page through the helper", async () => {
+  it("opens Settings from the window as it starts, and one of its pages", async () => {
     const driver = await import("../../src/driver.js");
-    const sample = path.join(import.meta.dirname, "sample-plugin");
-
     const harness = await driver.launchHarness({ lang: "en" });
     try {
-      // A plugin's config cards live on that page once the plugin is active — the path a
-      // plugin author's UI-contribution assertions start from. The install is the same
-      // force-free shape a test of a non-shipped plugin uses.
-      const name = await driver.installPlugin(harness, sample);
-      await driver.waitForActive(harness, name);
-
-      await driver.openSettings(harness, { section: "plugins" });
-      await expect(harness.window.getByRole("dialog", { name: "Settings" })).toBeVisible();
+      await driver.openSettings(harness);
+      expect(new URL(harness.window.url()).pathname).toMatch(/^\/settings\//);
+      await driver.openSettings(harness, { page: "access" });
       await expect(
-        harness.window.getByRole("heading", { name: /^(Plugin sources|Plugins)\b/ }),
+        harness.window.getByRole("heading", { level: 1, name: "Agent access" }),
       ).toBeVisible();
     } finally {
       await driver.closeHarness(harness);

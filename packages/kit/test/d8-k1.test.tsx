@@ -28,13 +28,14 @@ describe("chart axis ticks (d8 K1-01)", () => {
 describe("muted shapes on a hovered EntityCard (d8 K1-02, DN)", () => {
   it("lays the card's hover wash over the icon tile and secondary badges, under hover: hover", () => {
     expect(css).toMatch(
-      /@media \(hover: hover\) \{\n\s*\.pk-entity-card:has\(\.pk-entity-card-link\):hover:not\(:active\) :is\(\.pk-entity-card-media-variant-icon, \.pk-badge-variant-secondary\) \{\n\s*box-shadow: inset 0 0 0 100vmax var\(--accent\);/
+      // `--pk-wash` is set on a card with a stretched title alone (below).
+      /@media \(hover: hover\) \{\n\s*\.pk-entity-card:hover:not\(:active\) :is\(\.pk-entity-card-media-variant-icon, \.pk-badge-variant-secondary\) \{\n\s*--tw-inset-shadow: inset 0 0 0 100vmax var\(--pk-wash, transparent\);/
     )
   })
 
   it("keeps the card's own hover wash and the tile's base fill", () => {
     // The wash is an inset shadow on the card, so it fades with the shadow (motion wave, K2).
-    expect(css).toMatch(/\.pk-item\[data-interactive\] \{\n\s*@apply relative shadow-none /)
+    expect(css).toMatch(/\.pk-item\[data-interactive\] \{\n\s*@apply relative shadow-none;/)
     expect(css).toMatch(/--tw-inset-shadow: inset 0 0 0 100vmax var\(--pk-wash, transparent\);[\s\S]*?&:hover \{\n\s*--pk-wash: var\(--accent\);/)
     expect(rule(".pk-entity-card-media-variant-icon")).toContain("bg-muted")
   })

@@ -4,13 +4,18 @@
  * kind starts checked on each opening; the confirm stays disabled while none is.
  */
 import { useEffect, useId, useState } from "react";
-import { Checkbox, Field, FieldGroup, FieldLabel } from "@prismshadow/penguin-kit";
-import { toastSuccess } from "@prismshadow/penguin-ui";
+import {
+  Checkbox,
+  ConfirmDialog,
+  Field,
+  FieldGroup,
+  FieldLabel,
+  toast,
+} from "@prismshadow/penguin-kit";
 import * as api from "./api";
 import type { BuiltinBrowserStorage } from "./api";
 import { apiErrorText, toastApiError } from "@prismshadow/penguin-web-plugin";
 import { browserState } from "./browser-store";
-import { ConfirmDialog } from "./browser-kit";
 import { S } from "./strings";
 
 type ClearKind = BuiltinBrowserStorage | "history";
@@ -60,7 +65,7 @@ export function ClearDataDialog({ open, onClose }: { open: boolean; onClose: () 
           ...(projectId === null ? {} : { projectId }),
         });
       if (chosen.has("history")) await api.clearBuiltinBrowserHistory();
-      toastSuccess(S.builtinBrowser.clearDone);
+      toast.success(S.builtinBrowser.clearDone);
       onClose();
     } catch (err) {
       toastApiError(err, { text: S.builtinBrowser.clearFailed(apiErrorText(err)) });
@@ -72,15 +77,15 @@ export function ClearDataDialog({ open, onClose }: { open: boolean; onClose: () 
   return (
     <ConfirmDialog
       open={open}
+      variant="destructive"
       title={S.builtinBrowser.clearTitle}
+      description={S.builtinBrowser.clearBody}
       onClose={onClose}
       onConfirm={() => void run()}
       confirmLabel={S.builtinBrowser.clearConfirm}
-      cancelLabel={S.common.cancel}
       confirmDisabled={chosen.size === 0}
       busy={busy}
     >
-      <p>{S.builtinBrowser.clearBody}</p>
       <FieldGroup className="gap-3">
         {KINDS.map((kind) => (
           <Field key={kind} orientation="horizontal">

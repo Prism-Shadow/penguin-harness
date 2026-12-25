@@ -46,9 +46,10 @@ import {
   EmptyHeader,
   EmptyMedia,
   EmptyTitle,
+  cn,
+  toast,
 } from "@prismshadow/penguin-kit";
 import { BotOffIcon } from "lucide-react";
-import { toastSuccess } from "@prismshadow/penguin-ui";
 
 import * as api from "@prismshadow/penguin-web/internal";
 import {
@@ -80,6 +81,7 @@ import { prepareNewChatDraft } from "@prismshadow/penguin-web/internal-hub";
 
 import { ConfirmDialog, Loading, PageColumn } from "./kit-parts";
 
+import { PartActionPlace } from "./part-action";
 import { PluginsTab } from "./plugins-tab";
 
 import { AgentConversations } from "./agent-conversations";
@@ -277,6 +279,8 @@ export function AgentSettingsPage() {
   }, [load, switchedAway]);
 
   const [asking, setAsking] = useState(false);
+  /** Where the part on screen puts the button that adds to it. */
+  const [actionPlace, setActionPlace] = useState<HTMLElement | null>(null);
   const top = useRef<HTMLDivElement>(null);
   const retried = useRef(false);
   const retry = async () => {
@@ -303,7 +307,7 @@ export function AgentSettingsPage() {
 
   /** Config reset succeeded: the whole system_config.yaml was replaced, so reload every tab's data (and the list's tool counts). */
   const onConfigReset = useCallback(() => {
-    toastSuccess(S.agent.resetConfigDone);
+    toast.success(S.agent.resetConfigDone);
     void load();
     void reloadAgents();
   }, [load, reloadAgents]);
@@ -339,7 +343,7 @@ export function AgentSettingsPage() {
           update.agentsMd === undefined &&
           Object.keys(changed).length === 1 &&
           changed.compaction !== undefined;
-        toastSuccess(compactionOnly ? S.agent.savedTakesEffectNow : S.agent.savedTakesEffect);
+        toast.success(compactionOnly ? S.agent.savedTakesEffectNow : S.agent.savedTakesEffect);
         // Name/description changes affect the breadcrumb and list display, an author change
         // moves the card to another group, and a builtin-tools change moves its tool count.
         if (
@@ -426,14 +430,24 @@ export function AgentSettingsPage() {
           </PageHeaderContent>
         </PageHeader>
         {part !== null ? (
-          <SettingsHero className={machineLabel === null ? "pb-1" : "pt-2 pb-1"}>
-            <SettingsHeroTitle>{part}</SettingsHeroTitle>
-          </SettingsHero>
+          <div
+            className={cn(
+              "flex flex-wrap items-center gap-x-4 gap-y-2 pb-1 max-md:pt-3",
+              machineLabel !== null && "pt-2",
+            )}
+          >
+            <SettingsHero className="min-w-0 grow">
+              <SettingsHeroTitle>{part}</SettingsHeroTitle>
+            </SettingsHero>
+            {/* As high as a button, so that every part's title stands at the same height. Under the
+                title where both don't fit: a title is never broken in a word for it. */}
+            <div ref={setActionPlace} className="ms-auto min-h-7 shrink-0" />
+          </div>
         ) : (
           data === null && <h1 className="sr-only">{title}</h1>
         )}
       </div>
-      {content}
+      <PartActionPlace value={actionPlace}>{content}</PartActionPlace>
     </PageColumn>
   );
   const facts = data?.config ?? listed;
@@ -637,7 +651,7 @@ function OverviewTab({
       const res = await api.kernelUpdateAgentConfig(projectId, agentId, machineId);
       setKernelOpen(false);
       setKernelResult(res);
-      toastSuccess(S.agent.kernelUpdateDone(res.kernelVersion, res.advanced.length));
+      toast.success(S.agent.kernelUpdateDone(res.kernelVersion, res.advanced.length));
       onKernelUpdated();
     } catch (e) {
       toastApiError(e);

@@ -1,7 +1,7 @@
 ---
 name: penguin-testing-electron
 description: "Drive a real harness desktop shell (Electron) end to end from the shell: launch the current checkout or a given build, set the instance up from the current harness's config and vault, install the plugin under test, run its test-unit modules inside the shell, and remove them afterwards. Use it to verify that a plugin's UI contributions and registered capabilities actually work in a real shell."
-version: 2026.12.24.1
+version: 2026.12.25.1
 ---
 
 # Penguin testing (Electron)
@@ -73,10 +73,10 @@ const name = await installPlugin(harness, "plugins/my-plugin", { force: true });
 await waitForActive(harness, name, { timeoutMs: 15_000 });
 // ... drive harness.window with Playwright, remove and install others on the same shell ...
 
-// A plugin's config cards live on the Settings dialog's Plugins page; the helper opens the
-// shell's own path there — the account menu's Settings row, then the rail's Plugins row.
-await openSettings(harness, { section: "plugins" });
-const card = harness.window.getByRole("heading", { name: "My plugin" });
+// A plugin's options are a page of Settings. The helper opens it by its address, so it works in
+// both languages. Other pages: appearance, chat, keyboard, account, access, storage, server, general.
+await openSettings(harness, { page: `plugins/${name}` });
+const heading = harness.window.getByRole("heading", { level: 1, name: "My plugin" });
 
 await removePlugin(harness, name);
 await closeHarness(harness);

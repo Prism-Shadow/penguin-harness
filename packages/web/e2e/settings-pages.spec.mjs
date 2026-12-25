@@ -322,6 +322,8 @@ for (const late of ["nothing", "the list of Projects"])
       judged += rows.seen;
       faults.push(...rows.faults.map((fault) => `${path}: ${fault}`));
     }
+    // The next spec on this server finds the account's language as it was.
+    await setAccountPrefs(page.request, { lang: null });
     expect(faults).toEqual([]);
     // Some pages have no row here (no archived chats); the others have many.
     expect(judged).toBeGreaterThan(PAGES.length * 3);

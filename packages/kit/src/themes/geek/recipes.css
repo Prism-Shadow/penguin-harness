@@ -1,0 +1,11 @@
+/**
+ * What Console says beside its values: a window without a corner, and a floating dock ruled off by
+ * one hairline.
+ */
+:root[data-theme="geek"] .ui-shell {
+  background-color: var(--ui-shell-field);
+  border-radius: 0;
+}
+:root[data-theme="geek"] .ui-shell > [data-slot="dock"] {
+  border-inline-start: var(--ui-border-w) solid var(--ui-shell-line);
+}

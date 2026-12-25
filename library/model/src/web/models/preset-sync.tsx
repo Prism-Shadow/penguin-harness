@@ -26,8 +26,8 @@ import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
+  toast,
 } from "@prismshadow/penguin-kit";
-import { toastInfo, toastSuccess } from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
 import { S, toastApiError } from "@prismshadow/penguin-web/internal";
 import { type DialogPresenceProps } from "@prismshadow/penguin-library-workspace/web/dialog-presence";
@@ -56,9 +56,9 @@ export async function runPresetSync(host: PresetSyncHost, mode: PresetSyncMode):
   try {
     const res = await api.syncPresets(host.projectId, { mode });
     host.adopt(res);
-    if (mode === "restore") toastSuccess(S.models.restoredDefaults);
-    else if (res.added > 0) toastSuccess(S.models.presetsAdded(res.added));
-    else toastInfo(S.models.presetsNone);
+    if (mode === "restore") toast.success(S.models.restoredDefaults);
+    else if (res.added > 0) toast.success(S.models.presetsAdded(res.added));
+    else toast.info(S.models.presetsNone);
   } catch (e) {
     toastApiError(e);
   } finally {

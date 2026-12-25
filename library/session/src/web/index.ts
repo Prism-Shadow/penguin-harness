@@ -47,7 +47,6 @@ export {
   createStreamFollow,
   dispatchChatDefaultsChanged,
   draftKey,
-  layoutTopology,
   loadDraft,
   machineAway,
   onPageLeave,

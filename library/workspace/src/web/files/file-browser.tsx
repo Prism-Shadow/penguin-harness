@@ -13,9 +13,11 @@
 import { useMemo, type ReactNode } from "react";
 import type { Components } from "react-markdown";
 import {
+  Card,
   CodeBlock,
   CodeBlockContent,
   CodeBlockLine,
+  DocumentFrame,
   Empty,
   EmptyHeader,
   EmptyTitle,
@@ -23,17 +25,17 @@ import {
   useHighlightedCode,
 } from "@prismshadow/penguin-kit";
 import { DownloadIcon } from "lucide-react";
-import {
-  bodyWithoutFrontmatter,
-  languageForFileName,
-  useMarkdownReader,
-} from "@prismshadow/penguin-ui";
 
 import { FileTree, type FileTreeRow } from "./file-tree";
 import { FilesAction, FilesPath } from "./frame";
 import { MediaPreview } from "./media-preview";
 import { PREVIEW_IMAGE } from "./preview-pane";
 import { FileDocument, ReaderFindBar, ReaderTools } from "./reader-tools";
+import {
+  bodyWithoutFrontmatter,
+  languageForFileName,
+  useMarkdownReader,
+} from "@prismshadow/penguin-web/internal";
 import { TreeSkeleton } from "./tree-pane";
 
 /** A reference naming a scheme of its own (`https:`, `mailto:`) points outside the browsed files. */
@@ -220,13 +222,7 @@ export function FileBrowser<Row extends FileTreeRow>({
       );
     }
     if (preview.kind === "pdf") {
-      return (
-        <iframe
-          src={preview.url}
-          title={preview.name}
-          className="h-[50vh] w-full rounded-md border"
-        />
-      );
+      return <DocumentFrame src={preview.url} title={preview.name} />;
     }
     if ((preview.kind === "video" || preview.kind === "audio") && preview.url !== undefined) {
       return (
@@ -250,11 +246,11 @@ export function FileBrowser<Row extends FileTreeRow>({
   };
 
   return (
-    <div className="grid grid-cols-1 overflow-hidden rounded-lg border md:grid-cols-[220px_minmax(0,1fr)]">
+    <Card className="grid grid-cols-1 gap-0 py-0 md:grid-cols-[14rem_minmax(0,1fr)]">
       {/* Both panes scroll on their own inside fixed heights, so whatever the host draws above
           the browser stays put while a file is read. */}
       <aside className="border-b md:border-e md:border-b-0">
-        <div className="max-h-44 overflow-y-auto p-1 md:max-h-[50vh]">
+        <div className="max-h-44 overflow-y-auto p-1 md:max-h-96">
           {treeError !== null && <p className="px-3 py-2 text-xs text-destructive">{treeError}</p>}
           {rows.length === 0 && treeLoading && treeError === null && <TreeSkeleton rows={3} />}
           <FileTree
@@ -317,12 +313,12 @@ export function FileBrowser<Row extends FileTreeRow>({
             }
             components={markdownComponents}
             footer={truncatedNote(readable)}
-            className="h-[50vh]"
+            className="h-96"
           />
         ) : (
-          <div className="h-[50vh] overflow-auto p-3">{previewBody()}</div>
+          <div className="h-96 overflow-auto p-3">{previewBody()}</div>
         )}
       </section>
-    </div>
+    </Card>
   );
 }

@@ -130,8 +130,8 @@ import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
+  toast,
 } from "@prismshadow/penguin-kit";
-import { toastSuccess } from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
 import {
   MachinePicker,
@@ -440,9 +440,16 @@ function Market({
   const { locale } = useLocale();
   const { user } = useAuth();
   const userId = user?.userId ?? null;
-  const { currentProject, agents, agentsLoading, currentAgent, setCurrentAgentId, reloadAgents } =
-    useProject();
-  const configureSourcesWithAi = usePluginSourceAssist(agents);
+  const {
+    currentProject,
+    agents,
+    agentsLoading,
+    agentsFailure,
+    currentAgent,
+    setCurrentAgentId,
+    reloadAgents,
+  } = useProject();
+  const configureSourcesWithAi = usePluginSourceAssist();
   const projectId = currentProject?.projectId ?? null;
   /** Batch multi-plugin download selection mode (keyed by `machineId::specifier`) and active modal job. */
   const [batchMode, setBatchMode] = useState(false);
@@ -877,9 +884,9 @@ function Market({
       if (quiet) {
         // The guide's run says how it went.
       } else if (install && next.loading === true) {
-        toastSuccess(S.plugins.installModel.loadingToast(specifier));
+        toast.success(S.plugins.installModel.loadingToast(specifier));
       } else if (install && next.installed?.from === "offline") {
-        toastSuccess(S.plugins.installModel.offlineToast(specifier));
+        toast.success(S.plugins.installModel.offlineToast(specifier));
       } else if (install && row?.error !== undefined) {
         toastFailure(
           toldFailure(S.plugins.deploymentFailedToast(specifier, row.error), {
@@ -889,7 +896,7 @@ function Market({
           }),
         );
       } else {
-        toastSuccess(install ? S.plugins.deploymentInstalledToast(specifier) : S.common.saved);
+        toast.success(install ? S.plugins.deploymentInstalledToast(specifier) : S.common.saved);
       }
       return { ok: true, response: next };
     } catch (e) {
@@ -1104,7 +1111,7 @@ function Market({
     if (projectId === null || row.module === undefined) return;
     try {
       await api.askPluginPackage(projectId, row.module.specifier, currentAgent?.agentId ?? null);
-      toastSuccess(S.plugins.installModel.requestedToast(row.name));
+      toast.success(S.plugins.installModel.requestedToast(row.name));
     } catch (e) {
       toastApiError(e);
       throw e;
@@ -1145,9 +1152,7 @@ function Market({
         },
   );
   // A machine's plugin is repaired there, by one of its Agents.
-  const { repair, modal: repairModal } = usePluginRepair(agents, (machineId) =>
-    targets.filter((t) => t.machine?.machineId === machineId).map((t) => t.agent),
-  );
+  const { repair, modal: repairModal } = usePluginRepair();
   const installsTargets: InstallsTarget[] = placed.map(({ agent, on }) => ({
     key: on === null ? agent.agentId : agentKey(on.machine.machineId, agent.agentId),
     agentId: agent.agentId,
@@ -1348,7 +1353,7 @@ function Market({
             ),
           );
         } else {
-          toastSuccess(
+          toast.success(
             `${S.plugins.uninstalledToast(plugin.name, agentName)}${S.agent.takesEffectSuffix}`,
           );
         }
@@ -1380,7 +1385,7 @@ function Market({
       ),
     );
     const failed = results.find((r): r is PromiseRejectedResult => r.status === "rejected");
-    if (!failed) toastSuccess(S.plugins.updatedToast(titleOf(name), keys.length));
+    if (!failed) toast.success(S.plugins.updatedToast(titleOf(name), keys.length));
     else toastApiError(failed.reason);
     // The outdated marks and the nav badge are both read off `AgentSummary.pluginUpdates`,
     // which this page's install map does not feed: without reloading the Agent list the dot
@@ -1418,7 +1423,7 @@ function Market({
       ),
     );
     const outcome = bulkOutcome(labels, results);
-    if (outcome.allOk) toastSuccess(S.todo.bulkDone(outcome.ok));
+    if (outcome.allOk) toast.success(S.todo.bulkDone(outcome.ok));
     else {
       const failure = firstFailure(results);
       toastApiError(failure, {
@@ -1743,7 +1748,8 @@ function Market({
       pending:
         (row.module !== undefined && modulesPendingFor(row)) ||
         (row.library !== undefined && libraryPending),
-      locating: libraryPending,
+      locating: libraryPending || agentsFailure !== null,
+      ...(agentsFailure !== null ? { agentsUnread: S.listFailed.agents } : {}),
       canQuickStart: live && !!current,
       isAdmin,
       isOwner,
@@ -1811,7 +1817,7 @@ function Market({
       onConfigureWithAi: () => {
         const spec = row.module?.specifier ?? row.name;
         const fail = row.module !== undefined ? installFailures.get(row.module.specifier) : null;
-        configureSourcesWithAi([{ specifier: spec, error: fail?.failure.text ?? "" }]);
+        void configureSourcesWithAi([{ specifier: spec, error: fail?.failure.text ?? "" }]);
       },
       onImportFile: () => setImportOpen(true),
       onInstallServer: () => installServer(row),
@@ -2302,7 +2308,7 @@ function Market({
               </InsetGroupContent>
             </div>
           ) : visible.length > 0 ? (
-            <div className="flex flex-col gap-8">
+            <div className="flex flex-col gap-6">
               {MARKET_GROUPS.filter((id) => id !== "elsewhere" && id !== "later").map(groupOf)}
               {/* Another machine's plugins that say something this server's do not, under its name. */}
               {machineSections(visible.filter((row) => row.origin !== undefined)).map((section) => (
@@ -2570,9 +2576,9 @@ function Market({
               );
             }}
             onConfigureWithAi={(failed) => {
-              if (configureSourcesWithAi(failed)) {
-                setBatchModal(null);
-              }
+              void configureSourcesWithAi(failed).then((opened) => {
+                if (opened) setBatchModal(null);
+              });
             }}
             onImportFile={() => {
               setBatchModal(null);

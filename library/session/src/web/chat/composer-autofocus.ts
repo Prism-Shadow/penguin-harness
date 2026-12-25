@@ -17,13 +17,13 @@
  * (composer-focus-rule.ts).
  */
 import { useEffect, useRef, type RefObject } from "react";
-import { hasEscLayers } from "@prismshadow/penguin-ui";
 import {
   COARSE_POINTER_QUERY,
   afterPalette,
   kitLayerOpen,
   usePageArrival,
   usePaneFocus,
+  hasEscLayers,
 } from "@prismshadow/penguin-web/internal";
 import { composerMayTakeFocus, focusHolder, type FocusMoment } from "./composer-focus-rule";
 

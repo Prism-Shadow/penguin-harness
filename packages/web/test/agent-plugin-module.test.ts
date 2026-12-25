@@ -27,8 +27,10 @@ import {
   openAgentPlugins,
   pluginRow,
   pluginRowButton,
+  searchPlugins,
 } from "./helpers/agent-plugins";
 import { button, click, dialogs, hasButton, run, unmountAll, waitFor } from "./helpers/dom";
+import { hearToasts } from "./helpers/toasts";
 
 const words = en.agentPlugins.module;
 const HYBRID: PluginItem = { ...CHARTS, modules: true };
@@ -45,12 +47,14 @@ const status = (over: Partial<PluginModuleStatus> = {}): PluginModuleStatus => (
 const waiting = { status: "pending", mine: true, requestedAt: "2026-11-19T08:00:00Z" } as const;
 
 const rowText = () => pluginRow("Charts").textContent ?? "";
-const toastTexts = () => toastStore.getState().items.map((t) => t.text);
+let heard: ReturnType<typeof hearToasts>;
+const toastTexts = () => heard.map(([, text]) => text);
 
 describe("an Agent plugin's server module", () => {
   beforeEach(() => {
     setActiveStrings(en);
     toastStore.setState({ items: [] });
+    heard = hearToasts();
   });
   afterEach(async () => {
     await unmountAll();
@@ -109,6 +113,7 @@ describe("an Agent plugin's server module", () => {
       library: [HYBRID, NOTES_HYBRID],
       modules: [status({ state: "running", listed: true }), status({ plugin: "notes-kit" })],
     });
+    await searchPlugins("notes");
     await click(button(`${en.skills.install} Notes kit`));
     await waitFor(() => toastStore.getState().items.length === 1);
     expect(toastStore.getState().items[0]).toMatchObject({

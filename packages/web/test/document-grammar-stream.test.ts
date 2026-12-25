@@ -23,12 +23,8 @@ import ReactMarkdown from "react-markdown";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DocumentReader, Markdown } from "@prismshadow/penguin-kit";
-import {
-  REHYPE_PLUGINS,
-  REMARK_PLUGINS,
-  UiStringsProvider,
-  useMarkdownReader,
-} from "@prismshadow/penguin-ui";
+import { REHYPE_PLUGINS, REMARK_PLUGINS } from "../src/lib/markdown/markdown-plugins";
+import { useMarkdownReader } from "../src/lib/reading/markdown-reader";
 import { FileDocument } from "@prismshadow/penguin-library-workspace/web/files/reader-tools";
 import { PathCapsulesProvider } from "@prismshadow/penguin-library-organization/web";
 import { ReplyMarkdown } from "@prismshadow/penguin-library-session/web/chat/reply-markdown";
@@ -361,18 +357,8 @@ describe("documentGrammar streaming and settled DOM parity", () => {
     }
     const fileMount = mountDom(React.createElement("div"));
     const wholeMount = mountDom(React.createElement("div"));
-    await fileMount.rerender(
-      React.createElement(UiStringsProvider, {
-        strings: uiStringsFor("en"),
-        children: React.createElement(FileReaderHarness),
-      }),
-    );
-    await wholeMount.rerender(
-      React.createElement(UiStringsProvider, {
-        strings: uiStringsFor("en"),
-        children: React.createElement(WholeReaderHarness),
-      }),
-    );
+    await fileMount.rerender(React.createElement(FileReaderHarness));
+    await wholeMount.rerender(React.createElement(WholeReaderHarness));
     const fileMd = fileMount.container.querySelector('[data-slot="markdown"]')!;
     const wholeMd = wholeMount.container.querySelector('[data-slot="markdown"]')!;
     expect(fileMd.innerHTML).toBe(wholeMd.innerHTML);
@@ -601,14 +587,14 @@ describe("ReplyMarkdown veil, Activity reveal re-pinning, and observer disconnec
 });
 
 /**
- * The theme's reveal (`data-reveal`, which the UI package's `ui-reveal` keys on) belongs to a reply
+ * The theme's reveal (`data-reveal`, which the kit's `pk-reply-arrival` keys on) belongs to a reply
  * arriving while the reader watches (the motion audit's F2):
  * - Given a finished reply rendered again (history, a conversation switch), it carries no
  *   `data-reveal`, so nothing blurs back in.
  * - Given a reply streaming under a fading theme, it carries `data-reveal="fade"` (the reader sheet
  *   keys its veil on it) and drops it once settled.
  * - Given a theme that shows the stream at once, the block's own reveal plays once: the attribute
- *   goes after `ui-reveal` ends, and a reply mounted again mid-stream (its conversation was left and
+ *   goes after `pk-reply-arrival` ends, and a reply mounted again mid-stream (its conversation was left and
  *   opened again) does not replay it.
  */
 describe("ReplyMarkdown reveals only what arrives live", () => {
@@ -656,7 +642,7 @@ describe("ReplyMarkdown reveals only what arrives live", () => {
     // jsdom has no AnimationEvent, where React may listen under the prefixed name.
     for (const type of ["animationend", "webkitAnimationEnd"]) {
       const end = new Event(type, { bubbles: true });
-      Object.defineProperty(end, "animationName", { value: "ui-reveal" });
+      Object.defineProperty(end, "animationName", { value: "pk-reply-arrival" });
       await act(async () => {
         container.querySelector('[data-slot="markdown"]')!.dispatchEvent(end);
       });

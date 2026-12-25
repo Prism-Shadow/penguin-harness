@@ -16,7 +16,7 @@
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { act, createElement as h } from "react";
-import { hasUnsaved } from "@prismshadow/penguin-ui";
+import { hasUnsaved } from "@prismshadow/penguin-kit";
 import { setActiveStrings, zh, en } from "@prismshadow/penguin-web/internal";
 import { VaultTab } from "@prismshadow/penguin-library-agent/web/agents/vault-tab";
 import {
@@ -26,6 +26,7 @@ import {
   fieldIn,
   mountAgentApp,
   topDialog,
+  openAddKey,
 } from "@prismshadow/penguin-web/test-helpers/agent-app";
 import {
   button,
@@ -41,8 +42,7 @@ import {
 async function openAdd() {
   const server = agentServer();
   await mountAgentApp(h(VaultTab, { agentId: AGENT_ID }), { at: `/agents/${AGENT_ID}` });
-  await waitFor(() => hasButton(en.aiCreate.manual));
-  await click(button(en.aiCreate.manual));
+  await openAddKey();
   return server;
 }
 

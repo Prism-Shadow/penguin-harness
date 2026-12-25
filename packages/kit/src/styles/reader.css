@@ -179,6 +179,12 @@
   from { opacity: 0; }
   to { opacity: 1; }
 }
+@keyframes pk-reply-arrival {
+  from {
+    opacity: 0;
+    filter: blur(var(--ui-reveal-blur, 0px));
+  }
+}
 .pk-markdown[data-reveal="fade"] > [data-slot="caret"] {
   display: none;
 }
@@ -212,6 +218,13 @@
   }
   :root:not([data-motion="reduced"]) .pk-markdown [data-arrive] {
     animation: pk-text-arrival var(--duration-spring-effects-default) var(--ease-spring-effects-default) both;
+  }
+  /* A theme that shows the text as it lands fades the reply in once, whole, as it arrives. The page
+     keeps that it has played (the `animationend` of the reply's own box, which has no other
+     animation). What a host draws in a reply whole, a card for one, arrives the same way in every
+     theme: it carries `data-reveal` itself. */
+  :root:not([data-motion="reduced"]) :is(.pk-markdown[data-reveal="instant"], .pk-markdown [data-reveal="true"]) {
+    animation: pk-reply-arrival var(--ui-dur-reveal, 0ms) var(--ui-ease-out, ease-out) backwards;
   }
 }
 

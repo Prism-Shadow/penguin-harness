@@ -52,6 +52,8 @@ export interface CompiledWebModuleEntry {
   hash: string;
   entry: string;
   ifacesUrl: string;
+  /** It draws with `@prismshadow/penguin-ui`: the page brings that library's styles for it. */
+  oldLibrary?: true;
   browser?: BrowserEntryMeta;
 }
 
@@ -390,6 +392,25 @@ export interface CompilePluginWebResult {
   hash: string;
   outDir: string;
   entryJsRel: string;
+}
+
+/** What one statement takes from the old component library, as the compiler writes it. */
+const FROM_OLD_LIBRARY =
+  /(?:\{([^{}]*)\}|\*[^;{}]*?)\s*from\s*["']@prismshadow\/penguin-ui["']|import\(\s*["']@prismshadow\/penguin-ui["']/g;
+
+/**
+ * Whether a compiled module draws with the old component library: it takes a component by name, or
+ * the library as a whole. A toast, a hook or a constant (`ICON_SIZE`) draws nothing of it.
+ */
+function drawsWithOldLibrary(outDir: string): boolean {
+  return fs
+    .readdirSync(outDir, { recursive: true, encoding: "utf8" })
+    .filter((file) => file.endsWith(".js"))
+    .some((file) =>
+      [...fs.readFileSync(path.join(outDir, file), "utf8").matchAll(FROM_OLD_LIBRARY)].some(
+        ([, names]) => names === undefined || /(?:^|,)\s*[A-Z][A-Za-z0-9]*[a-z]/.test(names),
+      ),
+    );
 }
 
 function tryWarmCache(
@@ -752,6 +773,7 @@ export async function buildPluginWebState(
         hash: compiled.hash,
         entry: `${base}/${compiled.entryJsRel}`,
         ifacesUrl: `${base}/ifaces.json`,
+        ...(drawsWithOldLibrary(compiled.outDir) ? { oldLibrary: true as const } : {}),
         ...(read.browser !== undefined ? { browser: read.browser } : {}),
       });
     } catch (err) {

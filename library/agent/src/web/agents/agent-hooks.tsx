@@ -24,8 +24,7 @@
 import { useState } from "react";
 import type { ReactNode } from "react";
 import type { HookItem } from "@prismshadow/penguin-library-plugin/types";
-import { toastSuccess } from "@prismshadow/penguin-ui";
-import { Badge } from "@prismshadow/penguin-kit";
+import { Badge, toast } from "@prismshadow/penguin-kit";
 import { FishingHookIcon } from "lucide-react";
 import { ConfirmDialog } from "./kit-parts";
 import { PartRow, RowMenu, SourceMark, partMenu } from "./part-row";
@@ -98,7 +97,7 @@ export function useHookRows({
     setBusy(true);
     try {
       await api.uninstallAgentHook(projectId, agentId, removing, machineId);
-      toastSuccess(S.hooks.uninstalledToast(removing, agentName));
+      toast.success(S.hooks.uninstalledToast(removing, agentName));
       await onChanged();
     } catch (e) {
       toastApiError(e);

@@ -3,7 +3,7 @@
  * Agent can do and holds, one row a part with how it stands, its last conversations, its cost, and
  * under Advanced what changes the Agent as a whole. A row opens its part (`?tab=`).
  */
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import type {
   AgentAuthor,
@@ -48,12 +48,20 @@ import {
 } from "@prismshadow/penguin-library-setting/web/settings-kit";
 import { SettingsFold } from "@prismshadow/penguin-library-setting/web/pages/fold";
 import { AgentIdentityCard } from "./agent-overview-fields";
-import { ConversationRow, readConversations, type Conversation } from "./agent-conversations";
+import {
+  ConversationRow,
+  hasMessages,
+  readConversations,
+  type Conversation,
+} from "./agent-conversations";
 import { AGENT_AUTHORS } from "./agent-groups";
 import { kernelTabLabel } from "./kernel-labels";
 
 /** The rows of the last conversations. */
 const RECENT = 3;
+
+/** How many are read for them: those without a message are left out. */
+const RECENT_READ = 12;
 
 /** The days the cost counts, today included, as the row's line says. */
 const COST_DAYS = 30;
@@ -65,12 +73,31 @@ const day = (ago: number): string => {
   return at.toLocaleDateString("sv-SE");
 };
 
+/** Facts joined by commas: a line ends only between two of them, never inside "3 updates". */
+function Facts({ text }: { text: string }) {
+  const facts = text.split(/(?<=，)|(?<=,) /);
+  return (
+    <span>
+      {facts.map((fact, i) => (
+        <Fragment key={i}>
+          <span className="whitespace-nowrap">{fact}</span>
+          {i < facts.length - 1 && (fact.endsWith(",") ? " " : <wbr />)}
+        </Fragment>
+      ))}
+    </span>
+  );
+}
+
 /** A row's value, and what it says in a card too narrow to show the whole on one line. */
 function ByRoom({ whole, short }: { whole: string; short: string }) {
   return (
     <>
-      <span className="@max-md:hidden">{whole}</span>
-      <span className="@md:hidden">{short}</span>
+      <span className="@max-md:hidden">
+        <Facts text={whole} />
+      </span>
+      <span className="@md:hidden">
+        <Facts text={short} />
+      </span>
     </>
   );
 }
@@ -120,8 +147,8 @@ export function AgentHome({
 
   useEffect(() => {
     let on = true;
-    readConversations(projectId, agentId, machineId, RECENT)
-      .then((sessions) => on && setRecent(sessions))
+    readConversations(projectId, agentId, machineId, RECENT_READ)
+      .then((sessions) => on && setRecent(sessions.filter(hasMessages).slice(0, RECENT)))
       .catch(() => on && setRecent(undefined));
     // The usage of a machine's Agent is that machine's own.
     if (machineId === null)
@@ -137,24 +164,21 @@ export function AgentHome({
   const thinking = config.model?.thinkingLevel;
   const instructions = data.agentsMd.trim();
   const instructionLines = instructions === "" ? 0 : instructions.split("\n").length;
-  const parts =
-    summary &&
-    T.pluginsHint(
-      summary.pluginCount,
-      summary.skillCount,
-      summary.hookCount,
-      summary.workbenchCount,
-      summary.pluginUpdates.length,
-    );
-  const plugins =
-    parts !== undefined && summary?.pluginCount ? (
-      <ByRoom
-        whole={parts}
-        short={T.pluginsShort(summary.pluginCount, summary.pluginUpdates.length)}
-      />
-    ) : (
-      parts
-    );
+  /** Holds the room of a value of the Agents' list until that is read: then it comes, and no row moves. */
+  const coming = <Skeleton className="w-14">0</Skeleton>;
+  const plugins = summary ? (
+    <Facts
+      text={T.pluginsHint(
+        summary.pluginCount,
+        summary.skillCount,
+        summary.hookCount,
+        summary.workbenchCount,
+        summary.pluginUpdates.length,
+      )}
+    />
+  ) : (
+    coming
+  );
   const row = (tab: string, icon: RowIcon, label: string, value?: ReactNode) => (
     <SettingsLinkRow chevron icon={icon} label={label} value={value} to={partPath(tab)} />
   );
@@ -214,7 +238,7 @@ export function AgentHome({
           "tools",
           WrenchIcon,
           S.agent.tabTools,
-          T.toolsHint(config.toolsBuiltin.length, config.mcpServers.length),
+          <Facts text={T.toolsHint(config.toolsBuiltin.length, config.mcpServers.length)} />,
         )}
         {row("plugins", BlocksIcon, S.agent.tabPlugins, plugins)}
         {row(
@@ -232,16 +256,26 @@ export function AgentHome({
           "memory",
           BrainIcon,
           S.agent.tabMemory,
-          config.memory.enabled ? summary && T.memoryHint(summary.memoryCount) : T.off,
+          config.memory.enabled ? (summary ? T.memoryHint(summary.memoryCount) : coming) : T.off,
         )}
-        {row("vault", KeyRoundIcon, S.agent.tabVault, summary && T.keysHint(summary.vaultKeyCount))}
+        {row(
+          "vault",
+          KeyRoundIcon,
+          S.agent.tabVault,
+          summary ? T.keysHint(summary.vaultKeyCount) : coming,
+        )}
         {row(
           "schedules",
           AlarmClockIcon,
           S.agent.tabSchedules,
-          summary && T.schedulesHint(summary.scheduleCount),
+          summary ? T.schedulesHint(summary.scheduleCount) : coming,
         )}
-        {row("api", CodeIcon, S.agent.tabApi, summary && (summary.apiEnabled ? T.on : T.off))}
+        {row(
+          "api",
+          CodeIcon,
+          S.agent.tabApi,
+          summary ? (summary.apiEnabled ? T.on : T.off) : coming,
+        )}
       </SettingsCard>
       <SettingsCard title={T.conversations}>
         {recent === null &&
@@ -265,7 +299,7 @@ export function AgentHome({
             label={T.cost}
             description={cost ? T.costHint(COST_DAYS, cost.requests) : undefined}
             value={cost ? formatMoney(cost.cost, currency) : undefined}
-            to={`/usage?agentId=${encodeURIComponent(agentId)}`}
+            to={`/usage?agentId=${encodeURIComponent(agentId)}&range=${COST_DAYS}d`}
           />
         </SettingsCard>
       )}
@@ -281,6 +315,15 @@ export function AgentHome({
           />
         </AgentIdentityCard>
         <SettingsCard>
+          {config.kernelVersion !== null && (
+            <SettingsRow
+              icon={CloudCheckIcon}
+              label={T.defaults}
+              description={config.kernelOutdated ? T.updateTitle : T.defaultsLatest}
+            >
+              <span className="text-sm text-muted-foreground">{config.kernelVersion}</span>
+            </SettingsRow>
+          )}
           <SettingsRow
             icon={PackageIcon}
             label={T.exportTitle(config.version)}

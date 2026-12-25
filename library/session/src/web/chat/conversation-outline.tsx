@@ -60,7 +60,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@prismshadow/penguin-kit";
-import { S, sayReaderJump } from "@prismshadow/penguin-web/internal";
+import { S, sayReaderJump, LiveSize, useLiveSize } from "@prismshadow/penguin-web/internal";
 import {
   type OutlineEntry,
   globalTurnNumber,
@@ -70,7 +70,6 @@ import {
   railWindowHalf,
   windowOutline,
 } from "./outline-model";
-import { LiveSize, useLiveSize } from "@prismshadow/penguin-ui";
 import { tokenMs } from "../lib/motion-token";
 
 /** Distance of the scrollspy "reading line" below the scrollport top: the entry whose anchor last crossed it counts as active. */

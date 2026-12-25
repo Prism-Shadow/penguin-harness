@@ -114,12 +114,15 @@ export function Workbench() {
 | `open`          | `boolean`                 | -          |
 | `defaultOpen`   | `boolean`                 | `true`     |
 | `onOpenChange`  | `(open: boolean) => void` | -          |
+| `topRow`        | `boolean`                 | `false`    |
 | `appear`        | `boolean`                 | `false`    |
 | `value`         | `string`                  | -          |
 | `defaultValue`  | `string`                  | -          |
 | `onValueChange` | `(value: string) => void` | -          |
 
 `value`, `defaultValue` and `onValueChange` pick the shown tab. It takes the props of Base UI's [`Tabs.Root`](https://base-ui.com/react/components/tabs).
+
+`topRow` is for a right dock whose header is the end of a window's top row, as in the [panes](/docs/components/app-shell#panes) of an `AppShell`. The dock's own line then starts under that row.
 
 With `appear`, a dock added to a page that is already there opens from nothing. Without it, it stands there at once.
 

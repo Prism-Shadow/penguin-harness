@@ -746,7 +746,6 @@ test("searching, sorting and folding the sidebar's apps keeps the open page and 
   await palette.fill("gamma");
   await expect(page.getByRole("option", { name: /^Gamma/ })).toBeVisible();
   await palette.press("Escape");
-  await palette.press("Escape");
   await expect(palette).toHaveCount(0);
   // As they were opened, so that the choice of Name has something to change.
   await expect(rows.locator("[data-app-row]")).toHaveText(["Gamma", "Alpha"]);

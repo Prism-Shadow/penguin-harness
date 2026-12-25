@@ -130,7 +130,7 @@ PenguinHarness 是开发者运行、观察和引导 AI Agent 的地方：一连�
 一组相连的控件（ButtonGroup、间距为 0 的 ToggleGroup）两端使用同一个圆角，即其中控件的圆角。
 
 ## 层级
-<!-- en: "Elevation" sha256:94ece4f7d06a -->
+<!-- en: "Elevation" sha256:e367e22bf9df -->
 
 深度遵循 Microsoft Fluent 2。两个概念分开看：
 
@@ -165,7 +165,7 @@ Tailwind 的名字保留为指向这条阶梯的别名（`shadow-xs` → 2、`sh
 | 对话的输入框（`PromptInput variant="raised"`），各种布局都一样 | `card`，底色比它深一级 | 静止时没有；文字获得焦点时有一层宽而淡的阴影：`0 4px 20px`，用约三分之一的主阴影色（深色模式用全部），150ms 内淡入 | `edge-soft`；获得焦点时用 `edge`（深色模式用 18% 的文字色）。没有焦点环：光标、边线和阴影一起表明焦点 |
 | 分段控件滑块、标签页的激活胶囊、开关滑钮 | `background` / `card` | `shadow-2` | 无 |
 | 工具提示、Toast | `popover` | `shadow-8` | 外环 + `border border-transparent` |
-| 弹出层、菜单、选择与组合框列表、悬停卡片、图表工具提示 | `popover`；深色模式下用 `--flyout`，比卡片和对话框高一级 | `shadow-16` | 外环 + 透明边框 |
+| 弹出层、菜单、选择与组合框列表、悬停卡片、图表工具提示、`Card variant="floating"`（查找、下载） | `popover`；深色模式下用 `--flyout`，比卡片和对话框高一级 | `shadow-16` | 外环 + 透明边框 |
 | Sheet 或抽屉 | `popover` | 浅色 `shadow-28`，深色 `shadow-64`；停靠时转向页面一侧 | 敞开的那条边上有外环 |
 | 对话框、警示对话框、命令面板 | `popover` | `shadow-64` | 外环 + 透明边框 |
 
