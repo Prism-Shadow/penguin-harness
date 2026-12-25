@@ -3,6 +3,7 @@
 - **Date:** 2026-12-25
 - **Type:** fix
 - **Scope:** `server`
+- **PR:** [#2498](https://github.com/Prism-Shadow/penguin-harness/pull/2498)
 
 [English](2026-12-25-copy-for-machines-when-needed.md)
 
