@@ -28,7 +28,7 @@ ${taskSection(task)}
   }
 ${
   guard
-    ? `- ${dir}/guard.json, once you have run the check: how many of ${guard} further inputs, which nobody shows you, your program gets right, and how many the one you started from. Work that gets fewer goes back.\n`
+    ? `- ${dir}/guard.json, once you have run the check: how many of ${guard} further inputs, which nobody shows you, your program gets right, and how many the one you started from. Work that gets fewer goes back. Those of them that the first result gets right and yours does not are added to trials.json by the check; they have to come out right again.\n`
     : ""
 }- The user's Workspace, if you need it: ${workspace}
 

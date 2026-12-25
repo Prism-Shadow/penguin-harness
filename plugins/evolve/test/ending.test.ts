@@ -213,6 +213,74 @@ describe("a crash", () => {
   });
 });
 
+describe("a fault in the mode's own script", () => {
+  /** A run whose state is damaged as soon as something is the case, played on from there. */
+  const damaged = (is: (run: Record<string, any>) => boolean, damage: object) => {
+    const before = stage.bytes();
+    const chat = stage.session();
+    // The judges come before the lesson, and somebody who waits sees that there is a gain; the user
+    // has not heard of it yet.
+    chat.othersLook = true;
+    chat.next = (ids) => {
+      const judges = chat
+        .current()
+        .crew.filter((w: { turns: string[][] }) => /confirm/.test(w.turns.flat().join()))
+        .map((w: { subagent: string }) => w.subagent);
+      return Math.max(
+        0,
+        ids.findIndex((id) => judges.includes(id)),
+      );
+    };
+    chat.send(TASK);
+    chat.start();
+    chat.until(() => is(chat.current().cases[0]), BETTER);
+    const file = path.join(chat.scratchpad, "EVOLVE.json");
+    fs.writeFileSync(file, JSON.stringify({ ...chat.current(), ...damage }));
+    // From here on nothing says who is at work.
+    chat.next = () => 0;
+    chat.play(BETTER);
+    expect(stage.bytes()).toEqual(before);
+    expect(chat.event).toMatchObject({ run: chat.current().run });
+    // The fault is not hidden by the run getting over it.
+    const [record] = stage.records();
+    expect(record!.faults[0].error).toMatch(/Error: [^]*\.mjs/);
+    // The conversation is not stuck, and the Agent is free.
+    const told = chat.said.length;
+    chat.sendPlain("Thanks");
+    chat.endTurn("You are welcome.");
+    expect(chat.said).toHaveLength(told + 1);
+    return chat;
+  };
+  /** What nothing in the script expects: news cannot be noted down any more. */
+  const NO_NEWS = { told: "all of it" };
+
+  it("ends the run with the better result when its gain is confirmed", () => {
+    const chat = damaged((own) => own.gain, NO_NEWS);
+    const [last] = chat.said.slice(-2);
+    expect(last).toContain("quality 12 improved");
+    expect(last).toContain("Your result went from 67 to 83 of 100 points");
+    expect(last).toContain(
+      "stays at version 4, because the run ended early through a fault of its own",
+    );
+    expect(chat.event).toMatchObject({ outcome: "rolled_back", from: 4, to: 4 });
+  });
+
+  it.each([
+    ["the report cannot be written", { language: "none" }],
+    ["it cannot even be told who is at work", { crew: 1 }],
+  ])("names the better result's file when %s", (_, damage) => {
+    const chat = damaged((own) => own.gain, damage);
+    const [, file] = /(?:as it stands here|the best answer there is): (\S+\.md)/.exec(chat.heard)!;
+    expect(fs.readFileSync(file!, "utf8")).toContain("quality 12 improved");
+  });
+
+  it("ends a run that has no gain yet with the first result", () => {
+    const chat = damaged((own) => own.first, NO_NEWS);
+    const [, file] = /the best answer there is: (\S+\.md)/.exec(chat.heard)!;
+    expect(fs.readFileSync(file!, "utf8")).toMatch(/quality 8/);
+  });
+});
+
 describe("the Agent belongs to one run at a time", () => {
   it("a second conversation is told so and changes nothing", () => {
     const first = stage.session("s1");

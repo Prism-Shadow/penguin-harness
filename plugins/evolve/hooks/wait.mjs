@@ -3,7 +3,7 @@
 // the run a step further for all of them.
 import { beat, handedIn, nextFor, signs, stillWaits } from "./crew.mjs";
 import { enter } from "./lock.mjs";
-import { loadRun, saveRun, tick } from "./run.mjs";
+import { loadRun, noteFault, saveRun, tick } from "./run.mjs";
 
 const PAUSE_MS = 1000;
 /** Also without a sign: the main Agent may have started somebody, or a subagent have gone silent. */
@@ -11,6 +11,7 @@ const AT_LEAST_MS = 15_000;
 /** How often one that waits shows that it is there, and how long the others get for it after a sleep. */
 const BEAT_MS = 10_000;
 
+const NOTHING = "Nothing is left to do. End your turn with one short sentence.";
 const pause = () => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, PAUSE_MS);
 
 /** Takes the run further if there is a sign for it, and asks for this subagent's next job. */
@@ -26,7 +27,7 @@ function look(scratchpad, id, first) {
   const leave = enter(scratchpad);
   try {
     const run = loadRun(scratchpad);
-    if (!run) return "Nothing is left to do. End your turn with one short sentence.";
+    if (!run) return NOTHING;
     if (run.status === "running") {
       if (first) handedIn(run, id);
       const now = signs(run);
@@ -36,6 +37,13 @@ function look(scratchpad, id, first) {
     const text = nextFor(run, id);
     saveRun(run);
     return text;
+  } catch (err) {
+    // A subagent can do nothing about a fault in the script but end, which gives the main Agent's
+    // hook its turn: that one has a word for the user (`rescue`).
+    const run = loadRun(scratchpad);
+    noteFault(run, err);
+    saveRun(run);
+    return NOTHING;
   } finally {
     leave();
   }

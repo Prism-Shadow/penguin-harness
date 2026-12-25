@@ -19,9 +19,9 @@ import { holdsAgent, recover } from "./agent-state.mjs";
 import { readInput } from "./files.mjs";
 import { atWork, follow, goingHome, holdOf, isHome, observe } from "./crew.mjs";
 import { enter } from "./lock.mjs";
-import { loadRun, saveRun, stopRun, tick } from "./run.mjs";
+import { breakOff, keepFaults, loadRun, noteFault, saveRun, stopRun, tick } from "./run.mjs";
 import { endOf, lastTask, readSession, readTrace, saidIn, toolCalls } from "./trace.mjs";
-import { faultIn, handoverFault, lastTurn, overText, turnOf } from "./turns.mjs";
+import { faultIn, handoverFault, lastTurn, overText, plainText, turnOf } from "./turns.mjs";
 
 const input = readInput();
 const tracePath = typeof input.trace_path === "string" ? input.trace_path : "";
@@ -34,12 +34,10 @@ const scratchpad = path.join(path.dirname(agentState), "scratchpad", String(inpu
 if (!loadRun(scratchpad)) process.exit(0);
 let leave = enter(scratchpad);
 let run = loadRun(scratchpad);
-if (!run || run.status === "offered" || (run.reported && atWork(run).length === 0)) process.exit(0);
+if (!run || run.status === "offered") process.exit(0);
 
 /** Notices opened this Task, and the model has not been asked yet. */
 const before = input.notices === true;
-const records = readSession(run.agent_dir, run.session);
-const task = lastTask(current);
 
 /**
  * Ends the hook with an answer. `last` opens the last turn: nothing is kept back any more, so what
@@ -80,10 +78,10 @@ async function allGone() {
 }
 
 /** The one event of a finished run. */
-function conclude() {
+function conclude(last = false) {
   run.reported = true;
   const { from, to } = run.agent ?? {};
-  answer({
+  const event = {
     decision: "stop",
     reason: `${run.outcome ?? run.status}${from !== to ? ` · v${from} → v${to}` : ""}`,
     output: {
@@ -94,65 +92,109 @@ function conclude() {
       ...(run.duration_s !== undefined ? { duration_s: run.duration_s } : {}),
       ...(run.subagents !== undefined ? { subagents: run.subagents } : {}),
     },
-  });
+  };
+  answer(event, last);
 }
 
-observe(run, records);
-if (run.reported) {
-  answer(before ? { decision: "stop" } : {});
+/**
+ * A fault in the mode's own scripts must not cost the user what he has coming: the run ends with
+ * the best result that is confirmed, and the fault goes into its record. It starts from the state as it was saved last, for what the
+ * failed step made of it may be the very fault.
+ */
+function rescue(err) {
+  run = loadRun(scratchpad) ?? run;
+  if (run.reported) return;
+  // His last message is written: only the end of the run is left to be noted down.
+  const written = run.asked_report || run.explained;
+  try {
+    if (run.status === "running") breakOff(run, err);
+    else {
+      noteFault(run, err);
+      keepFaults(run);
+    }
+  } catch {
+    if (run.status !== "done") Object.assign(run, { status: "failed", reason: String(err) });
+  }
+  if (written) conclude(true);
+  const done = run.status === "done";
+  run[done ? "asked_report" : "explained"] = true;
+  let text;
+  try {
+    text = done ? lastTurn(run) : overText(run);
+  } catch {
+    text = plainText(run);
+  }
+  goOn(text, run.outcome ?? run.status, { last: true });
 }
-const end = before ? "completed" : endOf(task);
-if (run.status === "running" && end === "aborted") {
-  // Stopping a turn that worked on the run stops the run. Stopping the answer to something else does not.
-  const onRun = toolCalls(task).some((c) =>
-    /[\\/]evolve[\\/]+(evolve|jobs|crew)\b|scratchpad[\\/]+task-/.test(c.args),
-  );
-  if (!onRun) answer();
-  stopRun(run, "the user stopped it");
-  // Where there is something better to hand over, that comes with the next turn.
-  if (run.status === "done" || (run.delivered && run.best !== "base")) answer();
+
+/** Takes the run a step further and answers with what is due. */
+async function goFurther() {
+  if (run.reported && atWork(run).length === 0) return;
+  const records = readSession(run.agent_dir, run.session);
+  const task = lastTask(current);
+  observe(run, records);
+  if (run.reported) {
+    answer(before ? { decision: "stop" } : {});
+  }
+  const end = before ? "completed" : endOf(task);
+  if (run.status === "running" && end === "aborted") {
+    // Stopping a turn that worked on the run stops the run. Stopping the answer to something else does not.
+    const onRun = toolCalls(task).some((c) =>
+      /[\\/]evolve[\\/]+(evolve|jobs|crew)\b|scratchpad[\\/]+task-/.test(c.args),
+    );
+    if (!onRun) answer();
+    stopRun(run, "the user stopped it");
+    // Where there is something better to hand over, that comes with the next turn.
+    if (run.status === "done" || (run.delivered && run.best !== "base")) answer();
+    conclude();
+  }
+  // The model could not be reached: the next turn goes on.
+  if (end === "failed") answer();
+  const missed = handoverFault(run, (at) => saidIn(records.filter((r) => r?.timestamp >= at)));
+  if (run.status === "running") {
+    if (holdsAgent(run.agent_dir, run.run)) {
+      recover(run.agent_dir);
+      tick(run);
+    } else stopRun(run, "it was idle for so long that another conversation took over the Agent");
+  }
+  if (run.status === "running" && missed) goOn(missed, "handover");
+  if (run.status === "running") {
+    const turn = turnOf(run);
+    if (turn?.gaveUp) stopRun(run, "one of its subagents could not be started");
+    else if (turn) goOn(turn.text, run.phase, turn);
+    else answer(before ? { decision: "stop" } : {});
+  }
+  if (run.status === "done") {
+    if (!run.asked_report) {
+      await allGone();
+      run.asked_report = true;
+      goOn(lastTurn(run), run.outcome, { last: true });
+    }
+    // A correction is a turn of its own; it only completes what the user was given before it.
+    run.passed_on = `${run.passed_on ?? ""}\n${saidIn(task)}`;
+    const fault = faultIn(run, run.passed_on);
+    run.report_check = fault
+      ? run.corrected
+        ? "wrong"
+        : "asked"
+      : run.corrected
+        ? "corrected"
+        : "right";
+    if (fault && !run.corrected) {
+      run.corrected = true;
+      run.fault = fault;
+      goOn(`Self-Evolution Mode: in your last message ${fault}`, "correction");
+    }
+  } else if (!run.explained) {
+    await allGone();
+    run.explained = true;
+    goOn(overText(run), run.status, { last: true });
+  }
   conclude();
 }
-// The model could not be reached: the next turn goes on.
-if (end === "failed") answer();
-const missed = handoverFault(run, (at) => saidIn(records.filter((r) => r?.timestamp >= at)));
-if (run.status === "running") {
-  if (holdsAgent(run.agent_dir, run.run)) {
-    recover(run.agent_dir);
-    tick(run);
-  } else stopRun(run, "it was idle for so long that another conversation took over the Agent");
+
+try {
+  await goFurther();
+} catch (err) {
+  rescue(err);
 }
-if (run.status === "running" && missed) goOn(missed, "handover");
-if (run.status === "running") {
-  const turn = turnOf(run);
-  if (turn?.gaveUp) stopRun(run, "one of its subagents could not be started");
-  else if (turn) goOn(turn.text, run.phase, turn);
-  else answer(before ? { decision: "stop" } : {});
-}
-if (run.status === "done") {
-  if (!run.asked_report) {
-    run.asked_report = true;
-    await allGone();
-    goOn(lastTurn(run), run.outcome, { last: true });
-  }
-  // A correction is a turn of its own; it only completes what the user was given before it.
-  run.passed_on = `${run.passed_on ?? ""}\n${saidIn(task)}`;
-  const fault = faultIn(run, run.passed_on);
-  run.report_check = fault
-    ? run.corrected
-      ? "wrong"
-      : "asked"
-    : run.corrected
-      ? "corrected"
-      : "right";
-  if (fault && !run.corrected) {
-    run.corrected = true;
-    run.fault = fault;
-    goOn(`Self-Evolution Mode: in your last message ${fault}`, "correction");
-  }
-} else if (!run.explained) {
-  run.explained = true;
-  await allGone();
-  goOn(overText(run), run.status, { last: true });
-}
-conclude();

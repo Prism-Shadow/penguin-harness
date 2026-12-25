@@ -282,8 +282,9 @@ const guards = (run, c) => (c.guard?.set ? trialsNamed(run, c.guard.set) : []);
 
 /**
  * Whether the guard set is there: more trials, by authors of their own, that whoever improves a
- * program is never shown. His check runs them and tells him how many come out right. Work that
- * gets fewer than what it began with goes back, for he can break what the open ones do not show.
+ * program is not shown. His check runs them and tells him how many come out right. Work that gets
+ * fewer than what it began with goes back, for he can break what the open ones do not show. Only
+ * those he loses that the first result gets right are his to read (open.mjs).
  */
 export function guarded(run, c) {
   if (c.guard) return true;
@@ -330,7 +331,8 @@ export function ruled(run, c, round) {
     ({ id }) => !c.ruled?.[id],
   );
   if (objections.length === 0) return true;
-  const trials = openTrials(run, c);
+  // He may have been shown some of the guard set, too.
+  const trials = asRuled([...everOpen(run, c), ...guards(run, c)], c.ruled);
   const disputes = objections.map(({ id, right }) => ({
     trial: trials.find((t) => t.id === id),
     solved: right ? { expect: right.map((value) => ({ value })) } : { undecided: true },

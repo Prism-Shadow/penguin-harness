@@ -662,6 +662,8 @@ export class Chat {
   impatient = false;
   /** How many subagents the harness lets this conversation have at work. */
   room = Infinity;
+  /** Whether a subagent that waits looks at the run before the main Agent's turn comes. */
+  othersLook = false;
   /** What the harness answers instead of starting a subagent. */
   refusal = "";
   /** Whether the user stops the next turn that starts subagents. */
@@ -1095,6 +1097,7 @@ setTimeout(() => require("node:fs").appendFileSync(process.argv[2], process.argv
       const order = [...ended.slice(from), ...ended.slice(0, from)];
       if (!order.some((id) => this.act(id, script))) throw new Error(DEADLOCK);
     }
+    if (this.othersLook) waitForNext(this.scratchpad, "somebody", { once: true });
     const standing = this.holds.filter((h) => h.until.some((id) => !this.settled.includes(id)));
     const free = this.settled.filter((id) => !standing.some((h) => heldBy(h).includes(id)));
     // The groups that are complete come one after the other, each in a turn of its own.

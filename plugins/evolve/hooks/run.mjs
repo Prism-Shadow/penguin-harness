@@ -21,6 +21,7 @@ import {
   recover,
   releaseAgent,
   takeAgent,
+  undo,
   untestedEdits,
   unwritable,
   versionOf,
@@ -236,6 +237,7 @@ export function goOn(run) {
     "reason",
     "explained",
     "cut",
+    "broken",
     "agent",
   ])
     delete run[key];
@@ -298,7 +300,8 @@ export function advance(run) {
     step(run);
   } catch (err) {
     // Whatever went wrong, the Agent is as it was: `accept` puts back what it could not finish.
-    fail(run, err.message);
+    if (err instanceof RunError) fail(run, err.message);
+    else breakOff(run, err);
   }
   saveRun(run);
 }
@@ -432,16 +435,20 @@ function borneOut(run, c, better) {
 function upgrade(run, c) {
   run.phase = "lesson";
   const lesson = learn(run, c);
-  if (!lesson) return;
   // The user has read these; a second text about the same result changes nothing about them.
-  if (!run.longer) Object.assign(run, { better: borneOut(run, c, lesson.better ?? []) });
-  if (!run.longer && lesson.causes) c.causes = lesson.causes;
-  // Better work on a harder task is nothing the user has asked for.
-  if (ending && c === run.cases[0] && !run.handover) {
+  if (lesson && !run.longer) {
+    run.better = borneOut(run, c, lesson.better ?? []);
+    if (lesson.causes) c.causes = lesson.causes;
+  }
+  // The result is his as soon as this is known, also while the lesson is written once more: a
+  // waiting subagent may have seen to that before the main Agent's turn came. Better work on a
+  // harder task is nothing he has asked for.
+  if (ending && run.better && c === run.cases[0] && !run.handover) {
     run.best = workOf(c.gain);
     run.delivered = deliver(run);
     run.handover = { asked: 0 };
   }
+  if (!lesson) return;
   run.phase = "try";
   const other = tryLesson(run, lesson, c);
   if (!other) return;
@@ -551,8 +558,31 @@ function finish(run, outcome, write) {
       .map((part) => reportText(run, part))
       .join("\n\n"),
   });
+  keepFaults(run);
   releaseAgent(run.agent_dir, run.run);
   clearTasks(run);
+}
+
+/** Notes a fault in the mode's own scripts, so that a run that got over it does not hide it. */
+export const noteFault = (run, err) =>
+  (run.faults ??= []).push({ at: new Date().toISOString(), error: String(err?.stack ?? err) });
+
+/** Writes the faults of a run beside the snapshots, for whoever looks into it later. */
+export function keepFaults(run) {
+  if (!run.faults) return;
+  const { session, status, reason, request, language, started_at, finished_at, faults } = run;
+  const record = readRecord(run.agent_dir, run.run) ?? {
+    ...{ run: run.run, session, state: "closed", status, reason, request, language },
+    ...{ started_at, finished_at },
+  };
+  writeRecord(run.agent_dir, { ...record, faults });
+}
+
+/** Ends a run in which the mode's own scripts failed: with its best confirmed result, on the old version. */
+export function breakOff(run, err) {
+  noteFault(run, err);
+  run.broken = true;
+  fail(run, `a fault in the mode's own script: ${err?.message ?? err}`);
 }
 
 /**
@@ -625,6 +655,9 @@ function close(run, status, reason) {
     saveRun(run);
     return;
   }
+  // An upgrade nobody could report is none.
+  if (ending && readRecord(run.agent_dir, run.run)?.state === "applied")
+    undo(run.agent_dir, run.run);
   if (run.status === "running" && c?.gain && !run.cut) {
     if (ending) run.cut = { status, reason };
     try {
@@ -632,7 +665,8 @@ function close(run, status, reason) {
       saveRun(run);
       return;
     } catch {
-      // Not even the frozen result can be trusted any more.
+      // Not even the frozen result can be trusted any more, or the report cannot be written.
+      delete run.outcome;
     }
   }
   if (byUser && run.cases && doneJob(run, "base")) {
@@ -647,6 +681,7 @@ function close(run, status, reason) {
   run.status = status;
   run.reason = reason;
   run.finished_at = new Date().toISOString();
+  keepFaults(run);
   releaseAgent(run.agent_dir, run.run);
   clearTasks(run);
   saveRun(run);

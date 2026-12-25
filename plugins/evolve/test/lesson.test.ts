@@ -93,6 +93,36 @@ describe("a lesson", () => {
       );
     });
 
+    it("does not keep the better result from the user, whoever is the first to see that", () => {
+      const chat = stage.session();
+      // The judges of the gain are the last to end, and whoever still waits sees that at once.
+      chat.othersLook = true;
+      chat.next = (ids) => {
+        const judges = chat
+          .current()
+          .crew.filter((w: { turns: string[][] }) => /confirm/.test(w.turns.flat().join()))
+          .map((w: { subagent: string }) => w.subagent);
+        return Math.max(...ids.map((id, i) => (judges.includes(id) ? i + 1 : 0)));
+      };
+      let lessons = 0;
+      chat.send(TASK);
+      chat.start();
+      const script: Script = {
+        ...BETTER,
+        act: ({ kind, lesson }, cast) => {
+          if (kind === "lesson") lessons += 1;
+          if (kind !== "work" || !lesson || lessons > 1) return;
+          cast.answer = `The answer, quality 14.\n${"One more thing to think of. ".repeat(40)}`;
+          return true;
+        },
+      };
+      chat.until(() => chat.said.some((text) => text.includes('phase="verify"')), script);
+      expect(chat.said.at(-1)).toContain("quality 12 improved");
+      chat.play(script);
+      expect(lessons).toBe(2);
+      expect(chat.event).toMatchObject({ outcome: "improved" });
+    });
+
     it("is not kept when that happens again, even if judges like them better", () => {
       const before = stage.bytes();
       const { report, briefs } = play(false);

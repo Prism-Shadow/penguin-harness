@@ -26,6 +26,8 @@ describe("the tests a program is held against", () => {
     const open: string[][] = [];
     const { chat, report } = evolve({
       trials: [...authors(), ...authors(100)],
+      // Nothing the first result gets right, for he would be shown what he loses of that.
+      guard: authors(300).map((some) => some.filter((t) => Number(t.stdin[0]) > 299)),
       act: ({ kind, dir }, cast) => {
         if (kind !== "optimize") return;
         const known = json(dir, "trials.json").map((t: { stdin: string[] }) => t.stdin[0]);

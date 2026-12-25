@@ -5,8 +5,11 @@
 // because two programs put the same result into different words.
 import { numbersIn, says, wordsOnly } from "./trials.mjs";
 
-/** The most inputs that are worked out. */
-const MOST_RAISED = 30;
+/**
+ * The most inputs that are worked out: so many on which the first version and the chosen one part,
+ * and of the others as many as fill the usual number, a few in any case.
+ */
+const MOST = { first: 40, all: 30, others: 8 };
 
 /** What one version printed, ready to be compared; a crash says nothing but that it is one. */
 function reading({ said, failed }, input) {
@@ -49,27 +52,43 @@ function standing(chosen, others, input) {
   };
 }
 
+/** How many versions print what the first one does where the chosen one prints something else; else 0. */
+function withFirst(printed, id, { first, chosen, input }) {
+  const all = Object.values(printed).map((of) => reading(of[id], input));
+  const byWords = all.every((r) => r.own.size === 0);
+  const [mine, his] = [chosen, first].map((step) => reading(printed[step][id], input));
+  return alike(his, mine, byWords) ? 0 : all.filter((r) => alike(his, r, byWords)).length;
+}
+
 /**
- * The inputs worth working out, the ones with most against the `chosen` version first.
- * `printed[step][id]` is what a version printed: `{ said, failed }`.
+ * The inputs worth working out. `printed[step][id]` is what a version printed: `{ said, failed }`.
+ * What the `first` version gets right has to stay right, for the user has it already. So the ones
+ * on which the `chosen` version parts from it come before all others, those first where most
+ * versions are with the first; then the ones with most against the chosen version.
  */
-export function apart(inputs, printed, chosen) {
+export function apart(inputs, printed, chosen, first) {
   const others = Object.keys(printed).filter((step) => step !== chosen);
   const ran = inputs.filter((t) => printed[chosen][t.id]);
-  const found = ran.flatMap((t) => {
-    const text = [t.command, ...t.stdin].join("\n");
+  const found = ran.flatMap(({ id, command, stdin }) => {
+    const input = [command, ...stdin].join("\n");
     const one = standing(
-      printed[chosen][t.id],
-      others.map((step) => printed[step][t.id]),
-      text,
+      printed[chosen][id],
+      others.map((step) => printed[step][id]),
+      input,
     );
-    return one ? [{ ...one, input: { command: t.command, stdin: t.stdin } }] : [];
+    const with_first = withFirst(printed, id, { first, chosen, input });
+    return one ? [{ ...one, with_first, input: { command, stdin } }] : [];
   });
+  found.sort((a, b) => b.with_first - a.with_first || a.rank - b.rank);
+  const parted = found.filter((f) => f.with_first > 0);
+  const kept = parted.slice(0, MOST.first);
+  const room = Math.max(MOST.others, MOST.all - kept.length);
   return {
     of: ran.length,
     differ: found.length,
     outvoted: found.filter((f) => f.outvoted).length,
-    raised: found.sort((a, b) => a.rank - b.rank).slice(0, MOST_RAISED),
+    from_first: parted.length,
+    raised: [...kept, ...found.filter((f) => f.with_first === 0).slice(0, room)],
   };
 }
 

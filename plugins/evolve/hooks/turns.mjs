@@ -14,7 +14,9 @@ import {
   stoppedByUser,
   stoppedText,
 } from "./report.mjs";
+import { workOf } from "./mend.mjs";
 import { figures } from "./score.mjs";
+import { doneJob, frozenDir } from "./steps.mjs";
 
 /** What the user sees a subagent is there for: a few words, true as well while it still waits. */
 const TITLES = {
@@ -193,7 +195,9 @@ const MOST_ASKED = 3;
  */
 export function turnOf(run, also = "") {
   run.told ??= [];
-  const untold = newsOf(run).filter((n) => !run.told.includes(n.id));
+  const untold = newsOf(run).filter(
+    (n) => !run.told.includes(n.id) && (!n.handover || run.handover),
+  );
   const opening = run.told.length === 0;
   const now = untold.some((n) => n.result || n.handover);
   const open = opening || allHome(run) || now || lostWork(run);
@@ -294,7 +298,16 @@ function handoverText(run) {
   ].join("\n");
 }
 
-/** What the main Agent is asked to do for the user when a run ends without a result. */
+/** Where the best confirmed result can be read, or null; it needs nothing but the frozen files. */
+function resultFile(run) {
+  const { gain } = run.cases?.[0] ?? {};
+  const step = gain ? workOf(gain) : "base";
+  return run.jobs && doneJob(run, step)
+    ? visiblePath(path.join(frozenDir(run, step), "answer.md"))
+    : null;
+}
+
+/** What the main Agent is asked to do for the user when a run ends without a report. */
 function endText(run) {
   const over = `The Agent was not changed. ${leaveOff(run)}`.trim();
   if (run.status === "stopped") {
@@ -303,11 +316,27 @@ function endText(run) {
   if (run.status !== "failed") {
     return run.reason ? `There is no run: ${run.reason}.` : "There is no run.";
   }
-  const base = run.jobs?.find((j) => j.step === "base" && j.state === "done");
-  const best = base
-    ? `: ${visiblePath(path.join(base.dir, "answer.md"))}`
-    : ": do the task yourself";
-  return `Self-evolution run: it ended without a result: ${run.reason}. ${over} Tell the user this in one or two plain sentences, and give them the best answer there is${best}.`;
+  const best = resultFile(run) ?? "do the task yourself";
+  return `Self-evolution run: it ended early, without a report: ${run.reason}. ${over} Tell the user this in one or two plain sentences, and give them the best answer there is: ${best}.`;
+}
+
+/**
+ * The last turn of a run whose report cannot be written: the words above need parts of the state
+ * that may be the ones at fault, these only the result itself.
+ */
+export function plainText(run) {
+  const { from, to } = run.agent ?? {};
+  const over =
+    from === to
+      ? "the run ended early through a fault of its own, and the Agent was not changed"
+      : `the run is over and the Agent is at version ${to} now, but its report could not be written, through a fault of its own`;
+  const file = resultFile(run);
+  const result = run.handover?.shown
+    ? "He has the better result already, and it stays his."
+    : file
+      ? `Then give him the result for his task, word for word as it stands here: ${file}`
+      : "Then do his task yourself.";
+  return `Self-Evolution Mode: ${over}. Write one message to the user. Say that in one plain sentence. ${result}`;
 }
 
 /** What the main Agent has to do when a run ended without a report. */

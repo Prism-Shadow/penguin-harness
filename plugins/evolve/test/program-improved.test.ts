@@ -219,10 +219,13 @@ describe("a program that is improved", () => {
     const told: string[] = [];
     const shown: string[] = [];
     const { chat, report } = evolve({
+      // He begins with one that knows more of the limit than the first.
+      files: (kind, nth) =>
+        program(kind !== "work" ? "n < 10" : nth === 2 ? "n < 10 || n > 350" : "yes"),
       act: ({ kind, dir }, cast) => {
         if (kind !== "optimize") return;
-        // Everything he sees comes out right, and of the rest nothing any more.
-        improve(dir, "(n < 10 && (n * 4) % 1 == 0) || n > 299");
+        // Everything he sees comes out right, and of the rest less than before.
+        improve(dir, "n < 10 || n > 299");
         told.push(cast.check(dir).text);
         for (const t of [...json(dir, "trials.json"), ...json(dir, "failing.json")])
           shown.push(...(t.stdin ?? t.input));
@@ -231,7 +234,7 @@ describe("a program that is improved", () => {
       },
     });
     expect(told[0]).toMatch(
-      /NOT DONE YET[^]*of \d\d more inputs that nobody shows you, yours gets \d+/,
+      /NOT DONE YET[^]*of \d+ more inputs that nobody shows you, yours gets \d+/,
     );
     expect(told[1]).toContain("OK");
     const hidden = json(
@@ -242,4 +245,35 @@ describe("a program that is improved", () => {
     expect(prop(report, "outcome")).toBe("improved");
     expect(own(chat).guard.kept).toBeGreaterThan(40);
   });
+
+  it.each([
+    ["the one it began with had lost", "n < 10 && (n * 4) % 1 == 0 || n > 70"],
+    ["it loses itself", "yes"],
+  ])(
+    "has to get right again what the first gets right and %s, and its author is shown it",
+    (_, second) => {
+      /** Small numbers only the guard set has. */
+      const lost = (n: string) => Number(n) < 10 && Number(n) % 0.25 !== 0;
+      const seen: string[][] = [];
+      let told = "";
+      const { report } = evolve({
+        files: (kind, nth) => program(kind !== "work" ? "n < 10" : nth === 2 ? second : "yes"),
+        act: ({ kind, dir }, cast) => {
+          if (kind !== "optimize") return;
+          const now = () =>
+            json(dir, "trials.json").map((t: { stdin: string[] }) => t.stdin[0]) as string[];
+          seen.push(now().filter(lost));
+          improve(dir, "n < 10 && (n * 4) % 1 == 0");
+          told = cast.check(dir).text;
+          seen.push(now().filter(lost));
+          improve(dir, "n < 10");
+          expect(cast.check(dir).text).toContain("OK");
+        },
+      });
+      expect(told).toMatch(/NOT DONE YET[^]*the first result gets these right and yours does not/);
+      expect(seen[0]).toEqual([]);
+      expect(seen[1]!.length).toBeGreaterThan(5);
+      expect(prop(report, "outcome")).toBe("improved");
+    },
+  );
 });

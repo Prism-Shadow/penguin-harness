@@ -507,7 +507,7 @@ async function countEach(dir, job) {
   const { list, printed } = job.inputs ? await printEach(dir, job, filesOf) : {};
   writeJson(countFile(dir, job), {
     passed,
-    ...(list ? { apart: apart(list, printed, bestOf(passed)) } : {}),
+    ...(list ? { apart: apart(list, printed, bestOf(passed), job.each[0]) } : {}),
   });
 }
 
@@ -673,6 +673,7 @@ const readers = {
         ...(open ? { open: open.counts, objections: open.objections } : {}),
         ...(open?.left ? { left: open.left } : {}),
         ...(open?.guard ? { guard: open.guard } : {}),
+        ...(open?.shown ? { shown: open.shown } : {}),
         ...(pages.length > 0 ? { pages } : {}),
       },
     };

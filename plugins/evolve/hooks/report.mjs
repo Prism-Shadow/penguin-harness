@@ -66,6 +66,8 @@ const TEXT = {
       `With what was learned here, answers to another task only got longer (${l.from} → ${l.to} characters), so the version stays; you keep the better result above.`,
     keepsAfterConflict: () =>
       "The Agent's files were changed during the run and not overwritten; you keep the better result above.",
+    keepsAfterFault: (v) =>
+      `The run ended early through a fault of its own, so the Agent stays at version ${v}; you keep the better result above.`,
     keepsAfterStop: () => "You stopped the run; you keep the better result above.",
     stoppedEarly: (v) =>
       `You stopped the run before there was a result, so the Agent stays at version ${v}.`,
@@ -84,6 +86,7 @@ const TEXT = {
       byUser
         ? "you stopped the trial of what worked here"
         : "what worked here could not be tried to the end",
+    broken: () => "the run ended early through a fault of its own",
     kept: (r) =>
       `**Your result was already good (${r.first} of ${FULL} points)${r.harder > 0 ? `, and so were the Agent's on ${r.harder} harder ${r.harder === 1 ? "task" : "tasks"} of the same kind` : ""}; the Agent stays at version ${r.agent.from}.**`,
     rolled_back: (r) =>
@@ -210,6 +213,8 @@ const TEXT = {
     keepsLonger: (l) =>
       `用上这次学到的做法，另一道题的答案只是变长了（${l.from} → ${l.to} 字），所以版本不变；上面更好的结果归你使用。`,
     keepsAfterConflict: () => "智能体的文件在运行期间被改动过，没有覆盖；上面更好的结果归你使用。",
+    keepsAfterFault: (v) =>
+      `这次运行自己出了故障，提前结束了，所以智能体保持版本 ${v}；上面更好的结果归你使用。`,
     keepsAfterStop: () => "你停止了这次运行，上面更好的结果归你使用。",
     stoppedEarly: (v) => `你在得出结果之前停止了这次运行，智能体保持版本 ${v}。`,
     stoppedFirst: (v) => `你停止了这次运行，以第一版结果为准，智能体保持版本 ${v}。`,
@@ -222,6 +227,7 @@ const TEXT = {
       `这次有效的做法${c.kind === "retest" ? "从头重做一遍时" : "放到另一道同类题上"}没有帮助（${c.from} → ${c.to}）`,
     conflict: () => "它的文件在运行期间被改动过，没有覆盖任何内容",
     cut: (byUser) => (byUser ? "你停止了对这次做法的检验" : "对这次做法的检验没有能做完"),
+    broken: () => "这次运行自己出了故障，提前结束了",
     kept: (r) =>
       `**你的结果本来就很好（${r.first} 分，满分 ${FULL}）${r.harder > 0 ? `，智能体在 ${r.harder} 道更难的同类题上也做得一样好` : ""}；智能体保持版本 ${r.agent.from}**。`,
     rolled_back: (r) =>
@@ -704,6 +710,7 @@ export const stoppedByUser = (run) => /^the user/.test(run.cut?.reason ?? run.re
 /** Why the version stays although a gain was confirmed. */
 function whyStays(run, t) {
   if (run.conflict) return t.conflict();
+  if (run.broken) return t.broken();
   if (run.cut) return t.cut(stoppedByUser(run));
   return run.check.longer ? t.longer(run.check.length) : t.harm(run.check);
 }
@@ -731,6 +738,7 @@ function headline(run, c, t, part) {
 function besideCard(run, t) {
   if (run.outcome === "improved") return t.effect();
   if (run.conflict) return t.keepsAfterConflict();
+  if (run.broken) return t.keepsAfterFault(run.agent.from);
   if (stoppedByUser(run)) return t.keepsAfterStop();
   return run.check?.longer ? t.keepsLonger(run.check.length) : t.keeps();
 }

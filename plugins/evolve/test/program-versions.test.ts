@@ -156,6 +156,27 @@ describe("a program made several times at once", () => {
       expect(own(chat).found.wrong).toBeGreaterThanOrEqual(4);
     });
 
+    it("has those decided first on which the best one parts from the first, whatever the others print", () => {
+      // The best one is right everywhere, and the first alone is wrong from ten on. The other two
+      // are wrong below ten, on more inputs than can be worked out beside those.
+      const small = Array.from({ length: 13 }, (_, i) => String((i + 1) / 2 + 1 / 16));
+      const large = Array.from({ length: 13 }, (_, i) => String(i + 10 + 1 / 16));
+      const raised: string[] = [];
+      const chat = play({
+        files: (kind, nth) =>
+          program(kind !== "work" || nth === 1 ? "n < 10" : nth === 0 ? "yes" : "n < 0"),
+        inputs: [small, large, small.map((n) => `${n}5`)],
+        act: ({ kind, dir }) => {
+          if (kind !== "decide") return;
+          for (const row of Object.values<any>(json(dir, "decided.json")))
+            raised.push(row.stdin[0]);
+        },
+      });
+      expect(own(chat).chosen.step).toBe("more-1");
+      expect(raised.length).toBeLessThan(small.length * 2 + large.length);
+      expect(raised).toEqual(expect.arrayContaining(large));
+    });
+
     it("has them decided by somebody who is told neither which version printed what nor how many did", () => {
       const sheets: string[] = [];
       const files = new Set<string>();
