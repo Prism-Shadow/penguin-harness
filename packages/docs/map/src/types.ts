@@ -112,8 +112,8 @@ interface NodeBase {
   title: Text;
   /**
    * One plain sentence for a person: zh at most 30 characters, en at most 80. On a capability a
-   * short phrase, for it stands on one row of its tile: 30 columns in zh (a Chinese character
-   * takes two), 34 in en.
+   * short phrase, for it stands on one row of its box: 26 columns in zh (a Chinese character
+   * takes two), 24 in en.
    */
   line: Text;
   /**
@@ -324,7 +324,6 @@ export interface Wire {
 /** Which Skill for what, by who reads it. */
 export interface SkillGuide {
   reader: Text;
-  line: Text;
   skills: GuideSkill[];
 }
 
@@ -402,7 +401,7 @@ export interface AtlasWorld extends Pick<
   nodes: NodeSummary[];
 }
 
-/** Loaded after the first paint: every place by name, how they connect, and the journeys. */
-export interface AtlasIndex extends Pick<Atlas, "edges" | "journeys" | "guide" | "repositories"> {
+/** Loaded after the first paint: every place by name, and how they connect. */
+export interface AtlasIndex extends Pick<Atlas, "edges" | "guide" | "repositories"> {
   nodes: NodeSummary[];
 }

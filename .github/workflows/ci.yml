@@ -369,8 +369,9 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           build: ${{ matrix.build }}
-          # The gallery's layout checks below need Chromium: it downloads while the build runs.
-          alongside: ${{ matrix.gallery && 'bash scripts/install-playwright-browsers.sh @prismshadow/penguin-ui-gallery chromium' || '' }}
+          # The gallery's and the map's checks below need Chromium: it downloads while the build
+          # runs. Both packages resolve the one Playwright, so either's install serves both.
+          alongside: ${{ (matrix.gallery || matrix.map) && format('bash scripts/install-playwright-browsers.sh {0} chromium', matrix.map && '@prismshadow/penguin-landing' || '@prismshadow/penguin-ui-gallery') || '' }}
       # Ubuntu 23.10 and later let only AppArmor-profiled programs create an unprivileged
       # user namespace, and some tests here need one. Changing it takes root and changes the
       # whole machine, so it is a host prerequisite the job sets, not something a test can.
@@ -411,6 +412,20 @@ jobs:
         with:
           name: gallery-layout-failure
           path: packages/ui-gallery/test-results/
+          if-no-files-found: ignore
+          retention-days: 7
+      # The Harness Map in a real engine: text that is cut, covered or crossed by a line, lines
+      # that miss their entry, the keyboard, the addresses, the phone. Run by the job that tests
+      # the landing (the plan's `map`) when the landing, the UI package or the map's content changed.
+      - name: Harness Map browser checks (landing)
+        if: matrix.map
+        run: pnpm --filter @prismshadow/penguin-landing test:e2e:map
+      - name: Harness Map failure diagnostics
+        if: failure() && matrix.map
+        uses: actions/upload-artifact@v4
+        with:
+          name: harness-map-failure
+          path: packages/landing/test-results/
           if-no-files-found: ignore
           retention-days: 7
 

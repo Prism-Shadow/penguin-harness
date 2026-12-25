@@ -30,6 +30,13 @@ export class ModelCredentialError extends Error {
 /** MMSP's refusal in the Project config's terms; `model` names the model, absent for a listing. */
 function refusalMessage(err: ApiKeyRequiredError, model: string | undefined): string {
   if (model === undefined) return `No API key for ${err.baseUrl}: enter the endpoint's API key.`;
+  // The client's own default endpoint: the variable would do, and it is not set.
+  if (err.baseUrl === null) {
+    return (
+      `Model ${model} has no API key. Set the API key on the model or its group, or set ` +
+      `${err.apiKeyEnv} in the server environment.`
+    );
+  }
   return (
     `Model ${model} has no API key for ${err.baseUrl}: ${err.apiKeyEnv} is used only for the ` +
     `client's default endpoint or the one ${err.baseUrlEnv} names. Set the API key on the model ` +

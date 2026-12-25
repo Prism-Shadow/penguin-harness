@@ -171,6 +171,11 @@ export interface AppCenterShortcut {
    * plugin in the market.
    */
   plugin?: string;
+  /**
+   * That plugin is linked from its author's directory on this server, not downloaded: the app is
+   * still its author's to publish. Absent otherwise.
+   */
+  pluginLinked?: true;
   /** The full page the tile opens: /app/<projectId>/<agentId>/<workbenchId>[/<tab>]. */
   path: string;
   /** The tab the shortcut opens when the declaration names one; else the workbench's first. */

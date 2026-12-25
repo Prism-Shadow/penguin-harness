@@ -82,6 +82,8 @@ const WEB_SIDE = new Set([`${prefix}web`, `${prefix}ui-gallery`]);
  */
 const PLUGIN_METADATA =
   /^(?:package\.json|README(?:\.zh)?\.md|icon\.[a-z]+|skills\/|workbench(?:es)?\/|THIRD-PARTY-NOTICES\.md)/;
+/** What draws the Harness Map (`/map` of the landing): its page, the UI package, its content. */
+const DRAWS_MAP = /^packages\/(?:landing\/(?!content\/)|ui\/|docs\/map\/)/;
 /** A plugin's build configuration: it changes what the server's suites load from the plugin. */
 const PLUGIN_BUILD_CONFIG = /^(?:tsup\.config\.|vitest\.config\.|tsconfig)/;
 /** Import specifiers of a module's text: static, type-only, dynamic, side-effect, and require. */
@@ -1072,10 +1074,13 @@ export function planCI({
       ? halves("library", libraryTests)
       : [shard("library", libraryTests)]),
     // `gallery`: the component library's browser layout checks run in the job that tests the
-    // gallery, beside its unit suite, rather than lengthening browser-smoke.
+    // gallery, beside its unit suite, rather than lengthening browser-smoke. `map`: the Harness
+    // Map's browser checks run the same way in the job that tests the landing, but only for a
+    // change to what draws the map: a plugin's readme or a post selects the landing without them.
     shard("rest", linuxRest, {
       must_run: "sandbox-bwrap,sandbox-dsh",
       gallery: linuxRest.includes(`${prefix}ui-gallery`),
+      map: linuxRest.includes(`${prefix}landing`) && (full || files.some((f) => DRAWS_MAP.test(f))),
     }),
   ].filter((s) => s.packages.length);
   // Collect coverage during the existing Linux run, never in a duplicate test job.
