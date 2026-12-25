@@ -60,6 +60,7 @@ import { ConfirmDialog, HelpFold, Loading } from "./kit-parts";
 import { usePromptInjection } from "./prompt-injection-controls";
 
 import { VaultAddDialog } from "./vault-add-dialog";
+import { useAgentListReload } from "./use-agent-list-reload";
 
 export function VaultTab({
   agentId,
@@ -69,12 +70,13 @@ export function VaultTab({
   /** Config writes (toggle / prompt / placeholder insert) happen here directly, so the settings page must refetch its own copy — otherwise a later Prompt-tab save from stale data would silently revert them. */
   onConfigChanged?: () => void;
 }) {
-  const { currentProject, reloadAgents } = useProject();
+  const { currentProject } = useProject();
   const projectId = currentProject?.projectId ?? null;
   const isOwner = currentProject?.role === "owner";
   /** The machine the Agent lives on (null: this server), and the Agents that server runs. */
   const machineId = useAgentLocation();
   const agents = useAgentsOn(machineId);
+  const reloadAgents = useAgentListReload(machineId);
   // Prompt-injection controls follow the tab's existing gate: owner-only edits.
   const { applyConfig, toggleCard, alertStrip, promptSection } = usePromptInjection({
     agentId,
@@ -126,7 +128,7 @@ export function VaultTab({
       setEntries(res.entries);
       toastSuccess(S.agent.savedTakesEffect);
       // Add / delete moves the agent card's vault-key count; refresh the list provider too.
-      if (machineId === null) void reloadAgents();
+      void reloadAgents();
       return null;
     } catch (e) {
       return failureOf(e);

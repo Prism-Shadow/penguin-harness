@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:eaf921655f70 */}
+{/* en: sha256:ed8dc8a4adf5 */}
 
 <ComponentPreview name="settings-hero-demo" />
 
@@ -44,8 +44,17 @@ import {
 SettingsHero
 ├── SettingsHeroMedia
 ├── SettingsHeroTitle
-└── SettingsHeroDescription
+├── SettingsHeroDescription
+└── SettingsHeroActions
 ```
+
+## 示例 \{#examples\}
+
+### 操作 \{#actions\}
+
+只讲一个对象的页面（例如一个 Agent）在这里放最常做的操作。
+
+<ComponentPreview name="settings-hero-actions" />
 
 ## API 参考 \{#api-reference\}
 
@@ -64,3 +73,7 @@ SettingsHero
 ### SettingsHeroDescription
 
 标题下的一行弱化文字。
+
+### SettingsHeroActions
+
+说明下方的小按钮，用于只讲一个对象的页面（一个 Agent、一个 Project）：放最常做的操作，其中一个用主按钮。设置分类页不放。

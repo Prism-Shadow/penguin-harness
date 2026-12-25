@@ -8,10 +8,10 @@
  *
  * Connectivity testing mirrors the models page: the dialog carries a standalone
  * "test connection" button (result as a toast, tool count + latency — the models dialog
- * idiom), each row's menu tests that server alone, and the section header offers a bulk test that
+ * idiom), each row's menu tests that server alone, and the card's last row offers a bulk test that
  * probes every configured server sequentially behind a confirm dialog, writing a toned badge onto
- * each row as its result lands (the group speed-test idiom). A row's Edit opens the dialog; its
- * menu holds the test and Remove. The server fills vault values only into an entry
+ * each row as its result lands (the group speed-test idiom). A row's menu holds the test, Edit,
+ * which opens the dialog, and Remove. The server fills vault values only into an entry
  * saved as it is (the user's rule): the dialog sends the saved entry itself while its form is
  * unchanged, and a new or changed entry that reads the vault is answered "save first", a muted
  * note beside the button rather than a failure.
@@ -27,39 +27,27 @@
  * lacks, an OAuth sign-in this version cannot do — is read from the server (GET …/mcp-servers)
  * and shown as marks on the row, whoever added the server.
  */
-import { Fragment, useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { commandLine } from "@prismshadow/penguin-core/interfaces";
 import type { MCPServerConfig } from "@prismshadow/penguin-core/interfaces";
 import {
   Badge,
   Button,
-  Empty,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyMedia,
-  EmptyTitle,
-  InfoPopover,
   Item,
   ItemActions,
   ItemContent,
-  ItemGroup,
-  ItemMedia,
-  ItemSeparator,
   ItemTitle,
   MetaLine,
   MetaLineItem,
-  Section,
-  SectionAction,
-  SectionContent,
-  SectionHeader,
-  SectionTitle,
   Spinner,
 } from "@prismshadow/penguin-kit";
-import { PlugIcon, PlusIcon } from "lucide-react";
+import { PlugIcon } from "lucide-react";
+import { CableIcon } from "kubai-icons-react/line";
 import { toastSuccess } from "@prismshadow/penguin-ui";
 import type { Failure } from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
 import type { McpServerTestResponse } from "@prismshadow/penguin-server/api";
+import type { AgentConfigResponse } from "@prismshadow/penguin-library-agent/types";
 import type { AgentMcpServerItem, PluginItem } from "@prismshadow/penguin-library-plugin/types";
 import {
   PluginIcon,
@@ -78,6 +66,12 @@ import {
   editEntry,
 } from "@prismshadow/penguin-web/internal";
 import { McpServerMarks } from "@prismshadow/penguin-web/internal-hub";
+import {
+  RowMedia,
+  SettingsBlock,
+  SettingsCard,
+  SettingsRow,
+} from "@prismshadow/penguin-library-setting/web/settings-kit";
 import { permissionOf, transportOf } from "./mcp-servers-form";
 import { McpServerDialog } from "./mcp-server-dialog";
 import { ConfirmDialog, Tip } from "./kit-parts";
@@ -133,10 +127,14 @@ function TestBadge({ result }: { result: RowTestResult | undefined }) {
 
 export function McpServersSection({
   agentId,
-  initial,
+  servers,
+  onStored,
 }: {
   agentId: string;
-  initial: MCPServerConfig[];
+  /** The page's list, never a copy: a write sends all of it, so a copy from before would drop a server that came since. */
+  servers: MCPServerConfig[];
+  /** After every write, with what is stored now. */
+  onStored: (stored: AgentConfigResponse) => void;
 }) {
   const permissionNames = {
     auto: S.agent.mcpPermissionAuto,
@@ -150,15 +148,14 @@ export function McpServersSection({
   /** The machine the Agent lives on (null: this server): its servers, probes and library. */
   const machineId = useAgentLocation();
 
-  const [servers, setServers] = useState<MCPServerConfig[]>(initial);
   /** What keeps each server from connecting, by name, as the server reads it. */
   const [status, setStatus] = useState<ReadonlyMap<string, AgentMcpServerItem>>(new Map());
   /** The library's plugins by name, for the provenance marks; a plugin not in it shows its name. */
   const [library, setLibrary] = useState<ReadonlyMap<string, PluginItem>>(new Map());
   const [busy, setBusy] = useState(false);
-  // The add / edit dialog: null closed, `index` null adding, a number editing that row.
-  const [dialog, setDialog] = useState<{ index: number | null } | null>(null);
-  const [deleting, setDeleting] = useState<number | null>(null);
+  // The add / edit dialog: null closed, `entry` null adding, else the row as it was opened.
+  const [dialog, setDialog] = useState<{ entry: MCPServerConfig | null } | null>(null);
+  const [deleting, setDeleting] = useState<MCPServerConfig | null>(null);
   // Bulk test: confirm dialog open / run in progress / per-row results keyed by server name.
   const [testAllOpen, setTestAllOpen] = useState(false);
   const [testAllRunning, setTestAllRunning] = useState(false);
@@ -207,7 +204,7 @@ export function McpServersSection({
         { config: { mcpServers: next } },
         machineId,
       );
-      setServers(res.config.mcpServers);
+      onStored(res);
       reloadStatus();
       toastSuccess(S.agent.savedTakesEffect);
       return null;
@@ -247,14 +244,16 @@ export function McpServersSection({
   };
 
   /** The dialog's write: the entry added, or put in place of the row it edits. */
-  const submitEntry = (index: number | null, server: MCPServerConfig) =>
+  const submitEntry = (opened: MCPServerConfig | null, server: MCPServerConfig) =>
     persist(
-      index === null ? [...servers, server] : servers.map((s, i) => (i === index ? server : s)),
+      opened !== null && servers.some((s) => s.name === opened.name)
+        ? servers.map((s) => (s.name === opened.name ? server : s))
+        : [...servers, server],
     );
 
   const confirmDelete = async () => {
     if (deleting === null) return;
-    const failure = await persist(servers.filter((_, i) => i !== deleting));
+    const failure = await persist(servers.filter((s) => s.name !== deleting.name));
     if (failure !== null) toastFailure(failure);
     setDeleting(null);
   };
@@ -268,142 +267,115 @@ export function McpServersSection({
   const testing = (name: string) => rowResults.get(name) === "pending";
 
   return (
-    <Section>
-      <SectionHeader>
-        <SectionTitle render={<h2 />}>
-          {S.agent.mcpServers}
-          <InfoPopover subject={S.agent.mcpServers}>{S.agent.mcpDesc}</InfoPopover>
-        </SectionTitle>
-        <SectionAction className="flex flex-wrap gap-2">
+    <>
+      <SettingsCard title={S.agent.mcpServers} footnote={S.agent.mcpDesc}>
+        {servers.length === 0 && <SettingsRow label={S.agent.mcpEmpty} />}
+        {servers.map((entry) => (
+          <ThingMenu
+            key={entry.name}
+            getItems={() =>
+              busy
+                ? []
+                : [
+                    {
+                      id: "test",
+                      label: S.agent.mcpTest,
+                      icon: <PlugIcon aria-hidden />,
+                      group: "open",
+                      hotkey: MENU_KEY.test,
+                      ...(testAllRunning || testing(entry.name)
+                        ? { disabled: S.agent.mcpTesting }
+                        : {}),
+                      onSelect: () => void testOne(entry),
+                    },
+                    editEntry(() => setDialog({ entry })),
+                    deleteEntry(() => setDeleting(entry), S.agent.mcpRemove),
+                  ]
+            }
+            render={<Item size="sm" />}
+          >
+            <RowMedia icon={CableIcon} />
+            <ItemContent className="min-w-0">
+              <ItemTitle className="font-normal">
+                {entry.name}
+                {entry.plugin !== undefined && (
+                  <Tip label={S.agent.mcpInstalledBy(pluginTitle(entry.plugin))}>
+                    <Badge variant="secondary" tabIndex={0}>
+                      <PluginIcon
+                        plugin={library.get(entry.plugin) ?? { package: entry.plugin }}
+                        size={14}
+                      />
+                      {pluginTitle(entry.plugin)}
+                      <span className="sr-only">
+                        {S.agent.mcpInstalledBy(pluginTitle(entry.plugin))}
+                      </span>
+                    </Badge>
+                  </Tip>
+                )}
+              </ItemTitle>
+              {/* The target is last: a long URL or command line is cut there, whole on hover. */}
+              <MetaLine>
+                <MetaLineItem className="font-mono">{transportOf(entry)}</MetaLineItem>
+                <MetaLineItem>{permissionNames[permissionOf(entry)]}</MetaLineItem>
+                <MetaLineItem className="font-mono" title={targetOf(entry)}>
+                  {targetOf(entry)}
+                </MetaLineItem>
+              </MetaLine>
+            </ItemContent>
+            <ItemActions>
+              {waiting(entry.name) && (
+                <McpServerMarks
+                  keys={status.get(entry.name)?.missingKeys ?? []}
+                  where={isOwner ? S.plugins.mcpSetUpWhere : S.plugins.mcpSetUpByOwner}
+                  signIn={status.get(entry.name)?.signIn ?? false}
+                />
+              )}
+              <TestBadge result={rowResults.get(entry.name)} />
+              <ThingMenuButton label={S.agent.actionsFor(entry.name)} disabled={busy} />
+            </ItemActions>
+          </ThingMenu>
+        ))}
+        <SettingsBlock className="flex flex-wrap gap-2">
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={busy}
+            onClick={() => setDialog({ entry: null })}
+          >
+            {S.agent.mcpAdd}
+          </Button>
           {/* Tests every row, so it says so; one server is tested from its row's menu. */}
           {servers.length > 0 && (
             <Button
               size="sm"
-              variant="outline"
+              variant="ghost"
               disabled={busy || testAllRunning}
               onClick={() => setTestAllOpen(true)}
             >
-              {testAllRunning ? (
-                <Spinner data-icon="inline-start" />
-              ) : (
-                <PlugIcon data-icon="inline-start" aria-hidden />
-              )}
+              {testAllRunning && <Spinner data-icon="inline-start" />}
               {testAllRunning ? S.agent.mcpTestPending : S.agent.mcpTestAll}
             </Button>
           )}
-          <Button size="sm" disabled={busy} onClick={() => setDialog({ index: null })}>
-            <PlusIcon data-icon="inline-start" aria-hidden />
-            {S.agent.mcpAdd}
-          </Button>
-        </SectionAction>
-      </SectionHeader>
-
-      <SectionContent>
-        {servers.length === 0 ? (
-          <Empty className="border">
-            <EmptyHeader>
-              <EmptyMedia variant="icon">
-                <PlugIcon aria-hidden />
-              </EmptyMedia>
-              <EmptyTitle>{S.agent.mcpEmpty}</EmptyTitle>
-              <EmptyDescription>{S.agent.mcpDesc}</EmptyDescription>
-            </EmptyHeader>
-          </Empty>
-        ) : (
-          <ItemGroup className="rounded-xl border bg-card">
-            {servers.map((entry, index) => (
-              <Fragment key={entry.name}>
-                {index > 0 && <ItemSeparator />}
-                <ThingMenu
-                  getItems={() =>
-                    busy
-                      ? []
-                      : [
-                          {
-                            id: "test",
-                            label: S.agent.mcpTest,
-                            icon: <PlugIcon aria-hidden />,
-                            group: "open",
-                            hotkey: MENU_KEY.test,
-                            ...(testAllRunning || testing(entry.name)
-                              ? { disabled: S.agent.mcpTesting }
-                              : {}),
-                            onSelect: () => void testOne(entry),
-                          },
-                          editEntry(() => setDialog({ index })),
-                          deleteEntry(() => setDeleting(index), S.agent.mcpRemove),
-                        ]
-                  }
-                  render={<Item size="sm" />}
-                >
-                  <ItemMedia variant="icon">
-                    <PlugIcon aria-hidden />
-                  </ItemMedia>
-                  <ItemContent className="min-w-0">
-                    <ItemTitle className="font-mono">
-                      {entry.name}
-                      {entry.plugin !== undefined && (
-                        <Tip label={S.agent.mcpInstalledBy(pluginTitle(entry.plugin))}>
-                          <Badge variant="secondary" tabIndex={0} className="font-sans">
-                            <PluginIcon
-                              plugin={library.get(entry.plugin) ?? { package: entry.plugin }}
-                              size={14}
-                            />
-                            {pluginTitle(entry.plugin)}
-                            <span className="sr-only">
-                              {S.agent.mcpInstalledBy(pluginTitle(entry.plugin))}
-                            </span>
-                          </Badge>
-                        </Tip>
-                      )}
-                    </ItemTitle>
-                    {/* The target is last: a long URL or command line is cut there, whole on hover. */}
-                    <MetaLine>
-                      <MetaLineItem className="font-mono">{transportOf(entry)}</MetaLineItem>
-                      <MetaLineItem>{permissionNames[permissionOf(entry)]}</MetaLineItem>
-                      <MetaLineItem className="font-mono" title={targetOf(entry)}>
-                        {targetOf(entry)}
-                      </MetaLineItem>
-                    </MetaLine>
-                  </ItemContent>
-                  <ItemActions>
-                    {waiting(entry.name) && (
-                      <McpServerMarks
-                        keys={status.get(entry.name)?.missingKeys ?? []}
-                        where={isOwner ? S.plugins.mcpSetUpWhere : S.plugins.mcpSetUpByOwner}
-                        signIn={status.get(entry.name)?.signIn ?? false}
-                      />
-                    )}
-                    <TestBadge result={rowResults.get(entry.name)} />
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      disabled={busy}
-                      onClick={() => setDialog({ index })}
-                    >
-                      {S.common.edit}
-                    </Button>
-                    <ThingMenuButton label={S.agent.actionsFor(entry.name)} disabled={busy} />
-                  </ItemActions>
-                </ThingMenu>
-              </Fragment>
-            ))}
-          </ItemGroup>
-        )}
-      </SectionContent>
+        </SettingsBlock>
+      </SettingsCard>
 
       {/* Mounted only while open, and keyed by the row: every opening starts from its entry. */}
       <DialogPresence when={dialog}>
         {(dialog, presence) => (
           <McpServerDialog
             {...presence}
-            key={dialog.index ?? "new"}
-            entry={dialog.index === null ? null : (servers[dialog.index] ?? null)}
-            takenNames={servers.filter((_, i) => i !== dialog.index).map((s) => s.name)}
+            key={dialog.entry?.name ?? "new"}
+            entry={dialog.entry}
+            // As it closes its own name is in the list already: that is no clash to report.
+            takenNames={
+              presence.open
+                ? servers.map((s) => s.name).filter((name) => name !== dialog.entry?.name)
+                : []
+            }
             projectId={projectId}
             agentId={agentId}
             pluginTitle={pluginTitle}
-            onSubmit={(server) => submitEntry(dialog.index, server)}
+            onSubmit={(server) => submitEntry(dialog.entry, server)}
             onClose={() => setDialog(null)}
           />
         )}
@@ -433,13 +405,11 @@ export function McpServersSection({
         onConfirm={() => void confirmDelete()}
         confirmLabel={S.common.delete}
       >
-        <p>{deleting !== null ? S.agent.mcpDeleteConfirm(servers[deleting]?.name ?? "") : ""}</p>
-        {deleting !== null && servers[deleting]?.plugin !== undefined && (
-          <p className="mt-2">
-            {S.agent.mcpRemoveFromPlugin(pluginTitle(servers[deleting]!.plugin!))}
-          </p>
+        <p>{deleting !== null ? S.agent.mcpDeleteConfirm(deleting.name) : ""}</p>
+        {deleting?.plugin !== undefined && (
+          <p className="mt-2">{S.agent.mcpRemoveFromPlugin(pluginTitle(deleting.plugin))}</p>
         )}
       </ConfirmDialog>
-    </Section>
+    </>
   );
 }
