@@ -260,7 +260,7 @@ const nodes: MapNode[] = [
     "part",
     t("排队", "Queue"),
     t("先写好下一条，做完自动发送。", "Write the next message; it sends when ready."),
-    { weight: 2, short: t("排队", "Queue") },
+    { weight: 2 },
   ),
   node(
     "capabilities/chat/attachments",
