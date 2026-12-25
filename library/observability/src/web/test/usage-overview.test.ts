@@ -33,6 +33,7 @@ import {
   ProjectProvider,
   S,
   ThemeProvider,
+  zh,
 } from "@prismshadow/penguin-web/internal";
 import { click, mount, unmountAll, waitFor } from "@prismshadow/penguin-web/test-helpers/dom";
 import { apiError, json, stubFetch } from "@prismshadow/penguin-web/test-helpers/fetch";
@@ -244,6 +245,12 @@ describe("what it went to", () => {
     // By Tokens the order turns round.
     await press(root, S.usage.tokens);
     expect(rows(root).map(([name]) => name)).toEqual(["cheap", "dear"]);
+  });
+
+  it("spaces a Latin word from the Chinese of its heading, and only that", () => {
+    expect(zh.usage.rankTitle(zh.usage.byAgent)).toBe("按 Agent 排行");
+    expect(zh.usage.rankTitle(zh.usage.byModel)).toBe("按模型排行");
+    expect(zh.usage.chartName("成本", zh.usage.byAgent)).toBe("每段时间的成本，按 Agent");
   });
 
   it("marks where the parts begin that the chart draws together", async () => {

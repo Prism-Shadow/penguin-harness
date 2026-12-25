@@ -85,7 +85,7 @@ import {
 
 import { zh } from "../src/lib/strings";
 import { en } from "../src/lib/strings-en";
-import { glyphOf } from "../src/lib/nav-icons";
+import { isIconName } from "../src/components/ui/group-list";
 import { systemAppsOf } from "../src/lib/system-apps";
 import { AgentsPage } from "@prismshadow/penguin-library-agent/web/agents/agents-page";
 import { OrgRoutes } from "@prismshadow/penguin-library-organization/web/company/org-routes";
@@ -234,7 +234,7 @@ describe("the booted page table", () => {
       { key: "agents", title: en.nav.agents, titleZh: zh.nav.agents, icon: "robot" },
       { key: "apps", title: en.appCenter.title, titleZh: zh.appCenter.title, icon: "tiles" },
     ]);
-    for (const page of nav) expect(glyphOf(page.icon)).not.toBe("");
+    for (const page of nav) expect(isIconName(page.icon)).toBe(true);
   });
 
   it("names the system apps in their order, with their titles in both languages and a glyph", () => {
@@ -252,7 +252,7 @@ describe("the booted page table", () => {
       // The Task Manager plugin's page: a system app of the system Agent, after the others.
       { key: "tasks", title: "Task Manager", titleZh: "任务管理器", icon: "pulse" },
     ]);
-    for (const app of apps) expect(glyphOf(app.icon)).not.toBe("");
+    for (const app of apps) expect(isIconName(app.icon)).toBe(true);
     for (const app of apps) expect(navPagesOf(pages).some((p) => p.key === app.key)).toBe(false);
   });
 

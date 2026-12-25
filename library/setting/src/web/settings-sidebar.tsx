@@ -24,6 +24,7 @@ import {
   SidebarMenuButton,
   SidebarMenuIcon,
   SidebarMenuItem,
+  SidebarOpenOnly,
   SearchInput,
   useSidebar,
 } from "@prismshadow/penguin-kit";
@@ -99,14 +100,17 @@ export function SettingsNavList({
             <li key={`group-${group.key}`} className={i > 0 ? "pt-3" : undefined}>
               {/* The heading's ink keeps 4.5:1 on every pack's sidebar, Frost's material included:
                   the kit's 70% falls short in Doodle and over a dark wallpaper. */}
-              <SidebarGroupLabel
-                id={`settings-group-${group.key}`}
-                render={<h2 />}
-                data-only="open"
-                className="h-7 text-sidebar-foreground/85"
+              <SidebarOpenOnly
+                render={
+                  <SidebarGroupLabel
+                    id={`settings-group-${group.key}`}
+                    render={<h2 />}
+                    className="h-7 text-sidebar-foreground/85"
+                  />
+                }
               >
                 {headings[group.key]}
-              </SidebarGroupLabel>
+              </SidebarOpenOnly>
             </li>
           ),
           ...group.categories.map((category) => (
@@ -144,9 +148,9 @@ function SearchRow(props: Omit<ComponentProps<typeof SearchInput>, "ref">) {
   const field = useRef<HTMLInputElement | null>(null);
   return (
     <div className="sidebar-search relative">
-      <div data-only="open">
+      <SidebarOpenOnly>
         <SearchInput ref={field} size="sm" {...props} />
-      </div>
+      </SidebarOpenOnly>
       {folded && (
         <SidebarMenuButton
           size="compact"
