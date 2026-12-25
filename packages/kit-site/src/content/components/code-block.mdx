@@ -28,6 +28,7 @@ import {
   CodeBlockFooter,
   CodeBlockHeader,
   CodeBlockLine,
+  CodeBlockMark,
   CodeBlockTitle,
 } from "@prismshadow/penguin-kit"
 ```
@@ -59,6 +60,7 @@ CodeBlock
 ├── CodeBlockActions (floating, when there is no header)
 ├── CodeBlockContent
 │   └── CodeBlockLine
+│       └── CodeBlockMark
 └── CodeBlockFooter
 ```
 
@@ -395,6 +397,14 @@ One line of code.
 | ----------- | ---------------------------------------------------- | ----------- | ---------------------------------------- |
 | `variant`   | `"default" \| "added" \| "removed" \| "highlighted"` | `"default"` | The state of the line.                   |
 | `className` | `string`                                             | -           | Additional classes to apply to the line. |
+
+### CodeBlockMark
+
+Stands in a line for a character that can't be seen, such as `U+202E`. Its text is a name, not part of the code, so leave it out of what the copy button copies.
+
+| Prop        | Type     | Default | Description                              |
+| ----------- | -------- | ------- | ---------------------------------------- |
+| `className` | `string` | -       | Additional classes to apply to the mark. |
 
 ### CodeBlockLines
 

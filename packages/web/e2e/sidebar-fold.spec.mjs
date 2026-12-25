@@ -978,7 +978,7 @@ test("a folded channel shows that messages wait beside its icon, which stays who
       part.checkVisibility({ visibilityProperty: true, opacityProperty: true });
     const icon = el.querySelector('[data-slot="sidebar-menu-icon"]');
     const drawing = icon.querySelector("svg").getBoundingClientRect();
-    const dot = [...icon.querySelectorAll("[data-corner-dot]")].filter(shown).at(-1);
+    const dot = [...icon.querySelectorAll("[data-slot=corner-dot]")].filter(shown).at(-1);
     const box = dot?.getBoundingClientRect();
     const row = el.getBoundingClientRect();
     const radius = parseFloat(getComputedStyle(el).borderTopRightRadius);
@@ -1021,7 +1021,7 @@ test("a folded channel shows that messages wait beside its icon, which stays who
   expect(Math.abs(gaps.tall - gaps.usual)).toBeLessThanOrEqual(0.5);
   await expect(row).toHaveAccessibleName(/3/);
   // Said where it is, so the sidebar's button does not say it again.
-  await expect(page.locator("[data-sidebar-toggle] [data-corner-dot]")).toHaveCount(0);
+  await expect(page.locator("[data-sidebar-toggle] [data-slot=corner-dot]")).toHaveCount(0);
   // What the dot means is in words, for the eye too.
   await row.hover();
   await expect(page.locator('[data-slot="tooltip-content"]:visible')).toHaveText(

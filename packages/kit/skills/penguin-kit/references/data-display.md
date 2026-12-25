@@ -127,6 +127,10 @@ ItemGroup
 
 Use `ItemGroup` to group related items together. This differs from shadcn/ui: directly in a `CardContent`, the rows of a group without a frame line up with the card’s text by themselves. Such a row takes no `px-*` of its own: its padding is what the alignment counts on.
 
+#### Framed List
+
+`variant="outline"` puts one frame round the list and a rule between its rows, for a section’s list or for the names a dialog lists. With a `max-h-*` class, a long list scrolls inside the frame.
+
 Set `flush` on a list without a frame that stands under a heading or a text. The rows’ words and icons then stand on that edge, and the ground under the pointer reaches out past it. Leave it off for `outline` and `muted` Items, whose own edge stands under the heading, and for a group with a border.
 
 Directly in a card a list stands on the text’s edge without it.
@@ -320,6 +324,28 @@ import { Badge } from "@prismshadow/penguin-kit"
 
 ```tsx
 <Badge variant="secondary">Badge</Badge>
+```
+
+## Corner Mark
+
+A count, a dot or a small icon on the corner of an icon, an avatar or a tile.
+
+- Exports: `CornerMark`, `CornerCount`, `CornerDot`, `cappedCount`
+- Full page, every example's source inline: `/docs/components/corner-mark.md` on the kit site
+
+### Usage
+
+```tsx
+import { Button, CornerCount, CornerDot, CornerMark, StatusIcon } from "@prismshadow/penguin-kit"
+```
+
+Put the mark last in a `relative` box, and say the same in the box’s own name.
+
+```tsx
+<Button variant="ghost" size="icon" className="relative" aria-label="Inbox, 3 waiting">
+  <InboxIcon />
+  <CornerCount count={3} />
+</Button>
 ```
 
 ## Avatar
@@ -1116,6 +1142,26 @@ import { ClampedText, ClampedTextContent, ClampedTextTrigger } from "@prismshado
   <ClampedTextTrigger />
 </ClampedText>
 ```
+
+## Match Text
+
+A text with the letters a search found in it marked.
+
+- Exports: `MatchText`, `matchRanges`
+- Types: `MatchRange`
+- Full page, every example's source inline: `/docs/components/match-text.md` on the kit site
+
+### Usage
+
+```tsx
+import { MatchText } from "@prismshadow/penguin-kit"
+```
+
+```tsx
+<MatchText match="diff">Code Diff</MatchText>
+```
+
+It adds no element round the text, so put it inside the line that truncates.
 
 ## Truncate
 

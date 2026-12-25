@@ -1,0 +1,50 @@
+---
+title: Document Frame
+description: A PDF or a web page in the frame of a preview.
+descriptionZh: "预览框里的 PDF 或网页。"
+base: base
+component: true
+---
+
+<ComponentPreview name="document-frame-demo" />
+
+Use it for a document the browser draws itself, at an address. For HTML you hold as text, use [HTML Preview](/docs/components/html-preview): it runs the page in a sandbox and can show its source.
+
+## Installation
+
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
+
+## Usage
+
+```tsx showLineNumbers
+import { DocumentFrame } from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<DocumentFrame src="/files/report.pdf" title="report.pdf" />
+```
+
+It fills the height of its parent and is at least 24rem tall.
+
+## Web Page
+
+With `variant="page"` the document lies on white, as in a browser tab, in every theme. Give a page you didn't write a `sandbox`.
+
+```tsx showLineNumbers
+<DocumentFrame variant="page" src="/files/report.html" title="report.html" sandbox="allow-scripts" />
+```
+
+## Accessibility
+
+`title` is required: it names the frame for screen readers. Use the document's name.
+
+## API Reference
+
+### DocumentFrame
+
+It accepts the props of `iframe`.
+
+| Prop      | Type                  | Default     | Description                      |
+| --------- | --------------------- | ----------- | -------------------------------- |
+| `title`   | `string`              | -           | The document's name.             |
+| `variant` | `"default" \| "page"` | `"default"` | `page` puts a web page on white. |

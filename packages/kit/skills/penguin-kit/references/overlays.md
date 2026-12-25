@@ -134,6 +134,34 @@ Three ordinary buttons fit on one line. Where one button doesn’t fit, all of t
 
 An alert dialog opened from inside a dialog draws no second scrim. The dialog under it dims instead (`--dialog-nested-dim`), so only the alert dialog reads as active. An alert dialog dims the same way under a dialog opened from it.
 
+## Confirm Dialog
+
+One question before a step with a consequence, with its two answers.
+
+- Exports: `ConfirmDialog`
+- Full page, every example's source inline: `/docs/components/confirm-dialog.md` on the kit site
+
+### Usage
+
+```tsx
+import { ConfirmDialog } from "@prismshadow/penguin-kit"
+```
+
+```tsx fragment
+<ConfirmDialog
+  open={open}
+  title="Delete “website”?"
+  description="Its 12 files are deleted from this computer. This can’t be undone."
+  confirmLabel="Delete"
+  variant="destructive"
+  busy={deleting}
+  onClose={close}
+  onConfirm={remove}
+/>
+```
+
+It doesn’t close on its action. Close it when the step is done, or leave it open and show the error as its `children`.
+
 ## Sheet
 
 A panel that slides in from an edge, for detail or settings beside the page.
@@ -737,4 +765,26 @@ Command
     └── CommandGroup
         ├── CommandItem
         └── CommandItem
+```
+
+## Listbox
+
+The look and roles of a list that one search box drives.
+
+- Exports: `Listbox`, `listboxField`, `ListboxOption`, `ListboxLabel`
+- Full page, every example's source inline: `/docs/components/listbox.md` on the kit site
+
+### Usage
+
+```tsx
+import { Listbox, listboxField, ListboxLabel, ListboxOption } from "@prismshadow/penguin-kit"
+```
+
+```tsx
+<Listbox id="models" aria-label="Models">
+  <ListboxLabel>DeepSeek</ListboxLabel>
+  <ListboxOption id="models-1" place={1} of={400} selected>
+    DeepSeek V4
+  </ListboxOption>
+</Listbox>
 ```

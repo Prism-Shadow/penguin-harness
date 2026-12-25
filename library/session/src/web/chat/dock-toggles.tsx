@@ -24,9 +24,16 @@ import {
   PanelRightDashedIcon,
   PanelRightIcon,
 } from "lucide-react";
-import { Toggle, Tooltip, TooltipContent, TooltipTrigger } from "@prismshadow/penguin-kit";
+import {
+  CornerMark,
+  StatusIcon,
+  Toggle,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@prismshadow/penguin-kit";
 
-import { CommandKbd, CornerStatus, S } from "@prismshadow/penguin-web/internal";
+import { CommandKbd, S } from "@prismshadow/penguin-web/internal";
 
 import {
   dockVersion,
@@ -99,7 +106,11 @@ function PanelToggle({
         }
       >
         <Icon aria-hidden />
-        {pending && <CornerStatus status="pending" className={ON_ICON} />}
+        {pending && (
+          <CornerMark className={ON_ICON}>
+            <StatusIcon status="pending" />
+          </CornerMark>
+        )}
       </TooltipTrigger>
       {/* The name and its keys on one line, and under it what is the matter. */}
       <TooltipContent className={notes.length > 0 ? "flex-col items-start gap-1" : undefined}>

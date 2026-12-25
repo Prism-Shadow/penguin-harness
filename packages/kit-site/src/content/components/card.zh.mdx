@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:b403aba5c42a */}
+{/* en: sha256:4100dd14bacc */}
 
 <ComponentPreview
   name="card-demo"
@@ -116,6 +116,18 @@ Card
   previewClassName="h-64"
 />
 
+## 浮动 \{#floating\}
+
+`variant="floating"` 让卡片成为浮在页面上、工作时一直留着的面板，例如查找和下载。它的表面与弹出层相同，没有内边距，也不会超出窗口。
+
+用 `fixed` 或 `absolute` 定位。点击外部就关闭的内容用 [Popover](/docs/components/popover)。
+
+```tsx showLineNumbers
+<Card variant="floating" className="fixed end-3 bottom-3 w-80">
+  …
+</Card>
+```
+
 ## API 参考 \{#api-reference\}
 
 ### Card \{#card\}
@@ -124,6 +136,7 @@ Card
 | ----------- | ------------------- | ----------- |
 | `size` | `"default" \| "sm"` | `"default"` |
 | `interactive` | `boolean` | `false` |
+| `variant` | `"default" \| "floating"` | `"default"` |
 | `flush` | `boolean` | `false` |
 | `className` | `string` | - |
 

@@ -11,12 +11,18 @@ import { cn } from "../lib/utils"
 import { Separator } from "./separator"
 import { part } from "../lib/part"
 
-/** A list of Items. `flush`: with no frame, its icons and words stand on the edge of the heading above. */
+/**
+ * A list of Items. `variant="outline"` is one frame round the list with a rule between its rows,
+ * for a section's list or for names listed in a dialog. Give it a `max-h-*` class and a long one
+ * scrolls inside its frame. `flush`: with no frame, its icons and words stand on the edge of the
+ * heading above.
+ */
 function ItemGroup({
   className,
+  variant = "default",
   flush = false,
   ...props
-}: React.ComponentProps<"div"> & { flush?: boolean }) {
+}: React.ComponentProps<"div"> & { variant?: "default" | "outline"; flush?: boolean }) {
   return (
     <ItemListContext.Provider value={true}>
       <div
@@ -26,6 +32,7 @@ function ItemGroup({
         className={cn(
           "pk-item-group group/item-group flex flex-col",
           !flush && "w-full",
+          variant === "outline" && "pk-item-group-variant-outline",
           className
         )}
         {...props}

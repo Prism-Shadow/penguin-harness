@@ -6,7 +6,7 @@ Import from `@prismshadow/penguin-kit`: `Card`, `CardHeader`, `CardFooter`, `Car
 
 ## Props
 
-- **Card** `size?: "default" | "sm"`, `interactive?: boolean`, `flush?: boolean`
+- **Card** `size?: "default" | "sm"`, `variant?: "default" | "floating"`, `interactive?: boolean`, `flush?: boolean`
 
 ## Usage
 

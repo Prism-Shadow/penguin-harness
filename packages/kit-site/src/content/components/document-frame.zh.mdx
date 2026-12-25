@@ -1,0 +1,52 @@
+---
+title: Document Frame
+description: A PDF or a web page in the frame of a preview.
+descriptionZh: "预览框里的 PDF 或网页。"
+base: base
+component: true
+---
+
+{/* en: sha256:db7e7fb43f32 */}
+
+<ComponentPreview name="document-frame-demo" />
+
+用于由浏览器直接显示、有自己地址的文档。手里是 HTML 文本时用 [HTML Preview](/docs/components/html-preview)：它在沙箱里运行页面，还能显示源代码。
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含该组件。组件库的配置见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx showLineNumbers
+import { DocumentFrame } from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<DocumentFrame src="/files/report.pdf" title="report.pdf" />
+```
+
+高度填满父元素，至少 24rem。
+
+## 网页 \{#web-page\}
+
+`variant="page"` 让文档显示在白底上，和浏览器标签页一样，不随主题变化。不是自己写的页面要加 `sandbox`。
+
+```tsx showLineNumbers
+<DocumentFrame variant="page" src="/files/report.html" title="report.html" sandbox="allow-scripts" />
+```
+
+## 无障碍 \{#accessibility\}
+
+`title` 必填，屏幕阅读器用它称呼这个框。填文档的名称。
+
+## API 参考 \{#api-reference\}
+
+### DocumentFrame
+
+接受 `iframe` 的属性。
+
+| 属性 | 类型 | 默认值 | 说明 |
+| --------- | --------------------- | ----------- | -------------------------------- |
+| `title`   | `string`              | -           | 文档的名称。 |
+| `variant` | `"default" \| "page"` | `"default"` | `page` 让网页显示在白底上。 |

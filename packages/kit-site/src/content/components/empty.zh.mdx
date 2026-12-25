@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:b8a71876e080 */}
+{/* en: sha256:c8e0c74ea6de */}
 
 <ComponentPreview
   name="empty-demo"
@@ -66,7 +66,7 @@ Empty
 
 ## 描边 \{#outline\}
 
-用 `border` 工具类做出带描边的空状态。
+空状态代替尚不存在的列表或文件时，用 `variant="outline"`。
 
 <ComponentPreview
   name="empty-outline"
@@ -121,9 +121,10 @@ Empty
 
 空状态的主组件，包裹 `EmptyHeader` 和 `EmptyContent`。
 
-| 属性        | 类型     | 默认值 |
-| ----------- | -------- | ------- |
-| `className` | `string` | -       |
+| 属性 | 类型 | 默认值 |
+| ----------- | ------------------------ | ----------- |
+| `variant`   | `"default" \| "outline"` | `"default"` |
+| `className` | `string`                 | -           |
 
 ```tsx
 <Empty>

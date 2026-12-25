@@ -12,6 +12,7 @@ import {
   useActiveEmoji,
 } from "frimousse"
 import { SearchIcon } from "lucide-react"
+import { emojiFacts, type EmojiTable } from "../lib/emoji-table"
 import { useSwapAnimation } from "../lib/presence"
 import { cn } from "../lib/utils"
 import { useKitLocale, useKitStrings } from "./kit-provider"
@@ -78,10 +79,11 @@ const kitEmojiDataResolver: EmojiDataResolver = async (locale, options) => {
   const load = bundled[locale]
   if (!load) return defaultEmojiDataResolver(locale, options)
   // What an emoji is stands once; each language's file has only its words for it, in the same order.
-  const [shared, words] = await Promise.all([import("../data/emoji.json"), load()])
+  const [table, words] = await Promise.all([import("../data/emoji.json"), load()])
   options.signal?.throwIfAborted()
   const data = words.default as Omit<EmojiData, "emojis"> & { emojis: [label: string, ...tags: string[]][] }
-  const emojis = data.emojis.map(([label, ...tags], i) => ({ ...shared.default.emojis[i], label, tags }))
+  const facts = emojiFacts(table.default as unknown as EmojiTable)
+  const emojis = data.emojis.map(([label, ...tags], i) => ({ ...facts[i], label, tags }))
   const { version, flags } = supported(emojis)
   const max = options.emojiVersion ?? version
   return {
