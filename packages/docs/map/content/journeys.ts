@@ -14,10 +14,7 @@ export const journeys: Journey[] = [
   {
     id: "many-agents-one-place",
     title: t("多个 Agent 应用，一处管理", "Many Agent apps, one place"),
-    line: t(
-      "几个应用同时干活，一个窗口看全。",
-      "Several apps at work at once, all seen from one window.",
-    ),
+    line: t("几个应用同时干活，一个窗口看全", "Several apps, seen from one window"),
     steps: [
       step(
         "capabilities/model/connect",
@@ -84,10 +81,7 @@ export const journeys: Journey[] = [
   {
     id: "make-an-agent-better",
     title: t("Agent 不够好，让它变好", "Make an Agent better"),
-    line: t(
-      "先出题，再打分，只留下得分更高的版本。",
-      "Write the tasks, score it, and keep a version only when it scores higher.",
-    ),
+    line: t("出题、打分，只留得分更高的版本", "Test it, and keep what scores higher"),
     steps: [
       step(
         "capabilities/plugins/app-center",
@@ -149,10 +143,7 @@ export const journeys: Journey[] = [
   {
     id: "app-from-a-sentence",
     title: t("一句话做出一个应用", "An app from one sentence"),
-    line: t(
-      "从一句话到能用的应用，再边用边改。",
-      "From a sentence to a working app, changed as you use it.",
-    ),
+    line: t("做出来就能用，再边用边改", "Working at once, changed as you use it"),
     steps: [
       step(
         "capabilities/chat",

@@ -1617,7 +1617,7 @@ const hands: MapNodeInput[] = [
 const run: MapNodeInput[] = [
   group(
     "run",
-    t("运行", "Keep running"),
+    t("运行", "Run"),
     t(
       "在哪台电脑上跑，什么时候跑，花多少钱。",
       "On which computer it runs, when, and what it costs.",
