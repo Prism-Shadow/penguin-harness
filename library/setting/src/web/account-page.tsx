@@ -36,6 +36,7 @@ import {
   AvatarPicker,
   ChangePasswordDialog,
   failureNode,
+  holdsUnsaved,
   isDesktopShellWindow,
   offersChangePassword,
   useAuth,
@@ -217,7 +218,7 @@ export function AccountPage() {
         confirmLabel={S.auth.logout}
         cancelLabel={S.common.cancel}
       >
-        {S.auth.logoutConfirmBody}
+        {S.auth.logoutConfirmBody(holdsUnsaved())}
       </ConfirmDialog>
     </>
   );

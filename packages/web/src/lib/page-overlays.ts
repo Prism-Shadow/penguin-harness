@@ -5,7 +5,8 @@
  */
 import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { useCloseWithPage, type PageOverlays } from "@prismshadow/penguin-kit";
+import { PageOverlays, useCloseWithPage } from "@prismshadow/penguin-kit";
+import { sessionOnItsWay } from "./page-asked";
 import { PageIdentity } from "./page-focus";
 
 type PagePlace = PageOverlays["place"];
@@ -21,6 +22,16 @@ interface Page {
 }
 const pages = new Map<PageOverlays, Page>();
 let asked = false;
+/** The conversation just pressed in a list, until a page is left, and what the window had open then. */
+let pressed: { session: string; open: ReturnType<typeof PageOverlays.ofWindow> } | null = null;
+
+/**
+ * For a list whose conversation was pressed and is asked for a frame later (the press is drawn first):
+ * a menu opened in between is about that list, and stays as the page on screen is left.
+ */
+export function noteSessionPressed(session: string): void {
+  pressed = { session, open: PageOverlays.ofWindow() };
+}
 
 /** Keeps `overlays` where `place` says its page is, until the page is closed: call the result then. */
 export function followPage(
@@ -105,7 +116,13 @@ export function settleOverlays(): void {
       page.isNew = false;
       return to === overlays.place ? [] : [{ overlays, to, isNew }];
     });
-    const move = () => moving.forEach(({ overlays, to, isNew }) => overlays.move(to, isNew));
+    const closing =
+      pressed !== null && pressed.session === sessionOnItsWay()
+        ? pressed.open
+        : PageOverlays.ofWindow();
+    if (moving.some(({ overlays, isNew }) => !isNew && overlays.place === "here")) pressed = null;
+    const move = () =>
+      moving.forEach(({ overlays, to, isNew }) => overlays.move(to, isNew ? [] : closing));
     // A dialog's own effects (its hold on the scroll and the keyboard) go in this same frame.
     if (moving.some(({ overlays }) => !overlays.isEmpty)) flushSync(move);
     else move();

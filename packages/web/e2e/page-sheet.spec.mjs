@@ -7,6 +7,7 @@
  * - A page that scrolls has the app's thin scroll bar, not the browser's wide one.
  * - What is fixed to the window is printed on every sheet, over the text. So a toast, a hint or an
  *   open menu isn't on paper, and an open dialog is there alone, whole and without its veil.
+ * - Where scroll bars take room, a veil covers that room too, and nothing under it moves.
  */
 import { readFileSync } from "node:fs";
 import { test, expect } from "@playwright/test";
@@ -84,7 +85,9 @@ const FLOATING = `
   </main>
   <div><div data-slot="toast-viewport" class="fixed right-4 bottom-4" data-is="toast">Saved</div></div>
   <div><div data-slot="tooltip-content" data-is="hint">Hint</div></div>
-  <div><div data-slot="dropdown-menu-content" data-open data-is="menu">Menu</div></div>`;
+  <div><div data-slot="dropdown-menu-content" data-open data-is="menu">Menu</div></div>
+  <div><div class="pk-navigation-menu-popup" data-is="navigation">Links</div></div>
+  <div><div data-slot="floating-panel-content" class="fixed" data-is="panel">Panel</div></div>`;
 const DIALOG = `
   <div data-is="dialog-layer">
     <div data-slot="dialog-overlay" class="pk-dialog-overlay fixed inset-0" data-is="veil"></div>
@@ -109,7 +112,10 @@ const shown = (page) =>
 
 test("what floats over a page is not on paper", async ({ page }) => {
   await draw(page, FLOATING);
-  expect(await shown(page)).toEqual(["page", "bar", "chart-card", "toast", "hint", "menu"]);
+  expect(await shown(page)).toEqual([
+    ...["page", "bar", "chart-card"],
+    ...["toast", "hint", "menu", "navigation", "panel"],
+  ]);
   await page.emulateMedia({ media: "print" });
   expect(await shown(page)).toEqual(["page", "chart-card"]);
   await expect(page.locator("[data-is=chart-card]")).toHaveCSS("break-inside", "avoid");
@@ -124,3 +130,76 @@ test("an open dialog is on paper alone, whole", async ({ page }) => {
   await expect(dialog).toHaveCSS("position", "static");
   expect(await dialog.boundingBox()).toMatchObject({ x: 0, y: 0, width: 900 });
 });
+
+test("an open picture is on paper alone, without its ground and its button", async ({ page }) => {
+  await draw(
+    page,
+    `${FLOATING}<div>
+      <div data-slot="image-lightbox-overlay" class="fixed inset-0" data-is="veil"></div>
+      <div data-slot="image-lightbox-content" data-open class="pk-image-lightbox-content fixed inset-0" data-is="picture">
+        <p data-slot="image-lightbox-caption" data-is="caption">The pier</p>
+        <button data-slot="image-lightbox-close" data-is="close">Close</button>
+      </div>
+    </div>`,
+  );
+  await page.emulateMedia({ media: "print" });
+  expect(await shown(page)).toEqual(["picture", "caption"]);
+});
+
+/** What the parts do to the page while a dialog or a menu is open, and what page-bar.ts notes. */
+const lock = (page) =>
+  page.evaluate(() => {
+    const { documentElement: root, body } = document;
+    root.style.setProperty("--page-bar", "15px");
+    root.style.scrollbarGutter = "stable";
+    root.toggleAttribute("data-bar-room-kept", true);
+    body.style.overflow = "hidden";
+  });
+const veil = (page) =>
+  page.evaluate(() =>
+    document.body.insertAdjacentHTML(
+      "beforeend",
+      '<div data-is="veil" data-slot="dialog-overlay" class="fixed inset-0"></div>',
+    ),
+  );
+
+test("a veil covers the room of the page's scroll bar, and a menu leaves it", async ({ page }) => {
+  await draw(
+    page,
+    `<main style="height: 3000px">Orders</main>
+    <div data-slot="toast-viewport" class="fixed right-4 bottom-4" style="width: 100px">Saved</div>`,
+  );
+  const root = page.locator("html");
+  await lock(page);
+  await expect(root).toHaveCSS("scrollbar-gutter", "stable");
+  await expect(root).toHaveCSS("padding-right", "0px");
+  await veil(page);
+  await expect(root).toHaveCSS("scrollbar-gutter", "auto");
+  await expect(root).toHaveCSS("padding-right", "15px");
+  await expect(page.locator("[data-slot=toast-viewport]")).toHaveCSS("margin-right", "15px");
+  await expect(page.locator("[data-is=veil]")).toHaveCSS("width", "900px");
+});
+
+for (const [name, css] of [
+  ["a plain page", ""],
+  ["a page whose body scrolls", "html, body { height: 100% } body { overflow-y: auto }"],
+  ["a page whose body cuts its sides", "body { overflow-x: hidden }"],
+])
+  test(`${name} stays where it is under a veil`, async ({ page }) => {
+    await draw(
+      page,
+      `<style>${css}</style>
+      <header style="position: sticky; top: 0">Orders</header><main style="height: 3000px"></main>`,
+    );
+    const place = () =>
+      page.evaluate(() => [
+        document.querySelector("header").getBoundingClientRect().top,
+        document.querySelector("main").getBoundingClientRect().top,
+      ]);
+    await page.evaluate(() => window.scrollTo(0, 1000));
+    const before = await place();
+    expect(before[1]).toBeLessThan(-900);
+    await lock(page);
+    await veil(page);
+    expect(await place()).toEqual(before);
+  });

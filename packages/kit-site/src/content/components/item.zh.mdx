@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:d51d42d0b0b2 */}
+{/* en: sha256:eb3084c6e46a */}
 
 <ComponentPreview name="item-demo" />
 
@@ -107,14 +107,14 @@ ItemGroup
 
 ## 分组 \{#group\}
 
-用 `ItemGroup` 把相关条目归为一组。
+用 `ItemGroup` 把相关条目归为一组。这里与 shadcn/ui 不同：直接放在 `CardContent` 里、又没有边框的一组条目，会自动和卡片的文字对齐。这里的条目不要再写自己的 `px-*`，因为对齐是按原来的内边距算的。
 
 <ComponentPreview
   name="item-group"
   previewClassName="h-96"
 />
 
-标题或文字下面、没有外框的列表用 `flush`。这样每行的文字和图标与标题对齐，指针下的底色向两侧伸出。`outline` 和 `muted` 条目不用它，它们自己的边已经与标题对齐；带边框的分组也不用。
+标题或文字下面、没有外框的列表用 `flush`。这样每行的文字和图标与标题对齐，指针下的底色向两侧伸出。`outline` 和 `muted` 条目不用它，它们自己的边已经与标题对齐；带边框的分组也不用。直接放在卡片里的列表不加它也会与文字对齐。
 
 <ComponentPreview name="item-group-flush" />
 

@@ -18,6 +18,7 @@
  * - And its title goes one way, to its place after the window's buttons or back over the card, and
  *   lies over nothing that stands beside it on its line, in a browser window too, whether the find bar is shut, on a line of its own or beside the title.
  *   Where the bar has the title's place, the title is back once the bar is out of it.
+ * - And a channel's name keeps to its mark all the way, on a slow machine too.
  * - And its title bar shows the run's figures by the room it has: as soon beside the folded sidebar
  *   as beside the open one.
  */
@@ -1177,4 +1178,56 @@ test("the panel's start page has one name in each place while its cards change t
     pages.find(({ name }) => name === "right dock"),
   );
   await walkWidths(page, [1280, 1200, 1140], true);
+});
+
+test("a channel's name keeps to its mark as the sidebar folds", async ({ page }) => {
+  test.setTimeout(300_000);
+  const pages = await shellPages(page, "still_channel", "password123");
+  await openShellPage(
+    page,
+    pages.find(({ name }) => name === "company channels/release"),
+  );
+  /** Presses the sidebar's button and reads, in every frame drawn, the mark's way and its gap to the name. */
+  const turn = () =>
+    page.evaluate(async () => {
+      const name = [
+        ...document.querySelectorAll('[data-top-row] [data-slot="chat-header-title"]'),
+      ].find((el) => el.checkVisibility({ visibilityProperty: true }));
+      const mark = name.closest("[data-top-row]").querySelector("svg");
+      const [lefts, gaps] = [[], []];
+      const read = () => {
+        const { left, right } = mark.getBoundingClientRect();
+        lefts.push(left);
+        gaps.push(name.getBoundingClientRect().left - right);
+      };
+      read();
+      document.querySelector('[data-slot="window-nav"] button').click();
+      for (const end = performance.now() + 1200; performance.now() < end;) {
+        await new Promise((done) => requestAnimationFrame(() => setTimeout(done)));
+        read();
+      }
+      return {
+        frames: lefts.length,
+        went: Math.abs(lefts.at(-1) - lefts[0]),
+        off: Math.max(...gaps.map((gap) => Math.abs(gap - gaps[0]))),
+      };
+    });
+  const machine = await page.context().newCDPSession(page);
+  for (const width of [1300, 1000]) {
+    await page.setViewportSize({ width, height: 860 });
+    await foldSidebar(page, false);
+    await page.waitForTimeout(400);
+    for (const rate of [1, 4]) {
+      await machine.send("Emulation.setCPUThrottlingRate", { rate });
+      for (const way of ["folding", "unfolding", "folding", "unfolding"]) {
+        const { frames, went, off } = await turn();
+        const where = `${way} at ${width}, ${rate} times slower`;
+        expect(frames, where).toBeGreaterThan(10);
+        expect.soft(went, `${where}: the mark's way`).toBeGreaterThan(200);
+        expect.soft(off, `${where}: the name from its mark`).toBeLessThanOrEqual(STILL);
+        await expect(page.locator(".ui-shell[data-folding]")).toHaveCount(0);
+      }
+    }
+    await machine.send("Emulation.setCPUThrottlingRate", { rate: 1 });
+  }
 });

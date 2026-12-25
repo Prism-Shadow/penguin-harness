@@ -27,6 +27,7 @@ import {
   openAgentPlugins,
   pluginRow,
   pluginRowButton,
+  searchPlugins,
 } from "./helpers/agent-plugins";
 import { button, click, dialogs, hasButton, run, unmountAll, waitFor } from "./helpers/dom";
 import { hearToasts } from "./helpers/toasts";
@@ -112,6 +113,7 @@ describe("an Agent plugin's server module", () => {
       library: [HYBRID, NOTES_HYBRID],
       modules: [status({ state: "running", listed: true }), status({ plugin: "notes-kit" })],
     });
+    await searchPlugins("notes");
     await click(button(`${en.skills.install} Notes kit`));
     await waitFor(() => toastStore.getState().items.length === 1);
     expect(toastStore.getState().items[0]).toMatchObject({

@@ -21,6 +21,8 @@ function ListDetail({
   onOpenChange,
   className,
   children,
+  onFocus,
+  onBlur,
   ...props
 }: Omit<React.ComponentProps<"div">, "ref"> & {
   /** Narrow, whether the detail shows instead of the list. */
@@ -44,12 +46,38 @@ function ListDetail({
     if (open && list?.contains(at) && button?.checkVisibility()) button.focus({ preventScroll: true })
     else if (!open && at === button) list?.querySelector<HTMLElement>("[data-active]")?.focus()
   }, [open])
+  // The width hides a column too, as a sidebar opens beside the page. The browser drops the focus of
+  // what it hides without a word, so the last element that had it is kept here.
+  const last = React.useRef<Element | null>(null)
+  React.useEffect(() => {
+    const root = ref.current!
+    const seen = new ResizeObserver(() => {
+      const at = last.current
+      const isLost = document.activeElement === document.body || document.activeElement === at
+      if (!at?.isConnected || !isLost || at.checkVisibility()) return
+      const button = root.querySelector<HTMLElement>("[data-slot=list-detail-back]")
+      const list = root.querySelector("[data-slot=list-detail-list]")
+      if (list?.contains(at) && button?.checkVisibility()) button.focus({ preventScroll: true })
+      else if (at === button) list?.querySelector<HTMLElement>("[data-active]")?.focus({ preventScroll: true })
+    })
+    seen.observe(root)
+    return () => seen.disconnect()
+  }, [])
   return (
     <ListDetailContext value={back}>
       <div
         ref={ref}
         data-slot="list-detail"
         data-open={open ? "" : undefined}
+        onFocus={(event) => {
+          onFocus?.(event)
+          last.current = event.target
+        }}
+        onBlur={(event) => {
+          onBlur?.(event)
+          // Left for something else, or for the page's ground by a press: not lost.
+          if (event.target.getClientRects().length) last.current = null
+        }}
         className={cn("group/list-detail @container/list-detail w-full min-w-0", className)}
         {...props}
       >

@@ -63,7 +63,6 @@ export function HostCommandNotice() {
         <Button
           variant="link"
           size="sm"
-          className="h-auto p-0"
           onClick={() => {
             // The host answers with its own UI (the administrator prompt, then a result dialog);
             // the banner has done its job either way. Not remembered as a dismissal: a cancelled

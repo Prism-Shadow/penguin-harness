@@ -1758,7 +1758,9 @@ export class WorkbenchService implements Workbenches {
           next.pageHints = hints;
         },
         (err: unknown) => {
-          next.pageHints = undefined;
+          next.pageHints = [
+            `Not looked for: ${messageOf(err)}. The page may have parts to mend. Reload the workbench to look again.`,
+          ];
           if (!this.disposed) this.log.line(`[workbenches] ${k}: no page hints: ${messageOf(err)}`);
         },
       )
