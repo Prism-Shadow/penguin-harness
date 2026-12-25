@@ -147,7 +147,8 @@ for (const platform of ["darwin", "win32"]) {
     await forward.click();
     await expect(page).toHaveURL(/\/settings\/general$/);
 
-    // Folded, WindowNav is where it was, on the chrome, and the content card starts below it.
+    // Folded, WindowNav is where it was, and the page's surface, as tall as the window in both states,
+    // comes up under it as far as the column of icons.
     const pane = page.locator(".shell-card");
     const open = await nav
       .getByRole("button")
@@ -156,7 +157,8 @@ for (const platform of ["darwin", "win32"]) {
     expect((await pane.boundingBox()).x).toBeGreaterThan(last.right);
     await fold.click();
     await expect(page.locator('[data-slot="app-shell"][data-sidebar="collapsed"]')).toHaveCount(1);
-    await expect.poll(async () => (await pane.boundingBox()).y).toBeGreaterThan(last.bottom);
+    await expect.poll(async () => (await pane.boundingBox()).x).toBeLessThan(last.left);
+    expect((await pane.boundingBox()).y).toBe(0);
     expect(
       await nav
         .getByRole("button")
