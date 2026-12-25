@@ -94,6 +94,7 @@ const APPS: Record<string, string> = {
   "capabilities/workspace": "workspace",
   "capabilities/model": "models",
   "capabilities/plugins": "plugins",
+  "capabilities/app-center": "app-center",
   "capabilities/machines": "machines",
   "capabilities/cost": "usage",
   "capabilities/resources": "tasks",

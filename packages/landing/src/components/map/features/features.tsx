@@ -1,5 +1,5 @@
 /**
- * What it does: the sixteen features, four to a group, each a name and a phrase. A tile opens the
+ * What it does: the seventeen features in their four groups, each a name and a phrase. A tile opens the
  * feature's details. Below them, the first steps and the worked examples.
  */
 import { Link } from "react-router";

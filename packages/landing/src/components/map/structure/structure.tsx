@@ -1,16 +1,17 @@
 /**
- * Part 3 of the Harness Map, for those who build the product: one switch, one tree at a time.
- * Four trees are wired to the features; the fifth tab is the repositories. Which tree is shown and
- * what is marked in it are in the address (lib/map/address.ts), so that any link can ask for them.
+ * Part 3 of the Harness Map, for those who build the product: one switch, one view at a time. The
+ * first is the table of the features and what each is made of; four are trees wired to the features;
+ * the last is the repositories. Which one is shown and what is marked or open in it are in the
+ * address (lib/map/address.ts), so that any link can ask for them.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { KeyboardEvent, MouseEvent } from "react";
 import { Link, NavigationType, useLocation, useNavigate, useNavigationType } from "react-router";
 import { useSiteLocale } from "@prismshadow/penguin-ui/site";
 import type { Repositories as RepositoryData } from "../../../../../docs/map/src/types";
-import { readAddress, TREES, UNSERVED, writeAddress } from "../../../lib/map/address";
+import { CLOSED, readAddress, TREES, UNSERVED, writeAddress } from "../../../lib/map/address";
 import type { TreeName } from "../../../lib/map/address";
-import { branches, openFirst, TAB_OF, TREE_OF, wiring } from "../../../lib/map/drawn";
+import { branches, features, openFirst, TAB_OF, TREE_OF, wiring } from "../../../lib/map/drawn";
 import type { TreeTab } from "../../../lib/map/drawn";
 import { untilMoved } from "../../../lib/map/in-sight";
 import { grouped, sizeOf } from "../../../lib/map/wiring";
@@ -18,6 +19,7 @@ import type { Focus } from "../../../lib/map/wiring";
 import { S } from "../../../lib/strings";
 import { useMapState } from "../state";
 import { Switch } from "../switch";
+import { ByFeature } from "./by-feature";
 import { Repositories } from "./repositories";
 import { groupOf, WiredTree } from "./wired-tree";
 import "./structure.css";
@@ -61,7 +63,8 @@ export function Structure({
   const words = S.map.structure;
   const root = useRef<HTMLDivElement>(null);
   const [opened, setOpened] = useState<ReadonlySet<string>>(openFirst);
-  const [last, setLast] = useState<TreeName>("code");
+  const [last, setLast] = useState<TreeName>("features");
+  const [lastRow, setLastRow] = useState<string | null>(features[0]?.id ?? null);
 
   // ---- what the address asks for ---------------------------------------------------------------
   const { tree: asked, mark } = useMemo(
@@ -76,13 +79,31 @@ export function Structure({
   }, [selected, nodes]);
   const place = holder === null ? undefined : wiring.treeOf.get(holder);
   // Letting go of an entry leaves its tree shown; Back and a reload go by the address alone.
-  const shown = arrival === NavigationType.Pop ? "code" : last;
+  const shown = arrival === NavigationType.Pop ? "features" : last;
+  // What the table names is read about beside it: the table stays.
+  const beside = location.state?.still === true && shown === "features";
   const tab =
-    asked ?? (place ? TAB_OF[place] : holder?.startsWith(REPOSITORIES) ? "repositories" : shown);
+    asked ??
+    (beside
+      ? "features"
+      : place
+        ? TAB_OF[place]
+        : holder?.startsWith(REPOSITORIES)
+          ? "repositories"
+          : shown);
   if (tab !== last) setLast(tab);
+  /** The open row of the table: the one asked for, else the one it had. */
+  const named = mark === null ? holder : FEATURES + mark;
+  const row =
+    tab !== "features" || named === null || !(groupOf.has(named) || mark === CLOSED)
+      ? lastRow
+      : mark === CLOSED
+        ? null
+        : named;
+  if (row !== lastRow) setLastRow(row);
 
   const chosen = useMemo((): Focus => {
-    if (tab === "repositories") return null;
+    if (tab === "features" || tab === "repositories") return null;
     if (mark === UNSERVED) return { unserved: TREE_OF[tab] };
     const feature = mark === null ? holder : FEATURES + mark;
     if (feature !== null && groupOf.has(feature)) return { feature };
@@ -104,9 +125,11 @@ export function Structure({
   );
   const markFeature = (id: string | null) =>
     go(tab, id === null ? null : id.slice(FEATURES.length));
-  /** The chosen feature stays marked from tree to tree. */
-  const switchTo = (next: TreeName) =>
-    go(next, next === "repositories" || !feature ? null : feature.slice(FEATURES.length));
+  /** The chosen feature stays chosen from view to view. */
+  const switchTo = (next: TreeName) => {
+    const kept = tab === "features" && mark !== null ? row : feature;
+    go(next, next === "repositories" || !kept ? null : kept.slice(FEATURES.length));
+  };
   const onOpen = useCallback(
     (id: string, now: boolean) =>
       setOpened((before) => {
@@ -118,13 +141,18 @@ export function Structure({
     [],
   );
   const onKeyDown = (event: KeyboardEvent) => {
-    if (event.key !== "Escape" || mark === null) return;
+    if (event.key !== "Escape" || mark === null || tab === "features") return;
     event.preventDefault();
     go(tab, null);
   };
   const onClick = (event: MouseEvent) => {
     const on = event.target as Element;
-    if (mark !== null && tab !== "repositories" && !on.closest("a, button, label, .st-touch"))
+    if (
+      mark !== null &&
+      tab !== "features" &&
+      tab !== "repositories" &&
+      !on.closest("a, button, label, .st-touch")
+    )
       go(tab, null);
   };
 
@@ -140,7 +168,10 @@ export function Structure({
     if (asked === null || here || restored) return;
     // Smooth is the site's way within a page; on arrival there is nothing to come from.
     const show = (behavior: ScrollBehavior) =>
-      root.current!.scrollIntoView({ block: "start", behavior });
+      (
+        (asked === "features" && mark !== null && root.current!.querySelector("[data-open]")) ||
+        root.current!
+      ).scrollIntoView({ block: "start", behavior });
     show(arrived ? "instant" : "auto");
     let size = document.body.clientHeight;
     return untilMoved(document.body, () => {
@@ -148,13 +179,15 @@ export function Structure({
       size = document.body.clientHeight;
       show("instant");
     });
-  }, [asked, location, arrival]);
+  }, [asked, mark, location, arrival]);
 
   const title = feature === null ? "" : (nodes.get(feature)?.title[locale] ?? feature);
   // In a Chinese sentence a Latin name stands between spaces, a Chinese one does not.
   const inText = locale === "zh" ? title.replace(/^(?=[!-~])|(?<=[!-~])$/g, " ") : title;
   const made =
-    feature === null || tab === "repositories" ? 0 : wiring.countOf(feature, TREE_OF[tab]);
+    feature === null || tab === "features" || tab === "repositories"
+      ? 0
+      : wiring.countOf(feature, TREE_OF[tab]);
   return (
     <div ref={root} className="st" onKeyDown={onKeyDown} onClick={onClick}>
       <Switch
@@ -163,29 +196,38 @@ export function Structure({
         value={tab}
         onChange={switchTo}
       >
-        <div className="st-about">
-          <p>{words.about[tab]}</p>
-          {tab !== "repositories" && (
-            <p className="st-amount" aria-live="polite">
-              {feature === null ? (
-                <Amount
-                  tab={tab}
-                  marked={unserved}
-                  onMark={() => go(tab, unserved ? null : UNSERVED)}
-                />
-              ) : (
-                <>
-                  <b>{made === 0 ? words.madeNone(inText) : words.made[tab](made, inText)}</b>
-                  <Link to={writeAddress({ id: feature })}>{words.read(inText).trim()}</Link>
-                  <button type="button" onClick={() => go(tab, null)}>
-                    {words.all}
-                  </button>
-                </>
-              )}
-            </p>
-          )}
-        </div>
-        {tab === "repositories" ? (
+        {tab !== "features" && (
+          <div className="st-about">
+            <p>{words.about[tab]}</p>
+            {tab !== "repositories" && (
+              <p className="st-amount" aria-live="polite">
+                {feature === null ? (
+                  <Amount
+                    tab={tab}
+                    marked={unserved}
+                    onMark={() => go(tab, unserved ? null : UNSERVED)}
+                  />
+                ) : (
+                  <>
+                    <b>{made === 0 ? words.madeNone(inText) : words.made[tab](made, inText)}</b>
+                    <Link to={writeAddress({ id: feature })}>{words.read(inText).trim()}</Link>
+                    <button type="button" onClick={() => go(tab, null)}>
+                      {words.all}
+                    </button>
+                  </>
+                )}
+              </p>
+            )}
+          </div>
+        )}
+        {tab === "features" ? (
+          <ByFeature
+            nodes={nodes}
+            locale={locale}
+            open={row}
+            onOpen={(id) => go(tab, id === null ? CLOSED : id.slice(FEATURES.length))}
+          />
+        ) : tab === "repositories" ? (
           <Repositories
             data={repositories}
             open={holder?.startsWith(REPOSITORIES) ? holder : mark && REPOSITORIES + mark}

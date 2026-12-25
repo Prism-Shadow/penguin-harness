@@ -21,7 +21,7 @@ import type {
 import { siteHref, writeAddress } from "../../lib/map/address";
 import { loadRegion } from "../../lib/map/data";
 import type { NodeIndex } from "../../lib/map/data";
-import { TAB_OF, wiring } from "../../lib/map/drawn";
+import { wiring } from "../../lib/map/drawn";
 import type { MapItem } from "../../lib/map/items";
 import { S } from "../../lib/strings";
 import { artOf } from "./map-art";
@@ -308,7 +308,7 @@ function PlaceList({ places, locale }: { places: readonly NodeSummary[]; locale:
   );
 }
 
-/** What a capability has in each of the trees, or what an entry of a tree is made for. */
+/** What an entry of a tree is made for. */
 function Made({
   node,
   nodes,
@@ -319,49 +319,6 @@ function Made({
   locale: SiteLocale;
 }) {
   const words = S.map.panel;
-  if (node.kind === "capability") {
-    const made = wiring.entriesOf(node.id);
-    const trees = wiring.branches.flatMap(({ id }) => {
-      const entries = made.filter((entry) => wiring.treeOf.get(entry) === id);
-      return entries.length === 0 ? [] : [{ id, entries }];
-    });
-    if (trees.length === 0) return null;
-    return (
-      <Block title={words.made}>
-        <dl className="map-layers">
-          {trees.map(({ id, entries }) => (
-            <div key={id}>
-              <dt>
-                <Link
-                  className="map-place-link"
-                  to={writeAddress({
-                    tree: TAB_OF[id],
-                    mark: node.id.replace("capabilities/", ""),
-                  })}
-                >
-                  {S.map.structure.tabs[TAB_OF[id]]}
-                </Link>
-              </dt>
-              <dd>
-                <LongList
-                  items={entries}
-                  first={10}
-                  className="map-names"
-                  render={(entry) => (
-                    <li key={entry}>
-                      <PlaceLink id={wiring.entries.get(entry)!.place ?? entry}>
-                        {wiring.entries.get(entry)!.name}
-                      </PlaceLink>
-                    </li>
-                  )}
-                />
-              </dd>
-            </div>
-          ))}
-        </dl>
-      </Block>
-    );
-  }
   if (!wiring.entries.has(node.id)) return null;
   const serves = [...wiring.featuresOf(node.id)].flatMap((id) => nodes.get(id) ?? []);
   return (
@@ -446,6 +403,13 @@ function LinkList({ links, locale }: { links: readonly MapLink[]; locale: SiteLo
   );
 }
 
+/** The feature a place is, or is part of, as the table of the features is addressed. */
+function featureOf(node: NodeSummary, nodes: NodeIndex): string | null {
+  for (let at: NodeSummary | undefined = node; at; at = nodes.get(at.parent ?? ""))
+    if (at.kind === "capability") return at.id.slice(at.id.indexOf("/") + 1);
+  return null;
+}
+
 export function DetailPanel({
   node,
   nodes,
@@ -482,6 +446,7 @@ export function DetailPanel({
   const icon = art ? null : iconOf(node);
   // Written for a person first; everything else on the map is a developer's already.
   const plain = node.kind === "capability" || node.kind === "part";
+  const feature = plain ? featureOf(node, nodes) : null;
   const inside = parts.length > 0 && (
     <Block title={plain ? S.map.panel.can : S.map.panel.parts}>
       <PlaceList places={parts} locale={locale} />
@@ -589,11 +554,20 @@ export function DetailPanel({
             links={guides}
             locale={locale}
           />
-          <details className="map-developers">
-            <summary>{S.map.panel.developers}</summary>
-            {built}
-            <Links title={S.map.panel.reference} links={reference} locale={locale} />
-          </details>
+          {feature === null ? (
+            <details className="map-developers">
+              <summary>{S.map.panel.developers}</summary>
+              {built}
+              <Links title={S.map.panel.reference} links={reference} locale={locale} />
+            </details>
+          ) : (
+            <p className="map-developers">
+              <Link to={writeAddress({ tree: "features", mark: feature })}>
+                {S.map.panel.consists}
+                <MapIcon name="chevronRight" />
+              </Link>
+            </p>
+          )}
         </>
       ) : (
         <>

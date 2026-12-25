@@ -12,6 +12,7 @@ const BY_ID: Record<string, IconName> = {
   "capabilities/agent": "robot",
   "capabilities/model": "cube",
   "capabilities/plugins": "puzzle",
+  "capabilities/app-center": "tiles",
   "capabilities/workspace": "folder",
   "capabilities/file-browser": "file",
   "capabilities/terminal": "terminalWindow",
