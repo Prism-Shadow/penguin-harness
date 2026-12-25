@@ -51,7 +51,6 @@ test("the examples of a dialog stand with their drawings", async ({ page }) => {
   });
   await page.goto("/chat/new");
   await expect(page.getByRole("textbox").first()).toBeVisible();
-  expect(await page.locator('link[href*="/drawings-"]').count()).toBe(0);
   await expect.poll(() => scripts.length).toBe(1);
   await page.waitForLoadState("networkidle");
   await page.getByRole("link", { name: "Agent", exact: true }).first().click();

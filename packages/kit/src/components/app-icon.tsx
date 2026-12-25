@@ -39,7 +39,7 @@ const HAD = new Set<string>()
 function useRequest(src: string | undefined) {
   // What is known of which picture; nothing yet of any other.
   const [answer, setAnswer] = React.useState<{ src: string; is: "here" | "failed" | "asked again" }>()
-  const tried = React.useRef<string>()
+  const tried = React.useRef<string>(undefined)
   const is = answer?.src === src ? answer?.is : src !== undefined && (HAD.has(src) || src.startsWith("data:")) ? "here" : undefined
   React.useEffect(() => {
     if (is !== "failed") return
