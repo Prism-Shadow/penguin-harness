@@ -835,7 +835,7 @@ async function createInner(
   const logNode = business?.api<Log>("RuntimeModule", "Log") ?? null;
 
   return {
-    log: (line) => (logNode !== null ? logNode.line(line) : console.log(line)),
+    log: (line) => (logNode !== null ? logNode.info(line) : console.log(line)),
     park: () => {
       const modules = tree.park();
       // The top-level fields are written for every platform that reads them: a bare

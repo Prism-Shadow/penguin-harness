@@ -72,7 +72,7 @@ export class BackupModule {
   @Bind("BackupModule.routes") routes!: Hono<AppEnv>;
 
   setup() {
-    const log = (line: string) => this.log.line(line);
+    const log = (line: string) => this.log.info(line);
     const projects = {
       layout: this.layout,
       projects: this.projects,

@@ -22,6 +22,7 @@
  */
 import fs from "node:fs/promises";
 import { parse as parseToml } from "smol-toml";
+import { unscopedPackageName } from "@prismshadow/penguin-core";
 import {
   effectivePluginTable,
   IFACES_FILE,
@@ -621,9 +622,10 @@ export async function loadPluginSpecifiers(
       // Each class is checked against its generated manifest here (a stale table is a
       // named error); the manifest is checked against the tree at boot.
       const seen = new Set<string>();
+      const pluginName = unscopedPackageName(packageNameOf(read.where) ?? specifier);
       const pair = (classes: readonly ModuleClass[] | undefined): ModuleDef[] =>
         (classes ?? []).map((cls) => {
-          const def = moduleDefOf(cls, { manifests: read.manifests });
+          const def = moduleDefOf(cls, { manifests: read.manifests, plugin: pluginName });
           if (seen.has(def.manifest.name)) {
             throw new Error(`the default export lists '${def.manifest.name}' twice`);
           }

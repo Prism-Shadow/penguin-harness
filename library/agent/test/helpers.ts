@@ -17,6 +17,7 @@ import { handleError, HttpError } from "@prismshadow/penguin-library-http/errors
 import type { UserRow } from "@prismshadow/penguin-library-auth/repos/users";
 import type { SessionVia } from "@prismshadow/penguin-library-auth";
 import type { SessionOrigins } from "@prismshadow/penguin-library-session";
+import { sinkLog } from "@prismshadow/penguin-library-log";
 import { wire } from "@prismshadow/penguin-core/kernel";
 import { createAgent as coreCreateAgent } from "@prismshadow/penguin-core";
 import type { LibraryPlugin } from "@prismshadow/penguin-core";
@@ -237,7 +238,7 @@ export class AgentWorld {
     this.agentConfig = wire(AgentConfigService, { paths: { root } });
     this.snapshots = wire(SnapshotService, {
       paths: { root },
-      log: { line: opts.log ?? (() => {}) },
+      log: sinkLog(opts.log ?? (() => {})),
       clock: { now: opts.now ?? (() => new Date()) },
     });
     this.memoryService = wire(MemoryService, {

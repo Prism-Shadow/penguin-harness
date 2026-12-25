@@ -913,4 +913,99 @@ describe("class form: @Module / @Use / @Provide / @Bind", () => {
       }),
     ).toThrow(/'Plain' is not a @Module/);
   });
+
+  it("resolveFor tailors a provided interface per consumer with inherited plugin identity and path", async () => {
+    const seenConsumers: Array<{
+      alias: string;
+      name: string;
+      plugin?: string;
+      path: readonly string[];
+    }> = [];
+    @Component()
+    class ScopedRunner {
+      statusOf(id: string): string {
+        return `default:${id}`;
+      }
+      resolveFor(
+        alias: string,
+        consumer: { name: string; plugin?: string; path: readonly string[] },
+      ) {
+        seenConsumers.push({ alias, ...consumer });
+        if (consumer.plugin === undefined) return undefined;
+        return { statusOf: (id: string) => `${consumer.plugin}:${id}` };
+      }
+    }
+    const results: string[] = [];
+    @Component()
+    class PluginLeaf {
+      @Use() readonly runner!: Runner;
+      setup() {
+        results.push(this.runner.statusOf("a"));
+      }
+    }
+    @Module({ children: [PluginLeaf] })
+    class PluginRoot {}
+    @Component()
+    class HostConsumer {
+      @Use() readonly runner!: Runner;
+      setup() {
+        results.push(this.runner.statusOf("b"));
+      }
+    }
+    @Module({ children: [ScopedRunner, HostConsumer] })
+    class Root {}
+
+    const scopedTable: IfaceTable = {
+      ...t,
+      "test#ScopedRunner": {
+        name: "ScopedRunner",
+        methods: { statusOf: { params: [str], returns: { data: "string" } } },
+        slots: {},
+      },
+      "test#PluginLeaf": { name: "PluginLeaf", methods: {}, slots: {} },
+      "test#HostConsumer": { name: "HostConsumer", methods: {}, slots: {} },
+    };
+    const scopedManifests = {
+      ScopedRunner: parseManifest({
+        name: "ScopedRunner",
+        provides: { ScopedRunner: "test#ScopedRunner" },
+      }),
+      PluginLeaf: parseManifest({
+        name: "PluginLeaf",
+        requires: { runner: { iface: "SchedulerModule#Runner", from: "ScopedRunner" } },
+        provides: { PluginLeaf: "test#PluginLeaf" },
+      }),
+      PluginRoot: parseManifest({
+        name: "PluginRoot",
+        children: ["PluginLeaf"],
+      }),
+      HostConsumer: parseManifest({
+        name: "HostConsumer",
+        requires: { runner: { iface: "SchedulerModule#Runner", from: "ScopedRunner" } },
+        provides: { HostConsumer: "test#HostConsumer" },
+      }),
+      Root: parseManifest({
+        name: "Root",
+        children: ["ScopedRunner", "HostConsumer"],
+      }),
+    };
+
+    const pluginDef = moduleDefOf(PluginRoot, { manifests: scopedManifests, plugin: "alpha" });
+    const rootDef = moduleDefOf(Root, { manifests: scopedManifests, extra: [pluginDef] });
+    const tree = await bootModules(rootDef, { ifaces: scopedTable, resources });
+    tree.dispose();
+
+    expect(results.sort()).toEqual(["alpha:a", "default:b"]);
+    expect(seenConsumers).toContainEqual({
+      alias: "ScopedRunner",
+      name: "PluginLeaf",
+      plugin: "alpha",
+      path: ["Root", "PluginRoot", "PluginLeaf"],
+    });
+    expect(seenConsumers).toContainEqual({
+      alias: "ScopedRunner",
+      name: "HostConsumer",
+      path: ["Root", "HostConsumer"],
+    });
+  });
 });

@@ -283,7 +283,7 @@ export class HarnessHistoryStore implements HarnessHistoryIface {
       // history, and logged where a failed push back is seen.
       const message = err instanceof Error ? err.message : String(err);
       this.lastRollback = { id, error: message, at: this.clock.now().toISOString() };
-      this.log.line(`[harness-history] rollback to ${id} failed: ${message}`);
+      this.log.error(`[harness-history] rollback to ${id} failed: ${message}`);
       throw err;
     }
   }
@@ -311,7 +311,7 @@ export class HarnessHistoryStore implements HarnessHistoryIface {
       throw new Error(`rollback to ${id}: ${outcome.reason ?? text.slice(0, 200)}`);
     }
     this.lastRollback = null;
-    this.log.line(`[harness-history] rolled back to ${id}: ${text.slice(0, 200)}`);
+    this.log.info(`[harness-history] rolled back to ${id}: ${text.slice(0, 200)}`);
     // Live clients (browser tabs AND the desktop window) reload once a version lands — what
     // the HTTP route does for a push from outside.
     this.channels.broadcast(

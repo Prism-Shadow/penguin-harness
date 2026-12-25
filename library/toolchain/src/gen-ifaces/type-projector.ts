@@ -14,7 +14,7 @@ const COLLECTIONS = new Map<string, "map" | "set">([
   ["ReadonlySet", "set"],
 ]);
 
-const LIFECYCLE = new Set(["setup", "park", "migrations"]);
+const LIFECYCLE = new Set(["setup", "park", "migrations", "resolveFor"]);
 
 const quote = (s: string) => `'${s.replace(/\\/g, "\\\\").replace(/'/g, "\\'")}'`;
 

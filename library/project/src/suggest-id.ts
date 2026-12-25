@@ -153,7 +153,7 @@ export class SuggestIdRoutes {
       settings: this.settings,
       completeOnce: (projectId, prompt) => this.projectConfig.completeOnce(projectId, prompt),
       recordFailure: (projectId, detail) => {
-        this.log.line(`id suggestion fell back for ${projectId}: ${detail}`);
+        this.log.warn(`id suggestion fell back for ${projectId}: ${detail}`);
         this.errors.record({
           source: "id_suggest",
           code: "id_suggest_failed",

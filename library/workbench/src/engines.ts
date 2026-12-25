@@ -181,7 +181,7 @@ export class AgentStateHistoryModule {
         name: c.data.name as string,
         source: c.code as GitEngineSource,
       })),
-      { root: this.paths.root, log: (line) => this.log.line(line) },
+      { root: this.paths.root, log: (line) => this.log.info(line) },
     );
   }
 }

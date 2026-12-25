@@ -83,7 +83,7 @@ export class StorageModule {
     const limiter = new FsLimiter(STORAGE_FS_SLOTS);
     const signal = this.stopping.signal;
     const now = () => Date.now();
-    const log = (line: string) => this.log.line(line);
+    const log = (line: string) => this.log.info(line);
     const access = this.access;
     const agentName = async (projectId: string, agentId: string) => {
       try {

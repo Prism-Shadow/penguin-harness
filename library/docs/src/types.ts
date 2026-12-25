@@ -31,7 +31,7 @@ export interface DocsSyncPorts {
   config: { readonly root: string };
   hmr: { readonly resources: Resources; assetsDir(): string | null };
   library: Pick<PluginLibrary, "list">;
-  log: { line(text: string): void };
+  log: { info(text: string): void };
   serverPackageDir?: () => string | null;
   contributed?: readonly Contributed[];
   isDisposed?: () => boolean;

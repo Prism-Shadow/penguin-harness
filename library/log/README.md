@@ -2,23 +2,23 @@
 
 ## Overview
 
-L1 process logging package declaring the injectable line-oriented {@link Log} contract, its default {@link ConsoleLog} component, and {@link LogModule} for L1+.
+L1 process logging package declaring the injectable leveled {@link Log} contract (`debug`, `info`, `warn`, `error`), its default {@link ConsoleLog} component with automatic per-consumer binding and formatted lines, and {@link LogModule} for L1+.
 
 ## Boundary
 
-Line-oriented process logging is separated into a leaf L1 package with no domain dependencies so upper-layer services, plugins, and host assemblies share one {@link Log} contract without repeating per-domain log ports or importing host runtime adapters.
+Process logging is separated into a leaf L1 package with no domain dependencies so upper-layer services, plugins, and host assemblies share one {@link Log} contract without repeating per-domain log ports or importing host runtime adapters.
 
-{@link Log} defines the single line-emission sink that DI consumers inject. {@link ConsoleLog} writes each line to standard console output, and {@link LogModule} packages {@link ConsoleLog} behind {@link Log} for standalone module composition while host assemblies may also mount {@link ConsoleLog} directly and swap it with an in-memory sink in tests.
+{@link Log} exposes four line-oriented severity methods (`debug`, `info`, `warn`, `error`) and intentionally omits manual child-logger or scope APIs. During kernel boot, {@link ConsoleLog} uses the kernel's consumer wiring hook to bind each `@Use()` recipient automatically to its owning plugin name (or component name when not loaded as a plugin), formats each emitted line with its aligned severity tag and target (`INFO  [target] message`), routes `debug`/`info` to stdout (`console.debug`/`console.log`) and `warn`/`error` to stderr (`console.warn`/`console.error`), and applies compact per-target level filters (`PENGUIN_LOG` or {@link ConsoleLogOptions}, including `"off"` to silence a plugin, module group, or component). {@link LogModule} packages {@link ConsoleLog} behind {@link Log} for standalone composition, while host assemblies may mount {@link ConsoleLog} directly and tests may replace it with {@link sinkLog}.
 
-**Non-goals:** No structured error persistence or usage telemetry (owned by `@prismshadow/penguin-library-observability`), no wall-clock primitives (owned by `@prismshadow/penguin-library-sys`), no log rotation or file sinks, and no process-global mutable logger registry.
+**Non-goals:** No manual `scope()` / child-logger hierarchy on {@link Log}, no structured error persistence or usage telemetry (owned by `@prismshadow/penguin-library-observability`), no wall-clock timestamps (owned by `@prismshadow/penguin-library-sys` and host log files), no log rotation or file sinks, and no process-global mutable logger registry.
 
 ## Invariants
 
-### Dependency-injected log sink
+### Dependency-injected, automatically attributed sink
 
-> Domain services emit operational lines through an injected {@link Log} interface rather than a package-global mutable logger, so concurrent App trees and test doubles stay isolated.
+> Domain services and plugins emit operational lines through an injected {@link Log} interface whose target attribution is bound by kernel boot rather than caller-supplied scope strings or a global logger singleton.
 
-Shared mutable logger singletons interleave output across concurrent module trees and undermine per-test capture.
+Centralizing attribution at `@Use()` wiring prevents external plugins from spoofing another plugin's target, eliminates repeated manual prefix plumbing, and keeps concurrent module trees and test doubles isolated.
 
 ### Zero upward dependencies
 

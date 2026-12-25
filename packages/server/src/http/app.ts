@@ -133,7 +133,7 @@ export class HttpModule {
         auth: c.data.auth === "user" ? ("user" as const) : ("none" as const),
         code: c.code as WebSocketUpgrade,
       })),
-      { auth: this.auth, rule: originRule(this.config), log: (line) => this.log.line(line) },
+      { auth: this.auth, rule: originRule(this.config), log: (line) => this.log.info(line) },
     );
 
     // The HTTP surface, gated on the cookie; and the same surface once per socket user,
@@ -200,7 +200,7 @@ export class HttpModule {
     app.use("*", async (c, next) => {
       const start = performance.now();
       await next();
-      this.log.line(
+      this.log.info(
         `${c.req.method} ${c.req.path} ${c.res.status} ${Math.round(performance.now() - start)}ms`,
       );
     });

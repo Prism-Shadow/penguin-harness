@@ -32,7 +32,7 @@ export class HostAppSeeds implements AppSeeds {
   @Use() private readonly appData!: AppData;
 
   async seedProject(projectId: string): Promise<void> {
-    const log = (line: string) => this.log.line(line);
+    const log = (line: string) => this.log.info(line);
     try {
       await copyAppSeeds({
         root: this.config.root,

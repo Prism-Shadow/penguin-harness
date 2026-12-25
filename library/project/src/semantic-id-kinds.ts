@@ -70,7 +70,7 @@ export class SemanticIdModule {
         byName.has(kind) ||
         typeof source?.takenIds !== "function"
       ) {
-        this.log.line(
+        this.log.warn(
           `[semantic-id] ${c.from}: kind ${JSON.stringify(kind)} is not taken (a host kind, a second contribution, a bad name or no takenIds)`,
         );
         continue;

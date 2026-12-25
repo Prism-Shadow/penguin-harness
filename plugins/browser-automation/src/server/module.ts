@@ -261,7 +261,7 @@ export class BuiltinBrowserRoutes {
       try {
         channels.peek(userChannelKey(userId))?.publish(event, "server_event");
       } catch (err) {
-        log.line(`builtin browser: a '${event.type}' event could not be sent: ${String(err)}`);
+        log.warn(`builtin browser: a '${event.type}' event could not be sent: ${String(err)}`);
       }
     };
     // Only a server the shell spawned hosts the built-in browser: a desktop window attached to a
@@ -283,10 +283,10 @@ export class BuiltinBrowserRoutes {
         try {
           for (const user of users.list()) if (user.isAdmin) publishTo(user.userId, event);
         } catch (err) {
-          log.line(`builtin browser: a '${event.type}' event could not be sent: ${String(err)}`);
+          log.warn(`builtin browser: a '${event.type}' event could not be sent: ${String(err)}`);
         }
       },
-      log: (line) => log.line(line),
+      log: (line) => log.info(line),
       ...(machine
         ? { machine: true }
         : {
@@ -342,7 +342,7 @@ export class BuiltinBrowserRoutes {
               ? null
               : { agent: target.agent, port: target.port, cookie: target.cookie };
           },
-          log: (line) => log.line(line),
+          log: (line) => log.info(line),
         });
     relays?.start();
     this.routes = builtinBrowserRoutes(browser, {
@@ -365,8 +365,8 @@ export class BuiltinBrowserRoutes {
       connect: (token, socket) => browser.connect(token, socket as ExtensionSocket),
     };
     const gate = this.gate;
-    this.extensionSocket = extensionUpgrade({ gate: () => gate, log: (line) => log.line(line) });
-    this.hubSocket = hubUpgrade({ gate: () => browser, log: (line) => log.line(line) });
+    this.extensionSocket = extensionUpgrade({ gate: () => gate, log: (line) => log.info(line) });
+    this.hubSocket = hubUpgrade({ gate: () => browser, log: (line) => log.info(line) });
     // The admin's switch acts at once: off closes every connected Chrome (4009).
     const unwatch = settings.watch((key) => {
       if (key === BROWSER_EXTENSIONS_KEY && !settings.getBrowserExtensionsEnabled()) {

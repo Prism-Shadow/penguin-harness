@@ -316,7 +316,7 @@ export class SnapshotService implements Snapshots {
       // reported as a failed import.
       if (!keepStaging) {
         await fs.rm(staging, { recursive: true, force: true }).catch((err: unknown) => {
-          this.log.line(
+          this.log.warn(
             `[snapshots] import staging directory could not be removed: ${staging}: ${String(err)}`,
           );
         });
