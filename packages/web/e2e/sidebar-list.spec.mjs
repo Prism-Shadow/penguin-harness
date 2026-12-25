@@ -1138,6 +1138,25 @@ test("a conversation and a folder are put in order by hand, each drawn alone", a
     return box.y + box.height / 2;
   };
 
+  /** Lets go of the row in the hand, and how far from where it stands then the picture ended. */
+  const landing = async (row, letGo) => {
+    await page.evaluate(() => {
+      window.pictureTop = null;
+      const look = () => {
+        const picture = document.querySelector(".pk-drag-picture");
+        if (picture === null && window.pictureTop !== null) return;
+        if (picture !== null) window.pictureTop = picture.getBoundingClientRect().top;
+        requestAnimationFrame(look);
+      };
+      look();
+    });
+    await letGo();
+    await expect(hand).toHaveCount(0);
+    await page.waitForTimeout(500);
+    const top = await page.evaluate(() => window.pictureTop);
+    return Math.abs(top - (await row.boundingBox()).y);
+  };
+
   const [first, second, third] = await ids();
   const last = middleOf(rows.nth(2));
   await take(rows.nth(0), async () => (await last()) + 4);
@@ -1154,11 +1173,17 @@ test("a conversation and a folder are put in order by hand, each drawn alone", a
   // The others had made room, so the drop itself moved nothing.
   expect((await places(page)).toSorted()).toEqual(stood.toSorted());
 
+  // Called off after the others made room, it goes home, not to the room.
   await take(rows.nth(0), last);
-  await page.keyboard.press("Escape");
-  await expect(hand).toHaveCount(0);
+  await page.waitForTimeout(500);
+  expect(await landing(rows.nth(0), () => page.keyboard.press("Escape"))).toBeLessThan(4);
   await page.mouse.up();
   expect(await ids()).toEqual([second, third, first]);
+  // Let go while they still make it, it goes where it then stands.
+  await take(rows.nth(0), last);
+  const dropped = folder.locator(`[data-session-id="${second}"]`);
+  expect(await landing(dropped, () => page.mouse.up())).toBeLessThan(4);
+  expect(await ids()).toEqual([third, first, second]);
   await expect(folder.locator("[data-lifted]")).toHaveCount(0);
 
   const before = await folders();
@@ -1177,7 +1202,7 @@ test("a conversation and a folder are put in order by hand, each drawn alone", a
 
   await page.reload();
   await expect.poll(folders).toEqual(moved);
-  expect(await ids()).toEqual([second, third, first]);
+  expect(await ids()).toEqual([third, first, second]);
 });
 
 test("an archive here takes only its own row, and a deletion leaves the list where it is", async ({
