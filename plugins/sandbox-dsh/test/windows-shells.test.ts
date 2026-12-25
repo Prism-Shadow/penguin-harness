@@ -9,6 +9,7 @@ import type { ConfinedArgv } from "@prismshadow/penguin-core/plugin";
 import {
   assertAclRunnerCanStart as check,
   assertSessionShellConfinable,
+  dshRunnerEnv,
   hostSessionShell,
   loadDshAdaptor,
 } from "../src/index.js";
@@ -52,6 +53,18 @@ describe("the Windows session shell check", () => {
     expect(await hostSessionShell(async () => ({}))).toBeNull();
     expect(await hostSessionShell(() => Promise.reject(new Error("no package")))).toBeNull();
     expect(typeof (await hostSessionShell())?.command).toBe("string");
+  });
+
+  it("sets ELECTRON_RUN_AS_NODE=1 when DSH wraps a command with process.execPath", () => {
+    const app = "C:\\Program Files\\PenguinHarness\\PenguinHarness.exe";
+    expect(dshRunnerEnv([app, "runner.js", "--", "pwsh"], app, "win32")).toEqual({
+      ELECTRON_RUN_AS_NODE: "1",
+    });
+    expect(dshRunnerEnv([app.toLowerCase(), "runner.js"], app, "win32")).toEqual({
+      ELECTRON_RUN_AS_NODE: "1",
+    });
+    expect(dshRunnerEnv(["bwrap", "--", "sh"], "/usr/bin/node", "linux")).toBeUndefined();
+    expect(dshRunnerEnv([], app, "win32")).toBeUndefined();
   });
 });
 
