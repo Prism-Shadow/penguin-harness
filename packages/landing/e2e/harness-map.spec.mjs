@@ -74,8 +74,11 @@ test("the first screen holds the whole diagram, each phrase on one row", async (
     await expect(features(page).locator(".ft-tile")).toHaveCount(17);
     const diagram = await page.locator(".ft").boundingBox();
     expect(diagram.y + diagram.height, locale).toBeLessThanOrEqual(820);
-    for (const line of await features(page).locator(".ft-line").all())
-      expect((await line.boundingBox()).height, await line.innerText()).toBeLessThan(24);
+    for (const width of [1440, 1024]) {
+      await page.setViewportSize({ width, height: 900 });
+      for (const line of await features(page).locator(".ft-line").all())
+        expect((await line.boundingBox()).height, await line.innerText()).toBeLessThan(24);
+    }
   }
 });
 
