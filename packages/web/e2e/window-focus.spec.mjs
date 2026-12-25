@@ -9,6 +9,8 @@
  *   typed presses nothing: no Space on the button, no letter that archives.
  * - Enter held down as it saves does not open that menu again.
  * - What is typed right after Escape is in the message box, while the window still fades.
+ * - So it is after every kind of popup, with Escape and the first key in the same moment: a menu, a
+ *   popover, a search window. Escape pressed twice there leaves the page behind it alone.
  * - After deleting a conversation it is on a row of the list, not on a button pressed before; with the
  *   mouse it is on no row, where a Space would open that conversation.
  * - After New group from the second page of an app's menu it is on the app.
@@ -244,6 +246,54 @@ test("what is typed right after Escape is in the message box", async ({ page }) 
   await expect(message).toHaveValue("See you there");
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(message).toBeFocused();
+});
+
+test("Escape and the first key in one moment: no key is lost, whatever was open", async ({
+  page,
+}) => {
+  await open(page, "focusatonce");
+  const pane = page.locator("[data-pane]");
+  const message = pane.locator('[data-slot="composer"] textarea');
+  const popup = page.locator(
+    '[data-base-ui-portal] :is([role="dialog"], [role="menu"])[data-open]',
+  );
+  const buttons = [
+    pane.getByRole("button", { name: /claude-4-8/ }),
+    page.getByRole("button", { name: "More input options" }),
+    page.locator('[data-slot="window-nav"]').getByRole("button", { name: /^Search/ }),
+    sidebar(page).getByRole("button", { name: "New workspace" }),
+    sidebar(page).getByRole("button", { name: "List options" }),
+  ];
+  await message.fill("Hello");
+  for (const button of buttons) {
+    // More than once: which frame of the fade a key meets is chance.
+    for (let round = 0; round < 3; round++) {
+      const before = await message.inputValue();
+      await button.click();
+      await expect(popup).toBeVisible();
+      await expect(message).not.toBeFocused();
+      await Promise.all([page.keyboard.press("Escape"), page.keyboard.type(" a")]);
+      await expect(message).toHaveValue(before + " a");
+      await expect(popup).toHaveCount(0);
+    }
+  }
+});
+
+test("Escape pressed twice closes a list in Settings, and not Settings", async ({ page }) => {
+  await open(page, "focustwice");
+  await page.goto(`${BASE}/settings/general`);
+  const list = page.locator('[data-slot="select-content"][data-open]');
+  const control = page.locator('main [data-slot="select-trigger"]').first();
+  for (let round = 0; round < 3; round++) {
+    await control.click();
+    await expect(list).toBeVisible();
+    await Promise.all([page.keyboard.press("Escape"), page.keyboard.press("Escape")]);
+    await expect(control).toBeFocused();
+    await expect(page).toHaveURL(/\/settings\/general/);
+    await expect(page.locator('[data-slot="select-content"]')).toBeHidden();
+  }
+  await page.keyboard.press("Escape");
+  await expect(page).not.toHaveURL(/\/settings/);
 });
 
 test("after deleting a conversation the focus is on the next row", async ({ page }) => {

@@ -43,6 +43,8 @@ export function AgentDialog({ agent }: { agent: { name: string } }) {
 
 「取消」按钮也用 `close`。保存成功后，直接关闭对话框。
 
+提问的是 `UnsavedChangesPrompt`。应用在最外层放一个；工作台页面已自带，不用再放。
+
 在 `save` 里发送草稿，并返回服务器存下的值：
 
 ```tsx
