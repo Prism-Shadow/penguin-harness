@@ -807,8 +807,6 @@ async function filmBesideGrown(page, side) {
     const { y, height } = body.getBoundingClientRect();
     return { edge: innerHeight - 3, body: y + height - 3 };
   }, side);
-  // The first picture is what is painted by now: it has to have the marks.
-  await page.waitForTimeout(200);
   const film = await page.context().newCDPSession(page);
   const pictures = [];
   film.on("Page.screencastFrame", ({ data, sessionId }) => {
@@ -850,7 +848,8 @@ async function filmBesideGrown(page, side) {
     { pictures, levels, width: 1440 },
   );
   await reader.close();
-  return read;
+  // The first picture can be one from before the marks, or of another size.
+  return read.slice(read.findIndex(({ card, bodyEnd }) => card !== null && bodyEnd !== null));
 }
 
 for (const [name, side, pick] of [
