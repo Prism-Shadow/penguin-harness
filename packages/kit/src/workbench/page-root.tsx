@@ -18,8 +18,10 @@ import {
 import { KitProvider, type KitLocale } from "../components/kit-provider"
 import { Toaster } from "../components/toast"
 import { TooltipProvider } from "../components/tooltip"
+import { notePageBar } from "./page-bar"
 
 document.documentElement.classList.add("style-penguin")
+notePageBar()
 
 function appLanguage(): string {
   try {
