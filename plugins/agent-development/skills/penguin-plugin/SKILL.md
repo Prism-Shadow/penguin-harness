@@ -1,7 +1,7 @@
 ---
 name: penguin-plugin
 description: Use whenever the user wants an app, tool, page or other UI inside PenguinHarness, the web-design Skill's Workbench answer included — by default built as a plugin package with a workbench (the tabs and pages beside the chat, with server code behind them), installed on an Agent and shown on the App Center — and to change it, show it as the whole app, restore an earlier version, or remove it when the user wants it gone. Also covers what a plugin package is and how to build, test, share and submit one, and a bare workbench kept in one Agent's State when the user asks for only that.
-version: 2026.12.25.33
+version: 2026.12.25.34
 ---
 
 # Penguin Plugins
@@ -21,7 +21,7 @@ This page is all you need before you write the first file. Everything else stand
 
 `<skill>` is this Skill's directory. `<name>` holds letters, digits, `-` and `_`, and isn't the name of a plugin that is there already. The app already runs inside PenguinHarness: it needs no `penguin-sdk`, and the user isn't asked about an SDK, an API or keys.
 
-1. **Make it from a start**, a finished app that loads as it is, and take the nearest one: `list` for things people add to, change and search; `dashboard` for figures; `detail` for many things and one of them in full; `document` for a sheet to fill in and print.
+1. **Make it from a start**, a finished app that loads as it is, and take the nearest one: `list` for things people add to, change and search; `dashboard` for figures; `detail` for many things and one of them in full; `document` for a sheet put together from a list, written in place and printed.
    ```bash
    node "<skill>/scripts/new.mjs" "<Workspace>/<name>" <start> "<title>" "<标题>"
    ```
@@ -36,7 +36,7 @@ This page is all you need before you write the first file. Everything else stand
    ```bash
    node "<skill>/scripts/look.mjs" <agent_id> <name> --do <fill.js> --dialog <open.js> --pictures <folder>
    ```
-   It draws the page wide, narrow, low, light and dark, uses it, names each fault with its repair and saves four small pictures. Both scripts are yours and run in the page: `<fill.js>` adds records, one with a very long name; `<open.js>` opens the main form without saving. Open the four pictures in one message, make all repairs together, check, and run it once more; after that repair only what is broken or hidden. Write no browser scripts of your own. Then take your trial records out again.
+   It draws the page wide, narrow, low, light and dark, uses it, names each fault with its repair and saves four small pictures. Both scripts are yours and run in the page: `<fill.js>` adds records, one with a very long name; `<open.js>` opens the main form without saving. Open the four pictures in one message, make all repairs together, check, and run it once more; after that repair only what is broken or hidden. Write no browser scripts of your own. Then take your trial records out again; an example that belongs to the app stays.
 6. **Hand it over**: its title, that it is on the App Center (**Apps** in the sidebar), its full page `/app/<project>/<agent_id>/<name>`, and that the package is in `<Workspace>/<name>/`.
 
 A server the check can't link to, no package at all, or every field of the manifest: [package.md](reference/package.md).
@@ -51,6 +51,8 @@ A new page is TSX with `@prismshadow/penguin-kit`, the components the app itself
 4. **Every word in both languages**, in `TEXT` at the top of the page, as in the starts. Sums and days go through `useText()` too.
 5. **The title and the main button go into `AppTitleRow`**, as in the starts: the app shows them on its window's top row. No second title on the page.
 6. **One answer first.** Say the one thing the page is opened for, large; the rest is quiet. One filled button a page, for what people come to do. No box around everything, no fact twice, no text that explains a button.
+7. **What gives the page its character gets the room and the weight**: the document, the chart, the board. Forms and choices stand at its side.
+8. **It opens at work, not as an empty form.** An app that needs products, prices or categories brings a few, marked as an example and gone with one press: [any-page.md](reference/any-page.md).
 
 The server sets up stylesheet, fonts, theme, language, tooltips and the place for `toast.add({ title })`. A page imports `react`, `react-dom/client`, `@prismshadow/penguin-kit`, `lucide-react`, `recharts` and your own files under `ui/` (`./rows.js` for `rows.tsx`). Any other import fails the load.
 
@@ -76,7 +78,7 @@ The server sets up stylesheet, fonts, theme, language, tooltips and the place fo
 - more tabs, the manifest, exact types, a workbench without a package: [package.md](reference/package.md)
 - undoing, going back a version, removing: [undo-and-remove.md](reference/undo-and-remove.md)
 - tests of a package: [testing.md](reference/testing.md); giving it to others: [sharing.md](reference/sharing.md)
-- words on buttons and errors, which chart, pictures for the app: [any-page.md](reference/any-page.md)
+- the first look and its example, words on buttons and errors, which chart, pictures for the app: [any-page.md](reference/any-page.md)
 - the page refreshes while somebody types; it stands in a narrow pane beside the chat: [any-page.md](reference/any-page.md)
 - changing an app that exists: [old-pages.md](reference/old-pages.md)
 

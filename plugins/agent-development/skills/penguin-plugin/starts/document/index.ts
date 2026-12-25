@@ -9,13 +9,22 @@ export default {
           api: {
             main: {
               async handle(req): Promise<WorkbenchResponse> {
-                if (req.path === "/quote" && req.method === "GET")
-                  return { body: { quote: host.getState() } };
-                if (req.path === "/quote" && req.method === "PUT") {
-                  const quote = req.body as { lines?: unknown } | null;
-                  if (!Array.isArray(quote?.lines))
-                    return { status: 400, body: { error: "The quote has no lines." } };
-                  await host.setState(quote);
+                if (req.path === "/book" && req.method === "GET")
+                  return { body: { book: host.getState() } };
+                if (req.path === "/book" && req.method === "PUT") {
+                  const book = req.body as {
+                    products?: unknown;
+                    quote?: { lines?: unknown };
+                    earlier?: unknown;
+                  };
+                  if (![book?.products, book?.quote?.lines, book?.earlier].every(Array.isArray))
+                    return { status: 400, body: { error: "Send products, quote and earlier." } };
+                  await host.setState(book);
+                  return { body: {} };
+                }
+                // Back to the first look, with the example: after a trial, before you hand it over.
+                if (req.path === "/book" && req.method === "DELETE") {
+                  await host.setState(null);
                   return { body: {} };
                 }
                 return { status: 404, body: { error: "no such route" } };
