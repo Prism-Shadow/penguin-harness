@@ -14,13 +14,13 @@
  * What that channel is stays in the header's "?", said once.
  */
 import { useEffect, useState } from "react";
-import { createPortal } from "react-dom";
 import { useNavigate } from "react-router";
 import type {
   OrgChannelDetail,
   OrgChannelMember,
 } from "@prismshadow/penguin-library-organization/types";
 import {
+  bodyPortal,
   AvatarStack,
   Button,
   ConfirmModal,
@@ -126,7 +126,7 @@ function MemberPopover({
       </button>
       {open &&
         position &&
-        createPortal(
+        bodyPortal(
           <div
             ref={panelRef}
             role="dialog"
@@ -168,7 +168,6 @@ function MemberPopover({
               ))
             )}
           </div>,
-          document.body,
         )}
     </>
   );

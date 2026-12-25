@@ -17,11 +17,12 @@
  * The height shrinks back as soon as an overlay closes; it is a function of what is there.
  *
  * `measureFrameHeight` reads those rects off a document. The overlays are the direct children of
- * the body other than the app's root, and the outermost fixed-position boxes inside the board: a
- * panel the app renders in place rather than in a portal (the bottom sheet, the drawer) is
- * anchored to the viewport, not laid out in the board, so it is measured as an overlay. Counted as
- * board content, a sheet parked below the viewport before it slides in would put the board's
- * bottom near twice the frame's height, and the frame would double on every measure.
+ * the body other than the app's root, and the outermost fixed-position boxes inside the board. A
+ * child of the body without a box of its own stands for what it holds. A panel the app renders in
+ * place rather than in a portal (the bottom sheet, the drawer) is anchored to the viewport, not laid
+ * out in the board, so it is measured as an overlay. Counted as board content, a sheet parked below
+ * the viewport before it slides in would put the board's bottom near twice the frame's height, and
+ * the frame would double on every measure.
  */
 
 export interface MeasuredMain {
@@ -110,6 +111,12 @@ function fixedBoxesIn(el: Element): Element[] {
   return found;
 }
 
+/** An element, or what it holds when it has no box of its own (`bodyPortal`'s `display: contents`). */
+function boxesOf(el: Element): Element[] {
+  const display = el.ownerDocument.defaultView?.getComputedStyle(el).display;
+  return display === "contents" ? Array.from(el.children).flatMap(boxesOf) : [el];
+}
+
 /** Reads the board and the overlays off a document and applies the rule. */
 export function measureFrameHeight(
   doc: Document,
@@ -123,9 +130,9 @@ export function measureFrameHeight(
     bottom: main.getBoundingClientRect().bottom,
     contentBottom: lowestEdge(main, inPlace),
   };
-  const portals = Array.from(doc.body.children).filter(
-    (el) => el !== root && el.tagName !== "SCRIPT" && el.tagName !== "STYLE",
-  );
+  const portals = Array.from(doc.body.children)
+    .filter((el) => el !== root && el.tagName !== "SCRIPT" && el.tagName !== "STYLE")
+    .flatMap(boxesOf);
   const overlays: MeasuredOverlay[] = [];
   for (const el of [...portals, ...inPlace]) {
     const rect = el.getBoundingClientRect();
