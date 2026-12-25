@@ -36,6 +36,7 @@ import {
   ResourceGroups,
 } from "@prismshadow/penguin-library-http/host-ports";
 import { Clock, SystemClock } from "@prismshadow/penguin-library-sys";
+import { INACTIVE_SYS_CONTROL, SysControl } from "@prismshadow/penguin-library-sys/control";
 import type { ChannelHub, Channel } from "@prismshadow/penguin-library-session/runtime/channel";
 import type { ProxySettings } from "../net/proxy.js";
 import type { HmrHost, Hmr as HmrControlOf } from "@prismshadow/penguin-hmr";
@@ -230,6 +231,8 @@ export const HMR_OVERRIDES_RESOURCE_ID = "platform.overrides";
  * platform holding the announcement in its own memory would lose it at the next push.
  */
 export const HMR_SHELL_FRAMES_RESOURCE_ID = "platform.shellFrames";
+/** Optional runtime-owned `/api/v1/sys/*` control capability (present when booted with `--bootstrap-stdin`). */
+export const HMR_SYS_CONTROL_RESOURCE_ID = "platform.sysControl";
 export interface ShellFrames {
   /** The last `host-commands` frame, exactly as the shell sent it. Unparsed on purpose. */
   hostCommands: unknown;
@@ -291,6 +294,8 @@ export interface HmrCapabilities {
   desktop: DesktopService | null;
   /** The host's port as state; null from a runtime that predates the holder. */
   shellFrames: ShellFrames | null;
+  /** Optional `/api/v1/sys/*` control capability; null outside `--bootstrap-stdin` boots. */
+  sysControl: SysControl | null;
   /** Nodes a test stands in for (see Replacements); [] outside tests. */
   replacements: Replacements;
 }
@@ -360,6 +365,7 @@ export function claimHmrCapabilities(resources: Resources): HmrClaim {
   // filled IN PLACE, never by copying — the bag is shared with the runtime by identity, and
   // a copy would strand every write the App makes to it.
   const shellFrames = resources.claim<ShellFrames>(HMR_SHELL_FRAMES_RESOURCE_ID) ?? null;
+  const sysControl = resources.claim<SysControl>(HMR_SYS_CONTROL_RESOURCE_ID) ?? null;
   const authState =
     resources.claim<AuthRuntimeState>(HMR_AUTH_STATE_RESOURCE_ID) ?? newAuthRuntimeState();
   authState.firstLoginToken ??= null;
@@ -400,6 +406,7 @@ export function claimHmrCapabilities(resources: Resources): HmrClaim {
       hmrControl,
       desktop,
       shellFrames,
+      sysControl,
       replacements,
     },
   };
@@ -422,7 +429,19 @@ export function claimHmrCapabilities(resources: Resources): HmrClaim {
  * consumer's import site here, and the Runtime* providers below are the compile-time proof that
  * the claimed objects still satisfy the published classes.
  */
-export { Channels, Clock, Config, Db, HmrControl, Log, Paths, Proxy, ResourceGroups, SystemClock };
+export {
+  Channels,
+  Clock,
+  Config,
+  Db,
+  HmrControl,
+  Log,
+  Paths,
+  Proxy,
+  ResourceGroups,
+  SysControl,
+  SystemClock,
+};
 
 /** One SSE channel (the class in runtime/channel.ts satisfies this). */
 export type ChannelApi = Pick<
@@ -589,6 +608,14 @@ export class RuntimeResourceGroups {
   constructor(private readonly adoptable: (group: string) => boolean) {}
   setup() {
     this.resourceGroups = { adoptable: this.adoptable };
+  }
+}
+@Module()
+export class RuntimeSysControl {
+  @Provide() sysControl!: SysControl;
+  constructor(private readonly caps: HmrCapabilities) {}
+  setup() {
+    this.sysControl = this.caps.sysControl ?? INACTIVE_SYS_CONTROL;
   }
 }
 

@@ -8,6 +8,8 @@
  */
 import { once } from "node:events";
 import type { Server as HttpServer } from "node:http";
+import { createServer as createHttpsServer } from "node:https";
+import type { ServerOptions as HttpsServerOptions } from "node:https";
 import type { AddressInfo } from "node:net";
 import type { Duplex } from "node:stream";
 import { serve as serveHttp, type HttpBindings } from "@hono/node-server";
@@ -49,6 +51,7 @@ export class RootInUse extends Error {
 
 export interface BoundServer {
   readonly port: number;
+  readonly tls: boolean;
   readonly listeners: readonly HttpServer[];
   serve(target: PlatformFetchTarget): void;
   close(teardown?: () => Promise<void>): Promise<void>;
@@ -60,13 +63,18 @@ const upgradedSockets = new WeakMap<HttpServer, Set<Duplex>>();
 function listenOnAddress(
   address: ListenAddress,
   current: () => PlatformFetchTarget | undefined,
+  tlsOptions?: HttpsServerOptions,
 ): HttpServer {
   const server = serveHttp({
     // `env` carries the Node request: app.ts sets an event stream's idle timeout on its socket.
     fetch: (request, env) => current()?.fetch(request, env as HttpBindings) ?? startingResponse(),
     hostname: address.host,
     port: address.port,
-    serverOptions: { requestTimeout: REQUEST_TIMEOUT_MS },
+    ...(tlsOptions !== undefined ? { createServer: createHttpsServer } : {}),
+    serverOptions: {
+      requestTimeout: REQUEST_TIMEOUT_MS,
+      ...(tlsOptions ?? {}),
+    },
   }) as unknown as HttpServer;
   const tracked = new Set<Duplex>();
   upgradedSockets.set(server, tracked);
@@ -94,8 +102,9 @@ async function closeListener(server: HttpServer): Promise<void> {
 async function bindIpv6Companion(
   port: number,
   current: () => PlatformFetchTarget | undefined,
+  tlsOptions?: HttpsServerOptions,
 ): Promise<HttpServer | null> {
-  const companion = listenOnAddress({ host: "::1", port }, current);
+  const companion = listenOnAddress({ host: "::1", port }, current, tlsOptions);
   const bound = await new Promise<boolean>((resolve) => {
     const onError = (err: NodeJS.ErrnoException) => {
       companion.off("listening", onListening);
@@ -117,7 +126,9 @@ async function bindIpv6Companion(
   return bound ? companion : null;
 }
 
-export async function bindServer(options: ListenAddress & { root: string }): Promise<BoundServer> {
+export async function bindServer(
+  options: ListenAddress & { root: string; tls?: HttpsServerOptions },
+): Promise<BoundServer> {
   const claim = await acquireRootOwner(options.root);
   if (!claim.ok) throw new RootInUse(claim.existing);
   const { owner } = claim;
@@ -127,13 +138,13 @@ export async function bindServer(options: ListenAddress & { root: string }): Pro
   const listeners: HttpServer[] = [];
   let port: number;
   try {
-    const primary = listenOnAddress(options, current);
+    const primary = listenOnAddress(options, current, options.tls);
     await once(primary, "listening");
     listeners.push(primary);
     port = (primary.address() as AddressInfo).port;
     owner.publish({ pid: process.pid, port, startedAt: new Date().toISOString() });
     if (options.host === "127.0.0.1" || options.host === "localhost") {
-      const companion = await bindIpv6Companion(port, current);
+      const companion = await bindIpv6Companion(port, current, options.tls);
       if (companion !== null) listeners.push(companion);
     }
   } catch (error) {
@@ -145,6 +156,7 @@ export async function bindServer(options: ListenAddress & { root: string }): Pro
   let closing: Promise<void> | undefined;
   return {
     port,
+    tls: options.tls !== undefined,
     listeners,
     serve(next: PlatformFetchTarget): void {
       target = next;

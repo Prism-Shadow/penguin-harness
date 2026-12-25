@@ -8,8 +8,10 @@
  * `await import("@prismshadow/penguin-server")` and nothing else, so main() runs at module
  * scope rather than being exported.
  */
+import type { ServerOptions as HttpsServerOptions } from "node:https";
 import { config as loadDotenv } from "dotenv";
 import { nodeFloorRefusal } from "@prismshadow/penguin-core/runtime-env";
+import type { SysAuthorizer } from "@prismshadow/penguin-library-sys/bootstrap";
 import { resolveListenOptions } from "./hmr/listen-options.js";
 import { bindServer, RootInUse, type BoundServer } from "./hmr/listener.js";
 import { startProgress, type StartProgress } from "./start-progress.js";
@@ -34,7 +36,7 @@ function enforceNodeFloor(): void {
 }
 
 async function bindOrExit(
-  listen: ReturnType<typeof resolveListenOptions>,
+  listen: ReturnType<typeof resolveListenOptions> & { tls?: HttpsServerOptions },
   progress: StartProgress,
 ): Promise<BoundServer> {
   try {
@@ -102,19 +104,50 @@ async function cleanupStartupFailure(
   }
 }
 
+async function readBootstrapOptions(): Promise<{
+  tls?: HttpsServerOptions;
+  sys?: { authorizer: SysAuthorizer; bare: boolean };
+}> {
+  const args = new Set(process.argv.slice(2));
+  const bare = args.has("--bare");
+  if (!args.has("--bootstrap-stdin")) {
+    if (bare) {
+      console.error("--bare requires --bootstrap-stdin with TLS 1.3 credentials and Bearer token.");
+      process.exit(1);
+    }
+    return {};
+  }
+  const { readSysBootstrapStdin, sysHttpsServerOptions, createSysAuthorizer } =
+    await import("@prismshadow/penguin-library-sys/bootstrap");
+  const bootstrap = await readSysBootstrapStdin();
+  return {
+    tls: sysHttpsServerOptions(bootstrap),
+    sys: { authorizer: createSysAuthorizer(bootstrap), bare },
+  };
+}
+
 async function main(): Promise<void> {
   enforceNodeFloor();
   loadDotenv({ quiet: true });
 
   const listen = resolveListenOptions();
+  const bootstrap = await readBootstrapOptions();
   const progress = startProgress({ enabled: Boolean(process.env.PENGUIN_PORT_FILE?.trim()) });
-  const server = await bindOrExit(listen, progress);
+  const server = await bindOrExit(
+    bootstrap.tls !== undefined ? { ...listen, tls: bootstrap.tls } : listen,
+    progress,
+  );
   const signals = installSignalShutdown(server, progress);
 
   try {
     // Single lazy boundary: load the product graph only after root ownership and listener bind.
     const { bootProduct } = await import("./boot.js");
-    await bootProduct(server, signals, progress);
+    await bootProduct(
+      server,
+      signals,
+      progress,
+      bootstrap.sys !== undefined ? { sys: bootstrap.sys } : undefined,
+    );
   } catch (error) {
     await cleanupStartupFailure(server, progress, signals);
     throw error;

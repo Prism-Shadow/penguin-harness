@@ -1,7 +1,7 @@
 {
   "name": "@prismshadow/penguin-library-sys",
   "version": "0.2.23",
-  "description": "L1 system primitives: injectable wall-clock contract (Clock), SystemClock component, and SysModule.",
+  "description": "L1 system primitives: injectable wall-clock contract (Clock), TLS 1.3 bootstrap helpers, and the /api/v1/sys/* control & PRFC-0012 Exec module.",
   "license": "Apache-2.0",
   "author": {
     "name": "Prism-Shadow",
@@ -24,6 +24,14 @@
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
+    },
+    "./bootstrap": {
+      "types": "./dist/bootstrap.d.ts",
+      "import": "./dist/bootstrap.js"
+    },
+    "./control": {
+      "types": "./dist/control.d.ts",
+      "import": "./dist/control.js"
     }
   },
   "scripts": {
@@ -32,9 +40,12 @@
     "build": "tsup"
   },
   "dependencies": {
-    "@prismshadow/penguin-core": "workspace:*"
+    "@prismshadow/penguin-core": "workspace:*",
+    "hono": "4.13.24",
+    "ws": "^8.23.1"
   },
   "devDependencies": {
+    "@types/ws": "^8.18.1",
     "tsup": "^8.3.0",
     "typescript": "^5.9.3",
     "vitest": "^4.1.12"
