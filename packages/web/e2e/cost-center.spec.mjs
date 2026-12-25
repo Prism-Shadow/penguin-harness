@@ -3,7 +3,8 @@
  *
  * - Given any width from 1440 down to 390 px, in Chinese and English, nothing on the page runs past
  *   it, the page does not scroll sideways, and neither the answer, the switches nor the parts of
- *   one row lie over each other, and every name in the list can be read.
+ *   one row lie over each other, every name in the list can be read, and the answer's label stands
+ *   whole on one line, whatever the switches beside it and the range.
  * - Given a window of 900 to 1440 px, in Chinese and English, whatever the chart shows, the filters,
  *   the answer, its switches, the chart and the list's head stand at one height with the sidebar
  *   open and folded.
@@ -138,6 +139,14 @@ function faults() {
   );
   for (const row of root.querySelectorAll("tbody tr"))
     apart([...row.querySelectorAll('td > span, td [data-slot="usage-bar"]')].filter(shown));
+  // What the answer is about stands whole on one line, beside the switches or over them.
+  const label = [...root.querySelectorAll('[data-slot="stat-label-text"]')]
+    .filter(shown)
+    .filter(
+      (el) =>
+        el.scrollWidth > el.clientWidth + 1 ||
+        box(el).height > parseFloat(getComputedStyle(el).lineHeight) * 1.5,
+    );
   // A name that is cut keeps room for a few letters.
   const unread = [...root.querySelectorAll('tbody [data-slot="truncate"]')].filter(
     (el) => el.clientWidth < Math.min(el.scrollWidth - 1, 64),
@@ -150,7 +159,7 @@ function faults() {
     past: past.map(name),
     over,
     cut: cut.map(name),
-    unread: unread.map(name),
+    unread: [...label, ...unread].map(name),
     sideways: root.scrollWidth - root.clientWidth,
   };
 }
@@ -161,13 +170,29 @@ for (const lang of ["zh", "en"]) {
     await setAccountPrefs(page.request, { lang });
     await page.goto(`${BASE}/usage`);
     await expect(answer(page)).toBeVisible();
-    for (const by of [0, 1]) {
-      await switches(page).nth(1).getByRole("radio").nth(by).click();
-      for (const width of [1440, 1280, 1100, 1000, 860, 768, 640, 520, 430, 390]) {
+    const pick = (at, nth) => switches(page).nth(at).getByRole("radio").nth(nth).click();
+    const range = async (nth) => {
+      await page.getByRole("combobox", { name: /^(日期范围|Date range)$/ }).click();
+      await page.getByRole("option").nth(nth).click();
+      await expect(answer(page)).toBeVisible();
+    };
+    for (const [by, show] of [
+      ["Agent", () => pick(1, 0)],
+      ["model", () => pick(1, 1)],
+      // The widest switches: Tokens by kind.
+      ["kind", () => pick(0, 1).then(() => pick(1, 2))],
+      ["kind, 30 days", () => range(3)],
+      ["kind, a custom range", () => range(5)],
+    ]) {
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await show();
+      for (const width of [
+        1440, 1280, 1100, 1000, 920, 900, 880, 860, 840, 768, 640, 560, 540, 520, 430, 390,
+      ]) {
         await page.setViewportSize({ width, height: 900 });
         await page.waitForTimeout(250);
         expect
-          .soft(await page.evaluate(faults), `${width} px, split ${by}`)
+          .soft(await page.evaluate(faults), `${width} px, by ${by}`)
           .toEqual({ past: [], over: [], cut: [], unread: [], sideways: 0 });
       }
     }

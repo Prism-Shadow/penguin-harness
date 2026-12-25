@@ -7453,6 +7453,12 @@ export const zh = {
     range30d: "近 30 天",
     range90d: "近 90 天",
     rangeCustom: "自定义",
+    /** Over the page's one answer: how long the range is, in few words, as the chart's switches stand on the
+     * same line. The picker above has the range's name and its dates. */
+    spanHour: "最近一小时",
+    spanDay: "最近一天",
+    spanDays: (n: number): string => `近 ${n} 天`,
+    spanChosen: (n: number): string => `共 ${n} 天`,
     /** The page's one answer, under the range's name: its other figures. */
     successRate: "成功率",
     todayCost: "今日",
