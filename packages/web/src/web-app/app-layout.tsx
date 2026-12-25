@@ -47,9 +47,10 @@ import {
   AlertDescription,
   AppShell,
   AppShellBody,
-  AppShellSkipLink,
   AppShellHeader,
+  AppShellSkipLink,
   Button,
+  CornerCount,
   Sidebar as KitSidebar,
   SidebarInset,
   SidebarProvider,
@@ -88,7 +89,6 @@ import { fadeIn, leaveInPlace, usePresence } from "../lib/swap-fade";
 import { ShellCard, ShellGround } from "./shell-fold";
 import { useTrafficLightsGrowth, WindowNav } from "./window-chrome";
 import { useWindowMaterial } from "./window-material";
-import { CornerCount } from "../components/ui/corner-mark";
 import { useDesktopMenu } from "./desktop-menu";
 import { ControlIcon } from "./sidebar/nav-icon";
 

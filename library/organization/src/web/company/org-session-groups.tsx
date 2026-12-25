@@ -45,6 +45,7 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
   ContextMenuTrigger,
+  CornerMark,
   SidebarGroup,
   SidebarGroupAction,
   SidebarGroupContent,
@@ -55,6 +56,7 @@ import {
   SidebarMenuItem,
   SidebarMenuSkeleton,
   Spinner,
+  StatusIcon,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
@@ -67,7 +69,6 @@ import {
   XIcon,
 } from "kubai-icons-react/line";
 import {
-  CornerStatus,
   api,
   OpenOnly,
   S,
@@ -474,7 +475,9 @@ function RailRunMark({ running }: { running: boolean }) {
   if (!running) return null;
   return (
     <span data-only="rail" aria-hidden className="pointer-events-none absolute inset-0">
-      <CornerStatus status="running" className="-end-0.5 -top-0.5 bg-sidebar" />
+      <CornerMark className="-end-0.5 -top-0.5 bg-sidebar">
+        <StatusIcon status="running" />
+      </CornerMark>
     </span>
   );
 }

@@ -394,7 +394,7 @@ test("an approval inside the subagent stays discoverable via the chip badge and 
   await expect(pendingChip).toBeVisible();
   const rightToggle = page.getByTestId("dock-toggle-right");
   await expect(rightToggle).toHaveAccessibleName(/子 Agent 有待审批/);
-  await expect(rightToggle.locator("[data-corner-status=pending]")).toBeVisible();
+  await expect(rightToggle.locator("[data-slot=corner-mark] [data-status=pending]")).toBeVisible();
 
   // Open the panel from the chip and approve the child's tool call from inside it.
   await pendingChip.click();
@@ -410,7 +410,7 @@ test("an approval inside the subagent stays discoverable via the chip badge and 
   // The pending badge is gone once the approval is decided (asserted on the always-visible
   // toolbar toggle — the chip itself collapses with its group when the turn ends).
   await expect(rightToggle).not.toHaveAccessibleName(/子 Agent 有待审批/);
-  await expect(rightToggle.locator("[data-corner-status=pending]")).toHaveCount(0);
+  await expect(rightToggle.locator("[data-slot=corner-mark] [data-status=pending]")).toHaveCount(0);
   await expect(parent.locator("[data-group-header]")).toHaveAttribute("aria-expanded", "false");
 });
 

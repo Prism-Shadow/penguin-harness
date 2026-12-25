@@ -29,6 +29,7 @@ import {
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
+  CornerDot,
   SidebarGroup,
   SidebarGroupAction,
   SidebarGroupContent,
@@ -42,18 +43,17 @@ import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
+  cappedCount,
   toast,
 } from "@prismshadow/penguin-kit";
 import { ChevronDownIcon, HashIcon, LogInIcon, PlusIcon, UsersIcon } from "kubai-icons-react/line";
 import { CircleAlertIcon } from "lucide-react";
 import type { KubaiIconComponent } from "kubai-icons-react";
 import {
-  CornerDot,
   OpenOnly,
   S,
   api,
   orgChannelPath,
-  shownCount,
   toastApiError,
   useAuth,
 } from "@prismshadow/penguin-web/internal";
@@ -162,7 +162,7 @@ function UnreadBadge({ show, count }: { show: boolean; count: number }) {
   if (!usePresence(ref, show)) return null;
   return (
     <SidebarMenuBadge ref={ref} aria-hidden>
-      {shownCount(shown)}
+      {cappedCount(shown)}
     </SidebarMenuBadge>
   );
 }
@@ -406,5 +406,5 @@ function RailUnread({ show, mention }: { show: boolean; mention: boolean }) {
   const ref = useRef<HTMLSpanElement>(null);
   const warn = useLastWhile(mention, show);
   if (!usePresence(ref, show)) return null;
-  return <CornerDot row ref={ref} tone={warn ? "attention" : "neutral"} />;
+  return <CornerDot on="box" ref={ref} tone={warn ? "attention" : "neutral"} />;
 }
