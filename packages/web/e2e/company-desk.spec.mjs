@@ -24,9 +24,18 @@ test("the tickets arrive under the person and move nobody", async ({ page }) => 
   const [, , project, org] = pages.find((p) => p.name === "company overview").path.split("/");
   const path = `/api/projects/${project}/organizations/${org}`;
   const read = async (what) => (await page.request.get(`${BASE}${path}/${what}`)).json();
+  // The chief's desk opens with a message; that of somebody hired is empty.
+  const hired = await page.request.post(`${BASE}${path}/employees`, {
+    data: {
+      title: "Tide keeper",
+      reportsTo: (await read("chart")).employees[0].agentId,
+      newAgent: { agentId: "tide_keeper" },
+      duties: "Reads the tide gauges and writes the table every morning. ".repeat(5),
+    },
+  });
+  expect(hired.ok(), await hired.text()).toBeTruthy();
   const [chart, tickets] = [await read("chart"), await read("tickets")];
-  const [employee] = chart.employees;
-  employee.duties = "Reads the tide gauges and writes the table every morning. ".repeat(5);
+  const employee = chart.employees.find(({ agentId }) => agentId === "tide_keeper");
   const ticket = (n) => ({
     ticketId: `T-${n}`,
     title: `Check gauge ${n}`,
@@ -42,7 +51,6 @@ test("the tickets arrive under the person and move nobody", async ({ page }) => 
 
   const socket = await watchSocket(page);
   let gate, arrive;
-  socket.answer("GET", `${path}/chart`, { status: 200, body: chart });
   socket.answer("GET", `${path}/tickets`, async () => {
     await gate;
     return { status: 200, body: tickets };
