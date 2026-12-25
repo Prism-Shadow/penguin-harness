@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { loopOf } from "../scripts/recording-plugin";
 import { stepsOf } from "../scripts/record-evolution";
 import type { EvolveRun } from "../scripts/record-evolution";
-import { linesOf } from "../src/lib/rsi-loop";
+import { linesOf, versionsOf } from "../src/lib/rsi-loop";
 import type { RunWords } from "../src/lib/rsi-loop";
 
 /** Every line as its kind and its figures, so the site's wording can change freely. */
@@ -129,5 +129,16 @@ describe("a recording on the page", () => {
 
   it("gives nothing when it was made before runs were kept step by step", () => {
     expect(JSON.parse(loopOf(JSON.stringify({ ...facts, messages: [] })))).toBeNull();
+  });
+});
+
+describe("the two ways out of the loop", () => {
+  it("shows the run's own versions and the way it took", () => {
+    expect(versionsOf([3, 4], words)).toEqual({ up: "v3 → v4", stay: "stays v3", took: "up" });
+    expect(versionsOf([3, 3], words)).toEqual({ up: "v3 → v4", stay: "stays v3", took: "stay" });
+  });
+
+  it("takes neither way without a run", () => {
+    expect(versionsOf(undefined, words).took).toBeUndefined();
   });
 });

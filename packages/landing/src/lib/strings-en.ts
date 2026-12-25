@@ -366,15 +366,17 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
       "The agent upgrades only if the new result does better; if not, it stays as it was.",
     ],
     steps: [
-      { name: "First try", note: "The task, done as the agent does it today" },
-      { name: "Score", note: "Against a standard fixed before the first score" },
+      { name: "First try", note: "Done as the agent does it today" },
+      { name: "Score", note: "By a standard fixed beforehand" },
       { name: "Improve", note: "Round by round, each one scored" },
-      {
-        name: "Retest",
-        note: "Fresh judges score it again, and a program faces new tests; then another task",
-      },
-      { name: "Upgrade", note: "Only if both hold; if not, the version stays" },
+      { name: "Retest", note: "Fresh judges score it again" },
+      { name: "Upgrade", note: "Only if it passes; if not, it stays" },
     ],
+    exits: {
+      title: "The agent's version",
+      passed: "Passed the retest: upgraded",
+      failed: "Not passed: unchanged",
+    },
     next: "Send the next task, and it starts again from the version you have now",
     run: {
       head: "One real run",
@@ -393,10 +395,7 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
     },
     casesLink: "Watch the recorded runs",
     docsLink: "How each step works",
-    foot: [
-      "It starts only when you turn it on and send a task. Much slower than a normal answer, at many times the cost.",
-      "RSI stands for recursive self-improvement.",
-    ],
+    foot: "It starts only when you turn it on and send a task. Much slower than a normal answer, at many times the cost.",
   },
 
   harnessOs: {

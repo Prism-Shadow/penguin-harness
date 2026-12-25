@@ -370,9 +370,11 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
       { name: "初版", note: "按现在的水平做一遍" },
       { name: "打分", note: "标准在第一次打分前定好" },
       { name: "改进", note: "一轮轮改，每轮都打分" },
-      { name: "重考", note: "由新评委重新打分，程序还要过新测试；再换一道题检验" },
-      { name: "升级", note: "两关都过才升级，否则保持原版" },
+      { name: "重考", note: "由新评委重新打分" },
+      { name: "升级", note: "通过重考才升级，否则保持原版" },
     ],
+    /** In the middle of the loop: what the last step does with the Agent's version. */
+    exits: { title: "Agent 的版本", passed: "通过重考，升级", failed: "没有通过，不变" },
     /** At the turn of the way back to the first step. */
     next: "你交来下一件工作，就从这时的版本再开始",
     run: {
@@ -393,10 +395,7 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
     },
     casesLink: "看真实运行的回放",
     docsLink: "了解每一步",
-    foot: [
-      "只在你打开它并交来一件工作时才开始。比普通回答慢得多，花费高出许多倍。",
-      "RSI 是 recursive self-improvement（递归自我改进）的缩写。",
-    ],
+    foot: "只在你打开它并交来一件工作时才开始。比普通回答慢得多，花费高出许多倍。",
   },
 
   /**

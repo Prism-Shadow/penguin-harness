@@ -75,3 +75,32 @@ export function linesOf(steps: RunSteps, title: string, words: RunWords): string
     [from === to ? words.stays(`v${from}`) : `v${from} → v${to}`],
   ];
 }
+
+/** The two ways out of the last step, and which of them a run took; nothing without a run. */
+export interface LoopVersions {
+  up: string;
+  stay: string;
+  took?: "up" | "stay";
+}
+
+/** What both drawings of the loop need. */
+export interface LoopView {
+  /** What the run came to at each step; none without a run. */
+  lines: string[][] | undefined;
+  versions: LoopVersions;
+  /** How many steps the accent has reached. */
+  reached: number;
+}
+
+/** Without a run the first version stands for any. */
+export function versionsOf(
+  version: RunSteps["version"] | undefined,
+  words: Pick<RunWords, "stays">,
+): LoopVersions {
+  const [from, to] = version ?? [1, 2];
+  return {
+    up: `v${from} → v${to === from ? from + 1 : to}`,
+    stay: words.stays(`v${from}`),
+    ...(version ? { took: to === from ? ("stay" as const) : ("up" as const) } : {}),
+  };
+}
