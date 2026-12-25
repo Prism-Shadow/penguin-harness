@@ -376,6 +376,7 @@
      pointer: over other things nothing is see-through. */
   .pk-drag-picture {
     position: absolute;
+    border-radius: var(--radius-md);
     background: var(--popover);
     display: grid;
     grid-template: 100% / 100%;

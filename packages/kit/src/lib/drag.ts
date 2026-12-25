@@ -153,7 +153,8 @@ class Picture {
     box.className = "pk-drag-picture"
     box.inert = true
     Object.assign(box.style, {
-      borderRadius: style.borderRadius,
+      // Without corners of its own it has those of the place it leaves (style-penguin.css).
+      borderRadius: style.borderRadius === "0px" ? "" : style.borderRadius,
       font: style.font,
       letterSpacing: style.letterSpacing,
       color: style.color,
