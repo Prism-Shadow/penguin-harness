@@ -396,7 +396,8 @@ function PageHeaderActions({ className, children, ref, ...props }: React.Compone
   const restore = (out: string) => {
     const key = held.current
     held.current = null
-    const isLost = () => document.activeElement === document.body
+    // The row itself holds it for the menu that went (lib/return-focus.tsx).
+    const isLost = () => [document.body, box.current].includes(document.activeElement as HTMLElement)
     if (key === null || mouseInHand() || !isLost()) return
     const more = box.current!.querySelector<HTMLElement>(":scope > [aria-haspopup]")
     if (more) return more.focus({ preventScroll: true })
