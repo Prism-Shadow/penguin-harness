@@ -604,13 +604,26 @@ export function AppCenterPage() {
   }, [projectId, grid, remoteApps]);
 
   // An address that names a listed app starts it (a link, a reload, Forward after a close), before
-  // the frame is painted. Keyed on the app's id rather than on the running set or the shortcut:
-  // a Close that has ended the app but not yet left the address must not start it again.
-  const windowAppId = windowApp?.id ?? null;
+  // the frame is painted, and only once while it names it: a Close that has ended the app but not
+  // yet left the address must not start it again. Every commit asks, and `started` answers, instead
+  // of a list of dependencies: React 19.2.7 at times takes the effects with such a list for done
+  // when a first draft of the page was thrown away, and the App Center stood there without the app.
+  const started = useRef<string | null>(null);
   useLayoutEffect(() => {
+    const named =
+      projectId === null || windowApp === null ? null : JSON.stringify([projectId, windowApp.id]);
+    if (named === started.current) return;
+    started.current = named;
     if (projectId !== null && windowApp !== null)
       launchApp({ key: windowApp.id, projectId, shortcut: windowApp.shortcut });
-  }, [projectId, windowAppId]);
+  });
+  // Hidden and shown again, the page starts the app it names as when it was opened.
+  useLayoutEffect(
+    () => () => {
+      started.current = null;
+    },
+    [],
+  );
 
   /** Opens the app's window over the grid or the open folder, which its leaving returns to. */
   const openWindow = (app: GridApp) => {
