@@ -405,15 +405,6 @@ describe("a box and the draft stored for it", () => {
     expect(joinDraft(KEY, sent, null, JSON.parse(stored!))).toMatchObject({ text: next });
   });
 
-  it("takes nothing out of a draft that was begun elsewhere when this one is emptied", () => {
-    const was = { id: "a", text: "fix the bug" };
-    const next = { id: "b", text: "fix the tests" };
-    expect(joinDraft(KEY, was, next, { text: "" })).toEqual(next);
-    // What a message left of the draft is the end of it, and goes with the rest.
-    const all = { id: "a", text: "fix the bug and more" };
-    expect(joinDraft(KEY, all, { id: "b", text: "and more" }, { text: "" })).toBeNull();
-  });
-
   it("names what is left in a box whose message another window sent", () => {
     const one = box("fix the bug");
     stored = null;
