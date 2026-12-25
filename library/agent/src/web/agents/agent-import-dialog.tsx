@@ -342,7 +342,10 @@ export function AgentImportDialog(props: AgentImportDialogProps) {
                         className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm"
                       >
                         <span className="flex items-center gap-1.5">
-                          <TriangleAlertIcon aria-hidden className="size-4 shrink-0 text-warning" />
+                          <TriangleAlertIcon
+                            aria-hidden
+                            className="size-4 shrink-0 text-warning-mark"
+                          />
                           {S.agent.importExists(taken)}
                         </span>
                         <Button

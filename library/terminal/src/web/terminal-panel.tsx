@@ -304,6 +304,7 @@ export function TerminalPanel({
   );
 
   return (
+    // ui-allow hand-frame: a terminal is read on its own light or dark, not on a picture
     <Tabs
       data-testid="terminal-panel"
       value={shown}

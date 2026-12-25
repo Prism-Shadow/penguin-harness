@@ -121,7 +121,7 @@ export function ProtocolSuffixMenu({
           />
         }
       >
-        {tone === "warn" && <TriangleAlertIcon aria-hidden className="text-warning" />}
+        {tone === "warn" && <TriangleAlertIcon aria-hidden className="text-warning-mark" />}
         <span className="truncate">{path}</span>
         {detecting ? <Spinner aria-label={S.models.detecting} /> : <ChevronDownIcon />}
       </DropdownMenuTrigger>

@@ -1035,8 +1035,8 @@ function usePlacePicker(
   const triggerProps = {
     variant: "ghost",
     size: "xs",
-    className:
-      "min-w-11 shrink-999 gap-1 px-1.5 text-xs font-normal text-foreground pointer-coarse:h-[max(2.75rem,44px)]",
+    touch: true,
+    className: "min-w-11 shrink-999 font-normal text-foreground",
     "aria-label": `${S.commandPalette.placeLabel}: ${label}`,
     "aria-haspopup": "menu",
     "aria-keyshortcuts": "Alt+ArrowDown",

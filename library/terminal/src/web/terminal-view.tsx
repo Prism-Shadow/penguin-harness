@@ -959,6 +959,7 @@ export function TerminalView({
           stops mid-gesture cancellation, since a taken-over touch stops being cancelable.
           xterm's own touch scrolling sets scrollTop itself and is unaffected. */}
       <RowContextMenu getItems={() => (menu.current ? terminalMenu(menu.current) : [])}>
+        {/* ui-allow hand-frame: the terminal's own ground behind its canvas, in its own light or dark */}
         <ContextMenuTrigger
           ref={hostRef}
           // A finger held here selects or scrolls; the key bar has its paste.

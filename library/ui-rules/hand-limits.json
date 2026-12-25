@@ -2,24 +2,15 @@
   "library/model": {
     "excused-role": 2
   },
-  "library/observability": {
-    "box": 1,
-    "frame": 1,
-    "resized": 1
-  },
   "library/organization": {
-    "box": 1,
     "excused-raw-control": 1,
-    "excused-width": 1,
-    "resized": 10
+    "excused-width": 1
   },
   "library/session": {
     "excused-box": 2,
     "excused-raw-control": 1,
     "excused-size": 1,
-    "excused-svg": 1,
-    "frame": 1,
-    "resized": 8
+    "excused-svg": 1
   },
   "library/setting": {
     "excused-box": 9,
@@ -27,13 +18,6 @@
     "excused-frame": 3,
     "excused-size": 13,
     "excused-width": 5
-  },
-  "library/terminal": {
-    "frame": 2
-  },
-  "library/trace": {
-    "frame": 1,
-    "size": 1
   },
   "library/workspace": {
     "excused-forced": 2,
@@ -98,15 +82,10 @@
   "packages/web": {
     "excused-css": 56,
     "excused-raw-control": 1,
-    "forced": 5,
-    "frame": 2,
-    "resized": 7,
-    "size": 1,
     "excused-box": 1,
     "excused-size": 1
   },
   "plugins/browser-automation": {
-    "frame": 1,
     "excused-box": 1,
     "excused-svg": 1
   },

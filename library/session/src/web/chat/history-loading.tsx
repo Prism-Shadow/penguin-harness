@@ -241,7 +241,7 @@ export function HistoryLoading({
 }
 
 /** The waiting mark in the transfer line's slot: the retry row's own hourglass, in its tone. */
-const WAITING_MARK = <HourglassIcon aria-hidden className="text-warning" />;
+const WAITING_MARK = <HourglassIcon aria-hidden className="text-warning-mark" />;
 
 /**
  * The older-history row while a read runs behind the transcript, or null when none does: an

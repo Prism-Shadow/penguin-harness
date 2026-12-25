@@ -103,7 +103,7 @@ export function AgentsLowBar({
                   ? S.subagentPanel.chooseAgent
                   : `${S.subagentPanel.chooseAgent} · ${titleOf(shown)} · ${nodeState(shown, waitingOf(shown))}`
               }
-              className="-ms-1.5 min-w-0 shrink justify-start gap-1.5 px-1.5 disabled:opacity-100"
+              className="-ms-2 min-w-0 shrink justify-start gap-1.5 disabled:opacity-100"
             />
           }
         >

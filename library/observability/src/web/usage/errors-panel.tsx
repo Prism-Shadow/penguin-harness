@@ -319,11 +319,7 @@ export function ErrorsPanel({
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
         {/* Three short counters: one row down to a phone's card (5rem each), never two plus one. */}
-        <StatGroup
-          columns={3}
-          className="gap-4"
-          style={{ "--stat-min": "5rem" } as CSSProperties}
-        >
+        <StatGroup columns={3} className="gap-4" style={{ "--stat-min": "5rem" } as CSSProperties}>
           {stats.map((stat) => (
             <Stat key={stat.label}>
               <StatLabel>{stat.label}</StatLabel>
@@ -374,9 +370,7 @@ export function ErrorsPanel({
                           {` (${S.usage.errorsFirstAt(when(e.firstTs))})`}
                         </span>
                       </TooltipTrigger>
-                      <TooltipContent>
-                        {S.usage.errorsFirstAt(when(e.firstTs))}
-                      </TooltipContent>
+                      <TooltipContent>{S.usage.errorsFirstAt(when(e.firstTs))}</TooltipContent>
                     </Tooltip>
                   ) : (
                     time
@@ -415,9 +409,10 @@ export function ErrorsPanel({
                       <Button
                         variant="ghost"
                         size="sm"
+                        align="start"
                         aria-expanded={open}
                         onClick={() => toggle(i)}
-                        className="-mx-2 h-auto w-[calc(100%+var(--spacing)*4)] justify-start gap-1.5 px-2 py-1 text-start font-normal whitespace-normal text-muted-foreground"
+                        className="-mx-2.5 w-[calc(100%+var(--spacing)*5)] gap-1.5 text-muted-foreground"
                       >
                         {open ? (
                           <span className="min-w-0 whitespace-pre-wrap wrap-break-word">

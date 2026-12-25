@@ -145,7 +145,7 @@ function MentionBadge({ show }: { show: boolean }) {
   const ref = useRef<HTMLSpanElement>(null);
   if (!usePresence(ref, show)) return null;
   return (
-    <Badge ref={ref} variant="secondary" className="h-4 px-1.5">
+    <Badge ref={ref} variant="secondary" size="sm">
       {S.company.channels.mentionChip}
     </Badge>
   );

@@ -2722,7 +2722,7 @@ export function WorkspaceBrowser({
       {htmlFile && (
         <FilesAction
           label={openInNewTabLabel}
-          className={previewIsolated ? undefined : "text-warning hover:text-warning"}
+          className={previewIsolated ? undefined : "text-warning-mark hover:text-warning-mark"}
           nativeButton={false}
           render={
             <a href={files.previewUrl(preview.path)} target="_blank" rel="noopener noreferrer" />
@@ -2936,7 +2936,7 @@ export function WorkspaceBrowser({
                   />
                 }
               >
-                <TriangleAlertIcon aria-hidden className="size-3.5 text-warning" />
+                <TriangleAlertIcon aria-hidden className="size-3.5 text-warning-mark" />
                 {S.files.changedOnDisk}
               </TooltipTrigger>
               <TooltipContent className="max-w-xs">{S.files.changedOnDiskHint}</TooltipContent>

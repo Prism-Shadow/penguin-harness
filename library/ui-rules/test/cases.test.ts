@@ -18,7 +18,7 @@ const CASES: readonly Case[] = [
     "",
     "product",
     P,
-    `export const A = ({ why }) => <b className="text-warning"><XIcon /><i className="text-foreground">{why}</i></b>;`,
+    `export const A = ({ why }) => <b className="text-warning-mark"><XIcon /><i className="text-foreground">{why}</i></b>;`,
   ],
   [
     "warning-words",
@@ -32,8 +32,32 @@ const CASES: readonly Case[] = [
     P,
     `export const A = ({ n }) => <b className="text-warning">{n}</b>;`,
   ],
-  ["", "product", P, `export const A = () => <b className="text-warning"><UnplugIcon /></b>;`],
-  ["", "product", P, `export const A = ({ icon }) => <b className="text-warning">{icon}</b>;`],
+  [
+    "warning-words",
+    "product",
+    P,
+    `export const A = ({ n }) => <b className="text-warning-mark">{n}</b>;`,
+  ],
+  ["", "product", P, `export const A = () => <b className="text-warning-mark"><UnplugIcon /></b>;`],
+  ["", "product", P, `export const A = ({ icon }) => <b className="text-warning-mark">{icon}</b>;`],
+  [
+    "warning-icon",
+    "product",
+    P,
+    `export const A = () => <b className="text-warning"><UnplugIcon /></b>;`,
+  ],
+  [
+    "warning-icon",
+    "product",
+    P,
+    `const INK = { waits: "text-warning", over: "text-muted-foreground" };\nexport const A = ({ s }) => <XIcon className={INK[s]} />;`,
+  ],
+  [
+    "warning-icon",
+    "product",
+    P,
+    `export const A = ({ late }) => <XIcon className={cn("size-3", late && "text-warning")} />;`,
+  ],
   // a value that reaches the style by a name
   [
     "px-text",

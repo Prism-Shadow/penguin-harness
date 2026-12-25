@@ -294,7 +294,7 @@ function AppsGroup({
             />
           </SidebarGroupLabel>
           <DropdownMenu>
-            <DropdownMenuTrigger render={<ListIconButton label={S.sidebarApps.sort} />}>
+            <DropdownMenuTrigger render={<ListIconButton touch label={S.sidebarApps.sort} />}>
               <LineIcon icon={SlidersIcon} />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-44">
@@ -313,7 +313,7 @@ function AppsGroup({
               </DropdownMenuGroup>
             </DropdownMenuContent>
           </DropdownMenu>
-          <ListIconButton label={S.sidebarApps.manage} onClick={() => go("/plugins")}>
+          <ListIconButton touch label={S.sidebarApps.manage} onClick={() => go("/plugins")}>
             <LineIcon icon={SettingsIcon} />
           </ListIconButton>
         </SidebarOpenOnly>

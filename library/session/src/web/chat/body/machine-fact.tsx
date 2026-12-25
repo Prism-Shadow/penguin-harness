@@ -26,7 +26,7 @@ export function MachineFact({
       {state === null ? (
         <MonitorIcon aria-hidden />
       ) : (
-        <TriangleAlertIcon aria-hidden className="text-warning" />
+        <TriangleAlertIcon aria-hidden className="text-warning-mark" />
       )}
       <span data-leave="1" className="max-w-40 truncate">
         {name}

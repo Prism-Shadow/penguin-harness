@@ -64,7 +64,7 @@ export function CurrencySelect() {
         ref={trigger}
         size="sm"
         aria-label={S.models.currency}
-        className="w-36 data-highlight:ring-2 data-highlight:ring-ring max-sm:flex-1"
+        className="w-36 max-sm:flex-1"
       >
         <SelectValue />
       </SelectTrigger>

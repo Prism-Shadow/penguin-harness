@@ -269,7 +269,7 @@ export function renderMainSidebarFrame(scope: MainSidebarView) {
   const frame = (
     <ModeFrame rootRef={rootRef} modeKey={modeKey} inCompany={inCompany}>
       {headerSections.length > 0 && (
-        <SidebarHeader className="min-h-0! gap-0 pb-0 md:pt-0">
+        <SidebarHeader className="min-h-0 gap-0 pb-0 md:pt-0">
           {headerSections.map(({ id, section: { Full } }) => (
             <Full
               key={id}

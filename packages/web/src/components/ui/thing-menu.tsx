@@ -78,7 +78,8 @@ export function ThingMenu({
           {...(slot === undefined ? {} : { "data-slot": slot })}
           // The thing keeps a fill while its menu is open, from either way in (an open tooltip in
           // it is no menu), and its words can still be selected.
-          className="select-text data-popup-open:bg-muted/50 has-[[aria-haspopup=menu][aria-expanded=true]]:bg-muted/50"
+          showsOpen
+          className="select-text"
           onPointerDown={() => {
             const selection = window.getSelection();
             selected.current =

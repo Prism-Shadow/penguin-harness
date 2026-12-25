@@ -184,7 +184,7 @@ export function SemanticIdField({
           role="status"
           className="flex items-start gap-1.5 text-foreground"
         >
-          <TriangleAlertIcon aria-hidden className="mt-0.5 size-3.5 shrink-0 text-warning" />
+          <TriangleAlertIcon aria-hidden className="mt-0.5 size-3.5 shrink-0 text-warning-mark" />
           {notice.text}
         </FieldDescription>
       ) : (

@@ -27,9 +27,10 @@ export function TraceToolbar({
   return (
     <DockSubBar
       size="sm"
+      solid
       data-slot="toolbar"
       // Over the lanes' own sticky labels, which it passes as they scroll.
-      className="sticky top-0 z-sticky-head -mx-(--dock-gutter) mb-4 gap-2 bg-background"
+      className="sticky top-0 z-sticky-head -mx-(--dock-gutter) mb-4 gap-2"
     >
       <div className="flex min-w-0 flex-1 items-center">{start}</div>
       {nav}

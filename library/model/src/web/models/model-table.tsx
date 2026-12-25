@@ -79,7 +79,7 @@ export interface ModelRowFacts {
 /** A speed reading's tone, on its icon: the figure stays quiet ink, readable in every tone. */
 const TONE: Record<SpeedTone, string> = {
   green: "text-success",
-  yellow: "text-warning",
+  yellow: "text-warning-mark",
   red: "text-destructive",
 };
 
@@ -441,7 +441,7 @@ function ModelTableRow({
         <TableRow>
           <TableCell colSpan={columns} className="whitespace-normal">
             <span className="flex flex-wrap items-center gap-2 text-xs">
-              <TriangleAlertIcon className="size-3.5 shrink-0 text-warning" />
+              <TriangleAlertIcon className="size-3.5 shrink-0 text-warning-mark" />
               <span className="min-w-40 flex-1">{S.models.vendorRowUnroutable}</span>
               {onMoveToCustom && (
                 <Button size="xs" variant="outline" onClick={() => onMoveToCustom(row)}>

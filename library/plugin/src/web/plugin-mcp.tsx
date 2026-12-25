@@ -74,7 +74,7 @@ function Mark({
     <Hinted mark hint={sentence}>
       <Icon
         aria-hidden
-        className={`size-3.5 ${tone === "warning" ? "text-warning" : "text-muted-foreground"}`}
+        className={`size-3.5 ${tone === "warning" ? "text-warning-mark" : "text-muted-foreground"}`}
       />
     </Hinted>
   );
