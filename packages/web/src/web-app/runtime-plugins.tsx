@@ -30,7 +30,7 @@ import {
 import hostTable from "../ifaces.json";
 import { ensureKitExtraStyles } from "../lib/kit-extra-styles";
 import { setRuntimeServerModuleGates } from "../lib/module-gate";
-import { dropOlderPluginStyles, ensureOlderPluginStyles } from "../lib/older-plugin-styles";
+import { dropOlderPluginStyles, ensureOlderPluginStyles } from "../older-plugins/styles";
 import type { WebAppLayer } from "./deps";
 import { gatedPagesOf, gatesOf, layersOf } from "./gated-slots";
 import { pageTableOf, type WebAppPage } from "./page-table";

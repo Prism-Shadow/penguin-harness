@@ -142,7 +142,7 @@ export const en: Strings = {
     resizeSidebar: "Resize sidebar",
     back: "Back",
     forward: "Forward",
-    /** A fold's toggle: the UI package's words for every fold it draws (lib/ui-strings.ts). */
+    /** A fold's toggle: the UI package's words for every fold it draws (older-plugins/strings.ts). */
     collapseGroup: "Collapse",
     expandGroup: "Expand",
     /** Company mode's page entries (S.nav.org.<key>, the COMPANY_NAV_KEYS manifest). */

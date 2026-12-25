@@ -78,7 +78,7 @@ const testOnlyAliases = [
   },
   {
     find: /^@prismshadow\/penguin-web\/test\/ui-strings$/,
-    replacement: fileURLToPath(new URL("./src/lib/ui-strings.ts", import.meta.url)),
+    replacement: fileURLToPath(new URL("./src/older-plugins/strings.ts", import.meta.url)),
   },
   {
     find: /^@prismshadow\/penguin-web\/test\/plugin-host$/,

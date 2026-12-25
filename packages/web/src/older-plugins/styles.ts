@@ -1,9 +1,8 @@
 /**
  * The look of the old library's parts (older-plugins.css), in the page only while a plugin from
- * elsewhere that draws with them runs. The app's own screens draw none of them. It goes once #2088
- * is merged and those plugins draw with the kit.
+ * elsewhere that draws with them runs. The app's own screens draw none of them.
  */
-import href from "../older-plugins.css?url";
+import href from "./older-plugins.css?url";
 
 export const OLDER_PLUGIN_STYLES_ATTR = "data-older-plugin-styles";
 

@@ -29,7 +29,7 @@ const { FakeSocket } = await vi.hoisted(async () => {
   return module;
 });
 
-import { toastStore } from "@prismshadow/penguin-ui";
+import { hearToasts } from "./helpers/toasts";
 import { ApiError } from "../src/api/client";
 import { postRetryNow } from "../src/api/endpoints";
 import { ANSWER_TIMEOUT_MS, SILENT_CALL_MS } from "../src/api/socket";
@@ -44,7 +44,8 @@ import { apiSocket } from "./socket-stand-in";
 let up = true;
 const banner = () => document.querySelector<HTMLElement>("[data-server-away]");
 const tryNow = () => [...banner()!.querySelectorAll("button")].at(-1)!;
-const toasts = () => toastStore.getState().items.map((item) => item.text);
+let heard: ReturnType<typeof hearToasts>;
+const toasts = () => heard.map(([, text]) => text);
 const last = () => FakeSocket.instances[FakeSocket.instances.length - 1]!;
 
 /** Lets the clock run, and completes whatever handshake the page began while the server is up. */
@@ -79,13 +80,14 @@ beforeEach(async () => {
     if (!up) throw new TypeError("Failed to fetch");
     return new Response(JSON.stringify({ user: { userId: "admin" } }), { status: 200 });
   });
-  toastStore.setState({ items: [] });
+  heard = hearToasts();
   await mount(createElement(ServerAwayNotice));
   void apiSocket.ready();
   await pass(0);
   expect(apiSocket.isOpen()).toBe(true);
 });
 afterEach(async () => {
+  vi.restoreAllMocks();
   // Back for the next scenario: no reconnect may still be booked on the clock that goes away.
   up = true;
   for (let i = 0; i < 60 && !apiSocket.isOpen(); i += 1) await pass(1_000);

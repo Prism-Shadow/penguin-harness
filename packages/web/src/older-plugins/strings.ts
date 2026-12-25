@@ -10,9 +10,9 @@
  * are built once and keep their identity across renders.
  */
 import type { UiStrings } from "@prismshadow/penguin-ui";
-import { zh, type Strings } from "./strings";
+import { zh, type Strings } from "../lib/strings";
 
-import { en } from "./strings-en";
+import { en } from "../lib/strings-en";
 
 /** One dictionary's words for every `UiStrings` key. */
 export function uiStringsOf(dict: Strings): UiStrings {

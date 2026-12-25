@@ -8,12 +8,10 @@
  * - Given the same failure twice, there is one toast.
  * - Given an error no request made, it stays whatever is answered.
  */
-import { act, createElement as h, Fragment } from "react";
-import { Toaster } from "@prismshadow/penguin-kit";
-import { toastError, toastStore } from "@prismshadow/penguin-ui";
+import { act, createElement as h } from "react";
+import { toast, Toaster } from "@prismshadow/penguin-kit";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { apiFetch } from "../src/api/client";
-import { AppToasts } from "../src/lib/app-toasts";
 import { toastApiError } from "../src/lib/toast-api-error";
 import { mount, unmountAll } from "./helpers/dom";
 import { apiError, json, stubFetch } from "./helpers/fetch";
@@ -23,12 +21,11 @@ let failing: Record<string, "refuses" | "away" | undefined>;
 
 beforeEach(async () => {
   failing = {};
-  toastStore.setState({ items: [] });
   stubFetch(async ({ path }) => {
     if (failing[path] === "away") throw new TypeError("Failed to fetch");
     return failing[path] === "refuses" ? apiError(500, "internal") : json({});
   });
-  await mount(h(Fragment, null, h(AppToasts), h(Toaster)));
+  await mount(h(Toaster));
 });
 afterEach(async () => {
   await unmountAll();
@@ -60,7 +57,7 @@ it("goes with any answer when there was no connection", async () => {
 });
 
 it("stays when no request made it", async () => {
-  await act(async () => void toastError("Pick a folder first"));
+  await act(async () => void toast.error("Pick a folder first"));
   await ask("/api/me");
   expect(shown()).toBe(1);
 });

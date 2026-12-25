@@ -1,7 +1,7 @@
 /**
  * A failure said in a toast: its words and, for every failure but a refusal, 「[报告问题]」 with
  * its problem report (lib/failure.tsx). A refusal (validation, sign-in, permission, not found, a
- * conflict, a limit) reads exactly as a plain `toastError` does; `toastError(text)` itself is for
+ * conflict, a limit) reads exactly as a plain `toast.error` does; `toast.error(text)` itself is for
  * a check the page made before any request.
  *
  * The two refusals a message can meet for want of a setting carry the press that sets it: a model
@@ -10,22 +10,21 @@
  * A request that found no server at all while the shell's banner says so raises no toast: the
  * banner is the one place that says it, for as long as it lasts (lib/server-reach.ts).
  */
-import type { Failure } from "./report";
-import { toastError } from "@prismshadow/penguin-ui";
-import type { ToastAction } from "@prismshadow/penguin-ui";
+import { openReport, type Failure } from "./report";
+import { toast } from "@prismshadow/penguin-kit";
 import { failureOf } from "./failure";
 import type { FailureContext } from "./failure";
 import { ApiError } from "../api/client";
 import { requestDefaultModels } from "./default-models-request";
 import { requestModelSettings } from "./model-settings-request";
 import { unlessServerAway } from "./server-reach";
-import { closeWhenOver } from "./standing-errors";
+import { closeWhenOver, errorToastId } from "./standing-errors";
 import { S } from "./strings";
 
 export function toastApiError(err: unknown, ctx?: FailureContext): void {
   const help = helpWith(err, ctx);
   if (help !== null) {
-    toastError(help.text, { action: help.action });
+    toast.error(help.text, { id: errorToastId(help.text), action: help.action });
     return closeWhenOver(help.text, err);
   }
   const failure = failureOf(err, ctx);
@@ -39,11 +38,11 @@ export function toastApiError(err: unknown, ctx?: FailureContext): void {
 function helpWith(
   err: unknown,
   ctx: FailureContext | undefined,
-): { text: string; action: ToastAction } | null {
+): { text: string; action: { label: string; onClick: () => void } } | null {
   if (!(err instanceof ApiError)) return null;
   if (err.code === "no_default_model") {
     const { text, label } = S.errors.chooseDefaultModel;
-    return { text, action: { label, onPress: requestDefaultModels } };
+    return { text, action: { label, onClick: requestDefaultModels } };
   }
   const { provider, modelId } = ctx ?? {};
   if (err.code !== "model_credential_missing" || provider === undefined || modelId === undefined)
@@ -51,10 +50,18 @@ function helpWith(
   const { text, label } = S.errors.enterModelKey;
   return {
     text: text(modelId),
-    action: { label, onPress: () => requestModelSettings({ provider, modelId, what: "key" }) },
+    action: { label, onClick: () => requestModelSettings({ provider, modelId, what: "key" }) },
   };
 }
 
-export function toastFailure(failure: Failure): void {
-  toastError(failure.text, failure.report === null ? undefined : { report: failure.report });
+export function toastFailure({ text, report }: Failure): void {
+  toast.error(text, {
+    id: errorToastId(text),
+    ...(report !== null && {
+      action: {
+        label: S.report.action,
+        onClick: () => openReport(typeof report === "function" ? report() : report),
+      },
+    }),
+  });
 }

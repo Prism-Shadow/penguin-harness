@@ -17,7 +17,7 @@
 import { useEffect, useRef } from "react";
 import { createStore, useStore } from "zustand";
 import type { UpdateJobStatus } from "@prismshadow/penguin-server/api";
-import { toastInfo, toastSuccess } from "@prismshadow/penguin-ui";
+import { toast } from "@prismshadow/penguin-kit";
 import * as api from "../api/endpoints";
 import { S } from "./strings";
 import { apiErrorText } from "./api-error";
@@ -156,11 +156,11 @@ export async function checkForUpdates(): Promise<void> {
     const res = await forceUpdateCheck();
     const outcome = updateCheckOutcome(res);
     if (quiet()) return;
-    if (outcome.kind === "disabled") toastInfo(S.update.checkDisabled);
+    if (outcome.kind === "disabled") toast.info(S.update.checkDisabled);
     else if (outcome.kind === "failed")
       updateFailed(S.update.checkFailed, "check", null, res.error);
-    else if (outcome.kind === "found") toastSuccess(S.update.foundNew(outcome.latestVersion));
-    else toastSuccess(S.update.upToDate);
+    else if (outcome.kind === "found") toast.success(S.update.foundNew(outcome.latestVersion));
+    else toast.success(S.update.upToDate);
   } catch (e) {
     if (!quiet()) toastApiError(e);
   } finally {
@@ -328,18 +328,18 @@ export function useUpdateFlowOwner(): void {
       if (quiet()) return;
       switch (settle.kind) {
         case "up-to-date":
-          toastSuccess(S.update.upToDate);
+          toast.success(S.update.upToDate);
           break;
         case "found":
-          toastSuccess(
+          toast.success(
             settle.version !== null ? S.update.foundNew(settle.version) : S.update.foundNewUnnamed,
           );
           break;
         case "ready":
-          toastSuccess(S.update.readyToast(settle.version));
+          toast.success(S.update.readyToast(settle.version));
           break;
         case "unsupported":
-          toastInfo(
+          toast.info(
             settle.reason === "linux-not-appimage"
               ? S.update.unsupportedNonAppImage
               : S.update.unsupportedDev,
@@ -393,7 +393,7 @@ export function useUpdateFlowOwner(): void {
           if (!wasRunning || job.state !== "done" || job.result === undefined || quiet()) return;
           if (job.result.status === "failed")
             updateFailed(S.update.failedToast, "server update", job.result.output);
-          else if (job.result.status === "unsupported") toastInfo(S.update.unsupportedToast);
+          else if (job.result.status === "unsupported") toast.info(S.update.unsupportedToast);
         })
         .catch(() => {
           // Transient: the next tick asks again (the job keeps running on the server).

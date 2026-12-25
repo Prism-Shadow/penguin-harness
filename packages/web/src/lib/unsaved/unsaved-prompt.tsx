@@ -2,7 +2,7 @@
  * The one prompt every way of leaving a form with unsaved edits shows, and the unload guard
  * while one is dirty: the kit's `AlertDialog` (the same confirmation every other destructive
  * choice in the app gets), a title that asks, a line that says what is lost, 「继续编辑」 and the
- * destructive 「放弃修改」. The asking and answering stay the UI package's (`useUnsavedPrompt`:
+ * destructive 「放弃修改」. The asking and answering are the registry's (`useUnsavedPrompt`:
  * `confirmDiscard`, `guardLeave`, `useGuardedClose` and the route guard all ask through it).
  *
  * Escape, like the cancel button, answers "keep editing", and the dialog that asked stays open
@@ -25,9 +25,8 @@ import {
   AlertDialogTitle,
 } from "@prismshadow/penguin-kit";
 import { useEffect } from "react";
-import { useUnsavedPrompt } from "@prismshadow/penguin-ui";
 import { S } from "../strings";
-import "./join-forms";
+import { useUnsavedPrompt } from "../../older-plugins/unsaved";
 
 export function UnsavedPrompt() {
   const { asking, answer } = useUnsavedPrompt();

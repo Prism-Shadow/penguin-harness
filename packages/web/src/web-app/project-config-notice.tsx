@@ -7,8 +7,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { RefObject } from "react";
 import type { ProjectSummary } from "@prismshadow/penguin-server/api";
-import { AlertBanner, AlertDescription, Button } from "@prismshadow/penguin-kit";
-import { hasUnsaved } from "@prismshadow/penguin-ui";
+import { AlertBanner, AlertDescription, Button, hasUnsaved } from "@prismshadow/penguin-kit";
 import { TriangleAlertIcon } from "lucide-react";
 import { notifyModelsChanged } from "../lib/default-models-request";
 import { S } from "../lib/strings";

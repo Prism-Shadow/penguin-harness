@@ -20,7 +20,7 @@ import { matchPath, useBlocker, type BlockerFunction } from "react-router";
 
 import { confirmDiscard, discardUnsaved, hasUnsaved } from "@prismshadow/penguin-kit";
 import { hasUnsavedPages } from "../frame-unsaved";
-import "./join-forms";
+import "../../older-plugins/unsaved";
 
 /** Whether this navigation leaves the page while a form holds unsaved edits. */
 const leavesUnsavedForm: BlockerFunction = ({
