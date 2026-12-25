@@ -243,10 +243,7 @@ const loop = (alone = false): RunStep[] => [
     ...(alone
       ? {
           part: "alone",
-          line: t(
-            "运行命令、读写文件，不会先问你。",
-            "It runs commands without asking you first.",
-          ),
+          line: t("运行命令、读写文件，不会先问你。", "It runs commands without asking you first."),
         }
       : { line: t("运行命令、读写文件。", "It runs commands and changes files.") }),
     spot: { station: "act" },
