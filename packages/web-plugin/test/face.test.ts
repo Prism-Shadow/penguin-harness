@@ -66,7 +66,6 @@ function standInHost(calls: unknown[][]): WebHost {
     offerPanel: record("offerPanel"),
     isTabShown: () => false,
     currentDockScope: () => "~none",
-    isOpenPageDrag: () => false,
     formatDateTime: (iso) => iso,
     formatRelativeShort: (iso) => iso,
     formatRelativeLong: (iso) => iso,

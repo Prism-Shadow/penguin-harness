@@ -151,13 +151,7 @@ export const SidebarSessionRow = memo(function SidebarSessionRow({
   pinned,
   gone = false,
   agentHint,
-  draggable = false,
-  dropEdge = null,
-  onDragStart,
-  onDragEnd,
-  onDragOver,
-  onDragLeave,
-  onDrop,
+  movable = false,
   onOpen,
   acts,
 }: {
@@ -183,15 +177,8 @@ export const SidebarSessionRow = memo(function SidebarSessionRow({
   gone?: boolean;
   /** Agent display name, where the group does not name it (workspace and time modes): the row's accessible name says it after the title. */
   agentHint?: string;
-  /** Manual sort: the row can be drag-reordered (the sidebar wires the handlers below). */
-  draggable?: boolean;
-  /** Drop indicator edge while another row hovers over this one. */
-  dropEdge?: "above" | "below" | null;
-  onDragStart?: (e: ReactDragEvent) => void;
-  onDragEnd?: () => void;
-  onDragOver?: (e: ReactDragEvent) => void;
-  onDragLeave?: (e: ReactDragEvent) => void;
-  onDrop?: (e: ReactDragEvent) => void;
+  /** Manual sort: the row can be dragged to another place (main-sidebar-render-rows.tsx). */
+  movable?: boolean;
   onOpen: (s: SessionInfo) => void;
   /** What its menu does (conversation-acts.tsx). */
   acts: (s: SessionInfo) => Parameters<typeof conversationMenu>[1]["run"];
@@ -250,23 +237,10 @@ export const SidebarSessionRow = memo(function SidebarSessionRow({
             <SidebarMenuItem
               data-menu-open={menuShown || actionsMenuOpen || undefined}
               {...(gone ? { inert: true, "data-gone": true } : {})}
-              {...(draggable
-                ? { draggable: true, onDragStart, onDragEnd, onDragOver, onDragLeave, onDrop }
-                : {})}
             />
           }
-          className={cn(draggable && "cursor-grab", gone && "opacity-50")}
+          className={cn(movable && "cursor-grab", gone && "opacity-50")}
         >
-          {/* The drop line: the edge a dragged row would land on. */}
-          {dropEdge !== null && (
-            <span
-              aria-hidden
-              className={cn(
-                "pointer-events-none absolute inset-x-2 h-0.5 rounded-full bg-primary",
-                dropEdge === "above" ? "-top-px" : "-bottom-px",
-              )}
-            />
-          )}
           <ContextMenuTrigger
             render={
               <SidebarMenuButton

@@ -20,7 +20,6 @@ export {
   formatDateTime,
   formatRelativeLong,
   formatRelativeShort,
-  isOpenPageDrag,
   isTabShown,
   navigate,
   offerPanel,

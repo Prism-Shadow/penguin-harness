@@ -33,6 +33,8 @@
  *   two; what has to move, at the top or at the end of the list, glides there and nowhere else.
  * - The row that shows the rest of a folder glides with it, fades where it stood once nothing is
  *   left to show, and hands the keyboard's focus on to a row that stays.
+ * - Under the manual order a conversation and a folder are dragged to another place: the picture is
+ *   the row alone, the others make room, the drop moves nothing more, and the order is kept.
  * - A conversation opened from elsewhere shows its row, as its folder opens or in one step without
  *   motion, whatever stands below that folder.
  */
@@ -1107,6 +1109,75 @@ test("no row moves by Agent, while one is dragged, or for a modifier key", async
     },
     () => page.mouse.up(),
   );
+});
+
+test("a conversation and a folder are put in order by hand, each drawn alone", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("penguin.sidebarSortMode", "manual"));
+  await openList(page);
+  const list = sidebarOf(page);
+  const hand = page.locator(".pk-drag-picture");
+  const folders = () =>
+    list
+      .locator("[data-group-key]")
+      .evaluateAll((all) => all.map((el) => el.dataset.groupKey.split("/").at(-1)));
+  const folder = list.locator('[data-group-key$="/few"]');
+  const rows = folder.locator("[data-session-id]");
+  const ids = () => rows.evaluateAll((all) => all.map((el) => el.dataset.sessionId));
+  /** Takes a thing by its middle to a height, on the way there one step at a time. */
+  const take = async (thing, y) => {
+    await thing.scrollIntoViewIfNeeded();
+    const box = await thing.boundingBox();
+    const x = box.x + box.width / 2;
+    await page.mouse.move(x, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(x, await y(), { steps: 8 });
+    await expect(hand).toHaveCount(1);
+  };
+  const middleOf = (thing) => async () => {
+    const box = await thing.boundingBox();
+    return box.y + box.height / 2;
+  };
+
+  const [first, second, third] = await ids();
+  const last = middleOf(rows.nth(2));
+  await take(rows.nth(0), async () => (await last()) + 4);
+  await expect(hand.locator("[data-session-id]")).toHaveCount(1);
+  // It is as large as it was, and stands over the row whose place it takes.
+  const [held, row] = [await hand.boundingBox(), await rows.nth(1).boundingBox()];
+  expect(Math.abs(held.height - row.height * 1.03)).toBeLessThan(1.5);
+  await expect(folder.locator("li[data-lifted]")).toHaveCount(1);
+  await page.waitForTimeout(500);
+  const stood = await places(page);
+  await page.mouse.up();
+  expect(await ids()).toEqual([second, third, first]);
+  await expect(hand).toHaveCount(0);
+  // The others had made room, so the drop itself moved nothing.
+  expect((await places(page)).toSorted()).toEqual(stood.toSorted());
+
+  await take(rows.nth(0), last);
+  await page.keyboard.press("Escape");
+  await expect(hand).toHaveCount(0);
+  await page.mouse.up();
+  expect(await ids()).toEqual([second, third, first]);
+  await expect(folder.locator("[data-lifted]")).toHaveCount(0);
+
+  const before = await folders();
+  const at = before.indexOf("few");
+  const [target, order] = at === 0 ? [1, "after"] : [at - 1, "before"];
+  const other = list.locator("[data-group-key]").nth(target);
+  await take(folder.locator("[data-session-group-head]"), async () => {
+    const box = await other.boundingBox();
+    return order === "after" ? box.y + box.height - 4 : box.y + 4;
+  });
+  // The folder's own row alone is in the hand.
+  await expect(hand.locator("[data-session-id]")).toHaveCount(0);
+  await page.mouse.up();
+  const moved = before.with(at, before[target]).with(target, "few");
+  await expect.poll(folders).toEqual(moved);
+
+  await page.reload();
+  await expect.poll(folders).toEqual(moved);
+  expect(await ids()).toEqual([second, third, first]);
 });
 
 test("an archive here takes only its own row, and a deletion leaves the list where it is", async ({
