@@ -50,22 +50,23 @@ function budget(label, actual, limit) {
 // reply arrives with (12-25); the sum is the same.
 // 100 more of styles for the dock on a window's top row (12-25), whose rules left the app's own sheet.
 // 3,000 of JavaScript down (12-25): the emoji table keeps rules in place of each toned emoji.
-// 240 more of styles for the variants of the last screens made by hand (kit/last-variants, 12-25), whose
-// classes left the screens: 505 in, 265 out again where recipes said the same twice.
+// 420 more of styles for the variants of the last screens made by hand (kit/last-variants, 12-25), whose
+// classes left the screens: 650 in and 100 to spare for the screens' own finds, 330 out again where recipes said
+// the same twice.
 budget(
   "Kit JS (gzip)",
   js.reduce((sum, f) => sum + size(f.contents), 0),
   276_500,
 );
-budget("Kit CSS (gzip)", size(css), 78_922);
+budget("Kit CSS (gzip)", size(css), 79_102);
 // No page loads the declarations: our own type check does, and an Agent that writes a page reads the
 // same declarations in one file (build-workbench.mjs). 331,330 in use since lean-types.mjs leaves out
-// what says nothing to a reader (369,447 before), and 5 %. 1,900 more for the names and the one line
+// what says nothing to a reader (369,447 before), and 5 %. 2,300 more for the names and the one line
 // each of those variants has.
 const themes = declarations.filter((f) => /^(?:themes|fonts)[\\/]/.test(f));
 const bytes = (files) =>
   files.reduce((sum, f) => sum + readFileSync(join(declRoot, f)).length, 0);
-budget("Kit declarations", bytes(declarations.filter((f) => !themes.includes(f))), 349_700);
+budget("Kit declarations", bytes(declarations.filter((f) => !themes.includes(f))), 350_100);
 // The themes' code (`/boot`, `/themes`, `/credits`) is no part of the index: only the app's own shell
 // and its Appearance page import it, and no Agent's page gets it. 43,946 in use, and 5 %.
 budget("The themes' declarations", bytes(themes), 46_143);

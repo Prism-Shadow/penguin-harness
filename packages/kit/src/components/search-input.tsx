@@ -104,8 +104,15 @@ function SearchInput({
         )}
         {...props}
       />
-      {/* While the field is empty the button is unseen, and its room is the placeholder's. */}
-      <InputGroupAddon align="inline-end" className="pk-search-input-clear-slot peer-placeholder-shown:absolute peer-placeholder-shown:end-0">
+      {/* A plain field is as wide as its panel: while it is empty, the unseen button's room is the
+          placeholder's. One as wide as what it holds would jump with the first letter. */}
+      <InputGroupAddon
+        align="inline-end"
+        className={cn(
+          "pk-search-input-clear-slot",
+          variant === "plain" && "peer-placeholder-shown:absolute peer-placeholder-shown:end-0"
+        )}
+      >
         <InputGroupButton
           size="icon-xs"
           aria-label={t.clearSearch}
