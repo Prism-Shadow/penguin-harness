@@ -3259,9 +3259,8 @@ export const en: Strings = {
     groupManualTestOk: (modelId: string, ms: number): string => `${modelId}: Connected (${ms} ms)`,
     groupManualTestFailed: (modelId: string, msg: string): string => `${modelId}: Failed: ${msg}`,
     groupNameLabel: "Provider name",
-    groupNameHint: "Starts with a lowercase letter / digit; may contain - and _",
-    groupNameInvalid:
-      "Provider names may only use lowercase letters, digits, - and _ (starting with a letter or digit), up to 32 characters",
+    groupNameShown: (id: string): string =>
+      id === "" ? "Shown as an ID, such as my-gateway" : `Shown as ${id}`,
     groupNameExists: "This name is taken by a built-in provider or an existing entry",
     /** Under an empty group name, after Confirm or Fetch: what to put there. */
     groupNameRequired: "Enter a name for the provider, such as my-gateway.",
@@ -3540,9 +3539,10 @@ export const en: Strings = {
     groupSettingsTitle: (label: string): string => `${label} settings`,
     clearGroupKey: "Clear the provider key",
     baseUrlDefault: "Leave blank to use the default base URL",
+    baseUrlAndProtocolDefault: "Leave blank for the default base URL and protocol",
     baseUrlExample: "https://api.example.com/v1",
     detectNeedsBaseUrl: "Enter a base URL first",
-    protocolNone: "Not set",
+    protocolNone: "Up to the model",
     protocolRoutedById: "Routed by model ID",
     protocolEachModel: "Each model sets its own",
     protocolFollowGroup: "Follow provider",

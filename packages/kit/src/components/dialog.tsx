@@ -74,7 +74,7 @@ function DialogContent(
   const modalStackRef = useModalStack(overlayRef, !isCommand)
   const composedRef = useComposedRefs(popupRef, ref, blockScrollRef, modalStackRef)
   const { initialFocus = () => initialFocusOutsideFooter(popupRef.current) } = props
-  const { render, finalFocus } = useReturnFocus(popupRef, initialFocus)
+  const { render, finalFocus } = useReturnFocus(popupRef, initialFocus, props.initialFocus === undefined)
   return (
     <DialogPortal>
       <DialogOverlay
