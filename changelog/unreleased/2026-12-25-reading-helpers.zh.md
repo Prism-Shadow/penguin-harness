@@ -6,7 +6,7 @@
 
 [English](2026-12-25-reading-helpers.md)
 
-页内查找、代码着色、文档大纲、回复的 Markdown 和悬停提示背后的代码，不再来自 `@prismshadow/penguin-ui`。界面看起来和原来一样。
+页内查找、代码着色、文档大纲、回复的 Markdown 和悬停提示背后的代码，不再来自 `@prismshadow/penguin-ui`。只有一处看起来不同：查找的匹配项在所有主题里都用同一种蓝色标出，比原来稍淡，当前匹配项仍然更醒目。
 
 ## 细节
 
