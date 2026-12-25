@@ -2,7 +2,7 @@ import * as React from "react"
 import type { Menu } from "@base-ui/react/menu"
 import { isApplePlatform } from "./hotkey"
 import { useMenuLeft } from "./page-overlays"
-import { dropHeldKey, giveFocus, mouseInHand, origins, standOf, type Stand } from "./return-focus"
+import { dropHeldKey, fadesOut, giveFocus, mouseInHand, origins, standOf, type Stand } from "./return-focus"
 
 type Place = Menu.Popup.Props["finalFocus"]
 
@@ -45,6 +45,7 @@ function MenuPopup({
     pressed.current = false
     if (!open) {
       dropHeldKey()
+      fadesOut(popup)
       let closing = true
       // After the commit: in it, Base UI's list puts the focus on the entry that was pressed.
       queueMicrotask(() => {

@@ -20,7 +20,8 @@
  * hears the page's `penguin:location` and `penguin:navigate`. A page that posts neither is shown
  * as it always was. Its sound counts for its app, and its app's mute reaches it
  * (lib/frame-audio.ts). A page that opts in (`titleRow`) says what stands on the window's top row
- * in place of its own header (lib/frame-title-row.tsx).
+ * in place of its own header (lib/frame-title-row.tsx). A page that says it has unsaved words is
+ * ended only after the app has asked (lib/frame-unsaved.ts).
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
@@ -42,6 +43,7 @@ import {
   type FrameLocation,
   locatedAppKey,
   useFrameAudio,
+  useFrameUnsaved,
   FrameTitleRow,
 } from "@prismshadow/penguin-web/internal";
 import { WorkbenchModelPicker } from "./workbench-model-picker";
@@ -55,6 +57,8 @@ interface FrameProps extends FrameLocation {
   tab: WorkbenchTab;
   /** The app's name, until its page has said its title; the tab's may be another. */
   name?: string;
+  /** The running app's tab, whose × and Reload ask first; absent on a full page. */
+  guard?: string;
   /** The page asked to fill the app; absent where it already does (the full page). */
   onFillApp?: () => void;
 }
@@ -64,9 +68,13 @@ export function WorkbenchFrame({
   agentId,
   tab,
   name = tab.title,
+  guard,
   onFillApp,
   ...location
 }: FrameProps) {
+  const frameRef = useRef<HTMLIFrameElement | null>(null);
+  const frameKey = `${tab.tabId}@${tab.uiRev}`;
+  useFrameUnsaved(frameRef, frameKey, projectId, guard ?? null);
   const {
     dark,
     appliedTheme,
@@ -80,7 +88,6 @@ export function WorkbenchFrame({
   } = useTheme();
   const wallpaper = useWallpaper() !== null;
   const lang = documentLangFor(useLocale().locale);
-  const frameRef = useRef<HTMLIFrameElement | null>(null);
   const src = useFrameLocation(frameRef, workbenchUiUrl(tab), location);
   // The page says whether it sounds and hears the app's mute (lib/frame-audio.ts).
   useFrameAudio(frameRef, projectId, locatedAppKey(agentId, tab.workbenchId, tab.machineId));
@@ -119,7 +126,6 @@ export function WorkbenchFrame({
   // unstyled markup: it stays invisible over the app's background until the theme is on it, and
   // fades in. The timer is for a page that never fires `load` (a hung subresource): it is shown
   // anyway rather than hidden forever.
-  const frameKey = `${tab.tabId}@${tab.uiRev}`;
   const [shownKey, setShownKey] = useState<string | null>(null);
   const [loads, setLoads] = useState(0);
   const detachKeys = useRef<() => void>(() => undefined);

@@ -5,6 +5,8 @@ import { Dialog as DialogPrimitive } from "@base-ui/react/dialog"
 import { cva, type VariantProps } from "class-variance-authority"
 import { ImageOffIcon, XIcon } from "lucide-react"
 import { popupOfPage, portalOfPage, staysWithPage } from "../lib/page-overlays"
+import { useReturnFocus } from "../lib/return-focus"
+import { useComposedRefs } from "../lib/text"
 import { cn } from "../lib/utils"
 import { Button } from "./button"
 import { useKitStrings } from "./kit-provider"
@@ -141,6 +143,7 @@ function ImageLightboxContent({
   alt,
   className,
   children,
+  ref,
   ...props
 }: Omit<DialogPrimitive.Popup.Props, "children"> & {
   src: string
@@ -151,6 +154,10 @@ function ImageLightboxContent({
   const t = useKitStrings()
   const [actual, setActual] = React.useState(false)
   const close = React.useRef<HTMLButtonElement>(null)
+  const popupRef = React.useRef<HTMLDivElement>(null)
+  // Enter on a picture just opened closes it again; the picture itself is one Tab away.
+  const { initialFocus = close } = props
+  const focus = useReturnFocus(popupRef, initialFocus)
   return (
     <PagePortal>
       {/* Asked for by name: opened from a dialog or a sheet, Base UI would leave it out. */}
@@ -163,10 +170,11 @@ function ImageLightboxContent({
         data-slot="image-lightbox-content"
         aria-label={alt || t.viewImage}
         data-zoom={actual ? "actual" : "fit"}
-        // Enter on a picture just opened closes it again; the picture itself is one Tab away.
-        initialFocus={close}
+        ref={useComposedRefs(ref, popupRef)}
         className={cn("pk-image-lightbox-content fixed inset-0 z-50 flex flex-col items-center justify-center outline-none", className)}
+        {...focus}
         {...props}
+        initialFocus={initialFocus}
       >
         {/* The scrim around the picture closes it: a layer under everything else in the popup. */}
         <DialogPrimitive.Close

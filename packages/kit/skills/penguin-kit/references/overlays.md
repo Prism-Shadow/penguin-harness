@@ -326,6 +326,16 @@ Popover
 
 **This differs from shadcn/ui.** A popover that holds a `Calendar` opens with focus on the selected day, or today, so the arrow keys work at once. Other popovers focus their first control. To focus something else, pass `initialFocus` a ref; pass `false` to keep focus on the trigger.
 
+### Focus After Closing
+
+**This differs from shadcn/ui.** Focus moves as the popover starts to close, so a key pressed right after Escape is not lost.
+
+- Somebody was writing in a field when it opened: that field has the focus again, and they write on.
+- A key opened it from its trigger: the trigger has it.
+- The mouse opened it, and nobody was writing: nothing has it. Space would open the popover again.
+
+This makes a popover the part for a picker beside a message box. A [Select](forms.md#select) gives the focus to its own trigger. To send it somewhere else, pass `finalFocus` a ref.
+
 ## Info Popover
 
 A circled “?” after a title, a column header or a field label that explains it.

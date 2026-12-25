@@ -113,8 +113,17 @@
  *   for them.
  *
  * Events from a machine:
- * - A session_created for a person's conversation in this Project reloads wherever it
- *   happened; another Project's never, and a program's or a child's never.
+ * - A session_created for a person's conversation in this Project joins the list wherever it
+ *   happened; another Project's never, and a program's or a child's never. Without its row (an
+ *   older server) it reloads the list.
+ *
+ * A conversation created elsewhere:
+ * - Its row joins without a request, and the list and its totals are then what a read of the whole
+ *   list says, with more to read below or not, and in a folder the list did not have.
+ * - Said twice, after a flip or a title, for a row this window made, or for one the list has read
+ *   already, it is counted once and older words overwrite nothing.
+ * - Deleted or archived before the notice came, it stays out.
+ * - With a read of the list under way, the list is read once more; so it is after lost events.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type {
@@ -2253,4 +2262,271 @@ describe("events arriving from a machine", () => {
       expect(count).toBe(reloads);
     },
   );
+});
+
+describe("a conversation created elsewhere", () => {
+  const OLD = "2026-09-16T09:00:00.000Z";
+  const NOW = "2026-09-17T09:00:00.000Z";
+  const made = (sessionId = "new", over: Partial<SessionInfo> = {}) =>
+    session(sessionId, {
+      createdAt: NOW,
+      lastActiveAt: NOW,
+      source: "user",
+      hasTrace: false,
+      ...over,
+    });
+  const says = (store: ReturnType<typeof boot>, ev: ServerEvent, source: string | null = null) =>
+    applyUserEvent(store, [], ev, () => undefined, source);
+  const notice = (row: SessionInfo): ServerEvent => ({
+    type: "session_created",
+    projectId: row.projectId,
+    agentId: row.agentId,
+    sessionId: row.sessionId,
+    source: row.source ?? "user",
+    session: row,
+  });
+  /** The list gathers such notices for a moment. */
+  const joined = () => new Promise((resolve) => setTimeout(resolve, LISTING_CHANGE_DELAY_MS + 10));
+  /** `count` older conversations of the server, the newest first. */
+  const older = (count: number, over: Partial<SessionInfo> = {}) =>
+    Array.from({ length: count }, (_, i) =>
+      session(`s-${String(count - i).padStart(3, "0")}`, {
+        lastActiveAt: OLD.replace("09:00:00", `08:00:${String(count - i).padStart(2, "0")}`),
+        ...over,
+      }),
+    );
+  const open = async (rows: SessionInfo[], machines: string[] = []) => {
+    served.set(key(null, "a1"), rows);
+    const store = boot(machines);
+    await store.getState().reload();
+    fetch.requests.length = 0;
+    return store;
+  };
+  const totals = (store: ReturnType<typeof boot>) => ({
+    ids: [...store.getState().sessions].sort(serverRecent).map((s) => s.sessionId),
+    counts: store.getState().countsByAgent.get("a1"),
+    folders: store.getState().workspaceCountsByAgent.get("a1"),
+  });
+  /** What the list says is what a read of all of it says. */
+  const asRead = async (store: ReturnType<typeof boot>, shown = SIDEBAR_PAGE_SIZE) => {
+    const before = totals(store);
+    await store.getState().reload();
+    const read = totals(store);
+    expect({ ...before, ids: before.ids.slice(0, shown) }).toEqual(read);
+  };
+
+  it.each([
+    ["all of it read", 3],
+    ["more below", SIDEBAR_PAGE_SIZE + 5],
+    ["no conversation yet", 0],
+  ])("joins without a request, and the totals are the server's: %s", async (_, count) => {
+    const rows = older(count);
+    const store = await open(rows);
+    rows.push(made("new", { workspace: "/another" }));
+    says(store, notice(rows.at(-1)!));
+    await joined();
+    expect(ids(store)).toContain("new");
+    expect(fetch.requests).toEqual([]);
+    expect(store.getState().countsByAgent.get("a1")?.active).toBe(count + 1);
+    expect(store.getState().workspaceCountsByAgent.get("a1")?.["/another"]?.active).toBe(1);
+    expect(store.getState().workspaceLatestActiveByAgent.get("a1")?.["/another"]).toBe(NOW);
+    await asRead(store);
+  });
+
+  it.each([3, SIDEBAR_PAGE_SIZE + 5])(
+    "is counted once when it is said twice, with %i others",
+    async (count) => {
+      const rows = older(count);
+      const store = await open(rows);
+      rows.push(made());
+      says(store, notice(made()));
+      says(store, notice(made()));
+      await joined();
+      says(store, notice(made()));
+      await joined();
+      await asRead(store);
+      says(store, notice(made()));
+      await joined();
+      await asRead(store);
+    },
+  );
+
+  it.each([3, SIDEBAR_PAGE_SIZE + 5])(
+    "is counted once when this window made it, whichever word comes first, with %i others",
+    async (count) => {
+      const rows = older(count);
+      const store = await open(rows);
+      rows.push(made("one"), made("two"));
+      store.getState().add(made("one"));
+      says(store, notice(made("one")));
+      says(store, notice(made("two")));
+      await joined();
+      store.getState().add(made("two"));
+      expect(fetch.requests).toEqual([]);
+      await asRead(store);
+    },
+  );
+
+  it("that starts at once comes when its state does, running, in one step and without a request", async () => {
+    const store = await open(older(2));
+    const came: (string | undefined)[] = [];
+    const stop = store.subscribe(({ sessions }, { sessions: before }) => {
+      if (sessions !== before) came.push(sessions.find((s) => s.sessionId === "new")?.status);
+    });
+    says(store, notice(made()));
+    says(store, {
+      type: "session_state",
+      sessionId: "new",
+      projectId: "p",
+      state: "running",
+      lastActiveAt: "2026-09-17T09:00:01.000Z",
+      hasTrace: true,
+    });
+    expect(came).toEqual(["running"]);
+    await joined();
+    stop();
+    expect(came).toEqual(["running"]);
+    expect(fetch.requests).toEqual([]);
+  });
+
+  it("keeps what was heard of it before the notice", async () => {
+    const store = await open(older(2));
+    const later = "2026-09-17T09:05:00.000Z";
+    says(store, { type: "session_title", sessionId: "new", title: "Named" });
+    store.getState().setStatus("new", "running", { lastActiveAt: later, hasTrace: true });
+    says(store, notice(made()));
+    await joined();
+    expect(store.getState().sessions.find((s) => s.sessionId === "new")).toMatchObject({
+      title: "Named",
+      status: "running",
+      lastActiveAt: later,
+      hasTrace: true,
+    });
+  });
+
+  it("stays out when it was deleted or archived before the notice", async () => {
+    vi.useFakeTimers();
+    try {
+      const store = await open(older(2));
+      const change = { sessionId: "new", projectId: "p", agentId: "a1" };
+      says(store, { type: "session_deleted", sessionId: "new", projectId: "p" });
+      says(store, notice(made()));
+      await vi.advanceTimersByTimeAsync(LISTING_CHANGE_DELAY_MS + 5);
+      expect(ids(store)).not.toContain("new");
+      says(store, notice(made()));
+      await vi.advanceTimersByTimeAsync(LISTING_CHANGE_DELAY_MS + 5);
+      expect(ids(store)).not.toContain("new");
+
+      // Deleted while its notice was being gathered.
+      says(store, notice(made("brief")));
+      await vi.advanceTimersByTimeAsync(LISTING_CHANGE_DELAY_MS / 2);
+      says(store, { type: "session_deleted", sessionId: "brief", projectId: "p" });
+      const seen: string[] = [];
+      const stop = store.subscribe((state) => seen.push(...state.sessions.map((s) => s.sessionId)));
+      await vi.advanceTimersByTimeAsync(2 * LISTING_CHANGE_DELAY_MS);
+      stop();
+      expect(seen).not.toContain("brief");
+
+      served.get(key(null, "a1"))!.push(made("gone", { archived: true }));
+      says(store, { ...change, type: "session_archived", sessionId: "gone", archived: true });
+      await vi.advanceTimersByTimeAsync(LISTING_CHANGE_DELAY_MS + 5);
+      says(store, notice(made("gone")));
+      await vi.advanceTimersByTimeAsync(LISTING_CHANGE_DELAY_MS + 5);
+      expect(ids(store)).not.toContain("gone");
+      await asRead(store);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("does not count one again that the list below its first page had counted", async () => {
+    const rows = older(SIDEBAR_PAGE_SIZE + 5, { lastActiveAt: "2026-09-18T09:00:00.000Z" });
+    rows.push(made());
+    const store = await open(rows);
+    expect(ids(store)).not.toContain("new");
+    says(store, notice(made()));
+    await joined();
+    expect(ids(store)).toContain("new");
+    expect(store.getState().countsByAgent.get("a1")?.active).toBe(SIDEBAR_PAGE_SIZE + 6);
+  });
+
+  it("has the list read once more when a read of it is under way, however many join", async () => {
+    const rows = older(SIDEBAR_PAGE_SIZE + 5);
+    const store = await open(rows);
+    const news = ["new", "new-2", "new-3"].map((id) => made(id));
+    // Read before the conversations were there, and still on its way as they join.
+    let answer = () => {};
+    const late = new Promise<void>((resolve) => (answer = resolve));
+    fetch.answer(async (request) => {
+      const read = await serve(request);
+      await late;
+      return read;
+    });
+    const before = store.getState().reload();
+    await vi.waitFor(() => expect(fetch.requests).toHaveLength(1));
+    fetch.answer(serve);
+    rows.push(...news);
+    for (const row of news) says(store, notice(row));
+    await joined();
+    expect(ids(store)).toEqual(expect.arrayContaining(news.map((s) => s.sessionId)));
+    answer();
+    await before;
+    await vi.waitFor(() => expect(fetch.requests).toHaveLength(2));
+    await vi.waitFor(() => expect(store.getState().listRound).toBeGreaterThan(1));
+    expect(ids(store)).toEqual(expect.arrayContaining(news.map((s) => s.sessionId)));
+    await asRead(store);
+  });
+
+  it("made here while the list is read, has it read once more: the answer on its way is dropped", async () => {
+    const rows = older(2);
+    const store = await open(rows);
+    rows.push(session("elsewhere", { lastActiveAt: NOW }));
+    void store.getState().reload();
+    rows.push(made());
+    store.getState().add(made());
+    await vi.waitFor(() => expect(ids(store)).toContain("elsewhere"));
+    expect(ids(store)).toContain("new");
+    await asRead(store);
+  });
+
+  it("waits for the first list, and is in it", async () => {
+    const rows = older(2);
+    served.set(key(null, "a1"), rows);
+    const store = boot();
+    void store.getState().reload();
+    rows.push(made());
+    says(store, notice(made()));
+    await vi.waitFor(() => expect(store.getState().loading).toBe(false));
+    await asRead(store);
+  });
+
+  it("joins from a machine, and is among what that machine is remembered to hold", async () => {
+    served.set(key("M1", "a1"), older(2, { workspace: "/there" }));
+    const store = await open([], ["M1"]);
+    served.get(key("M1", "a1"))!.push(made("there", { workspace: "/there" }));
+    says(store, notice(made("there", { workspace: "/there" })), "M1");
+    await joined();
+    expect(fetch.requests).toEqual([]);
+    expect(machineForSession("there")).toBe("M1");
+    expect(cachedMachineSessions("p", "M1").map((s) => s.sessionId)).toContain("there");
+    await asRead(store);
+  });
+
+  it("stays out of another Project's list, and of one without its Agent", async () => {
+    const store = await open(older(1));
+    says(store, notice(made("other", { projectId: "q" })));
+    says(store, notice(made("stranger", { agentId: "a9" })));
+    await joined();
+    expect(ids(store)).toEqual(["s-001"]);
+    expect(fetch.requests).toEqual([]);
+  });
+
+  it("has the whole list read once after events were lost", async () => {
+    const rows = older(2);
+    const store = await open(rows);
+    rows.push(made());
+    says(store, { type: "resync_required" });
+    await vi.waitFor(() => expect(ids(store)).toContain("new"));
+    expect(fetch.requests).toHaveLength(1);
+  });
 });
