@@ -29,8 +29,6 @@ import {
   boardSummary,
   employeeCounts,
   firstSteps,
-  inboxCounts,
-  inboxMatches,
   inboxRows,
   missionClampedGuess,
   spendSummary,
@@ -353,22 +351,6 @@ describe("inboxRows", () => {
     const rows = inbox({ mentions: many });
     expect(rows).toHaveLength(INBOX_ROWS);
     expect(rows[0]?.key).toBe(`mention/m${INBOX_ROWS + 19}`);
-  });
-});
-
-describe("inbox filters", () => {
-  it("counts the rows each chip would show", () => {
-    expect(inboxCounts(mixed())).toEqual({ all: 5, mention: 2, blocked: 1, done: 2 });
-  });
-
-  it("admits everything under all, and one category under each of the rest", () => {
-    const rows = mixed();
-    expect(rows.every((r) => inboxMatches(r, "all"))).toBe(true);
-    expect(rows.filter((r) => inboxMatches(r, "done")).map((r) => r.key)).toEqual([
-      "done/2026-09-05-done",
-      "done/nodate",
-    ]);
-    expect(rows.filter((r) => inboxMatches(r, "blocked"))).toHaveLength(1);
   });
 });
 

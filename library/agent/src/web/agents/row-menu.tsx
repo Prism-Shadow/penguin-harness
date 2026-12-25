@@ -29,14 +29,7 @@ export function RowMenu({
       <Tip label={label}>
         <DropdownMenuTrigger
           disabled={disabled}
-          render={
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label={label}
-              className="text-muted-foreground hover:text-foreground"
-            />
-          }
+          render={<Button variant="ghost" size="icon-sm" aria-label={label} />}
         >
           <EllipsisIcon aria-hidden />
         </DropdownMenuTrigger>

@@ -71,11 +71,14 @@ interface FormDraft<T> {
   dirty: boolean
   /** Back to the stored value. */
   reset: () => void
+  /** Makes a value the stored one and the draft. */
+  adopt: (next: T) => void
   /**
-   * After a save: the server's answer is the stored value and the draft. A form that stays open
-   * passes the draft it sent, too: what was typed since is kept then, and is an edit.
+   * Runs a save. `send` gets the draft and resolves with the stored value, or null if nothing was
+   * stored. What the person changed meanwhile stays, as an edit, whatever it is and whenever the page
+   * takes the new value over. If `send` throws, so does `save`, and nothing changes.
    */
-  adopt: (next: T, sent?: T) => void
+  save: (send: (draft: T) => Promise<T | null>) => Promise<void>
   /** For `useGuardedClose`. */
   scope: string
 }
@@ -89,16 +92,19 @@ function useFormDraft<T>(initial: T, options: FormDraftOptions<T> = {}): FormDra
   const ownScope = React.useId()
   const scope = options.scope ?? `form${ownScope}`
   const normalize = options.normalize ?? ((value: T) => value)
-  const [state, setState] = React.useState(() => ({ draft: initial, baseline: initial, seen: initial }))
+  const [state, setState] = React.useState(() => ({ draft: initial, baseline: initial, seen: initial, saves: 0 }))
 
   // Taken over while rendering: no frame shows the old stored value beside the new one.
   let current = state
   if (!sameValue(initial, state.seen)) {
-    const clean = sameValue(normalize(state.draft), normalize(state.baseline))
-    current = { draft: clean ? initial : state.draft, baseline: initial, seen: initial }
+    // While a save runs, the old value typed back is an edit too, not a form without one.
+    const clean = state.saves === 0 && sameValue(normalize(state.draft), normalize(state.baseline))
+    current = { ...state, draft: clean ? initial : state.draft, baseline: initial, seen: initial }
     setState(current)
   }
-  const dirty = !sameValue(normalize(current.draft), normalize(current.baseline))
+  const latest = React.useRef(current.draft)
+  latest.current = current.draft
+  const dirty = current.saves > 0 || !sameValue(normalize(current.draft), normalize(current.baseline))
 
   const setDraft = React.useCallback<React.Dispatch<React.SetStateAction<T>>>(
     (next) => setState((s) => ({ ...s, draft: typeof next === "function" ? (next as (prev: T) => T)(s.draft) : next })),
@@ -110,17 +116,25 @@ function useFormDraft<T>(initial: T, options: FormDraftOptions<T> = {}): FormDra
   )
   const reset = React.useCallback(() => setState((s) => ({ ...s, draft: s.baseline })), [])
   // `seen` stays: a caller that never loads again must not have its old value read as a new one.
-  const adopt = React.useCallback(
-    (next: T, sent?: T) =>
-      setState((s) => {
-        const typedSince = sent !== undefined && !sameValue(s.draft, sent)
-        return { ...s, draft: typedSince ? s.draft : next, baseline: next }
-      }),
-    []
-  )
+  const adopt = React.useCallback((next: T) => setState((s) => ({ ...s, draft: next, baseline: next })), [])
+  const save = React.useCallback(async (send: (draft: T) => Promise<T | null>) => {
+    const sent = latest.current
+    let answer: T | null = null
+    setState((s) => ({ ...s, saves: s.saves + 1 }))
+    try {
+      answer = await send(sent)
+    } finally {
+      const stored = answer
+      setState((s) => ({
+        ...s,
+        saves: s.saves - 1,
+        ...(stored !== null && { draft: sameValue(s.draft, sent) ? stored : s.draft, baseline: stored }),
+      }))
+    }
+  }, [])
 
   useUnsavedChanges(dirty, { scope, discard: reset })
-  return { draft: current.draft, baseline: current.baseline, setDraft, patch, dirty, reset, adopt, scope }
+  return { draft: current.draft, baseline: current.baseline, setDraft, patch, dirty, reset, adopt, save, scope }
 }
 
 /**

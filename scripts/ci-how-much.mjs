@@ -6,7 +6,7 @@
  *   `Check: yes` on a line of its own message; a run started by hand.
  * - Any other push: only what one machine ends in a minute or two, the rules and the limits, and
  *   the first job says how to ask for the rest. A branch is pushed far more often than somebody
- *   looks at its checks, and each whole run holds seven machines, two of them for 25 minutes.
+ *   looks at its checks, and each whole run holds eight machines, three of them for 20 minutes.
  *
  * Only the last commit of the push counts: a mark further back was for that commit.
  */

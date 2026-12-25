@@ -16,9 +16,8 @@
  * Kept free of React (test/a2ui-answered.test.ts); the transcript hands the result out in
  * MessageItems, alongside the open question's actions (a2ui-reply.ts).
  */
-import type { A2uiActions } from "@prismshadow/penguin-ui";
 import { splitAttachments } from "@prismshadow/penguin-web/internal";
-import type { ChatItem } from "@prismshadow/penguin-web/internal";
+import type { A2uiActions, ChatItem } from "@prismshadow/penguin-web/internal";
 
 import { parseUserMessageBody } from "./user-message-body";
 

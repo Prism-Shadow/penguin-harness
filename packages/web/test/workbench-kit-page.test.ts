@@ -34,6 +34,7 @@ it("leaves a page made of the kit with the kit's stylesheet and its own classes"
   const served = withUiRuntime(HTML, 0, {
     imports: { "@prismshadow/penguin-kit": "penguin-kit.js" },
     stylesheets: ["penguin-kit.css"],
+    preload: [],
     classes: "classes.css",
   });
   expect(sheetsOf(served)).toEqual(["../sdk/ui/penguin-kit.css", "classes.css"]);

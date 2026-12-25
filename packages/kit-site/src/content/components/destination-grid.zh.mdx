@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:e84579118d2d */}
+{/* en: sha256:ec6301b6cf1f */}
 
 <ComponentPreview name="destination-grid-demo" />
 
@@ -112,7 +112,8 @@ DestinationGrid
 | `sourceAt` | `(target) => { element, item, picture? } \| null` | 在 `target` 上按下会拖动什么。只画 `element` 的一部分时，用 `picture` 指定。 |
 | `onStart` | `(over) => void` | 卡片已拿起。`over` 里有来源、`x`、`y`，以及指针下的元素 `target`。 |
 | `onMove` | `(over) => void` | 指针移动了，或页面在指针下滚动了。 |
-| `onDrop` | `(over) => (() => element \| { into }) \| void` | 在这里改变顺序。它返回的函数决定画面滑向哪里：滑到某个元素，或滑进某个元素。不返回时滑回来源。 |
+| `goesInto` | `(over) => element \| null` | 现在松手会收下它的元素。松手时画面就滑向它；没有时滑向让出的位置。 |
+| `onDrop` | `(over) => (() => element \| { into }) \| void` | 在这里改变顺序。松手后的下一帧调用，下一次按下或按键之前一定会调用。它返回的函数说明之后这一项在哪里，位置不同时才需要。 |
 | `onEnd` | `(source, dropped) => void` | 拖动结束，按 Escape 取消时也会调用。 |
 | `touch` | `boolean` | 手指按住卡片不动即可拿起。 |
 | `axis` | `"y"` | 画面只上下移动。 |

@@ -1,6 +1,6 @@
 /** The Settings page and every open message box share the account's send key. */
 import { createStore, useStore } from "zustand";
-import { subscribeAccountApplied, writeCached } from "./account-sync/cache";
+import { watchCached, writeCached } from "./account-sync/cache";
 import { SEND_SHORTCUT_KEY } from "./account-sync/prefs";
 import { currentPlatform } from "./shortcuts/platform";
 import type { Chord } from "./shortcuts/types";
@@ -16,7 +16,7 @@ function readSendShortcut(): SendShortcut {
 }
 
 const shortcut = createStore<SendShortcut>(readSendShortcut);
-subscribeAccountApplied(() => shortcut.setState(readSendShortcut()));
+watchCached(SEND_SHORTCUT_KEY, () => shortcut.setState(readSendShortcut()));
 
 export function useSendShortcut(): SendShortcut {
   return useStore(shortcut);

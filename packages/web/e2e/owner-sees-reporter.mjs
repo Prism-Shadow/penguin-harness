@@ -32,6 +32,22 @@ function reasons(test) {
   return all.length > 0 ? [...new Set(all)] : ["did not run"];
 }
 
+/**
+ * What a run that was ended before its end leaves open. Playwright calls both kinds skipped: the test
+ * that was running, which has a result, and one that had no turn, which has none.
+ */
+function unfinished(tests) {
+  const open = tests.filter(
+    ({ expectedStatus, results }) =>
+      expectedStatus !== "skipped" &&
+      ["skipped", "interrupted", undefined].includes(results.at(-1)?.status),
+  );
+  return [
+    ["Was running when the time ran out", open.filter(({ results }) => results.length > 0)],
+    ["Had no turn", open.filter(({ results }) => results.length === 0)],
+  ].filter(([, some]) => some.length > 0);
+}
+
 /** One line for a GitHub command: it ends at a line's end, and reads `%` itself. */
 const escaped = (text) => text.replace(/%/g, "%25").replace(/\r/g, "%0D").replace(/\n/g, "%0A");
 
@@ -102,6 +118,14 @@ export default class OwnerSeesReporter {
         lines.push("", `Passed only when repeated: ${spec}, "${test.title}" (${reasons(test)[0]})`);
     }
     for (const error of this.errors) lines.push("", `Outside every test: ${error}`);
+    if (["timedout", "interrupted"].includes(result.status))
+      for (const [what, some] of unfinished(all))
+        lines.push(
+          "",
+          `### ${what}`,
+          "",
+          ...some.map((test) => `- ${specOf(test)}: "${test.title}"`),
+        );
     const stopped = result.status !== "passed" && unknown + known === 0;
     const head = stopped
       ? `## The run stopped before its end (${result.status}): nothing is known about the page`

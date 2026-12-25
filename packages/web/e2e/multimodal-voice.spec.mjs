@@ -147,17 +147,17 @@ async function bind(page, api, key, model) {
   expect(res.ok(), await res.text()).toBeTruthy();
 }
 
-test("a tool model's dialog binds it; its card marks it and Project settings shows it", async ({
+test("a tool model's dialog binds it; its row marks it and Project settings shows it", async ({
   page,
 }) => {
   const { api } = await seed(page);
   await bind(page, api, "s2t", null);
   await page.goto(`${BASE}/models`);
   await page.getByRole("searchbox").first().fill("DeepSeek ASR");
-  const card = page.locator(`[data-model="${ASR.provider}/${ASR.modelId}"]`);
-  await expect(card.getByText("In use", { exact: true })).toHaveCount(0);
-  await card.getByRole("button", { name: "DeepSeek ASR", exact: true }).click();
-  const dialog = page.getByRole("dialog", { name: "Model settings", exact: true });
+  const row = page.locator(`[data-model="${ASR.provider}/${ASR.modelId}"]`);
+  await expect(row.getByText("In use", { exact: true })).toHaveCount(0);
+  await row.getByRole("button", { name: "DeepSeek ASR", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "DeepSeek ASR", exact: true });
   await dialog.getByRole("button", { name: "Use model", exact: true }).click();
   await page
     .getByRole("alertdialog", { name: "Use model", exact: true })
@@ -170,7 +170,7 @@ test("a tool model's dialog binds it; its card marks it and Project settings sho
     })
     .toEqual(ASR);
   await page.keyboard.press("Escape");
-  await card.getByText("In use", { exact: true }).hover();
+  await row.getByText("In use", { exact: true }).hover();
   await expect(page.locator('[data-slot="tooltip-content"]')).toContainText(/Speech recognition/);
 
   await page.goto(`${BASE}/models?projectSettings=multimodal`);
@@ -187,12 +187,14 @@ test("The model library displays chat audio support without an editable switch",
   await seed(page);
   await page.goto(`${BASE}/models`);
   await page.getByRole("searchbox").first().fill("Gemini 4 Argon");
-  const card = page.locator(`[data-model="${ARGON.provider}/${ARGON.modelId}"]`);
-  await expect(card.getByText("Audio", { exact: true })).toBeVisible();
-  await card.getByRole("button", { name: "Gemini 4 Argon", exact: true }).click();
-  const dialog = page.getByRole("dialog", { name: "Model settings", exact: true });
-  await expect(dialog.getByText("Vision", { exact: true })).toBeVisible();
-  await expect(dialog.getByText("Audio", { exact: true })).toBeVisible();
+  const row = page.locator(`[data-model="${ARGON.provider}/${ARGON.modelId}"]`);
+  await expect(row.getByText("Audio", { exact: true })).toBeVisible();
+  await row.getByRole("button", { name: "Gemini 4 Argon", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Gemini 4 Argon", exact: true });
+  // Its facts under the name; the folded details have a price for audio, too.
+  const facts = dialog.locator('[data-slot="meta-line-item"]');
+  await expect(facts.filter({ hasText: /^Vision$/ })).toBeVisible();
+  await expect(facts.filter({ hasText: /^Audio$/ })).toBeVisible();
   await dialog.getByRole("button", { name: "Details" }).click();
   await expect(dialog.getByText("Max output tokens", { exact: true })).toBeVisible();
   await expect(dialog.getByRole("switch", { name: "Audio input" })).toHaveCount(0);
@@ -203,11 +205,11 @@ test("Recording and file hints explain when the model cannot take audio", async 
   await seed(page);
   await page.goto(`${BASE}/chat/new`);
   await page.getByRole("button", { name: "More input options" }).click();
-  const upload = page.getByRole("menuitemcheckbox", { name: /^Upload file/ });
-  const record = page.getByRole("menuitemcheckbox", { name: /^Record audio/ });
+  const upload = page.getByRole("menuitem", { name: /^Upload file/ });
+  const record = page.getByRole("menuitem", { name: /^Record audio/ });
   await expect(upload).not.toHaveAttribute("aria-disabled", "true");
   await expect(record).toHaveAttribute("aria-disabled", "true");
-  await expect(record).toContainText("The current model does not support audio");
+  await expect(record).toContainText("Not with this model");
 
   const [picker] = await Promise.all([page.waitForEvent("filechooser"), upload.click()]);
   await picker.setFiles({ name: "sample.wav", mimeType: "audio/wav", buffer: toneWav() });
@@ -236,7 +238,7 @@ test("A recording can be heard, cancelled and kept, and only the chosen clips ar
   });
   await page.goto(`${BASE}/chat/new`);
   const more = page.getByRole("button", { name: "More input options" });
-  const record = page.getByRole("menuitemcheckbox", { name: /^Record audio/ });
+  const record = page.getByRole("menuitem", { name: /^Record audio/ });
   const send = page.getByRole("button", { name: "Send", exact: true });
   const composer = page.locator('[data-slot="composer"]');
   await composer.locator("textarea").fill("Compare these clips");
@@ -265,7 +267,7 @@ test("A recording can be heard, cancelled and kept, and only the chosen clips ar
     await more.click();
     const [picker] = await Promise.all([
       page.waitForEvent("filechooser"),
-      page.getByRole("menuitemcheckbox", { name: /^Upload file/ }).click(),
+      page.getByRole("menuitem", { name: /^Upload file/ }).click(),
     ]);
     await picker.setFiles({ name, mimeType: "audio/x-wav", buffer: toneWav() });
   };
@@ -278,8 +280,12 @@ test("A recording can be heard, cancelled and kept, and only the chosen clips ar
   await record.click();
   await page.getByRole("meter").first().waitFor();
   await page.waitForTimeout(300);
-  await page.getByRole("link", { name: "Models", exact: true }).first().click();
-  await expect(composer).toHaveCount(0);
+  // Any page of the sidebar: an app such as Models has a row there only while it is open.
+  await page.getByRole("link", { name: "Agents", exact: true }).click();
+  // The chat stays behind the next page, out of sight. Once that page stands, the recording has
+  // ended; back sooner than that, it goes on.
+  await expect(composer).toBeHidden();
+  await expect(composer.locator("audio")).toHaveCount(3);
   await page.goBack();
   await expect(composer.locator("audio")).toHaveCount(3);
   await page.reload();

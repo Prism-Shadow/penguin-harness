@@ -298,7 +298,7 @@ describe("model-oauth routes", () => {
     const res = await owner.get(`${base()}/callback?flow=&code=`);
     expect(res.status).toBe(400);
     expect(res.headers.get("content-type")).toContain("text/html");
-    expect(await res.text()).toContain("Authorization failed");
+    expect(await res.text()).toContain("This link is incomplete.");
     expect(exchanges()).toHaveLength(0);
   });
 
@@ -490,7 +490,7 @@ describe("model-oauth callback without a session", () => {
     const res = await noSession(callback("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"));
     expect(res.status).toBe(400);
     // The same page an expired or foreign flow gets: a flow id is not a probe for what exists.
-    expect(await res.text()).toContain("Authorization failed");
+    expect(await res.text()).toContain("It took too long or was closed.");
     expect(exchange.calls).toHaveLength(0);
     expect(await groupHasKey()).toBe(false);
   });
@@ -536,7 +536,7 @@ describe("model-oauth callback without a session", () => {
     // A second redirect must not overwrite the deposited code nor re-arm the exchange.
     const replay = await noSession(callback(flowId, "auth-code-2"));
     expect(replay.status).toBe(400);
-    expect(await replay.text()).toContain("Authorization failed");
+    expect(await replay.text()).toContain("This link was used already.");
 
     expect((await poll(flowId)).status).toBe("done");
     expect((await noSession(callback(flowId))).status).toBe(400);
@@ -589,7 +589,7 @@ describe("model-oauth callback without a session", () => {
 
     const res = await noSession(callback(started.flowId));
     expect(res.status).toBe(400);
-    expect(await res.text()).toContain("Authorization failed");
+    expect(await res.text()).toContain("It took too long or was closed.");
     expect(exchange.calls).toHaveLength(0);
     expect(await groupHasKey()).toBe(false);
 

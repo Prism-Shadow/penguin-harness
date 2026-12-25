@@ -200,7 +200,9 @@ export function bridge(token: string) {
   window.addEventListener("click", keepOpen, true);
 
   // The list of slides: by the room there is until the person does anything here, then as they last
-  // had it, also after Bento has drawn itself anew.
+  // had it, also after Bento has drawn itself anew. Beside the open settings, or in a small window,
+  // it would leave the slide at a third of its size: there it starts shut.
+  const ROOM_FOR_LIST = 700;
   let used = false;
   for (const type of ["pointerdown", "keydown"])
     window.addEventListener(type, () => (used = true), { capture: true, once: true });
@@ -209,7 +211,8 @@ export function bridge(token: string) {
   const settleList = () => {
     const now = document.querySelector(LIST);
     if (!now) return;
-    if (!used) list = window.innerWidth >= 480;
+    const settings = format ? (column?.clientWidth ?? 0) : 0;
+    if (!used) list = window.innerWidth - settings >= ROOM_FOR_LIST;
     else if (now === sidebar) list = isOpen(LIST);
     sidebar = now;
     if (isOpen(LIST) !== list) toggle(LIST);

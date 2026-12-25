@@ -23,7 +23,7 @@ import {
   Spinner,
 } from "@prismshadow/penguin-kit";
 import { RotateCcwIcon } from "lucide-react";
-import type { Failure } from "@prismshadow/penguin-ui";
+import type { Failure } from "@prismshadow/penguin-web/internal";
 import { S, apiErrorText, failureWords } from "@prismshadow/penguin-web/internal";
 import { type DialogPresenceProps } from "@prismshadow/penguin-library-workspace/web/dialog-presence";
 import { logText, type RunLogLine } from "./install-run";

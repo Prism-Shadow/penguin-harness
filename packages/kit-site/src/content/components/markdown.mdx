@@ -126,6 +126,8 @@ Accepts the props of [Typography](/docs/components/typography). Built on [react-
 | `rehypePlugins` | `PluggableList`                              | -           | Rehype plugins.                                                                      |
 | `citations`     | `{ url: string; title?: string; summary?: string }[]` | -  | The sources `[1]`, `[2]`… refer to.                                                  |
 | `blockTrailer`  | `(hrefs: string[]) => React.ReactNode`       | -           | Content below a paragraph or list item, from its links.                              |
+| `leftOut`       | `(blocks: [number, number][]) => MarkdownLeftOut[]` | - | Draws a long streaming text in part. Gets each block as `[start, end)` and returns the runs to leave out, in order, each with what stands in its place. |
+| `blockRoots`    | `React.RefObject<number[]>` | - | Filled with how many top-level elements each block has, to find a block in the page. |
 | `className`     | `string`                                     | -           | Additional classes.                                                                  |
 
 ### MarkdownProvider
