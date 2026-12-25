@@ -54,7 +54,11 @@ export function evolutionProps(read: AttrReader): FloeEvolutionProps | null {
   const outcome = read.oneOf("outcome", OUTCOMES);
   const agent = rowOf(read.value("agent"));
   const versions = listOf(read.value("versions")).flatMap((name) => textOf(name) ?? []);
-  const scores = listOf(read.value("scores")).flatMap((item) => scoreOf(item, versions.length));
+  const points = listOf(read.value("scores")).flatMap((item) => scoreOf(item, versions.length));
+  // What was counted in situations has no points: the count is the one figure of each version.
+  const handled = trialsOf(rowOf(read.value("situations")), versions.length);
+  const counted = points.length === 0 && handled !== undefined;
+  const scores = counted ? [handledScore(handled)] : points;
   const best = versions.indexOf(textOf(read.value("best")) ?? "");
   const { task } = read.text("task", "task");
   const better = listOf(read.value("better")).flatMap(gainOf);
@@ -94,6 +98,7 @@ export function evolutionProps(read: AttrReader): FloeEvolutionProps | null {
       task,
       reasons: Object.keys(reasons).length > 0 ? reasons : undefined,
       trials,
+      situations: counted ? true : undefined,
       check,
       lesson,
       untested: untested !== undefined && untested > 0 ? untested : undefined,
@@ -136,6 +141,16 @@ function trialsOf(row: Row | undefined, versions: number): FloeEvolutionTrials |
   });
   return passed.some((count) => count !== null) ? { passed, total } : undefined;
 }
+
+const handledScore = ({ passed, total }: FloeEvolutionTrials): FloeEvolutionScore => ({
+  name: "",
+  max: total,
+  values: passed,
+  total: true,
+  judged: false,
+  unverified: false,
+  measured: true,
+});
 
 function scoreOf(item: FloeValue, versions: number): FloeEvolutionScore[] {
   const row = rowOf(item);
@@ -302,7 +317,7 @@ export function evolutionCheckResult(props: FloeEvolutionProps): FloeCheckResult
 export function judgedBlind(props: FloeEvolutionProps): boolean {
   const { phase, outcome, scores } = props;
   const compared = phase === "done" && (outcome === "improved" || outcome === "rolled_back");
-  if (!compared && evolutionPart(props) !== "result") return false;
+  if (props.situations || (!compared && evolutionPart(props) !== "result")) return false;
   const criteria = scores.filter(({ total }) => !total);
   return criteria.length === 0
     ? scores.length > 0
@@ -345,7 +360,16 @@ export function evolutionSentence(props: FloeEvolutionProps, lang: FloeLang): st
     total === null
       ? ""
       : `${points(total.from)}${props.best === 0 ? "" : ` → ${points(total.to)}`} / ${points(total.max)}`;
-  const inside = scores === "" ? "" : zh ? `（${scores}）` : ` (${scores})`;
+  const inside =
+    scores === ""
+      ? ""
+      : props.situations
+        ? zh
+          ? `（能应对的情境：${scores}）`
+          : ` (situations handled: ${scores})`
+        : zh
+          ? `（${scores}）`
+          : ` (${scores})`;
   const { from, to } = props.agent ?? {};
   const stays =
     from === undefined ? "" : zh ? `Agent 保持 v${from}。` : ` The Agent stays on v${from}.`;
@@ -370,6 +394,8 @@ export function evolutionSentence(props: FloeEvolutionProps, lang: FloeLang): st
             ? `Agent 从 v${from} 升级到 v${to}。`
             : ` The Agent moved up from v${from} to v${to}.`;
       if (part === "version" && version !== "") return version.trim();
+      if (props.situations)
+        return zh ? `结果更好了${inside}。${version}` : `The result is better${inside}.${version}`;
       return zh
         ? `这次考得更好${rise}。${version}`
         : `It scored higher this time${rise}.${version}`;
@@ -411,12 +437,19 @@ export function evolutionSentence(props: FloeEvolutionProps, lang: FloeLang): st
           ? `提高没有得到确认${inside}。${stays}`
           : `The gain was not confirmed${inside}.${stays}`;
       }
+      if (props.situations) {
+        return zh
+          ? `第二版没有应对更多情境${inside}。${stays}`
+          : `The second version handles no more situations${inside}.${stays}`;
+      }
       return zh
         ? `这次没有考得更好${inside}。${stays}`
         : `It did not score higher this time${inside}.${stays}`;
     }
     case "kept":
       // Full marks say what this review found, not that the answer is beyond question.
+      if (props.situations)
+        return zh ? `未作改动${inside}。${stays}` : `Nothing was changed${inside}.${stays}`;
       if (total !== null && total.from === total.max) {
         return zh
           ? `这次评审没有丢分，未作改动。${stays}`

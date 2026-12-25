@@ -304,6 +304,29 @@ ${reportButtons(t, true)}`,
 ${reportButtons(t, false)}`,
     },
     {
+      id: "situations-gain",
+      caption: t.situationsGain,
+      reply: `<Evolution phase="verify" agent={{ from: 4, to: 4 }} versions={["${t.round(0)}", "${t.round(1)}"]} best="${t.round(1)}"
+  situations={{ passed: [58, 73], total: 80 }} better={${js(t.better)}} causes={${js(t.situationsCauses)}} />`,
+    },
+    {
+      id: "situations-tie",
+      caption: t.situationsTie,
+      reply: `<Evolution phase="done" outcome="rolled_back" agent={{ from: 4, to: 4 }} versions={["${t.round(0)}", "${t.round(1)}"]} best="${t.round(0)}"
+  situations={{ passed: [58, 60], total: 80 }} rejected={[{ version: "${t.round(1)}", reason: ${js(t.situationsReason)} }]}
+  causes={${js(t.situationsCauses)}} />
+
+${reportButtons(t, false)}`,
+    },
+    {
+      id: "situations-kept",
+      caption: t.situationsKept,
+      reply: `<Evolution phase="done" outcome="kept" agent={{ from: 4, to: 4 }} versions={["${t.round(0)}"]} best="${t.round(0)}"
+  situations={{ passed: [57], total: 60 }} causes={${js(t.situationsCauses)}} />
+
+${reportButtons(t, false)}`,
+    },
+    {
       id: "running-review",
       caption: t.runningReview,
       reply: `<Evolution phase="review" agent={{ from: 4, to: 4 }} />`,

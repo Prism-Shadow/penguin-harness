@@ -72,6 +72,12 @@ export interface FloeStrings {
     harder: (title: string) => string;
     score: string;
     scoreHarder: string;
+    /** What is said in other words when the figures count situations in which the result was used. */
+    situations: Pick<FloeStrings["evolution"], "score" | "chart" | "axis" | "outOf" | "causes"> & {
+      result: Pick<FloeStrings["evolution"]["result"], "improved" | "notHigher" | "checkWorse"> & {
+        kept: string;
+      };
+    };
     /** Over what is better in words, and before each of its two states where they are read out. */
     gains: string;
     gainsHarder: string;
@@ -206,6 +212,22 @@ export const FLOE_STRINGS: Readonly<Record<FloeLang, FloeStrings>> = {
       harder: (title) =>
         `Your own result had next to nothing left to improve, so the Agent was tried on a harder task: ${title}.`,
       score: "Score",
+      situations: {
+        score: "Situations handled",
+        chart: (rounds) => `Situations handled by ${rounds ? "round" : "version"}`,
+        axis: (rounds) =>
+          `Situations handled by ${rounds ? "round" : "version"}, % of those it was tried in`,
+        outOf: (max) => `of ${max}`,
+        causes: "Situations the first result did not handle",
+        result: {
+          improved: (_, v) =>
+            `The result is better${v === undefined ? ", and the new version is saved" : `, and the Agent moved up to ${v}`}`,
+          kept: "The result was good already, so no second version was made",
+          notHigher: (v) => `The second version handles no more situations, so ${staysEn(v)}`,
+          checkWorse: (_, v) =>
+            `The result is better here but lower on a similar task, so ${staysEn(v)}`,
+        },
+      },
       scoreHarder: "Score on the harder task",
       gains: "What is better in your result",
       gainsHarder: "What is better on the harder task",
@@ -321,6 +343,19 @@ export const FLOE_STRINGS: Readonly<Record<FloeLang, FloeStrings>> = {
       harder: (title) =>
         `你自己的结果几乎没有可提高的地方，所以换了一道更难的同类题来考智能体：「${title}」。`,
       score: "得分",
+      situations: {
+        score: "能应对的情境",
+        chart: (rounds) => (rounds ? "各轮能应对的情境" : "各版本能应对的情境"),
+        axis: (rounds) => `${rounds ? "各轮能应对的情境" : "各版本能应对的情境"}，占试用情境的 %`,
+        outOf: (max) => `共 ${max} 个`,
+        causes: "初版没能应对的情境",
+        result: {
+          improved: (_, v) => `结果更好了，${v === undefined ? "新版本已保存" : `已升级到 ${v}`}`,
+          kept: "结果本来就很好，没有再做第二版",
+          notHigher: (v) => `第二版没有应对更多情境，${staysZh(v)}`,
+          checkWorse: (_, v) => `这次的结果更好，但同类题变差了，${staysZh(v)}`,
+        },
+      },
       scoreHarder: "更难那道题的得分",
       gains: "你的结果好在哪里",
       gainsHarder: "更难那道题好在哪里",

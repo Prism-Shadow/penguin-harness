@@ -297,6 +297,19 @@ describe("an Evolution", () => {
     );
   });
 
+  it("reads situations handled as the one figure of each version, and points where there are any", () => {
+    const read = (more: string) =>
+      props(
+        "Evolution",
+        `<Evolution phase="done" outcome="improved" versions={["First", "Round 1"]} situations={{passed: [29, 35], total: 40}} ${more} />`,
+      )!;
+    expect(read("").situations).toBe(true);
+    expect(read("").scores).toMatchObject([{ values: [29, 35], max: 40, total: true }]);
+    const both = read(`scores={[{name: "Total", values: [60, 70], max: 100, total: true}]}`);
+    expect(both.situations).toBeUndefined();
+    expect(both.scores).toMatchObject([{ values: [60, 70], max: 100 }]);
+  });
+
   it("counts whole trials, and never guesses one", () => {
     const read = (trials: string) =>
       props(

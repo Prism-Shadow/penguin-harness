@@ -80,6 +80,21 @@ describe("a reply where blocks cannot be drawn", () => {
     }
   });
 
+  it("speaks of situations and not of points where a result was measured by them", () => {
+    const run = (rest: string, lang: "en" | "zh" = "en"): string =>
+      toFallback(
+        `<Evolution versions={["First", "Round 1"]} agent={{from: 4, to: 4}} situations={{passed: [29, 35], total: 40}} causes={["No name is given."]} ${rest} />`,
+        { lang },
+      );
+    const gain = run('phase="verify" best="Round 1"');
+    expect(gain).toContain("The gain is confirmed (situations handled: 29 → 35 / 40).");
+    expect(gain).toContain("| **Situations handled** | 29 / 40 | 35 / 40 | +6 |");
+    const tie = run('phase="done" outcome="rolled_back" best="First"');
+    expect(tie).toContain("(situations handled: 29 / 40)");
+    for (const text of [gain, tie]) expect(text).not.toMatch(/points|judge|score/i);
+    expect(run('phase="verify" best="Round 1"', "zh")).toContain("能应对的情境：29 → 35 / 40");
+  });
+
   it("says what a check found, never that its score is a pass", () => {
     const run = (check: string, outcome = "improved", lang: "en" | "zh" = "en"): string =>
       toFallback(`<Evolution phase="done" outcome="${outcome}" check={${check}} />`, { lang });

@@ -53,7 +53,7 @@ function sentenceOf(
   view: EvolutionView,
   t: FloeStrings["evolution"],
   version: string | undefined,
-  { agent, check, task }: FloeEvolutionProps,
+  { agent, check, task, situations }: FloeEvolutionProps,
 ): string {
   if (view.state === "running") return t.doing[view.stage ?? "baseline"];
   if (view.state === "result") return t.result.confirmed;
@@ -70,11 +70,18 @@ function sentenceOf(
   if (view.state === "improved") return t.result.improved(task !== undefined, version);
   // Full marks say what this review found, not that the answer is beyond question.
   const { total } = view;
+  if (situations) return t.result.kept;
   if (view.state === "kept" && total?.from !== undefined && total.from >= total.max) {
     return t.result.noPointsLost;
   }
   return t.result.kept;
 }
+
+/** The words of a report whose figures are situations handled, and not points. */
+const inSituations = (words: FloeStrings["evolution"]): FloeStrings["evolution"] => {
+  const { result, ...rest } = words.situations;
+  return { ...words, ...rest, result: { ...words.result, ...result } };
+};
 
 export function EvolutionCard({
   actions,
@@ -92,7 +99,7 @@ export function EvolutionCard({
 }) {
   const t = useFloeStrings();
   const { lang } = useFloeHost();
-  const e = t.evolution;
+  const e = props.situations ? inSituations(t.evolution) : t.evolution;
   const view = evolutionView(props, lang);
   const { state, versionOnly, total, shownIndex, trials, opinion, rounds, versions } = view;
   const series = scoreSeries(props.scores, e.score);
@@ -150,8 +157,10 @@ export function EvolutionCard({
   );
   const scored = versions.length > 0 && series.length > 0;
   const stale = untested !== undefined && untested > 0;
+  // The one row of such a report is the chart; a table would say the same once more.
+  const tabled = scored && !props.situations;
   const detailed =
-    scored ||
+    tabled ||
     reasons.length > 0 ||
     (check !== undefined && !checkDecides && !versionOnly) ||
     causes.length > 0 ||
@@ -297,7 +306,7 @@ export function EvolutionCard({
       {versionOnly && stale && <div className="floe-note">{e.untested(untested)}</div>}
       {detailed && (
         <FloeDetails title={e.details} open={false} busy={false}>
-          {scored && (
+          {tabled && (
             <ScoreTable
               versions={versions}
               series={series}
@@ -307,7 +316,7 @@ export function EvolutionCard({
               {...(props.trials !== undefined ? { trials: props.trials } : {})}
             />
           )}
-          {scored && more === undefined && judgedBlind(props) && (
+          {tabled && more === undefined && judgedBlind(props) && (
             <div className="floe-note">{e.blind}</div>
           )}
           {reasons.length > 0 && (

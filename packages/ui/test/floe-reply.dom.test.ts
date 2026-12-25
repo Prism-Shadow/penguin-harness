@@ -388,6 +388,17 @@ describe("what a self-evolution report says about its scores", () => {
     expect(page().textContent).not.toContain("Passed");
   });
 
+  it("draws situations handled, without a word of points or judges", async () => {
+    await reply(
+      `<Evolution phase="done" outcome="rolled_back" agent={{ from: 4, to: 4 }} versions={["First", "Round 1"]} best="First" situations={{ passed: [58, 60], total: 80 }} rejected={[{ version: "Round 1", reason: "Not enough" }]} causes={["No name is given."]} />`,
+    );
+    expect(page().textContent).toContain("Situations handled58of 80");
+    await openDetails();
+    expect(page().textContent).toContain("Round 1Not enough");
+    expect(page().textContent).toContain("Situations the first result did not handle");
+    expect(page().textContent).not.toMatch(/points|judge|score/i);
+  });
+
   it("keeps what trials measured apart from what judges decided", async () => {
     await reply(report(`trials={{ passed: [9, 12, 14], total: 16 }}`));
     expect(page().textContent).toContain("14 of 16 trials passed, 9 before");

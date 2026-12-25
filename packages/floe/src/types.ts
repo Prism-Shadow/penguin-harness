@@ -407,7 +407,13 @@ export interface FloeEvolutionProps {
   task?: string;
   /** What is better about the result in use, the thing noticed first in front. */
   better: readonly FloeEvolutionGain[];
+  /**
+   * The points of each criterion. A result measured by situations has one row, the total: how many
+   * of them each version handles (`situations`).
+   */
   scores: readonly FloeEvolutionScore[];
+  /** Whether the figures count situations in which the result was used, and no points. */
+  situations?: true;
   /** Versions that were scored and not adopted, by index in `versions`. */
   rejected: readonly number[];
   /** Why a rejected version was not adopted, by its index in `versions`; only the ones given. */

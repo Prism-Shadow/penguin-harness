@@ -1665,6 +1665,15 @@ export const en: GalleryStrings = {
       measuredReason: "The two judges did not agree",
       measuredCriteria: ["Refund fees", "Conversation and missing information", "Clear replies"],
       kept: "No points lost from the start",
+      situationsGain: "A text, counted in situations: better",
+      situationsTie: "A text, counted in situations: no better",
+      situationsKept: "A text that was good already",
+      situationsReason:
+        "Right in 6 more situations, wrong in 4 that the first gets right: not enough",
+      situationsCauses: [
+        "“She asks when the money arrives”: says a week, and it is 14 days",
+        "“He wants to know whom to ask”: finds no name",
+      ],
       runningReview: "Running: review",
       runningVerify: "Running: retest",
       sibling: "Severance for a clerk",

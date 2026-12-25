@@ -76,6 +76,8 @@ const WORDS = {
     unverified: "not verified",
     measured: "measured",
     trials: "Trials passed",
+    situations: "Situations handled",
+    notHandled: "Situations the first result did not handle",
     reasons: "Why not adopted",
     untested: (n: number) =>
       `${n} ${n === 1 ? "file was" : "files were"} changed without a test since then.`,
@@ -115,6 +117,8 @@ const WORDS = {
     unverified: "未核实",
     measured: "实测",
     trials: "通过的测试",
+    situations: "能应对的情境",
+    notHandled: "初版没能应对的情境",
     reasons: "未采用的原因",
     untested: (n: number) => `此后有 ${n} 个文件未经测试就改过。`,
   },
@@ -413,11 +417,14 @@ class Writer {
     const kept = props.outcome === "kept";
     // Only a row marked as measured is: with none, one line over the table says that every point is
     // an opinion; with some, each other criterion says that people scored it.
-    const tested = trials !== undefined || scores.some((score) => score.measured && !score.total);
+    const tested =
+      trials !== undefined ||
+      scores.some((score) => score.measured && (props.situations || !score.total));
     // The trials stand under the total, counted like a score.
     const totals = scores.filter(({ total }) => total);
     const noted = (score: FloeEvolutionScore) => ({
       ...score,
+      ...(props.situations ? { name: words.situations } : {}),
       note:
         !tested || score.total
           ? ""
@@ -488,7 +495,7 @@ class Writer {
     const why =
       causes.length === 0
         ? ""
-        : `${words.causes}${words.colon.trimEnd()}\n\n${causes.map((cause) => `- ${cause}`).join("\n")}`;
+        : `${props.situations ? words.notHandled : words.causes}${words.colon.trimEnd()}\n\n${causes.map((cause) => `- ${cause}`).join("\n")}`;
     const saved =
       lesson === undefined
         ? ""
