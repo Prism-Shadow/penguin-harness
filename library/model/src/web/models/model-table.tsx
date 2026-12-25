@@ -302,7 +302,7 @@ function ModelTableRow({
       >
         {/* The name takes what the other columns leave, on as many lines as it needs there. */}
         <TableCell wrap className="w-full">
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2">
             {mark && <ModelMark plain provider={row.provider} modelId={row.modelId} name={label} />}
             <div className="flex min-w-0 flex-1 flex-col gap-1">
               <div className="flex min-w-0 items-baseline justify-between gap-3">

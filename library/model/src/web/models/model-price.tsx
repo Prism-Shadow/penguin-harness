@@ -149,7 +149,7 @@ export function Price({
     );
   }
   return (
-    <span className="flex items-baseline justify-end gap-2.5">
+    <span className="flex items-baseline justify-end gap-2">
       {price.saving && <Saving {...price.saving} note={note} />}
       {price.note === undefined ? (
         <PriceLine figures={price.billed} />
