@@ -1,12 +1,4 @@
 {
-  "library/agent": {
-    "box": 3,
-    "frame": 9,
-    "reach": 3,
-    "resized": 2,
-    "size": 2,
-    "twin": 1
-  },
   "library/model": {
     "box": 5,
     "color": 1,
@@ -31,15 +23,6 @@
     "resized": 10,
     "twin": 1
   },
-  "library/plugin": {
-    "box": 4,
-    "forced": 1,
-    "frame": 5,
-    "reach": 4,
-    "resized": 3,
-    "size": 3,
-    "twin": 1
-  },
   "library/session": {
     "color": 2,
     "excused-box": 2,
@@ -55,9 +38,7 @@
     "excused-color": 1,
     "excused-frame": 3,
     "excused-size": 13,
-    "excused-width": 5,
-    "frame": 1,
-    "resized": 3
+    "excused-width": 5
   },
   "library/terminal": {
     "frame": 2
