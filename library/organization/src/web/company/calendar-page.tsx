@@ -72,7 +72,6 @@ import {
   SelectTrigger,
   SelectValue,
   PageFrameBleed,
-  Separator,
   Skeleton,
   Tooltip,
   TooltipContent,
@@ -468,8 +467,9 @@ export function CalendarPage() {
       <EmployeeAvatar id={i.event.agentId} size={FACE} className="rounded-md">
         {Mark !== null && i.outcome !== null && (
           <AvatarBadge
+            variant="plain"
             data-cal-outcome={i.outcome}
-            className={cn("bg-background", OUTCOME_INK[i.outcome])}
+            className={OUTCOME_INK[i.outcome]}
           >
             <Mark strokeWidth={3.5} />
           </AvatarBadge>
@@ -788,9 +788,9 @@ export function CalendarPage() {
           </div>
         ))}
         {isToday && (
-          <Separator
+          <div
             aria-hidden
-            className="pointer-events-none absolute inset-x-0 bg-primary"
+            className="pointer-events-none absolute inset-x-0 h-px bg-primary"
             style={{ top: units(dayFraction(now) * HOUR * 24) }}
           />
         )}
