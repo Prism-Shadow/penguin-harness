@@ -22,7 +22,7 @@ for (const width of [390, 1440]) {
     );
     // The conversation stays mounted behind the page, its composer hidden and without the caret.
     // Appearance shows a message box too, in its preview.
-    const composer = page.getByPlaceholder("Type a message, / for commands");
+    const composer = page.locator('[data-slot="composer"] textarea');
     await expect(composer).toBeAttached();
     await expect(composer).toBeHidden();
     await expect(composer).not.toBeFocused();
