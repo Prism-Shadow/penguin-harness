@@ -19,7 +19,19 @@
       "default": "./src/styles/fonts.css"
     },
     "./prebuilt.css": "./dist/prebuilt.css",
-    "./theme-pack.css": "./src/styles/theme-pack.css"
+    "./theme-pack.css": "./src/styles/theme-pack.css",
+    "./theme.css": {
+      "style": "./src/themes/theme.css",
+      "default": "./src/themes/theme.css"
+    },
+    "./themes": "./src/themes/entry.ts",
+    "./themes/*": "./src/themes/*",
+    "./theme-fonts.css": {
+      "style": "./src/fonts/index.css",
+      "default": "./src/fonts/index.css"
+    },
+    "./boot": "./src/themes/boot.ts",
+    "./credits": "./src/fonts/credits.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",
@@ -45,6 +57,12 @@
     "@codemirror/view": "^6.44.2",
     "@fontsource-variable/geist": "^5.3.1",
     "@fontsource-variable/geist-mono": "^5.3.1",
+    "@fontsource-variable/ibm-plex-sans": "^5.3.0",
+    "@fontsource-variable/jetbrains-mono": "^5.3.0",
+    "@fontsource-variable/mona-sans": "^5.3.0",
+    "@fontsource-variable/noto-sans-sc": "^5.3.0",
+    "@fontsource-variable/shantell-sans": "^5.3.0",
+    "@fontsource/ibm-plex-sans-condensed": "^5.3.0",
     "@shadcn/react": "^0.3.1",
     "@tanstack/react-virtual": "^3.14.32",
     "class-variance-authority": "^0.7.1",

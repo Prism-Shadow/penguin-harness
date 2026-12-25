@@ -32,8 +32,13 @@
  *
  * A contributed page uses the same frame contract (web-app/frame-page.tsx).
  */
-import { INITIAL_THEME_ID, TOKEN_NAMES, isThemeId, resolveAccent } from "@prismshadow/penguin-ui";
-import { OWN_FONTS_ATTR } from "@prismshadow/penguin-ui/boot";
+import {
+  INITIAL_THEME_ID,
+  TOKEN_NAMES,
+  isThemeId,
+  resolveAccent,
+} from "@prismshadow/penguin-kit/themes";
+import { OWN_FONTS_ATTR } from "@prismshadow/penguin-kit/boot";
 import { THEME_PACK_ATTR } from "./theme-pack-links";
 
 /**

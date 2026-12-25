@@ -192,8 +192,10 @@ test("company mode: create the organization, meet the CEO, see the board and the
       .toEqual([2, 0, false]);
   }
   await narrow.close();
-  // Hiring starts from the bar, and there the form asks whom the newcomer reports to.
+  // Hiring starts from the bar and asks for a name; whom the newcomer reports to is a detail.
   await page.getByRole("button", { name: "招募员工" }).click();
+  await expect(page.getByRole("dialog").getByRole("textbox", { name: "名字" })).toBeFocused();
+  await page.getByRole("dialog").getByRole("button", { name: "详细", exact: true }).click();
   await expect(page.getByRole("dialog").getByLabel("上级")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);

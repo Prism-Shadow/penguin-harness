@@ -2308,7 +2308,7 @@ function Market({
               </InsetGroupContent>
             </div>
           ) : visible.length > 0 ? (
-            <div className="flex flex-col gap-8">
+            <div className="flex flex-col gap-6">
               {MARKET_GROUPS.filter((id) => id !== "elsewhere" && id !== "later").map(groupOf)}
               {/* Another machine's plugins that say something this server's do not, under its name. */}
               {machineSections(visible.filter((row) => row.origin !== undefined)).map((section) => (

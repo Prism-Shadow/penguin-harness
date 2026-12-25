@@ -6,7 +6,7 @@
  * root carries them, its link goes in after the components' stylesheet, a replace moves the link
  * to the new address, and a built-in pack takes it out.
  */
-import { INITIAL_THEME_ID, THEME_IDS, THEME_MODES } from "@prismshadow/penguin-ui";
+import { INITIAL_THEME_ID, THEME_IDS, THEME_MODES } from "@prismshadow/penguin-kit/themes";
 import {
   analyzePack,
   composite,
