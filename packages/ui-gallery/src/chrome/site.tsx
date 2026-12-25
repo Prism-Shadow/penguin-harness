@@ -67,7 +67,7 @@ export function Site({
           logo={`${import.meta.env.BASE_URL}penguin-logo.svg`}
           current="gallery"
           overrides={overrides}
-          language={{ value: lang, onChange: setLang, labels: S.sitebar.lang }}
+          language={{ value: lang, locale: state.lang, onChange: setLang, labels: S.sitebar.lang }}
           theme={{ mode, onChange: setMode, labels: S.sitebar.theme }}
           menu={{
             open,

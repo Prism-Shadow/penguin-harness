@@ -23,6 +23,7 @@ export const SITE_PAGES = [
   "benchmarks",
   "leaderboards",
   "docs",
+  "map",
   "rfcs",
   "amsp",
   "gallery",
@@ -40,6 +41,7 @@ const LANDING_ROUTER_PAGES: readonly SitePage[] = [
   "plugins",
   "benchmarks",
   "leaderboards",
+  "map",
   "rfcs",
   "amsp",
 ];
@@ -74,6 +76,7 @@ export const SITE_NAV_COPY: Record<
       benchmarks: "评估集",
       leaderboards: "榜单",
       docs: "文档",
+      map: "Harness Map",
       rfcs: "RFCs",
       amsp: "AMSP",
       gallery: "主题包",
@@ -105,6 +108,7 @@ export const SITE_NAV_COPY: Record<
       benchmarks: "Benchmarks",
       leaderboards: "Leaderboards",
       docs: "Docs",
+      map: "Harness Map",
       rfcs: "RFCs",
       amsp: "AMSP",
       gallery: "Theme Packs",
@@ -139,6 +143,7 @@ const PAGE_PATHS: Record<SitePage, string> = {
   plugins: "plugins",
   benchmarks: "benchmarks",
   leaderboards: "leaderboards",
+  map: "map",
   rfcs: "rfcs",
   amsp: "amsp",
   docs: "docs/",
@@ -154,7 +159,7 @@ export function landingPageAt(pathname: string): SitePage | null {
   if (path === "/") return "home";
   if (path === "/blog" || path.startsWith("/blog/")) return "blog";
   if (path === "/download") return "download";
-  for (const page of ["plugins", "benchmarks", "leaderboards", "rfcs"] as const) {
+  for (const page of ["plugins", "benchmarks", "leaderboards", "map", "rfcs"] as const) {
     if (path === `/${page}` || path.startsWith(`/${page}/`)) return page;
   }
   if (path === "/amsp") return "amsp";

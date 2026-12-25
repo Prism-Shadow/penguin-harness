@@ -13,10 +13,10 @@ import type { SiteLinkProps, SiteSidebarItem } from "@prismshadow/penguin-ui/sit
 import { S } from "../lib/strings";
 import { DOCS_NAV, HOME_SLUG } from "../lib/nav";
 import { docTitle } from "../lib/docs";
-import { REFERENCE_URL } from "../lib/links";
+import { MAP_URL } from "../lib/links";
 
 function routeLink({ href, ...props }: SiteLinkProps) {
-  if (href === REFERENCE_URL) {
+  if (href === MAP_URL) {
     return <a href={href} {...props} />;
   }
   return <Link to={href} {...props} />;
@@ -47,12 +47,8 @@ export function Sidebar({
           ...item(page.slug),
           children: page.children?.map((child) => item(child)),
         }));
-        if (section.id === "reference") {
-          items.push({
-            id: "api-reference",
-            href: REFERENCE_URL,
-            label: S.doc.apiReference,
-          });
+        if (section.id === "start") {
+          items.push({ id: "harness-map", href: MAP_URL, label: S.nav.map });
         }
         return {
           id: section.id,

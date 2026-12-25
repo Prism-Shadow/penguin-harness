@@ -27,6 +27,7 @@ export const en: Strings = {
     benchmarks: "Benchmarks",
     leaderboards: "Leaderboards",
     rfcs: "RFCs",
+    map: "Harness Map",
     amsp: "AMSP",
     docs: "Docs",
     gallery: "Theme Packs",
@@ -804,6 +805,12 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
       close: "Close search",
       keyboardHint: "Use the arrow keys to select, then press Enter to open",
     },
+  },
+
+  map: {
+    title: "Harness Map",
+    description:
+      "All of PenguinHarness on one map: what it can do, where each ability lives in the code, and which defaults deserve your attention.",
   },
 
   amsp: {

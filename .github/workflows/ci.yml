@@ -164,6 +164,11 @@ jobs:
       # so nothing caught a module being imported twice in one file until now.
       - name: Lint (oxlint)
         run: pnpm lint
+      # Every library, package, plugin and CLI command has a place on the site's Harness Map, what
+      # the map points at exists, and the counts stay within packages/docs/map/budgets.json. Reads
+      # sources only, so it needs no build, and runs here because any package can break it.
+      - name: Harness Map (everything placed, within limits)
+        run: pnpm --filter @prismshadow/penguin-docs exec vitest run --passWithNoTests map
 
       # A workflow that does not parse produces a run with zero jobs and no annotation
       # anywhere useful -- the failure this very file shipped once, over a double-quoted

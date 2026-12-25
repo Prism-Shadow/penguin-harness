@@ -1,0 +1,27 @@
+[
+  {
+    "key": "libraries",
+    "limit": 24,
+    "reason": "What exists on 2026-12-22, when the limits began."
+  },
+  {
+    "key": "packages",
+    "limit": 16,
+    "reason": "What exists on 2026-12-22, when the limits began."
+  },
+  {
+    "key": "commands",
+    "limit": 121,
+    "reason": "What exists on 2026-12-22, when the limits began."
+  },
+  {
+    "key": "dependencies",
+    "limit": 68,
+    "reason": "What exists on 2026-12-22, when the limits began."
+  },
+  {
+    "key": "skills",
+    "limit": 37,
+    "reason": "What exists on 2026-12-24, when this limit began: the Skills of the plugins that ship with the product."
+  }
+]

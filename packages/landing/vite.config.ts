@@ -22,11 +22,12 @@ import tailwindcss from "@tailwindcss/vite";
 import { defineConfig } from "vite";
 import { blogFrontmatter } from "./scripts/frontmatter-plugin";
 import { hubData } from "./scripts/hub-plugin";
+import { harnessMap } from "./scripts/map-plugin";
 import { rfcPrStatus } from "./scripts/rfc-plugin";
 
 export default defineConfig({
   base: process.env.BASE_PATH ?? "/",
-  plugins: [blogFrontmatter(), hubData(), rfcPrStatus(), react(), tailwindcss()],
+  plugins: [blogFrontmatter(), hubData(), harnessMap(), rfcPrStatus(), react(), tailwindcss()],
   // Fixed PenguinHarness dev ports (stand alone — only the main server default is
   // shared, as DEFAULT_SERVER_PORT in core; vite configs cannot import core TS): this
   // server's, and the gallery's, whose frames the home page shows.

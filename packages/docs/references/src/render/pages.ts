@@ -13,7 +13,6 @@ import type {
 import {
   apiLabel,
   esc,
-  GLOBE_SVG,
   ICONS,
   kernelBadgeMeta,
   trimModule,
@@ -77,7 +76,6 @@ export function createPagesRenderer(ctx: RenderContext) {
   };
 
   function landing(): string {
-    const pm = ctx.moduleByName.get("PlatformModule");
     const totalEndpoints = httpContribs.reduce((n, g) => n + g.endpoints.length, 0);
     const totalHttpEntries = httpContribs.reduce((n, g) => n + g.entries.length, 0);
     const totalMembers = ifaces.reduce((n, i) => n + i.members.length, 0);
@@ -91,35 +89,15 @@ export function createPagesRenderer(ctx: RenderContext) {
     const kDocs = kernelExports.filter((e) => Boolean(e.doc.markdown)).length;
 
     const body = `
-<div class="docs-decorative-header">
-  <div class="docs-header-content">
-    <div class="penguin-hero-kicker"><span class="penguin-hero-kicker-dot"></span>PenguinHarness · API Reference (${esc(ctx.gitSha)})</div>
-    <h1>API &amp; Architecture Reference</h1>
-    <p>Generated directly from TypeScript AST on <code>origin/main</code> (<code>${esc(ctx.gitSha)}</code>, ${esc(ctx.data.git.shortDate)}).</p>
-    <div class="penguin-hero-stats">
-      <a class="penguin-stat-chip" href="kernel/index.html"><strong>${kernelExports.length}</strong> Kernel APIs</a>
-      <a class="penguin-stat-chip" href="modules/index.html"><strong>${modules.length}</strong> Modules</a>
-      <a class="penguin-stat-chip" href="interfaces/index.html"><strong>${ifaces.length}</strong> Interfaces</a>
-      <a class="penguin-stat-chip" href="contributions/index.html"><strong>${slots.length}</strong> Slots</a>
-    </div>
-  </div>
-  <div class="penguin-blueprint-card" aria-hidden="true">
-    <div class="penguin-blueprint-head"><span class="penguin-hero-kicker-dot"></span>Extracted Graph</div>
-    <div class="penguin-blueprint-layer"><span class="penguin-blueprint-label">Kernel</span><code>penguin-core/kernel</code><span>${kernelExports.length} exports</span></div>
-    <div class="penguin-blueprint-arrow">↓ @Module &amp; @Component</div>
-    <div class="penguin-blueprint-layer"><span class="penguin-blueprint-label">@Module</span><code>PlatformModule</code><span>${pm ? pm.resolvedChildren.length : 0} children</span></div>
-    <div class="penguin-blueprint-arrow">↓ @Interface &amp; Slot&lt;D,C&gt;</div>
-    <div class="penguin-blueprint-layer"><span class="penguin-blueprint-label">Surfaces</span><code>${ifaces.length} ifaces</code><span>${httpContribs.length} HTTP · ${cliCommands.length} CLI</span></div>
-  </div>
-  ${GLOBE_SVG}
-</div>
+<header class="docs-code-index-header">
+  <h1>Code</h1>
+  <p>The deepest level of the Harness Map: every kernel export, module, component, interface, route and command, read from the source at <code>${esc(ctx.gitSha)}</code>.</p>
+</header>
 
-<div class="adev-callout-box" id="surfaces">
-  <p class="adev-callout-title"><span>✦</span> Reference Surfaces</p>
-  <div class="adev-callout-cards">
+<div class="adev-callout-cards" id="surfaces">
     <a class="adev-callout-card" href="kernel/index.html">
       <h3>${ICONS.kernel} @prismshadow/penguin-core/kernel (${kernelExports.length} Exports)</h3>
-      <p>Full TypeScript API surface across 13 source files: declarations, parameters, members, union variants, static type cross-references, and tested option samples.</p>
+      <p>Full TypeScript API surface: declarations, parameters, members, union variants, static type cross-references, and tested option samples.</p>
     </a>
     <a class="adev-callout-card" href="modules/index.html">
       <h3>${ICONS.modules} Modules (${modules.length} @Module · ${components.length} @Component)</h3>
@@ -137,7 +115,6 @@ export function createPagesRenderer(ctx: RenderContext) {
       <h3>${ICONS.contributions} Contribution Slots (${slots.length})</h3>
       <p>All <code>*Slots</code> interfaces across Server, CLI, Messaging, and Web with exact <code>Slot&lt;Data, Code&gt;</code> types and live contributor lists.</p>
     </a>
-  </div>
 </div>
 
 <div class="docs-alert docs-alert-note" id="coverage">
@@ -145,7 +122,7 @@ export function createPagesRenderer(ctx: RenderContext) {
   <p><strong>Source JSDoc coverage:</strong> Kernel <code>${kDocs}/${kernelExports.length}</code> · @Module <code>${modDocs}/${modules.length}</code> · @Component <code>${compDocs}/${components.length}</code> · @Interface <code>${ifaceDocs}/${ifaces.length}</code> · Interface members <code>${memDocs}/${totalMembers}</code>.</p>
 </div>`;
 
-    return ctx.shell({ r: "", title: "References", section: "", body, wide: true });
+    return ctx.shell({ r: "", title: "Code", section: "", body, wide: true });
   }
 
   /* ---------- Modules & Components ---------- */
@@ -215,7 +192,7 @@ export function createPagesRenderer(ctx: RenderContext) {
 
     const body = `
 <header class="docs-reference-header">
-  <div class="docs-reference-title"><div><h1>Modules Reference</h1></div></div>
+  <div class="docs-reference-title"><div><h1>Modules</h1></div></div>
 </header>
 ${ctx.filterToolbar(
   "Filter modules & components...",
@@ -233,7 +210,7 @@ ${standaloneSec}`;
 
     return ctx.shell({
       r: "../",
-      title: "Modules Reference",
+      title: "Modules",
       section: "modules",
       side: modulesSidebar("", ""),
       body,
@@ -336,6 +313,7 @@ ${contribHtml}
 
     return ctx.shell({
       r,
+      file: m.file,
       title: m.name,
       section: "modules",
       side: modulesSidebar("../", m.slug),
@@ -411,6 +389,7 @@ ${methodsHtml}`;
 
     return ctx.shell({
       r,
+      file: comp.file,
       title: comp.name,
       section: "modules",
       side: modulesSidebar("../../../", sideActive),
@@ -488,7 +467,7 @@ ${methodsHtml}`;
 
     const body = `
 <header class="docs-reference-header">
-  <div class="docs-reference-title"><div><h1>Interfaces Reference</h1></div></div>
+  <div class="docs-reference-title"><div><h1>Interfaces</h1></div></div>
 </header>
 ${ctx.filterToolbar(
   "Filter interfaces & kernel primitives...",
@@ -507,7 +486,7 @@ ${ifaceSecs}`;
 
     return ctx.shell({
       r: "../",
-      title: "Interfaces Reference",
+      title: "Interfaces",
       section: "interfaces",
       side: ifacesSidebar("", ""),
       body,
@@ -561,6 +540,7 @@ ${memberEntries.length ? memberEntries.map(({ member, id }) => ctx.memberSection
 
     return ctx.shell({
       r,
+      file: it.file,
       title: it.name,
       section: "interfaces",
       side: ifacesSidebar("../", it.slug),
@@ -601,7 +581,7 @@ ${memberEntries.length ? memberEntries.map(({ member, id }) => ctx.memberSection
       `<li data-item-type="cli" data-item-name="${esc(`penguin ${c.name} ${c.brief}`.toLowerCase())}"><a class="adev-api-items-section-item" href="cli/${c.slug}/">${apiLabel("function", "F")}<span class="adev-item-title" title="penguin ${esc(c.name)}">penguin ${esc(c.name)}</span></a></li>`;
     const body = `
 <header class="docs-reference-header">
-  <div class="docs-reference-title"><div><h1>HTTP &amp; CLI Reference</h1></div></div>
+  <div class="docs-reference-title"><div><h1>HTTP &amp; CLI</h1></div></div>
 </header>
 ${ctx.filterToolbar(
   "Filter HTTP routes & CLI commands...",
@@ -695,6 +675,7 @@ ${eps}`;
 
     return ctx.shell({
       r,
+      file: g.file,
       title: g.cls,
       section: "apis",
       side: apisSidebar("http", g.slug),
@@ -757,6 +738,7 @@ ${c.doc.markdown || c.doc.tags.length ? `<h2 id="doc" class="docs-reference-sect
 
     return ctx.shell({
       r,
+      file: c.file,
       title: `penguin ${c.name}`,
       section: "apis",
       side: apisSidebar("cli", c.slug),

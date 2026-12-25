@@ -52,6 +52,7 @@ const BenchmarksPage = routePage(() => import("./pages/hub/benchmarks"), "Benchm
 const BenchmarkPage = routePage(() => import("./pages/hub/benchmark"), "BenchmarkPage");
 const LeaderboardsPage = routePage(() => import("./pages/hub/leaderboards"), "LeaderboardsPage");
 const LeaderboardPage = routePage(() => import("./pages/hub/leaderboard"), "LeaderboardPage");
+const MapPage = routePage(() => import("./pages/map/map-page"), "MapPage");
 const RfcsPage = routePage(() => import("./pages/rfcs"), "RfcsPage");
 const RfcDocPage = routePage(() => import("./pages/rfc-doc"), "RfcDocPage");
 
@@ -148,6 +149,8 @@ export function AppRouter() {
               ["/benchmarks/:id", BenchmarkPage],
               ["/leaderboards", LeaderboardsPage],
               ["/leaderboards/:id", LeaderboardPage],
+              ["/map", MapPage],
+              ["/map/*", MapPage],
               ["/rfcs", RfcsPage],
               ["/rfcs/:id", RfcDocPage],
             ] as const

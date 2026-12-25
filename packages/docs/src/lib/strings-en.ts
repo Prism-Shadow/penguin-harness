@@ -12,6 +12,7 @@ export const en: Strings = {
     benchmarks: "Benchmarks",
     leaderboards: "Leaderboards",
     rfcs: "RFCs",
+    map: "Harness Map",
     amsp: "AMSP",
     docs: "Docs",
     gallery: "Theme Packs",
@@ -40,7 +41,7 @@ export const en: Strings = {
     guides: "Guides",
     advanced: "Advanced",
     design: "How It Works",
-    reference: "Reference",
+    reference: "Interfaces & configuration",
   },
 
   doc: {
@@ -51,7 +52,6 @@ export const en: Strings = {
     next: "Next",
     notFound: "Page not found",
     backHome: "Back to docs home",
-    apiReference: "API Reference",
   },
 
   search: {

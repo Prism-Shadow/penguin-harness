@@ -26,6 +26,7 @@ export const zh = {
     benchmarks: "评估集",
     leaderboards: "榜单",
     rfcs: "RFCs",
+    map: "Harness Map",
     amsp: "AMSP",
     docs: "文档",
     gallery: "主题包",
@@ -812,6 +813,13 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
    * scripted runs replayed. Protocol names (record kinds, fields, routes) stay as the protocol
    * spells them; the Web App's labels are quoted verbatim from its dictionary.
    */
+  /** The Harness Map (/map). Its name is the same in every language. */
+  map: {
+    title: "Harness Map",
+    description:
+      "一张图看懂 PenguinHarness：它能做什么、每项能力在哪段代码里、有哪些默认值要留意。",
+  },
+
   amsp: {
     /** The tab title and description while the page is open; the static shell carries the English pair (scripts/site-routes.mjs). */
     title: "AMSP：Agent Message Stream Protocol",

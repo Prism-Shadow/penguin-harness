@@ -15,6 +15,7 @@ export const en: GalleryStrings = {
       benchmarks: "Benchmarks",
       leaderboards: "Leaderboards",
       rfcs: "RFCs",
+      map: "Harness Map",
       amsp: "AMSP",
       docs: "Docs",
       gallery: "Theme Packs",
