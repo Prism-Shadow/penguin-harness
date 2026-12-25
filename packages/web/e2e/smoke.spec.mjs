@@ -486,27 +486,38 @@ test("the reply form stays inside the conversation and fills the composer from t
       page.getByText("Review the changes before scheduling the release.", { exact: true }),
     ).toBeVisible();
     await expect(card.getByText("Review request", { exact: true })).toBeVisible();
-    const surface = await card.evaluate((el) => ({
-      border: getComputedStyle(el).borderTopWidth,
-      inset: getComputedStyle(el).paddingInlineStart,
-      fill: getComputedStyle(el).backgroundColor,
-      width: el.clientWidth,
-      content: el.scrollWidth,
-      right: el.getBoundingClientRect().right,
-    }));
-    expect(parseFloat(surface.border)).toBeGreaterThan(0);
-    expect(parseFloat(surface.inset)).toBeGreaterThanOrEqual(8);
+    const surface = await card.evaluate((el) => {
+      const { boxShadow, backgroundColor } = getComputedStyle(el);
+      const { left, right } = el.getBoundingClientRect();
+      return {
+        // The card's edge is a ring, a shadow of one pixel all round: [colour, its width].
+        ring: boxShadow.match(/((?:rgb|oklch|oklab|color)[^)]*\)) 0px 0px 0px ([1-9][\d.]*)px/),
+        inset: el.querySelector("input").getBoundingClientRect().left - left,
+        fill: backgroundColor,
+        width: el.clientWidth,
+        content: el.scrollWidth,
+        right,
+      };
+    });
+    expect(surface.ring, "the card has an edge").not.toBeNull();
+    expect(surface.ring[1], "and it can be seen").not.toMatch(/, 0\)$|\/ 0\)$/);
+    expect(surface.inset).toBeGreaterThanOrEqual(8);
     expect(surface.fill).not.toEqual("rgba(0, 0, 0, 0)");
     expect(surface.content).toBeLessThanOrEqual(surface.width + 1);
     expect(surface.right).toBeLessThanOrEqual(width);
-    await expect(card.getByRole("button", { name: "Use answers" })).toBeDisabled();
   }
+  const composer = page.locator('[data-slot="composer"] textarea:visible');
   const reviewer = card.getByRole("textbox", { name: /Reviewer/ });
+  // Its button always answers: with the needed field empty, the field says so and has the keyboard,
+  // and nothing goes into the message box.
+  await card.getByRole("button", { name: "Use answers" }).click();
+  await expect(card.getByText("请填写这一项", { exact: true })).toBeVisible();
+  await expect(reviewer).toHaveAttribute("aria-invalid", "true");
+  await expect(reviewer).toBeFocused();
+  await expect(composer).toHaveValue("");
   await reviewer.fill("Morgan");
   await reviewer.press("Enter");
-  await expect(page.locator('[data-slot="composer"] textarea:visible')).toHaveValue(
-    /Reviewer.*Morgan/,
-  );
+  await expect(composer).toHaveValue(/Reviewer.*Morgan/);
   await expect(
     page.getByText("Send the review when you are ready.", { exact: true }),
   ).toBeVisible();
