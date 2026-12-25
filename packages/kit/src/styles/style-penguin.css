@@ -1856,6 +1856,11 @@
     @apply text-muted-foreground text-left text-sm leading-normal group-data-[size=xs]/item:text-xs;
   }
 
+  /* A pack's hover wash may carry its accent (GitHub's): the quiet words keep 4.5:1 on it. */
+  .pk-item:is(a, button):is(:hover, :active) .pk-item-description {
+    color: color-mix(in oklab, var(--muted-foreground) 80%, var(--foreground));
+  }
+
   /* Actions that no longer fit beside the text wrap to their own line and keep the trailing edge
      there, as a footer's and an EntityCard's do: at the start they would sit under the media
      column, left of the title they belong to. Beside the text the margin is empty space. */
@@ -3131,6 +3136,20 @@
 
   .pk-toggle-variant-outline {
     @apply border-input hover:bg-muted aria-pressed:bg-sidebar-accent border bg-transparent aria-pressed:border-transparent;
+  }
+
+  /* On as a Switch is on (MARK: Switch): `primary` in light, the ink itself in dark, whatever a
+     pack's accent is, with the text in the opposite tone. */
+  .pk-toggle-variant-solid {
+    --toggle-on: var(--primary);
+    --toggle-on-text: var(--primary-foreground);
+
+    @apply border-input text-muted-foreground border bg-transparent aria-pressed:border-transparent aria-pressed:bg-(--toggle-on) aria-pressed:text-(color:--toggle-on-text);
+
+    &:is(.dark *) {
+      --toggle-on: var(--foreground);
+      --toggle-on-text: var(--background);
+    }
   }
 
   .pk-toggle-size-default {
@@ -5027,7 +5046,7 @@
   /* The keys inside a decision button: lower than elsewhere, for a small button's height, in the
      button's own ink on every button, and dimmed like a disabled control while they answer nothing. */
   .pk-confirmation-action-key {
-    @apply -me-1 transition-opacity data-idle:opacity-40 pointer-coarse:hidden;
+    @apply -me-1 pointer-coarse:hidden;
 
     & > .pk-kbd {
       @apply h-4.5 min-w-4.5 bg-current/12 text-current;

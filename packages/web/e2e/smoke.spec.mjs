@@ -10,7 +10,7 @@
  * - Work starts in Compact. A saved display choice survives reopening the turn in another theme.
  * - Work displays share the count and elapsed time, including after a completed turn is reopened.
  * - A skewed browser clock measures live thinking and resumes it across a mid-thought reload.
- * - Given a Compact run waiting on an approval, its line opens by itself with Allow and Deny.
+ * - Given a Compact run waiting on an approval, Allow and Deny stand under its line, which stays folded.
  */
 import { test, expect } from "@playwright/test";
 import { answer } from "./approvals.mjs";
@@ -84,15 +84,18 @@ test("a pending tool survives reload and writes only after approval", async ({ p
   await send(page, "files rewrite test printf smoke-approved > smoke-approved.txt");
   const allow = page.getByRole("button", { name: "仅本次允许", exact: true });
   await expect(allow).toBeVisible();
-  const pendingGroup = page.locator("[data-step-view]").filter({ has: allow });
-  const header = pendingGroup.locator("[data-group-header]");
-  await expect(pendingGroup).toHaveAttribute("data-step-view", "compact");
-  await expect(header).toHaveAttribute("aria-expanded", "true");
+  // The question stands under the steps, which stay folded.
+  const group = activityRoot(page);
+  const header = group.locator("[data-group-header]");
+  await expect(group).toHaveAttribute("data-step-view", "compact");
+  await expect(group.getByRole("button", { name: "仅本次允许", exact: true })).toHaveCount(0);
+  await expect(header).toHaveAttribute("aria-expanded", "false");
+  await expect(header).toContainText("等你审批");
   expect((await page.request.get(fileUrl)).status()).toBe(404);
 
   await page.reload();
   await expect(allow).toBeVisible();
-  await expect(header).toHaveAttribute("aria-expanded", "true");
+  await expect(header).toHaveAttribute("aria-expanded", "false");
   expect((await page.request.get(fileUrl)).status()).toBe(404);
   await answer(allow);
   await expect(page.getByText("The file was rewritten.", { exact: true })).toBeVisible();
@@ -215,35 +218,33 @@ test("compact activity follows two approvals while preserving the first reader's
     count = group.locator("[data-step-count]"),
     rows = activityRows(group);
   await expect(count).toHaveText("1 步");
-  // The run waits on an approval: the line opens by itself, so Allow and Deny show at once.
-  await expect(rows).toHaveCount(2);
-  await expect(group.getByRole("button", { name: "仅本次允许", exact: true })).toBeVisible();
-  await expect(group.getByRole("button", { name: "拒绝", exact: true })).toBeVisible();
+  // The run waits on an approval: Allow and Deny show at once, under the steps, which stay folded.
+  await expect(rows).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "仅本次允许", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "拒绝", exact: true })).toBeVisible();
+  // What the question says is not a row as well.
+  await openSteps(group);
+  await expect(rows).toHaveCount(1);
   await expect(rows.first()).not.toContainText("I will check");
 
   const total = group.locator("[data-step-elapsed] [data-slot=elapsed-time]");
-  const waitingTime = await total.innerText();
+  // While it waits, work of a few milliseconds has no figure.
+  const waitingTime = await total.allInnerTexts();
   const reviewer = await context.newPage();
   await reviewer.goto(`/chat/${sessionId}`);
   const reviewing = activityRoot(reviewer);
   await rows.locator("button[aria-expanded]").first().click();
   await expect(group.getByText("I will check the first entry.", { exact: true })).toBeVisible();
 
-  await expect(total).toHaveText(waitingTime);
+  expect(await total.allInnerTexts()).toEqual(waitingTime);
 
   // The second reader approves the same Session while the first keeps the original thinking open.
-  await openSteps(reviewing);
-  const allow = reviewing.getByRole("button", { name: "仅本次允许", exact: true });
-  if (!(await allow.isVisible()))
-    await activityRows(reviewing).locator("button[aria-expanded]").first().click();
+  const allow = reviewer.getByRole("button", { name: "仅本次允许", exact: true });
   await answer(allow);
   await expect(count).toHaveText("2 步");
   await expect(group.getByText("I will check the first entry.", { exact: true })).toBeVisible();
   await group.locator("[data-group-header]").click();
   await expect(rows).toHaveCount(0);
-  await openSteps(reviewing);
-  if (!(await allow.isVisible()))
-    await activityRows(reviewing).locator("button[aria-expanded]").first().click();
   await answer(allow);
   await expect(page.getByText("Both tools finished.", { exact: true })).toBeVisible();
   await expect(count).toHaveText("2 步");
@@ -332,13 +333,14 @@ test("the live tool count and clock end the caption's line in each display mode"
         lang === "zh" ? "1 步" : "1 step",
       );
       await expect(header).not.toHaveAttribute("data-step-terminal");
-      if (activityDisplayMode === "compact") await expect(header).toContainText("起草评审记录");
+      await expect(header).toContainText(lang === "zh" ? "等你审批" : "Waiting for you");
       for (const width of [1280, 320]) {
         await page.setViewportSize({ width, height: 800 });
         const geometry = await header.evaluate((el) => {
           const summary = el.querySelector("[data-step-summary]").getBoundingClientRect();
           const tally = el.querySelector("[data-step-count]");
-          const timer = el.querySelector("[data-step-elapsed] [data-slot=elapsed-time]");
+          // While it waits, work of a few milliseconds has no clock: the count ends the line then.
+          const timer = el.querySelector("[data-step-elapsed] [data-slot=elapsed-time]") ?? tally;
           const styles = (node) => {
             const css = getComputedStyle(node);
             return [
@@ -353,7 +355,7 @@ test("the live tool count and clock end the caption's line in each display mode"
             clock = timer.getBoundingClientRect();
           return {
             afterSummary: count.left - summary.right,
-            afterCount: clock.left - count.right,
+            afterCount: timer === tally ? null : clock.left - count.right,
             baseline: Math.abs(count.bottom - clock.bottom),
             right: clock.right,
             // The figures end the line, against its chevron.
@@ -364,17 +366,18 @@ test("the live tool count and clock end the caption's line in each display mode"
             clockStyle: styles(timer),
           };
         });
+        // A phone's line has room for the clock alone.
+        if (width < 640) await expect(header.locator("[data-step-count]")).toBeHidden();
+        if (width < 640 && geometry.afterCount === null) continue;
         expect(geometry.toEnd).toBeGreaterThanOrEqual(0);
         expect(geometry.toEnd).toBeLessThan(18);
         expect(geometry.right).toBeLessThanOrEqual(width);
-        // A phone's line has room for the clock alone.
-        if (width < 640) {
-          await expect(header.locator("[data-step-count]")).toBeHidden();
-          continue;
-        }
+        if (width < 640) continue;
         expect(geometry.afterSummary).toBeGreaterThanOrEqual(0);
-        expect(geometry.afterCount).toBeGreaterThan(0);
-        expect(geometry.afterCount).toBeLessThan(18);
+        if (geometry.afterCount !== null) {
+          expect(geometry.afterCount).toBeGreaterThan(0);
+          expect(geometry.afterCount).toBeLessThan(18);
+        }
         expect(geometry.baseline).toBeLessThanOrEqual(1);
         expect(geometry.countStyle).toEqual(geometry.clockStyle);
         expect(geometry.countStyle).toContain("tabular-nums");

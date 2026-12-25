@@ -448,6 +448,14 @@ export function MessageItems({ items, ctx }: { items: ChatItem[]; ctx: StreamRen
   type Seg =
     { type: "group"; items: ChatItem[] } | { type: "single"; item: ChatItem; images?: string[] };
   const segs: Seg[] = [];
+  /** Whether a group's line says that the run was stopped. */
+  const saysStopped = (seg: Seg | undefined): boolean =>
+    seg?.type === "group" &&
+    seg.items.some(
+      (item) =>
+        (item.kind === "thinking" || item.kind === "tool_call" || item.kind === "reconnect") &&
+        item.workOutcome?.state === "stopped",
+    );
   let run: ChatItem[] = [];
   const flushRun = () => {
     if (run.length > 0) {
@@ -526,6 +534,7 @@ export function MessageItems({ items, ctx }: { items: ChatItem[]; ctx: StreamRen
         ctx={ctx}
         last={seg.item === tail}
         {...(seg.item === tail && stopped !== null ? { stopped } : {})}
+        {...(seg.item.kind === "abort" && saysStopped(segs[i - 1]) ? { told: true } : {})}
         {...(seg.item === tail && switchedTo !== undefined ? { switchedTo } : {})}
         {...(seg.images !== undefined ? { images: seg.images } : {})}
       />

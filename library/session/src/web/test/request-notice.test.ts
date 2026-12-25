@@ -1,11 +1,11 @@
 /**
  * What a model request that failed says in the conversation (features/chat/request-notice.ts):
- * one notice per retry ladder, and the fatal error's notice, in each language: a title that says
- * where it stands over one sentence. The words are pinned as the reader sees them. The attempt counts every
+ * one sentence per retry ladder, and the fatal error's notice, in each language: what happened over
+ * what to do. The words are pinned as the reader sees them. The attempt counts every
  * request of the turn, the first one included, of the engine's ceiling.
  *
  * - Given a ladder that goes on, it stays one notice through waiting, sending, the attempt running
- *   and the next wait: one title, both presses offered throughout (Retry now held while there is no
+ *   and the next wait: one sentence, both presses offered throughout (Retry now held while there is no
  *   wait to skip), and in the sentence only the count and its end change.
  * - Given the provider asked for the wait, the line says so while it waits, and once the run ended on
  *   it, when to come back; given the wait is the ladder's own, it does not.
@@ -89,9 +89,9 @@ describe("a retry ladder's line", () => {
     const zhLine = lineIn("zh", ladder(), NEXT_AT, { onRetryNow, onStop });
     expect(zhLine).toMatchObject({
       phase: "waiting",
-      title: "正在重试",
-      line: "模型服务暂时出了问题。第 3 次尝试将在 23 秒后开始。",
-      due: "模型服务暂时出了问题。第 3 次尝试正在进行。",
+      title: null,
+      line: "模型服务暂时出了问题，23 秒后再试（第 3 次尝试）",
+      due: "模型服务暂时出了问题，正在再试（第 3 次尝试）",
       presses: ["立即重试", "放弃重试"],
     });
     expect(zhLine.notice.nextAt).toBe(NEXT_AT);
@@ -100,9 +100,9 @@ describe("a retry ladder's line", () => {
     expect(onRetryNow).toHaveBeenCalledOnce();
     expect(onStop).toHaveBeenCalledOnce();
     expect(lineIn("en", ladder(), NEXT_AT, { onRetryNow, onStop })).toMatchObject({
-      title: "Retrying",
-      line: "The model provider is having a problem. Attempt 3 starts in 23 s.",
-      due: "The model provider is having a problem. Attempt 3 is running.",
+      title: null,
+      line: "The model provider is having a problem. Trying again in 23 s (attempt 3)",
+      due: "The model provider is having a problem. Trying again (attempt 3)",
       presses: ["Retry now", "Stop retrying"],
     });
   });
@@ -115,28 +115,28 @@ describe("a retry ladder's line", () => {
       lineIn("en", ladder({ retrying: true }), null, presses, true),
       lineIn("en", ladder({ attempt: 3 }), NEXT_AT, presses),
     ];
-    expect(new Set(steps.map((step) => step.title))).toEqual(new Set(["Retrying"]));
+    expect(new Set(steps.map((step) => step.title))).toEqual(new Set([null]));
     expect(steps.map((step) => step.presses)).toEqual(
       steps.map(() => ["Retry now", "Stop retrying"]),
     );
     expect(steps.map((step) => step.notice.retryNow!.disabled)).toEqual([false, true, true, false]);
     expect(steps.map((step) => step.line.replace(/^.*problem\. /, ""))).toEqual([
-      "Attempt 3 starts in 23 s.",
-      "Attempt 3 is running.",
-      "Attempt 3 is running.",
-      "Attempt 4 starts in 23 s.",
+      "Trying again in 23 s (attempt 3)",
+      "Trying again (attempt 3)",
+      "Trying again (attempt 3)",
+      "Trying again in 23 s (attempt 4)",
     ]);
   });
 
   it.each([
-    ["zh", 2, "第 3 次尝试将在 2 秒后开始。", true],
-    ["en", 2, "Attempt 3 starts in 2 s.", true],
-    ["zh", 119, "第 3 次尝试将在 119 秒后开始。", true],
-    ["en", 119, "Attempt 3 starts in 119 s.", true],
-    ["zh", 445, "第 3 次尝试将在 8 分钟后开始。", false],
-    ["en", 445, "Attempt 3 starts in 8 min.", false],
-    ["zh", 10_000, "第 3 次尝试将在 3 小时后开始。", false],
-    ["en", 10_000, "Attempt 3 starts in 3 h.", false],
+    ["zh", 2, "，2 秒后再试（第 3 次尝试）", true],
+    ["en", 2, "Trying again in 2 s (attempt 3)", true],
+    ["zh", 119, "，119 秒后再试（第 3 次尝试）", true],
+    ["en", 119, "Trying again in 119 s (attempt 3)", true],
+    ["zh", 445, "，8 分钟后再试（第 3 次尝试）", false],
+    ["en", 445, "Trying again in 8 min (attempt 3)", false],
+    ["zh", 10_000, "，3 小时后再试（第 3 次尝试）", false],
+    ["en", 10_000, "Trying again in 3 h (attempt 3)", false],
   ] as const)("is drawn as its sentence says it: %s, %i s", (lang, seconds, end, inPlace) => {
     vi.useFakeTimers({ now: NEXT_AT - seconds * 1000 });
     const drawn = inLang(lang, () =>
@@ -161,15 +161,17 @@ describe("a retry ladder's line", () => {
         ...over,
       });
     expect(lineIn("zh", asked(90), NEXT_AT).line).toBe(
-      "发给模型服务的请求太多了。它要求等 90 秒。第 3 次尝试将在 23 秒后开始。",
+      "发给模型服务的请求太多了。它要求等 90 秒。23 秒后再试（第 3 次尝试）",
     );
     expect(lineIn("en", asked(480), NEXT_AT).line).toMatch(
-      /\. It asks to wait 8 min\. Attempt 3 starts in 23 s\.$/,
+      /\. It asks to wait 8 min\. Trying again in 23 s \(attempt 3\)$/,
     );
     // A long wait is counted in minutes too, and its last two in seconds.
     const { notice } = lineIn("en", asked(480), NEXT_AT);
-    expect(notice.countdown!(445)).toMatch(/\. It asks to wait 8 min\. Attempt 3 starts in 8 min\.$/);
-    expect(notice.countdown!(119)).toMatch(/Attempt 3 starts in 119 s\.$/);
+    expect(notice.countdown!(445)).toMatch(
+      /\. It asks to wait 8 min\. Trying again in 8 min \(attempt 3\)$/,
+    );
+    expect(notice.countdown!(119)).toMatch(/Trying again in 119 s \(attempt 3\)$/);
     expect(notice.longest!.length).toBeGreaterThanOrEqual(notice.countdown!(119).length);
     // The attempt runs: the wait is over.
     expect(lineIn("en", asked(90, { retrying: true }), null, {}, true).line).not.toContain("wait");
@@ -188,12 +190,12 @@ describe("a retry ladder's line", () => {
     const presses = { onRetryNow: vi.fn(), onStop: vi.fn() };
     expect(lineIn("zh", ladder({ retrying: true }), null, presses)).toMatchObject({
       phase: "retried",
-      title: "已重试",
-      line: "模型服务暂时出了问题。已重新发送，这是第 3 次尝试。",
+      title: null,
+      line: "模型服务暂时出了问题，已重新发送（第 3 次尝试）",
       presses: [],
     });
     expect(lineIn("en", ladder({ retrying: true })).line).toBe(
-      "The model provider is having a problem. It was sent again, as attempt 3.",
+      "The model provider is having a problem. Sent again (attempt 3)",
     );
   });
 
@@ -225,7 +227,7 @@ describe("a retry ladder's line", () => {
     const line = lineIn("en", ladder({ errorMessage: "503 exploded: sk-abc123secret" })).line;
     expect(line).not.toMatch(/exploded|503/);
     const unknown = { errorCode: "something_new", errorMessage: undefined };
-    expect(lineIn("en", ladder(unknown)).line).toBe("The request failed. Attempt 3 is running.");
+    expect(lineIn("en", ladder(unknown)).line).toBe("The request failed. Trying again (attempt 3)");
   });
 });
 

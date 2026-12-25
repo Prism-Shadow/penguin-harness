@@ -13,7 +13,8 @@
  *   group says "Failed" and never "Done"; beside calls that did their work, or refused ones, it is
  *   counted like them.
  * - Given a command ended with a code of its own, or a signal, its row says which, and the folded
- *   group says it beside its steps, or how many such commands it holds. It still says "Done".
+ *   group says it beside its steps, or how many such commands it holds. It still says "Done", but
+ *   neither the row nor a group of such commands alone has a tick.
  * - A refused call's row says the same in words once the group is open, with no time: it never ran.
  * - A row tells a screen reader its state once, in the app's language, never in the record's word.
  * - An approved call says who approved it only when that is known, and a call cut short while it
@@ -166,8 +167,12 @@ describe("a command that ended with a code of its own", () => {
     await show([{ decision: "allow", output }]);
     expect(title()).toBe(S.chat.workDone);
     expect(beside()).toBe(S.chat.workGroupUndone(0, 0, [words]));
+    expect(head().querySelector(".lucide-circle-check")).toBeNull();
     await click(head());
     expect(meta()).toContain(words);
+    expect(document.querySelector("[data-slot=tool]")!.getAttribute("data-state")).toBe(
+      "output-exited",
+    );
   });
 
   it("is counted when there are several, beside what failed", async () => {

@@ -80,7 +80,7 @@ test("a malformed tool_call settles unpaired; the retry line shows and the retry
   const retried = page.locator('[data-pane] [data-retry-phase="retried"]');
   const ran = page.getByRole("button", { name: /^已完成 执行命令/ });
   await expect(broken).toHaveCount(1);
-  await expect(retried).toHaveText(/已重试.*这是第 2 次尝试/);
+  await expect(retried).toHaveText(/已重新发送（第 2 次尝试）/);
   await expect(ran).toHaveCount(1);
   const tops = await Promise.all(
     [broken, retried, ran].map(async (row) => (await row.boundingBox()).y),

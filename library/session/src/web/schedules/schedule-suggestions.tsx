@@ -6,17 +6,33 @@
  * and one for an agent as a whole (the settings tab opens a new Session). Picking one opens the AI
  * creation dialog with that prompt filled in, and the same four are the dialog's examples.
  */
-import { useId } from "react";
+import { useId, type ReactNode } from "react";
 import {
+  APP_ICON_FILES,
   AppIcon,
-  DestinationCard,
-  DestinationCardIcon,
-  DestinationCardTitle,
-  DestinationGrid,
-  DestinationItem,
+  InsetGroup,
+  InsetGroupAction,
+  InsetGroupContent,
+  InsetGroupHeader,
+  InsetGroupLabel,
+  ItemButton,
+  ItemContent,
+  ItemDescription,
+  ItemMedia,
+  ItemTitle,
 } from "@prismshadow/penguin-kit";
 import { S } from "@prismshadow/penguin-web/internal";
 import type { AiExample } from "@prismshadow/penguin-library-agent/web/ai-create";
+
+// The four drawings come with this module, as `data:` URLs: as files they were asked for once the
+// rows stood, and arrived one by one after the words.
+const DRAWINGS = import.meta.glob<string>(
+  "../../../../../packages/kit/src/assets/app-icons/idea--{daily-brief,weekly-review,follow-up,monitor}.svg",
+  { eager: true, query: "?raw", import: "default" },
+);
+for (const path in DRAWINGS)
+  APP_ICON_FILES[path.slice(path.lastIndexOf("/") + 1, -4)] =
+    `data:image/svg+xml,${encodeURIComponent(DRAWINGS[path]!)}`;
 
 export type ScheduleSuggestionKey = "dailyBrief" | "weeklyReview" | "followUp" | "monitor";
 
@@ -75,50 +91,41 @@ export function scheduleExamples(mode: SuggestionMode): AiExample[] {
 }
 
 /**
- * The suggestions as cards like the App Center's: the name, when it runs on a line of its own, what
- * it does, and its drawing at the bottom. A press anywhere on a card opens the AI dialog on its
- * prompt. Two across, or all four where there is the room, so none is left alone on a row.
+ * The suggestions as rows like the Settings': the drawing, the name, and when it runs with what it
+ * does under it. A press anywhere on a row opens the AI dialog on its prompt.
  */
 export function ScheduleSuggestions({
   mode,
   onPick,
+  title = S.schedule.suggestionsTitle,
+  action,
 }: {
   mode: SuggestionMode;
   onPick: (prompt: string) => void;
+  title?: string;
+  /** Stands beside the title. */
+  action?: ReactNode;
 }) {
   const id = useId();
   return (
-    <section aria-labelledby={id} className="@container flex flex-col gap-2">
-      <h3 id={id} className="text-sm font-medium text-muted-foreground">
-        {S.schedule.suggestionsTitle}
-      </h3>
-      <DestinationGrid aria-labelledby={id} className="grid-cols-2 @2xl:grid-cols-4">
+    <InsetGroup role="group" aria-labelledby={id}>
+      <InsetGroupHeader>
+        <InsetGroupLabel id={id}>{title}</InsetGroupLabel>
+        {action !== undefined && <InsetGroupAction>{action}</InsetGroupAction>}
+      </InsetGroupHeader>
+      <InsetGroupContent>
         {scheduleSuggestions(mode).map((s) => (
-          <DestinationItem key={s.key}>
-            <DestinationCard
-              // As tall as its words need: at two across the grid's own ratio leaves it half empty.
-              className="aspect-auto"
-              aria-label={`${S.schedule.useSuggestion}: ${s.name}`}
-              aria-describedby={`${id}-${s.key}`}
-              onClick={() => onPick(s.prompt)}
-            >
-              <span className="flex flex-col gap-1">
-                <DestinationCardTitle className="min-h-0">{s.name}</DestinationCardTitle>
-                <span
-                  id={`${id}-${s.key}`}
-                  className="flex flex-col gap-1 text-xs text-foreground/75"
-                >
-                  <span className="break-keep">{s.hint}</span>
-                  <span className="text-pretty">{s.description}</span>
-                </span>
-              </span>
-              <DestinationCardIcon>
-                <AppIcon app={s.icon} size={40} />
-              </DestinationCardIcon>
-            </DestinationCard>
-          </DestinationItem>
+          <ItemButton key={s.key} onClick={() => onPick(s.prompt)}>
+            <ItemMedia>
+              <AppIcon app={s.icon} size={24} />
+            </ItemMedia>
+            <ItemContent>
+              <ItemTitle>{s.name}</ItemTitle>
+              <ItemDescription>{`${s.hint} · ${s.description}`}</ItemDescription>
+            </ItemContent>
+          </ItemButton>
         ))}
-      </DestinationGrid>
-    </section>
+      </InsetGroupContent>
+    </InsetGroup>
   );
 }

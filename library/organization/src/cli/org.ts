@@ -81,7 +81,13 @@ import {
 import { resolveConnection } from "@prismshadow/penguin-library-cli/connection";
 import { formatUsd, renderTable } from "@prismshadow/penguin-library-cli/table";
 import type { UserInfo } from "@prismshadow/penguin-library-auth";
-import { dim, getSessionInfo } from "@prismshadow/penguin-library-session/cli";
+import {
+  dayList,
+  dim,
+  getSessionInfo,
+  nextDays,
+  resolveStartAt,
+} from "@prismshadow/penguin-library-session/cli";
 import type { OrgMessages } from "./org.messages.js";
 
 const enc = encodeURIComponent;
@@ -265,11 +271,6 @@ function printLine(text: string): void {
 // ---------------------------------------------------------------------------
 // Value parsing and formatting
 // ---------------------------------------------------------------------------
-
-/** `--start-at` value: the literal `now` becomes the current instant; anything else passes through for the server to validate. */
-function resolveStartAt(raw: string): string {
-  return raw.trim().toLowerCase() === "now" ? new Date().toISOString() : raw;
-}
 
 /** A comma-separated flag value as a trimmed list; undefined when absent or empty. */
 function commaList(raw: unknown): string[] | undefined {
@@ -924,7 +925,7 @@ export function registerOrgCommand(org: Command, t: OrgMessages): void {
       e.name,
       e.enabled ? t.schedule.enabled() : t.schedule.disabled(),
       e.startAt,
-      e.period ?? t.schedule.oneShot(),
+      [e.period ?? t.schedule.oneShot(), ...(e.days ?? [])].join(" "),
       e.nextFireAt ?? "-",
       e.lastFiredAt ?? "-",
       // Active is the quiet norm; a paused organization or employee skips due slots.
@@ -962,6 +963,7 @@ export function registerOrgCommand(org: Command, t: OrgMessages): void {
       .requiredOption("--prompt <text>", t.schedule.prompt)
       .requiredOption("--start-at <when>", t.schedule.startAt)
       .option("--period <duration>", t.schedule.period)
+      .option("--days <list>", t.schedule.days)
       .option("--end-at <iso>", t.schedule.endAt)
       .option("--title <title>", t.org.calendarTitle)
       .option("--disabled", t.schedule.disabledOpt),
@@ -982,6 +984,7 @@ export function registerOrgCommand(org: Command, t: OrgMessages): void {
         enabled: opts.disabled !== true,
         startAt: resolveStartAt(String(opts.startAt)),
         ...(opts.period !== undefined ? { period: String(opts.period) } : {}),
+        ...(opts.days !== undefined ? { days: dayList(opts.days) } : {}),
         ...(opts.endAt !== undefined ? { endAt: String(opts.endAt) } : {}),
       },
     );
@@ -997,6 +1000,7 @@ export function registerOrgCommand(org: Command, t: OrgMessages): void {
       .option("--prompt <text>", t.schedule.prompt)
       .option("--start-at <when>", t.schedule.startAt)
       .option("--period <duration>", t.schedule.period)
+      .option("--days <list>", t.schedule.days)
       .option("--end-at <iso>", t.schedule.endAt)
       .option("--title <title>", t.org.calendarTitle)
       .option("--enable", t.schedule.enableOpt)
@@ -1022,6 +1026,8 @@ export function registerOrgCommand(org: Command, t: OrgMessages): void {
     if (title !== undefined) body.title = title;
     const period = opts.period !== undefined ? String(opts.period) : stored.period;
     if (period !== undefined) body.period = period;
+    const days = nextDays(opts, stored);
+    if (days !== undefined) body.days = days;
     const endAt = opts.endAt !== undefined ? String(opts.endAt) : stored.endAt;
     if (endAt !== undefined) body.endAt = endAt;
     const item = await scope.client.request<OrgCalendarWriteResponse>("PUT", target, body);
