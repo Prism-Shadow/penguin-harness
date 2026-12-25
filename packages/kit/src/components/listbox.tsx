@@ -68,7 +68,7 @@ function ListboxOption({
       data-highlighted={highlighted || undefined}
       className={cn(
         "flex cursor-default items-center gap-3 rounded-lg px-2.5 text-sm select-none aria-disabled:opacity-50 data-highlighted:bg-highlight",
-        highlighted === undefined && "aria-selected:bg-highlight",
+        highlighted === undefined && "aria-selected:bg-highlight not-aria-selected:hover:bg-muted/50",
         top !== undefined && "absolute inset-x-0 contain-strict",
         className
       )}

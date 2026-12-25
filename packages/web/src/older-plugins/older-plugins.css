@@ -10,7 +10,11 @@
  * nothing here, and the utilities these parts are written with come from the app's sheet.
  */
 @layer properties, theme, base, components, utilities, plugin, ui-base, ui-theme, ui-accent, ui-font;
+/* ui-allow hand-before: only for plugins built with the old library, which goes when they do */
 @import "@prismshadow/penguin-ui/theme.css";
+/* ui-allow hand-before: only for plugins built with the old library, which goes when they do */
 @import "@prismshadow/penguin-ui/themes/modern/recipes.css" layer(ui-base);
+/* ui-allow hand-before: only for plugins built with the old library, which goes when they do */
 @import "@prismshadow/penguin-ui/themes/geek/recipes.css" layer(ui-theme);
+/* ui-allow hand-before: only for plugins built with the old library, which goes when they do */
 @import "@prismshadow/penguin-ui/themes/doodle/recipes.css" layer(ui-theme);

@@ -3,6 +3,7 @@
 import * as React from "react"
 import { BoxIcon, ChevronDownIcon } from "lucide-react"
 import { useComposedRefs, useOverflowTitle } from "../lib/text"
+import { BRAND_GROUND } from "../lib/brand-ground"
 import { cn } from "../lib/utils"
 
 import { Button } from "./button"
@@ -154,9 +155,13 @@ function ModelSelectorTrigger({
   children,
   variant = "ghost",
   size = "sm",
+  caret = true,
   ...props
 }: React.ComponentProps<typeof PopoverTrigger> &
-  Pick<React.ComponentProps<typeof Button>, "variant" | "size">) {
+  Pick<React.ComponentProps<typeof Button>, "variant" | "size"> & {
+    /** `false` where the name alone says it opens, as in the message box's row. */
+    caret?: boolean
+  }) {
   const t = useKitStrings()
   return (
     <PopoverTrigger
@@ -169,7 +174,7 @@ function ModelSelectorTrigger({
     >
       {children}
       <span className="sr-only">{t.modelSuffix}</span>
-      <ChevronDownIcon data-slot="model-selector-caret" className={cn("pk-model-selector-caret", variant === "outline" || variant === "field" ? "size-4" : "size-3.5")} />
+      {caret && <ChevronDownIcon data-slot="model-selector-caret" className={cn("pk-model-selector-caret", variant === "outline" || variant === "field" ? "size-4" : "size-3.5")} />}
     </PopoverTrigger>
   )
 }
@@ -292,22 +297,35 @@ interface ModelSelectorLogoMark {
 /**
  * A provider's mark. Pass the logo as `src`, as `mark` (the path of a one-colour logo) or as
  * children (an SVG of your brand set); with none it draws one generic provider glyph (a box), the same for every provider without a
- * mark, and never a letter from the name.
+ * mark, and never a letter from the name. `variant="tile"` is an app icon's shape at 18px, for a row
+ * of a list; `ink` is the mark alone, as large as the words it stands among.
  */
 function ModelSelectorLogo({
   provider,
   src,
   mark,
+  variant = "default",
   className,
   children,
   ...props
-}: React.ComponentProps<"span"> & { provider: string; src?: string; mark?: ModelSelectorLogoMark | null }) {
+}: React.ComponentProps<"span"> & {
+  provider: string
+  src?: string
+  mark?: ModelSelectorLogoMark | null
+  variant?: "default" | "tile" | "ink"
+}) {
   return (
     <span
       data-slot="model-selector-logo"
       data-provider={provider}
       aria-hidden="true"
-      className={cn("pk-model-selector-logo flex shrink-0 items-center justify-center overflow-hidden", className)}
+      className={cn(
+        "pk-model-selector-logo flex shrink-0 items-center justify-center overflow-hidden",
+        variant === "tile" && [BRAND_GROUND, "size-4.5 [&_svg]:size-3 [&>img]:object-cover"],
+        // ui-allow hand-size: it grows with the words beside it
+        variant === "ink" && "size-[1.15em] rounded-none bg-transparent text-current [&_svg]:size-full",
+        className
+      )}
       {...props}
     >
       {children ??
