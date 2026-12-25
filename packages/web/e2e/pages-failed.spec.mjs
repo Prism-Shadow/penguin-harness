@@ -184,7 +184,8 @@ test("without the employees the ticket board and the calendar still stand", asyn
   socket.answer("GET", new RegExp(`${ORG}/chart`), REFUSED);
   await page.goto(path);
   await expect(failed(page, "无法加载员工列表")).toBeVisible({ timeout: 30_000 });
-  await expect(page.getByText("进行中", { exact: true }).first()).toBeVisible();
+  // This company has no tickets: the page says so, it doesn't stay at the loading picture.
+  await expect(page.getByText("还没有工单", { exact: true })).toBeVisible();
   await expect(grey(page)).toHaveCount(0);
   await page.goto(path.replace("tickets", "calendar"));
   await expect(failed(page, "无法加载员工列表")).toBeVisible({ timeout: 30_000 });
