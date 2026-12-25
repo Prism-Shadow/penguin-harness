@@ -410,7 +410,7 @@ function App() {
           value={view}
           onValueChange={setView}
           aria-label={t.quote}
-          className="mx-4 mt-3 @4xl:hidden print:hidden"
+          className="mx-4 my-3 @4xl:hidden print:hidden"
         >
           <SegmentedItem value="products">{t.products}</SegmentedItem>
           <SegmentedItem value="quote">{t.quote}</SegmentedItem>
@@ -427,7 +427,7 @@ function App() {
           </aside>
           <main
             className={cn(
-              "min-h-0 min-w-0 flex-1 overflow-y-auto p-4 @4xl:block @4xl:bg-muted @4xl:p-8 print:block print:overflow-visible print:bg-transparent print:p-0",
+              "min-h-0 min-w-0 flex-1 overflow-y-auto border-t p-4 @4xl:block @4xl:border-t-0 @4xl:bg-muted @4xl:p-8 print:block print:overflow-visible print:border-t-0 print:bg-transparent print:p-0",
               view === "quote" ? "block" : "hidden",
             )}
           >
@@ -847,7 +847,7 @@ function Sheet({ quote, set }: { quote: Quote; set: (part: Partial<Quote>) => vo
             {/* A border: a Separator is a background, and those aren't printed. */}
             <div className="flex flex-wrap items-baseline justify-between gap-x-4 border-t pt-2">
               <span className="font-medium">{t.total}</span>
-              <span className="ml-auto min-w-0 text-2xl font-semibold wrap-anywhere @lg:text-3xl">
+              <span className="ml-auto min-w-0 text-xl font-semibold wrap-anywhere @sm:text-2xl @lg:text-3xl">
                 {money(total)}
               </span>
             </div>
