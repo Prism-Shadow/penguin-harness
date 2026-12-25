@@ -1064,6 +1064,9 @@ export const platformImpl = {
         // One entry per call into the App of the moment; a stream call's answer rides its
         // Request in (socket/stream-answer.ts), so its route answers it directly.
         const entered = (request: Request): Promise<Response> => {
+          // Between the two Apps there is none to enter: the call waits for the new one, or the
+          // page that asked would keep the error. `op` never rejects.
+          if (swapping) return op.then(() => entered(request));
           const http = inner.api
             .business()
             ?.api<{ fetchAs(userId: string, request: Request): Promise<Response> }>(
