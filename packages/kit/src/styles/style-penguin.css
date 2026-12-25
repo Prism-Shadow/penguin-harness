@@ -738,7 +738,7 @@
   }
 
   .pk-button-variant-ghost {
-    @apply hover:bg-muted hover:text-foreground dark:hover:bg-muted/50 aria-expanded:bg-muted aria-expanded:text-foreground aria-current:bg-accent aria-current:text-foreground;
+    @apply hover:bg-muted hover:text-foreground dark:hover:bg-muted/50 aria-expanded:bg-muted aria-expanded:text-foreground aria-current:bg-accent aria-current:text-foreground aria-selected:bg-sidebar-accent aria-selected:inset-ring aria-selected:inset-ring-edge-soft;
   }
 
   /* The open fill marks a menu or popover trigger whose popup is showing (`data-popup-open`). A
@@ -1208,6 +1208,24 @@
   }
 
   /* MARK: Context Menu */
+  /* What an open menu is about, inside an area whose menu is for many things (a word, a picture, a
+     message): the fill a row has under the pointer, over whatever ground the thing has. The caller sets
+     and takes the attribute. */
+  [data-menu-about] {
+    background-image: linear-gradient(var(--accent), var(--accent));
+  }
+
+  /* Words and pictures have no edge of their own for it to end at. */
+  [data-slot="markdown"][data-menu-about] {
+    @apply rounded-sm;
+    box-shadow: 0 0 0 6px var(--accent);
+  }
+
+  :is(a, [data-slot="image-lightbox-trigger"])[data-menu-about] {
+    @apply box-decoration-clone;
+    box-shadow: 0 0 0 3px var(--accent);
+  }
+
   /* The surface every menu shares: context, dropdown and menubar menus and their submenus. */
   .pk-context-menu-content, .pk-context-menu-sub-content, .pk-dropdown-menu-content, .pk-dropdown-menu-sub-content, .pk-menubar-content, .pk-menubar-sub-content {
     @apply ring-1 ring-foreground/10 shadow-16 bg-popover text-popover-foreground rounded-lg p-1 [--scroll-hint-pad:--spacing(1)];
@@ -1875,6 +1893,11 @@
     --z: 10;
   }
 
+  /* A row that is the label of the box or the dot in it, unless that one is off. */
+  label.pk-item:not(:has([data-disabled])) {
+    @apply cursor-pointer hover:bg-accent active:bg-accent-pressed has-focus-visible:bg-accent;
+  }
+
   .pk-item:has(.pk-item-link:active) {
     @apply bg-accent-pressed;
   }
@@ -1908,7 +1931,7 @@
 
   /* A link or a search result led here: the focus ring's colour for a moment, inset, where the
      card's clip can't cut it. */
-  :is(.pk-item, .pk-inset-group-content, .pk-inset-group-content > *)[data-highlight] {
+  :is(.pk-item, .pk-select-trigger, .pk-inset-group-content, .pk-inset-group-content > *)[data-highlight] {
     @apply ring-2 ring-ring ring-inset;
   }
 
@@ -3473,11 +3496,15 @@
   .pk-input-group {
     @apply data-[has-block-end]:h-auto data-[has-block-end]:flex-col data-[has-block-start]:h-auto data-[has-block-start]:flex-col data-[has-block-end]:[&>input]:pt-3 data-[has-block-start]:[&>input]:pb-3 data-[has-inline-end]:[&>input]:pr-1.5 data-[has-inline-start]:[&>input]:pl-1.5;
 
-    /* Its edge and fill: not on a popup's search field, which draws its own. */
-    &:where(:not(.pk-combobox-content > *, .pk-command-input-group)) {
+    /* Its edge and fill: not on a popup's search field, which draws its own, nor on a plain one. */
+    &:where(:not(.pk-combobox-content > *, .pk-command-input-group, [data-variant="plain"])) {
       @apply border-input dark:bg-input-fill/30 data-[control-invalid]:ring-destructive/30 data-[control-invalid]:ring-offset-destructive data-[control-invalid]:border-destructive data-[control-disabled]:bg-input-fill/25 dark:data-[control-disabled]:bg-input-fill/40 data-[control-disabled]:border-input/50 data-[disabled=true]:bg-input-fill/25 dark:data-[disabled=true]:bg-input-fill/40 data-[disabled=true]:border-input/50 rounded-lg border data-[control-focus-visible]:border-ring data-[control-focus-visible]:ring-3 data-[control-focus-visible]:ring-ring/30 data-[control-focus-visible]:ring-offset-1 data-[control-focus-visible]:ring-offset-ring;
     }
     height: var(--bar-field, calc(var(--spacing) * 8));
+  }
+
+  .pk-input-group[data-size="lg"] {
+    @apply h-11 pointer-coarse:h-12;
   }
 
   .pk-input-group[data-size="sm"] {
