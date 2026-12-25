@@ -43,6 +43,8 @@ import { seedProject } from "./seeded-project.js";
 
 const capturedEnvServices = vi.hoisted(() => ({
   list: [] as (EnvironmentServices | undefined)[],
+  /** Each Environment's completion listener, in construction order: a test reports a finished command through it. */
+  done: [] as ((event: BackgroundTaskDoneEvent) => void)[],
 }));
 vi.mock("../src/environment/index.js", async (importOriginal) => {
   const mod = await importOriginal<typeof import("../src/environment/index.js")>();
@@ -50,6 +52,10 @@ vi.mock("../src/environment/index.js", async (importOriginal) => {
     constructor(config: EnvironmentConfig) {
       super(config);
       capturedEnvServices.list.push(config.services);
+    }
+    override setBackgroundTaskListener(listener: (event: BackgroundTaskDoneEvent) => void): void {
+      capturedEnvServices.done.push(listener);
+      super.setBackgroundTaskListener(listener);
     }
   }
   return { ...mod, Environment: CapturingEnvironment };
@@ -384,6 +390,10 @@ describe("Session lifecycle events (SDK SessionHooks.events)", () => {
       reason: "policy violation",
     });
 
+    // The refused Task closes as a Task that ended: no abort, one task_end.
+    const types = records.map((r) => (r.payload as { type?: string }).type);
+    expect(types.slice(types.indexOf("task_begin"))).toEqual(["task_begin", "hook", "task_end"]);
+
     // Harness-authored input does not trigger UserPromptSubmit.
     seen.length = 0;
     await drain(session.run([userText("internal note", "harness")]));
@@ -494,6 +504,55 @@ describe("Session lifecycle events (SDK SessionHooks.events)", () => {
     await drain(session.run([]));
     expect(session.hasPendingBackgroundNotices()).toBe(false);
     expect(settledMessages).toEqual(["after notice"]);
+  });
+
+  it("holds AgentSettled while a one-shot call still waits for background work, and never fires it after an abort", async () => {
+    const stop = new AbortController();
+    const cases: { end: (settle: () => void) => void; signal?: AbortSignal; settled: string[] }[] =
+      [
+        // The work ends without a report of its own: the call is over with the answer it has.
+        { end: (settle) => settle(), settled: ["still running"] },
+        { end: () => stop.abort(), signal: stop.signal, settled: [] },
+      ];
+    for (const { end, signal, settled } of cases) {
+      const settledMessages: string[] = [];
+      let working = true;
+      let ping = (): void => {};
+      const env: FakeEnv = {
+        ...makeFakeEnv(),
+        hasReportingBackgroundWork: () => working,
+        setBackgroundStateListener: (listener) => void (ping = listener),
+      };
+      const session = new Session({
+        meta: makeMeta(),
+        bootstrap: async () => ({ llm: makeFakeLLM(["still running"]) }),
+        environment: env,
+        imagesDir: "/tmp/img",
+        modelHasVision: false,
+        hooks: {
+          events: async (name, data) => {
+            if (name === "AgentSettled") {
+              expect(typeof data?.turn_id).toBe("string");
+              settledMessages.push(String(data?.last_assistant_message));
+            }
+            return {};
+          },
+        },
+      });
+
+      const run = drain(
+        session.runUntilQuiescent([userText("build")], signal ? { signal } : undefined),
+      );
+      // Long enough for the Task to end and the wait to begin.
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(settledMessages).toEqual([]);
+      end(() => {
+        working = false;
+        ping();
+      });
+      await run;
+      expect(settledMessages).toEqual(settled);
+    }
   });
 
   it("fires Interrupt observationally on abort without passing aborted signal or restarting work", async () => {
@@ -650,6 +709,7 @@ describe("Agent sessionEvents assembly, rotation, resume, and subagents", () => 
     restoreKeys = stubProviderKeys();
     await seedProject(tmpRoot);
     capturedEnvServices.list = [];
+    capturedEnvServices.done = [];
     capturedLLM.state.configs = [];
     capturedLLM.state.replies = null;
     capturedLLM.state.requests = [];
@@ -885,5 +945,45 @@ describe("Agent sessionEvents assembly, rotation, resume, and subagents", () => 
     expect(childEvents.map((e) => e.name)).toContain("SessionStart");
     expect(childEvents.map((e) => e.name)).toContain("AgentSettled");
     expect(childEvents.map((e) => e.name)).toContain("SessionEnd");
+  });
+
+  it("asks SubagentStop about the answer the child gives once its background work reported", async () => {
+    const stops: unknown[] = [];
+    const settled: unknown[] = [];
+    let parentSessionId = "";
+    sessionEventFactory.impl = async (options) => {
+      if (parentSessionId === "") parentSessionId = options.sessionId;
+      const isParent = options.sessionId === parentSessionId;
+      let childStops = 0;
+      return async (name, data): Promise<SessionEventResult> => {
+        if (isParent && name === "SubagentStop") stops.push(data?.last_assistant_message);
+        if (!isParent && name === "AgentSettled") settled.push(data?.last_assistant_message);
+        if (!isParent && name === "Stop" && ++childStops === 1) {
+          // The child's own command finishes right as its first Task ends.
+          capturedEnvServices.done[1]!({
+            kind: "command",
+            id: "proc-1",
+            label: "build",
+            detail: "",
+            status: "completed",
+            output: "built-ok",
+          });
+        }
+        return {};
+      };
+    };
+
+    capturedLLM.state.replies = ["the build is running", "the build is done"];
+    const agent = await createAgent({ sessionEvents: makeEventConfig() });
+    const parent = await agent.createSession();
+    const runner = capturedEnvServices.list[0]!.subagentRunner as SubagentRunner;
+    const handle = await runner.spawn({});
+    await drain(handle.run({ messages: [userText("build it", "parent_agent")] }));
+
+    expect(JSON.stringify(capturedLLM.state.requests[1])).toContain("built-ok");
+    expect(stops).toEqual(["the build is done"]);
+    expect(settled).toEqual(["the build is done"]);
+    await handle.dispose();
+    await parent.dispose();
   });
 });

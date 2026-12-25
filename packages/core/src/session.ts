@@ -527,6 +527,10 @@ export class Session {
   private readonly maxStopContinuations: number;
   private turnSeq = 0;
   private activeTurnId: string | undefined;
+  /** Whether a `runUntilQuiescent` call drives the Tasks: between them the loop waits, it is not idle (see agentSettled). */
+  private untilQuiescent = false;
+  /** The AgentSettled payload of the last Task of a `runUntilQuiescent` call, held until the call is quiescent. */
+  private heldSettled: Record<string, unknown> | null = null;
   private readonly dispatchSessionEvent: SessionEventRunner = (name, data, signal) =>
     this.fireEvent(name, data, signal);
   private readonly commandPolicy?: CommandPolicySource;
@@ -730,6 +734,16 @@ export class Session {
       },
       signal,
     );
+  }
+
+  /**
+   * AgentSettled fires when the loop is idle. A Task inside `runUntilQuiescent` may be followed by
+   * another in the same call once background work reports, so there it is held until the call
+   * finds nothing outstanding.
+   */
+  private async agentSettled(data: Record<string, unknown>): Promise<void> {
+    if (this.untilQuiescent) this.heldSettled = data;
+    else await this.fireEvent("AgentSettled", data);
   }
 
   private async prepareContextMeta(
@@ -1150,10 +1164,11 @@ export class Session {
             this.eventRunner &&
             this.pendingNotices.length === 0
           ) {
-            await this.fireEvent("AgentSettled", {
+            await this.agentSettled({
               last_assistant_message: lastAssistantMessage,
               agent_id: this.agentId,
               agent_type: this.agentType,
+              turn_id: this.activeTurnId,
             });
           }
           return cutoff;
@@ -1192,19 +1207,25 @@ export class Session {
     let input = newMessages;
     let echo = false;
     for (;;) {
+      this.heldSettled = null;
+      this.untilQuiescent = true;
       const it = this.run(input, opts);
       let cutoff: RunCutoff | null;
-      for (;;) {
-        const res = await it.next();
-        if (res.done) {
-          cutoff = res.value;
-          break;
+      try {
+        for (;;) {
+          const res = await it.next();
+          if (res.done) {
+            cutoff = res.value;
+            break;
+          }
+          yield res.value;
+          if (echo && isTaskBegin(res.value) && !res.value.origin?.length) {
+            echo = false;
+            yield* input;
+          }
         }
-        yield res.value;
-        if (echo && isTaskBegin(res.value) && !res.value.origin?.length) {
-          echo = false;
-          yield* input;
-        }
+      } finally {
+        this.untilQuiescent = false;
       }
       if (cutoff !== null || opts?.signal?.aborted) return cutoff;
       const wait = new QuiescenceWait({
@@ -1218,7 +1239,10 @@ export class Session {
       } finally {
         this.quiescenceWait = null;
       }
-      if (outcome === "quiet") return null;
+      if (outcome === "quiet") {
+        if (this.heldSettled) await this.fireEvent("AgentSettled", this.heldSettled);
+        return null;
+      }
       if (outcome === "aborted") return { kind: "abort", errorCode: "user_abort" };
       input = outcome.input;
       echo = true;
