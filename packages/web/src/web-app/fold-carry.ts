@@ -40,7 +40,7 @@ export class Snapshot extends Map<HTMLElement, Place> {
 const PAGE = '[data-slot="page-bar-content"], [data-shell-notices]';
 /** What finds its place by itself: by the fold's rules (window-chrome.css), or by measuring. */
 const OWN =
-  '[data-top-row] > :first-child, [data-fullscreen] [data-slot="dock-header"], [data-slot="floating-ball-wrapper"]';
+  '[data-top-row] > :first-child, .pk-dock[data-side="right"] [data-fullscreen] [data-slot="dock-header"], [data-slot="floating-ball-wrapper"]';
 const TITLES = "[data-fold-title]";
 /** Where the find bar opens in a page's top row: beside the title, or on a line of its own. */
 const FIND = "[data-find-slot]";
@@ -58,13 +58,19 @@ const BESIDE = `${DOCK}[data-state="open"]`;
 const BELOW = '.pk-dock[data-side="bottom"][data-state="open"]';
 /** Shown while a new turn is held at the top: the transcript is then where it is on purpose. */
 const HELD = "[data-message-scroller-spacer]:not([hidden])";
+/** A dock in full screen: its box covers the page and is one of its frames. */
+export const GROWN = '[data-fullscreen="full"] > [data-dock-content]';
+/** Moves nothing, and only the page can animate it: what has it beside its `translate` is moved by the
+ * page as well, not by the compositor. It has to change on the way: one that stays is passed over. */
+const byPage = (fold: number) => ({ scrollMarginTop: `${fold}px` });
 /** Boxes that place themselves by measuring the page, some frames late; what holds one is not moved. */
-const PLACED = '[data-pane="right"], [data-fullscreen="full"] > *';
+const PLACED = '[data-pane="right"]';
 const LATE_FRAMES = 6;
 /** A dock may take its width by measuring the page, once that is laid out. */
 const MEASURES = '.pk-dock[data-state="open"]';
-/** And a document its table of contents, once the pane it is in has measured itself. */
-const MEASURES_LAST = '[data-slot="document-reader"]';
+/** And a document its table of contents, once the pane it is in has measured itself; and a dock in
+ * full screen the place of the app that lies over it (session-app-dock.tsx). */
+const MEASURES_LAST = '[data-slot="document-reader"], [data-fullscreen="full"] [aria-owns]';
 /** What stands in a row that says less as it gets narrower. The row takes its final words at once,
  * and an item that got longer or shorter by them opens or closes with the edge, as a box one sees. */
 const WORDS = '[data-slot="prompt-input-details"] > *';
@@ -158,6 +164,8 @@ export function holdReading(shell: HTMLElement, shown: (el: HTMLElement) => bool
 export function snapshot(shell: HTMLElement): Snapshot {
   const places = new Snapshot();
   const read = (el: HTMLElement) => {
+    // Under a dock in full screen nobody sees it move.
+    if (el.matches(COLUMN) && !el.checkVisibility({ visibilityProperty: true })) return;
     const at = placeOf(el);
     if (unseen(at)) return;
     if (at.width > 0 || at.height > 0) {
@@ -311,6 +319,9 @@ function compare(
   const holding = new Set<Element>();
   const hold = (el: Element) => above(el, holding);
   for (const el of before.keys()) if (el.matches(PLACED) && !roots.includes(el)) hold(el);
+  // A box that is `fixed` would go by whatever is moved around it.
+  const grown = [...before.keys()].find((el) => el.matches(GROWN));
+  if (grown) hold(grown.parentElement!);
   for (const root of roots) for (const el of root.querySelectorAll(OWN)) hold(el);
   /** The find bars the page's rows lay out beside their titles. */
   const laid = new Set(
@@ -425,7 +436,8 @@ function compare(
     if (inside) {
       let away: HTMLElement[] = [];
       let last = el;
-      const within = live && !el.matches(TRANSCRIPT) && !tables.has(el);
+      // A dock in full screen can hold as much as a page does: it is laid out once.
+      const within = live && el !== grown && !el.matches(TRANSCRIPT) && !tables.has(el);
       for (const part of partsOf(el)) {
         const found = visit(part, x, y, within);
         if (found !== null) {
@@ -515,7 +527,11 @@ export function carry(before: Snapshot, edge: Edge): Carried {
   /** The card's fold as it runs now: it may have turned. */
   let under = edge;
   let held = false;
-  const go = (el: HTMLElement, at: Path["at"], { bends = [], jumps }: Omit<Path, "at"> = {}) => {
+  // The page draws the edge, and the compositor is a frame ahead of the page. What a dock in full
+  // screen shows begins right at the edge: it would slip under it, or leave a strip beside it.
+  const besideEdge = [...before.keys()].some((el) => el.matches(GROWN));
+  const go = (el: HTMLElement, way: Path["at"], { bends = [], jumps }: Omit<Path, "at"> = {}) => {
+    const at = besideEdge ? (fold: number) => ({ ...way(fold), ...byPage(fold) }) : way;
     const path = { at, bends: [...bends, now], jumps };
     const running = run(el, path, under);
     if (held) running.effect!.updateTiming({ fill: "forwards" });
@@ -693,7 +709,9 @@ export function carry(before: Snapshot, edge: Edge): Carried {
     const boxes = found.cutters.map(({ el }) => {
       const { paddingInlineStart, marginInlineStart, marginInlineEnd } = getComputedStyle(el);
       const margins = parseFloat(marginInlineStart) + parseFloat(marginInlineEnd);
-      return { inset: paddingInlineStart, margin: marginInlineStart, over: `${-margins}px` };
+      // A dock in full screen has its width inline, which the stylesheet's would not change.
+      const wide = el.matches(GROWN) ? el.getBoundingClientRect().width : null;
+      return { inset: paddingInlineStart, margin: marginInlineStart, over: `${-margins}px`, wide };
     });
     const own = found.moves.map(({ el, more = 0, round }) => ({
       way: ownWay(el),
@@ -750,7 +768,8 @@ export function carry(before: Snapshot, edge: Edge): Carried {
         clipPath: `inset(-100vh -100vw -100vh ${Math.abs(back) * fold}px)`,
       }));
     found.cutters.forEach(({ el, back }, i) => {
-      const { inset, margin, over } = boxes[i]!;
+      const { inset, margin, over, wide } = boxes[i]!;
+      if (wide !== null) el.style.minWidth = `${wide + back}px`;
       el.style.setProperty("--fold-inset", inset);
       // A box that runs over its page's gutter goes on doing so.
       el.style.setProperty("--fold-margin", margin);
@@ -831,6 +850,12 @@ export function carry(before: Snapshot, edge: Edge): Carried {
     cancelAnimationFrame(waiting);
   };
 
+  /** Keeps every part at the end of its way until it is let go of. */
+  const stay = () => {
+    held = true;
+    for (const { running } of parts) running.effect!.updateTiming({ fill: "forwards" });
+  };
+
   return {
     turn(back) {
       stop();
@@ -838,11 +863,10 @@ export function carry(before: Snapshot, edge: Edge): Carried {
       const turned = parts.map((part) => ({ ...part, running: run(part.el, part.path, back) }));
       for (const { running } of parts) running.cancel();
       parts = turned;
+      // A short way back can be over before a busy page has its turn.
+      stay();
     },
-    hold() {
-      held = true;
-      for (const { running } of parts) running.effect!.updateTiming({ fill: "forwards" });
-    },
+    hold: stay,
     end() {
       stop();
       joins.disconnect();
@@ -854,6 +878,7 @@ export function carry(before: Snapshot, edge: Edge): Carried {
         el.style.removeProperty("--fold-margin");
         el.style.removeProperty("--fold-over");
         el.style.removeProperty("--fold-back");
+        if (el.matches("[data-dock-content]")) el.style.removeProperty("min-width");
       }
     },
   };

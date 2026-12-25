@@ -122,6 +122,15 @@ describe.each(LOOKS)("a status in $id, $mode", (look) => {
     },
   );
 
+  it("the mark of a warning stands out on every ground, and in light is paler than its text", () => {
+    for (const ground of ["background", "card", "popover", "muted", "accent", "sidebar"]) {
+      const under = composite(color(`var(--${ground})`), canvas);
+      const mark = on("var(--warning-mark)", under);
+      expect(mark, ground).toBeGreaterThanOrEqual(3);
+      if (look.mode === "light") expect(mark).toBeLessThan(on("var(--warning-ink)", under));
+    }
+  });
+
   it("is handed to an app's page as an ink that can be read there", () => {
     const overlay = kitTokenOverlay((name) => resolved(`var(${name})`, look));
     for (const tone of ["danger", "success", "attention", "info"]) {

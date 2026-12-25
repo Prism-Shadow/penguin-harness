@@ -37,6 +37,8 @@ Use `shape="pill"` for a button with round ends. With an `icon` size it is a cir
 <Button shape="pill">Get started</Button>
 ```
 
+`shape="cell"` fills a cell of a grid from edge to edge, such as a day of a calendar: no corners, no padding and no height of its own.
+
 ## Button Group
 
 Related buttons joined into one control, such as a split button.
@@ -91,6 +93,12 @@ import { Toggle } from "@prismshadow/penguin-kit"
 ```tsx
 <Toggle>Bookmark</Toggle>
 ```
+
+### Row of Words
+
+Use `align="start"` for a row that can be pinned or picked: as wide as its place, and a long one wraps.
+
+`size="xs"` has the 12px text of a dense panel. `touch` makes it at least 40px under a finger. This differs from shadcn/ui.
 
 ## Toggle Group
 

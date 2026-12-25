@@ -28,6 +28,12 @@ With text in the box, Escape only clears it; the dialog or popover around it sta
 
 For other addons, such as a result count, build your own search box from an [`InputGroup`](/docs/components/input-group).
 
+## Plain
+
+At the top of a panel, over a rule, use `variant="plain"`: it has no edge, ground or ring. `size="lg"` is as high as such a row, 44px and 48px under a finger.
+
+<ComponentPreview name="search-input-plain" />
+
 ## Disabled
 
 <ComponentPreview name="search-input-disabled" />
@@ -44,5 +50,7 @@ Accepts the props of an `<input>` (other than `type` and `size`); they reach the
 | `defaultValue` | `string` | `""` | The text, uncontrolled. |
 | `onValueChange` | `(value: string) => void` | - | Called on every change, and with `""` on clear. |
 | `onClear` | `() => void` | - | Called when the clear button or Escape empties the box. |
-| `size` | `"sm" \| "default"` | `"default"` | The size of its `InputGroup`. `"sm"` is the 28px toolbar size. |
+| `size` | `"sm" \| "default" \| "lg"` | `"default"` | The size of its `InputGroup`. `"sm"` is the 28px toolbar size, `"lg"` the search row of a panel. |
+| `variant` | `"default" \| "plain"` | `"default"` | `"plain"` has no edge, ground or ring. |
+| `touch` | `boolean` | `false` | At least 40px high under a finger. |
 | `icon` | `React.ReactNode` | the magnifier | The icon in front of the text. `null` leaves it out, for a row that draws its own magnifier; the text then starts at `--search-input-start`. |

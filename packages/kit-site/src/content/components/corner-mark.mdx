@@ -35,6 +35,12 @@ Put the mark last in a `relative` box, and say the same in the box's own name.
 - `CornerMark` with a [StatusIcon](/docs/components/status): a state, told by its shape.
 - `CornerDot`: only that something waits, where a number would cover the icon.
 
+## How Something Stands
+
+Use `size="lg"` for the state of a whole thing, such as an install: a full icon, half outside the corner.
+
+<ComponentPreview name="corner-mark-large" />
+
 ## Accessibility
 
 The marks are hidden from screen readers. Write what they say into the control's `aria-label` and its tooltip.
@@ -47,7 +53,8 @@ Holds an icon on a round ground of the page's color.
 
 | Prop     | Type                                                           | Default     | Description            |
 | -------- | -------------------------------------------------------------- | ----------- | ---------------------- |
-| `corner` | `"top-end" \| "bottom-end"` | `"top-end"` | The corner it sits in. |
+| `size` | `"default" \| "lg"` | `"default"` | `lg` holds a 16px icon, half outside. |
+| `corner` | `"top-end" \| "bottom-end" \| "top-start"` | `"top-end"` | The corner it sits in. |
 | `on` | `"box" \| "row"` | `"box"` | In the corner of the box, or in a row folded to its icon: inside the rounding, beside the icon. |
 
 ### CornerCount

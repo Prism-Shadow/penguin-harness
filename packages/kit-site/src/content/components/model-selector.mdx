@@ -104,6 +104,10 @@ The kit ships no brand logos. Pass one to `ModelSelectorLogo` as `src`, as `mark
 
 On a model, show the mark of its maker, whichever provider serves it. For a model from several providers, use `ModelSelectorLogoGroup`.
 
+In a row of a list, use `variant="tile"`, which has the shape of an app icon. In a sentence, use `variant="ink"`: the mark alone, in the text's color and size.
+
+<ComponentPreview name="model-selector-logo" />
+
 ## Accessibility
 
 Screen readers announce the trigger as "Claude Opus 5.5, model". Don't replace it with an `aria-label` such as "Model: Claude Opus 5.5": voice control users say the name they see.
@@ -129,6 +133,7 @@ A `PopoverTrigger` rendered as a `Button`, with a caret.
 | --- | --- | --- | --- |
 | `variant` | Button variant | `"ghost"` | `"outline"` for a form field. |
 | `size` | Button size | `"sm"` | |
+| `caret` | `boolean` | `true` | `false` where the name alone says that it opens. |
 
 ### ModelSelectorContent
 
@@ -156,6 +161,7 @@ A `CommandItem`. `value` is required and is passed to `onValueChange`. Add `keyw
 | `provider` | `string` | - | The provider's name, set as `data-provider`. It is never drawn. |
 | `src` | `string` | - | An image URL for the logo. |
 | `mark` | `{ path: string; color?: string \| null }` | - | A one-path logo in a 24 by 24 box, as Simple Icons draws them. Without `color` it takes the text’s. |
+| `variant` | `"default" \| "tile" \| "ink"` | `"default"` | An 18px app icon for a list, or the mark alone in the text’s color and size. |
 
 ### ModelSelectorLogoGroup
 

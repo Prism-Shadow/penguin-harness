@@ -7,7 +7,7 @@ Import from `@prismshadow/penguin-kit`: `Tabs`, `TabsList`, `TabsTrigger`, `Tabs
 ## Props
 
 - **Tabs** `value?: any`, `defaultValue?: any`, `orientation?: "horizontal" | "vertical"`, `onValueChange?: (value: any) => void`
-- **TabsList** `activateOnFocus?: boolean`, `loopFocus?: boolean`, `variant?: "default" | "line"`, `overflow?: "menu" | "scroll"`
+- **TabsList** `activateOnFocus?: boolean`, `loopFocus?: boolean`, `variant?: "default" | "line"`, `overflow?: "menu" | "scroll"`, `ruled?: boolean`
 - **TabsTrigger** `value: any`, `disabled?: boolean`
 - **TabsContent** `value: any`, `keepMounted?: boolean`
 
@@ -48,6 +48,8 @@ Tabs
 Use the `variant="line"` prop on `TabsList` for a line style.
 
 **This differs from shadcn/ui.** The underline is one indicator that slides to the active tab, so `after:` classes on a trigger do nothing.
+
+With `ruled`, the list spans its place and a rule runs under all tabs. Use it for the tabs at the top of a panel.
 
 ## A whole example
 

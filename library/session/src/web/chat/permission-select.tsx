@@ -99,12 +99,9 @@ const LEVEL_ICON: Record<PermissionLevel, ComponentType<{ className?: string }>>
   "read-only": ShieldCheckIcon,
   off: ShieldOffIcon,
 };
-// The warning hue alone is a yellow a light theme's card swallows (1.7:1 in Frost); towards the ink
-// until it is 3:1 in every pack, as a mark has to be.
-const WARNING_INK = "text-[color-mix(in_oklab,var(--warning)_60%,var(--foreground))]";
 const LEVEL_INK: Record<PermissionLevel, string> = {
-  all: WARNING_INK,
-  partial: WARNING_INK,
+  all: "text-warning-mark",
+  partial: "text-warning-mark",
   "read-only": "text-success",
   off: "text-muted-foreground",
 };
