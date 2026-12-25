@@ -36,7 +36,7 @@ import {
   type OwnFont,
   type OwnFontKind,
   type OwnFonts,
-} from "@prismshadow/penguin-ui/boot";
+} from "@prismshadow/penguin-kit/boot";
 import {
   CONTRAST_WANTED,
   OWN_RADIUS_MAX,

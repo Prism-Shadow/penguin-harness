@@ -5,7 +5,7 @@
  * picker) is left as it is. The browser keeps the worked-out values (`penguin.ownThemePaint`),
  * which is all the pre-paint script needs to show the same first frame.
  */
-import type { ThemePaint } from "@prismshadow/penguin-ui/boot";
+import type { ThemePaint } from "@prismshadow/penguin-kit/boot";
 import { THEME_PACK_ATTR } from "./theme-pack-links";
 import {
   ownThemeValues,

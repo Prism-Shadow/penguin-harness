@@ -1,0 +1,17 @@
+/**
+ * How the old library's parts look, for a plugin from elsewhere that still draws with
+ * `@prismshadow/penguin-ui`. No screen of the app uses these rules: the sheet is a file of its own,
+ * in the page only while such a plugin runs (lib/older-plugin-styles.ts). It goes once #2088 is merged
+ * and those plugins draw with the kit.
+ *
+ * It stands before the app's sheet in the page, so for a name both set the app's own rule wins. That
+ * makes it the first to name the layers, in the order of styles.css.
+ *
+ * It is plain CSS: Tailwind doesn't run over it (`?url`), so its `@theme` and `@custom-variant` say
+ * nothing here, and the utilities these parts are written with come from the app's sheet.
+ */
+@layer properties, theme, base, components, utilities, plugin, ui-base, ui-theme, ui-accent, ui-font;
+@import "@prismshadow/penguin-ui/theme.css";
+@import "@prismshadow/penguin-ui/themes/modern/recipes.css" layer(ui-base);
+@import "@prismshadow/penguin-ui/themes/geek/recipes.css" layer(ui-theme);
+@import "@prismshadow/penguin-ui/themes/doodle/recipes.css" layer(ui-theme);

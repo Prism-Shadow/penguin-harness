@@ -1,0 +1,113 @@
+// @vitest-environment jsdom
+/**
+ * The look of the old library's parts, for plugins from elsewhere (lib/older-plugin-styles.ts):
+ *
+ * - A page without a plugin that draws with the old library never loads it; it goes again with the
+ *   last such plugin.
+ * - It stands before every other sheet, so the app's rule wins where both name a thing.
+ * - It is asked for once, however many plugins run; one that could not be read is asked for again.
+ * - It names the layers in the order the app's sheet does: the first sheet of a page decides.
+ */
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { createElement as h } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { mount, settle, unmountAll } from "./helpers/dom";
+import {
+  dropOlderPluginStyles,
+  ensureOlderPluginStyles,
+  OLDER_PLUGIN_STYLES_ATTR,
+} from "../src/lib/older-plugin-styles";
+import {
+  useRuntimeWebPlugins,
+  type RuntimePluginManifestEntry,
+} from "../src/web-app/runtime-plugins";
+
+const src = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../src");
+const sheets = () => [...document.head.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]')];
+const older = () => document.head.querySelectorAll(`link[${OLDER_PLUGIN_STYLES_ATTR}]`).length;
+
+beforeEach(() => {
+  document.head.innerHTML = '<title>App</title><link rel="stylesheet" href="/assets/index-a.css">';
+});
+
+afterEach(async () => {
+  await unmountAll();
+  dropOlderPluginStyles();
+  vi.restoreAllMocks();
+});
+
+describe("the old library's styles", () => {
+  it("stand before the app's sheet, are asked for once, and are waited for", async () => {
+    let ready = false;
+    const waits = [ensureOlderPluginStyles(), ensureOlderPluginStyles()];
+    void Promise.all(waits).then(() => (ready = true));
+
+    expect(sheets()).toHaveLength(2);
+    expect(sheets()[0]!.hasAttribute(OLDER_PLUGIN_STYLES_ATTR)).toBe(true);
+    await Promise.resolve();
+    expect(ready).toBe(false);
+
+    sheets()[0]!.dispatchEvent(new Event("load"));
+    await Promise.all(waits);
+    await ensureOlderPluginStyles();
+    expect(older()).toBe(1);
+  });
+
+  it("never keep a plugin waiting when they can't be read, and are asked for again", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const wait = ensureOlderPluginStyles();
+    sheets()[0]!.dispatchEvent(new Event("error"));
+    await wait;
+    expect(warn).toHaveBeenCalledOnce();
+    expect(older()).toBe(0);
+
+    void ensureOlderPluginStyles();
+    expect(older()).toBe(1);
+  });
+
+  it("are in the page only while a plugin that draws with the old library runs", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    let modules: RuntimePluginManifestEntry[] = [];
+    vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
+      Response.json({ imports: {}, modules, unsatisfied: [] }),
+    );
+    const plugin = (specifier: string): RuntimePluginManifestEntry => ({
+      specifier,
+      hash: "0",
+      entry: `/assets/modules/${specifier}/0/index.js`,
+      ifacesUrl: `/assets/modules/${specifier}/0/ifaces.json`,
+    });
+    function Host({ at }: { at: string }) {
+      useRuntimeWebPlugins(true, at);
+      return null;
+    }
+    const mounted = await mount(h(Host, { at: "none" }));
+    await settle();
+    expect(older()).toBe(0);
+
+    modules = [plugin("with-the-kit")];
+    await mounted.rerender(h(Host, { at: "kit" }));
+    await settle();
+    expect(older()).toBe(0);
+
+    modules = [plugin("with-the-kit"), { ...plugin("older"), oldLibrary: true }];
+    await mounted.rerender(h(Host, { at: "older" }));
+    await settle();
+    expect(older()).toBe(1);
+
+    modules = [plugin("with-the-kit")];
+    await mounted.rerender(h(Host, { at: "gone" }));
+    await settle();
+    expect(older()).toBe(0);
+  });
+
+  it("name the layers in the order of the app's sheet", () => {
+    const layers = (file: string) =>
+      /^@layer ([^;{]+);/m.exec(fs.readFileSync(path.join(src, file), "utf8"))![1]!.split(/,\s*/);
+    expect(layers("older-plugins.css").filter((name) => name !== "properties")).toEqual(
+      layers("styles.css"),
+    );
+  });
+});

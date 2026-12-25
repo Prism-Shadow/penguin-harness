@@ -12,7 +12,7 @@ import {
   useSidebarClarity,
   useTheme,
 } from "@prismshadow/penguin-web/internal";
-import type { OwnFonts } from "@prismshadow/penguin-ui/boot";
+import type { OwnFonts } from "@prismshadow/penguin-kit/boot";
 import { remember, toRestore, type Before } from "./look-undo";
 
 type Theme = ReturnType<typeof useTheme>;

@@ -41,6 +41,7 @@ export {
   type ValidatedThemePack,
 } from "./pack.js";
 export { layerOrder, layerStatement, servedVersion } from "./layers.js";
+export { PACK_RULES, packRuleHits, type PackRule, type PackRuleHit } from "./pack-rules.js";
 export { solidLayers } from "./solid.js";
 export {
   BASE_PACK_ID,
