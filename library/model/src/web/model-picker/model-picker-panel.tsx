@@ -373,7 +373,7 @@ function Rail({
       <PopupSide className="grid min-h-0 min-w-0">
         <div
           ref={scroller}
-          // ui-allow raw-control: the kit's Tabs own their panels; these choose what one list shows.
+          // ui-allow raw-control: Enter, a letter or the arrow to the side goes from these into the search field; the kit's Tabs know no such way
           role="tablist"
           aria-label={S.modelPicker.providers}
           aria-orientation={sheet ? "horizontal" : "vertical"}
@@ -427,7 +427,7 @@ const RailEntry = memo(function RailEntry({
     <Button
       ref={button}
       variant="ghost"
-      // ui-allow raw-control: see the tablist it is in.
+      // ui-allow raw-control: an entry of that tablist, moved by its keys
       role="tab"
       aria-selected={chosen}
       aria-controls={controls}

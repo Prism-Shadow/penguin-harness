@@ -382,7 +382,7 @@ function OutlineTick({
         closeDelay={0}
         onClick={onTickClick}
         render={
-          // ui-allow raw-control: a rail tick is a hit target around a 2px bar, not a kit Button
+          // ui-allow raw-control: as high as the pitch that the number of turns gives, down to a few pixels; every kit control has a least height
           <button
             type="button"
             data-outline-tick={entry.anchorId}

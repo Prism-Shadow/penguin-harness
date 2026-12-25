@@ -56,7 +56,7 @@ export function SettingsOpenRow({
         )}
         <FoldTrigger aria-label={openLabel}>{open}</FoldTrigger>
       </SettingsRow>
-      {/* ui-allow hand-frame: the line the card draws between its rows, over the ones that open */}
+      {/* ui-allow hand-frame: the card draws lines between its own children, and a fold with its row is one child */}
       <FoldContent
         hiddenUntilFound
         keepMounted

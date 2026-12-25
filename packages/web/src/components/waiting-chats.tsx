@@ -3,7 +3,7 @@
  * and open a list of them. The start page has it just above the composer, and Settings › Archived
  * chats above its list, for those that were archived while they worked.
  */
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { useNavigate } from "react-router";
 import {
   AgentAvatar,
@@ -43,6 +43,7 @@ export function WaitingChats({
   className?: string;
 }) {
   const navigate = useNavigate();
+  const [listed, setListed] = useState(false);
   const avatarSrc = useAgentAvatarSrc();
   const first = chats[0];
   if (first === undefined) return null;
@@ -86,8 +87,10 @@ export function WaitingChats({
     );
   }
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger render={<Item {...row} render={<button type="button" />} />}>
+    <DropdownMenu open={listed} onOpenChange={setListed}>
+      <DropdownMenuTrigger
+        render={<Item {...row} selected={listed} render={<button type="button" />} />}
+      >
         {body(true)}
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-72">

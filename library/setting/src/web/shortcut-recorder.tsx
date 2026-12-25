@@ -117,7 +117,7 @@ export function ShortcutRecorder({
       <Tooltip open={recording || hinted} onOpenChange={setHinted}>
         <TooltipTrigger
           render={
-            // ui-allow hand-frame: the focus ring of a field, on what takes keys like one
+            // ui-allow hand-frame: the kit's HotkeyInput records as soon as Tab reaches it and doesn't know the keys the app keeps; a list of them has to be passed by keyboard
             <Button
               ref={buttonRef}
               size="sm"

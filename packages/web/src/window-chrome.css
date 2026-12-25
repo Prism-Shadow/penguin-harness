@@ -293,7 +293,7 @@ body {
       clip-path: inset(-100vh calc(100% + var(--cut)) -100vh -100vw);
     }
   }
-  /* ui-allow hand-css: a dock that opens without motion */
+  /* ui-allow hand-css: takes back the movement that the rule above gives, for a dock that opens at once */
   .ui-shell .pk-dock[data-side="right"].transition-none .pk-dock-header {
     transition: none;
   }
@@ -563,7 +563,7 @@ body {
     }
   }
   /* A block that held the page's header and the notices under it, once it holds nothing. */
-  /* ui-allow hand-css: an emptied block of this app's page header takes no room */
+  /* ui-allow hand-css: the block is the app's own; the kit's bar can't know that nothing in it is left */
   .ui-shell
     .pk-page-bar
     [data-slot="page-frame-content"]
@@ -579,17 +579,17 @@ body {
   }
   /* The start page has no row there: it begins under the empty one with its line, and under the
      notices, so its message box, expanded too, shares the room that is left. */
-  /* ui-allow hand-css: this app's start page under the window's empty row */
+  /* ui-allow hand-css: a page with its own top row covers the shell's; only the start page has none and keeps off it */
   .ui-shell [data-page-top] .ui-start[data-prompt-input-room] {
     margin-block-start: var(--own-row);
   }
-  /* ui-allow hand-css: this app's start page under the window's empty row */
+  /* ui-allow hand-css: grown to the page's top, the message box would touch the window's row here and nowhere else */
   .ui-shell [data-page-top] .ui-start [data-slot="prompt-input-dock"][data-expanded] {
     padding-block-start: calc(var(--spacing) * 3);
   }
   /* A page's first line keeps its height as the page gets its other width: a page in this frame
      has one top padding, not the kit's two steps by width. */
-  /* ui-allow hand-css: a page's first line keeps its height as the page gets its other width */
+  /* ui-allow hand-css: the kit's two steps by width would move the page's first line while the sidebar folds */
   .ui-shell [data-slot="page-bar"]:not([data-disabled]) [data-slot="page-frame-content"] {
     padding-block-start: calc(var(--spacing) * 6);
   }
@@ -668,12 +668,9 @@ body {
    it from these. */
 @media (width >= 48rem), (pointer: fine) {
   /* ui-allow hand-css: this window's thin row gives its controls their size */
-  .ui-shell .pk-app-shell-header .pk-button {
-    height: var(--row-control);
-  }
-  /* ui-allow hand-css: this window's thin row gives its controls their size */
   .ui-shell
     :is(
+      .pk-app-shell-header,
       .shell-nav-line,
       .panel-switches,
       .pk-page-bar-row,
@@ -694,14 +691,14 @@ body {
 
 /* A find bar whose buttons go to a second line (find-bar.tsx) is as tall as its two lines. */
 @container find-row (width < 26rem) {
-  /* ui-allow hand-css: this app's find bar with its buttons on a second line */
+  /* ui-allow hand-css: takes back the one line's height that the row gives, for a bar of two lines */
   .ui-shell .pk-find-bar {
     --bar-field: auto;
   }
 }
 @media (pointer: coarse) {
   @container find-row (width < 28rem) {
-    /* ui-allow hand-css: this app's find bar with its buttons on a second line */
+    /* ui-allow hand-css: takes back the one line's height that the row gives, for a bar of two lines */
     .ui-shell .pk-find-bar {
       --bar-field: auto;
     }
@@ -731,7 +728,7 @@ body {
   & > div {
     gap: var(--row-gap);
   }
-  /* ui-allow hand-css: this window's thin row gives its controls their size */
+  /* ui-allow hand-css: in a thin bar the kit's Toggle takes the bar's height, but no width: these hold an icon only */
   & .pk-toggle {
     width: var(--row-control);
     min-width: 0;

@@ -76,8 +76,8 @@ export function PathCapsule({ path, label }: { path: string; label?: string }) {
       <Tooltip>
         <TooltipTrigger
           render={
-            // ui-allow raw-control: a capsule inside running text, at the sentence's size and on its baseline; no kit control sits inline in prose
-            // ui-allow hand-box: a capsule inside running text, at the sentence's size and on its baseline; no kit control sits inline in prose
+            // ui-allow raw-control: a file named in a sentence, which opens it or copies its path; the kit has no part for that yet
+            // ui-allow hand-box: a file named in a sentence, which opens it or copies its path; the kit has no part for that yet
             <button
               type="button"
               aria-label={

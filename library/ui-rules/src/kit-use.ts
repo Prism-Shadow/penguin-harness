@@ -439,7 +439,8 @@ export function kitUse(
       if (element !== null || source.kind === "style") continue;
       const round = still.some((c) => SHAPED.test(c.utility));
       // One or two words may be anything: `"ring"` is also the name of a chart.
-      const edged = classes.length > 2 && square(classes, "");
+      const sure = classes.length > 2 || classes.some((c) => c.variants.length > 0);
+      const edged = sure && square(classes, "");
       if (!(round && classes.some((c) => GROUND.test(c.utility))) && !edged) continue;
       const near = nearest("div", classes);
       const known = library.components.has(near) ? near : undefined;
