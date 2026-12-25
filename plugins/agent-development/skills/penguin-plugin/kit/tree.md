@@ -8,7 +8,7 @@ Import from `@prismshadow/penguin-kit`: `Tree`, `TreeItem`, `TreeItemLabel`, `Tr
 
 - **Tree** `value?: string`, `defaultValue?: string`, `onValueChange?: (value: string) => void`, `expanded?: string[]`, `defaultExpanded?: string[]`, `onExpandedChange?: (expanded: string[]) => void`
 - **TreeItem** `disabled?: boolean`, `branch?: boolean`
-- **TreeItemLabel** `dropTarget?: boolean`
+- **TreeItemLabel** `dropTarget?: boolean`, `marked?: boolean`
 - **TreeGroup** `open?: boolean`
 
 ## Usage
