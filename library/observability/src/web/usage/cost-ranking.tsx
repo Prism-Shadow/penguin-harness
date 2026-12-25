@@ -122,7 +122,7 @@ export function CostRanking({
                     )}
                   </TableCell>
                   <TableCell className="align-top">
-                    <div className="flex h-5 flex-col justify-center">
+                    <div className="flex h-lh flex-col justify-center">
                       <UsageBar
                         size="sm"
                         label={row.name}
