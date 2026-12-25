@@ -105,66 +105,39 @@
     "raw-z-index": 3,
     "reach": 17,
     "reduced-motion": 1,
-    "repeat": 19,
+    "repeat": 18,
     "resized": 36,
     "role": 1,
     "shadow": 4,
     "size": 136,
     "small-text": 20,
     "svg": 3,
-    "twin": 7,
+    "twin": 6,
     "width": 4
   },
   "packages/kit-site/src/blocks": {
-    "box": 3,
-    "frame": 1,
-    "page-background": 1,
-    "px-text": 1,
-    "repeat": 4,
-    "resized": 1,
-    "size": 1
-  },
-  "packages/kit-site/src/cards": {
-    "box": 2,
-    "frame": 1,
-    "px-text": 3,
-    "reach": 2,
-    "repeat": 1,
-    "size": 5
+    "page-background": 1
   },
   "packages/kit-site/src/charts": {
-    "fixed-color": 1,
-    "frame": 2,
-    "reach": 3,
-    "resized": 1,
-    "size": 14
+    "fixed-color": 1
   },
   "packages/kit-site/src/content": {
     "fixed-color": 56,
-    "image-alt": 2,
-    "resized": 2
+    "image-alt": 2
   },
   "packages/kit-site/src/examples": {
-    "box": 26,
     "browser-dialog": 1,
-    "color": 1,
-    "css": 5,
-    "fixed-color": 37,
+    "excused-box": 3,
+    "excused-color": 1,
+    "excused-frame": 2,
+    "excused-resized": 1,
+    "excused-svg": 1,
+    "fixed-color": 34,
     "fixed-font": 3,
-    "forced": 5,
-    "frame": 9,
-    "kit-class": 3,
+    "kit-class": 1,
     "page-background": 1,
-    "px-text": 13,
-    "raw-z-index": 8,
-    "reach": 14,
-    "reduced-motion": 2,
-    "repeat": 31,
-    "resized": 16,
-    "size": 49,
-    "small-text": 4,
-    "svg": 4,
-    "width": 4
+    "px-text": 3,
+    "reduced-motion": 2
   },
   "packages/web": {
     "css": 10,
