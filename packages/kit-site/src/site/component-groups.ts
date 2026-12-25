@@ -69,7 +69,6 @@ export const componentGroups: { id: string; title: { en: string; zh: string }; s
       "sortable-list",
       "destination-grid",
       "list-detail",
-      "covered-pane",
     ],
   },
   { id: "content", title: { en: "Content", zh: "内容" }, slugs: ["code-block", "markdown", "diff", "log-view", "code-editor", "mermaid", "math-formula", "html-preview", "find-bar", "editable-text", "citation", "qr-code", "video", "emoji-picker"] },

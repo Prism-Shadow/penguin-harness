@@ -633,7 +633,6 @@
 @source inline("max-w-full");
 @source inline("max-w-max");
 @source inline("max-w-sm");
-@source inline("max-w-xl");
 @source inline("max-w-xs");
 @source inline("mb-2");
 @source inline("md:after:inset-[calc(50%-12px)]");
@@ -737,12 +736,10 @@
 @source inline("px-1");
 @source inline("px-2");
 @source inline("px-3");
-@source inline("px-4");
 @source inline("py-0.5");
 @source inline("py-1");
 @source inline("py-2");
 @source inline("py-3");
-@source inline("py-6");
 @source inline("relative");
 @source inline("resize-none");
 @source inline("right-0");
