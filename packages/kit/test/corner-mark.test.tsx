@@ -25,3 +25,10 @@ describe("corner marks", () => {
     expect(renderToStaticMarkup(<CornerMark corner="bottom-start" />)).toMatch(/start-0 bottom-0/)
   })
 })
+
+it("on a folded row, a mark and a dot stand at the icon's height, inside the row's corner", () => {
+  for (const html of [renderToStaticMarkup(<CornerMark on="row" />), renderToStaticMarkup(<CornerDot on="row" />)]) {
+    expect(html).toContain("top-[calc(50%-var(--spacing)*2.75)]")
+    expect(html).not.toContain("top-0 ")
+  }
+})
