@@ -6,33 +6,28 @@ import { cn } from "../lib/utils"
 import { useKitStrings } from "./kit-provider"
 import { Tooltip, TooltipContent, TooltipTrigger } from "./tooltip"
 
-/** What a model takes in or gives back, in the order the tiles stand in. */
-const MODALITIES = ["text", "image", "video", "audio", "file", "embedding"] as const
-type Modality = (typeof MODALITIES)[number]
+/** What a model takes in or gives back. */
+type Modality = "text" | "image" | "video" | "audio" | "file" | "embedding"
 
-/** Each one's icon and its hue, from the colors for kinds. */
-const LOOK: Record<Modality, readonly [React.ComponentType, string]> = {
-  text: [TypeIcon, "text-kind-1"],
-  image: [ImageIcon, "text-kind-7"],
-  video: [VideoIcon, "text-kind-6"],
-  audio: [AudioLinesIcon, "text-kind-4"],
-  file: [FileIcon, "text-kind-5"],
-  embedding: [BracketsIcon, "text-kind-3"],
-}
+/**
+ * In the order the tiles stand in: each one's icon, its hue from the colors for kinds, and its name
+ * in the kit's strings.
+ */
+const LOOK = {
+  text: [TypeIcon, "text-kind-1", "modalityText"],
+  image: [ImageIcon, "text-kind-7", "modalityImage"],
+  video: [VideoIcon, "text-kind-6", "modalityVideo"],
+  audio: [AudioLinesIcon, "text-kind-4", "modalityAudio"],
+  file: [FileIcon, "text-kind-5", "modalityFile"],
+  embedding: [BracketsIcon, "text-kind-3", "modalityEmbedding"],
+} as const satisfies Record<Modality, unknown>
+const MODALITIES = Object.keys(LOOK) as Modality[]
 
 /** The names of these modalities in the kit's language, in the order of their tiles. */
 function useModalityNames(kinds: readonly Modality[]): string {
   const t = useKitStrings()
-  const name: Record<Modality, string> = {
-    text: t.modalityText,
-    image: t.modalityImage,
-    video: t.modalityVideo,
-    audio: t.modalityAudio,
-    file: t.modalityFile,
-    embedding: t.modalityEmbedding,
-  }
   return MODALITIES.filter((kind) => kinds.includes(kind))
-    .map((kind) => name[kind])
+    .map((kind) => t[LOOK[kind][2]])
     .join(t.nameSeparator)
 }
 
@@ -62,7 +57,7 @@ function Modalities({
     )
   })
   const row = <span data-slot="modalities" className={cn("inline-flex gap-1", className)} {...props} />
-  if (named) return React.cloneElement(row, undefined, tiles)
+  if (named) return React.cloneElement(row, {}, tiles)
   return (
     <Tooltip>
       <TooltipTrigger render={row}>
