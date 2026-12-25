@@ -667,7 +667,7 @@ Leave out an item when its fact is missing; separators appear only between items
 
 ## Modalities
 
-What a model reads or makes, as small coloured tiles: text, images, video, audio, files, embeddings.
+What a model reads or makes, as tiles: text, images, video, audio, files, embeddings.
 
 - Exports: `Modalities`, `useModalityNames`
 - Types: `Modality`

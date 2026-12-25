@@ -303,7 +303,7 @@ Reference: [references/data-display.md](references/data-display.md)
 - **Chart** ([chart](references/data-display.md#chart)): Charts built on Recharts, styled by the kit.
 - **Description List** ([description-list](references/data-display.md#description-list)): Label and value pairs, such as the details of a session, a machine or a release.
 - **Meta Line** ([meta-line](references/data-display.md#meta-line)): Short facts on one line, such as a version, a status and a count.
-- **Modalities** ([modalities](references/data-display.md#modalities)): What a model reads or makes, as small coloured tiles: text, images, video, audio, files, embeddings.
+- **Modalities** ([modalities](references/data-display.md#modalities)): What a model reads or makes, as tiles: text, images, video, audio, files, embeddings.
 - **Stat** ([stat](references/data-display.md#stat)): One reading, such as a count, a spend or a duration, with its label and a line of detail.
 - **Sparkline** ([sparkline](references/data-display.md#sparkline)): How one figure moved lately, as a line with no axis.
 - **Clock Face** ([clock-face](references/data-display.md#clock-face)): A dial that shows a time of day.
