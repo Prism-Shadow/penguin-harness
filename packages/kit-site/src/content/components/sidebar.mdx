@@ -594,6 +594,8 @@ Inside a sidebar collapsed to icons, the kit's own parts take their icon layout 
 To keep every icon where it is while the sidebar folds, use one column in both states: `SidebarColumn`, in a `Sidebar` with `layout="expanded"`. It is laid out once, at the open width, and cut as the sidebar gets narrower. Folding then restyles nothing in the lists, however much they hold.
 
 ```tsx
+import { SidebarColumn, SidebarOpenOnly } from "@prismshadow/penguin-kit"
+
 <Sidebar collapsible="icon" layout="expanded">
   <SidebarColumn>
     <SidebarContent keepRows>

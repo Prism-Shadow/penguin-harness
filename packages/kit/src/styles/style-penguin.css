@@ -3007,7 +3007,7 @@
     @apply rounded-[min(var(--radius-md),10px)];
 
     &:not([data-has-textarea], [data-has-block]) {
-      @apply h-7;
+      height: var(--bar-field, calc(var(--spacing) * 7));
     }
 
     & > .pk-input-group-input {

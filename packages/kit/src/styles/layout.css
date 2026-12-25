@@ -113,6 +113,7 @@
 @source inline("[&_svg]:pointer-events-none");
 @source inline("[&_svg]:shrink-0");
 @source inline("[&_svg]:size-4");
+@source inline("[--bar-field:--spacing(6.5)]");
 @source inline("[--search-input-start:calc(--spacing(7.5)-1px)]");
 @source inline("[--sidebar-row-end:var(--sidebar-row-actions,--spacing(8))]");
 @source inline("[:root[data-title-row]_&]:hidden");

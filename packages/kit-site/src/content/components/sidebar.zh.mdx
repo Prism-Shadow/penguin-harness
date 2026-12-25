@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:82898209ccc2 */}
+{/* en: sha256:8246c9531114 */}
 
 
 import { ExternalLinkIcon } from "lucide-react"
@@ -596,6 +596,8 @@ export function AppSidebar() {
 想让侧边栏收起时每个图标都停在原位，就在两种状态下用同一列：在设了 `layout="expanded"` 的 `Sidebar` 里放 `SidebarColumn`。它按展开时的宽度只排一次版，侧边栏变窄时被裁切。这样无论列表有多长，收起时里面的内容都不用重算样式。
 
 ```tsx
+import { SidebarColumn, SidebarOpenOnly } from "@prismshadow/penguin-kit"
+
 <Sidebar collapsible="icon" layout="expanded">
   <SidebarColumn>
     <SidebarContent keepRows>

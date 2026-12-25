@@ -816,7 +816,7 @@ function SidebarSearch({
           ref={setField}
           size="sm"
           icon={null}
-          className="h-6.5 [--search-input-start:calc(--spacing(7.5)-1px)] max-md:[--search-input-start:calc(--spacing(4)+1rem-1px)]"
+          className="[--bar-field:--spacing(6.5)] [--search-input-start:calc(--spacing(7.5)-1px)] max-md:[--search-input-start:calc(--spacing(4)+1rem-1px)]"
         />
       </SidebarOpenOnly>
       {state === "collapsed" && !isMobile && (
