@@ -77,13 +77,14 @@ export function PromptButton({ action }: { action: PromptAction }) {
       type="button"
       variant="ghost"
       size="sm"
+      shape="pill"
       data-slot={action.slot}
       aria-current={action.current || undefined}
       disabled={action.disabled === true}
       aria-label={action.label}
       onClick={action.menu ? undefined : action.run}
       // A quiet pill: hovered, open and current it has the fill of every ghost button, and full ink.
-      className="min-w-0 max-w-full rounded-full px-3 font-normal text-muted-foreground aria-current:text-foreground aria-expanded:text-foreground"
+      className="min-w-0 max-w-full font-normal text-muted-foreground aria-current:text-foreground aria-expanded:text-foreground"
     >
       {action.glyph}
       <span className="min-w-0 truncate">{shown}</span>
@@ -139,9 +140,10 @@ export function ManageButton({ action }: { action: PromptAction }) {
             type="button"
             variant="ghost"
             size="icon-sm"
+            shape="pill"
             aria-label={action.label}
             onClick={action.run}
-            className="rounded-full text-muted-foreground hover:text-foreground"
+            className="text-muted-foreground hover:text-foreground"
           />
         }
       >

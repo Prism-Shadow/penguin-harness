@@ -177,7 +177,7 @@ function ToolPage({
 function ToolUnavailable({ title, pick }: { title?: string; pick?: string }) {
   return (
     <ToolPage title={title ?? S.dock.toolUnavailableTitle}>
-      <Empty role="status" className="flex-1 border border-dashed">
+      <Empty variant="outline" role="status">
         <EmptyHeader>
           <EmptyMedia variant="icon">
             <MessagesSquareIcon />
@@ -295,7 +295,7 @@ export function NothingOpen({
 }) {
   const words = S.dock.nothingOpen[kind];
   return (
-    <Empty className={cn("border border-dashed", ENTER)}>
+    <Empty variant="outline" className={ENTER}>
       <EmptyHeader>
         <EmptyTitle>{words.title}</EmptyTitle>
         <EmptyDescription className="wrap-anywhere">
@@ -834,7 +834,7 @@ function SessionPicker({
             onOpen={(session) => open({ session, machineId: machineForSession(session.sessionId) })}
           />
         ) : (
-          <Empty className={cn("border border-dashed", ENTER)}>
+          <Empty variant="outline" className={ENTER}>
             <EmptyHeader>
               <EmptyTitle>{S.dock.emptySessions}</EmptyTitle>
             </EmptyHeader>

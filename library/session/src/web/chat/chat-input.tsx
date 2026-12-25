@@ -367,9 +367,10 @@ function ComposerChip({ chip }: { chip: StagedChip }) {
             <Button
               variant="ghost"
               size="icon-xs"
+              shape="pill"
               aria-label={chip.removeLabel}
               onClick={chip.onRemove}
-              className="size-5 rounded-full"
+              className="size-5"
             />
           }
         >
@@ -3365,8 +3366,9 @@ export function ChatInput({
           <Button
             variant="ghost"
             size="xs"
+            shape="pill"
             aria-label={goalBudgetSummary}
-            className="h-5 min-w-0 gap-1 rounded-full px-1.5 text-xs text-muted-foreground hover:text-foreground"
+            className="min-w-0 text-muted-foreground hover:text-foreground"
           />
         }
       >
