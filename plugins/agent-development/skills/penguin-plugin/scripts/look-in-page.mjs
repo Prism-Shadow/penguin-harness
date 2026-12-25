@@ -27,7 +27,9 @@ export function inPage() {
     for (let e = el, n = 0; e && n < 16; e = e.parentElement, n++) {
       const s = style(e);
       const box = e.getBoundingClientRect();
-      if (s.position === "absolute" && (box.width <= 1.5 || box.height <= 1.5)) return true;
+      const small = box.width <= 1.5 || box.height <= 1.5;
+      // A portal's wrapper has no height either, but shows what is in it.
+      if (s.position === "absolute" && small && s.overflowX !== "visible") return true;
       if (s.clipPath === "inset(50%)" || /^rect\(0/.test(s.clip)) return true;
     }
     return false;
@@ -269,7 +271,7 @@ export function inPage() {
   /** A figure by itself, with its currency or unit: “$1,219.00”, “-3”, “12 %”. */
   const figure = (text) =>
     /^[^\p{L}\d]{0,3}\p{L}{0,3}[^\p{L}\d]{0,3}\d[\d\s,.]*[^\d]{0,3}$/u.test(text);
-  const SUM = /^(合计|总计|总价|总额|小计|应付|(grand |sub)?total|sum\b)/i;
+  const SUM = /^(合计|总计|总价|总额|小计|应付|(grand |sub)?totals?\b|sum\b)/i;
   /** The nearest box round an element that can be scrolled sideways now, itself included. */
   const slider = (el) => {
     for (let e = el; e && e !== document.body; e = e.parentElement)
@@ -281,12 +283,17 @@ export function inPage() {
     const from = frame.getBoundingClientRect().left + frame.clientLeft;
     return Math.max(box.right - from - frame.clientWidth, from - box.left);
   };
-  /** The sum a figure belongs to: the row or the line that begins with “Total”. */
-  const sumOf = (el, frame) => {
+  /**
+   * Whether a figure is the sum of a row or line that begins with “Total”. A row with a sum under
+   * every column, and a table of many columns, are meant to slide.
+   */
+  const isTotal = (el, frame) => {
+    const cells = el.closest("table")?.rows[0]?.cells ?? [];
+    if (cells.length > 8) return false;
     for (let e = el, n = 0; e && e !== frame && n < 6; e = e.parentElement, n++) {
       const said = words(e);
       if (said.length > 60) return false;
-      if (SUM.test(said)) return true;
+      if (SUM.test(said)) return (said.match(/\d[\d,.]*/g) ?? []).length <= 2;
     }
     return false;
   };
@@ -313,6 +320,19 @@ export function inPage() {
     const two = columns.toSorted((a, b) => b.spare - a.spare).slice(0, 2);
     return two[0].spare + (two[1]?.spare ?? 0) >= over ? two[0] : null;
   };
+  /** As high as its data says, such as a meeting in a calendar: it can't grow with its text. */
+  const measured = (e) => {
+    const s = style(e);
+    return /absolute|fixed/.test(s.position) || !!e.style.height || s.gridRowStart !== "auto";
+  };
+  /** A bar whose length is its data, in its track or in a grid: its label may be longer. */
+  const bar = (e, q) => {
+    const p = e.parentElement.getBoundingClientRect();
+    const track = Math.abs(p.left - q.left) < 7 && p.height - q.height < 13 && p.height >= q.height;
+    return (
+      p.width > q.width + 2 && q.height <= 40 && (track || style(e).gridColumnStart !== "auto")
+    );
+  };
   /** The box with sides one can see that a line of text stands in, when nothing clips it before. */
   const cardOf = (el, walls) => {
     for (let e = el; e && e !== document.body && e !== top(); e = e.parentElement) {
@@ -323,10 +343,7 @@ export function inPage() {
       const q = e.getBoundingClientRect();
       const free = /absolute|fixed/.test(s.position);
       if (walls.get(e)) {
-        const p = e.parentElement.getBoundingClientRect();
-        // The filled part of a bar: its label may be longer than the part.
-        const part = Math.abs(p.left - q.left) < 3 && Math.abs(p.height - q.height) < 3;
-        if (part && p.width > q.width + 2) continue;
+        if (bar(e, q)) continue;
         return q.width < 48 || q.height < 16 || (free && q.height < 40) ? null : { e, q };
       }
       if (free) return null;
@@ -364,7 +381,10 @@ export function inPage() {
     return !pile
       .slice(i, j)
       .some(
-        (e) => rgba(style(e).backgroundColor)[3] * opacity(e) > 0.5 || /^img$/i.test(e.tagName),
+        (e) =>
+          (style(e).backgroundImage !== "none" ? 1 : rgba(style(e).backgroundColor)[3]) *
+            opacity(e) >
+            0.5 || /^img$/i.test(e.tagName),
       );
   };
   /** The lines that lie over another one, the first of each pair of elements. */
@@ -386,10 +406,34 @@ export function inPage() {
       }
     return found;
   };
-  /** Shows a part on purpose, and has a button for the rest. */
-  const opens = (box) =>
-    style(box).maskImage !== "none" ||
-    [...(box.parentElement?.querySelectorAll("[aria-expanded], summary") ?? [])].some(shown);
+  const scales = (e) => {
+    const s = style(e);
+    const { a, b } = new DOMMatrixReadOnly(s.transform);
+    return Math.abs(Math.hypot(a, b) - 1) > 0.01 || !/^(none|1)$/.test(s.scale) || s.zoom !== "1";
+  };
+  /** A small picture of a page, such as a template's: cut on purpose. */
+  const preview = (el) => {
+    for (let e = el; e && e !== document.body; e = e.parentElement) if (scales(e)) return true;
+    return false;
+  };
+  /** Shows a part on purpose: it fades out at its lower edge, or has a button for the rest. */
+  const opens = (box) => {
+    const edge = box.getBoundingClientRect().bottom;
+    const fades = (e, part) => /gradient/.test(getComputedStyle(e, part).backgroundImage);
+    const veil = (e) => {
+      const q = e.getBoundingClientRect();
+      return q.top < edge && q.bottom > edge - 3 && fades(e);
+    };
+    return (
+      style(box).maskImage !== "none" ||
+      fades(box, "::after") ||
+      fades(box, "::before") ||
+      [...box.querySelectorAll("*"), ...(box.parentElement?.children ?? [])].some(
+        (e) => e !== box && veil(e),
+      ) ||
+      [...(box.parentElement?.querySelectorAll("[aria-expanded], summary") ?? [])].some(shown)
+    );
+  };
 
   /** What a script keeps moving, found out once. */
   const restless = new WeakSet();
@@ -548,7 +592,9 @@ export function inPage() {
       for (const { el, box, text } of lines()) {
         const rest = left(el, box, el);
         const hidden = el.closest('[aria-hidden="true"]');
-        if (!hidden && !(el instanceof SVGElement) && rest.r - rest.l > 2 && rest.b - rest.t > 2)
+        // A faint watermark behind a text doesn't hide it.
+        const inked = !hidden && rgba(style(el).color)[3] * opacity(el) >= 0.3;
+        if (inked && !(el instanceof SVGElement) && rest.r - rest.l > 2 && rest.b - rest.t > 2)
           placed.push({ el, text, l: rest.l, t: rest.t, r: rest.r, b: rest.b });
         if ([...outside].some((o) => o.contains(el)) || drawn.has(el) || shortened(el)) continue;
         const tell = (kind, said) => {
@@ -579,6 +625,8 @@ export function inPage() {
           text.length > 1 &&
           gone > 0.35 * box.height &&
           (gone < 0.9 * box.height || el.getBoundingClientRect().top < kept.b - box.height) &&
+          !measured(rest.cutter) &&
+          !preview(el) &&
           !opens(rest.cutter)
         )
           tell(
@@ -589,7 +637,7 @@ export function inPage() {
           away > 2 &&
           figure(text) &&
           style(frame).scrollSnapType === "none" &&
-          sumOf(el, frame)
+          isTotal(el, frame)
         )
           tell(
             "unseen",
@@ -599,7 +647,9 @@ export function inPage() {
           frame &&
           box.width > frame.clientWidth + 2 &&
           !el.closest("pre, code, table, [contenteditable]") &&
-          !/^pre/.test(style(el).whiteSpace)
+          // A log's lines stay whole, as code does.
+          !/^pre/.test(style(el).whiteSpace) &&
+          !/mono|menlo|consol|courier/i.test(style(el).fontFamily.split(",")[0])
         )
           tell(
             "unseen",
@@ -609,7 +659,7 @@ export function inPage() {
           const card = cardOf(el, walls);
           if (!card) continue;
           const side = Math.max(box.right - card.q.right, card.q.left - box.left);
-          const below = (box.top + box.bottom) / 2 - card.q.bottom;
+          const below = measured(card.e) ? 0 : (box.top + box.bottom) / 2 - card.q.bottom;
           if (side > 2 || below > 0)
             tell(
               "card",

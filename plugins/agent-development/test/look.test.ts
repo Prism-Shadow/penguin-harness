@@ -126,7 +126,7 @@ describe.skipIf(browser === undefined)("the look at a drawn page", { timeout: 24
 
   const CARDS = `.card{box-sizing:border-box;width:300px;max-width:100%;padding:12px;border:1px solid #888;border-radius:8px}
     .scroll{overflow-x:auto} th,td{padding:6px 10px;text-align:left} .n{text-align:right;white-space:nowrap}
-    .on{position:absolute;top:10px} button:focus-visible,[tabindex]:focus-visible{outline:2px solid #06c}`;
+    .low{height:60px} .cut{height:62px;overflow:hidden} .on{position:absolute;top:10px} button:focus-visible,[tabindex]:focus-visible{outline:2px solid #06c}`;
   const LONG =
     "Three lines of text stand here, and the box that they are in has a fixed height that is good for one and a half of them.";
   /** An order's table: the longest name in one column, and the total under the last. */
@@ -160,13 +160,18 @@ describe.skipIf(browser === undefined)("the look at a drawn page", { timeout: 24
       /<p> “HarbourMaster.*reaches \d+ px out of the box it stands in, <div\.card>/,
     ],
     [
+      "the same inside a portal's wrapper, which has no height",
+      `<div style="position:absolute;top:90px;left:24px;width:80%"><div class="card" style="position:absolute"><p style="width:260px">HarbourMasterOfficeReference20261225</p></div></div>`,
+      /<p> “HarbourMaster.*reaches \d+ px out of the box/,
+    ],
+    [
       "text under its card's lower edge",
-      `<div class="card" style="height:60px"><p>${LONG}</p></div>`,
+      `<div class="card low"><p>${LONG}</p></div>`,
       /<p> “Three lines.*reaches \d+ px at the bottom out of the box/,
     ],
     [
       "lines that a low box cuts off",
-      `<div class="card" style="height:62px;overflow:hidden"><p style="margin:0">${LONG}</p></div>`,
+      `<div class="card cut"><p style="margin:0">${LONG}</p></div>`,
       /<p> “Three lines.*loses (its last lines|part of a line)/,
     ],
     [
@@ -194,7 +199,21 @@ describe.skipIf(browser === undefined)("the look at a drawn page", { timeout: 24
   it("leaves what scrolls, shortens, folds or lies over something on purpose", async () => {
     const column = (i: number) => `<td style="white-space:nowrap">${i % 3 ? `Words ${i}` : i * 10}`;
     const wide = Array.from({ length: 24 }, (_, i) => column(i)).join("");
+    const months = Array.from({ length: 6 }, (_, i) => `<td class="n">1,2${i}0.00`).join("");
+    const at = (left: number, top: number, ground: string) =>
+      `position:absolute;left:${left}px;top:${top}px;width:240px;height:90px;padding:24px 16px;color:#fff;background:${ground}`;
     const sound = [
+      // A sum under every column, and a name that only begins with the word.
+      `<div class="scroll" style="width:300px"><table><tr><td>Tea${months}<tr><td>Rope${months}<tr><td>Total${months}</table></div>`,
+      `<div class="scroll" style="width:200px"><table><tr><td class="n">TotalEnergies<td class="n">€61.20<td class="n">1.2%</table></div>`,
+      `<div class="card" style="position:relative"><span style="position:absolute;top:4px;font-size:40px;opacity:0.06">DRAFT</span><p style="position:relative">Invoice for the harbour</p></div>`,
+      `<div style="position:relative;height:120px"><div style="${at(0, 0, "linear-gradient(#246,#357)")}">Everyday account 4412</div><div style="${at(10, 8, "linear-gradient(#642,#753)")}">Savings account 9920</div></div>`,
+      `<div class="card cut" style="padding:0"><div style="width:520px;padding:20px;transform:scale(0.5);transform-origin:0 0"><h2>Report</h2><p>${LONG}</p><p>${LONG}</p></div></div>`,
+      `<div class="card cut" style="position:relative"><p style="margin:0">${LONG}</p><div style="position:absolute;inset:auto 0 0;height:40px;background:linear-gradient(transparent,#fff)"></div></div>`,
+      `<div class="card scroll" style="font-family:monospace;white-space:nowrap"><div>2026-12-25 10:00 server request finished path=/api/orders status=200</div></div>`,
+      `<div style="display:grid;grid-template-columns:repeat(12,1fr);max-width:320px"><div style="grid-column:3/5;height:24px;background:#cde;white-space:nowrap">Design of the pier</div></div>`,
+      `<div style="width:300px;max-width:100%;box-sizing:border-box;height:28px;padding:3px;background:#eee"><div style="width:64px;height:22px;background:#9cf;white-space:nowrap">Storage, 12 of 64 GB</div></div>`,
+      `<div style="position:relative;height:60px;width:140px"><div style="position:absolute;inset:4px 0 auto;height:28px;overflow:hidden;background:#cde">Meeting with the harbour master about the pier</div></div>`,
       `<div class="scroll"><table><tr>${wide}<tr>${wide}<tr>${wide}</table></div>`,
       order("Chair with a headrest", "$1,608.70"),
       `<div class="scroll" style="display:flex;gap:12px">${`<section class="card" style="flex:none"><h2>Open</h2><p>12 items</p></section>`.repeat(6)}</div>`,
