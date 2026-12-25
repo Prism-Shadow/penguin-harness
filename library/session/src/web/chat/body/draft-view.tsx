@@ -57,7 +57,6 @@ import {
   toastApiError,
   useAuth,
   useMachines,
-  usePaneFocus,
   useProject,
   useSessions,
 } from "@prismshadow/penguin-web/internal";
@@ -167,6 +166,7 @@ export function DraftView({
   models,
   draftId,
   composerRef: pageComposerRef,
+  ownsDocks,
   onWorkspaceChange,
   onAgentChange,
 }: {
@@ -184,12 +184,13 @@ export function DraftView({
    * Files panel's references) reaches this draft's composer as it reaches a live Session's.
    */
   composerRef?: RefObject<ComposerControl | null>;
+  /** Whether the docks on screen are this draft's (main-chat-routing.tsx). */
+  ownsDocks: boolean;
   /** The Workspace picked here ("" = a temporary one) and its machine, for the Files panel. */
   onWorkspaceChange?: (path: string, machineId: string | null) => void;
   /** The resolved draft owner, including the machine whose Agent list was used. */
   onAgentChange?: (agentId: string | null, machineId: string | null) => void;
 }) {
-  const paneFocused = usePaneFocus();
   const navigate = useNavigate();
   const location = useLocation();
   const { agents: localAgents, setCurrentAgentId, currentProject } = useProject();
@@ -263,14 +264,14 @@ export function DraftView({
   // chosen here is still theirs (the Files panel, the sidebar's "browse files"). "" is the
   // temporary Workspace, whose directory the server only creates with the Session.
   useEffect(() => {
-    if (!paneFocused) return;
+    if (!ownsDocks) return;
     setDockConversation({
       sessionId: null,
       workspace: workspace || null,
       machineId: workspaceMachine,
     });
     onWorkspaceChange?.(workspace, workspaceMachine);
-  }, [paneFocused, workspace, workspaceMachine, onWorkspaceChange]);
+  }, [ownsDocks, workspace, workspaceMachine, onWorkspaceChange]);
   /**
    * The approval mode the person picked, here or in an earlier visit; null while nobody has, and
    * the Project's pin or the target server's default preset decides (draft-permission.ts).

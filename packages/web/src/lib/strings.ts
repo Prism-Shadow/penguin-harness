@@ -584,6 +584,8 @@ export const zh = {
     title: "终端",
     /** Starts another shell: the terminal panel's "+" and the standalone /terminal page's button. */
     newShell: "新建终端",
+    /** The terminal panel when the shell it showed ended while the app was closed or restarted. */
+    shellEnded: "之前打开的终端已经结束",
     /** The terminal panel's name: its dock tab, its "+" menu row, picker row and launcher entry. */
     shellEntry: "命令行终端",
     /** The terminal panel's strip of shells, for assistive technology. */
@@ -1460,6 +1462,8 @@ export const zh = {
     recent: "最近使用",
     /** The grid's own section, under the recent row. */
     allApps: "全部应用",
+    /** An app's tab in a conversation's panel, when the App Center no longer lists the app. */
+    appGone: "应用中心里现在没有这个应用，它可能已被删除或隐藏。",
     /** Machines whose apps could not be read just now: what they last showed stays on the grid. */
     machinesOffline: (names: string) => `暂时无法连接：${names}。已缓存的内容仍可查看。`,
     /**

@@ -507,6 +507,7 @@ export const en: Strings = {
     title: "Terminal",
     /** Starts another shell: the terminal panel's "+" and the standalone /terminal page's button. */
     newShell: "New terminal",
+    shellEnded: "The terminal that was open here has ended",
     /** The terminal panel's name: its dock tab, its "+" menu row, picker row and launcher entry. */
     shellEntry: "Terminal",
     /** The terminal panel's strip of shells, for assistive technology. */
@@ -1349,6 +1350,7 @@ export const en: Strings = {
     recent: "Recently used",
     /** The grid's own section, under the recent row. */
     allApps: "All apps",
+    appGone: "This app is not in the App Center now. It may have been removed or hidden.",
     /** Machines whose apps could not be read just now: what they last showed stays on the grid. */
     machinesOffline: (names: string) =>
       `Currently unreachable: ${names}. Cached items are still visible.`,
