@@ -7,8 +7,8 @@
  *   the form and in the kept draft.
  * - Given nothing typed since, or the dialog left closed, then the draft of the created one is gone.
  */
-import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
-import { createElement as h, useState } from "react";
+import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi, type Mock } from "vitest";
+import { createElement as h, useState, type ComponentProps } from "react";
 import { CompanyProvider } from "@prismshadow/penguin-library-organization/web/company/company-state";
 import { CreateOrganizationDialog } from "@prismshadow/penguin-library-organization/web/company/org-dialogs";
 import { setActiveStrings, zh } from "../src/lib/strings";
@@ -19,7 +19,7 @@ import { click, field, run, type, unmountAll, waitFor } from "./helpers/dom";
 import { json } from "./helpers/fetch";
 
 let reopen: () => void;
-let created: ReturnType<typeof vi.fn>;
+let created: Mock<ComponentProps<typeof CreateOrganizationDialog>["onCreated"]>;
 let answer: () => void;
 
 function Dialog() {
