@@ -353,7 +353,7 @@ const manage: MapNodeInput[] = [
     "machines",
     "manage",
     t("远程机器", "Machines"),
-    t("在别的电脑上运行", "Run on other computers"),
+    t("在别的电脑上运行", "On other computers"),
     {
       more: t(
         "实验室的服务器、有显卡的主机，只要能通过 SSH 登录，就可以连上。之后在那边做的事，和在本地做一样看、一样聊。\n\n连接机器要用管理员账号。自己一个人用时，管理员就是你。",
@@ -1009,7 +1009,7 @@ const core: MapNodeInput[] = [
     ),
   ),
 
-  capability("model", "core", t("模型库", "Model"), t("接入各家模型", "Any model, your own key"), {
+  capability("model", "core", t("模型库", "Model"), t("接入各家模型", "Any model, your key"), {
     more: t(
       "模型是 AI 的大脑，由 DeepSeek、OpenAI、Google 这样的公司提供。大多数公司会给你一个密钥：一长串字符，像密码一样。在那家公司的网站上注册后就能领到，复制过来便能用。\n\nTokenDance 和 Penguin Go 不用找密钥：点「连接」，登录就行。装在自己电脑上的模型也可以接。\n\n能力强的通常也更贵。小事选便宜的就好，对话进行到一半也能换。",
       "A model is the brain of the AI, offered by companies such as OpenAI, Google and DeepSeek. Most of them give you a key: a long code that works like a password. You get it on the company's own website once you have signed up, and copy it here.\n\nTokenDance and Penguin Go need no key from you: select Connect and sign in. A model on your own computer works too.\n\nThe most capable ones usually cost more. Take a cheaper one for small jobs, and change it in the middle of a chat if you like.",
