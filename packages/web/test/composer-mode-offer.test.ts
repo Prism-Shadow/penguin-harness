@@ -10,11 +10,14 @@
  * - Given the install refused, the reason is toasted, the mode stays off and is still offered.
  * - Given the library answers while the menu is open, the menu keeps the rows it opened with, and
  *   lists the mode the next time.
+ * - Given a page load after one that knew the mode, the menu lists it before the server answers;
+ *   told meanwhile that it is gone, the open menu greys its row and leaves it out the next time.
  * - A mode's icon is read once the mode is known, before the menu is opened.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { toastStore } from "@prismshadow/penguin-ui";
 import type { PluginItem } from "@prismshadow/penguin-server/api";
+import { resetReadStores } from "../src/lib/read-store";
 import { S } from "../src/lib/strings";
 import {
   button,
@@ -159,39 +162,75 @@ describe("a composer mode the Agent lacks", () => {
     expect(planRow()?.textContent?.endsWith(S.chat.switchInstall)).toBe(true);
   });
 
-  it("does not come into a menu that is open: it is there the next time", async () => {
-    let answerLibrary = () => {};
-    const held = new Promise<void>((resolve) => (answerLibrary = resolve));
+  /** A server that has the mode's plugin or not, and whose answers wait while a test holds them. */
+  function heldWorld() {
+    const server = { has: true, held: Promise.resolve() };
     draftWorld({
       extra: ({ method, path }) => {
         if (method !== "GET") return undefined;
+        const answer = (body: object) => server.held.then(() => json(body));
         if (path === "/api/plugins")
-          return held.then(() =>
-            json({ groups: [{ id: "other", title: "Other", plugins: [PLAN] }] }),
-          );
+          return answer({
+            groups: [{ id: "other", title: "Other", plugins: server.has ? [PLAN] : [] }],
+          });
         if (path.endsWith("/plugins"))
-          return json({
+          return answer({
             skills: [],
-            hooks: [{ name: "plan", description: "", version: "", events: ["user_prompt"] }],
+            hooks: server.has
+              ? [{ name: "plan", description: "", version: "", events: ["user_prompt"] }]
+              : [],
             mcpServers: [],
             workbenches: [],
           });
         return undefined;
       },
     });
+    /** Holds the answers from now on; the call it returns lets them go. */
+    const hold = () => {
+      let release = () => {};
+      server.held = new Promise<void>((resolve) => (release = resolve));
+      return async () => {
+        release();
+        for (let i = 0; i < 20; i++) await settle();
+      };
+    };
+    return { server, hold };
+  }
+  const rows = () => document.querySelectorAll('[role="menu"] [role^="menuitem"]').length;
+
+  it("does not come into a menu that is open: it is there the next time", async () => {
+    const release = heldWorld().hold();
     await mountComposer();
     await click(button(S.chat.plusMenu));
-    const rows = () => document.querySelectorAll('[role="menu"] [role^="menuitem"]').length;
     const before = rows();
     expect(before).toBeGreaterThan(0);
-    answerLibrary();
-    // The composer knows the mode by now: its slash menu would list it.
-    for (let i = 0; i < 20; i++) await settle();
+    await release();
     expect(rows()).toBe(before);
     await click(button(S.chat.plusMenu));
     await click(button(S.chat.plusMenu));
     expect(planRow()).toBeDefined();
     expect(rows()).toBe(before + 1);
+  });
+
+  it("is in the menu at once after a reload, and keeps its row when the server takes it away", async () => {
+    const { server, hold } = heldWorld();
+    await openPlusMenu();
+    const before = rows();
+    await unmountAll();
+    resetReadStores();
+
+    const release = hold();
+    server.has = false;
+    await mountComposer();
+    await click(button(S.chat.plusMenu));
+    expect(planRow()?.getAttribute("aria-disabled")).not.toBe("true");
+    expect(rows()).toBe(before);
+    await release();
+    expect(rows()).toBe(before);
+    expect(planRow()?.getAttribute("aria-disabled")).toBe("true");
+    await click(button(S.chat.plusMenu));
+    await click(button(S.chat.plusMenu));
+    expect(planRow()).toBeUndefined();
   });
 
   it("has its icon read before the menu is opened", async () => {

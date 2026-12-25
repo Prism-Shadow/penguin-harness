@@ -652,10 +652,13 @@ function PlusMenu({
 }) {
   // The entry picked: closed without one, the menu gives the keyboard back to its button.
   const pickedRef = useRef<PlusMenuItem | null>(null);
-  // The modes it opened with: one that is known later is there the next time, since a menu that
-  // grows moves its rows from under the pointer.
-  const [openedWith, setOpenedWith] = useState<readonly string[] | null>(null);
-  const shownModes = modes.filter((mode) => openedWith === null || openedWith.includes(mode.key));
+  // The modes it opened with keep their rows while it is open, since a row that comes or goes moves
+  // the others from under the pointer: one that is known later is there the next time, and one that
+  // is gone meanwhile can't be picked any more.
+  const [openedWith, setOpenedWith] = useState(modes);
+  const shownModes = openedWith.map(
+    (was) => modes.find((mode) => mode.key === was.key) ?? { ...was, disabled: true },
+  );
   // A pick closes the menu as it acts: an upload entry opens the file dialog, which must happen
   // inside the click.
   const row = (item: PlusMenuItem) => {
@@ -701,7 +704,7 @@ function PlusMenu({
       onOpenChange={(open) => {
         if (!open) return;
         pickedRef.current = null;
-        setOpenedWith(modes.map((mode) => mode.key));
+        setOpenedWith(modes);
       }}
     >
       <ToolbarTip label={S.chat.plusMenu}>
