@@ -12,6 +12,7 @@ export { usePresence, useSwapAnimation, fadeIn, fadeOut, holdClip, panelFadeThro
 export { moveFocusInGrid } from "./lib/grid-focus"
 export { useDrag, type DragHandlers, type DragOptions, type DragOver, type DragSource, type DragSettle } from "./lib/drag"
 export { DragRoom, type RoomSpot } from "./lib/drag-room"
+export { useReorder, type ReorderMove, type ReorderOptions } from "./lib/reorder"
 export { EscapeStep } from "./lib/escape-step"
 export { PageOverlays, PageOverlaysProvider, useCloseWithPage } from "./lib/page-overlays"
 export { mouseInHand, useFieldReturnFocus } from "./lib/return-focus"

@@ -412,6 +412,16 @@
     opacity: 0;
   }
 
+  /* The place a dragged thing left, and the one it would take: quiet, with nothing in it. */
+  [data-lifted] {
+    border-radius: var(--drag-place-radius, var(--radius-md));
+    background: oklch(from var(--foreground) l c h / 0.035);
+
+    & > * {
+      opacity: 0;
+    }
+  }
+
   /* MARK: Destination Grid (destination-grid.tsx): two columns at least, more from 10rem each. */
   .pk-destination-grid {
     display: grid;
@@ -427,16 +437,7 @@
     display: grid;
     grid-template-columns: 100%;
     min-width: 0;
-  }
-
-  /* The place a dragged card left, and the one it would take: quiet, with nothing in it. */
-  .pk-destination-item[data-lifted] {
-    border-radius: var(--radius-3xl);
-    background: oklch(from var(--foreground) l c h / 0.035);
-
-    & > .pk-destination-card {
-      opacity: 0;
-    }
+    --drag-place-radius: var(--radius-3xl);
   }
 
   /* The brightest surface there is (`--tile`), a hairline and a wide, faint shadow: the card lies on

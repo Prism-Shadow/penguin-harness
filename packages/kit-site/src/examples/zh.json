@@ -2679,7 +2679,6 @@
  "Show the model on replies": "在回复上显示模型",
  "Applies on this device only.": "只对这台设备生效。",
  "Each reply names the model that wrote it.": "每条回复标出写它的模型。",
- "Composer": "输入框",
  "Release bot": "发版机器人",
  "Daily budget (USD)": "每日预算（美元）",
  "The Agent stops for the day once it spends its budget.": "预算用完后，Agent 当天停止工作。",
@@ -2705,6 +2704,12 @@
  "Requests": "请求数",
  "12 in the last hour": "最近一小时 12 次",
  "10 in the last hour": "最近一小时 10 次",
+<<<<<<< HEAD
+ "Fix the login redirect": "修复登录跳转",
+ "Weekly cost report": "每周费用报告",
+ "Rename the plugin folder": "重命名插件文件夹",
+ "Draft the release notes": "起草发布说明"
+=======
  "All documents": "全部文档",
  "Session list plan": "会话列表方案",
  "Version history": "历史版本",
@@ -2722,4 +2727,5 @@
  "(you)": "（你）",
  "@Ben": "@Ben",
  ", the build is green again.": "，构建恢复正常了。"
+>>>>>>> kit/drag-frames
 }

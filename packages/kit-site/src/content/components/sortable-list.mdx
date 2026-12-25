@@ -52,6 +52,16 @@ Only the handle drags, so buttons beside the label keep working.
 
 <ComponentPreview name="sortable-list-actions" />
 
+## Rows without a grip
+
+A list that is there to be read or opened, such as the conversations in a sidebar, is sorted without a grip: a press that moves takes the row. `useReorder` does that for any list you draw. A press that stays put is still a click.
+
+<ComponentPreview name="sortable-list-rows" />
+
+Give it the row a press lands on (`itemAt`), the rows it may change places with (`among`), and set the new order in `onReorder`, which says what the row now stands right before or after. The keyboard has no part in it, so the same moves belong in the row’s menu.
+
+With `elsewhere`, a row can also be let go outside the list, on something that takes it.
+
 ## Keyboard
 
 Focus an item's handle, then:
@@ -64,6 +74,18 @@ Focus an item's handle, then:
 | Escape, Tab            | -                      | Puts it back where it was        |
 
 ## API Reference
+
+### useReorder
+
+Returns `props` for the element round the list.
+
+| Option      | Type                                      | Default | Description                                                              |
+| ----------- | ----------------------------------------- | ------- | ------------------------------------------------------------------------ |
+| `itemAt`    | `(target: Element) => HTMLElement \| null` | -       | The row a press on `target` takes.                                       |
+| `among`     | `(item) => Iterable<HTMLElement>`         | -       | The rows it changes places with, itself among them, in their order.      |
+| `onReorder` | `({ item, beside, after }) => void`       | -       | It was let go right after `beside`, or right before it.                  |
+| `pictureOf` | `(item) => HTMLElement \| null`           | -       | The part the hand takes, such as the heading of a group.                 |
+| `elsewhere` | `{ onMove, onDrop, into, onEnd }`         | -       | What takes a row outside the list. `onMove` returns whether it would.     |
 
 ### SortableList
 
