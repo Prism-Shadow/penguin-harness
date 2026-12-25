@@ -9,6 +9,8 @@
  * - And a fold turned back halfway goes on from what is on screen.
  * - And a page's charts end drawn for their cards, however often the fold is turned back on its way.
  * - And in a conversation everything goes to its place once: nothing goes past it and comes back.
+ * - And somebody who has scrolled up in a conversation, a little or more, stays on the line they
+ *   read, in every frame, also where its lines wrap anew.
  * - And in a conversation the message box keeps to the messages' edge in every frame.
  * - And while a reply is being written, what comes during the slide goes along with the rest.
  * - And where a grid takes another number of columns its cards keep to their cells, none across
@@ -673,6 +675,75 @@ test("what a conversation shows goes to its place once, with no way back", async
       const { parts, off } = await page.evaluate((at) => window.__page.past(at), turnAt);
       expect.soft(parts, `${talk.name} at ${width}, ${way}`).toBeGreaterThan(10);
       expect.soft(off, `${talk.name} at ${width}, ${way}`).toEqual([]);
+    }
+  }
+});
+
+/**
+ * Presses the sidebar's button and follows one word of the first whole line in sight: how far up or
+ * down it is from where it stood, at the most in any frame, and at the end.
+ */
+const wordKept = (page) =>
+  page.evaluate(async () => {
+    const view = [...document.querySelectorAll('[data-slot="message-scroller-viewport"]')].find(
+      (el) => el.checkVisibility({ visibilityProperty: true }),
+    );
+    const from = view.getBoundingClientRect().top + 60;
+    const range = document.createRange();
+    const topOf = (node, at) => {
+      range.setStart(node, at);
+      range.setEnd(node, at + 1);
+      return range.getBoundingClientRect().top;
+    };
+    let word = null;
+    for (const p of view.querySelectorAll('[data-slot="markdown"] p')) {
+      if (p.getBoundingClientRect().bottom < from) continue;
+      const texts = document.createTreeWalker(p, NodeFilter.SHOW_TEXT);
+      for (let node = texts.nextNode(); node !== null && word === null; node = texts.nextNode())
+        for (let at = 0; at < node.length && word === null; at++)
+          if (topOf(node, at) >= from) word = [node, at];
+      if (word !== null) break;
+    }
+    const stood = topOf(...word);
+    const short = view.scrollHeight - view.scrollTop - view.clientHeight;
+    const off = [];
+    document.querySelector('[data-slot="window-nav"] button').click();
+    for (const end = performance.now() + 1200; performance.now() < end;) {
+      await new Promise((done) => requestAnimationFrame(() => setTimeout(done)));
+      off.push(Math.abs(topOf(...word) - stood));
+    }
+    return { short, frames: off.length, most: Math.max(...off), atRest: off.at(-1) };
+  });
+
+test("somebody who has scrolled up stays on their line as the sidebar folds", async ({ page }) => {
+  test.setTimeout(300_000);
+  await page.addInitScript(standInBridge, "darwin");
+  const pages = await shellPages(page, "still_talk", "password123");
+  const talk = pages.find(({ name }) => name === "conversation");
+  // At 900 px the lines wrap anew beside the open sidebar, at 1440 px they don't.
+  for (const width of [1440, 900]) {
+    await page.setViewportSize({ width, height: 860 });
+    await openShellPage(page, talk);
+    const last = page.locator('[data-slot="markdown"] p').last();
+    await expect(last).toBeVisible();
+    for (const up of [40, 400]) {
+      await foldSidebar(page, false);
+      await page.waitForTimeout(400);
+      // To the end, then up by the wheel, as a reader does.
+      await last.hover();
+      await page.mouse.wheel(0, 20_000);
+      await page.waitForTimeout(400);
+      await page.mouse.wheel(0, -up);
+      await page.waitForTimeout(600);
+      for (const way of ["folding", "unfolding"]) {
+        const { short, frames, most, atRest } = await wordKept(page);
+        const where = `${up} px up at ${width}, ${way}`;
+        if (way === "folding") expect.soft(short, `${where}: scrolled up`).toBeGreaterThan(20);
+        expect.soft(frames, `${where}: frames`).toBeGreaterThan(20);
+        expect.soft(most, `${where}: at the most`).toBeLessThanOrEqual(STILL);
+        expect.soft(atRest, `${where}: at rest`).toBeLessThanOrEqual(STILL);
+        await page.waitForTimeout(400);
+      }
     }
   }
 });
