@@ -1170,7 +1170,8 @@ test("a conversation and a folder are put in order by hand, each drawn alone", a
   await page.waitForTimeout(500);
   const stood = await places(page);
   await page.mouse.up();
-  expect(await ids()).toEqual([second, third, first]);
+  // The release's own frame is the picture's: the list hears of the drop right after it.
+  await expect.poll(ids).toEqual([second, third, first]);
   await expect(hand).toHaveCount(0);
   // The others had made room, so the drop itself moved nothing.
   expect((await places(page)).toSorted()).toEqual(stood.toSorted());
