@@ -1,4 +1,5 @@
 import { defineConfig } from "tsup";
+import { declarations } from "../../scripts/declarations.mjs";
 
 // Every subpath exported by package.json is built here into dist/ with declarations.
 export default defineConfig({
@@ -11,7 +12,6 @@ export default defineConfig({
   ],
   format: ["esm"],
   target: "node24",
-  dts: true,
-  clean: true,
+  ...declarations(),
   sourcemap: true,
 });

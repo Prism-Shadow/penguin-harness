@@ -1,6 +1,6 @@
 {
   "name": "@penguinharness/computer-use",
-  "version": "0.1.6",
+  "version": "0.1.7",
   "type": "module",
   "description": "Computer use for PenguinHarness: Agents see and operate desktop apps on macOS, Windows and Linux through their accessibility trees, with agent-desktop.",
   "keywords": [
@@ -35,6 +35,7 @@
   },
   "files": [
     "dist",
+    "!dist/metafile-*.json",
     "skills",
     "README.md",
     "THIRD-PARTY-NOTICES.md",

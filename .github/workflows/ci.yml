@@ -138,6 +138,9 @@ jobs:
             scripts/test/install-playwright-browsers.test.mjs
             scripts/test/offline-archives.test.mjs
             scripts/test/build-plugins.test.mjs
+            scripts/test/declarations.test.mjs
+            scripts/test/table-runs.test.mjs
+            scripts/test/plugin-packs.test.mjs
             scripts/test/check-native-glibc.test.mjs
             scripts/test/stage-linux-pty.test.mjs
             scripts/test/ripgrep-payload.test.mjs
@@ -350,8 +353,8 @@ jobs:
     if: needs.plan.outputs.tests == 'true'
     name: test (${{ matrix.shard }})
     runs-on: ubuntu-latest
-    # The server's declarations are most of its build (~25 s of ~26 s) and no test reads a
-    # .d.ts; typecheck and npm packaging still build them (see packages/server/tsup.config.ts).
+    # Declarations are most of a build and no test reads one; typecheck and npm packaging still
+    # build them (see scripts/declarations.mjs).
     env:
       PENGUIN_BUILD_JS_ONLY: "1"
     strategy:
