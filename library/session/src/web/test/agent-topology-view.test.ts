@@ -205,10 +205,7 @@ describe("AgentTopologyView", () => {
     );
     const nodes = rows().slice(1);
     expect(
-      nodes.map((node) => [
-        node.dataset.status,
-        node.getAttribute("aria-label")?.split(" · ")[1],
-      ]),
+      nodes.map((node) => [node.dataset.status, node.getAttribute("aria-label")?.split(" · ")[1]]),
     ).toEqual(ends.map(({ mark, word }) => [mark, word]));
   });
 });
