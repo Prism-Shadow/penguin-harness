@@ -96,14 +96,11 @@ export class AuthSessionsRepo implements AuthSessions {
   private emitRevoked(event: SessionRevokedEvent): void {
     for (const listener of [...this.revocationListeners]) {
       try {
-        const result: unknown = listener(event);
-        if (result !== null && typeof result === "object" && "then" in result) {
-          void Promise.resolve(result).catch((err) => {
-            console.error(
-              `[auth] session revocation listener failed: ${err instanceof Error ? err.message : String(err)}`,
-            );
-          });
-        }
+        void Promise.resolve(listener(event)).catch((err) => {
+          console.error(
+            `[auth] session revocation listener failed: ${err instanceof Error ? err.message : String(err)}`,
+          );
+        });
       } catch (err) {
         console.error(
           `[auth] session revocation listener failed: ${err instanceof Error ? err.message : String(err)}`,
@@ -200,18 +197,12 @@ export class AuthSessionsRepo implements AuthSessions {
    */
   deleteByUserAndVia(userId: string, via: string): void {
     const tag = assertValidAmrTag(via);
-    const rows = this.db
-      .prepare("SELECT token_hash, via FROM auth_sessions WHERE user_id = ?")
-      .all(userId) as Array<{ token_hash: string; via: string | null }>;
-    const matchingHashes = rows
-      .filter((r) => decodeSessionAmr(r.via).includes(tag))
-      .map((r) => r.token_hash);
-    if (matchingHashes.length > 0) {
-      const placeholders = matchingHashes.map(() => "?").join(", ");
-      this.db
-        .prepare(`DELETE FROM auth_sessions WHERE token_hash IN (${placeholders})`)
-        .run(...matchingHashes);
-    }
+    // SQLite GLOB is case-sensitive and `tag` is validated to [a-z0-9._-] (no GLOB metachars).
+    const sql =
+      tag === "password"
+        ? "DELETE FROM auth_sessions WHERE user_id = ? AND (via IS NULL OR via = ? OR via GLOB ? OR via GLOB ? OR via GLOB ?)"
+        : "DELETE FROM auth_sessions WHERE user_id = ? AND (via = ? OR via GLOB ? OR via GLOB ? OR via GLOB ?)";
+    this.db.prepare(sql).run(userId, tag, `${tag},*`, `*,${tag}`, `*,${tag},*`);
     this.emitRevoked({ principalId: userId, factor: tag });
   }
 }

@@ -130,8 +130,8 @@ export class AuthenticatorService implements Authenticator {
   @Use() private readonly config!: AuthConfig;
   @Use() private readonly clock!: AuthClock;
 
-  private factors: AuthFactor[] = [];
-  private tokenVerifiers: TokenVerifier[] = [];
+  private readonly factors = new Map<string, AuthFactor>();
+  private readonly tokenVerifiers = new Map<string, TokenVerifier>();
 
   get sessionTtlMs(): number {
     return this.config.authSessionTtlMs;
@@ -154,44 +154,51 @@ export class AuthenticatorService implements Authenticator {
   }
 
   registerFactor(factor: AuthFactor): void {
-    if (this.factors.some((existing) => existing.id === factor.id)) {
-      throw new Error(`Duplicate AuthFactor id: "${factor.id}".`);
+    const id = factor.id;
+    if (this.factors.has(id)) {
+      throw new Error(`Duplicate AuthFactor id: "${id}".`);
     }
-    this.factors.push(factor);
+    this.factors.set(id, factor);
   }
 
   registerTokenVerifier(verifier: TokenVerifier): void {
-    if (this.tokenVerifiers.some((existing) => existing.id === verifier.id)) {
-      throw new Error(`Duplicate TokenVerifier id: "${verifier.id}".`);
+    const id = verifier.id;
+    if (this.tokenVerifiers.has(id)) {
+      throw new Error(`Duplicate TokenVerifier id: "${id}".`);
     }
-    this.tokenVerifiers.push(verifier);
+    this.tokenVerifiers.set(id, verifier);
   }
 
   verifyRequest(credentials: RequestCredentials): VerifiedAuth | null {
     // Explicit Bearer outranks ambient cookies and fails closed on mismatch.
     if (credentials.bearer !== undefined && credentials.bearer !== null) {
       if (credentials.bearer.length === 0) return null;
-      for (const verifier of this.tokenVerifiers) {
-        if (credentials.verifierId !== undefined && verifier.id !== credentials.verifierId) {
-          continue;
-        }
+      const entries: ReadonlyArray<readonly [string, TokenVerifier]> =
+        credentials.verifierId !== undefined
+          ? (() => {
+              const matched = this.tokenVerifiers.get(credentials.verifierId);
+              return matched ? [[credentials.verifierId, matched]] : [];
+            })()
+          : [...this.tokenVerifiers.entries()];
+      for (const [registeredId, verifier] of entries) {
         const verified = verifier.verifyBearer(credentials.bearer);
         if (verified !== null) {
-          const amr = verified.amr.map((tag) => {
+          const amr: string[] = [];
+          for (const tag of verified.amr) {
             const valid = assertValidAmrTag(tag);
             if (
               RESERVED_BEARER_AMR.has(valid) ||
-              (valid === "token" && verifier.id !== LOCAL_API_TOKEN_VERIFIER_ID)
+              (valid === "token" && registeredId !== LOCAL_API_TOKEN_VERIFIER_ID)
             ) {
-              throw new Error(`TokenVerifier "${verifier.id}" returned reserved AMR "${valid}".`);
+              throw new Error(`TokenVerifier "${registeredId}" returned reserved AMR "${valid}".`);
             }
-            return valid;
-          });
+            amr.push(valid);
+          }
           return {
             principalId: verified.principalId,
             amr,
             authTime: verified.authTime,
-            verifierId: verifier.id,
+            verifierId: registeredId,
             // Bearer credentials always project to "token" in the legacy SessionVia enum so a
             // contributed verifier can never confer cookie-only privileges ("setup" / "desktop").
             via: "token",
@@ -216,7 +223,7 @@ export class AuthenticatorService implements Authenticator {
   sessionIsLive(token: string): boolean {
     const session = this.authSessions.findByTokenHash(sessionTokenHash(token));
     if (!session) return false;
-    if (Date.parse(session.expiresAt) <= this.clock.now().getTime()) return false;
+    if (!(Date.parse(session.expiresAt) > this.clock.now().getTime())) return false;
     return this.users.findById(session.userId) !== null;
   }
 
@@ -228,7 +235,7 @@ export class AuthenticatorService implements Authenticator {
     readonly factor: string;
     readonly payload: unknown;
   }): Promise<AuthOutcome> {
-    const factor = this.factors.find((f) => f.id === input.factor);
+    const factor = this.factors.get(input.factor);
     if (!factor) {
       throw new HttpError(
         400,
@@ -242,7 +249,7 @@ export class AuthenticatorService implements Authenticator {
       throw new HttpError(
         500,
         "invalid_factor_amr",
-        `Factor "${factor.id}" returned reserved AMR "${amrTag}".`,
+        `Factor "${input.factor}" returned reserved AMR "${amrTag}".`,
       );
     }
     const now = this.clock.now();
@@ -272,19 +279,16 @@ export class AuthenticatorService implements Authenticator {
   }
 
   resetThrottle(principalId: string): void {
-    for (const factor of this.factors) {
+    for (const [id, factor] of this.factors) {
       try {
-        const result: unknown = factor.resetThrottle?.(principalId);
-        if (result !== null && typeof result === "object" && "then" in result) {
-          void Promise.resolve(result).catch((err) => {
-            console.error(
-              `[auth] factor "${factor.id}" resetThrottle failed: ${err instanceof Error ? err.message : String(err)}`,
-            );
-          });
-        }
+        void Promise.resolve(factor.resetThrottle?.(principalId)).catch((err) => {
+          console.error(
+            `[auth] factor "${id}" resetThrottle failed: ${err instanceof Error ? err.message : String(err)}`,
+          );
+        });
       } catch (err) {
         console.error(
-          `[auth] factor "${factor.id}" resetThrottle failed: ${err instanceof Error ? err.message : String(err)}`,
+          `[auth] factor "${id}" resetThrottle failed: ${err instanceof Error ? err.message : String(err)}`,
         );
       }
     }
@@ -296,7 +300,7 @@ export class AuthenticatorService implements Authenticator {
     if (!session) return null;
     const now = this.clock.now();
     const expiresAt = Date.parse(session.expiresAt);
-    if (expiresAt <= now.getTime()) {
+    if (!(expiresAt > now.getTime())) {
       this.authSessions.deleteExpired(now.toISOString());
       return null;
     }
