@@ -10,6 +10,8 @@
  *   be read, or that the host has a suggestion, then a strip lies over the page: the title, the
  *   rows, the message box and the top row's buttons stand where they stood, in every frame, and the
  *   strip lies over none of them.
+ * - Given a page of Settings, then the strip touches neither the page's icon nor its first heading,
+ *   with the largest text too.
  * - Given both, then one strip is there, and it says what is broken.
  */
 import { test, expect } from "@playwright/test";
@@ -229,6 +231,68 @@ for (const width of WIDTHS)
       await expect(page.getByRole("dialog").getByText(FAULT.file)).toBeVisible();
     });
   }
+
+/** The strip and what stands around it on a Settings page, each as it is drawn: [top, bottom]. */
+const around = (page) =>
+  page.evaluate((selector) => {
+    const box = (el) => {
+      const { top, bottom } = el.getBoundingClientRect();
+      return [top, bottom];
+    };
+    const words = (el) => {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      return box(range);
+    };
+    const hero = document.querySelector("main [data-slot=settings-hero]");
+    const shapes = [...hero.querySelectorAll("svg :is(path, circle, ellipse, rect)")].filter(
+      (el) => el.getBoundingClientRect().height > 0,
+    );
+    // The browser's box of a shape leaves out the outer half of its outline.
+    const icon = Math.max(
+      ...shapes.map((el) => {
+        const { stroke, strokeWidth } = getComputedStyle(el);
+        const line = stroke === "none" ? 0 : (parseFloat(strokeWidth) * el.getScreenCTM().d) / 2;
+        return el.getBoundingClientRect().bottom + line;
+      }),
+    );
+    return {
+      strip: box(document.querySelector(selector)),
+      icon,
+      title: words(hero.querySelector("h1")),
+      next: words(document.querySelector("main [data-slot=inset-group-label]")),
+    };
+  }, CONFIG);
+
+for (const width of WIDTHS)
+  for (const textSize of ["m", "xl"])
+    test(`the strip touches neither the icon nor the first heading at ${width}, text ${textSize}`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await provisionAndLogin(page.request, userFor(`touch${width}${textSize}`), "password123");
+      await setAccountPrefs(page.request, {
+        lang: "zh",
+        themeMode: "dark",
+        textSize,
+        initialPasswordBannerDismissed: true,
+      });
+      const { projects } = await (await page.request.get(`${BASE}/api/projects`)).json();
+      const socket = await watchSocket(page);
+      heldAnswer(socket, "/api/projects", broken(projects))();
+      for (const path of ["appearance", "chat", "keyboard", "account"]) {
+        await page.goto(`${BASE}/settings/${path}`);
+        await expect(page.locator(CONFIG)).toBeVisible();
+        // The icon plays its entrance.
+        await page.waitForTimeout(1500);
+        const { strip, icon, title, next } = await around(page);
+        expect.soft(strip[0], `${path}: under the icon`).toBeGreaterThan(icon);
+        expect.soft(strip[0], `${path}: under the title`).toBeGreaterThan(title[1]);
+        // A tenth of a px is rounding.
+        expect.soft(strip[1], `${path}: over the first heading`).toBeLessThan(next[0] + 0.1);
+        if (path === "appearance") await picture(page, `touch-${width}-${textSize}`);
+      }
+    });
 
 test("what is broken comes before a suggestion, in one strip", async ({ page }) => {
   await login(page.request, ADMIN_ID, ADMIN_PASSWORD);
