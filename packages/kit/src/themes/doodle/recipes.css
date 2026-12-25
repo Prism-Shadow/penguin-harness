@@ -29,3 +29,9 @@
   :is(a, button)[aria-current="page"]:not([data-session-id], .pk-sidebar-menu-button) {
   background-color: color-mix(in srgb, var(--ui-accent) 16%, #3e3546);
 }
+
+/* The message box is told from the page by a step of colour (DESIGN.md §Elevation). This pack's cards
+   are no lighter than its page, so the box goes a step up. */
+:root[data-theme="doodle"]:not(.dark) .pk-prompt-input[data-variant="raised"] {
+  --card: white;
+}

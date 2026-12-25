@@ -4,6 +4,7 @@ import * as React from "react"
 import { cva, type VariantProps } from "class-variance-authority"
 import { incrementFlag } from "../lib/dom-flag"
 import { useComposedRefs } from "../lib/text"
+import { FOR_A_FINGER } from "../lib/control-place"
 import { cn } from "../lib/utils"
 
 import { Button } from "./button"
@@ -77,14 +78,18 @@ function scanInputGroup(children: React.ReactNode) {
 
 /**
  * `size="sm"` is the toolbar size: the height, radius and 13px text of a sm Button and a sm
- * SelectTrigger, so a row of the three sits on one line.
+ * SelectTrigger, so a row of the three sits on one line. `variant="plain"` has no edge, ground or
+ * ring, for the search row of a panel over a rule; `lg` is its height.
  */
 function InputGroup(
   allProps: React.ComponentProps<"div"> & {
-    size?: "sm" | "default"
+    size?: "sm" | "default" | "lg"
+    variant?: "default" | "plain"
+    /** At least 40px under a finger. */
+    touch?: boolean
   },
 ) {
-  const { className, size = "default", children, onFocusCapture, onBlurCapture, ...props } = allProps
+  const { className, size = "default", variant = "default", touch, children, onFocusCapture, onBlurCapture, ...props } = allProps
   const {
     hasTextarea,
     hasBlockStart,
@@ -98,6 +103,7 @@ function InputGroup(
     <div
       data-slot="input-group"
       data-size={size}
+      data-variant={variant}
       data-has-textarea={hasTextarea ? "" : undefined}
       data-has-block-start={hasBlockStart ? "" : undefined}
       data-has-block-end={hasBlockEnd ? "" : undefined}
@@ -109,6 +115,7 @@ function InputGroup(
       role="group"
       className={cn(
         "group/input-group pk-input-group relative flex w-full min-w-0 items-center outline-none data-[has-textarea]:h-auto",
+        touch && FOR_A_FINGER,
         className
       )}
       onFocusCapture={(e) => {
