@@ -22,7 +22,8 @@
  * - Hire is always pressable: on an empty form it asks for the name and hires nothing. A new
  *   employee takes only a name: the id is made from it, and the rest stands under Details, which
  *   opens when the id typed there is refused. A thinking level picked there is written to the new
- *   Agent; when that fails, the hire stands. A hire writes at once; a new Agent whose picked plugin
+ *   Agent; when that fails, the hire stands. A hire that got no answer is looked for on the chart
+ *   before the next press sends another one. A hire writes at once; a new Agent whose picked plugin
  *   runs a stdio MCP server asks first, showing the command it runs on this server, and the
  *   question's own Hire hires. Every Agent of the Project but the system Agent can be hired as it is.
  * - An employee's edit sends only the fields that changed, a budget only when it is one, and Esc
@@ -36,6 +37,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { act, createElement as h, Fragment, type ReactElement } from "react";
 
 import { MemoryRouter } from "react-router";
+import { toast } from "@prismshadow/penguin-kit";
 import { hasUnsaved } from "@prismshadow/penguin-ui";
 import type { OrgEmployeeItem, OrganizationSettings } from "@prismshadow/penguin-server/api";
 import { setActiveStrings, zh } from "../src/lib/strings";
@@ -703,6 +705,42 @@ describe("hiring", () => {
     expect(
       hires(network).map((r) => (r.body as { newAgent: { agentId: string } }).newAgent.agentId),
     ).toEqual(["docs_wren", "wren", "wren_2"]);
+  });
+
+  it.each([
+    ["had landed: it is found on the chart, not sent twice", true],
+    ["had not landed: it is sent again under the same id", false],
+  ])("after a hire without an answer that %s", async (_, landed) => {
+    const { network, onHired, onClose } = await openHire();
+    const said = vi.spyOn(toast, "success");
+    const answered = fetch;
+    let first = true;
+    vi.stubGlobal("fetch", async (input: string | URL, init: RequestInit = {}) => {
+      const path = String(input);
+      if (path.endsWith("/acme/chart")) {
+        const wren = { ...EMPLOYEE, agentId: "wren", name: "Wren" };
+        return json({ employees: landed ? [CEO, wren] : [CEO] });
+      }
+      const response = await answered(input, init);
+      if (init.method === "POST" && path.endsWith("/employees") && first) {
+        first = false;
+        throw new TypeError("Failed to fetch");
+      }
+      return response;
+    });
+    await type(field(en.company.chart.employeeName), "Wren");
+    await click(button(en.company.chart.hire));
+    // The chart behind the form is read again: they may stand there already.
+    await waitFor(() => onHired.mock.calls.length === 1);
+    expect(onClose).not.toHaveBeenCalled();
+    await waitFor(() => !button(en.company.chart.hire).disabled);
+    await click(button(en.company.chart.hire));
+    await waitFor(() => onClose.mock.calls.length === 1);
+    expect(
+      hires(network).map((r) => (r.body as { newAgent: { agentId: string } }).newAgent.agentId),
+    ).toEqual(landed ? ["wren"] : ["wren", "wren"]);
+    expect(said.mock.calls.map(([text]) => text)).toEqual([en.company.chart.hired("Wren")]);
+    said.mockRestore();
   });
 
   it("asks before a new Agent whose picked plugin runs a stdio server is hired, and the question's Hire hires", async () => {

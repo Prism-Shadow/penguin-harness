@@ -18,7 +18,7 @@
  * session pins only that session, which then no longer follows the config; the dialog says so
  * when the current desk is pinned.
  */
-import { useEffect, useId, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 
 import type { AgentModelConfigDto } from "@prismshadow/penguin-library-agent/types";
 import type {
@@ -484,7 +484,10 @@ interface HireDialogProps extends DialogPresenceProps {
   chooseManager?: boolean;
   employees: readonly OrgEmployeeItem[];
   onClose: () => void;
-  /** Somebody was hired, also when the dialog was closed before the answer came. */
+  /**
+   * Somebody was hired, or may have been (no answer came): the chart is to be read again. Called
+   * also when the dialog was closed before the answer.
+   */
   onHired: () => void;
 }
 
@@ -576,6 +579,11 @@ function HireForm({
   const [failed, setFailed] = useState<ReactNode>(undefined);
   const run = useCreateRun(() => discardUnsaved(form.scope));
   const { busy } = run;
+  /**
+   * A new employee whose hire got no answer, or a server's failure: they may stand on the chart all
+   * the same, and the next press looks there first instead of hiring them a second time.
+   */
+  const unsure = useRef<{ agentId: string; name: string } | null>(null);
   /** Hiring waits on the confirmation a new Agent's stdio MCP server asks for: the command it runs on this server. */
   const [stdioConfirmOpen, setStdioConfirmOpen] = useState(false);
   const askClose = useGuardedClose(onClose, form.scope);
@@ -633,7 +641,17 @@ function HireForm({
     const current = run.start();
     setRefused(undefined);
     setFailed(undefined);
+    /** The new employee's id this press sent last. */
+    let sent: string | null = null;
     try {
+      // Another name is another person; the one before stands on the chart if they were hired.
+      const before = unsure.current;
+      const landed =
+        source === "new" && before !== null && before.name === name.trim()
+          ? (await api.getOrgChart(projectId, orgId)).employees.find(
+              (e) => e.agentId === before.agentId,
+            )
+          : undefined;
       // The box speaks the reader's currency; the chart file holds USD.
       const budgetUsd = toStoredUsd(budget, currency);
       const about = duties.trim();
@@ -647,19 +665,20 @@ function HireForm({
       const hired =
         source === "existing"
           ? await api.hireOrgEmployee(projectId, orgId, { ...position, agentId })
-          : await ids.create(
-              (made) =>
-                api.hireOrgEmployee(projectId, orgId, {
-                  ...position,
-                  newAgent: {
-                    agentId: made,
-                    ...(name.trim() ? { name: name.trim() } : {}),
-                    ...(about ? { description: about } : {}),
-                    plugins,
-                  },
-                }),
-              current,
-            );
+          : (landed ??
+            (await ids.create((made) => {
+              sent = made;
+              return api.hireOrgEmployee(projectId, orgId, {
+                ...position,
+                newAgent: {
+                  agentId: made,
+                  ...(name.trim() ? { name: name.trim() } : {}),
+                  ...(about ? { description: about } : {}),
+                  plugins,
+                },
+              });
+            }, current)));
+      unsure.current = null;
       // The hire stands from here on: a level that can't be written is said by itself.
       let levelFailed: unknown;
       if (source === "new" && level !== "") {
@@ -696,6 +715,10 @@ function HireForm({
       }
     } catch (e) {
       const what = "an employee could not be hired";
+      // A refusal (4xx) hired nobody, and its id may be somebody else's.
+      const refusal = e instanceof ApiError && e.status >= 400 && e.status < 500;
+      if (sent !== null) unsure.current = refusal ? null : { agentId: sent, name: name.trim() };
+      if (sent !== null && !refusal) onHired();
       if (current.left) sayNotCreated(hireName, e, what);
       else (ids.refusesTyped(e) ? setRefused : setFailed)(failureNode(e, { what }));
     } finally {
