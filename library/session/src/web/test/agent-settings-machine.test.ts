@@ -32,7 +32,7 @@ import { lastAgentSettings } from "@prismshadow/penguin-library-session/web/chat
 import { ADMIN_ME } from "@prismshadow/penguin-web/test-helpers/admin-settings";
 import { socketWorld } from "@prismshadow/penguin-web/test-helpers/api-socket-world";
 import { Toaster } from "@prismshadow/penguin-kit";
-import { toastStore } from "@prismshadow/penguin-ui";
+import { hearToasts } from "@prismshadow/penguin-web/test-helpers/toasts";
 import { click, run, settle, unmountAll, waitFor } from "@prismshadow/penguin-web/test-helpers/dom";
 import {
   AGENT_ID,
@@ -128,7 +128,6 @@ const goTo = async (sessionId: string) => {
 beforeEach(async () => {
   localStorage.clear();
   drawn.length = 0;
-  toastStore.setState({ items: [] });
   away = false;
   held = { here: { level: "low", limit: 100_000 }, [MACHINE]: { level: "high", limit: 250_000 } };
   world = draftWorld({
@@ -214,9 +213,9 @@ it("shows neither value of a machine out of reach, and a change there fails", as
   expect(shown()).toEqual([THERE, "high", 250_000]);
 
   away = true;
-  toastStore.setState({ items: [] });
+  const toasts = hearToasts();
   await run(() => expect(box()!.onChangeCompactionLimit(175_000)).rejects.toThrow());
-  expect(toastStore.getState().items.map((toast) => toast.kind)).toEqual(["error"]);
+  expect(toasts.map(([kind]) => kind)).toEqual(["error"]);
   expect(shown()).toEqual([THERE, "high", 250_000]);
   expect(held).toMatchObject({ here: { limit: 100_000 }, [MACHINE]: { limit: 250_000 } });
 });

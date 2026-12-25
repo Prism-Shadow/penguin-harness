@@ -28,13 +28,14 @@ describe("chart axis ticks (d8 K1-01)", () => {
 describe("muted shapes on a hovered EntityCard (d8 K1-02, DN)", () => {
   it("lays the card's hover wash over the icon tile and secondary badges, under hover: hover", () => {
     expect(css).toMatch(
-      /@media \(hover: hover\) \{\n\s*\.pk-entity-card:has\(\.pk-entity-card-link\):hover:not\(:active\) :is\(\.pk-entity-card-media-variant-icon, \.pk-badge-variant-secondary\) \{\n\s*box-shadow: inset 0 0 0 100vmax var\(--accent\);/
+      // `--pk-wash` is set on a card with a stretched title alone (below).
+      /@media \(hover: hover\) \{\n\s*\.pk-entity-card:hover:not\(:active\) :is\(\.pk-entity-card-media-variant-icon, \.pk-badge-variant-secondary\) \{\n\s*--tw-inset-shadow: inset 0 0 0 100vmax var\(--pk-wash, transparent\);/
     )
   })
 
   it("keeps the card's own hover wash and the tile's base fill", () => {
     // The wash is an inset shadow on the card, so it fades with the shadow (motion wave, K2).
-    expect(css).toMatch(/\.pk-item\[data-interactive\] \{\n\s*@apply relative shadow-none /)
+    expect(css).toMatch(/\.pk-item\[data-interactive\] \{\n\s*@apply relative shadow-none;/)
     expect(css).toMatch(/--tw-inset-shadow: inset 0 0 0 100vmax var\(--pk-wash, transparent\);[\s\S]*?&:hover \{\n\s*--pk-wash: var\(--accent\);/)
     expect(rule(".pk-entity-card-media-variant-icon")).toContain("bg-muted")
   })
@@ -67,8 +68,17 @@ describe("work-group head focus ring (d8 K1-04)", () => {
 
   it("draws a stuck head's ring as an inset outline over its border-image fill", () => {
     const r = rule(".pk-trace-collapsible-trigger")
-    for (const c of ["data-stuck:focus-visible:ring-0", "data-stuck:focus-visible:outline-solid!", "data-stuck:focus-visible:-outline-offset-2", "data-stuck:focus-visible:outline-ring"]) {
+    for (const c of ["data-stuck:focus-visible:ring-0", "data-stuck:focus-visible:outline-solid", "data-stuck:focus-visible:-outline-offset-2", "data-stuck:focus-visible:outline-ring"]) {
       expect(r).toContain(c)
     }
+  })
+})
+
+describe("what stands at the end of a sidebar's row", () => {
+  it("goes by the row's 40px under a finger, also inside a SidebarOpenOnly", () => {
+    // The rule for a SidebarOpenOnly is the stronger one: under a finger it would put the 40px action 3px too low.
+    expect(css).toMatch(/@media not \(pointer: coarse\) \{\n\s*\[data-icon-cell\] ~ \[data-only="open"\] > :is\(\.pk-sidebar-menu-action, \.pk-sidebar-menu-badge\) \{/)
+    expect(rule(".pk-sidebar-menu-action")).toContain("pointer-coarse:top-0")
+    expect(rule(".pk-sidebar-menu-badge")).toContain("pointer-coarse:top-2.5")
   })
 })

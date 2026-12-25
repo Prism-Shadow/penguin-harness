@@ -61,11 +61,11 @@ describe("the sidebar's foot", () => {
     const says = `${S.nav.archivedChats}: ${S.chat.start.waitingCount(3)}`;
     expect(names(markup, "open")).toContain(says);
     expect(names(markup, "rail")).toContain(says);
-    expect(markup.match(/data-corner-count/g)).toHaveLength(1);
-    expect(markup.match(/data-corner-dot/g)).toHaveLength(1);
+    expect(markup.match(/data-slot=\"corner-count\"/g)).toHaveLength(1);
+    expect(markup.match(/data-slot=\"corner-dot\"/g)).toHaveLength(1);
     // A longer number would cover the small icon: the name has it.
     waiting.count = 12;
-    expect(render(true)).toMatch(/data-corner-count[^>]*>9\+</);
+    expect(render(true)).toMatch(/data-slot=\"corner-count\"[^>]*>9\+</);
     expect(names(render(true), "open")).toContain(
       `${S.nav.archivedChats}: ${S.chat.start.waitingCount(12)}`,
     );

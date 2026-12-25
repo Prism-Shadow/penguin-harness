@@ -1,0 +1,68 @@
+---
+title: Corner Mark
+description: A count, a dot or a small icon on the corner of an icon, an avatar or a tile.
+descriptionZh: "图标、头像或卡片角上的数字、圆点或小图标。"
+base: base
+component: true
+---
+
+{/* en: sha256:a677a958797c */}
+
+<ComponentPreview name="corner-mark-demo" />
+
+只在放不下文字的地方使用。旁边有文字时，用 [Badge](/docs/components/badge) 或 [Status](/docs/components/status)。
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含该组件。组件库的配置见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx showLineNumbers
+import { Button, CornerCount, CornerDot, CornerMark, StatusIcon } from "@prismshadow/penguin-kit"
+```
+
+把角标放在 `relative` 容器的最后，并在容器自己的名称里说同样的内容。
+
+```tsx showLineNumbers
+<Button variant="ghost" size="icon" className="relative" aria-label="Inbox, 3 waiting">
+  <InboxIcon />
+  <CornerCount count={3} />
+</Button>
+```
+
+## 选哪一个 \{#which-one\}
+
+- `CornerCount`：有多少项在等待。优先用它，不用打开就知道数量。
+- `CornerMark` 配 [StatusIcon](/docs/components/status)：用形状表示一种状态。
+- `CornerDot`：只表示有内容在等待，用在数字会盖住图标的地方。
+
+## 无障碍 \{#accessibility\}
+
+屏幕阅读器会跳过角标。把它表达的内容写进控件的 `aria-label` 和提示。
+
+## API 参考 \{#api-reference\}
+
+### CornerMark
+
+在页面底色的圆形底上放一个图标。
+
+| 属性 | 类型 | 默认值 | 说明 |
+| -------- | -------------------------------------------------------------- | ----------- | ---------------------- |
+| `corner` | `"top-end" \| "bottom-end"` | `"top-end"` | 所在的角。 |
+| `on` | `"box" \| "row"` | `"box"` | 在容器的角上，或在收起成图标的行里：不被圆角裁切，紧挨图标。 |
+
+### CornerCount
+
+| 属性 | 类型 | 默认值 | 说明 |
+| ------- | -------------------------- | ----------- | --------------------------------------------- |
+| `count` | `number`                   | -           | 数量。 |
+| `max`   | `number`                   | `99`        | 完整显示的最大值，超过后显示 `99+`。 |
+| `tone`  | `"neutral" \| "attention"` | `"neutral"` | 有人在找读者时用 `attention`。 |
+
+### CornerDot
+
+| 属性 | 类型 | 默认值 | 说明 |
+| ------ | -------------------------- | ----------- | ------------------------------------------------------- |
+| `tone` | `"neutral" \| "attention"` | `"neutral"` | 有人在找读者时用 `attention`。 |
+| `on`   | `"icon" \| "row"`          | `"icon"`    | 在中间图标的角上，或在收起成图标的行里，避开彩色图标。 |

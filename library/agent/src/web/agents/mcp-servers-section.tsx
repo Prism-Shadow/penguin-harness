@@ -40,11 +40,11 @@ import {
   MetaLine,
   MetaLineItem,
   Spinner,
+  toast,
 } from "@prismshadow/penguin-kit";
 import { PlugIcon } from "lucide-react";
 import { CableIcon } from "kubai-icons-react/line";
 import type { Failure } from "@prismshadow/penguin-web/internal";
-import { toastSuccess } from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
 import type { McpServerTestResponse } from "@prismshadow/penguin-server/api";
 import type { AgentConfigResponse } from "@prismshadow/penguin-library-agent/types";
@@ -206,7 +206,7 @@ export function McpServersSection({
       );
       onStored(res);
       reloadStatus();
-      toastSuccess(S.agent.savedTakesEffect);
+      toast.success(S.agent.savedTakesEffect);
       return null;
     } catch (e) {
       return failureOf(e);

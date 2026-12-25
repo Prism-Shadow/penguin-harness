@@ -27,6 +27,9 @@ import {
   FieldError,
   FileUpload,
   FileUploadTrigger,
+  Listbox,
+  ListboxOption,
+  MatchText,
   SearchInput,
   Spinner,
   cn,
@@ -380,17 +383,15 @@ export function FontDialog({
             aria-label={S.settings.fonts}
             className="min-h-20 flex-1 [@container_((max-height:11rem)_or_((max-width:24rem)_and_(max-height:17rem)))]:order-1 [@container_((max-height:11rem)_or_((max-width:24rem)_and_(max-height:17rem)))]:flex-none [@container_((max-height:11rem)_or_((max-width:24rem)_and_(max-height:17rem)))]:overflow-visible"
           >
-            <div
+            <Listbox
               ref={list}
               id={`${id}-list`}
-              // ui-allow raw-control: hundreds of fonts, of which only those in sight are drawn.
-              role="listbox"
               aria-label={words.title[kind]}
               tabIndex={rows.length > 0 ? 0 : -1}
               hidden={rows.length === 0}
               {...(at >= 0 ? { "aria-activedescendant": `${id}-${at}` } : {})}
               onKeyDown={move}
-              className="group/list outline-none"
+              className="group/list"
             >
               {group(words.kept, groups.mine, `${id}-kept`)}
               {group(words.installed, groups.device, `${id}-device`)}
@@ -407,7 +408,7 @@ export function FontDialog({
                   onPick={setPicked}
                 />
               )}
-            </div>
+            </Listbox>
             <p role="status" className="px-2.5 text-sm text-muted-foreground empty:hidden">
               {wanted !== "" && rows.length === 0 ? words.noMatch : ""}
             </p>
@@ -502,38 +503,24 @@ const FontRow = memo(function FontRow({
   selected: boolean;
   onPick: (font: FontSource) => void;
 }) {
-  const { label } = row.font;
-  const from = wanted === "" ? -1 : label.toLowerCase().indexOf(wanted.toLowerCase());
   return (
-    <div
+    <ListboxOption
       id={id}
-      // ui-allow raw-control: a line of the listbox above.
-      role="option"
       data-key={row.key}
-      aria-selected={selected}
-      aria-posinset={place}
-      aria-setsize={of}
+      selected={selected}
+      place={place}
+      of={of}
       onClick={() => onPick(row.font)}
       className={cn(
         // A row out of sight is not drawn, so its font is not read either.
-        "flex h-10 cursor-default items-center justify-between gap-3 rounded-md px-2.5 text-sm select-none scroll-my-6 [contain-intrinsic-size:auto_2.5rem] [content-visibility:auto] hover:bg-muted/50",
-        selected &&
-          "bg-highlight font-medium hover:bg-highlight group-focus-visible/list:outline-2 group-focus-visible/list:-outline-offset-2 group-focus-visible/list:outline-ring",
+        "h-10 justify-between scroll-my-6 [contain-intrinsic-size:auto_2.5rem] [content-visibility:auto]",
+        selected
+          ? "font-medium group-focus-visible/list:outline-2 group-focus-visible/list:-outline-offset-2 group-focus-visible/list:outline-ring"
+          : "hover:bg-muted/50",
       )}
     >
       <span className="min-w-0 truncate">
-        {name ??
-          (from < 0 ? (
-            label
-          ) : (
-            <>
-              {label.slice(0, from)}
-              <mark className="rounded-xs bg-ring/15 font-medium text-foreground">
-                {label.slice(from, from + wanted.length)}
-              </mark>
-              {label.slice(from + wanted.length)}
-            </>
-          ))}
+        {name ?? <MatchText match={wanted}>{row.font.label}</MatchText>}
       </span>
       <span
         aria-hidden
@@ -542,7 +529,7 @@ const FontRow = memo(function FontRow({
       >
         {sample}
       </span>
-    </div>
+    </ListboxOption>
   );
 });
 

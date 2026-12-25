@@ -8,7 +8,7 @@ Import every part from `@prismshadow/penguin-kit`. Each `##` is one component; i
 
 Code, terminal output or a diff, with an optional header, line numbers and copy button.
 
-- Exports: `CodeBlock`, `CodeBlockHeader`, `CodeBlockTitle`, `CodeBlockActions`, `CodeBlockCopyButton`, `CodeBlockContent`, `CodeBlockLine`, `CodeBlockLines`, `CodeBlockFooter`, `codeBlockVariants`, `codeBlockLineVariants`
+- Exports: `CodeBlock`, `CodeBlockHeader`, `CodeBlockTitle`, `CodeBlockActions`, `CodeBlockCopyButton`, `CodeBlockContent`, `CodeBlockLine`, `CodeBlockLines`, `CodeBlockFooter`, `CodeBlockMark`, `codeBlockVariants`, `codeBlockLineVariants`
 - Full page, every example's source inline: `/docs/components/code-block.md` on the kit site
 
 ### Usage
@@ -22,6 +22,7 @@ import {
   CodeBlockFooter,
   CodeBlockHeader,
   CodeBlockLine,
+  CodeBlockMark,
   CodeBlockTitle,
 } from "@prismshadow/penguin-kit"
 ```
@@ -53,6 +54,7 @@ CodeBlock
 ├── CodeBlockActions (floating, when there is no header)
 ├── CodeBlockContent
 │   └── CodeBlockLine
+│       └── CodeBlockMark
 └── CodeBlockFooter
 ```
 
@@ -261,11 +263,30 @@ HtmlPreview
 └── HtmlPreviewContent
 ```
 
+## Document Frame
+
+A PDF or a web page in the frame of a preview.
+
+- Exports: `DocumentFrame`
+- Full page, every example's source inline: `/docs/components/document-frame.md` on the kit site
+
+### Usage
+
+```tsx
+import { DocumentFrame } from "@prismshadow/penguin-kit"
+```
+
+```tsx
+<DocumentFrame src="/files/report.pdf" title="report.pdf" />
+```
+
+It fills the height of its parent and is at least 24rem tall.
+
 ## Find Bar
 
 Find text on a page, with a match counter and previous and next.
 
-- Exports: `FindBar`, `FindBarInput`, `FindBarControls`, `FindBarCount`, `FindBarPrevious`, `FindBarNext`, `FindBarMatchCase`, `FindBarClose`, `useFind`
+- Exports: `paintFind`, `FindBar`, `FindBarInput`, `FindBarControls`, `FindBarCount`, `FindBarPrevious`, `FindBarNext`, `FindBarMatchCase`, `FindBarClose`, `FindBarRow`, `FindBarAction`, `FindBarExtra`, `useFind`
 - Full page, every example's source inline: `/docs/components/find-bar.md` on the kit site
 
 ### Usage

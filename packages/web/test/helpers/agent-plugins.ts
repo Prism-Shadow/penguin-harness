@@ -7,6 +7,7 @@
  * tab's parts on screen.
  */
 import { createElement as h } from "react";
+import { beforeEach } from "vitest";
 import type { ReactElement } from "react";
 import type {
   AgentMcpServerItem,
@@ -15,11 +16,11 @@ import type {
   SkillMetadataItem,
   WorkbenchInfo,
 } from "@prismshadow/penguin-server/api";
-import { toastStore } from "@prismshadow/penguin-ui";
 import { AgentSettingsPage } from "@prismshadow/penguin-library-agent/web/agents/agent-settings-page";
 import { en } from "../../src/lib/strings-en";
 import { AGENT_ID, PROJECT_ID, agentServer, mountAgentApp } from "./agent-app";
 import { button, field, menuItem, run, type, waitFor } from "./dom";
+import { hearToasts } from "./toasts";
 
 export const AGENT_PATH = `/api/projects/${PROJECT_ID}/agents/${AGENT_ID}`;
 
@@ -251,7 +252,8 @@ export const deletes = (server: ReturnType<typeof agentServer>) =>
 
 /** The toasts on screen, by kind. */
 export const toasts = (kind: "success" | "error") =>
-  toastStore
-    .getState()
-    .items.filter((item) => item.kind === kind)
-    .map((item) => item.text);
+  heard.filter(([said]) => said === kind).map(([, text]) => text);
+let heard: ReturnType<typeof hearToasts> = [];
+beforeEach(() => {
+  heard = hearToasts();
+});

@@ -22,7 +22,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createElement as h } from "react";
 import { RouterProvider, createMemoryRouter, type DataRouter } from "react-router";
-import { hasUnsaved } from "@prismshadow/penguin-ui";
+import { hasUnsaved } from "@prismshadow/penguin-kit";
 import type { MeResponse, PluginConfigEntry, PluginItem } from "@prismshadow/penguin-server/api";
 import { setActiveStrings, zh } from "../src/lib/strings";
 import { en } from "../src/lib/strings-en";

@@ -335,6 +335,7 @@ export function PageArea({
           ref={ballBox}
           onPointerDownCapture={() => (heldBefore.current = document.activeElement)}
           inert={!exitFullScreen}
+          // ui-allow hand-reach, hand-forced: for the length of one change
           // Leaving, the ball fades where it stands: the page resizing under it does not slide it.
           className={`pointer-events-none absolute inset-0 ${exitFullScreen ? "" : "[&_*]:transition-none!"}`}
         >

@@ -160,7 +160,7 @@ export const zh = {
     /** The desktop window's title band: back and forward through the pages visited. */
     back: "后退",
     forward: "前进",
-    /** A fold's toggle: the UI package's words for every fold it draws (lib/ui-strings.ts). */
+    /** A fold's toggle: the UI package's words for every fold it draws (older-plugins/strings.ts). */
     collapseGroup: "折叠",
     expandGroup: "展开",
     /** Company mode's page entries (S.nav.org.<key>, the COMPANY_NAV_KEYS manifest). */
@@ -1702,6 +1702,8 @@ export const zh = {
     harnessHistory: "Harness 历史",
     /** The desktop shell's native actions, offered here because its menu bar stays hidden. */
     installCli: "安装 penguin 命令…",
+    /** Beside a sentence that already names the command (the strip over the page). */
+    installCliShort: "安装…",
     checkUpdates: "检查桌面版更新…",
     checkingUpdates: "正在检查更新…",
     openDevTools: "打开开发者工具",
@@ -2368,7 +2370,7 @@ export const zh = {
 
   /**
    * The date and time pickers' own words (the shared UI package's DateField, TimeField,
-   * DateTimeField and DateRangeField), handed to it by lib/ui-strings.ts. `locale` is what the
+   * DateTimeField and DateRangeField), handed to it by older-plugins/strings.ts. `locale` is what the
    * pickers write dates and times in and whose week and clock they follow.
    */
   datePicker: {
@@ -6846,7 +6848,7 @@ export const zh = {
     /**
      * The words around a reply's A2UI blocks (a choice, a form, steps, a callout, a diagram, a
      * chart, and the weather, clock, countdown, metrics and resources widgets), handed to the UI
-     * package that draws them (lib/ui-strings.ts). Of the four tone names, a warning is about
+     * package that draws them (older-plugins/strings.ts). Of the four tone names, a warning is about
      * loss or harm and a caution about something recoverable breaking, so the two must not read
      * as the same level.
      */
@@ -7534,10 +7536,6 @@ export const zh = {
     nextTurn: "下一轮",
     latestTurn: "最新一轮",
     topologyLabel: "调用关系",
-    zoom: "缩放",
-    zoomIn: "放大",
-    zoomOut: "缩小",
-    zoomFit: "适应窗口",
     mainSessionNote: "主对话请在对话区查看",
     empty: "这个对话还没有子 Agent",
     nodeRunning: "运行中",
@@ -8740,6 +8738,8 @@ export const zh = {
     /** A settings field's address that is none (a plugin index, say), under its box; `value` is the one refused. */
     invalidHttpUrl: (value: string) =>
       `「${value}」不是有效的地址：要以 http:// 或 https:// 开头，中间不能有空格。`,
+    /** The strip is one line high: which file and line is behind its "?" (below). */
+    projectConfigTitle: "Project 的配置文件读不出来",
     /**
      * An answer that is not the server's: no JSON came back. Something between the page and the
      * server answered in its place, and the generic failure would blame the server.

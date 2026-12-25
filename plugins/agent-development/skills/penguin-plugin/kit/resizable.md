@@ -7,6 +7,7 @@ Import from `@prismshadow/penguin-kit`: `ResizableHandle`, `ResizablePanel`, `Re
 ## Props
 
 - **ResizableHandle** `withHandle?: boolean`
+- **ResizablePanel** `sizing?: "none" | "own" | "share" | "whole"`
 
 ## Usage
 

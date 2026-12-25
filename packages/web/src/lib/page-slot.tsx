@@ -277,6 +277,7 @@ export function PageSlot({
       id={slotDomId(id)}
       data-workspace-page={id}
       data-pane={shown ? (docked ? "right" : pair ? "left" : "full") : undefined}
+      data-in-dock={shown && docked && bounds?.inRight ? "right" : undefined}
       ref={slotRef}
       className={`absolute inset-0 min-w-0 outline-none ${shown ? SLOT_ENTER : SLOT_LEAVE} ${SLOT_AT_ONCE} ${hidden ? "invisible" : ""}`}
       inert={!shown}

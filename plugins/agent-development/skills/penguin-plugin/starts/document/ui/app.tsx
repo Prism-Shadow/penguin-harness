@@ -316,7 +316,7 @@ function App() {
                         <Trash2Icon />
                       </Button>
                     </div>
-                    <div className="grid grid-cols-2 gap-2">
+                    <div className="grid grid-cols-[repeat(auto-fit,minmax(min(10rem,100%),1fr))] gap-2">
                       <Field>
                         <FieldLabel htmlFor={`count-${one.id}`}>{t.count}</FieldLabel>
                         <NumberInput

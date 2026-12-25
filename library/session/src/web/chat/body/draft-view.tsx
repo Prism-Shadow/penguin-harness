@@ -82,7 +82,7 @@ import {
   type RefObject,
 } from "react";
 import { useLocation, useNavigate } from "react-router";
-import { Alert, AlertAction, AlertDescription, Button } from "@prismshadow/penguin-kit";
+import { Alert, AlertAction, AlertDescription, Button, toast } from "@prismshadow/penguin-kit";
 import { FolderIcon, TriangleAlertIcon } from "lucide-react";
 import type {
   AgentSummary,
@@ -153,7 +153,6 @@ import { useSendWait } from "../use-send-wait";
 import { onPageLeave } from "../on-page-leave";
 import { DetailTip } from "./detail-tip";
 import { MachineFact } from "./machine-fact";
-import { toastAttention, toastError, withdrawToast } from "@prismshadow/penguin-ui";
 
 /** Coalescing window for writing body text to the cache: keystrokes are frequent, so a short batch accumulates before persisting (option changes are still written immediately). */
 const DRAFT_SAVE_DEBOUNCE_MS = 300;
@@ -998,13 +997,13 @@ export function DraftView({
    */
   const [checking, setChecking] = useState(false);
   const askAfterLost = useCallback(async () => {
-    toastAttention(S.chat.answerLost);
+    const asking = toast.warning(S.chat.answerLost);
     setChecking(true);
     const went = await arrived();
-    withdrawToast(S.chat.answerLost);
+    toast.close(asking);
     if (went || !openRef.current) return;
     setChecking(false);
-    toastError(S.chat.notArrived);
+    toast.error(S.chat.notArrived);
   }, [arrived]);
   /** The create is on its way with the permission it was given: a pick now would be lost. */
   const [creating, setCreating] = useState(false);
@@ -1178,14 +1177,13 @@ export function DraftView({
       ? S.defaultModels.composerNone
       : S.defaultModels.composerNoneMember;
   };
-  /** What the last message that did not go was said to miss: taken back once someone tries again. */
+  /** The notice of what the last message that did not go missed: closed once someone tries again. */
   const saidRef = useRef<string | null>(null);
   const sayNotSent = useCallback((text: string) => {
-    saidRef.current = text;
-    toastError(text);
+    saidRef.current = toast.error(text);
   }, []);
   const takeBackNotSent = useCallback(() => {
-    if (saidRef.current !== null) withdrawToast(saidRef.current);
+    if (saidRef.current !== null) toast.close(saidRef.current);
     saidRef.current = null;
   }, []);
   const retryDefaults = useCallback(() => {
@@ -1217,8 +1215,8 @@ export function DraftView({
         if (end === "left") {
           // Nothing was created: say so, and where the text is now that this page is gone.
           const where = userId ? whereUnsent(userId, projectId, draftId, sent) : null;
-          if (where === "new-chat") toastError(S.chat.notSentInNewChat);
-          if (where === "drafts") toastError(S.chat.notSentInDrafts);
+          if (where === "new-chat") toast.error(S.chat.notSentInNewChat);
+          if (where === "drafts") toast.error(S.chat.notSentInDrafts);
         } else if (end !== "ready") {
           sayNotSent(latestSend.current.notSentBecause());
         }

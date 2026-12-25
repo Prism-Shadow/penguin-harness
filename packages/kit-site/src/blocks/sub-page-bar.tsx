@@ -174,37 +174,34 @@ export default function SubPageBarBlock() {
             </EmptyContent>
           </Empty>
         ) : (
-          // Out by a row's own padding, so that names stand under the title.
-          <div className="-mx-3">
-            <ItemGroup>
-              {shown.map((p, i) => (
-                <React.Fragment key={p.name}>
-                  {i > 0 ? <ItemSeparator /> : null}
-                  <Item>
-                    <ItemMedia variant="icon">
-                      <PackageIcon />
-                    </ItemMedia>
-                    <ItemContent>
-                      <ItemTitle>
-                        {p.name}
-                        {p.official ? <Badge variant="secondary">{t.official}</Badge> : null}
-                      </ItemTitle>
-                      <ItemDescription>{p.detail[lang]}</ItemDescription>
-                    </ItemContent>
-                    <ItemActions>
-                      {page === "installed" ? (
-                        <Switch defaultChecked={p.on} aria-label={t.enable(p.name)} />
-                      ) : (
-                        <Button variant="outline" size="sm">
-                          {t.install}
-                        </Button>
-                      )}
-                    </ItemActions>
-                  </Item>
-                </React.Fragment>
-              ))}
-            </ItemGroup>
-          </div>
+          <ItemGroup flush>
+            {shown.map((p, i) => (
+              <React.Fragment key={p.name}>
+                {i > 0 ? <ItemSeparator /> : null}
+                <Item>
+                  <ItemMedia variant="icon">
+                    <PackageIcon />
+                  </ItemMedia>
+                  <ItemContent>
+                    <ItemTitle>
+                      {p.name}
+                      {p.official ? <Badge variant="secondary">{t.official}</Badge> : null}
+                    </ItemTitle>
+                    <ItemDescription>{p.detail[lang]}</ItemDescription>
+                  </ItemContent>
+                  <ItemActions>
+                    {page === "installed" ? (
+                      <Switch defaultChecked={p.on} aria-label={t.enable(p.name)} />
+                    ) : (
+                      <Button variant="outline" size="sm">
+                        {t.install}
+                      </Button>
+                    )}
+                  </ItemActions>
+                </Item>
+              </React.Fragment>
+            ))}
+          </ItemGroup>
         )}
       </div>
     </PageFrame>

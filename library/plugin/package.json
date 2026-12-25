@@ -330,7 +330,6 @@
     "which": "^5.0.0"
   },
   "devDependencies": {
-    "@prismshadow/penguin-ui": "workspace:*",
     "@types/react": "^19.1.0",
     "@types/react-dom": "^19.1.0",
     "@types/which": "^3.0.4",

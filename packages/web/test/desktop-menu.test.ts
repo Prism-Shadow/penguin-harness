@@ -19,7 +19,7 @@ import { createElement as h, useSyncExternalStore } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Dock, DockHeader, DockTab, DockTabList } from "@prismshadow/penguin-kit";
 import * as dock from "@prismshadow/penguin-library-session/web/dock/dock-state";
-import { popEscLayer, pushEscLayer } from "@prismshadow/penguin-ui";
+import { popEscLayer, pushEscLayer } from "../src/lib/esc-layers";
 import { onCommand, setShortcutBlocker } from "../src/lib/shortcuts/dispatcher";
 import { setHostForTests, setPlatformForTests } from "../src/lib/shortcuts/platform";
 import {

@@ -22,6 +22,7 @@ function SiteIcon({ id, glyph: Glyph }: { id: string; glyph: LucideIcon }) {
   const [failed, setFailed] = useState(false);
   if (failed) return <Glyph data-site-glyph="" aria-hidden className="text-muted-foreground" />;
   return (
+    // ui-allow hand-box: a white plate in every theme, for a picture that a site drew for white
     <span
       aria-hidden
       // The plate's white is browser.css's (`browser-site-plate`): a site's own favicon is drawn

@@ -195,9 +195,9 @@ import {
   cn,
   useCloseWithPage,
   useKitStrings,
+  toast,
 } from "@prismshadow/penguin-kit";
 // Non-visual helpers (the app's toasts).
-import { toastError, toastInfo } from "@prismshadow/penguin-ui";
 
 import {
   ChordKbd,
@@ -367,9 +367,10 @@ function ComposerChip({ chip }: { chip: StagedChip }) {
             <Button
               variant="ghost"
               size="icon-xs"
+              shape="pill"
               aria-label={chip.removeLabel}
               onClick={chip.onRemove}
-              className="size-5 rounded-full"
+              className="size-5"
             />
           }
         >
@@ -2906,11 +2907,11 @@ export function ChatInput({
     // A message names its attachments once they are uploaded: one still on its way, or one that
     // failed, is said out loud rather than sent without.
     if (tray.busy > 0) {
-      toastInfo(S.chat.attachmentsPending);
+      toast.info(S.chat.attachmentsPending);
       return;
     }
     if (tray.failed > 0) {
-      toastError(S.chat.attachmentsFailed);
+      toast.error(S.chat.attachmentsFailed);
       return;
     }
     if (running) {
@@ -3127,7 +3128,7 @@ export function ChatInput({
   const intake = (): IntakeContext => ({
     server: machineId,
     limits: uploadLimits,
-    refuse: (refusal) => toastError(refusalText(refusal)),
+    refuse: (refusal) => toast.error(refusalText(refusal)),
     quality: uploadOriginal ? "original" : "normalized",
   });
 
@@ -3150,7 +3151,7 @@ export function ChatInput({
         TEXT_ONLY_BOX.onFilesRejected();
         return;
       }
-      if (paste.refused.length > 0) toastError(S.chat.pasteRefused([...paste.refused]));
+      if (paste.refused.length > 0) toast.error(S.chat.pasteRefused([...paste.refused]));
       if (paste.files.length > 0) addDroppedFiles([...paste.files]);
       return;
     }
@@ -3164,7 +3165,7 @@ export function ChatInput({
       e.preventDefault();
       const name = longPasteFileName(new Date());
       addAttachments([new File([text], name, { type: "text/plain" })]);
-      toastInfo(S.chat.longPasteAttached(name));
+      toast.info(S.chat.longPasteAttached(name));
     }
   };
 
@@ -3186,7 +3187,7 @@ export function ChatInput({
     const { clips: heard, rest } = audio ? splitAudioClips(files) : { clips: [], rest: files };
     for (const { file, mime } of heard) tray.addAudio(file, mime);
     if (rest.length === 0) return;
-    if (goalOn) toastInfo(S.chat.dropFilesGoalHint);
+    if (goalOn) toast.info(S.chat.dropFilesGoalHint);
     else tray.addFiles(rest, intake());
   };
 
@@ -3365,8 +3366,9 @@ export function ChatInput({
           <Button
             variant="ghost"
             size="xs"
+            shape="pill"
             aria-label={goalBudgetSummary}
-            className="h-5 min-w-0 gap-1 rounded-full px-1.5 text-xs text-muted-foreground hover:text-foreground"
+            className="min-w-0 text-muted-foreground hover:text-foreground"
           />
         }
       >

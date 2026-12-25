@@ -18,12 +18,15 @@
  * - Given a waiting message, Send says it is waiting, to a screen reader too, and takes no second
  *   press.
  * - Given Enter pressed on text not saved yet, the draft holds it at once.
+ * - Given an answer that was lost, a notice says that this is being found out; it closes by itself
+ *   once it is known, and only then another says that the message did not arrive.
  * - Given the page left while a message waits, nothing is created, and one notice says it was not
  *   sent and where the text is; a prompt an AI surface composed is kept too, once it was sent.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act } from "react";
-import { toastStore } from "@prismshadow/penguin-ui";
+import { toast } from "@prismshadow/penguin-kit";
+import { hearToasts } from "@prismshadow/penguin-web/test-helpers/toasts";
 import type { ChatDefaultsDto, ModelsResponse } from "@prismshadow/penguin-server/api";
 import { S } from "@prismshadow/penguin-web/internal";
 import {
@@ -51,7 +54,7 @@ import {
   unmountAll,
   waitFor,
 } from "@prismshadow/penguin-web/test-helpers/dom";
-import { apiError } from "@prismshadow/penguin-web/test-helpers/fetch";
+import { json, apiError } from "@prismshadow/penguin-web/test-helpers/fetch";
 import {
   AGENT_ID,
   MODELS,
@@ -73,7 +76,8 @@ const DRAFT_KEY = draftKey(USER, PROJECT_ID);
 const MESSAGE = "Look at the build";
 
 const composer = () => document.querySelector("textarea")!;
-const toasts = () => toastStore.getState().items.map((t) => t.text);
+let heard: ReturnType<typeof hearToasts>;
+const toasts = () => heard.map(([, text]) => text);
 /** The text each first task carried. */
 const sentTexts = (world: DraftWorld) =>
   world.tasks().map((r) => (r.body as { input: { text?: string }[] }).input[0]?.text);
@@ -99,7 +103,7 @@ function lateDefaults() {
   return { chatDefaults: () => late, arrive: () => run(() => answer({})) };
 }
 
-beforeEach(() => toastStore.setState({ items: [] }));
+beforeEach(() => (heard = hearToasts()));
 afterEach(async () => {
   vi.useRealTimers();
   await unmountAll();
@@ -294,6 +298,33 @@ describe("a message sent before the page knows all it needs", () => {
     expect(loadDraft(DRAFT_KEY).text).not.toBe(`${MESSAGE} now`);
     await click(button(S.chat.send));
     expect(loadDraft(DRAFT_KEY).text).toBe(`${MESSAGE} now`);
+  });
+});
+
+describe("a message whose answer was lost", () => {
+  it("is being found out, and that notice closes once it is known", async () => {
+    let answer = (): void => {};
+    const known = new Promise<void>((resolve) => (answer = resolve));
+    const world = draftWorld({
+      extra: (r) =>
+        r.path.includes("/sent/") ? known.then(() => json({ keptMs: 3_600_000 })) : undefined,
+    });
+    const close = vi.spyOn(toast, "close");
+    await typed();
+    world.refuseNext("task", { status: 502, code: "not_the_server" });
+    await click(button(S.chat.send));
+    await waitFor(() => heard.length > 0, 40);
+    expect(heard).toEqual([["warning", S.chat.answerLost]]);
+    const notice = vi.mocked(toast.warning).mock.results[0]!.value;
+
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    await run(async () => {
+      answer();
+      await vi.advanceTimersByTimeAsync(3_000);
+    });
+    expect(close.mock.calls).toEqual([[notice]]);
+    expect(heard.slice(1)).toEqual([["error", S.chat.notArrived]]);
+    expect(composer().value).toBe(MESSAGE);
   });
 });
 

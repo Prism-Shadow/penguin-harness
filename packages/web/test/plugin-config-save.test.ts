@@ -30,7 +30,8 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { Fragment, createElement as h, useState, type ReactNode } from "react";
 import type { PluginConfigEntry } from "@prismshadow/penguin-server/api";
-import { hasUnsaved, toastStore } from "@prismshadow/penguin-ui";
+import { hasUnsaved } from "@prismshadow/penguin-kit";
+import { hearToasts } from "./helpers/toasts";
 import { setActiveStrings, zh } from "../src/lib/strings";
 import { en } from "../src/lib/strings-en";
 import { UnsavedPrompt } from "../src/lib/unsaved/unsaved-prompt";
@@ -151,7 +152,10 @@ async function choose(name: string): Promise<void> {
 describe("a plugin settings card", () => {
   beforeAll(() => setActiveStrings(en));
   afterAll(() => setActiveStrings(zh));
-  beforeEach(() => toastStore.setState({ items: [] }));
+  let heard: ReturnType<typeof hearToasts>;
+  beforeEach(() => {
+    heard = hearToasts();
+  });
   afterEach(async () => {
     await unmountAll();
   });
@@ -186,7 +190,7 @@ describe("a plugin settings card", () => {
     await mount(h(Page));
     await click(switchNamed("Enable"));
     expect(checked("Enable")).toBe("false");
-    expect(toastStore.getState().items.map((t) => t.kind)).toEqual(["error"]);
+    expect(heard.map(([kind]) => kind)).toEqual(["error"]);
   });
 
   it("holds Save and Reset while unchanged, and sends a cleared number box as no value", async () => {
@@ -332,7 +336,7 @@ describe("a plugin settings card", () => {
       expect(document.body.textContent).toContain(words);
       expect(document.body.textContent).not.toContain("must be an http(s) URL");
       expect(field("Note").getAttribute("aria-invalid")).toBe("true");
-      expect(toastStore.getState().items).toEqual([]);
+      expect(heard).toEqual([]);
     } finally {
       setActiveStrings(en);
     }

@@ -50,9 +50,11 @@ import {
   SectionTitle,
   Skeleton,
   Spinner,
+  toast,
+  useFormDraft,
+  useGuardedClose,
 } from "@prismshadow/penguin-kit";
 import { KeyRoundIcon, LogInIcon, PlugIcon, TerminalIcon, type LucideIcon } from "lucide-react";
-import { toastSuccess, useFormDraft, useGuardedClose } from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
 import { S, useLocale, localizedText, failureNode } from "@prismshadow/penguin-web/internal";
 import { stdioServers } from "./plugin-status";
@@ -340,7 +342,7 @@ export function McpSetUpModal({
         },
         machineId,
       );
-      toastSuccess(S.agent.savedTakesEffect);
+      toast.success(S.agent.savedTakesEffect);
       onSaved();
       onClose();
     } catch (e) {

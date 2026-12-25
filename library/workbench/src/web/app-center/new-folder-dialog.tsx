@@ -36,8 +36,9 @@ import {
   FieldLegend,
   FieldSet,
   Input,
+  useFormDraft,
+  useGuardedClose,
 } from "@prismshadow/penguin-kit";
-import { useFormDraft, useGuardedClose } from "@prismshadow/penguin-ui";
 import { ServerIcon } from "lucide-react";
 import { S } from "@prismshadow/penguin-web/internal";
 import { TileIcon } from "./app-tile";

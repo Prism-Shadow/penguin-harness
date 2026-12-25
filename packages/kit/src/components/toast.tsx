@@ -72,13 +72,21 @@ function toBaseState<Value>(state: ToastPromiseState<Value>) {
   return typeof state === "function" ? (value: Value) => one(state(value)) : one(state)
 }
 
+/** An error said again while it still stands is the same toast, whose time starts anew. */
+const sameError = ({ type, title, description }: ToastOptions) =>
+  type === "error" && typeof title === "string" && (description === undefined || typeof description === "string")
+    ? `pk-error-${title}\n${description ?? ""}`
+    : undefined
+
+const add = (options: ToastOptions) => toastManager.add({ ...options, id: options.id ?? sameError(options) })
+
 function show(title: ToastMessage, options?: ToastCallOptions) {
-  return toastManager.add({ ...toBaseOptions(options), title })
+  return add({ ...toBaseOptions(options), title })
 }
 
 function typed(type: string) {
   return (title: ToastMessage, options?: Omit<ToastCallOptions, "type">) =>
-    toastManager.add({ ...toBaseOptions(options), title, type })
+    add({ ...toBaseOptions(options), title, type })
 }
 
 let customCount = 0
@@ -87,9 +95,10 @@ let customCount = 0
  * The toast manager. Call it Sonner-style (`toast("Saved")`, `toast.success("Saved", { description,
  * duration, action: { label, onClick } })`, `toast.promise(p, { loading, success, error? })`,
  * `toast.message`, `toast.custom`, `toast.dismiss`) or use the Base UI manager methods
- * (`toast.add`, `toast.update`, `toast.close`) directly.
+ * (`toast.add`, `toast.update`, `toast.close`) directly. The same error said twice is one toast.
  */
 const toast = Object.assign(show, toastManager, {
+  add,
   message: show,
   success: typed("success"),
   error: typed("error"),

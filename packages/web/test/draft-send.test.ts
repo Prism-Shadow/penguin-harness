@@ -20,7 +20,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act } from "react";
-import { toastStore } from "@prismshadow/penguin-ui";
+import { hearToasts } from "./helpers/toasts";
 import { currentDockScope } from "@prismshadow/penguin-library-session/web/dock/dock-state";
 import { LISTING_CHANGE_DELAY_MS } from "../src/state/sessions";
 import { S } from "../src/lib/strings";
@@ -56,14 +56,17 @@ const DRAFT_KEY = draftKey(ADMIN_ME.user.userId, PROJECT_ID);
 /** The Send button's name in the active language (the locale follows the browser's). */
 const send = () => button(S.chat.send);
 
-beforeEach(() => toastStore.setState({ items: [] }));
+let heard: ReturnType<typeof hearToasts>;
+beforeEach(() => {
+  heard = hearToasts();
+});
 afterEach(async () => {
   await unmountAll();
   localStorage.clear();
   sessionStorage.clear();
 });
 
-const errorToasts = () => toastStore.getState().items.filter((t) => t.kind === "error");
+const errorToasts = () => heard.filter(([kind]) => kind === "error");
 const composer = () => document.querySelector("textarea")!;
 
 /** The draft page with `text` typed, its Send live. `onMachine` puts the Workspace on the machine. */
@@ -133,8 +136,9 @@ describe("a new conversation's first send", () => {
     const router = await draftReady("Look at the build");
     world.hold("task");
     await click(send());
-    // The server announced the new Session: the list has the row while the task is pending.
-    await waitFor(() => listedRows().includes("session-1"), 40);
+    // The server announced the new Session: the list has the row while the task is pending, once the
+    // changes it gathers for LISTING_CHANGE_DELAY_MS are in. A round takes about a millisecond.
+    await waitFor(() => listedRows().includes("session-1"), 10 * LISTING_CHANGE_DELAY_MS);
 
     world.refuseNext("task", { status: 400, code: "invalid_request" });
     // The list applies the server's deletion after its short batching window: the clock is

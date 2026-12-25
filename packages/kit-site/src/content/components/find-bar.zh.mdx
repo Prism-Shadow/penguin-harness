@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:f9105f984f45 */}
+{/* en: sha256:b8a13b4f7a83 */}
 
 <ComponentPreview
   name="find-bar-demo" frame="window"
@@ -71,8 +71,21 @@ FindBar
 
 不用 `useFind` 时，自己传入 `query`、`index`、`count` 和各个处理函数。搜索还没结束时传入 `searching`。
 
+用 `paintFind(owner, ranges, current)` 给匹配项上色，颜色与 `useFind` 相同。`owner` 是你自己的一个对象，例如某个 ref 的值：同一页上的多个搜索各自保留自己的标记。传入空列表就会清除。
+
 <ComponentPreview
   name="find-bar-custom"
+  previewClassName="h-auto"
+/>
+
+### 控件多于空间 \{#more-controls-than-room\}
+
+查找栏有自定义控件时，外面包一层 `FindBarRow`。行较短时，`fit="row"` 的控件离开，`fit="menu"` 的控件出现，例如放着同样命令的菜单。
+
+最短时，控件移到搜索词下面一行。`FindBarExtra` 是查找栏旁边的命令。
+
+<ComponentPreview
+  name="find-bar-row"
   previewClassName="h-auto"
 />
 
@@ -125,6 +138,23 @@ FindBar
 
 `FindBarControls` 里的各个控件。按钮接受 `InputGroupButton` 的属性。
 
+### FindBarRow
+
+包住查找栏的一行，按自身宽度调整，与窗口宽度无关。
+
+### FindBarAction
+
+控件区里自定义的图标按钮，接受 `InputGroupButton` 的属性。`FindBarMatchCase` 也接受 `fit`。
+
+| 属性 | 类型 | 默认值 | 说明 |
+| -------- | ----------------- | ------- | --------------------------------------------------- |
+| `active` | `boolean`         | `false` | 填充按钮，表示菜单或范围已开启。 |
+| `fit`    | `"row" \| "menu"` | -       | 放得下时留在行内，或在放不下时代替它们出现。 |
+
+### FindBarExtra
+
+查找栏旁边的命令：`icon` 是图标，文字在行较长时显示。要加 `aria-label`。
+
 ### useFind
 
 ```tsx fragment
@@ -137,3 +167,17 @@ const find = useFind(ref, { open })
 | -------- | ------------------------------- | --------------------------------------------------- |
 | `ref`    | `RefObject<HTMLElement \| null>` | 要搜索其文本的元素。 |
 | `open`   | `boolean`                       | 仅在为 `true` 时高亮。默认 `true`。 |
+
+### paintFind
+
+```tsx fragment
+paintFind(owner, ranges, current)
+```
+
+画出你自己搜索到的匹配项。浏览器没有 CSS Custom Highlight API 时什么也不画。
+
+| 参数 | 类型 | 说明 |
+| --------- | ------------------ | -------------------------------------------------------- |
+| `owner`   | `object`           | 这些匹配项属于谁。它的下一次调用会替换它们。 |
+| `ranges`  | `readonly Range[]` | 匹配项。传入空列表会清除它们。 |
+| `current` | `number`           | 当前匹配项的序号，没有时为 `-1`。 |

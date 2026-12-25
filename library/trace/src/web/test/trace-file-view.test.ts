@@ -37,7 +37,7 @@ import type {
   TraceAnalysisResponse,
   TraceTaskStats,
 } from "@prismshadow/penguin-server/api";
-import { DEFAULT_UI_STRINGS } from "@prismshadow/penguin-ui";
+import { kitStrings } from "@prismshadow/penguin-kit";
 import {
   EMPTY_FILE,
   TraceFileBody,
@@ -49,6 +49,10 @@ import {
 import { TRACE_ROUNDS_PAGE } from "@prismshadow/penguin-library-trace/web/traces/trace-rounds";
 import { traceSteps } from "../traces/trace-steps";
 import { S } from "@prismshadow/penguin-web/internal";
+
+/** What a "?" is called that explains `subject`. */
+const moreInfoAbout = (subject: string) =>
+  kitStrings.en.moreInfoAbout.replace("{subject}", subject);
 
 /** Events per synthetic round: a prompt, a request, thinking, a tool call and its output, a reply… */
 const PER_ROUND = 11;
@@ -358,7 +362,7 @@ describe("an open round's body", () => {
   it('explains the timeline behind a "?" beside its title, not in a line under it', () => {
     const analysis = analysisOf(3);
     const html = render({ analysis, expanded: [2], rounds: [readRound(analysis.tasks[2]!)] });
-    expect(rowOf(html, 2)).toContain(DEFAULT_UI_STRINGS.moreInfoAbout(S.traces.timeline));
+    expect(rowOf(html, 2)).toContain(moreInfoAbout(S.traces.timeline));
     expect(html).not.toContain(S.traces.linkHint);
   });
 });
@@ -369,11 +373,11 @@ describe("the file's numbers", () => {
     const html = render({ analysis: analysisOf(3, { cost: 0.42, costParts }), expanded: [] });
 
     for (const label of [S.common.cost, S.chat.statElapsed, S.chat.statInput]) {
-      expect(html).toContain(DEFAULT_UI_STRINGS.moreInfoAbout(label));
+      expect(html).toContain(moreInfoAbout(label));
     }
     // Three round rows are drawn, and the three marks above are every "?" on the page.
     expect(heads(html)).toBe(3);
-    expect(count(html, new RegExp(`aria-label="${DEFAULT_UI_STRINGS.moreInfo}`, "g"))).toBe(3);
+    expect(count(html, new RegExp(`aria-label="${kitStrings.en.moreInfo}`, "g"))).toBe(3);
   });
 });
 

@@ -14,7 +14,7 @@ Import from `@prismshadow/penguin-kit`: `CoveredPane`.
 import { Button, CoveredPane } from "@prismshadow/penguin-kit"
 ```
 
-```tsx
+```tsx fragment
 <CoveredPane
   className="h-64"
   cover={<Button variant="outline">Reconnect</Button>}

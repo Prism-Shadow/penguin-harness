@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:d23da5b4f864 */}
+{/* en: sha256:239d456ed330 */}
 
 <ComponentPreview name="item-demo" />
 
@@ -114,6 +114,12 @@ ItemGroup
   previewClassName="h-96"
 />
 
+### 带框的列表 \{#framed-list\}
+
+`variant="outline"` 给整个列表加一个外框，行与行之间画线，适合页面分区里的列表，或对话框里列出的名称。加上 `max-h-*` 类后，过长的列表在框内滚动。
+
+<ComponentPreview name="item-group-outline" />
+
 标题或文字下面、没有外框的列表用 `flush`。这样每行的文字和图标与标题对齐，指针下的底色向两侧伸出。`outline` 和 `muted` 条目不用它，它们自己的边已经与标题对齐；带边框的分组也不用。
 
 直接放在卡片里的列表不加它也会与文字对齐。
@@ -197,6 +203,10 @@ export function TicketRow({ onOpen }: { onOpen: () => void }) {
 ### ItemGroup
 
 把相关条目归为一组、样式一致的容器。
+
+| 属性 | 类型 | 默认值 |
+| --------- | ------------------------ | ----------- |
+| `variant` | `"default" \| "outline"` | `"default"` |
 
 ```tsx
 <ItemGroup>

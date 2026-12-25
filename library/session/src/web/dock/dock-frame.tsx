@@ -395,6 +395,18 @@ export function DockFrame({
     onFullscreenPhase,
   );
   const lifted = phase !== "docked";
+  // What the right dock does, on the row it shares with the conversation: the row's rules read it
+  // there. A `:has()` over the row would go through the whole transcript at every word. React has set
+  // the dock's own state by now and nothing is drawn yet, so the two change in one frame.
+  const onRow = position === "right" && open ? (lifted ? phase : "open") : null;
+  useLayoutEffect(() => {
+    const row = ownRoot.current?.closest<HTMLElement>("[data-dock-row]");
+    if (!row || onRow === null) return;
+    row.dataset.rightDock = onRow;
+    return () => {
+      delete row.dataset.rightDock;
+    };
+  }, [onRow]);
   const laidOutAt = useSizeKept(keptBack, open, contentSize);
   useSwapFade(boxRef, swapKey);
   // Drop `@starting-style` once the initial mount entrance finishes (or if entrance motion is
@@ -441,6 +453,7 @@ export function DockFrame({
     <Dock
       ref={setRoot}
       side={position}
+      topRow={position === "right"}
       open={open}
       onOpenChange={(next) => {
         if (!next) onHide();

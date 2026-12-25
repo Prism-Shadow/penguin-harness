@@ -1,10 +1,10 @@
 /**
- * App root component: ClipboardWriter -> CodeHighlighter -> Locale -> Theme -> Background -> Auth -> LocaleScope ->
+ * App root component: CodeHighlighter -> Locale -> Theme -> Background -> Auth -> LocaleScope ->
  * the shell's root (the router, from the booted module tree — see web-root.ts) provider
  * composition, with the app-wide overlays (toasts, tooltips, the unsaved-changes prompt)
- * beside the router. The shared UI package's copy controls get the app's clipboard
- * writer, and every code surface of the package gets the app's worker-backed code highlighter
- * (lib/highlight/code-highlight.ts).
+ * beside the router. Every code surface gets the app's worker-backed highlighter
+ * (lib/highlight/code-highlight.ts). What plugins built against the library before the kit need
+ * stands around and beside it (older-plugins/).
  * LocaleScope (a remount boundary) sits inside AuthProvider: switching language rebuilds the UI tree without
  * re-fetching auth, avoiding a full-screen white flash from RequireAuth briefly seeing user=undefined.
  * Also installs the app-wide file-drop guard: a file dropped outside the chat area — the only
@@ -19,8 +19,8 @@ import { useEffect, useLayoutEffect, type ComponentType } from "react";
 
 import { Toaster as KitToaster, TooltipHints, TooltipProvider } from "@prismshadow/penguin-kit";
 
-import { OlderPluginReports, ReportHost } from "./lib/report";
-import { ClipboardWriterProvider, CodeHighlighterProvider } from "@prismshadow/penguin-ui";
+import { ReportHost } from "./lib/report";
+import { OlderPluginBridges, OlderPluginProviders } from "./older-plugins";
 import { LocaleProvider, LocaleScope } from "./state/locale";
 import { ThemeProvider } from "./state/theme";
 import { BackgroundProvider } from "./state/background";
@@ -31,15 +31,14 @@ import { RescuePalette } from "./rescue/palette";
 import { SafeModeMarker } from "./rescue/safe-mode-marker";
 import { ErrorBoundary } from "./rescue/error-boundary";
 import { RescuePanel } from "./rescue/rescue-panel";
-import { writeClipboard } from "./lib/clipboard";
 import { DeletionLeftoversHost } from "./lib/deletion-leftovers";
 import { ReportEnvironmentSync } from "./lib/report-environment";
 import { guardWindowDragOver, guardWindowDrop } from "./lib/file-drop";
 import { highlightCode } from "./lib/highlight/code-highlight";
+import { CodeHighlighterProvider } from "./lib/highlight/use-code-layout";
 import { WindowChrome } from "./web-app/window-chrome";
 import { contentHint } from "./lib/content-hint";
 import { AppCrashBoundary } from "./lib/app-crash-boundary";
-import { AppToasts } from "./lib/app-toasts";
 import { CornerStack } from "./web-app/corner-stack";
 
 /**
@@ -72,7 +71,7 @@ export function App({
     document.body.classList.add("style-penguin");
   }, []);
   return (
-    <ClipboardWriterProvider write={writeClipboard}>
+    <OlderPluginProviders>
       <CodeHighlighterProvider highlight={highlightCode}>
         <LocaleProvider>
           <ThemeProvider>
@@ -102,7 +101,6 @@ export function App({
                     </ErrorBoundary>
                     {/* The problem report opened from a toast, a notice or a crash: one dialog. */}
                     <ReportHost />
-                    <OlderPluginReports />
                     {/* What a deletion that went through left on disk (lib/deletion-leftovers). */}
                     <DeletionLeftoversHost />
                     {/* The download window, bottom right, kept off the composer
@@ -115,10 +113,9 @@ export function App({
                     <TooltipHints resolve={contentHint} />
                     {/* The desktop window's buttons and its band's height; nothing in a browser. */}
                     <WindowChrome />
-                    {/* The one toast stack: the kit's. The app's own toasts (`toastSuccess`,
-                      `toastApiError`…) reach it through AppToasts. */}
+                    {/* The one toast stack: the kit's. */}
                     <KitToaster />
-                    <AppToasts />
+                    <OlderPluginBridges />
                   </TooltipProvider>
                 </LocaleScope>
               </AuthProvider>
@@ -126,6 +123,6 @@ export function App({
           </ThemeProvider>
         </LocaleProvider>
       </CodeHighlighterProvider>
-    </ClipboardWriterProvider>
+    </OlderPluginProviders>
   );
 }

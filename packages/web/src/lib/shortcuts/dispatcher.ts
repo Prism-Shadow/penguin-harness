@@ -91,7 +91,7 @@ let watchBlocker: ((changed: () => void) => () => void) | null = null;
 
 /**
  * Installs the predicate that suspends global commands: while a dialog or a menu is open (the
- * UI package's Esc-layer stack, `hasEscLayers`), a command must not run behind it — ⌥⌘S would
+ * app's Esc-layer stack, `hasEscLayers`), a command must not run behind it — ⌥⌘S would
  * open the sidebar search under the overlay and pull focus out of the dialog. The store stays free
  * of React and the package cannot import the app, so the entry (main.tsx) installs the predicate
  * at module scope, before the mount. `"menu"` holds back every command, the ones that open over a

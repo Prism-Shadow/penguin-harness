@@ -47,7 +47,6 @@
 import { createElement as h } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PluginItem } from "@prismshadow/penguin-server/api";
-import { toastStore } from "@prismshadow/penguin-ui";
 import { PluginsPage } from "@prismshadow/penguin-library-plugin/web/plugins-page";
 import { api, formatBytes, setActiveStrings, zh, en } from "@prismshadow/penguin-web/internal";
 import {
@@ -128,7 +127,6 @@ const GPU: FakeMachine = {
 describe("the Plugins sub-page of an Agent's settings", () => {
   beforeEach(() => {
     setActiveStrings(en);
-    toastStore.setState({ items: [] });
   });
   afterEach(async () => {
     vi.restoreAllMocks();
@@ -293,7 +291,6 @@ describe("the Plugins sub-page of an Agent's settings", () => {
     expect(dataDeletes(kept.server)).toEqual([[`${AGENT_PATH}/plugins/charts`, null]]);
     expect(toasts("success")[0]).toContain(en.agentPlugins.keptDataToast);
     await unmountAll();
-    toastStore.setState({ items: [] });
 
     const gone = await openAgentPlugins({ workbenchData: data });
     await pressRowMenu("Charts", en.skills.uninstall);
@@ -303,7 +300,7 @@ describe("the Plugins sub-page of an Agent's settings", () => {
     await click(buttonIn(topDialog(), en.skills.uninstall));
     await waitFor(() => findPluginRow("Charts") === null);
     expect(dataDeletes(gone.server)).toEqual([[`${AGENT_PATH}/plugins/charts`, "1"]]);
-    expect(toasts("success")[0]).not.toContain(en.agentPlugins.keptDataToast);
+    expect(toasts("success").at(-1)).not.toContain(en.agentPlugins.keptDataToast);
   });
 
   it("names a part the server could not remove, with the reason", async () => {

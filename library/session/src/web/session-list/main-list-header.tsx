@@ -158,7 +158,8 @@ export function renderMainListHeader(scope: MainSidebarState, label: string) {
           <SearchInput
             ref={searchInputRef}
             autoFocus
-            className="h-7 min-w-0 flex-1 pointer-coarse:h-10"
+            size="sm"
+            className="min-w-0 flex-1 pointer-coarse:h-10"
             value={searchQuery}
             onValueChange={setSearchQuery}
             onClear={closeSearch}

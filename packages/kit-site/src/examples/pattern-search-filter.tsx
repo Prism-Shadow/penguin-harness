@@ -57,7 +57,7 @@ function FilterChip({ label, onRemove }: { label: string; onRemove: () => void }
   return (
     <Badge variant="secondary" className="gap-1 pr-0.5">
       {label}
-      <Button variant="ghost" size="icon-xs" className="size-4 rounded-full" aria-label={`Remove the filter ${label}`} onClick={onRemove}>
+      <Button variant="ghost" size="icon-xs" shape="pill" className="size-4" aria-label={`Remove the filter ${label}`} onClick={onRemove}>
         <XIcon />
       </Button>
     </Badge>

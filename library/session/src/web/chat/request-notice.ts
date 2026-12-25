@@ -19,7 +19,6 @@
  * The provider's message is the failure details' (`RequestFailure`, the notice's 「详情」). Its
  * sentence is on the notice only where nobody can say for certain what happened.
  */
-import type { RetryAction } from "@prismshadow/penguin-ui";
 import { S } from "@prismshadow/penguin-web/internal";
 import type {
   CompactionItem,
@@ -39,6 +38,20 @@ export interface RequestRetryPresses {
   onRetryNow?: (() => void) | undefined;
   /** Stops retrying (the session abort). */
   onStop?: (() => void) | undefined;
+}
+
+/** One of the two presses a retry ladder offers. */
+export interface RetryAction {
+  label: string;
+  /**
+   * The press. A returned promise keeps it spinning until it settles; one that rejects releases
+   * the press, so a refused request can be tried again.
+   */
+  onClick: () => unknown;
+  /** Something else is in flight on this surface: the press is not taken. */
+  disabled?: boolean;
+  /** This action's own request is in flight, as the caller knows it: it spins. */
+  busy?: boolean;
 }
 
 export interface RequestNotice {

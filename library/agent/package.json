@@ -198,7 +198,6 @@
     "@prismshadow/penguin-library-session": "workspace:*",
     "@prismshadow/penguin-library-trace": "workspace:*",
     "@prismshadow/penguin-library-workspace": "workspace:*",
-    "@prismshadow/penguin-ui": "workspace:*",
     "commander": "^13.0.0",
     "fflate": "^0.8.3",
     "hono": "^4.13.24",

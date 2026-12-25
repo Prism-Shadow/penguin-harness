@@ -14,7 +14,6 @@
  */
 import { createElement as h } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ClipboardWriterProvider } from "@prismshadow/penguin-ui";
 import { AgentSettingsPage } from "@prismshadow/penguin-library-agent/web/agents/agent-settings-page";
 import { draftKey, loadDraft } from "@prismshadow/penguin-library-session/web/chat/draft-cache";
 import { setActiveStrings, zh, en } from "@prismshadow/penguin-web/internal";
@@ -44,16 +43,15 @@ const GPU: FakeMachine = { machineId: "gpu1", alias: "gpu-box", agents: [AGENT_I
 const SOURCE = "https://github.com/acme/workbenches/tree/main/kanban";
 
 /** The clipboard the copy button writes to. */
-const clipboard = vi.fn<(text: string) => Promise<boolean>>();
+const clipboard = vi.fn<(text: string) => Promise<void>>();
 
 /** The Workbenches sub-page of this Agent, on `machine` when one is named, with Import workbench open. */
 async function openImport(machine?: FakeMachine) {
   agentServer(undefined, machine !== undefined ? { machines: [machine] } : {});
   const query = machine !== undefined ? `&machine=${machine.machineId}` : "";
-  const router = await mountAgentApp(
-    h(ClipboardWriterProvider, { write: clipboard }, h(AgentSettingsPage)),
-    { at: `/agents/${AGENT_ID}?tab=workbenches${query}` },
-  );
+  const router = await mountAgentApp(h(AgentSettingsPage), {
+    at: `/agents/${AGENT_ID}?tab=workbenches${query}`,
+  });
   const action = en.workbenches.importTitle;
   await waitFor(() => hasButton(action) && !button(action).disabled);
   await click(button(action));
@@ -70,7 +68,11 @@ describe("the workbench chat import on the Workbenches sub-page", () => {
     setActiveStrings(en);
     localStorage.clear();
     clipboard.mockReset();
-    clipboard.mockResolvedValue(true);
+    clipboard.mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText: clipboard },
+    });
   });
   afterEach(async () => {
     await unmountAll();

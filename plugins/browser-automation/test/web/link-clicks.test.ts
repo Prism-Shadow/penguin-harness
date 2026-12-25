@@ -26,18 +26,11 @@ import { browserState, dispatchBrowser } from "../../src/web/browser-store";
 import { openClickedLink } from "../../src/web/link-row";
 import { isTabShown, setDockScope } from "@prismshadow/penguin-library-session/web/dock/dock-state";
 import { apiError, json, stubFetch } from "@prismshadow/penguin-web/test-helpers/fetch";
+import { hearToasts } from "@prismshadow/penguin-web/test-helpers/toasts";
 
 const HREF = "https://docs.example.test/guide?step=2";
 
-const toasts = vi.hoisted(() => [] as string[]);
-
-vi.mock("@prismshadow/penguin-ui", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@prismshadow/penguin-ui")>();
-  return {
-    ...actual,
-    toastError: (text: string) => toasts.push(`error: ${text}`),
-  };
-});
+let toasts: ReturnType<typeof hearToasts>;
 
 /** What GET /status answers on the desktop for its admin, on the built-in browser. */
 const desktopStatus = (over: Partial<BuiltinBrowserStatus> = {}): BuiltinBrowserStatus => ({
@@ -56,7 +49,7 @@ beforeEach(() => {
     name === "webview" ? HTMLElement : get(name),
   );
   localStorage.clear();
-  toasts.length = 0;
+  toasts = hearToasts();
   setDockScope("conversation-a");
   dispatchBrowser({ type: "scope", scope: "conversation-a", projectId: "p" });
   dispatchBrowser({ type: "supported", supported: true });
@@ -132,7 +125,7 @@ it("puts the stored choice back and says why when the write is refused", async (
   await setBrowserLinks("system");
   expect(browserState().links).toBe("builtin");
   expect(toasts).toHaveLength(1);
-  expect(toasts[0]).toMatch(/^error: /);
+  expect(toasts[0]![0]).toBe("error");
 });
 
 const drawn = () => renderToStaticMarkup(createElement(BrowserLinksSection));

@@ -29,7 +29,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createElement as h, type ReactElement } from "react";
 import { MemoryRouter } from "react-router";
-import { toastStore } from "@prismshadow/penguin-ui";
 import type { MachineInfo, MachinesResponse } from "@prismshadow/penguin-library-machine/contract";
 import {
   AuthProvider,
@@ -55,6 +54,7 @@ import {
 } from "@prismshadow/penguin-web/test-helpers/dom";
 import { apiError, json, stubFetch } from "@prismshadow/penguin-web/test-helpers/fetch";
 import { SignedIn } from "@prismshadow/penguin-web/test-helpers/signed-in";
+import { hearToasts } from "@prismshadow/penguin-web/test-helpers/toasts";
 
 const MACHINE = "box";
 const ALIAS = "studio";
@@ -202,11 +202,13 @@ const cover = () =>
   document.querySelector('[data-slot="covered-pane"] > [data-slot="cover"]')?.textContent ?? "";
 /** Anything that says the read failed, in the panel or as a toast. */
 const failureSaid = () => (document.body.textContent ?? "").includes(S.errors.byCode.not_connected);
-const toasts = () => toastStore.getState().items;
+/** The kinds of the toasts so far. */
+let heard: ReturnType<typeof hearToasts>;
+const toasts = () => heard.map(([kind]) => kind);
 const editor = () => document.querySelector<HTMLTextAreaElement>("textarea[aria-label]");
 
 beforeEach(async () => {
-  toastStore.setState({ items: [] });
+  heard = hearToasts();
   await setDown(false);
 });
 
@@ -307,7 +309,7 @@ describe("the Files panel while its machine is out of reach", () => {
     await waitFor(() => row("logs") !== null);
     await click(row("logs")!);
     await waitFor(() => toasts().length > 0);
-    expect(toasts().map((t) => t.kind)).toEqual(["error"]);
+    expect(toasts()).toEqual(["error"]);
     expect(covered()).toBe(false);
     await unmountAll();
 
@@ -346,7 +348,7 @@ describe("the Files panel while its machine is out of reach", () => {
     await waitFor(() => editor() === null);
     expect(files.text()).toBe("first line, edited while it drops\n");
     expect(failureSaid()).toBe(false);
-    expect(toasts().filter((t) => t.kind === "error")).toEqual([]);
+    expect(toasts()).not.toContain("error");
   });
 });
 

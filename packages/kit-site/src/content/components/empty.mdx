@@ -64,7 +64,7 @@ Empty
 
 ## Outline
 
-Use the `border` utility class to create an outline empty state.
+Use `variant="outline"` where the empty state stands for a list or a file that isn't there yet.
 
 <ComponentPreview
   name="empty-outline"
@@ -119,9 +119,10 @@ Show a load failure in place of the content, with a way to retry. Color the icon
 
 The main component of the empty state. Wraps the `EmptyHeader` and `EmptyContent` components.
 
-| Prop        | Type     | Default |
-| ----------- | -------- | ------- |
-| `className` | `string` | -       |
+| Prop        | Type                     | Default     |
+| ----------- | ------------------------ | ----------- |
+| `variant`   | `"default" \| "outline"` | `"default"` |
+| `className` | `string`                 | -           |
 
 ```tsx
 <Empty>

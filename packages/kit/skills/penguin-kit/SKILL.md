@@ -295,6 +295,7 @@ Reference: [references/data-display.md](references/data-display.md)
 - **Table** ([table](references/data-display.md#table)): Rows and columns of data, with an optional caption and footer.
 - **Data Table** ([data-table](references/data-display.md#data-table)): Sortable, filterable tables built with TanStack Table.
 - **Badge** ([badge](references/data-display.md#badge)): A small label for a status, a count or a tag.
+- **Corner Mark** ([corner-mark](references/data-display.md#corner-mark)): A count, a dot or a small icon on the corner of an icon, an avatar or a tile.
 - **Avatar** ([avatar](references/data-display.md#avatar)): A photo that falls back to a person glyph, or to a penguin for an Agent.
 - **Typography** ([typography](references/data-display.md#typography)): Styles for headings, body text, lists, quotes, tables and code.
 - **Empty** ([empty](references/data-display.md#empty)): What a list or panel shows when there’s nothing in it yet.
@@ -318,6 +319,7 @@ Reference: [references/data-display.md](references/data-display.md)
 - **Board** ([board](references/data-display.md#board)): Cards in columns, one column for each stage of a piece of work.
 - **Image** ([image](references/data-display.md#image)): An image with a loading placeholder, a failed state and a lightbox.
 - **Clamped Text** ([clamped-text](references/data-display.md#clamped-text)): Long text cut after a few lines, with Show more to read the rest.
+- **Match Text** ([match-text](references/data-display.md#match-text)): A text with the letters a search found in it marked.
 - **Truncate** ([truncate](references/data-display.md#truncate)): One line cut with an ellipsis at the end or in the middle, with the full text on hover.
 - **Keep Room** ([keep-room](references/data-display.md#keep-room)): Shows a value in the room of its widest version, so nothing beside it moves.
 
@@ -339,6 +341,7 @@ Reference: [references/overlays.md](references/overlays.md)
 
 - **Dialog** ([dialog](references/overlays.md#dialog)): A window over the page for one short task. The page behind waits until it closes.
 - **Alert Dialog** ([alert-dialog](references/overlays.md#alert-dialog)): Asks before an action that can’t be undone, and waits for an answer.
+- **Confirm Dialog** ([confirm-dialog](references/overlays.md#confirm-dialog)): One question before a step with a consequence, with its two answers.
 - **Sheet** ([sheet](references/overlays.md#sheet)): A panel that slides in from an edge, for detail or settings beside the page.
 - **Drawer** ([drawer](references/overlays.md#drawer)): A panel that slides in from an edge of the screen and swipes away.
 - **Popover** ([popover](references/overlays.md#popover)): A panel that opens from a button, for a short note or a few settings beside it.
@@ -349,6 +352,7 @@ Reference: [references/overlays.md](references/overlays.md)
 - **Context Menu** ([context-menu](references/overlays.md#context-menu)): The actions for what’s under the pointer, opened with a right-click or a long press.
 - **Menubar** ([menubar](references/overlays.md#menubar)): A desktop app’s row of window menus.
 - **Command** ([command](references/overlays.md#command)): A searchable list of actions, opened from the keyboard.
+- **Listbox** ([listbox](references/overlays.md#listbox)): The look and roles of a list that one search box drives.
 
 ### Navigation and layout
 
@@ -387,6 +391,7 @@ Reference: [references/content.md](references/content.md)
 - **Mermaid** ([mermaid](references/content.md#mermaid)): Draws a Mermaid diagram from its source, in the kit’s colors.
 - **Math Formula** ([math-formula](references/content.md#math-formula)): Typesets a TeX formula with KaTeX, inline or on its own line.
 - **HTML Preview** ([html-preview](references/content.md#html-preview)): Runs an HTML page in a sandboxed frame, with a toggle to its source.
+- **Document Frame** ([document-frame](references/content.md#document-frame)): A PDF or a web page in the frame of a preview.
 - **Find Bar** ([find-bar](references/content.md#find-bar)): Find text on a page, with a match counter and previous and next.
 - **Editable Text** ([editable-text](references/content.md#editable-text)): Text that turns into a text box in place when pressed.
 - **Citation** ([citation](references/content.md#citation)): A numbered reference in text that shows its source.

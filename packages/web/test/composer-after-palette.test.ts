@@ -17,8 +17,8 @@ vi.mock("@prismshadow/penguin-web/internal", async () => ({
   ...(await import("../src/lib/palette/palette-store")),
   usePageArrival: () => 0,
   usePaneFocus: () => true,
+  hasEscLayers: () => false,
 }));
-vi.mock("@prismshadow/penguin-ui", () => ({ hasEscLayers: () => false }));
 
 function Composer({ enabled = true }: { enabled?: boolean }) {
   const ref = useRef<HTMLTextAreaElement | null>(null);

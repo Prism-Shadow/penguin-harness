@@ -31,8 +31,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createElement as h, Fragment, useState } from "react";
 import type { OrgEmployeeItem } from "@prismshadow/penguin-server/api";
-import { toastStore } from "@prismshadow/penguin-ui";
-import { toast as kitToast } from "@prismshadow/penguin-kit";
+import { hearToasts } from "./helpers/toasts";
 import { setActiveStrings, zh } from "../src/lib/strings";
 import { en } from "../src/lib/strings-en";
 import { AgentsPage } from "@prismshadow/penguin-library-agent/web/agents/agents-page";
@@ -173,32 +172,19 @@ const orgDeletes = (server: ReturnType<typeof agentServer>) =>
     (r) => r.method === "DELETE" && r.path === `/api/projects/${PROJECT_ID}/organizations/acme`,
   );
 
-/**
- * The toasts the organization's dialogs said, in order: a success is the kit's toast, a failure
- * still the app's (toastFailure). Read through `said()` after a spy on the kit's success.
- */
-const kitSuccesses: string[] = [];
-function said(): { kind: string; text: string }[] {
-  return [
-    ...kitSuccesses.map((text) => ({ kind: "success", text })),
-    ...toastStore.getState().items.map((t) => ({ kind: t.kind, text: String(t.text) })),
-  ];
-}
+/** The toasts the organization's dialogs said, in order. */
+let heard: ReturnType<typeof hearToasts>;
+const said = () => heard.map(([kind, text]) => ({ kind, text }));
 
 describe("deleting an organization beside the Agents page", () => {
   beforeAll(() => setActiveStrings(en));
   afterAll(() => setActiveStrings(zh));
   beforeEach(() => {
-    vi.spyOn(kitToast, "success").mockImplementation(((text: unknown) => {
-      kitSuccesses.push(String(text));
-      return "";
-    }) as typeof kitToast.success);
+    heard = hearToasts();
   });
   afterEach(async () => {
     await unmountAll();
     localStorage.clear();
-    toastStore.setState({ items: [] });
-    kitSuccesses.length = 0;
     vi.restoreAllMocks();
   });
 
@@ -436,7 +422,6 @@ describe("hiring, leaving and creating beside the Agents page", () => {
   afterEach(async () => {
     await unmountAll();
     localStorage.clear();
-    toastStore.setState({ items: [] });
   });
 
   it("lists a newly hired Agent at once, as an employee whose delete is off", async () => {

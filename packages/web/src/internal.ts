@@ -53,6 +53,24 @@ export * from "./lib/context";
 export * from "./lib/default-models-request";
 export * from "./lib/model-settings-request";
 export * from "./lib/defer-after-paint";
+export {
+  hasEscLayers,
+  popEscLayer,
+  pushEscLayer,
+  useEscLayer,
+  watchEscLayers,
+} from "./lib/esc-layers";
+export { LiveSize, useLiveSize } from "./lib/live-size";
+export { usePrefersReducedMotion } from "./lib/use-reduced-motion";
+export { languageForFileName } from "./lib/highlight/code-languages";
+export { useCodeHighlighter, useCodeLayout } from "./lib/highlight/use-code-layout";
+export type { CodeHighlighter } from "./lib/highlight/highlight-options";
+export { caretAfterReplace, lineStartOffset } from "./lib/reading/caret";
+export { readCodePlace, restoreCodePlace, type CodePlace } from "./lib/reading/code-place";
+export { leaveFarTextOut } from "./lib/reading/far-blocks";
+export { bodyWithoutFrontmatter } from "./lib/reading/frontmatter";
+export { useMarkdownReader, type MarkdownReaderState } from "./lib/reading/markdown-reader";
+export { keepReadingPlace, type KeptPlace, type ReadingPlace } from "./lib/reading/reading-place";
 export * from "./lib/desktop-renderer";
 export * from "./lib/dock-panel-empty";
 export * from "./lib/failure";
@@ -94,7 +112,6 @@ export * from "./lib/status-tone";
 export * from "./lib/strings";
 export * from "./lib/system-app-notes";
 export * from "./lib/nav-note";
-export * from "./components/ui/corner-mark";
 export * from "./lib/system-apps";
 export { LucideByName } from "./lib/lucide-mark";
 export { markHueOf } from "./lib/app-mark-hue";
@@ -329,7 +346,6 @@ export {
 export { pageSessionId } from "./lib/page-layout";
 export * from "./lib/page-drop";
 export type { OpenPage } from "./lib/page-layout";
-export * from "./lib/canvas-view";
 export {
   noteSessionPressed,
   settleOverlays,
@@ -383,6 +399,7 @@ export {
   menuLinkHref,
   selectionEndAnchor,
   streamMenuContent,
+  isLongPressPointer,
 } from "./lib/selection-menu";
 export * from "./lib/server-context";
 export * from "./lib/session-activity";

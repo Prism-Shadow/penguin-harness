@@ -166,7 +166,6 @@
     "@prismshadow/penguin-library-db": "workspace:*",
     "@prismshadow/penguin-library-http": "workspace:*",
     "@prismshadow/mmsp": "^0.6.1",
-    "@prismshadow/penguin-ui": "workspace:*",
     "hono": "4.13.24",
     "react": "^19.1.0",
     "react-router": "^8.5.3",

@@ -19,8 +19,8 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
   Spinner,
+  toast,
 } from "@prismshadow/penguin-kit";
-import { toastSuccess } from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
 import { S, toastApiError } from "@prismshadow/penguin-web/internal";
 import { setPinnedBalance } from "./balance";
@@ -73,7 +73,7 @@ export function ConnectDefaultOfferConfirm({
         setPinnedBalance({ projectId, provider: offer.model.provider });
       }
       onAccepted(res.defaultModel);
-      toastSuccess(S.common.saved);
+      toast.success(S.common.saved);
       onClose();
     } catch (e) {
       toastApiError(e);

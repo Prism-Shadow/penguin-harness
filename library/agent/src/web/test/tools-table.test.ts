@@ -15,7 +15,8 @@
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createElement as h } from "react";
-import { hasUnsaved, toastStore } from "@prismshadow/penguin-ui";
+import { hasUnsaved } from "@prismshadow/penguin-kit";
+import { hearToasts } from "@prismshadow/penguin-web/test-helpers/toasts";
 import { setActiveStrings, zh, en } from "@prismshadow/penguin-web/internal";
 import { AgentSettingsPage } from "@prismshadow/penguin-library-agent/web/agents/agent-settings-page";
 import {
@@ -71,7 +72,10 @@ const tableSent = (server: ReturnType<typeof agentServer>, i: number) =>
 describe("the built-in tools", () => {
   beforeAll(() => setActiveStrings(en));
   afterAll(() => setActiveStrings(zh));
-  beforeEach(() => toastStore.setState({ items: [] }));
+  let heard: ReturnType<typeof hearToasts>;
+  beforeEach(() => {
+    heard = hearToasts();
+  });
   afterEach(async () => {
     await unmountAll();
   });
@@ -104,8 +108,8 @@ describe("the built-in tools", () => {
     const before = permission("exec_command").textContent;
     server.refuseNext(400, "invalid_config");
     await pickReadOnly("exec_command");
-    await waitFor(() => toastStore.getState().items.length > 0);
-    expect(toastStore.getState().items.map((t) => t.kind)).toEqual(["error"]);
+    await waitFor(() => heard.length > 0);
+    expect(heard.map(([kind]) => kind)).toEqual(["error"]);
     expect(permission("exec_command").textContent).toBe(before);
     expect(server.config().config.toolsBuiltin).toEqual(STORED_TOOLS);
   });

@@ -9,7 +9,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ModelRefDto } from "@prismshadow/penguin-server/api";
-import { toastError } from "@prismshadow/penguin-ui";
+import { toast } from "@prismshadow/penguin-kit";
 import { getToolBindings, patchToolBinding } from "../api/endpoints";
 import { ApiError } from "../api/client";
 import { MULTIMODAL_TOOLS_PACKAGE, type ToolBinding } from "../api/tool-types";
@@ -109,7 +109,7 @@ export function useToolBindings(
         return active.current === at;
       } catch (reason) {
         if (active.current === at) {
-          toastError(apiErrorText(reason));
+          toast.error(apiErrorText(reason));
           reload();
         }
         return false;

@@ -42,7 +42,6 @@ import type {
   PluginGroupItem,
 } from "@prismshadow/penguin-library-plugin/types";
 import type { WorkbenchInfo } from "@prismshadow/penguin-library-workbench";
-import { toastSuccess } from "@prismshadow/penguin-ui";
 import {
   Alert,
   AlertDescription,
@@ -51,6 +50,7 @@ import {
   SearchInput,
   Segmented,
   SegmentedItem,
+  toast,
 } from "@prismshadow/penguin-kit";
 import { AnvilIcon, BookOpenIcon, FishingHookIcon, LockIcon, UploadIcon } from "lucide-react";
 import * as api from "@prismshadow/penguin-web/internal";
@@ -629,7 +629,7 @@ export function PluginsTab({
             onClose={() => setImporting(null)}
             onImported={() => {
               setImporting(null);
-              toastSuccess(`${S.skills.importDoneToast}${S.agent.takesEffectSuffix}`);
+              toast.success(`${S.skills.importDoneToast}${S.agent.takesEffectSuffix}`);
               void changed();
             }}
           />
@@ -644,7 +644,7 @@ export function PluginsTab({
             onClose={() => setImporting(null)}
             onImported={() => {
               setImporting(null);
-              toastSuccess(S.hooks.importDoneToast);
+              toast.success(S.hooks.importDoneToast);
               void changed();
             }}
           />
@@ -662,7 +662,7 @@ export function PluginsTab({
               setImporting(null);
               // Its files are written either way; a load that failed says so instead of a success,
               // and offers its report.
-              if (workbench.error === null) toastSuccess(S.workbenches.importDoneToast);
+              if (workbench.error === null) toast.success(S.workbenches.importDoneToast);
               else
                 toastFailure(
                   toldFailure(

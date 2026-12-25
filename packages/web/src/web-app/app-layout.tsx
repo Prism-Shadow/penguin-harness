@@ -48,9 +48,10 @@ import {
   AlertDescription,
   AppShell,
   AppShellBody,
-  AppShellSkipLink,
   AppShellHeader,
+  AppShellSkipLink,
   Button,
+  CornerCount,
   Sidebar as KitSidebar,
   SidebarColumn,
   SidebarInset,
@@ -63,6 +64,7 @@ import {
 import { PanelLeftOpenIcon } from "kubai-icons-react/line";
 import { TriangleAlertIcon, XIcon } from "lucide-react";
 import * as api from "../api/endpoints";
+import { accountPrefsRead, noteAccountPrefs } from "../lib/account-sync/sync";
 import { nagsAboutInitialPassword } from "../lib/account-menu";
 import { useCodeFontEarly } from "../lib/code-font";
 import { useSidebarWidth } from "../lib/sidebar-width";
@@ -81,7 +83,7 @@ import { UpdateFlowOwner } from "../lib/use-update-flow";
 import { UpdateNotice } from "../components/account/update-notice";
 import { HostCommandNotice } from "./host-command-notice";
 import { ServerAwayNotice } from "./server-away-notice";
-import { ProjectConfigNotice, useConfigMended, useConfigNotice } from "./project-config-notice";
+import { ProjectConfigNotice, useConfigMended } from "./project-config-notice";
 
 import { FindBar } from "../components/find/find-bar";
 import { ShellPalette } from "./palette/shell-palette";
@@ -90,7 +92,6 @@ import { fadeIn, leaveInPlace, usePresence } from "../lib/swap-fade";
 import { ShellCard, ShellGround } from "./shell-fold";
 import { useTrafficLightsGrowth, WindowNav } from "./window-chrome";
 import { useWindowMaterial } from "./window-material";
-import { CornerCount } from "../components/ui/corner-mark";
 import { useDesktopMenu } from "./desktop-menu";
 import { ControlIcon } from "./sidebar/nav-icon";
 
@@ -286,35 +287,23 @@ function ShellLayout({ renderRoute }: LayoutProps) {
   // covers every one inside (the sidebar's `menu` anchor).
   const column = sidebar.useColumnState();
   const [changePasswordOpen, setChangePasswordOpen] = useState(false);
-  // Initial-password banner dismissal: server-persisted per user (ui_prefs). null = prefs not
-  // hydrated yet — the banner stays unrendered until the stored answer arrives, so an already
-  // dismissed banner never flashes before disappearing. Hydration only runs when the banner
-  // would show at all; unreachable prefs fail open (treated as not dismissed, banner shows).
-  const [passwordBannerDismissed, setPasswordBannerDismissed] = useState<boolean | null>(null);
-  const passwordBannerRelevant =
-    Boolean(user?.passwordIsInitial) && nagsAboutInitialPassword({ sessionVia });
-  useEffect(() => {
-    if (!passwordBannerRelevant) return;
-    let cancelled = false;
-    void api
-      .getPrefs()
-      .then((res) => {
-        if (!cancelled)
-          setPasswordBannerDismissed(res.prefs.initialPasswordBannerDismissed === true);
-      })
-      .catch(() => {
-        if (!cancelled) setPasswordBannerDismissed(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [passwordBannerRelevant]);
-  const showPasswordBanner = passwordBannerRelevant && passwordBannerDismissed === false;
+  // Whether the initial-password notice was closed is in the account (ui_prefs), which the sign-in
+  // has read before the shell is there: the notice stands from the first frame or not at all this
+  // time, and never pushes the page down later. An account that could not be read says nothing.
+  const [passwordBannerDismissed, setPasswordBannerDismissed] = useState(() => {
+    const prefs = accountPrefsRead();
+    return prefs === null || prefs.initialPasswordBannerDismissed === true;
+  });
+  const showPasswordBanner =
+    Boolean(user?.passwordIsInitial) &&
+    nagsAboutInitialPassword({ sessionVia }) &&
+    !passwordBannerDismissed;
   // It closes on its height as it fades, so the page below moves up with it (lib/swap-fade.ts).
   const passwordBannerRef = useRef<HTMLDivElement>(null);
   const passwordBannerMounted = usePresence(passwordBannerRef, showPasswordBanner);
   const dismissPasswordBanner = () => {
     setPasswordBannerDismissed(true);
+    noteAccountPrefs({ initialPasswordBannerDismissed: true });
     // Fire-and-forget: PUT /me/prefs merges shallowly; a lost write only costs persistence,
     // the banner is already hidden for this tab.
     void api.putPrefs({ initialPasswordBannerDismissed: true }).catch(() => undefined);
@@ -352,35 +341,36 @@ function ShellLayout({ renderRoute }: LayoutProps) {
     const inset = notices?.parentElement;
     if (!notices || !inset || typeof ResizeObserver === "undefined") return;
     let last = 0;
-    const observer = new ResizeObserver(() => {
+    const measure = () => {
       const height = notices.offsetHeight;
       if (height === last) return;
       last = height;
       if (height === 0) inset.style.removeProperty("--shell-notices");
       else inset.style.setProperty("--shell-notices", `${height}px`);
-    });
+    };
+    // A notice that is there from the start has its room in the first paint: the observer's first
+    // word can come a frame later.
+    if (notices.childElementCount > 0) measure();
+    const observer = new ResizeObserver(measure);
     observer.observe(notices);
     return () => observer.disconnect();
   }, []);
   const { currentProject } = useProject();
   const configMended = useConfigMended(currentProject);
-  const configNotice = useConfigNotice(currentProject);
-  const bannerMounted = passwordBannerMounted || configNotice.mounted;
-  // The phone's top bar gives its row up as the last notice starts to close, and the notice takes
+  // The phone's top bar gives its row up as the notice starts to close, and the notice takes
   // the row's height as the space over it (`closing`, lib/swap-fade.ts): both close as one, and the
   // page does not move a second time once the notice is gone.
-  const bannerShown = showPasswordBanner || configNotice.shown;
-  const closingBanner = bannerShown
+  const closingBanner = showPasswordBanner
     ? undefined
     : "max-md:in-[[data-slot=sidebar-inset][data-has-phone-bar]]:mt-12";
   // Mirror banner presence onto <html> so view-transition rules do not need :root:has(...).
   useLayoutEffect(() => {
-    if (!bannerMounted) return;
+    if (!passwordBannerMounted) return;
     document.documentElement.setAttribute("data-has-shell-banner", "");
     return () => {
       document.documentElement.removeAttribute("data-has-shell-banner");
     };
-  }, [bannerMounted]);
+  }, [passwordBannerMounted]);
   return (
     <FoldingShell
       shellRef={shellRef}
@@ -426,7 +416,7 @@ function ShellLayout({ renderRoute }: LayoutProps) {
               on `.ui-shell[data-wallpaper]`, the surfaces inside. */}
         <SidebarInset
           render={<div />}
-          data-has-banner={bannerShown ? "" : undefined}
+          data-has-banner={showPasswordBanner ? "" : undefined}
           data-phone-count={column.menuNote?.count ? "" : undefined}
         >
           {/* The outermost menu on a phone: it carries a count for EITHER trail, so its wording
@@ -443,8 +433,8 @@ function ShellLayout({ renderRoute }: LayoutProps) {
           {/* Initial-password notice banner (seed/admin-set password): disappears once
                 passwordIsInitial clears after a successful change. Hidden in the desktop shell's own
                 window — the seed password there is random and never shown, so "change it" is meaningless
-                nagging. Permanently dismissible (per-user ui_prefs); only rendered once hydrated
-                prefs confirm it was never dismissed, so it does not flash-then-vanish on load. */}
+                nagging. Permanently dismissible (per-user ui_prefs). It stands above the page because
+                it is there from the first frame; what the app learns later lies in the strip below. */}
           <div ref={noticesRef} data-shell-notices="" data-beside-sidebar="" className="shrink-0">
             {passwordBannerMounted && (
               <AlertBanner
@@ -473,21 +463,15 @@ function ShellLayout({ renderRoute }: LayoutProps) {
                 </AlertAction>
               </AlertBanner>
             )}
-
-            {configNotice.mounted && (
-              <ProjectConfigNotice
-                ref={configNotice.ref}
-                pageId={PAGE_MAIN_ID}
-                className={closingBanner}
-              />
-            )}
-
-            {/* The host's suggestion (the desktop shell's penguin install waiting for permission). */}
-            <HostCommandNotice />
           </div>
 
           {/* PenguinHarness itself out of reach: it lies over the page and moves nothing. */}
           <ServerAwayNotice />
+          {/* The current Project's config file, and the host's suggestion (the desktop shell's penguin
+                install waiting for permission): both come with an answer the page asks for once it is
+                there, so they lie in the same strip, one at a time. */}
+          <ProjectConfigNotice pageId={PAGE_MAIN_ID} />
+          <HostCommandNotice />
 
           <PageArea
             mended={configMended}
@@ -697,7 +681,7 @@ function PhoneTopBar({ label, waiting }: { label: string; waiting: number }) {
         {waiting > 0 && (
           <CornerCount
             count={waiting}
-            className="static min-w-7 transition-opacity duration-(--duration-spring-effects-fast) ease-(--ease-spring-effects-fast) starting:opacity-0"
+            className="static ms-0 min-w-7 transition-opacity duration-(--duration-spring-effects-fast) ease-(--ease-spring-effects-fast) starting:opacity-0"
           />
         )}
       </SidebarTrigger>

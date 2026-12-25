@@ -260,7 +260,7 @@ function SettingsFrame({
         <div
           data-top-row="blank"
           {...windowDrag()}
-          className="group/bar @container/bar flex h-(--pane-header-height) shrink-0 items-center gap-2 px-3 md:px-4"
+          className="@container/bar has-[[data-page-actions]:not(:empty)]:[--beside-actions:none] flex h-(--pane-header-height) shrink-0 items-center gap-2 px-3 md:px-4"
         >
           <ButtonGroup
             aria-label={S.settingsPage.title}

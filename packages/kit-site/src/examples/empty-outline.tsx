@@ -11,7 +11,7 @@ import {
 
 export default function EmptyOutline() {
   return (
-    <Empty className="border border-dashed">
+    <Empty variant="outline">
       <EmptyHeader>
         <EmptyMedia variant="icon">
           <ServerIcon />

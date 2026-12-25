@@ -40,7 +40,7 @@ export function ItemGroupExample() {
             <Button
               variant="ghost"
               size="icon"
-              className="rounded-full"
+              shape="pill"
               aria-label={`Add ${person.name} to the reviewers`}
             >
               <PlusIcon />

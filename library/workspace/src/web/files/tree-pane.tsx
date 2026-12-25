@@ -60,6 +60,16 @@ export interface TreePaneProps {
   children?: ReactNode;
 }
 
+/*
+ * Under 11.25rem of tree column (12.5rem in a phone's window, where a field's text is larger) the
+ * search box cannot hold its placeholder beside the one menu: a button stands for it there.
+ */
+// ui-allow hand-width: measured, where the placeholder no longer fits
+const NO_ROOM = "@max-[11.25rem]/file-tree:hidden max-md:@max-[12.5rem]/file-tree:hidden";
+const BUTTON_ROOM =
+  // ui-allow hand-width: the same widths as NO_ROOM
+  "@max-[11.25rem]/file-tree:inline-flex max-md:@max-[12.5rem]/file-tree:inline-flex";
+
 /** Rows of a listing still on its way. */
 export function TreeSkeleton({ rows = 6 }: { rows?: number }) {
   return (
@@ -85,9 +95,8 @@ export function TreePane({
   wrapBody,
   children,
 }: TreePaneProps) {
-  // Under 11.25rem of tree column (12.5rem in a phone's window, where a field's text is larger)
-  // even the box beside the one menu cannot hold its placeholder:
-  // there it waits as a search button, and opened (or holding a query) it takes the whole row.
+  // Where the box has no room (NO_ROOM) it waits as a search button, and opened (or holding a
+  // query) it takes the whole row.
   const [searchOpen, setSearchOpen] = useState(false);
   const searchRef = useRef<HTMLInputElement | null>(null);
   const searching = searchOpen || search.value !== "";
@@ -136,12 +145,7 @@ export function TreePane({
         <SearchInput
           ref={searchRef}
           size="sm"
-          className={cn(
-            "min-w-0 flex-1",
-            tight &&
-              !searching &&
-              "@max-[11.25rem]/file-tree:hidden max-md:@max-[12.5rem]/file-tree:hidden",
-          )}
+          className={cn("min-w-0 flex-1", tight && !searching && NO_ROOM)}
           value={search.value}
           onValueChange={search.onChange}
           onBlur={() => setSearchOpen(false)}
@@ -152,21 +156,16 @@ export function TreePane({
           <FilesAction
             label={search.label}
             onClick={() => setSearchOpen(true)}
-            className="hidden @max-[11.25rem]/file-tree:inline-flex max-md:@max-[12.5rem]/file-tree:inline-flex"
+            className={cn("hidden", BUTTON_ROOM)}
           >
             <SearchIcon />
           </FilesAction>
         )}
-        {tight && !searching && (
-          <span
-            aria-hidden
-            className="hidden flex-1 @max-[11.25rem]/file-tree:block max-md:@max-[12.5rem]/file-tree:block"
-          />
-        )}
+        {tight && !searching && <span aria-hidden className={cn("hidden flex-1", BUTTON_ROOM)} />}
         <div
           className={cn(
             "flex shrink-0 items-center gap-1",
-            compactActions !== undefined && "@max-[16rem]/file-tree:hidden",
+            compactActions !== undefined && "@max-3xs/file-tree:hidden",
           )}
         >
           {actions}
@@ -174,9 +173,8 @@ export function TreePane({
         {compactActions !== undefined && (
           <div
             className={cn(
-              "hidden shrink-0 items-center @max-[16rem]/file-tree:flex",
-              searching &&
-                "@max-[11.25rem]/file-tree:hidden max-md:@max-[12.5rem]/file-tree:hidden",
+              "hidden shrink-0 items-center @max-3xs/file-tree:flex",
+              searching && NO_ROOM,
             )}
           >
             {compactActions}

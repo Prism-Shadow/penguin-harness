@@ -1,7 +1,7 @@
 ---
 name: penguin-plugin
 description: Use whenever the user wants an app, tool, page or other UI inside PenguinHarness, the web-design Skill's Workbench answer included — by default built as a plugin package with a workbench (the tabs and pages beside the chat, with server code behind them), installed on an Agent and shown on the App Center — and to change it, show it as the whole app, restore an earlier version, or remove it when the user wants it gone. Also covers what a plugin package is and how to build, test, share and submit one, and a bare workbench kept in one Agent's State when the user asks for only that.
-version: 2026.12.25.23
+version: 2026.12.25.32
 ---
 
 # Penguin Plugins
@@ -102,6 +102,7 @@ The server sets up stylesheet, fonts, theme, language, tooltips and the place fo
 - a question answered by one press on a row: option-list
 - one of up to about ten: select, native-select
 - one of many, found by typing: a customer, a product: combobox
+- one of hundreds, too many to draw at once: listbox
 - yes or no: switch, checkbox
 - several labels or tags: tag-input, toggle-group
 - a value on a scale, stars, a color: slider, rating, color-picker
@@ -125,19 +126,21 @@ The server sets up stylesheet, fonts, theme, language, tooltips and the place fo
 - folders, files, things inside things: tree, file-icon
 - who reports to whom: people or teams joined by lines: org-chart
 - a state such as running, done, failed: status, badge; flow `status`
+- a count or a dot on an icon: corner-mark
 - a picture, several pictures, a film: image, carousel, video, aspect-ratio
 - a person, an app, an icon: avatar, app-icon, icon
 - the time as a dial: clock-face
 - text from a model or a file: markdown, typography, math-formula, mermaid
 - code, a change to it, a log: code-block, code-editor, diff, log-view
-- HTML to preview, a QR code: html-preview, qr-code
+- HTML to preview, a whole document, a QR code: html-preview, qr-code, document-frame
 - long text or names: clamped-text, truncate, scroll-area; flow `long-content`
 - text changed where it stands: editable-text, emoji-picker
 
 **Things that happen**
 
 - a press: button, link, copy: button, button-group, link, copy-button, toggle
-- deleting something: alert-dialog, toast; flow `destructive-actions`
+- words that change without anything moving: keep-room
+- deleting something: confirm-dialog, alert-dialog, toast; flow `destructive-actions`
 - several ways to make one new thing: create-menu
 - more actions on one thing: dropdown-menu, context-menu; flow `choosing-a-surface`
 - a short task over the page: dialog, sheet, drawer, popover; flow `choosing-a-surface`
@@ -149,7 +152,7 @@ The server sets up stylesheet, fonts, theme, language, tooltips and the place fo
 - a hint, an explanation: tooltip, info-popover, hover-card; flow `onboarding`
 - shortcuts, a list of commands: kbd, command, menubar; flow `keyboard-shortcuts`
 - putting things in order by hand: sortable-list
-- finding a word on the page: find-bar
+- finding a word on the page: find-bar, match-text
 
 **Finding one's way**
 

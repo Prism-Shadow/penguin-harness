@@ -1,51 +1,35 @@
 /**
- * Says that the current Project's config file cannot be read, across the top of every page: which
- * file and line to mend, and a button that reads it again. Until then the Project runs on nothing
- * its file says, so models, defaults and new Sessions are all refused; the Project list is the one
- * read that answers and carries why (`ProjectSummary.configFault`).
+ * Says that the current Project's config file cannot be read, in the strip over every page
+ * (page-strip.tsx): behind its "?" is which file and line to mend, and its button reads it again.
+ * Until then the Project runs on nothing its file says, so models, defaults and new Sessions are
+ * all refused; the Project list is the one read that answers and carries why
+ * (`ProjectSummary.configFault`). It is asked for once the page is on screen, so the notice comes
+ * later and must move nothing.
  */
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import type { RefObject } from "react";
 import type { ProjectSummary } from "@prismshadow/penguin-server/api";
-import { AlertBanner, AlertDescription, Button } from "@prismshadow/penguin-kit";
-import { hasUnsaved } from "@prismshadow/penguin-ui";
+import { AlertTitle, Button, InfoPopover, hasUnsaved } from "@prismshadow/penguin-kit";
 import { TriangleAlertIcon } from "lucide-react";
 import { notifyModelsChanged } from "../lib/default-models-request";
+import { useServerReach } from "../lib/server-reach";
 import { S } from "../lib/strings";
-import { usePresence } from "../lib/swap-fade";
 import { toastApiError } from "../lib/toast-api-error";
 import { useProject } from "../state/project";
-
-/** Whether the notice is shown, whether it is still on the page, as it is while it closes, and its box. */
-export function useConfigNotice(project: ProjectSummary | null) {
-  const ref = useRef<HTMLDivElement>(null);
-  const shown = project?.configFault !== undefined;
-  return { ref, shown, mounted: usePresence(ref, shown) };
-}
+import { PageStrip } from "./page-strip";
 
 /** `pageId` names the page's <main>, where the keyboard goes when the notice leaves. */
-export function ProjectConfigNotice({
-  ref,
-  pageId,
-  className,
-}: {
-  ref: RefObject<HTMLDivElement | null>;
-  pageId: string;
-  className?: string | undefined;
-}) {
+export function ProjectConfigNotice({ pageId }: { pageId: string }) {
   const { currentProject, reloadProjects } = useProject();
+  const reach = useServerReach();
   const [reading, setReading] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
   const fault = currentProject?.configFault;
-  // The words stay while the notice leaves.
-  const lastFault = useRef(fault);
-  if (fault !== undefined) lastFault.current = fault;
-  const said = lastFault.current;
+  const more = fault && S.errors.projectConfigUnreadable(fault.file, fault.line);
   // The button goes with the notice: a keyboard that is still on it moves on to the page.
   useLayoutEffect(() => {
-    if (fault !== undefined || !ref.current?.contains(document.activeElement)) return;
+    if (fault !== undefined || button.current !== document.activeElement) return;
     document.getElementById(pageId)?.focus({ preventScroll: true });
-  }, [fault, pageId, ref]);
-  if (said === undefined) return null;
+  }, [fault, pageId]);
 
   const retry = async () => {
     setReading(true);
@@ -58,29 +42,30 @@ export function ProjectConfigNotice({
     }
   };
   return (
-    <AlertBanner
-      ref={ref}
+    <PageStrip
+      show={fault !== undefined && reach === "here"}
       variant="destructive"
-      data-banner
-      inert={fault === undefined}
-      className={className}
+      data-project-config=""
     >
-      <TriangleAlertIcon />
-      <AlertDescription className="flex flex-wrap items-center gap-x-3 wrap-anywhere">
-        {S.errors.projectConfigUnreadable(said.file, said.line)}
-        <Button
-          variant="link"
-          size="sm"
-          // Not `disabled`, which would take the keyboard's focus away.
-          aria-disabled={reading || undefined}
-          onClick={() => {
-            if (!reading) void retry();
-          }}
-        >
-          {S.common.retry}
-        </Button>
-      </AlertDescription>
-    </AlertBanner>
+      <TriangleAlertIcon className="shrink-0" />
+      <AlertTitle className="truncate">{S.errors.projectConfigTitle}</AlertTitle>
+      <span className="sr-only">{more}</span>
+      <InfoPopover subject={S.errors.projectConfigTitle} side="bottom" align="start">
+        <span className="wrap-anywhere">{more}</span>
+      </InfoPopover>
+      <Button
+        ref={button}
+        type="button"
+        variant="link"
+        size="xs"
+        className="ms-auto"
+        disabled={reading}
+        focusableWhenDisabled
+        onClick={() => void retry()}
+      >
+        {S.common.retry}
+      </Button>
+    </PageStrip>
   );
 }
 

@@ -30,7 +30,6 @@ import {
   userText,
 } from "@prismshadow/amsp";
 import type { AmspRecord } from "@prismshadow/amsp";
-import type { ReportEnvironment } from "@prismshadow/penguin-ui";
 import {
   ISSUE_FORM_URL,
   ISSUE_URL_CAP,
@@ -61,6 +60,7 @@ const failure = (over: Partial<RequestFailure> = {}): RequestFailure => ({
   ...over,
 });
 
+type ReportEnvironment = Parameters<typeof buildReport>[1];
 const ENV: ReportEnvironment = { version: "v0.2.18", install: "desktop", os: "macOS (arm64)" };
 
 /** The failure's report as the app builds it: in the app's environment, its Workspace kept out. */

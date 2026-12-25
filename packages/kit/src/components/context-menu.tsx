@@ -131,7 +131,7 @@ function ContextMenuContent({
           {...focus}
           onKeyDownCapture={runMenuHotkey}
           className={cn(
-            "pk-context-menu-content pk-menu-target z-50 max-h-(--available-height) origin-(--transform-origin) overflow-x-hidden overflow-y-auto outline-none",
+            "pk-context-menu-content pk-menu-target z-50 max-h-(--available-height) max-w-(--available-width) origin-(--transform-origin) overflow-x-hidden overflow-y-auto outline-none",
             className
           )}
           {...props}

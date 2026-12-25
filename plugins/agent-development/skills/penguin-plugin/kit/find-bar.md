@@ -2,7 +2,7 @@
 
 Find text on a page, with a match counter and previous and next.
 
-Import from `@prismshadow/penguin-kit`: `FindBar`, `FindBarInput`, `FindBarControls`, `FindBarCount`, `FindBarPrevious`, `FindBarNext`, `FindBarMatchCase`, `FindBarClose`, `useFind`.
+Import from `@prismshadow/penguin-kit`: `paintFind`, `FindBar`, `FindBarInput`, `FindBarControls`, `FindBarCount`, `FindBarPrevious`, `FindBarNext`, `FindBarMatchCase`, `FindBarClose`, `FindBarRow`, `FindBarAction`, `FindBarExtra`, `useFind`.
 
 ## Props
 
@@ -10,8 +10,10 @@ Import from `@prismshadow/penguin-kit`: `FindBar`, `FindBarInput`, `FindBarContr
 - **FindBarControls** `align?: "block-end" | "block-start" | "inline-end" | "inline-start"`
 - **FindBarPrevious** `variant?: "default" | "destructive" | "field" | "ghost" | "link" | "outline" | "secondary"`, `shape?: "default" | "pill"`, `focusableWhenDisabled?: boolean`, `unchanged?: boolean`, `size?: "icon-sm" | "icon-xs" | "sm" | "xs"`, `type?: "button" | "reset" | "submit"`
 - **FindBarNext** `variant?: "default" | "destructive" | "field" | "ghost" | "link" | "outline" | "secondary"`, `shape?: "default" | "pill"`, `focusableWhenDisabled?: boolean`, `unchanged?: boolean`, `size?: "icon-sm" | "icon-xs" | "sm" | "xs"`, `type?: "button" | "reset" | "submit"`
-- **FindBarMatchCase** `variant?: "default" | "destructive" | "field" | "ghost" | "link" | "outline" | "secondary"`, `shape?: "default" | "pill"`, `focusableWhenDisabled?: boolean`, `unchanged?: boolean`, `size?: "icon-sm" | "icon-xs" | "sm" | "xs"`, `type?: "button" | "reset" | "submit"`
+- **FindBarMatchCase** `variant?: "default" | "destructive" | "field" | "ghost" | "link" | "outline" | "secondary"`, `shape?: "default" | "pill"`, `focusableWhenDisabled?: boolean`, `unchanged?: boolean`, `size?: "icon-sm" | "icon-xs" | "sm" | "xs"`, `type?: "button" | "reset" | "submit"`, `active?: boolean`, `fit?: "menu" | "row"`
 - **FindBarClose** `variant?: "default" | "destructive" | "field" | "ghost" | "link" | "outline" | "secondary"`, `shape?: "default" | "pill"`, `focusableWhenDisabled?: boolean`, `unchanged?: boolean`, `size?: "icon-sm" | "icon-xs" | "sm" | "xs"`, `type?: "button" | "reset" | "submit"`
+- **FindBarAction** `variant?: "default" | "destructive" | "field" | "ghost" | "link" | "outline" | "secondary"`, `shape?: "default" | "pill"`, `focusableWhenDisabled?: boolean`, `unchanged?: boolean`, `size?: "icon-sm" | "icon-xs" | "sm" | "xs"`, `type?: "button" | "reset" | "submit"`, `active?: boolean`, `fit?: "menu" | "row"`
+- **FindBarExtra** `focusableWhenDisabled?: boolean`, `variant?: "default" | "destructive" | "field" | "ghost" | "link" | "outline" | "secondary"`, `size?: "default" | "icon" | "icon-lg" | "icon-sm" | "icon-xs" | "lg" | "sm" | "xs"`, `shape?: "default" | "pill"`, `unchanged?: boolean`, `icon`
 
 ## Usage
 

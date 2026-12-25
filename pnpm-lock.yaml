@@ -90,9 +90,6 @@ importers:
       '@prismshadow/penguin-library-workspace':
         specifier: workspace:*
         version: file:library/workspace(supports-color@10.2.2)
-      '@prismshadow/penguin-ui':
-        specifier: workspace:*
-        version: link:../../packages/ui
       commander:
         specifier: ^13.0.0
         version: 13.1.0
@@ -183,9 +180,6 @@ importers:
         specifier: ^4.13.24
         version: 4.13.24
     devDependencies:
-      '@prismshadow/penguin-ui':
-        specifier: workspace:*
-        version: link:../../packages/ui
       '@types/react':
         specifier: ^19.1.0
         version: 19.2.17
@@ -353,9 +347,6 @@ importers:
       '@prismshadow/penguin-hmr':
         specifier: workspace:*
         version: file:packages/hmr(supports-color@10.2.2)(ws@8.23.1)
-      '@prismshadow/penguin-ui':
-        specifier: workspace:*
-        version: link:../../packages/ui
       '@types/react':
         specifier: ^19.1.0
         version: 19.2.17
@@ -416,9 +407,6 @@ importers:
       '@prismshadow/penguin-library-workspace':
         specifier: workspace:*
         version: file:library/workspace(supports-color@10.2.2)
-      '@prismshadow/penguin-ui':
-        specifier: workspace:*
-        version: link:../../packages/ui
       hono:
         specifier: 4.13.24
         version: 4.13.24
@@ -441,6 +429,33 @@ importers:
       '@types/react-dom':
         specifier: ^19.1.0
         version: 19.2.3(@types/react@19.2.17)
+      mdast-util-gfm-footnote:
+        specifier: ^2.1.0
+        version: 2.1.0(supports-color@10.2.2)
+      mdast-util-gfm-strikethrough:
+        specifier: ^2.0.0
+        version: 2.0.0(supports-color@10.2.2)
+      mdast-util-gfm-table:
+        specifier: ^2.0.0
+        version: 2.0.0(supports-color@10.2.2)
+      mdast-util-gfm-task-list-item:
+        specifier: ^2.0.0
+        version: 2.0.0(supports-color@10.2.2)
+      micromark-extension-cjk-friendly:
+        specifier: ^2.0.2
+        version: 2.0.2(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))
+      micromark-extension-gfm-footnote:
+        specifier: ^2.1.0
+        version: 2.1.0
+      micromark-extension-gfm-strikethrough:
+        specifier: ^2.1.0
+        version: 2.1.0
+      micromark-extension-gfm-table:
+        specifier: ^2.1.1
+        version: 2.1.1
+      micromark-extension-gfm-task-list-item:
+        specifier: ^2.1.0
+        version: 2.1.0
       react:
         specifier: ^19.1.0
         version: 19.2.7
@@ -480,9 +495,6 @@ importers:
       '@prismshadow/penguin-library-http':
         specifier: workspace:*
         version: file:library/http(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)(zod@4.6.7)
-      '@prismshadow/penguin-ui':
-        specifier: workspace:*
-        version: link:../../packages/ui
       hono:
         specifier: 4.13.24
         version: 4.13.24
@@ -551,9 +563,6 @@ importers:
       '@prismshadow/penguin-library-setting':
         specifier: workspace:*
         version: link:../setting
-      '@prismshadow/penguin-ui':
-        specifier: workspace:*
-        version: link:../../packages/ui
       '@types/react':
         specifier: ^19.1.0
         version: 19.2.17
@@ -626,9 +635,6 @@ importers:
       '@prismshadow/penguin-library-trace':
         specifier: workspace:*
         version: file:library/trace(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))
-      '@prismshadow/penguin-ui':
-        specifier: workspace:*
-        version: link:../../packages/ui
       commander:
         specifier: ^13.0.0
         version: 13.1.0
@@ -815,9 +821,6 @@ importers:
         specifier: ^5.0.0
         version: 5.0.0
     devDependencies:
-      '@prismshadow/penguin-ui':
-        specifier: workspace:*
-        version: link:../../packages/ui
       '@types/react':
         specifier: ^19.1.0
         version: 19.2.17
@@ -890,9 +893,6 @@ importers:
       '@prismshadow/penguin-library-workbench':
         specifier: workspace:*
         version: link:../workbench
-      '@prismshadow/penguin-ui':
-        specifier: workspace:*
-        version: link:../../packages/ui
       commander:
         specifier: ^13.0.0
         version: 13.1.0
@@ -943,9 +943,6 @@ importers:
         specifier: workspace:*
         version: file:library/setting(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))
     devDependencies:
-      '@prismshadow/penguin-ui':
-        specifier: workspace:*
-        version: link:../../packages/ui
       '@types/react':
         specifier: ^19.1.0
         version: 19.2.17
@@ -1014,9 +1011,6 @@ importers:
         specifier: ^1.9.1
         version: 1.9.1
     devDependencies:
-      '@prismshadow/penguin-ui':
-        specifier: workspace:*
-        version: link:../../packages/ui
       '@prismshadow/penguin-web-plugin':
         specifier: workspace:*
         version: link:../../packages/web-plugin
@@ -1075,9 +1069,6 @@ importers:
         specifier: 4.13.24
         version: 4.13.24
     devDependencies:
-      '@prismshadow/penguin-ui':
-        specifier: workspace:*
-        version: link:../../packages/ui
       '@prismshadow/penguin-web-plugin':
         specifier: workspace:*
         version: link:../../packages/web-plugin
@@ -1145,9 +1136,6 @@ importers:
         specifier: ^8.23.1
         version: 8.23.1
     devDependencies:
-      '@prismshadow/penguin-ui':
-        specifier: workspace:*
-        version: link:../../packages/ui
       '@prismshadow/penguin-web-plugin':
         specifier: workspace:*
         version: link:../../packages/web-plugin
@@ -1227,9 +1215,6 @@ importers:
       '@prismshadow/penguin-library-session':
         specifier: workspace:*
         version: link:../session
-      '@prismshadow/penguin-ui':
-        specifier: workspace:*
-        version: link:../../packages/ui
       hono:
         specifier: ^4.13.24
         version: 4.13.24
@@ -1297,9 +1282,6 @@ importers:
       '@prismshadow/penguin-library-ui-rules':
         specifier: workspace:*
         version: link:../ui-rules
-      '@prismshadow/penguin-ui':
-        specifier: workspace:*
-        version: link:../../packages/ui
       fflate:
         specifier: ^0.8.3
         version: 0.8.3
@@ -1353,9 +1335,6 @@ importers:
         specifier: 4.13.24
         version: 4.13.24
     devDependencies:
-      '@prismshadow/penguin-ui':
-        specifier: workspace:*
-        version: link:../../packages/ui
       '@types/node':
         specifier: ^24
         version: 24.13.3
@@ -2998,6 +2977,12 @@ importers:
       '@prismshadow/penguin-web-plugin':
         specifier: workspace:*
         version: link:../web-plugin
+      '@shikijs/langs':
+        specifier: ^4.3.1
+        version: 4.3.1
+      '@shikijs/themes':
+        specifier: ^4.3.1
+        version: 4.3.1
       '@xterm/addon-clipboard':
         specifier: ^0.1.0
         version: 0.1.0(@xterm/xterm@5.5.0)
@@ -3028,6 +3013,15 @@ importers:
       react-router:
         specifier: ^8.5.3
         version: 8.5.3(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
+      rehype-katex:
+        specifier: ^7.0.1
+        version: 7.0.1
+      remark-math:
+        specifier: ^6.0.0
+        version: 6.0.0(supports-color@10.2.2)
+      shiki:
+        specifier: ^4.3.1
+        version: 4.3.1
       uqr:
         specifier: ^0.1.3
         version: 0.1.3
@@ -3185,9 +3179,6 @@ importers:
       '@prismshadow/penguin-library-workbench':
         specifier: workspace:*
         version: link:../../library/workbench
-      '@prismshadow/penguin-ui':
-        specifier: workspace:*
-        version: link:../../packages/ui
       '@prismshadow/penguin-web-plugin':
         specifier: workspace:*
         version: link:../../packages/web-plugin
@@ -3251,9 +3242,6 @@ importers:
       '@prismshadow/penguin-library-setting':
         specifier: workspace:*
         version: file:library/setting(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))(ws@8.23.1)
-      '@prismshadow/penguin-ui':
-        specifier: workspace:*
-        version: link:../../packages/ui
       '@prismshadow/penguin-web-plugin':
         specifier: workspace:*
         version: link:../../packages/web-plugin
@@ -3495,9 +3483,6 @@ importers:
       '@prismshadow/penguin-library-trace':
         specifier: workspace:*
         version: file:library/trace(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(immer@11.2.14)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(supports-color@10.2.2)(use-sync-external-store@1.7.0(react@19.2.7))
-      '@prismshadow/penguin-ui':
-        specifier: workspace:*
-        version: link:../../packages/ui
       '@prismshadow/penguin-web-plugin':
         specifier: workspace:*
         version: link:../../packages/web-plugin
@@ -3546,9 +3531,6 @@ importers:
       '@prismshadow/penguin-library-observability':
         specifier: workspace:*
         version: link:../../library/observability
-      '@prismshadow/penguin-ui':
-        specifier: workspace:*
-        version: link:../../packages/ui
       '@prismshadow/penguin-web-plugin':
         specifier: workspace:*
         version: link:../../packages/web-plugin

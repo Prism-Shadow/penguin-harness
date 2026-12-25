@@ -124,12 +124,6 @@
   }
 }
 
-/* scroll-fade. Each edge ramps in over --scroll-fade-reveal of scroll (24 units by default),
-   clamped to the scroll range (`min(var(--scroll-fade-reveal, calc(var(--spacing) * 24)), 100%)`):
-   a box that overflows by less than that still shows its full end fade at scrollTop 0 and its full
-   start fade at the end, so a cut line always reads as cut. Driven by passive scroll + ResizeObserver
-   unitless factors (`--_sf-t/b/s/e`) instead of always-running scroll-timeline animations so idle
-   pages incur zero compositor/main-thread animation ticks. */
 /* The way of an `AppShell variant="panes"` as its sidebar collapses (1 open, 0 collapsed), and the start
    of the page's surface. */
 @property --fold {
@@ -142,6 +136,13 @@
   inherits: false;
   initial-value: 0px;
 }
+
+/* scroll-fade. Each edge ramps in over --scroll-fade-reveal of scroll (24 units by default),
+   clamped to the scroll range (`min(var(--scroll-fade-reveal, calc(var(--spacing) * 24)), 100%)`):
+   a box that overflows by less than that still shows its full end fade at scrollTop 0 and its full
+   start fade at the end, so a cut line always reads as cut. Driven by passive scroll + ResizeObserver
+   unitless factors (`--_sf-t/b/s/e`) instead of always-running scroll-timeline animations so idle
+   pages incur zero compositor/main-thread animation ticks. */
 @property --scroll-fade-t {
   syntax: "<length-percentage>";
   inherits: false;
@@ -653,6 +654,14 @@
   overflow: hidden;
   text-overflow: ellipsis;
   color: var(--_ink, inherit);
+}
+
+/* On paper nothing scrolls: a table that fades at its edge on the screen is printed whole. */
+@media print {
+  [data-overflow] {
+    -webkit-mask-image: none !important;
+    mask-image: none !important;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

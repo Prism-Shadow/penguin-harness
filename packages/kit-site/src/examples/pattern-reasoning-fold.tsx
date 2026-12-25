@@ -39,7 +39,7 @@ export function PatternReasoningFold() {
         <ReasoningContent>{thinking.slice(0, shown)}</ReasoningContent>
       </Reasoning>
       {streaming ? null : <p className="text-sm text-pretty">{answer}</p>}
-      <Button variant="outline" size="sm" className="rounded-full px-3 text-sm" disabled={streaming} onClick={() => setRun((r) => r + 1)}>
+      <Button variant="outline" size="sm" shape="pill" disabled={streaming} onClick={() => setRun((r) => r + 1)}>
         <RotateCcwIcon />
         Replay
       </Button>

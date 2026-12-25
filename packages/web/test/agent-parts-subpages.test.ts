@@ -26,7 +26,6 @@
  * - Given an Agent with no hook package, the Hooks sub-page says so and Import hook is still there.
  */
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { toastStore } from "@prismshadow/penguin-ui";
 import { setActiveStrings, zh } from "../src/lib/strings";
 import { en } from "../src/lib/strings-en";
 import { AGENT_ID, buttonIn, topDialog, whereIs } from "./helpers/agent-app";
@@ -76,7 +75,6 @@ const promptOpen = () => hasButton(en.common.discard) && hasButton(en.common.kee
 describe("the kind sub-pages of the Plugins tab", () => {
   beforeEach(() => {
     setActiveStrings(en);
-    toastStore.setState({ items: [] });
   });
   afterEach(async () => {
     await unmountAll();

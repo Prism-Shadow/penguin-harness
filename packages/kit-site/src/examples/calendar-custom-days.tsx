@@ -9,7 +9,6 @@ import {
   CalendarDayButton,
   calendarDayLabel,
   Card,
-  CardContent,
   useKitLocale,
 } from "@prismshadow/penguin-kit"
 
@@ -31,35 +30,33 @@ export function CalendarCustomDays() {
   })
 
   return (
-    <Card className="mx-auto w-fit p-0">
-      <CardContent className="p-0">
-        <Calendar
-          mode="range"
-          defaultMonth={today}
-          today={today}
-          selected={range}
-          onSelect={setRange}
-          numberOfMonths={1}
-          captionLayout="dropdown"
-          className="[--cell-size:--spacing(10)] md:[--cell-size:--spacing(12)]"
-          labels={{
-            // The cost is part of each day's name, so screen readers hear it too.
-            labelDayButton: (date, modifiers) =>
-              calendarDayLabel(locale, date, modifiers, cost(date)),
-          }}
-          components={{
-            DayButton: ({ children, modifiers, day, ...props }) => {
-              const dayCost = cost(day.date)
-              return (
-                <CalendarDayButton day={day} modifiers={modifiers} {...props}>
-                  {children}
-                  {!modifiers.outside && dayCost && <> <span>{dayCost}</span></>}
-                </CalendarDayButton>
-              )
-            },
-          }}
-        />
-      </CardContent>
+    <Card flush className="mx-auto w-fit">
+      <Calendar
+        mode="range"
+        defaultMonth={today}
+        today={today}
+        selected={range}
+        onSelect={setRange}
+        numberOfMonths={1}
+        captionLayout="dropdown"
+        className="[--cell-size:--spacing(10)] md:[--cell-size:--spacing(12)]"
+        labels={{
+          // The cost is part of each day's name, so screen readers hear it too.
+          labelDayButton: (date, modifiers) =>
+            calendarDayLabel(locale, date, modifiers, cost(date)),
+        }}
+        components={{
+          DayButton: ({ children, modifiers, day, ...props }) => {
+            const dayCost = cost(day.date)
+            return (
+              <CalendarDayButton day={day} modifiers={modifiers} {...props}>
+                {children}
+                {!modifiers.outside && dayCost && <> <span>{dayCost}</span></>}
+              </CalendarDayButton>
+            )
+          },
+        }}
+      />
     </Card>
   )
 }

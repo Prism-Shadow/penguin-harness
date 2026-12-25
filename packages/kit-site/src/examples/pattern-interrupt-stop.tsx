@@ -78,7 +78,7 @@ export function PatternInterruptStop() {
             <Button
               size="sm"
               variant="outline"
-              className="rounded-full px-3"
+              shape="pill"
               onClick={() => {
                 setRunning(true)
                 // The pressed button goes away, so focus moves to the composer.
@@ -87,7 +87,7 @@ export function PatternInterruptStop() {
             >
               Continue
             </Button>
-            <Button size="sm" variant="outline" className="rounded-full px-3">
+            <Button size="sm" variant="outline" shape="pill">
               Undo the edit
             </Button>
           </div>

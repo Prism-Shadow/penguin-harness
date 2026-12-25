@@ -8,7 +8,7 @@
  */
 import { afterEach, describe, expect, it } from "vitest";
 import { createElement as h } from "react";
-import { CodeHighlighterProvider } from "@prismshadow/penguin-ui";
+import { CodeHighlighterProvider } from "../src/lib/highlight/use-code-layout";
 import { FileSource } from "@prismshadow/penguin-library-workspace/web/files/source";
 import { highlightCode } from "../src/lib/highlight/code-highlight";
 import { mount, unmountAll, waitFor } from "./helpers/dom";

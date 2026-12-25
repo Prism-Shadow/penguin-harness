@@ -1,0 +1,76 @@
+---
+title: Listbox
+description: The look and roles of a list that one search box drives.
+descriptionZh: "由一个搜索框驱动的列表，提供外观和语义。"
+base: base
+component: true
+---
+
+{/* en: sha256:c3d25805ca79 */}
+
+<ComponentPreview name="listbox-demo" />
+
+只用于几百行以上、只绘制可见部分的列表。较短的列表用 [Command](/docs/components/command) 或 [Combobox](/docs/components/combobox)，它们自带筛选、高亮和按键处理。
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含该组件。组件库的配置见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx showLineNumbers
+import { Listbox, listboxField, ListboxLabel, ListboxOption } from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<Listbox id="models" aria-label="Models">
+  <ListboxLabel>DeepSeek</ListboxLabel>
+  <ListboxOption id="models-1" place={1} of={400} selected>
+    DeepSeek V4
+  </ListboxOption>
+</Listbox>
+```
+
+## 只绘制可见的行 \{#drawing-the-lines-in-sight\}
+
+在列表里放一个与全部行等高的子元素，并给每一行 `top` 和 `height`。其余的行不在页面上，`place` 和 `of` 告诉屏幕阅读器这是第几行。
+
+```tsx showLineNumbers fragment
+<Listbox className="max-h-72 overflow-y-auto" aria-label="Models">
+  <div className="relative" style={{ height: `${lines.length * 2}rem` }}>
+    {inSight.map((i) => (
+      <ListboxOption key={i} place={i + 1} of={lines.length} top={`${i * 2}rem`} height="2rem">
+        {lines[i]}
+      </ListboxOption>
+    ))}
+  </div>
+</Listbox>
+```
+
+## 无障碍 \{#accessibility\}
+
+- 按键始终由搜索框处理。在搜索框上展开 `listboxField(list, active)`，传入列表的 `id` 和高亮行的 `id`：`<Input {...listboxField("models", "models-1")} />`。它说明搜索框驱动哪个列表、哪一行是高亮的。
+- 没有可选项时设 `empty`：没有选项的 listbox 是无效的。
+
+## API 参考 \{#api-reference\}
+
+### Listbox
+
+| 属性 | 类型 | 默认值 | 说明 |
+| ------- | --------- | ------- | ------------------------------------------------ |
+| `empty` | `boolean` | `false` | 没有可选项，里面放一条说明。 |
+
+### ListboxOption
+
+| 属性 | 类型 | 默认值 | 说明 |
+| ------------- | --------- | ------- | -------------------------------------------------------------------- |
+| `place`       | `number`  | -       | 第几行，从 1 开始。 |
+| `of`          | `number`  | -       | 总行数。 |
+| `selected`    | `boolean` | `false` | 已选中的行。不传 `highlighted` 时也会高亮。 |
+| `highlighted` | `boolean` | -       | 按键所在的行，用于高亮与选中不是一回事的列表。 |
+| `top`         | `string`  | -       | 距列表顶部的位置，例如 `"4rem"`。 |
+| `height`      | `string`  | -       | 行高。 |
+
+### ListboxLabel
+
+若干行上方的标题，同样接受 `top` 和 `height`。

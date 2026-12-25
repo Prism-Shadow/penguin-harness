@@ -9,6 +9,7 @@ import { useScrollFocusable } from "../lib/scroll"
 import { useComposedRefs, useOverflowTitle } from "../lib/text"
 import { pathTitleRow, usePathTitle } from "../lib/path-title"
 import { cn } from "../lib/utils"
+import { part } from "../lib/part"
 import { useKitStrings } from "./kit-provider"
 
 import { Button } from "./button"
@@ -315,11 +316,9 @@ const CodeGroups = React.memo(function CodeGroups({ lines, start }: CodeRangePro
   ))
 }, isSameRange(10 * GROUP))
 
-/**
- * Many lines, in groups. While a long code is written only its last group is drawn again, and the
- * browser skips the groups out of view. Each of those holds its place: its lines' height, and the
- * width of its longest line, so the block scrolls as far sideways as before.
- */
+// Many lines, in groups. While a long code is written only its last group is drawn again, and the
+// browser skips the groups out of view. Each of those holds its place: its lines' height, and the
+// width of its longest line, so the block scrolls as far sideways as before.
 function CodeBlockLines({ lines }: { lines: readonly React.ReactNode[] }) {
   return startsOf(0, lines.length, 10 * GROUP).map((start) => <CodeGroups key={start} lines={lines} start={start} />)
 }
@@ -345,6 +344,13 @@ function CodeBlockFooter(allProps: React.ComponentProps<"div">) {
   )
 }
 
+/** The name of a character that can't be seen as itself, in its place in a line: it is not of the text. */
+const CodeBlockMark = part(
+  "span",
+  "pk-code-block-mark",
+  "mx-px rounded-sm bg-warning/12 px-0.5 font-medium whitespace-nowrap text-warning-ink"
+)
+
 export {
   CodeBlock,
   CodeBlockHeader,
@@ -355,6 +361,7 @@ export {
   CodeBlockLine,
   CodeBlockLines,
   CodeBlockFooter,
+  CodeBlockMark,
   codeBlockVariants,
   codeBlockLineVariants,
 }

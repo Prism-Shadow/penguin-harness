@@ -33,7 +33,7 @@
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createElement as h } from "react";
-import { hasUnsaved, sameDraft, toastStore } from "@prismshadow/penguin-ui";
+import { hasUnsaved } from "@prismshadow/penguin-kit";
 import { setActiveStrings, zh, en } from "@prismshadow/penguin-web/internal";
 import { AgentSettingsPage } from "@prismshadow/penguin-library-agent/web/agents/agent-settings-page";
 import {
@@ -60,11 +60,12 @@ import {
   unmountAll,
   waitFor,
 } from "@prismshadow/penguin-web/test-helpers/dom";
+import { hearToasts } from "@prismshadow/penguin-web/test-helpers/toasts";
 
 const STORED: RuntimeDraft = runtimeDraftOf(agentConfig().config);
 const edit = (patch: Partial<RuntimeDraft>): RuntimeDraft => ({ ...STORED, ...patch });
 const dirty = (draft: RuntimeDraft) =>
-  !sameDraft(normalizeRuntime(draft), normalizeRuntime(STORED));
+  JSON.stringify(normalizeRuntime(draft)) !== JSON.stringify(normalizeRuntime(STORED));
 
 describe("the Runtime form's rules", () => {
   it("treats a box cleared of a saved value as a change Save cannot make", () => {
@@ -169,7 +170,10 @@ const reset = (at: HTMLElement = maxTurns()) => inCard(at, en.common.reset);
 describe("the Runtime tab", () => {
   beforeAll(() => setActiveStrings(en));
   afterAll(() => setActiveStrings(zh));
-  beforeEach(() => toastStore.setState({ items: [] }));
+  let heard: ReturnType<typeof hearToasts>;
+  beforeEach(() => {
+    heard = hearToasts();
+  });
   afterEach(async () => {
     await unmountAll();
   });
@@ -267,7 +271,7 @@ describe("the Runtime tab", () => {
     });
     await waitFor(() => save(maxRounds()).disabled);
     // Compaction settings only: a running conversation picks them up at its next checkpoint.
-    expect(toastStore.getState().items.map((t) => t.text)).toEqual([en.agent.savedTakesEffectNow]);
+    expect(heard).toEqual([["success", en.agent.savedTakesEffectNow]]);
     expect(reminder().value).toBe("");
     expect(hasUnsaved()).toBe(false);
   });
@@ -343,8 +347,8 @@ describe("the Runtime tab", () => {
     server.refuseNext(400, "invalid_config", "max_turns refused");
     await type(maxTurns(), "80");
     await click(save());
-    await waitFor(() => toastStore.getState().items.length > 0);
-    expect(toastStore.getState().items.map((t) => t.kind)).toEqual(["error"]);
+    await waitFor(() => heard.length > 0);
+    expect(heard.map(([kind]) => kind)).toEqual(["error"]);
     expect(maxTurns().value).toBe("80");
     expect(save().disabled).toBe(false);
     expect(hasUnsaved()).toBe(true);

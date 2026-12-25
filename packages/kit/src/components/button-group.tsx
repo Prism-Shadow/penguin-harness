@@ -11,9 +11,9 @@ const buttonGroupVariants = cva(
     variants: {
       orientation: {
         horizontal:
-          "pk-button-group-orientation-horizontal *:data-slot:rounded-r-none [&>[data-slot]:not(:first-child)]:rounded-l-none [&>[data-slot]:not(:first-child)]:border-l-0",
+          "pk-button-group-orientation-horizontal [&>[data-slot]:has(~[data-slot])]:rounded-r-none [&>[data-slot]:not(:first-child)]:rounded-l-none [&>[data-slot]:not(:first-child)]:border-l-0",
         vertical:
-          "pk-button-group-orientation-vertical flex-col *:data-slot:rounded-b-none [&>[data-slot]:not(:first-child)]:rounded-t-none [&>[data-slot]:not(:first-child)]:border-t-0",
+          "pk-button-group-orientation-vertical flex-col [&>[data-slot]:has(~[data-slot])]:rounded-b-none [&>[data-slot]:not(:first-child)]:rounded-t-none [&>[data-slot]:not(:first-child)]:border-t-0",
       },
     },
     defaultVariants: {

@@ -24,7 +24,6 @@ import {
   ComboboxItem,
   ComboboxList,
 } from "@prismshadow/penguin-kit";
-import { noAutofill } from "@prismshadow/penguin-ui";
 import * as api from "./api";
 import { S } from "./strings";
 import { displayAddress, normalizeAddress } from "./address";
@@ -161,7 +160,12 @@ export function AddressBar({
         data-testid="builtin-browser-address"
         placeholder={S.builtinBrowser.addressPlaceholder}
         spellCheck={false}
-        {...noAutofill}
+        // An address is nobody's login: browsers and password managers stay out of the field.
+        autoComplete="off"
+        data-1p-ignore=""
+        data-lpignore="true"
+        data-bwignore=""
+        data-form-type="other"
         className="min-w-0 flex-1"
         onMouseDown={(event) => {
           keepSelection.current = document.activeElement !== event.currentTarget;

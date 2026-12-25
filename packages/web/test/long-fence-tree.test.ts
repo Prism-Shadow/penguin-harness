@@ -13,7 +13,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import ReactMarkdown from "react-markdown";
 import { expect, it } from "vitest";
 import { Markdown } from "@prismshadow/penguin-kit";
-import { REMARK_PLUGINS } from "@prismshadow/penguin-ui";
+import { REMARK_PLUGINS } from "../src/lib/markdown/markdown-plugins";
 import { documentGrammar } from "../src/lib/document-grammar";
 
 const CODE =

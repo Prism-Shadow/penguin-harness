@@ -17,8 +17,8 @@ import {
   OutlineMenuButton,
   useOutlineRailFit,
 } from "@prismshadow/penguin-library-session/web/chat/conversation-outline";
+import { LiveSize, useLiveSize } from "@prismshadow/penguin-web/internal";
 import { railWindowHalf } from "@prismshadow/penguin-library-session/web/chat/outline-model";
-import { LiveSize, useLiveSize } from "@prismshadow/penguin-ui";
 
 it("renders for a changed answer, not for a changed size", () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);

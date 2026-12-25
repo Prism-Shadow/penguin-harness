@@ -16,7 +16,7 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import type { ReactNode } from "react";
 import type { HostCommand, HostCommandOffer } from "@prismshadow/penguin-server/api";
-import { toastInfo } from "@prismshadow/penguin-ui";
+import { toast } from "@prismshadow/penguin-kit";
 import {
   AppWindowIcon,
   CodeIcon,
@@ -58,6 +58,8 @@ const REPO_URL = "https://github.com/Prism-Shadow/penguin-harness";
 interface HostAction {
   label: () => string;
   keywords: string[];
+  /** For a button beside words that already say what it is about. */
+  short?: () => string;
   after?: () => string;
 }
 
@@ -65,6 +67,7 @@ interface HostAction {
 const HOST_ACTIONS: Record<HostCommand, HostAction> = {
   "install-cli": {
     label: () => S.commandPalette.installCli,
+    short: () => S.commandPalette.installCliShort,
     keywords: ["penguin", "cli", "command", "install", "path"],
   },
   "check-updates": {
@@ -282,7 +285,7 @@ export function usePaletteCommands(extra: readonly PaletteAction[] = NO_EXTRA): 
           void api
             .runHostCommand(command)
             .then(() => {
-              if (action.after) toastInfo(action.after());
+              if (action.after) toast.info(action.after());
             })
             .catch((err) => toastApiError(err));
         },

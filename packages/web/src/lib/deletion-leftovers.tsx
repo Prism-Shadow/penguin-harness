@@ -23,9 +23,10 @@ import {
   DialogTitle,
   Label,
   Textarea,
+  toast,
 } from "@prismshadow/penguin-kit";
-import { toastError, toastSuccess, useClipboardWriter } from "@prismshadow/penguin-ui";
 import type { SkippedPaths } from "@prismshadow/penguin-server/api";
+import { writeClipboard } from "./clipboard";
 import { S } from "./strings";
 
 /** What was deleted: names the dialog's title. */
@@ -66,7 +67,6 @@ const close = (): void => leftoversStore.setState({ open: null });
 /** The leftovers dialog: mount once, at the app root. */
 export function DeletionLeftoversHost() {
   const open = useStore(leftoversStore, (s) => s.open);
-  const write = useClipboardWriter();
   const pathsId = useId();
   if (open === null) return null;
   const t = S.leftovers;
@@ -74,7 +74,9 @@ export function DeletionLeftoversHost() {
   const permission = open.skipped.every((s) => s.code !== "EBUSY");
   const unlisted = open.skippedTotal - open.skipped.length;
   const copy = () => {
-    void write(paths).then((ok) => (ok ? toastSuccess(t.copied) : toastError(t.copyFailed)));
+    void writeClipboard(paths).then((ok) =>
+      ok ? toast.success(t.copied) : toast.error(t.copyFailed),
+    );
   };
   return (
     <Dialog open onOpenChange={(next) => !next && close()}>

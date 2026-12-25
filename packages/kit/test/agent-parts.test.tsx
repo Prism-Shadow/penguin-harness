@@ -12,7 +12,7 @@ import {
   SubagentTreeMeta,
   SubagentTreeRow,
 } from "../src/components/subagent-tree"
-import { SubagentChip, SubagentChipMeta } from "../src/components/subagent-chip"
+import { SubagentChip, SubagentChipAvatar, SubagentChipDescription, SubagentChipMeta, SubagentChipName } from "../src/components/subagent-chip"
 import { Status, StatusIcon } from "../src/components/status"
 import { TreeGroup } from "../src/components/tree"
 
@@ -130,6 +130,55 @@ describe("SubagentTree", () => {
     // Done shows nothing, and is still read out.
     expect(items[2].querySelector('[data-slot="subagent-tree-status"] svg')).toBeNull()
     expect(items[2].textContent).toContain("B, Completed")
+  })
+
+  it("goes to the next agent whose name starts with the letter typed, whatever stands before it", () => {
+    const el = render(
+      <SubagentTree>
+        {["alpha", "beta", "gamma"].map((name) => (
+          <SubagentTreeItem key={name} value={name} status="running">
+            <SubagentTreeRow>
+              <SubagentChipAvatar>B</SubagentChipAvatar>
+              <SubagentChipName>{name}</SubagentChipName>
+            </SubagentTreeRow>
+          </SubagentTreeItem>
+        ))}
+      </SubagentTree>
+    )
+    const items = el.querySelectorAll<HTMLElement>('[role="treeitem"]')
+    act(() => {
+      items[0].focus()
+      items[0].dispatchEvent(new KeyboardEvent("keydown", { key: "g", bubbles: true, cancelable: true }))
+    })
+    expect(document.activeElement).toBe(items[2])
+  })
+
+  it("stays open with no chevrons when it can't fold, so pressing a parent only selects it", () => {
+    const onValueChange = vi.fn()
+    const tree = (foldable: boolean) => (
+      <SubagentTree foldable={foldable} defaultExpanded={["lead"]} onValueChange={onValueChange}>
+        <SubagentTreeItem value="lead">
+          <SubagentTreeRow>
+            <SubagentChipName>Lead</SubagentChipName>
+            <SubagentChipDescription>Plan the trip</SubagentChipDescription>
+          </SubagentTreeRow>
+          <TreeGroup>
+            <SubagentTreeItem value="fixer" branch={false}>
+              <SubagentTreeRow>Fixer</SubagentTreeRow>
+            </SubagentTreeItem>
+          </TreeGroup>
+        </SubagentTreeItem>
+      </SubagentTree>
+    )
+    const el = render(tree(false))
+    expect(el.querySelector("[aria-expanded]")).toBeNull()
+    expect(el.querySelector('[data-slot="tree-item-indicator"]')).toBeNull()
+    act(() => el.querySelector<HTMLElement>('[data-slot="subagent-tree-row"]')!.click())
+    expect(onValueChange).toHaveBeenCalledWith("lead")
+    expect(el.querySelectorAll('[role="treeitem"]')).toHaveLength(2)
+    // Where branches fold, a leaf keeps the chevron's room, so names line up.
+    act(() => root!.unmount())
+    expect(render(tree(true)).querySelectorAll('[data-slot="tree-item-indicator"]')).toHaveLength(2)
   })
 
   it("drills in: Enter on a row selects that agent", () => {

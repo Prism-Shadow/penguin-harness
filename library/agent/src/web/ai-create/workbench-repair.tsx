@@ -30,9 +30,9 @@ import {
   AlertDialogTitle,
   Button,
   Spinner,
+  toast,
 } from "@prismshadow/penguin-kit";
 import { WandSparklesIcon } from "lucide-react";
-import { toastError } from "@prismshadow/penguin-ui";
 import {
   apiErrorText,
   failureOf,
@@ -113,7 +113,7 @@ export function useWorkbenchRepair(): {
     settle();
     const request = workbenchRepairRequest(target, agents, label);
     if (request === null) {
-      toastError(S.plugins.repairNoAgent);
+      toast.error(S.plugins.repairNoAgent);
       return;
     }
     openAiChat(request);

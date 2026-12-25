@@ -56,20 +56,20 @@ export function PatternPlanPreview() {
       <div className="@container/plan-actions mt-3">
         <div className="flex flex-col gap-2 @min-[35rem]/plan-actions:flex-row-reverse @min-[35rem]/plan-actions:items-center">
           <div className="flex flex-col-reverse gap-2 @min-[35rem]/plan-actions:flex-row">
-            <Button size="sm" variant="outline" className="rounded-full px-3">
+            <Button size="sm" variant="outline" shape="pill">
               Approve, ask before edits
             </Button>
-            <Button size="sm" className="rounded-full px-3">
+            <Button size="sm" shape="pill">
               Approve, allow edits
             </Button>
           </div>
           <div className="flex items-center gap-2 @min-[35rem]/plan-actions:me-auto">
-            <Button size="sm" variant="ghost" className="-ms-3.25 rounded-full px-3">
+            <Button size="sm" variant="ghost" shape="pill" className="-ms-3.25">
               <PencilIcon data-icon="inline-start" />
               Edit
               <KbdGroup aria-hidden="true"><Kbd>⌃</Kbd><Kbd>G</Kbd></KbdGroup>
             </Button>
-            <Button size="sm" variant="outline" className="rounded-full px-3">
+            <Button size="sm" variant="outline" shape="pill">
               Keep planning
             </Button>
           </div>

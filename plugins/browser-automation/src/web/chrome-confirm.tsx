@@ -3,7 +3,7 @@
  * as the Agents' browser, and letting everyone on the server connect theirs. Going back asks
  * nothing here. Each says what it opens, and for whom.
  */
-import { ConfirmDialog } from "./browser-kit";
+import { ConfirmDialog } from "@prismshadow/penguin-kit";
 import { S } from "./strings";
 
 interface Asked {
@@ -17,18 +17,15 @@ export function OwnChromeConfirm({ open, onClose, onConfirm }: Asked) {
   return (
     <ConfirmDialog
       open={open}
-      tone="default"
       title={S.browserSettings.ownTitle}
+      description={S.browserSettings.ownBody}
       onClose={onClose}
       onConfirm={() => {
         onClose();
         onConfirm();
       }}
       confirmLabel={S.browserSettings.ownYes}
-      cancelLabel={S.common.cancel}
-    >
-      {S.browserSettings.ownBody}
-    </ConfirmDialog>
+    />
   );
 }
 
@@ -37,17 +34,14 @@ export function ExtensionsOnConfirm({ open, onClose, onConfirm }: Asked) {
   return (
     <ConfirmDialog
       open={open}
-      tone="default"
       title={S.browserSettings.onTitle}
+      description={S.browserSettings.onBody}
       onClose={onClose}
       onConfirm={() => {
         onClose();
         onConfirm();
       }}
       confirmLabel={S.browserSettings.on}
-      cancelLabel={S.common.cancel}
-    >
-      {S.browserSettings.onBody}
-    </ConfirmDialog>
+    />
   );
 }

@@ -62,7 +62,7 @@ import {
 } from "react";
 
 import type { BuiltinBrowserLoadWarning } from "@prismshadow/penguin-server/api";
-import { toastAttention } from "@prismshadow/penguin-ui";
+import { toast } from "@prismshadow/penguin-kit";
 import { currentDockScope, isTabShown, offerPanel, toneInk } from "@prismshadow/penguin-web-plugin";
 import { isBlankUrl } from "./address";
 import { noteCursorEvent } from "./agent-cursor";
@@ -469,7 +469,7 @@ function LayerHost() {
     if (fresh.length === 0) return;
     const now = browserState();
     const text = loadWarningText(now.metrics, now.tabs.length);
-    if (text !== null) toastAttention(text);
+    if (text !== null) toast.warning(text);
   }, [warnings]);
 
   // A window hidden or shown again (minimized, closed to the tray) changes what is on screen, and

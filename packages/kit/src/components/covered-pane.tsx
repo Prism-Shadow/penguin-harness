@@ -10,12 +10,11 @@ const FOCUSABLE =
 
 /**
  * A pane with a cover laid over it while `cover` is given: a panel whose machine is away, a box that
- * takes no input now. What is under the cover stays mounted and keeps its size, neither drawn nor
- * reachable; without a cover the pane is as it is. A cover is announced as it comes and as its words
- * change. Focus that was under it moves to its first control and goes back once it is gone.
+ * takes no input now. What is under it stays mounted and keeps its size, neither drawn nor reachable.
+ * Focus moves to the cover's first control and goes back afterwards.
  *
  * `fill` takes the box `className` gives it and scrolls a long cover; `fit` is as tall as the taller
- * of the two, for a pane whose own content gives it its height.
+ * of the two.
  */
 function CoveredPane({
   className,

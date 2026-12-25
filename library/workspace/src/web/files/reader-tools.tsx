@@ -10,7 +10,6 @@
 import { useMemo, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import {
   DocumentReader,
-  type DocumentReaderProps,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
@@ -23,46 +22,59 @@ import {
   FindBarPrevious,
   InputGroupText,
   cn,
+  type DocumentReaderProps,
 } from "@prismshadow/penguin-kit";
 import { ListTreeIcon, SearchIcon } from "lucide-react";
-import { useUiStrings, type MarkdownReaderState } from "@prismshadow/penguin-ui";
 
-import { documentGrammar, renderDocumentFence } from "@prismshadow/penguin-web/internal";
+import {
+  S,
+  documentGrammar,
+  renderDocumentFence,
+  type MarkdownReaderState,
+} from "@prismshadow/penguin-web/internal";
 import { FilesAction, FilesMenuAction, FilesToggle } from "./frame";
 
 /** An outline row's indent, by heading depth. */
 const INDENT: Record<number, string> = { 0: "", 1: "ps-3", 2: "ps-6", 3: "ps-9" };
 
+/** The outline of the file being read, in a menu: a row for each heading. */
+function OutlineMenu({ reader }: { reader: MarkdownReaderState }) {
+  return (
+    <DropdownMenu open={reader.outlineOpen} onOpenChange={reader.setOutlineOpen}>
+      <FilesMenuAction label={S.find.outline} trigger={DropdownMenuTrigger} fits>
+        <ListTreeIcon />
+      </FilesMenuAction>
+      <DropdownMenuContent align="end" className="w-64">
+        {reader.outline.map((entry, index) => (
+          <DropdownMenuItem
+            key={index}
+            aria-current={index === reader.active ? "location" : undefined}
+            onSelect={() => reader.goTo(index)}
+            className={cn(index === reader.active && "font-medium")}
+          >
+            <span className={cn("min-w-0 truncate", INDENT[entry.depth])}>{entry.text}</span>
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
 export function ReaderTools({ reader }: { reader: MarkdownReaderState }) {
-  const t = useUiStrings().reader;
   if (!reader.attached) return null;
   const outline = reader.hasOutline && !reader.rail;
   if (!outline && reader.findOpen) return null;
   return (
     <span className="flex shrink-0 items-center gap-1">
-      {outline && (
-        <DropdownMenu open={reader.outlineOpen} onOpenChange={reader.setOutlineOpen}>
-          <FilesMenuAction label={t.outline} trigger={DropdownMenuTrigger} fits>
-            <ListTreeIcon />
-          </FilesMenuAction>
-          <DropdownMenuContent align="end" className="max-h-[60vh] w-64">
-            {reader.outline.map((entry, index) => (
-              <DropdownMenuItem
-                key={index}
-                aria-current={index === reader.active ? "location" : undefined}
-                onSelect={() => reader.goTo(index)}
-                className={cn(index === reader.active && "font-medium")}
-              >
-                <span className={cn("min-w-0 truncate", INDENT[entry.depth])}>{entry.text}</span>
-              </DropdownMenuItem>
-            ))}
-          </DropdownMenuContent>
-        </DropdownMenu>
-      )}
+      {outline && <OutlineMenu reader={reader} />}
       {!reader.findOpen && (
         <FilesAction
-          label={t.find}
-          hint={reader.findShortcut === null ? t.find : `${t.find} (${reader.findShortcut})`}
+          label={S.find.inDocument}
+          hint={
+            reader.findShortcut === null
+              ? S.find.inDocument
+              : `${S.find.inDocument} (${reader.findShortcut})`
+          }
           onClick={reader.openFind}
         >
           <SearchIcon />
@@ -85,27 +97,8 @@ export function ReaderOutline({
   reader: MarkdownReaderState;
   expected?: boolean;
 }) {
-  const t = useUiStrings().reader;
   if (!expected && (!reader.attached || !reader.hasOutline || reader.rail)) return null;
-  return (
-    <DropdownMenu open={reader.outlineOpen} onOpenChange={reader.setOutlineOpen}>
-      <FilesMenuAction label={t.outline} trigger={DropdownMenuTrigger} fits>
-        <ListTreeIcon />
-      </FilesMenuAction>
-      <DropdownMenuContent align="end" className="max-h-[60vh] w-64">
-        {reader.outline.map((entry, index) => (
-          <DropdownMenuItem
-            key={index}
-            aria-current={index === reader.active ? "location" : undefined}
-            onSelect={() => reader.goTo(index)}
-            className={cn(index === reader.active && "font-medium")}
-          >
-            <span className={cn("min-w-0 truncate", INDENT[entry.depth])}>{entry.text}</span>
-          </DropdownMenuItem>
-        ))}
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
+  return <OutlineMenu reader={reader} />;
 }
 
 /**
@@ -123,12 +116,15 @@ export function ReaderFind({
   expected?: boolean;
   className?: string;
 }) {
-  const t = useUiStrings().reader;
   const open = reader.attached && reader.findOpen;
   return (
     <FilesToggle
-      label={t.find}
-      hint={reader.findShortcut === null ? t.find : `${t.find} (${reader.findShortcut})`}
+      label={S.find.inDocument}
+      hint={
+        reader.findShortcut === null
+          ? S.find.inDocument
+          : `${S.find.inDocument} (${reader.findShortcut})`
+      }
       pressed={open}
       disabled={!reader.attached && !expected}
       className={className}
@@ -150,7 +146,6 @@ export function ReaderFindBar({
   reader: MarkdownReaderState;
   className?: string;
 }) {
-  const t = useUiStrings().reader;
   if (!reader.findShown) return null;
   const onKeyDown = (e: ReactKeyboardEvent<HTMLDivElement>): void => {
     if (e.nativeEvent.isComposing) return;
@@ -175,8 +170,8 @@ export function ReaderFindBar({
     >
       <FindBarInput
         ref={reader.wiring.input}
-        placeholder={t.findPlaceholder}
-        aria-label={t.findPlaceholder}
+        placeholder={S.find.documentPlaceholder}
+        aria-label={S.find.documentPlaceholder}
       />
       <FindBarControls>
         {reader.counter !== "" && (
@@ -184,9 +179,9 @@ export function ReaderFindBar({
             {reader.counter}
           </InputGroupText>
         )}
-        <FindBarPrevious aria-label={t.previousMatch} />
-        <FindBarNext aria-label={t.nextMatch} />
-        <FindBarClose aria-label={t.closeFind} />
+        <FindBarPrevious aria-label={S.find.prev} />
+        <FindBarNext aria-label={S.find.next} />
+        <FindBarClose aria-label={S.find.close} />
       </FindBarControls>
     </FindBar>
   );
@@ -214,7 +209,7 @@ export function FileDocument({ components, ...props }: Omit<DocumentReaderProps,
   return (
     <DocumentReader
       {...props}
-      outlineLabel={useUiStrings().reader.outline}
+      outlineLabel={S.find.outline}
       components={elements}
       pipeline={documentGrammar}
       renderFence={renderDocumentFence}

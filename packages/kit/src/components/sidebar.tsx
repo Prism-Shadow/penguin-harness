@@ -9,6 +9,7 @@ import { cva, type VariantProps } from "class-variance-authority"
 import { hasChildElement, incrementFlag, useAncestorFlag } from "../lib/dom-flag"
 import { useResizeHandle } from "../lib/resize-handle"
 import { useScrollFade } from "../lib/scroll"
+import { SidebarContext, type SidebarContextProps } from "../lib/sidebar-context"
 import { truncateText, useComposedRefs, useOverflowTitle } from "../lib/text"
 import { cn } from "../lib/utils"
 import { useIndicator } from "../lib/indicator"
@@ -39,19 +40,6 @@ const SIDEBAR_WIDTH = "16rem"
 const SIDEBAR_WIDTH_MOBILE = "18rem"
 const SIDEBAR_WIDTH_ICON = "3rem"
 const SIDEBAR_KEYBOARD_SHORTCUT = "b"
-
-type SidebarContextProps = {
-  state: "expanded" | "collapsed"
-  open: boolean
-  setOpen: (open: boolean) => void
-  openMobile: boolean
-  setOpenMobile: (open: boolean) => void
-  isMobile: boolean
-  toggleSidebar: () => void
-}
-
-/** For the kit's own parts; an app reads `useSidebar`. */
-export const SidebarContext = React.createContext<SidebarContextProps | null>(null)
 
 /** Whether the sidebar is collapsed on screen, for what asks at an event: it stays the same object,
  * so reading it renders nothing as the sidebar collapses. */
@@ -347,7 +335,7 @@ function Sidebar(
         data-side={side}
         data-folded={folded}
         className={cn(
-          "pk-sidebar-container fixed top-(--sidebar-top,0px) bottom-0 z-10 hidden h-svh w-(--sidebar-width) data-folded:w-(--sidebar-width-icon) data-[side=left]:left-0 data-[side=left]:group-data-[collapsible=offcanvas]:-translate-x-full data-[side=right]:right-0 data-[side=right]:group-data-[collapsible=offcanvas]:translate-x-full md:flex",
+          "pk-sidebar-container top-(--sidebar-top,0px) bottom-0 hidden w-(--sidebar-width) data-folded:w-(--sidebar-width-icon) data-[side=left]:left-0 data-[side=left]:group-data-[collapsible=offcanvas]:-translate-x-full data-[side=right]:right-0 data-[side=right]:group-data-[collapsible=offcanvas]:translate-x-full md:flex",
           // Adjust the padding for floating and inset variants.
           variant === "floating" || variant === "inset"
             ? "p-2 group-data-[collapsible=icon]:w-[calc(var(--sidebar-width-icon)+(--spacing(4))+2px)]"
@@ -709,7 +697,7 @@ function SidebarMenuItem(allProps: React.ComponentProps<"li">) {
       data-sidebar="menu-item"
       data-has-action={hasAction ? "" : undefined}
       data-has-badge={hasBadge ? "" : undefined}
-      className={cn("group/menu-item relative", className)}
+      className={cn("group/menu-item relative has-[:focus-visible]:[--menu-item-focused:1]", className)}
       {...props}
     >
       {children}
@@ -718,7 +706,7 @@ function SidebarMenuItem(allProps: React.ComponentProps<"li">) {
 }
 
 const sidebarMenuButtonVariants = cva(
-  "pk-sidebar-menu-button peer/menu-button group/menu-button flex w-full items-center overflow-hidden outline-hidden disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0 [&>span:last-child]:truncate",
+  "pk-sidebar-menu-button peer/menu-button group/menu-button flex items-center overflow-hidden outline-hidden disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0 [&>span:last-child]:truncate",
   {
     variants: {
       variant: {
@@ -943,7 +931,7 @@ function SidebarMenuAction(
         className: cn(
           "pk-sidebar-menu-action flex items-center justify-center outline-hidden transition-transform sidebar-icon:hidden after:absolute after:inset-[calc(50%-var(--spacing-click)/2)] [&>svg]:shrink-0",
           showOnHover &&
-            "group-has-[:focus-visible]/menu-item:opacity-100 group-hover/menu-item:opacity-100 peer-data-active/menu-button:text-sidebar-accent-foreground aria-expanded:opacity-100 pointer-coarse:opacity-100 md:opacity-0",
+            "group-hover/menu-item:opacity-100 peer-data-active/menu-button:text-sidebar-accent-foreground aria-expanded:opacity-100 pointer-coarse:opacity-100 md:opacity-[var(--menu-item-focused,0)]",
           className
         ),
       },
@@ -1212,7 +1200,7 @@ function SidebarResizeHandle({
       data-slot="sidebar-resize-handle"
       data-sidebar="resize-handle"
       className={cn(
-        "pk-sidebar-resize-handle absolute inset-y-0 z-20 w-2 min-w-0! touch-none group-data-[side=left]:-end-1 group-data-[side=right]:-start-1",
+        "pk-sidebar-resize-handle absolute inset-y-0 z-20 w-2 touch-none group-data-[side=left]:-end-1 group-data-[side=right]:-start-1",
         state === "collapsed" && "hidden",
         className
       )}

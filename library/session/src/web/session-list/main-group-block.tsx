@@ -160,7 +160,7 @@ export function GroupBlock({
           "flex w-5 shrink-0 items-center justify-center text-muted-foreground transition-opacity",
           // It gives way to the "more" button, where the group has one.
           menu !== undefined &&
-            "md:group-has-[:focus-visible]/menu-item:opacity-0 md:group-hover/menu-item:opacity-0 md:group-has-[[data-sidebar=menu-action][aria-expanded=true]]/menu-item:opacity-0",
+            "md:opacity-[calc(1-max(var(--menu-item-focused,0),var(--group-menu-open,0)))] md:group-hover/menu-item:opacity-0",
         )}
       >
         {pinned || !foldCue ? (
@@ -208,7 +208,7 @@ export function GroupBlock({
         <div data-session-group-head className={cn(GROUP_HEAD_STICKY, movable && "cursor-grab")}>
           <HeadCut of="head">
             <SidebarMenu>
-              <SidebarMenuItem>
+              <SidebarMenuItem className="has-[[data-sidebar=menu-action][aria-expanded=true]]:[--group-menu-open:1]">
                 {menu === undefined ? (
                   head
                 ) : (
