@@ -129,13 +129,16 @@ test("the arrow keys go from route to route, and Enter opens a step", async ({ p
   await expect(route(page, "Write in Feishu")).toHaveAttribute("aria-selected", "true");
 });
 
-test("a link to a step shows its route, and Back lets go of a step", async ({ page }) => {
+test("a link to a step shows its route, also after Back and a reload", async ({ page }) => {
   await open(page, { path: "/map/?at=runs:chat-remote/fetch" });
   await expect(route(page, "Feishu to remote machine")).toHaveAttribute("aria-selected", "true");
   // The details lie over the sentences; the numbers in the drawing stay in reach.
   await drawing(page).locator(".runs-number", { hasText: "6" }).click();
   await expect(step(page, /The answer goes back/)).toHaveAttribute("aria-pressed", "true");
   await page.goBack();
+  await expect(step(page, /The machine gets it/)).toHaveAttribute("aria-pressed", "true");
+  await page.reload();
+  await expect(route(page, "Feishu to remote machine")).toHaveAttribute("aria-selected", "true");
   await expect(step(page, /The machine gets it/)).toHaveAttribute("aria-pressed", "true");
 });
 
