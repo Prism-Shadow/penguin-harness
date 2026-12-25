@@ -1,6 +1,6 @@
 /**
- * The proxy settings of the server and the test of what they reach, as the pages that draw them use
- * them (proxy-section.tsx, pages/server/proxy.tsx): the two switches, the typed address and the
+ * The proxy settings of the server and the test of what they reach, as the Server
+ * page uses them (pages/server/proxy.tsx): the two switches, the typed address and the
  * probe of every provider.
  *
  * Each switch writes the moment it is flipped, with only its own value in the PUT, shows the new

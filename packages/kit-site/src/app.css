@@ -324,6 +324,12 @@
     display: none;
   }
 
+  /* A window drawn round a demo. What the demo pins with `fixed` is pinned to it. */
+  .kit-preview-window {
+    @apply bg-background relative isolate flex w-full flex-col overflow-hidden rounded-xl border;
+    contain: layout;
+  }
+
   /* The stage is the canvas, so a demo's Card keeps its sheet against it. With its source under
      it (ui.shadcn.com's preview), the frame draws the one border round both. */
   .kit-preview-stage {

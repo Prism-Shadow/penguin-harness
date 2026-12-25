@@ -18,7 +18,9 @@ runs:
 
     - name: Verify the UI rules
       shell: bash
-      run: node scripts/check-ui-rules.mjs
+      run: |
+        node scripts/check-ui-rules.mjs
+        pnpm --filter @prismshadow/penguin-outer-pages check
 
     - name: Test what a run may leave out or take from another
       shell: bash

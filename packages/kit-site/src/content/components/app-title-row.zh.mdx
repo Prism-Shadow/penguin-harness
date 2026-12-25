@@ -1,0 +1,71 @@
+---
+title: App Title Row
+description: "The title and the buttons of an app’s page, on the window’s top row where there is one."
+descriptionZh: "应用页面的标题和按钮；窗口有顶栏时放在顶栏上。"
+base: base
+component: true
+---
+
+{/* en: sha256:b1715452dcc3 */}
+
+<ComponentPreview name="app-title-row-demo" frame="strip" />
+
+应用的页面是 PenguinHarness 窗口里一份独立的文档。这个组件告诉窗口顶栏该放什么，并接收顶栏上的点击。在停靠面板、手机或单独的浏览器标签页里没有这条顶栏，同样的一行就画在页面上。
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含该组件。接入组件库见[安装](/docs/installation)。
+
+标签页要在清单里申请这一行：在 `src` 旁边写 `"titleRow": true`。
+
+## 用法 \{#usage\}
+
+```tsx showLineNumbers
+import { AppTitleRow, toast } from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<AppTitleRow
+  title="Fourth quarter plan"
+  status="Saved"
+  back={{ id: "all", label: "All decks", onPress: () => history.back() }}
+  buttons={[
+    {
+      id: "file",
+      label: "File",
+      menu: [[{ id: "save", label: "Save", shortcut: "⌘S", onPress: () => toast("Saved") }]],
+    },
+    { id: "present", label: "Present", icon: "play", primary: true, onPress: () => toast("Present") },
+  ]}
+/>
+```
+
+放在页面最前面，只放一个。旁边不要再写自己的页头。
+
+## API 参考 \{#api-reference\}
+
+### AppTitleRow \{#apptitlerow\}
+
+| 属性 | 类型 | 默认值 |
+| --- | --- | --- |
+| `title` | `string` | |
+| `status` | `string` | |
+| `back` | `{ id, label, onPress, disabled? }` | |
+| `buttons` | `AppTitleRowButton[]` | `[]` |
+| `disabled` | `boolean` | `false` |
+
+`status` 是标题旁的一两个词。页面自己的对话框打开时，用 `disabled` 停用整行。
+
+### AppTitleRowButton \{#apptitlerowbutton\}
+
+| 字段 | 类型 | |
+| --- | --- | --- |
+| `id` | `string` | 在这一行里只用一次 |
+| `label` | `string` | |
+| `onPress` | `() => void` | 带 `menu` 的按钮没有 |
+| `menu` | `{ id, label, onPress, shortcut?, disabled? }[][]` | 菜单项，按组排列 |
+| `icon` | `"panel" \| "play"` | |
+| `primary` | `boolean` | 页面唯一的主要操作 |
+| `pressed` | `boolean` | 使按钮成为开关，对应内容打开时保持按下 |
+| `hint` | `string` | 提示文字，用于按钮名称不足以说明点击效果时 |
+| `disabled` | `boolean` | |

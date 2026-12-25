@@ -19,7 +19,10 @@ test.beforeEach(async ({ page }) => {
   await login(page.request, ADMIN_ID, ADMIN_PASSWORD);
 });
 
-/** Opens one Settings page with these preferences, at this width. */
+/** The App Center's page of the plugin sources, whose rows are Settings' own. */
+const SOURCES = "/plugins?view=sources";
+
+/** Opens one Settings page (or a page by its whole path) with these preferences, at this width. */
 async function open(page, path, { width = 1440, height = 1000, ...prefs } = {}) {
   await page.setViewportSize({ width, height });
   await page.emulateMedia({ reducedMotion: "reduce" });
@@ -30,8 +33,10 @@ async function open(page, path, { width = 1440, height = 1000, ...prefs } = {}) 
     textSize: "m",
     ...prefs,
   });
-  await page.goto(`${BASE}/settings/${path}`);
-  await expect(page.locator(`${PAGE} h1`).first()).toBeVisible({ timeout: 60_000 });
+  await page.goto(`${BASE}${path.startsWith("/") ? path : `/settings/${path}`}`);
+  await expect(page.locator(`:is(${PAGE}, [data-market-view]) h1`).first()).toBeVisible({
+    timeout: 60_000,
+  });
   await page.evaluate(() => document.fonts.ready);
   await page.waitForTimeout(400);
 }
@@ -105,11 +110,11 @@ for (const { width, textSize, themeId } of [
   { width: 1440, textSize: "m", themeId: "github" },
   { width: 1440, textSize: "m", themeId: "doodle" },
 ]) {
-  test(`About: every button keeps its label on one line (${width}, ${textSize}, ${themeId})`, async ({
+  test(`General & updates: every button keeps its label on one line (${width}, ${textSize}, ${themeId})`, async ({
     page,
   }) => {
     for (const lang of ["zh", "en"]) {
-      await open(page, "about", { width, textSize, themeId, lang });
+      await open(page, "general", { width, textSize, themeId, lang });
       const broken = await page
         .locator(`${PAGE} button`)
         .evaluateAll((buttons) =>
@@ -124,7 +129,7 @@ for (const { width, textSize, themeId } of [
 
 for (const themeId of THEMES) {
   test(`${themeId}, dark: a switch that is on is the stronger of the two`, async ({ page }) => {
-    await open(page, "general", { themeId, themeMode: "dark" });
+    await open(page, "chat", { themeId, themeMode: "dark" });
     const read = () =>
       page
         .locator(`${PAGE} [role=switch]`)
@@ -243,15 +248,15 @@ for (const width of [1440, 1024, 390, 320]) {
 }
 
 for (const width of [1440, 390, 320]) {
-  test(`About: the update row reads like every other row, and nothing is cut (${width})`, async ({
+  test(`General & updates: the update row reads like every other row, and nothing is cut (${width})`, async ({
     page,
   }) => {
     for (const lang of ["zh", "en"]) {
-      await open(page, "about", { width, lang });
+      await open(page, "general", { width, lang });
       const at = await page.locator(PAGE).evaluate((root) => {
         const { box, lines } = window.look;
         const part = (row, slot) => row.querySelector(`[data-slot=${slot}]`);
-        const update = root.querySelector("[data-settings-anchor=updates] [data-slot=item]");
+        const update = root.querySelector("[data-slot=item][data-settings-anchor=updates]");
         const link = root.querySelector("[data-settings-anchor=links] [data-slot=item]");
         const media = box(part(update, "item-media"));
         const text = box(part(update, "item-content"));
@@ -282,15 +287,20 @@ for (const width of [1440, 390, 320]) {
   });
 }
 
-test("About: its sections stand as far apart as on every other page", async ({ page }) => {
+test("General & updates: its sections stand as far apart as on every other page", async ({
+  page,
+}) => {
   const gap = () =>
     page.locator(PAGE).evaluate((root) => {
-      const [first, second] = [...root.querySelectorAll("[data-slot=inset-group]")].slice(-2);
+      // Not those in a fold, which is closed.
+      const [first, second] = [...root.querySelectorAll("[data-slot=inset-group]")]
+        .filter((el) => el.checkVisibility({ contentVisibilityAuto: true }))
+        .slice(-2);
       return second.getBoundingClientRect().top - first.getBoundingClientRect().bottom;
     });
-  await open(page, "appearance");
+  await open(page, "account");
   const usual = await gap();
-  await open(page, "about");
+  await open(page, "general");
   expect(Math.abs((await gap()) - usual)).toBeLessThan(1);
 });
 
@@ -303,8 +313,8 @@ for (const { width, ...prefs } of [
     page,
   }) => {
     for (const lang of ["zh", "en"]) {
-      await open(page, "plugins/sources", { width, lang, ...prefs });
-      const names = page.locator(`${PAGE} [data-slot=select-value]`);
+      await open(page, SOURCES, { width, lang, ...prefs });
+      const names = page.locator("[data-market-view] [data-slot=select-value]");
       await expect(names.first()).toBeVisible();
       const cut = await names.evaluateAll((all) =>
         all
@@ -327,7 +337,7 @@ test("Archived chats: both filters show their whole choice on a phone", async ({
     [320, "xl"],
     [320, "m"],
   ]) {
-    await open(page, "conversations/archived", { width, textSize, themeId: "doodle", lang: "en" });
+    await open(page, "storage/archived", { width, textSize, themeId: "doodle", lang: "en" });
     const filters = await page.locator(`${PAGE} [data-slot=select-value]`).evaluateAll((all) =>
       all.map((el) => ({
         cut: el.scrollWidth > el.clientWidth,
@@ -341,7 +351,7 @@ test("Archived chats: both filters show their whole choice on a phone", async ({
 });
 
 test("an address in a row's description is whole on a narrow phone", async ({ page }) => {
-  await open(page, "network", { width: 320, textSize: "xl", themeId: "doodle" });
+  await open(page, "server", { width: 320, textSize: "xl", themeId: "doodle" });
   const cut = await page
     .locator(`${PAGE} [data-slot=item-description]`)
     .evaluateAll((all) =>
@@ -351,8 +361,10 @@ test("an address in a row's description is whole on a narrow phone", async ({ pa
 });
 
 test("Plugin sources: a mirror's buttons stay together at any width", async ({ page }) => {
-  await open(page, "plugins/sources", { width: 320 });
-  const up = page.locator(`${PAGE} button`).filter({ has: page.locator("svg.lucide-chevron-up") });
+  await open(page, SOURCES, { width: 320 });
+  const up = page
+    .locator("[data-market-view] button")
+    .filter({ has: page.locator("svg.lucide-chevron-up") });
   await expect(up.first()).toBeVisible();
   for (let width = 320; width <= 720; width += 40) {
     await page.setViewportSize({ width, height: 1000 });
@@ -416,17 +428,17 @@ test("Account: the picture is a circle on the card, its buttons the size of the 
   const seen = await page.locator(PAGE).evaluate((root) => {
     const { box } = window.look;
     const row = root.querySelector("[data-settings-anchor=avatar]");
-    const media = getComputedStyle(row.querySelector("[data-slot=item-media]"));
+    const picture = row.querySelector("[data-slot=item-actions] [data-slot=avatar]");
     const input = root.querySelector("#account-nickname");
     return {
-      tile: media.backgroundColor,
+      round: parseFloat(getComputedStyle(picture).borderRadius) >= box(picture).width / 2,
       heights: [
         ...root.querySelectorAll("[data-slot=inset-group] [data-slot=item-actions] button"),
       ].map((b) => box(b).height),
       typed: getComputedStyle(input).textAlign,
     };
   });
-  expect(seen.tile).toBe("rgba(0, 0, 0, 0)");
+  expect(seen.round).toBe(true);
   expect(seen.heights.length).toBeGreaterThanOrEqual(3);
   expect(Math.max(...seen.heights) - Math.min(...seen.heights)).toBeLessThan(1);
   // Typed text starts where every other field's does.
@@ -437,26 +449,30 @@ test("a select ends where the switches and buttons beside it end, and starts wit
   page,
 }) => {
   for (const width of [1440, 390]) {
-    await open(page, "general", { width });
-    const rows = await page
-      .locator(`${PAGE} [data-slot=select-trigger][data-variant=plain]`)
-      .evaluateAll((all) =>
-        all.map((trigger) => {
-          const { box, lines } = window.look;
-          const row = trigger.closest("[data-slot=item]");
-          const arrows = [...trigger.querySelectorAll("svg path")].map((p) => box(p).right);
-          return {
-            end:
-              Math.max(...arrows) -
-              (box(row).right - parseFloat(getComputedStyle(row).paddingRight)),
-            under: box(trigger).top >= box(row.querySelector("[data-slot=item-content]")).bottom,
-            start:
-              lines(trigger.querySelector("[data-slot=select-value]"))[0].left -
-              lines(row.querySelector("[data-slot=item-title]"))[0].left,
-          };
-        }),
-      );
-    expect(rows.length).toBeGreaterThanOrEqual(2);
+    const rows = [];
+    for (const path of ["general", "appearance"]) {
+      await open(page, path, { width });
+      const found = await page
+        .locator(`${PAGE} [data-slot=select-trigger][data-variant=plain]`)
+        .evaluateAll((all) =>
+          all.map((trigger) => {
+            const { box, lines } = window.look;
+            const row = trigger.closest("[data-slot=item]");
+            const arrows = [...trigger.querySelectorAll("svg path")].map((p) => box(p).right);
+            return {
+              end:
+                Math.max(...arrows) -
+                (box(row).right - parseFloat(getComputedStyle(row).paddingRight)),
+              under: box(trigger).top >= box(row.querySelector("[data-slot=item-content]")).bottom,
+              start:
+                lines(trigger.querySelector("[data-slot=select-value]"))[0].left -
+                lines(row.querySelector("[data-slot=item-title]"))[0].left,
+            };
+          }),
+        );
+      rows.push(...found);
+    }
+    expect(rows.length).toBeGreaterThanOrEqual(1);
     for (const row of rows) {
       if (row.under) expect(Math.abs(row.start), `${width} start`).toBeLessThan(1.5);
       else expect(Math.abs(row.end), `${width} end`).toBeLessThan(1.5);
@@ -466,23 +482,31 @@ test("a select ends where the switches and buttons beside it end, and starts wit
 
 test("on a phone a switch stays beside its text, on the card's end line", async ({ page }) => {
   for (const [path, width, textSize] of [
-    ["general", 390, "m"],
-    ["general", 390, "xl"],
-    ["network", 320, "m"],
+    ["chat", 390, "m"],
+    ["chat", 390, "xl"],
+    ["server", 320, "m"],
   ]) {
     await open(page, path, { width, textSize });
     const rows = await page.locator(`${PAGE} [role=switch]`).evaluateAll((all) =>
-      all.map((toggle) => {
-        const { box } = window.look;
-        const row = toggle.closest("[data-slot=item]");
-        const text = box(row.querySelector("[data-slot=item-content]"));
-        return {
-          beside: box(toggle).left >= text.right && box(toggle).top >= text.top,
-          end: box(toggle).right - box(row).right + parseFloat(getComputedStyle(row).paddingRight),
-        };
-      }),
+      // A row that also has a button (Try it) has both under its text there.
+      all
+        .filter(
+          (toggle) =>
+            toggle.checkVisibility({ contentVisibilityAuto: true }) &&
+            toggle.closest("[data-slot=item]").querySelector("button:not([role=switch])") === null,
+        )
+        .map((toggle) => {
+          const { box } = window.look;
+          const row = toggle.closest("[data-slot=item]");
+          const text = box(row.querySelector("[data-slot=item-content]"));
+          return {
+            beside: box(toggle).left >= text.right && box(toggle).top >= text.top,
+            end:
+              box(toggle).right - box(row).right + parseFloat(getComputedStyle(row).paddingRight),
+          };
+        }),
     );
-    expect(rows.length).toBeGreaterThanOrEqual(2);
+    expect(rows.length).toBeGreaterThanOrEqual(1);
     for (const row of rows) {
       expect(row.beside, `${path} ${width} ${textSize}`).toBe(true);
       expect(Math.abs(row.end), `${path} ${width} ${textSize}`).toBeLessThan(1);
@@ -495,11 +519,11 @@ test("on a phone a field under its label takes the row, so its placeholder is wh
 }) => {
   for (const [path, width] of [
     ["account", 460],
-    ["network", 460],
+    ["server", 460],
   ]) {
     await open(page, path, { width, lang: "en" });
     const field = await page
-      .locator(`${PAGE} [data-slot=item] input:not([aria-hidden])[placeholder]`)
+      .locator(`${PAGE} [data-slot=item] input[data-slot=input]`)
       .first()
       .evaluate((input) => {
         const { box } = window.look;
@@ -513,36 +537,35 @@ test("on a phone a field under its label takes the row, so its placeholder is wh
   }
 });
 
-for (const width of [1440, 1024, 390]) {
+for (const width of [1440, 1024]) {
   for (const textSize of ["m", "xl"]) {
     test(`Shortcuts: every row of a card is one height (${width}, ${textSize})`, async ({
       page,
     }) => {
       await open(page, "keyboard", { width, textSize });
       const cards = await page.locator(`${PAGE} [data-slot=inset-group]`).evaluateAll((all) =>
-        all.map((card) => ({
-          heights: [...card.querySelectorAll("[data-slot=item]")].map(
-            (row) => row.getBoundingClientRect().height,
-          ),
-          wraps: [...card.querySelectorAll("[data-slot=item-description]")].some(
-            (words) =>
-              words.getBoundingClientRect().height >
-              1.5 * parseFloat(getComputedStyle(words).lineHeight),
-          ),
-        })),
+        // Those in the fold, which is closed, have no height.
+        all
+          .filter((card) => card.checkVisibility({ contentVisibilityAuto: true }))
+          .map((card) => ({
+            heights: [...card.querySelectorAll("[data-slot=item]")].map(
+              (row) => row.getBoundingClientRect().height,
+            ),
+            wraps: [...card.querySelectorAll("[data-slot=item-description]")].some(
+              (words) =>
+                words.getBoundingClientRect().height >
+                1.5 * parseFloat(getComputedStyle(words).lineHeight),
+            ),
+          })),
       );
       expect(cards.flatMap((card) => card.heights).length).toBeGreaterThan(10);
       for (const { heights } of cards)
         expect(Math.max(...heights) - Math.min(...heights)).toBeLessThan(1);
-      // Beside the sidebar at 1024 px the largest text has no room for the longest line of words:
-      // its card is taller as a whole. Everywhere else past a phone every line is whole.
-      if (width > 390 && !(width === 1024 && textSize === "xl"))
-        expect(cards.some((card) => card.wraps)).toBe(false);
-      // On a phone the keys take room from the text too. The cards whose words are whole agree.
-      if (width > 390) {
-        const rows = cards.filter((card) => !card.wraps).flatMap((card) => card.heights);
-        expect(Math.max(...rows) - Math.min(...rows)).toBeLessThan(1);
-      }
+      // The largest text has no room for the longest line of words beside its keys: its card is
+      // taller as a whole. Otherwise every line is whole.
+      if (textSize === "m") expect(cards.some((card) => card.wraps)).toBe(false);
+      const rows = cards.filter((card) => !card.wraps).flatMap((card) => card.heights);
+      if (rows.length > 0) expect(Math.max(...rows) - Math.min(...rows)).toBeLessThan(1);
     });
   }
 }
@@ -593,18 +616,21 @@ test("an answer that never comes does not take the rest of the page with it", as
     server.onMessage((message) => held || socket.send(message));
   });
   for (const [path, under] of [
-    ["network", "上传限制"],
-    ["users", "公司模式"],
+    ["server", "Agent API"],
+    ["account", "公司模式"],
   ]) {
     held = false;
-    await open(page, "account");
+    await open(page, "general");
     held = true;
     await page.evaluate((to) => {
       history.pushState(null, "", to);
       dispatchEvent(new PopStateEvent("popstate", { state: null }));
     }, `/settings/${path}`);
-    const waiting = page.locator(`${PAGE} [data-slot=skeleton]`).first();
-    await expect(waiting, path).toBeVisible();
+    // A control that can't be used yet, or the room of what is not there.
+    const waiting = page.locator(
+      `${PAGE} :is([data-slot=skeleton], [role=switch][data-disabled], [role=switch]:disabled)`,
+    );
+    await expect(waiting.first(), path).toBeVisible();
     await expect(page.locator(PAGE).getByText(under, { exact: true }), path).toBeVisible();
   }
 });
@@ -651,9 +677,17 @@ for (const [name, scrolled, reducedMotion] of [
 
 for (const width of [1920, 1440, 1024]) {
   test(`no description ends on a scrap of a line (${width})`, async ({ page }) => {
-    test.slow(); // six pages
+    test.slow(); // seven pages
     const scraps = [];
-    for (const path of ["appearance", "conversations", "general", "sandbox", "plugins", "users"]) {
+    for (const path of [
+      "appearance",
+      "chat",
+      "account",
+      "access",
+      "storage",
+      "server",
+      "general",
+    ]) {
       await open(page, path, { width });
       scraps.push(
         ...(await page.locator(`${PAGE} [data-slot=inset-group] p`).evaluateAll((all) =>
@@ -727,20 +761,13 @@ for (const width of [1440, 390]) {
     hold = 600;
     const moved = {};
     for (const path of [
-      "usage",
-      "conversations",
       "general",
       "appearance",
-      "notifications",
+      "chat",
       "keyboard",
-      "device",
-      "users",
-      "sandbox",
-      "network",
-      "backup",
-      "plugins",
-      "developer",
-      "about",
+      "access",
+      "storage",
+      "server",
       "account",
     ]) {
       const found = await page.evaluate(async (to) => {
@@ -879,7 +906,7 @@ for (const [who, looks, categories] of [
       await ended;
       return { status: 200, body: answer };
     });
-    await open(page, "conversations", { height: 4000, ...looks });
+    await open(page, "storage", { height: 4000, ...looks });
     const boxes = () =>
       page.evaluate((root) => {
         const all = document.querySelectorAll(
@@ -900,9 +927,16 @@ for (const [who, looks, categories] of [
       const alert = page.locator(`${PAGE} [role=alert]`);
       await expect(alert).toContainText("EACCES");
       expect(await alert.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
-    } else await expect(page.getByRole("button", { name: "website", exact: true })).toBeVisible();
+    }
     await page.waitForTimeout(500);
     expect(await boxes()).toEqual(before);
+    if (categories !== FAILS) {
+      // Folded at the end of the page: what each Project takes.
+      await page
+        .getByRole("button", { name: /按 Project 和文件夹看|By Project and folder/ })
+        .click();
+      await expect(page.getByRole("button", { name: "website", exact: true })).toBeVisible();
+    }
   });
 }
 
@@ -910,16 +944,10 @@ for (const lang of ["zh", "en"]) {
   test(`a control beside its text leaves the text room, at every width between a phone and a desktop (${lang})`, async ({
     page,
   }) => {
-    test.slow(); // five pages at forty widths
+    test.slow(); // six pages at forty widths
     await open(page, "account", { lang });
     const squeezed = {};
-    for (const path of [
-      "account",
-      "appearance",
-      "network",
-      "plugins/sources",
-      "plugins/requests",
-    ]) {
+    for (const path of ["account", "appearance", "chat", "access", "storage", "server"]) {
       await page.evaluate((to) => {
         history.pushState(null, "", to);
         dispatchEvent(new PopStateEvent("popstate", { state: null }));

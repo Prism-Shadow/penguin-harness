@@ -8,9 +8,7 @@
  * - Given any word today's search knows, it finds the same setting, whose result opens where the
  *   table says that setting is now; an old page's name finds its settings too.
  */
-import { describe, expect, it, vi } from "vitest";
-
-vi.hoisted(() => vi.stubEnv("VITE_NEW_SETTINGS", "1"));
+import { describe, expect, it } from "vitest";
 
 import {
   LEGACY_SETTINGS_KEYS,
@@ -23,7 +21,6 @@ import {
 } from "../src/lib/settings-categories";
 import {
   MOVED,
-  NEW_SETTINGS,
   SETTINGS_PAGES,
   isSettingsPage,
   newPlace,
@@ -64,8 +61,6 @@ function targetOf(address: string) {
 }
 
 describe("the table of what moved", () => {
-  it("is on in this suite", () => expect(NEW_SETTINGS).toBe(true));
-
   const expected: Record<string, string> = {
     account: "/settings/account",
     "account#password": "/settings/account#password",
@@ -281,6 +276,26 @@ describe("the search", () => {
         !to.startsWith("/settings/plugins/@"),
     );
     expect(stray).toEqual([]);
+  });
+
+  it("names the plugin only where the setting is on the plugin's own page", () => {
+    const here = viewer(true, "desktop");
+    const where = (id: string) => {
+      const row = rowsFor(here).find((r) => r.id === id)!;
+      const label = typeof row.label === "function" ? row.label(zh) : row.label.zh;
+      return searchSettings(label, here, rowsFor(here)).find((r) => r.row.id === id)?.where;
+    };
+    expect(where("browser:browser-input")).toBe(zh.settingsPage.pages.access);
+    expect(where("chromeExtension:chrome-extension")).toBe(zh.settingsPage.pages.access);
+    expect(where("field:computer-use.capture")).toMatch(/ › 电脑操作$/);
+  });
+
+  it("finds the notification's one row by the system permission's words", () => {
+    const found = (query: string) => searchSettings(query, context(member)).map((r) => r.to);
+    for (const query of ["系统权限", "System permission", "blocked"]) {
+      expect(found(query), query).toContain("/settings/chat#notifications");
+    }
+    expect(SEARCH_ROWS.map((row) => row.id)).not.toContain("notification-permission");
   });
 
   it("names an old page only where the page that has its settings now is not found", () => {

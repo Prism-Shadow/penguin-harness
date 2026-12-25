@@ -269,7 +269,7 @@ export function useMainChatActions(scope: ReturnType<typeof useMainChatControls>
     (fix, model) => {
       const ref = model ?? actionRefs.current.activeModelRef;
       if (fix === "model") setModelAsked(true);
-      else if (fix === "network") requestSettings({ section: "network" });
+      else if (fix === "network") requestSettings({ section: "server" });
       else if (ref !== null)
         requestModelSettings({
           provider: ref.provider,

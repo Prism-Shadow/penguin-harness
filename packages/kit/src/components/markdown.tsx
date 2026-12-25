@@ -54,6 +54,13 @@ interface MarkdownPipeline {
 
 type MarkdownFence = (language: string, code: string, streaming: boolean) => React.ReactNode
 
+/** Blocks `from` up to, not including, `to`. */
+interface MarkdownLeftOut {
+  from: number
+  to: number
+  node: React.ReactNode
+}
+
 interface MarkdownOptions {
   /**
    * Replaces the base grammar (remark plugins, rehype plugins, components). Provider plugins still
@@ -71,6 +78,13 @@ interface MarkdownOptions {
   rehypePlugins?: RehypePluginList
   /** Per-block rehype plugins given the block's `[start, end)` char offsets in source. */
   blockRehypePlugins?: (start: number, end: number) => RehypePluginList | undefined
+  /**
+   * Draws a long text in part: given its blocks as `[start, end)` offsets, the runs of them to leave
+   * out for now, in order, each with what stands in its place.
+   */
+  leftOut?: (blocks: readonly (readonly [number, number])[]) => readonly MarkdownLeftOut[]
+  /** Filled in with how many elements each block has at the top level, by its index. */
+  blockRoots?: React.RefObject<number[]>
   /** Sources the text cites: `[1]` and the footnote `[^1]` become a Citation for `citations[0]`. */
   citations?: CitationItem[]
   /**
@@ -679,8 +693,12 @@ const MarkdownBlock = React.memo(function MarkdownBlock({
   citations,
   blockTrailer,
   renderFence,
+  index,
+  roots,
 }: {
   renderFence?: MarkdownFence
+  index: number
+  roots?: React.RefObject<number[]>
   source: string
   streaming: boolean
   components: Components
@@ -707,6 +725,10 @@ const MarkdownBlock = React.memo(function MarkdownBlock({
     components,
     children: source,
   })
+  if (roots) {
+    const { children } = content.props as { children?: React.ReactNode }
+    roots.current[index] = React.Children.toArray(children).filter((child) => React.isValidElement(child)).length
+  }
   return (
     <BlockContext.Provider value={state}>
       {extraRehypePlugins?.length ? stabilizeArrivalChildren(content) : content}
@@ -732,6 +754,8 @@ function Markdown({
   remarkPlugins,
   rehypePlugins,
   blockRehypePlugins,
+  leftOut,
+  blockRoots,
   citations,
   blockTrailer,
   pipeline: grammar,
@@ -799,6 +823,8 @@ function Markdown({
     () => (shouldSplit ? splitBlocks(source) : [[0, source.length]]),
     [source, shouldSplit]
   )
+  const gaps = shouldSplit ? leftOut?.(blocks) : undefined
+  if (blockRoots) blockRoots.current.length = blocks.length
 
   return (
     <Typography
@@ -809,6 +835,8 @@ function Markdown({
       {...props}
     >
       {blocks.map(([start, end], index) => {
+        const gap = gaps?.find(({ from, to }) => index >= from && index < to)
+        if (gap) return index === gap.from ? gap.node : null
         const tail = streaming && index === blocks.length - 1
         const raw = source.slice(start, tail && pipeline && source[end] === "\n" ? end + 1 : end)
         return (
@@ -817,6 +845,8 @@ function Markdown({
             <MarkdownBlock
               source={tail && !pipeline ? repairTail(raw) : raw}
               renderFence={renderFence ?? inherited.renderFence}
+              index={index}
+              roots={blockRoots}
               streaming={tail}
               components={merged}
               remarkPlugins={remark}

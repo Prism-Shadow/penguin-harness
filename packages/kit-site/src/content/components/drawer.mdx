@@ -83,7 +83,7 @@ A vertical drawer sizes itself to its content and is capped at `calc(100dvh - 6r
 To customize the height of a vertical drawer, use the `h-*` and `max-h-*` utilities on `DrawerContent`.
 
 ```tsx
-<DrawerContent className="h-[50vh]">...</DrawerContent>
+<DrawerContent className="h-1/2">...</DrawerContent>
 ```
 
 To customize the width of a side drawer, use the `w-*` and `max-w-*` utilities on `DrawerContent`.
@@ -95,7 +95,7 @@ To customize the width of a side drawer, use the `w-*` and `max-w-*` utilities o
 When the same component renders in multiple directions, scope an override to one axis using the `data-[swipe-axis=*]` variants.
 
 ```tsx
-<DrawerContent className="data-[swipe-axis=y]:max-h-[50vh] data-[swipe-axis=x]:w-96">...</DrawerContent>
+<DrawerContent className="data-[swipe-axis=y]:max-h-1/2 data-[swipe-axis=x]:w-96">...</DrawerContent>
 ```
 
 Put the content between the header and the footer in a `DrawerBody`. It keeps 16px from each, and when the content is taller than the drawer it is the one part that scrolls: the header and the footer stay, a hairline marks an edge that hides content, and keyboard users can tab to it and scroll.

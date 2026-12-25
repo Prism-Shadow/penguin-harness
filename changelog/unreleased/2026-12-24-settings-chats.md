@@ -6,7 +6,7 @@
 
 [中文版](2026-12-24-settings-chats.zh.md)
 
-What changes a chat is now on one page, with a small chat on top. It follows what you choose at once: how much of the work you see, the key that sends, the round button, short tool names. The page comes with the new Settings, which are not turned on yet.
+What changes a chat is now on one page, with a small chat on top. It follows what you choose at once: how much of the work you see, the key that sends, the round button, short tool names.
 
 ## Details
 

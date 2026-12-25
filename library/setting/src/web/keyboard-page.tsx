@@ -1,7 +1,7 @@
 /**
  * The Keyboard page: every rebindable command in its group, each row a recorder showing the current
- * chord. General is open; the other groups are folded under their name and count, and an address or
- * a search that names one of their rows opens them. Everything applies on the spot — the store
+ * chord. General is open; the other groups are in the page's fold, and an address or a search that
+ * names one of their rows opens it. Everything applies on the spot — the store
  * writes the browser mirror and the account's prefs — so there is no Save button: Undo changes, in
  * the bar over the page, puts back what this visit changed. The trailing action row only holds
  * "Reset all", which asks first however many shortcuts it would put back: it takes the user's own
@@ -11,7 +11,7 @@
  * chosen the keys. A claim on the chord from outside the page (a browser tab never receives ⌘W; ⌘P
  * takes over the browser's Print; the desktop menu also carries ⌘R) is the same sentence on every
  * row it applies to, so it is one small mark after the command, the sentence in its tooltip and its
- * name, and the common one is said once over the list.
+ * name, and what the marks mean is said once over the list.
  */
 import { useRef, useState, type ReactNode } from "react";
 import {
@@ -254,13 +254,21 @@ export function KeyboardPage() {
     group,
     commands: SHORTCUT_COMMANDS.filter((cmd) => cmd.group === group),
   })).filter(({ commands }) => commands.length > 0);
-  // Said once, above the list, while some row carries the mark it explains.
-  const sharedWithBrowser =
+  // What the marks beside some names say, once over the list, while a row carries one.
+  const marked =
     currentHost() !== "desktop" &&
-    SHORTCUT_COMMANDS.some((cmd) => {
-      const chord = keymap.get(cmd.id) ?? null;
-      return rowHint(cmd, chord, conflicts)?.mark === "browserCommon";
-    });
+    SHORTCUT_COMMANDS.some(
+      (cmd) => rowHint(cmd, keymap.get(cmd.id) ?? null, conflicts)?.mark !== undefined,
+    );
+  const general = groups.filter(({ group }) => group === "general");
+  const folded = groups.filter(({ group }) => group !== "general");
+  const more = folded.flatMap(({ commands }) => commands);
+  // Folded, the rows would say it out of sight: only what one of them does say. Of keys that the
+  // editor takes from a global command, the global one's row tells.
+  const taken = more.some((cmd) => {
+    const hint = rowHint(cmd, keymap.get(cmd.id) ?? null, conflicts);
+    return hint !== null && hint.mark === undefined;
+  });
   const rows = (commands: readonly ShortcutCommand[]) =>
     commands.map((cmd) => (
       <ShortcutRow
@@ -287,41 +295,25 @@ export function KeyboardPage() {
           {S.settings.undoChanges}
         </Button>
       </SettingsActions>
-      {groups.map(({ group, commands }) =>
-        group === "general" ? (
-          <SettingsCard
-            key={group}
-            className={EVEN_ROWS}
-            title={S.shortcuts.groups[group]}
-            // The legend for the browser's mark, over the first card while some row carries it.
-            description={sentences(
-              S.settings.shortcutsInfo,
-              currentHost() !== "desktop" && S.settings.shortcutsBrowserInfo,
-              sharedWithBrowser && S.shortcuts.browserCommonLegend,
-            )}
-          >
+      <p className="px-4 text-xs text-muted-foreground">
+        {sentences(S.settings.shortcutsInfo, marked && S.shortcuts.browserMarks)}
+      </p>
+      {general.map(({ group, commands }) => (
+        <SettingsCard key={group} className={EVEN_ROWS} title={S.shortcuts.groups[group]}>
+          {rows(commands)}
+        </SettingsCard>
+      ))}
+      <SettingsFold
+        id="keyboard-more"
+        title={S.settingsPage.more}
+        holds={taken ? S.shortcuts.groupConflict(more.length) : S.shortcuts.more}
+      >
+        {folded.map(({ group, commands }) => (
+          <SettingsCard key={group} className={EVEN_ROWS} title={S.shortcuts.groups[group]}>
             {rows(commands)}
           </SettingsCard>
-        ) : (
-          <SettingsFold
-            key={group}
-            id={`keyboard-${group}`}
-            title={S.shortcuts.groups[group]}
-            // Folded, the rows would say it out of sight: only what one of them does say. Of keys
-            // that the editor takes from a global command, the global one's row tells.
-            holds={
-              commands.some((cmd) => {
-                const hint = rowHint(cmd, keymap.get(cmd.id) ?? null, conflicts);
-                return hint !== null && hint.mark === undefined;
-              })
-                ? S.shortcuts.groupConflict(commands.length)
-                : `${commands.length}`
-            }
-          >
-            <SettingsCard className={EVEN_ROWS}>{rows(commands)}</SettingsCard>
-          </SettingsFold>
-        ),
-      )}
+        ))}
+      </SettingsFold>
       <SettingsCard>
         <KeyRow
           anchor="reset-shortcuts"

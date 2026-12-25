@@ -1,5 +1,5 @@
 /**
- * Settings › This device: which browser the Agents drive, Built-in or System Chrome. Only the
+ * Settings › Agent access: which browser the Agents drive, Built-in or System Chrome. Only the
  * desktop app offers both (GET /backend's `choices`), so the card is there only then. It applies
  * on the click, System Chrome after a question; an Agent at work refuses it with a toast.
  */

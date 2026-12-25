@@ -7,7 +7,7 @@ description: >
   screens to start from, and the rules for each flow (deletes, forms, status, search, approvals,
   empty and loading states, which surface opens). Also for porting shadcn/ui or Radix code to the
   kit, and for a shadcn snippet that fails to type-check against it (asChild, delayDuration,
-  type="single"). Not for a Workbench page, which can't import the kit: use penguin-plugin.
+  type="single"). Not for a Workbench page: penguin-plugin holds what its page needs of the kit.
 ---
 
 # Penguin Kit
@@ -38,7 +38,7 @@ Full steps: [references/installation.md](references/installation.md). In short, 
 
 Applications that do not run Tailwind can build the kit first and import `@prismshadow/penguin-kit/prebuilt.css` instead of the Tailwind and Kit CSS entries. Both setups include the kit’s layout utilities.
 
-A plugin's screen in this repo (`plugins/*/src/web`) is built with the Web App and uses the kit like any other screen. A Workbench page, or a web plugin installed at run time, can't import the kit: the server gives them React and `@prismshadow/penguin-ui`, and refuses other packages by name. Write those with the `penguin-plugin` skill. Never import Base UI or a file inside the kit from outside it.
+A plugin's screen in this repo (`plugins/*/src/web`) is built with the Web App and uses the kit like any other screen. A Workbench page imports it too, and the server sets up the styles and the providers: write one with the `penguin-plugin` skill. A web plugin installed at run time can't import the kit: it gets React and `@prismshadow/penguin-ui`, and other packages are refused by name. Never import Base UI or a file inside the kit from outside it.
 
 Put `class="style-penguin"` on `<body>` (or any ancestor of the kit). Without it every component renders unstyled and nothing reports an error. Dark mode is a `dark` class on an ancestor, usually `<html>`.
 
@@ -215,7 +215,7 @@ Whole screens built from the kit, each in one file: `packages/kit-site/src/block
 <!-- generated:blocks -->
 - `chat`: Chat screen with tool calls
 - `cleanup-review`: Cleanup review before anything is deleted
-- `dashboard`: Usage console with charts
+- `dashboard`: One figure, its chart and where it went
 - `delete-impact`: Delete confirmation that lists what it affects
 - `dock-start-page`: Start page of an empty Dock
 - `file-browser`: File tree with a preview
@@ -226,8 +226,8 @@ Whole screens built from the kit, each in one file: `packages/kit-site/src/block
 - `landing-logo-wall`: Logo wall of the teams who use it
 - `login`: Sign-in page
 - `session-list`: Chat list grouped by last activity
-- `settings-dialog`: Settings dialog with a fixed save row
-- `settings-page`: Settings page with a section list
+- `settings-dialog`: Dialog that edits one thing, with a save row
+- `settings-page`: Settings with one page for each purpose
 - `status-page`: Status page with sub-pages
 - `sub-page-bar`: Sub-page switch with the page’s own controls
 - `system-check`: System check with a fix on each row
@@ -305,6 +305,7 @@ Reference: [references/data-display.md](references/data-display.md)
 - **Tree** ([tree](references/data-display.md#tree)): A hierarchy people expand and walk with the keyboard, such as a file tree.
 - **File Icon** ([file-icon](references/data-display.md#file-icon)): The icon of a file or folder, picked from its name.
 - **Icon** ([icon](references/data-display.md#icon)): Draws an icon by component, by name or from an image.
+- **Icon Text** ([icon-text](references/data-display.md#icon-text)): An icon with a few words or a figure beside it: a count, a link out, a reason.
 - **App Icon** ([app-icon](references/data-display.md#app-icon)): An app’s or a plugin’s full-colour icon, the same in every theme.
 - **Timeline** ([timeline](references/data-display.md#timeline)): Events in order on a rail, and spans of time laid out in lanes.
 - **Entity Card** ([entity-card](references/data-display.md#entity-card)): A card for one plugin, model or agent in a grid.
@@ -363,6 +364,7 @@ Reference: [references/navigation.md](references/navigation.md)
 - **Toc** ([toc](references/navigation.md#toc)): A page’s table of contents that follows the section being read.
 - **Sortable List** ([sortable-list](references/navigation.md#sortable-list)): A list people put in order by dragging, or from the keyboard.
 - **Destination Grid** ([destination-grid](references/navigation.md#destination-grid)): Large cards for the places a person goes to, an app library’s grid.
+- **List Detail** ([list-detail](references/navigation.md#list-detail)): A list of places and the chosen one beside it, or one of the two on a narrow page.
 
 ### Content
 
@@ -416,6 +418,7 @@ Reference: [references/app-shell.md](references/app-shell.md)
 
 - **App Shell** ([app-shell](references/app-shell.md#app-shell)): The window layout for a desktop app.
 - **Title Bar** ([title-bar](references/app-shell.md#title-bar)): A desktop window’s own title bar, which drags the window and holds the app’s controls.
+- **App Title Row** ([app-title-row](references/app-shell.md#app-title-row)): The title and the buttons of an app’s page, on the window’s top row where there is one.
 - **Page Header** ([page-header](references/app-shell.md#page-header)): A page’s title, description and actions.
 - **Section** ([section](references/app-shell.md#section)): A titled part of a page, with a rule under its title instead of a box around it.
 - **Inset Group** ([inset-group](references/app-shell.md#inset-group)): A settings section, its heading over one rounded card of rows divided by inset hairlines.

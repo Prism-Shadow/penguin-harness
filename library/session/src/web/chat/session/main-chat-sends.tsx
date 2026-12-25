@@ -63,6 +63,7 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
     handedOn,
     sendWaiting,
     isDraftOpen,
+    storedDraftKey,
     allItems,
     turnThinkingLevel,
     uiScopeKey,
@@ -93,9 +94,9 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
   const startSend = useCallback(
     (sent: SentDraft, at: Parameters<typeof sendingMark>[1] = {}): Sending => {
       markDraftSending(sendingMark(sent, at));
-      return sendUnderWay(sent);
+      return sendUnderWay(sent, storedDraftKey);
     },
-    [markDraftSending],
+    [markDraftSending, storedDraftKey],
   );
 
   /** The message whose answer was lost here, while nobody knows yet whether it arrived. */
@@ -107,7 +108,7 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
         if (isDraftOpen()) askedAfter.current = sent.sentAt;
         loseDraftAnswer();
       } else refuseDraft(sent);
-      sending.end(null);
+      sending.end(null, answerLost(e));
     },
     [refuseDraft, loseDraftAnswer, isDraftOpen],
   );
@@ -136,7 +137,7 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
       id: string,
       sent: SentDraft,
       posted: string,
-      request: (messageKey: string) => Promise<T>,
+      request: (messageKey: string, draft: string) => Promise<T>,
     ) => {
       const body = sentBody(posted);
       const key = messageKeyFor(id, body, sent);
@@ -149,7 +150,8 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
       const at = { key, body, after, already };
       const sending = startSend(sent, at);
       try {
-        const res = await request(key);
+        sending.postedTo({ sessionId: id, messageKey: key });
+        const res = await request(key, await sending.draft);
         lastTaken.current = { id, mark: sendingMark(sent, at) };
         discardSessionDraft(sent);
         sending.end({ sessionId: id, attachments: sent.attachments });
@@ -208,13 +210,16 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
       try {
         // No thinking level rides a task: the level belongs to the model context (pinned on
         // the Session through PATCH, see applyTurnThinkingLevel).
-        const res = await sendHere(selected.sessionId, sent, postedText(input), (messageKey) =>
-          api.postTask(selected.sessionId, {
-            input,
-            messageKey,
-            ...how,
-            noLooserThan: shownPermission(selected),
-          }),
+        const res = await sendHere(
+          selected.sessionId,
+          sent,
+          postedText(input),
+          (messageKey, draft) =>
+            api.postTask(
+              selected.sessionId,
+              { input, messageKey, ...how, noLooserThan: shownPermission(selected) },
+              draft,
+            ),
         );
         await syncHealedSessionId(selected.sessionId, res.sessionId);
         // Under a history that could not be read, what was sent shows once it is read again.
@@ -303,7 +308,12 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
           );
           if (deskId !== null) {
             markDraftSending(sendingMark(sent, { to: deskId, key: messageKey }));
-            const res = await api.postTask(deskId, { input: [origin, ...input], messageKey });
+            sending.postedTo({ sessionId: deskId, messageKey });
+            const res = await api.postTask(
+              deskId,
+              { input: [origin, ...input], messageKey },
+              await sending.draft,
+            );
             void company.reloadOrgChart();
             void company.reloadOrgSessions();
             await goOnTo(res.sessionId, sent, sending);
@@ -339,6 +349,7 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
         );
         createdId = created.session.sessionId;
         const machineId = machineForSession(selected.sessionId);
+        sending.postedTo({ sessionId: createdId, messageKey, machineId });
         markDraftSending(
           sendingMark(sent, {
             to: createdId,
@@ -346,7 +357,11 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
             ...(machineId === null ? {} : { machineId }),
           }),
         );
-        const res = await api.postTask(createdId, { input: [origin, ...input], messageKey });
+        const res = await api.postTask(
+          createdId,
+          { input: [origin, ...input], messageKey },
+          await sending.draft,
+        );
         keepCreated(created.session, res.sessionId, messageKey);
         await goOnTo(res.sessionId, sent, sending);
         return true;
@@ -418,8 +433,13 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
           null,
         );
         createdId = created.session.sessionId;
+        sending.postedTo({ sessionId: createdId, messageKey, machineId: null });
         markDraftSending(sendingMark(sent, { to: createdId, key: messageKey }));
-        const res = await api.postTask(createdId, { input: [origin, ...input], messageKey });
+        const res = await api.postTask(
+          createdId,
+          { input: [origin, ...input], messageKey },
+          await sending.draft,
+        );
         keepCreated(created.session, res.sessionId, messageKey);
         await goOnTo(res.sessionId, sent, sending);
         return true;
@@ -514,15 +534,19 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
     ): Promise<"queued" | "not_running" | "failed"> => {
       if (!selected) return "failed";
       try {
-        await sendHere(selected.sessionId, sent, text, (messageKey) =>
-          api.postSteer(selected.sessionId, {
-            text,
-            messageKey,
-            ...(images.length > 0 ? { images } : {}),
-            ...(files.length > 0 ? { files } : {}),
-            ...(audio.length > 0 ? { audio } : {}),
-            noLooserThan: shownPermission(selected),
-          }),
+        await sendHere(selected.sessionId, sent, text, (messageKey, draft) =>
+          api.postSteer(
+            selected.sessionId,
+            {
+              text,
+              messageKey,
+              ...(images.length > 0 ? { images } : {}),
+              ...(files.length > 0 ? { files } : {}),
+              ...(audio.length > 0 ? { audio } : {}),
+              noLooserThan: shownPermission(selected),
+            },
+            draft,
+          ),
         );
         return "queued";
       } catch (e) {
