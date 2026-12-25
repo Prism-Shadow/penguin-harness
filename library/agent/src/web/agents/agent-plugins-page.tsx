@@ -204,7 +204,7 @@ export function AgentPluginsPage({
     body = <ListEmpty icon={SearchXIcon}>{S.plugins.noMatch}</ListEmpty>;
   } else {
     body = (
-      <div className="flex flex-col gap-4">
+      <div className="flex flex-col gap-6">
         {!searching && catalog.groups.length === 0 && (
           <ListEmpty icon={PuzzleIcon}>{S.agentPlugins.installedEmpty}</ListEmpty>
         )}

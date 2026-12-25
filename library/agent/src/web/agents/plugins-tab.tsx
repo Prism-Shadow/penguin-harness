@@ -47,6 +47,7 @@ import {
   Alert,
   AlertDescription,
   Button,
+  InsetGroupFootnote,
   SearchInput,
   Segmented,
   SegmentedItem,
@@ -101,8 +102,11 @@ import {
   type PartSource,
   type PluginsSubPage,
 } from "./plugins-subpages";
-import { FeatureSwitch, usePromptInjection } from "./prompt-injection-controls";
-import { HelpFold } from "./kit-parts";
+import {
+  SettingsCard,
+  SettingsSwitchRow,
+} from "@prismshadow/penguin-library-setting/web/settings-kit";
+import { usePromptInjection } from "./prompt-injection-controls";
 import { ListEmpty, PartList, useMarkedRow } from "./part-row";
 import { DialogPresence } from "@prismshadow/penguin-library-workspace/web/dialog-presence";
 
@@ -513,13 +517,15 @@ export function PluginsTab({
         <>
           {/* A server older than the switches says nothing about them, and gets none. */}
           {allEnabled !== undefined && (
-            <FeatureSwitch
-              label={S.workbenches.enableAll}
-              info={S.workbenches.enableAllHint}
-              checked={workbenchesSwitch.value}
-              disabled={workbenchesSwitch.busy || !isOwner}
-              onCheckedChange={(next) => void workbenchesSwitch.set(next)}
-            />
+            <SettingsCard>
+              <SettingsSwitchRow
+                label={S.workbenches.enableAll}
+                description={S.workbenches.enableAllHint}
+                checked={workbenchesSwitch.value}
+                disabled={workbenchesSwitch.busy || !isOwner}
+                onChange={(next) => void workbenchesSwitch.set(next)}
+              />
+            </SettingsCard>
           )}
           <PartList
             label={S.agentPlugins.subPages.workbenches}
@@ -563,14 +569,6 @@ export function PluginsTab({
           </div>
         )}
       </div>
-      {/* What the sub-page holds: no title in the panel to anchor a "?" to, so a fold. */}
-      <HelpFold label={S.agentPlugins.subPages[subPage]}>
-        {system
-          ? subPage === "workbenches"
-            ? S.agent.systemAppsDesc
-            : S.agent.systemInventoryHint
-          : S.agentPlugins.desc[subPage]}
-      </HelpFold>
       {/* A member sees the owner's switches greyed: why, once, above them. */}
       {!isOwner && !system && (
         <Alert>
@@ -588,7 +586,18 @@ export function PluginsTab({
         />
       )}
 
-      {!(lists === null && failed !== null) && body[subPage]()}
+      {!(lists === null && failed !== null) && (
+        <>
+          <div className="flex flex-col gap-6">{body[subPage]()}</div>
+          <InsetGroupFootnote>
+            {system
+              ? subPage === "workbenches"
+                ? S.agent.systemAppsDesc
+                : S.agent.systemInventoryHint
+              : S.agentPlugins.desc[subPage]}
+          </InsetGroupFootnote>
+        </>
+      )}
 
       {skillRows.modals}
       {hookRows.modals}

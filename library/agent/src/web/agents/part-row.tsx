@@ -32,6 +32,7 @@ import {
   Fold,
   FoldContent,
   FoldTrigger,
+  InsetGroupContent,
   Item,
   ItemActions,
   ItemContent,
@@ -201,33 +202,37 @@ export function ListEmpty({
   children: ReactNode;
 }) {
   return (
-    <Empty className="flex-none border">
-      <EmptyHeader>
-        {Icon !== undefined && (
-          <EmptyMedia variant="icon">
-            <Icon aria-hidden />
-          </EmptyMedia>
-        )}
-        <EmptyTitle>{children}</EmptyTitle>
-        {shown(description) && <EmptyDescription>{description}</EmptyDescription>}
-      </EmptyHeader>
-      {shown(action) && action}
-    </Empty>
+    <InsetGroupContent>
+      <Empty className="flex-none">
+        <EmptyHeader>
+          {Icon !== undefined && (
+            <EmptyMedia variant="icon">
+              <Icon aria-hidden />
+            </EmptyMedia>
+          )}
+          <EmptyTitle>{children}</EmptyTitle>
+          {shown(description) && <EmptyDescription>{description}</EmptyDescription>}
+        </EmptyHeader>
+        {shown(action) && action}
+      </Empty>
+    </InsetGroupContent>
   );
 }
 
-/** Rows in a bordered `ItemGroup`, ruled between, named for assistive technology. */
+/** Rows in a card, ruled between, named for assistive technology. */
 export function PartGroup({ label, children }: { label: string; children: ReactNode }) {
   const rows = Children.toArray(children);
   return (
-    <ItemGroup aria-label={label} className="rounded-xl border bg-card">
-      {rows.map((row, i) => (
-        <Fragment key={(row as { key?: string | null }).key ?? i}>
-          {i > 0 && <ItemSeparator />}
-          {row}
-        </Fragment>
-      ))}
-    </ItemGroup>
+    <InsetGroupContent>
+      <ItemGroup aria-label={label}>
+        {rows.map((row, i) => (
+          <Fragment key={(row as { key?: string | null }).key ?? i}>
+            {i > 0 && <ItemSeparator />}
+            {row}
+          </Fragment>
+        ))}
+      </ItemGroup>
+    </InsetGroupContent>
   );
 }
 
@@ -277,8 +282,8 @@ export function FoldSection({
       onOpenChange={onOpenChange}
       render={<section aria-label={title} className="flex flex-col gap-2" />}
     >
-      {/* The trigger fills while open, so its edge sits on the column line, not outside it. */}
-      <FoldTrigger className="ms-0 self-start">
+      {/* The chevron stands under the first letter of the cards' headings, as Settings' folds do. */}
+      <FoldTrigger className="ms-2.5 self-start">
         <span>{title}</span>
         {meta !== undefined && meta !== null && (
           <Badge variant="secondary" className="font-normal">
