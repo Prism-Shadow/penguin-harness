@@ -213,7 +213,7 @@ export const zh = {
   evolution: {
     title: "RSI Loop 的真实运行",
     subtitle: [
-      "在对话里打开自进化模式，交给 Agent 一件真实的工作。",
+      "在对话里打开 RSI Loop，交给 Agent 一件真实的工作。",
       "先给初版打分，再一轮轮改进，把有效的做法留作经验。",
     ],
     /** By case id. */
@@ -224,7 +224,7 @@ export const zh = {
       "day-trip": { title: "苏州无锡一日游", scene: "排出最省钱的三段车" },
     },
     casesLabel: "选择案例",
-    mode: "自进化模式",
+    mode: "RSI Loop 自进化",
     replayLabel: "运行回放",
     /** Before the run's own clock: the replay is much shorter. */
     runTime: "真实用时",
@@ -234,7 +234,7 @@ export const zh = {
     showAll: "展开全文",
     showLess: "收起",
     recorded: "真实运行的回放。缩短了等待，略去了工具调用，文字和分数都是原样。",
-    safer: "改进也更安全：经验让另一道题变差，就不会留下；自进化模式也不改动权限。",
+    safer: "改进也更安全：经验让另一道题变差，就不会留下；RSI Loop 也不改动权限。",
     acceptance: (passed: number, total: number) =>
       `交付的机器人通过了 ${total} 段检验对话中的 ${passed} 段。Agent 从未见过这些对话。`,
     pause: "暂停",
