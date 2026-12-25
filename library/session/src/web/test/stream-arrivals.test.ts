@@ -23,7 +23,7 @@ import type { RevealArrival } from "../chat/stream/stream-arrivals";
 
 const MIXED = [
   "The workspace is **healthy**. Here is what I checked, with [the log](https://example.invalid/log) ",
-  "and `penguin.toml` in hand.\n\n",
+  "and `settings.toml` in hand.\n\n",
   "## Summary\n\n",
   "- The build directory is present.\n",
   "- No stray \\*lock\\* files were left.\n\n",
