@@ -5,6 +5,7 @@
  */
 import { lazy, Suspense, useEffect, useState } from "react";
 import type { ReactNode } from "react";
+import { Link } from "react-router";
 import { AppTileIcon, Fold } from "@prismshadow/penguin-ui/site";
 import type { SiteLocale } from "@prismshadow/penguin-ui/site";
 import { REGION_IDS } from "../../../../docs/map/src/types";
@@ -16,10 +17,10 @@ import type {
   NodeSummary,
   RegionId,
 } from "../../../../docs/map/src/types";
-import { siteHref } from "../../lib/map/address";
+import { siteHref, writeAddress } from "../../lib/map/address";
 import { loadRegion } from "../../lib/map/data";
 import type { NodeIndex } from "../../lib/map/data";
-import { wiring } from "../../lib/map/drawn";
+import { TAB_OF, wiring } from "../../lib/map/drawn";
 import type { MapItem } from "../../lib/map/items";
 import { S } from "../../lib/strings";
 import { artOf } from "./map-art";
@@ -329,7 +330,17 @@ function Made({
         <dl className="map-layers">
           {trees.map(({ id, entries }) => (
             <div key={id}>
-              <dt>{S.map.trees.names[id]}</dt>
+              <dt>
+                <Link
+                  className="map-place-link"
+                  to={writeAddress({
+                    tree: TAB_OF[id],
+                    mark: node.id.replace("capabilities/", ""),
+                  })}
+                >
+                  {S.map.structure.tabs[TAB_OF[id]]}
+                </Link>
+              </dt>
               <dd>
                 <LongList
                   items={entries}
@@ -516,7 +527,9 @@ export function DetailPanel({
             {art && <AppTileIcon art={art} size={32} />}
             {icon && <MapIcon name={icon} />}
             <span>{node.title[locale]}</span>
-            {node.short && node.kind === "capability" && <small>{node.short[locale]}</small>}
+            {node.kind === "capability" && node.short?.[locale] && (
+              <small>{node.short[locale]}</small>
+            )}
             {node.status !== "shipped" && (
               <span className="map-status">{S.map.status[node.status]}</span>
             )}

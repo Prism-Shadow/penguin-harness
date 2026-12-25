@@ -2,9 +2,9 @@
 .ft-group,
 .ft-examples {
   display: grid;
-  padding: 1.75rem 0;
+  padding: 1.125rem 0;
   border-top: 1px solid var(--map-line);
-  grid-template-columns: 12.5rem minmax(0, 1fr);
+  grid-template-columns: 11rem minmax(0, 1fr);
 }
 .ft-group > header {
   padding: 0.75rem 1.5rem 0 0;
@@ -21,7 +21,7 @@
   width: 0.5rem;
   height: 0.5rem;
   margin-left: 0.5rem;
-  border-radius: 50%;
+  border-radius: 2px;
   vertical-align: 0.0625rem;
   background: var(--ft-group);
   content: "";
@@ -94,17 +94,29 @@
   line-height: 1.6;
   text-wrap: pretty;
 }
+/* One row: a word that has no room in it is left out whole, with the dot before it. */
 .ft-parts {
   display: flex;
+  height: 1.25rem;
   flex-wrap: wrap;
-  margin-top: 0.625rem;
-  gap: 0.125rem 0.75rem;
+  margin-top: 0.5rem;
+  overflow: hidden;
   color: var(--map-muted);
   font-size: 0.8125rem;
-  line-height: 1.5rem;
+  line-height: 1.25rem;
 }
 .ft-parts > span {
   white-space: nowrap;
+}
+.ft-parts > span + span::before {
+  display: inline-block;
+  width: 3px;
+  height: 3px;
+  margin: 0 0.4375rem;
+  border-radius: 50%;
+  vertical-align: 0.25em;
+  background: currentcolor;
+  content: "";
 }
 
 /* ---------- The examples ---------- */

@@ -125,8 +125,8 @@ const PARTS = {
   },
   forward: {
     more: t(
-      "两台电脑之间是一条 SSH 连接，那台机器不用另开端口，运行的也是同一版本的 PenguinHarness。模型和密钥、安全策略、插件表会送过去；Agent 不会，每台机器有自己的 Agent。\n\n只有管理员能使用远程机器。",
-      "An SSH connection joins the two computers. The other machine opens no further port and runs the same version of PenguinHarness. The models with their keys, the security policy and the list of plugins are sent over. Agents are not: every machine has its own.\n\nRemote machines are for admins only.",
+      "两台电脑之间是一条 SSH 连接，那台机器不用另开端口，运行的也是同一版本的 PenguinHarness。模型和你填的密钥、安全策略、插件表会送过去；Agent 不会，每台机器有自己的 Agent。\n\n只有管理员能使用远程机器。",
+      "An SSH connection joins the two computers. The other machine opens no further port and runs the same version of PenguinHarness. The models with the keys you entered, the security policy and the list of plugins are sent over. Agents are not: every machine has its own.\n\nRemote machines are for admins only.",
     ),
     code: [
       at(
@@ -263,8 +263,8 @@ const PARTS = {
   },
   answer: {
     more: t(
-      "回答里提到的文件随后送到。也可以设成只发最后一条回答。",
-      "Files the answer mentions follow it. You can also choose to get the last answer only.",
+      "回答里提到的、这次做出或改过的文件随后送到，最多五个。也可以设成只发最后一条回答。",
+      "Files that the answer mentions and this run made or changed follow it, at most five. You can also choose to get the last answer only.",
     ),
     code: [
       at("library/messaging/src/bridge.ts", "发回回答", "Passes the answers on", "MessagingBridge"),
@@ -387,8 +387,8 @@ export const RUN_ROUTES: readonly RunRoute[] = [
         id: "answer",
         title: t("回答发回飞书", "The answer goes back"),
         line: t(
-          "你在手机上读到回答，提到的文件也会送到。",
-          "You read it on your phone, and the files it mentions arrive with it.",
+          "你在手机上读到回答，它做好的文件也会送到。",
+          "You read it on your phone, and the files it made for you arrive too.",
         ),
         where: "phone",
         spot: { line: "here>chat" },

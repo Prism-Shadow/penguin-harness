@@ -22,11 +22,12 @@ import { ExamplePanel } from "../../components/map/example-panel";
 import { Features } from "../../components/map/features/features";
 import { Know } from "../../components/map/know";
 import { DetailPanel, ItemPanel } from "../../components/map/panel";
-import { Repositories } from "../../components/map/repositories";
 import { Runs } from "../../components/map/runs/runs";
 import { MapStateContext } from "../../components/map/state";
 import type { MapState } from "../../components/map/state";
+import { Structure } from "../../components/map/structure/structure";
 import { TakePart } from "../../components/map/take-part/take-part";
+import { NeonBackground } from "../../components/neon-bg";
 import { useDocumentMeta } from "../../lib/document-meta";
 import { readAddress, writeAddress } from "../../lib/map/address";
 import { loadIndex, world } from "../../lib/map/data";
@@ -43,8 +44,10 @@ interface PlaceResult extends SiteSearchResult {
   id: string;
 }
 
-function Part({ name, children }: { name: keyof typeof S.map.parts; children: ReactNode }) {
-  const { title, line } = S.map.parts[name];
+type PartName = "features" | "runs" | "structure" | "takePart" | "know";
+
+function Part({ name, children }: { name: PartName; children: ReactNode }) {
+  const { title, line } = S.map[name];
   return (
     <section id={name} className="map-part" aria-labelledby={`map-${name}`}>
       <header>
@@ -191,9 +194,12 @@ export function MapPage() {
     <MapStateContext.Provider value={state}>
       <div ref={root} className="map site-ui" onClick={onClick}>
         <header className="map-top">
+          {/* The light the site's other pages stand in, here behind the head alone. */}
+          <div className="map-ground">
+            <NeonBackground />
+          </div>
           <h1>{S.map.title}</h1>
-          <p>{S.map.lead}</p>
-          <div>
+          <div className="map-tools">
             <SiteSearchButton
               label={S.map.search.button}
               shortcut={currentSearchShortcutLabel()}
@@ -205,6 +211,7 @@ export function MapPage() {
               text={atlas?.repositories?.setupPrompt[locale] ?? null}
             />
           </div>
+          <p>{S.map.lead}</p>
         </header>
         <Part name="features">
           <Features journeys={atlas?.journeys ?? []} onExample={(id) => toStep(id, 1)} />
@@ -212,19 +219,15 @@ export function MapPage() {
         <Part name="runs">
           <Runs nodes={nodes} selected={selected} onSelect={choose} />
         </Part>
-        {atlas?.repositories && (
-          <Part name="repos">
-            <Repositories data={atlas.repositories} />
-          </Part>
-        )}
-        {atlas && atlas.guide.length > 0 && (
-          <Part name="skills">
-            <TakePart
-              guide={atlas.guide}
-              prompt={atlas.repositories?.setupPrompt[locale] ?? null}
-            />
-          </Part>
-        )}
+        <Part name="structure">
+          <Structure repositories={atlas?.repositories ?? null} />
+        </Part>
+        <Part name="takePart">
+          <TakePart
+            guide={atlas?.guide ?? []}
+            prompt={atlas?.repositories?.setupPrompt[locale] ?? null}
+          />
+        </Part>
         <Part name="know">
           <Know />
         </Part>

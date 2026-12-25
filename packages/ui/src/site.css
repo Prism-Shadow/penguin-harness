@@ -221,6 +221,12 @@
     font-size: 12px;
     font-weight: 500;
   }
+  /* Room for the count that is on its way, so that nothing beside the link moves when it comes. */
+  @media (min-width: 360px) {
+    .site-ui-github-link[data-pending] {
+      min-width: 78px;
+    }
+  }
   .site-ui-icon-button:hover,
   .site-ui-language-trigger:hover,
   .site-ui-github-link:hover {

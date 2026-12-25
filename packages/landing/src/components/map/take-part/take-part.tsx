@@ -14,6 +14,7 @@ import { Switch } from "../switch";
 import "./take-part.css";
 
 export interface TakePartProps {
+  /** Empty while it has not loaded. */
   guide: readonly SkillGuide[];
   /** The setup prompt in the page's language; null while it has not loaded. */
   prompt: string | null;
@@ -95,7 +96,8 @@ export function TakePart({ guide, prompt }: TakePartProps) {
       </div>
     </li>
   );
-  const { skills } = guide[chosen]!;
+  const shown = guide[chosen];
+  const skills = shown?.skills ?? [];
   const half = Math.ceil(skills.length / 2);
   return (
     <div className="take">
@@ -126,29 +128,31 @@ export function TakePart({ guide, prompt }: TakePartProps) {
         {step(3, words.steps.say)}
       </ol>
 
-      <section aria-labelledby={title} className="take-skills">
-        <h3 id={title}>{words.tasks}</h3>
-        <p>{words.tasksLine}</p>
-        <Switch
-          label={words.readers}
-          options={guide.map(({ reader }, index) => ({ id: `${index}`, title: reader[locale] }))}
-          value={`${chosen}`}
-          onChange={(index) => setChosen(Number(index))}
-          className="take-reader"
-        >
-          <p>{guide[chosen]!.line[locale]}</p>
-          {/* Two lists, so that a row that opens moves only what is below it. */}
-          <div className="take-tasks" key={chosen}>
-            {[skills.slice(0, half), skills.slice(half)].map((part, index) => (
-              <ul key={index}>
-                {part.map((skill) => (
-                  <Task key={skill.name} skill={skill} />
-                ))}
-              </ul>
-            ))}
-          </div>
-        </Switch>
-      </section>
+      {shown && (
+        <section aria-labelledby={title} className="take-skills">
+          <h3 id={title}>{words.tasks}</h3>
+          <p>{words.tasksLine}</p>
+          <Switch
+            label={words.readers}
+            options={guide.map(({ reader }, index) => ({ id: `${index}`, title: reader[locale] }))}
+            value={`${chosen}`}
+            onChange={(index) => setChosen(Number(index))}
+            className="take-reader"
+          >
+            <p>{shown.line[locale]}</p>
+            {/* Two lists, so that a row that opens moves only what is below it. */}
+            <div className="take-tasks" key={chosen}>
+              {[skills.slice(0, half), skills.slice(half)].map((part, index) => (
+                <ul key={index}>
+                  {part.map((skill) => (
+                    <Task key={skill.name} skill={skill} />
+                  ))}
+                </ul>
+              ))}
+            </div>
+          </Switch>
+        </section>
+      )}
     </div>
   );
 }

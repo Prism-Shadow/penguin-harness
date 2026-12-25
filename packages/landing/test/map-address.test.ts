@@ -15,12 +15,14 @@ const read = (href: string) => {
 
 describe("an address", () => {
   it("brings back what it was written from", () => {
-    const nothing = { id: null, at: null, example: null, step: 0 };
+    const nothing = { id: null, at: null, example: null, step: 0, tree: null, mark: null };
     for (const address of [
       nothing,
       { ...nothing, at: "runs:approval" },
       { ...nothing, id: "libraries/session" },
       { ...nothing, id: "capabilities/chat", example: "first-chat", step: 2 },
+      { ...nothing, tree: "code" as const },
+      { ...nothing, tree: "cli" as const, mark: "session" },
     ])
       expect(read(writeAddress(address))).toEqual(address);
   });
@@ -29,6 +31,15 @@ describe("an address", () => {
     expect(read("/map/libraries/session/?view=code&at=x")).toMatchObject({
       id: "libraries/session",
       at: null,
+    });
+  });
+
+  it("names no tree that is not there, and marks nothing without one", () => {
+    expect(read("/map/?tree=moon&mark=chat")).toMatchObject({ tree: null, mark: null });
+    expect(read("/map/libraries/session/?tree=cli&mark=chat")).toMatchObject({
+      id: "libraries/session",
+      tree: null,
+      mark: null,
     });
   });
 
