@@ -131,7 +131,7 @@ export function SchedulePanel({
   active,
   onPrefillComposer,
 }: SchedulePanelProps) {
-  const { currentProject, reloadAgents } = useProject();
+  const { currentProject, reloadAgents, agentsFailure } = useProject();
   const projectId = currentProject?.projectId ?? null;
   const isOwner = currentProject?.role === "owner";
   /** The Agents of the server the conversation runs on: the AI dialog names its Agent from them. */
@@ -352,9 +352,16 @@ export function SchedulePanel({
 
           {shownOthers.length > 0 && (
             <InsetGroup>
-              <InsetGroupLabel>
-                {S.schedule.panelOthers(agent ? agentDisplayName(agent) : session.agentId)}
-              </InsetGroupLabel>
+              {agent === undefined && agents.length === 0 && agentsFailure === null ? (
+                // Its name is still being read; the id is no name to show meanwhile.
+                <Skeleton className="w-fit">
+                  <InsetGroupLabel>{S.schedule.panelOthers(session.agentId)}</InsetGroupLabel>
+                </Skeleton>
+              ) : (
+                <InsetGroupLabel>
+                  {S.schedule.panelOthers(agent ? agentDisplayName(agent) : session.agentId)}
+                </InsetGroupLabel>
+              )}
               {rows(shownOthers, false)}
             </InsetGroup>
           )}

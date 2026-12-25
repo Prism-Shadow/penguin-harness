@@ -179,6 +179,7 @@ export function WhenField({
             multiple={daysKnown}
             variant="solid"
             spacing={1}
+            className="flex-wrap"
             aria-label={words.days}
             value={daysOfWeek(value)}
             // The last day stays pressed: a week without a day has no next run.
@@ -206,7 +207,8 @@ export function WhenField({
         )}
       </Field>
       {repeat !== "once" && (
-        <div className="grid grid-cols-2 gap-2">
+        // Below each other where the form is narrow: a date with its time needs the width.
+        <div className="grid gap-x-2 gap-y-5 @sm/field-group:grid-cols-2">
           {repeat === "every" ? (
             <Field>
               <FieldLabel htmlFor={`${uid}-from`}>{words.first}</FieldLabel>
