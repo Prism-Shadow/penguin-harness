@@ -17,9 +17,8 @@
  *   tab, the draft reseeds to the new default Workspace on this server, and keeps it that way in
  *   its cache.
  */
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { act } from "react";
-import { toastStore } from "@prismshadow/penguin-ui";
 import { S } from "@prismshadow/penguin-web/internal";
 import { dispatchChatDefaultsChanged } from "@prismshadow/penguin-library-session/web/chat/chat-defaults-event";
 import {
@@ -59,7 +58,6 @@ const DRAFT_KEY = draftKey(ADMIN_ME.user.userId, PROJECT_ID);
 const send = () => button(S.chat.send);
 const composer = () => document.querySelector("textarea")!;
 
-beforeEach(() => toastStore.setState({ items: [] }));
 afterEach(async () => {
   await unmountAll();
   localStorage.clear();

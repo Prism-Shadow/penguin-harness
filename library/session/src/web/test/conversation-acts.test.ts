@@ -18,7 +18,7 @@
  */
 import { createElement as h } from "react";
 import { Toaster, toast } from "@prismshadow/penguin-kit";
-import { toastStore } from "@prismshadow/penguin-ui";
+import { hearToasts } from "@prismshadow/penguin-web/test-helpers/toasts";
 import type { SessionInfo } from "@prismshadow/penguin-server/api";
 import {
   AuthProvider,
@@ -320,13 +320,13 @@ describe("the list it keeps in step", () => {
   });
 
   it("says that an archive was refused", async () => {
-    toastStore.setState({ items: [] });
+    const toasts = hearToasts();
     const fetch = server();
     fetch.answer(() => apiError(500, "internal"));
     const held = holding(session());
     const onRefused = vi.fn();
     await run(() => archiveConversation(at({ store: held }), session(), { onRefused }));
-    expect(toastStore.getState().items.map((toast) => toast.kind)).toEqual(["error"]);
+    expect(toasts.map(([kind]) => kind)).toEqual(["error"]);
     expect(onRefused).toHaveBeenCalledOnce();
     expect(held.getState().sessions[0]!.archived).toBe(false);
   });

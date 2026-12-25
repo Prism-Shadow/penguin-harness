@@ -1,7 +1,6 @@
 import { useContext, useSyncExternalStore, type ComponentType } from "react";
 import { EyeIcon, EyeOffIcon, LayoutGridIcon } from "lucide-react";
-import { toastInfo } from "@prismshadow/penguin-ui";
-import { DropdownMenuShortcut } from "@prismshadow/penguin-kit";
+import { DropdownMenuShortcut, toast } from "@prismshadow/penguin-kit";
 import {
   ChatSessionContext,
   useShortcutLabel,
@@ -94,7 +93,7 @@ export function useSessionShortcuts(
     icon: hidden ? EyeIcon : EyeOffIcon,
     choose: () => {
       writeLauncherHidden(!hidden);
-      if (!hidden) toastInfo(S.dock.launcherHiddenToast);
+      if (!hidden) toast.info(S.dock.launcherHiddenToast);
     },
   });
   return entries;

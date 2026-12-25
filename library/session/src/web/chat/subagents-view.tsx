@@ -45,6 +45,7 @@ import {
   TooltipContent,
   TooltipTrigger,
   cn,
+  toast,
 } from "@prismshadow/penguin-kit";
 import { BotIcon, ChevronsRightIcon, SquareArrowOutUpRightIcon } from "lucide-react";
 import {
@@ -70,8 +71,6 @@ import type {
   PermissionPick,
   StreamModel,
 } from "@prismshadow/penguin-web/internal";
-
-import { toastAttention } from "@prismshadow/penguin-ui";
 
 import { ChatInput, type ComposerControl } from "./chat-input";
 import { answerLost } from "./sent-draft";
@@ -778,7 +777,7 @@ function SubagentComposer({
   };
   const sendFailure = (err: unknown): void => {
     if (answerLost(err)) {
-      toastAttention(S.chat.answerLostSubagent);
+      toast.warning(S.chat.answerLostSubagent);
       return;
     }
     toastApiError(err, meta ? { modelId: meta.modelId } : undefined);

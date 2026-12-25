@@ -19,7 +19,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { act, createElement as h, useState } from "react";
 import type { ScheduleItem } from "@prismshadow/penguin-server/api";
-import { hasUnsaved } from "@prismshadow/penguin-ui";
+import { hasUnsaved } from "@prismshadow/penguin-kit";
 import { setActiveStrings, zh, en } from "@prismshadow/penguin-web/internal";
 import { ScheduleFormModal } from "@prismshadow/penguin-library-session/web/schedules/schedule-form-modal";
 import {

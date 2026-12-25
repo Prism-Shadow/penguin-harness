@@ -23,7 +23,8 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act } from "react";
-import { toastStore } from "@prismshadow/penguin-ui";
+import { toast } from "@prismshadow/penguin-kit";
+import { hearToasts } from "@prismshadow/penguin-web/test-helpers/toasts";
 import type { ChatDefaultsDto } from "@prismshadow/penguin-server/api";
 import { S } from "@prismshadow/penguin-web/internal";
 import { draftKey, saveDraft } from "@prismshadow/penguin-library-session/web";
@@ -67,7 +68,8 @@ const DEFAULTS: ChatDefaultsDto = {
 const composer = () => document.querySelector("textarea")!;
 const permission = () =>
   document.querySelector<HTMLButtonElement>(`button[aria-label^="${S.chat.permission.label}:"]`)!;
-const errorToasts = () => toastStore.getState().items.filter((t) => t.kind === "error");
+let toasts: ReturnType<typeof hearToasts>;
+const errorToasts = () => toasts.filter(([kind]) => kind === "error");
 /** Each create so far: the server it reached, the approval mode and the Workspace it named. */
 const creates = (world: DraftWorld) =>
   world.creates().map((r) => {
@@ -98,7 +100,7 @@ async function pass(ms: number) {
   });
 }
 
-beforeEach(() => toastStore.setState({ items: [] }));
+beforeEach(() => (toasts = hearToasts()));
 afterEach(async () => {
   vi.useRealTimers();
   await unmountAll();
@@ -158,14 +160,15 @@ describe("a new conversation and its Project's defaults", () => {
     expect(creates(world)).toEqual([]);
     expect(whereIs(router)).toBe("/chat/new");
     expect(composer().value).toBe("Look at the build");
-    expect(errorToasts().map((t) => t.text)).toEqual([S.chat.sendDefaultsNotRead]);
+    expect(errorToasts().map(([, text]) => text)).toEqual([S.chat.sendDefaultsNotRead]);
     expect(document.body.textContent).toContain(S.chat.start.defaultsNotRead);
 
     down = false;
+    const close = vi.spyOn(toast, "close");
     const before = defaultsReads(world);
     await click(button(S.common.retry));
     expect(document.activeElement).toBe(composer());
-    expect(errorToasts().every((t) => t.leaving === true)).toBe(true);
+    expect(close.mock.calls).toEqual([[vi.mocked(toast.error).mock.results[0]!.value]]);
     await pass(1);
     expect(defaultsReads(world)).toBe(before + 1);
     expect(document.body.textContent).not.toContain(S.chat.start.defaultsNotRead);
