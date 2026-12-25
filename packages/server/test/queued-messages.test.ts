@@ -382,7 +382,9 @@ describe("messages no run has recorded, across the end of the server", () => {
       "INSERT INTO queued_messages (id, session_id, recall, sent_at, taken_at) VALUES (?, ?, ?, ?, ?)",
     );
     for (const row of kept) put.run(row.id!, sid, row.recall!, row.sent_at!, given);
-    put.run("lost", sid, '{"text":"never recorded","images":[],"files":[]}', given, given);
+    // Sent at a time that no record bears: `given` can fall into the millisecond of one.
+    const sent = new Date(Date.parse(given) - 60_000).toISOString();
+    put.run("lost", sid, '{"text":"never recorded","images":[],"files":[]}', sent, given);
     await restart();
 
     expect((await snapshot()).returnedSteering).toMatchObject([{ text: "never recorded" }]);
@@ -464,7 +466,7 @@ describe("messages no run has recorded, across the end of the server", () => {
 
       const next = await afterCrash();
       // The next server can write again; what the one before it held in memory is gone.
-      await chmod(path.join(next.app.root, path.relative(t.root, file)), 0o644);
+      await chmod(path.join(next.app.deps.config.root, path.relative(t.root, file)), 0o644);
       expect(await transcript(next.api)).toEqual(["the first question"]);
       expect((await snapshot(next.api)).returnedSteering).toMatchObject([{ text: "the next one" }]);
 

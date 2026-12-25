@@ -79,7 +79,7 @@ describe("audio clips sent as steering", () => {
   };
   const waiting = () => [
     ...t.deps.manager.pendingSteeringOf(sid),
-    ...t.deps.manager.returnedSteeringOf(sid),
+    ...t.deps.manager.returnedSteeringOf(sid, "admin"),
   ];
 
   it("a clip with text is saved and named, as in an ordinary message", async () => {
