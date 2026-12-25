@@ -1958,18 +1958,31 @@
   /* A narrow card (a phone, a squeezed pane) puts a row's control on its own line under the text,
      at the text's start, so a wide control never squeezes the name and its line to a glyph a line,
      and never runs past the card (the tile's room is taken off its width). A switch (and the input
-     it hides beside itself) stays while the text has 7rem beside it; icon buttons always do. */
+     it hides beside itself) stays while the text has 7rem beside it; icon buttons always do.
+     `compact` actions, a word or two, stay down to 20rem. */
   @container (width < 28rem) {
     .pk-item-content:has(+ .pk-item-actions > .pk-switch) {
       flex-basis: 7rem !important;
     }
 
-    .pk-inset-group-content .pk-item-actions:has(> :not(.pk-switch, .pk-segmented, [class*=size-icon], input[aria-hidden])) {
+    .pk-inset-group-content .pk-item-actions:not([data-compact]):has(> :not(.pk-switch, .pk-segmented, [class*=size-icon], input[aria-hidden])) {
       flex-basis: 100%;
       justify-content: flex-start;
     }
 
-    .pk-inset-group-content .pk-item-media ~ .pk-item-actions:has(> :not(.pk-switch, .pk-segmented, [class*=size-icon], input[aria-hidden])) {
+    .pk-inset-group-content .pk-item-media ~ .pk-item-actions:not([data-compact]):has(> :not(.pk-switch, .pk-segmented, [class*=size-icon], input[aria-hidden])) {
+      margin-inline-start: calc(var(--spacing) * 11);
+      max-width: calc(100% - var(--spacing) * 11);
+    }
+  }
+
+  @container (width < 20rem) {
+    .pk-inset-group-content .pk-item-actions[data-compact] {
+      flex-basis: 100%;
+      justify-content: flex-start;
+    }
+
+    .pk-inset-group-content .pk-item-media ~ .pk-item-actions[data-compact] {
       margin-inline-start: calc(var(--spacing) * 11);
       max-width: calc(100% - var(--spacing) * 11);
     }

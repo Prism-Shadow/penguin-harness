@@ -238,7 +238,23 @@ function ItemDescription({ className, ref, ...props }: React.ComponentProps<"p">
   )
 }
 
-const ItemActions = part("div", "pk-item-actions", "flex items-center")
+function ItemActions({
+  compact = false,
+  className,
+  ...props
+}: React.ComponentProps<"div"> & {
+  /** For a word or two (a small button, a status): on a phone they stay beside the text too, and go under it only where large type would leave it a narrow column. */
+  compact?: boolean
+}) {
+  return (
+    <div
+      data-slot="item-actions"
+      data-compact={compact ? "" : undefined}
+      className={cn("pk-item-actions flex items-center", className)}
+      {...props}
+    />
+  )
+}
 
 const ItemHeader = part("div", "pk-item-header", "flex basis-full items-center justify-between")
 

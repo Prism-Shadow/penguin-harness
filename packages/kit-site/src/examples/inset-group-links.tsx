@@ -38,7 +38,7 @@ export function InsetGroupLinks() {
               <ItemTitle render={<button type="button" />}>{name}</ItemTitle>
               <ItemDescription>{line}</ItemDescription>
             </ItemContent>
-            <ItemActions>
+            <ItemActions compact>
               <Button size="sm" variant="outline" aria-label={`Update ${name}`}>
                 Update
               </Button>
