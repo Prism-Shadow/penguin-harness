@@ -1,21 +1,21 @@
 /**
- * Unified server configuration service (`Config` / `ConfigService`).
+ * Scope-driven, domain-agnostic configuration service (`Config` / `ConfigService`).
  *
- * Hides configuration origin (process bootstrap env/CLI flags vs SQLite
- * `server_settings` vs canonical scoped config files) behind one L1 contract
- * (`penguin#Config`) so downstream domains never read `process.env` or touch
- * config files directly.
+ * Modeled after VS Code's `IConfigurationService`, adapted to PenguinHarness `Scope`
+ * paths (`[]` is the server root; descendant paths like `["projects", projectId]` or
+ * `["projects", projectId, "agents", agentId]` inherit along their prefix chain):
+ * - `get(key, scope?)`: synchronous read merging mounted backends from `[]` down to `scope`.
+ * - `inspect(key, scope?)`: returns per-layer values along the prefix chain and the effective value.
+ * - `update(key, value, scope?)`: writes to the target scope (`[]` -> SQLite `server_settings`,
+ *   mounted child scopes -> their OS-locked `ConfigFile` / `ConfigBackend`).
+ * - `at(scope)`: returns a scope-bound `ScopedConfig` view so callers inside a scope never
+ *   repeat the scope argument.
+ * - `mount(resolver)`: lets owning domains mount their canonical `TomlConfigFile` /
+ *   `YamlConfigFile` onto a scope path without hardcoding domain names or paths in `library/setting`.
+ * - `onDidChange(listener)`: fires with `event.affects(key, scope?)` across prefix inheritance.
  *
- * HMR compatibility:
- * - Process-scoped bootstrap inputs (`root`, `host`, bound `port`, `webDist`,
- *   `trustProxy`, `seedAdminPassword`, `cliEntry`, `portFile`) remain in the
- *   runtime's `platform.config` resource (`BootstrapConfig`) across hot swaps.
- * - `ConfigService` itself lives inside the platform module tree (rebuilt on
- *   every swap), claims `BootstrapConfig` from the runtime as its read-only
- *   bootstrap layer, overlays `server_settings` from `Db`, and provides `Config`.
- * - Legacy flat `ServerConfig` properties on `Config` are retained as
- *   `COMPAT(0.3.0)` getters so existing consumers and external plugins keep
- *   working without breaking changes until v0.3.0 removes them.
+ * Legacy flat `ServerConfig` properties remain on `Config` as `COMPAT(0.3.0)` getters so
+ * existing consumers and external plugins keep working without breaking changes until v0.3.0.
  */
 import { Component, Interface, Use, type Opaque } from "@prismshadow/penguin-core/kernel";
 import type {
@@ -23,249 +23,312 @@ import type {
   CliLaunchSettings,
 } from "@prismshadow/penguin-library-http/host-ports";
 import type { Settings } from "./setting.js";
-import {
-  agentConfigFile,
-  agentVaultConfigFile,
-  orgConfigFile,
-  projectConfigFile,
-  type TomlConfigFile,
-  type YamlConfigFile,
-} from "./config-file.js";
-import { getServerCliOptions, type ServerProfile } from "./server-env.js";
+import { ConfigValidationError, type ConfigBackend } from "./config-file.js";
+import { getServerCliOptions } from "./server-env.js";
 
-const DAY_MS = 24 * 60 * 60 * 1000;
-export const DEFAULT_AUTH_SESSION_TTL_MS = 30 * DAY_MS;
-export const DEFAULT_AUTH_SESSION_RENEW_MS = 29 * DAY_MS;
+/** Canonical scope path segments matching `library/scope` (`[]` is the server root). */
+export type ConfigScope = readonly string[];
 
-export const PREVIEW_ORIGIN_KEY = "preview_origin";
-export const PENGUIN_GO_ORIGIN_KEY = "penguin_go_origin";
-export const MODELSCOPE_BRIDGE_URL_KEY = "modelscope_bridge_url";
-export const PLUGIN_MARKET_URL_KEY = "plugin_market_url";
-export const UPDATE_CHECK_ENABLED_KEY = "update_check_enabled";
-export const AUTH_SESSION_TTL_MS_KEY = "auth_session_ttl_ms";
-export const AUTH_SESSION_RENEW_MS_KEY = "auth_session_renew_ms";
+/** Resolves a `ConfigScope` path to its mounted storage backend, or `null` if unhandled. */
+export type ConfigScopeResolver = (scope: ConfigScope) => ConfigBackend | null;
 
-/** Auth session policy returned to `library/auth` without exposing value origin. */
-export interface AuthConfigView {
-  seedAdminPassword: string | null;
-  authSessionTtlMs: number;
-  authSessionRenewMs: number;
+/** Value defined at one scope layer along the prefix chain. */
+export interface ConfigLayerValue {
+  scope: ConfigScope;
+  value: unknown;
 }
 
-/** Process-level bootstrap inputs captured by the runtime and preserved across HMR swaps. */
-export interface RuntimeBootstrapView {
-  root: string;
-  host: string;
-  port: number;
-  webDist: string;
-  trustProxy: boolean;
-  cliEntry: string | null;
-  portFile: string | null;
-  profile: ServerProfile;
-  machine: boolean;
+/** Per-scope breakdown returned by {@link Config.inspect}. */
+export interface ConfigInspect {
+  key: string;
+  scope: ConfigScope;
+  value: unknown;
+  layers: ConfigLayerValue[];
+}
+
+/** Change notification emitted after a committed configuration update. */
+export interface ConfigChangeEvent {
+  readonly scope: ConfigScope;
+  readonly key: string | null;
+  affects(key: string, scope?: ConfigScope): boolean;
+}
+
+/** Scope-bound configuration view returned by {@link Config.at}. */
+export interface ScopedConfig {
+  readonly scope: ConfigScope;
+  get<T = unknown>(key: string): T | undefined;
+  inspect(key: string): ConfigInspect;
+  update(key: string, value: unknown): Promise<void>;
+  onDidChange(listener: (event: ConfigChangeEvent) => void): () => void;
+}
+
+const ROOT_SCOPE: ConfigScope = Object.freeze([]);
+
+function normalizeScope(scope?: ConfigScope): ConfigScope {
+  return scope === undefined || scope.length === 0 ? ROOT_SCOPE : [...scope];
+}
+
+function isScopePrefix(prefix: ConfigScope, target: ConfigScope): boolean {
+  if (prefix.length > target.length) return false;
+  for (let i = 0; i < prefix.length; i++) {
+    if (prefix[i] !== target[i]) return false;
+  }
+  return true;
+}
+
+function keyAffects(changedKey: string | null, queriedKey: string): boolean {
+  if (changedKey === null) return true;
+  return (
+    changedKey === queriedKey ||
+    queriedKey.startsWith(`${changedKey}.`) ||
+    changedKey.startsWith(`${queriedKey}.`)
+  );
+}
+
+function createChangeEvent(scope: ConfigScope, key: string | null): ConfigChangeEvent {
+  const frozenScope = Object.freeze([...scope]);
+  return {
+    scope: frozenScope,
+    key,
+    affects(queriedKey: string, targetScope?: ConfigScope): boolean {
+      if (!keyAffects(key, queriedKey)) return false;
+      if (targetScope === undefined) return true;
+      return isScopePrefix(frozenScope, targetScope);
+    },
+  };
+}
+
+function parseStoredValue(raw: string | null): unknown {
+  if (raw === null) return undefined;
+  try {
+    return JSON.parse(raw) as unknown;
+  } catch {
+    return raw;
+  }
+}
+
+function readBootstrapFallback(runtime: BootstrapConfig, key: string): unknown {
+  switch (key) {
+    case "root":
+      return runtime.root;
+    case "host":
+      return runtime.host;
+    case "port":
+      return runtime.port;
+    case "web_dist":
+      return runtime.webDist;
+    case "trust_proxy":
+      return runtime.trustProxy;
+    case "seed_admin_password":
+      return runtime.seedAdminPassword;
+    case "cli_entry":
+      return runtime.cliEntry ?? null;
+    case "port_file":
+      return runtime.portFile;
+    case "profile":
+      return getServerCliOptions().profile ?? "release";
+    case "machine":
+      return getServerCliOptions().machine === true;
+    // HMR runtime fallbacks when `server_settings` has no explicit override yet:
+    case "preview_origin":
+      return runtime.previewOrigin ?? null;
+    case "penguin_go_origin":
+      return runtime.penguinGoOrigin;
+    case "modelscope_bridge_url":
+      return runtime.modelscopeBridgeUrl;
+    case "plugin_market_url":
+      return runtime.pluginMarketUrl;
+    case "auth_session_ttl_ms":
+      return runtime.authSessionTtlMs;
+    case "auth_session_renew_ms":
+      return runtime.authSessionRenewMs;
+    default:
+      return undefined;
+  }
 }
 
 /**
- * Config: unified, source-agnostic server configuration and canonical config file entry point.
+ * Config: domain-agnostic, scope-driven configuration service (`penguin#Config`).
  *
- * Legacy flat properties inherited from `ServerConfig` are marked `COMPAT(0.3.0)` and
- * will be removed in v0.3.0 once remaining consumers finish migrating to the typed methods.
+ * Legacy flat `ServerConfig` properties are marked `COMPAT(0.3.0)` and will be removed
+ * in v0.3.0 once remaining consumers finish migrating to `get(key, scope?)`.
  */
 @Interface()
 export abstract class Config {
-  abstract getAuthConfig(): AuthConfigView;
-  abstract getBootstrap(): RuntimeBootstrapView;
-  abstract getPreviewOrigin(): string | null;
-  abstract setPreviewOrigin(origin: string | null): void;
-  abstract getPenguinGoOrigin(): string | undefined;
-  abstract setPenguinGoOrigin(origin: string | null): void;
-  abstract getModelScopeBridgeUrl(): string | undefined;
-  abstract setModelScopeBridgeUrl(url: string | null): void;
-  abstract getPluginMarketUrl(): string | null | undefined;
-  abstract setPluginMarketUrl(url: string | null | undefined): void;
-  abstract getUpdateCheckEnabled(): boolean;
-  abstract setUpdateCheckEnabled(enabled: boolean): void;
-  abstract projectFile(projectId: string): Opaque<"TomlConfigFile", TomlConfigFile>;
-  abstract agentFile(projectId: string, agentId: string): Opaque<"YamlConfigFile", YamlConfigFile>;
-  abstract agentVaultFile(
-    projectId: string,
-    agentId: string,
-  ): Opaque<"TomlConfigFile", TomlConfigFile>;
-  abstract orgFile(projectId: string, orgId: string): Opaque<"TomlConfigFile", TomlConfigFile>;
+  abstract get(key: string, scope?: ConfigScope): unknown;
+  abstract inspect(key: string, scope?: ConfigScope): ConfigInspect;
+  abstract update(key: string, value: unknown, scope?: ConfigScope): Promise<void>;
+  abstract at(scope: ConfigScope): Opaque<"ScopedConfig", ScopedConfig>;
+  abstract mount(
+    resolver: Opaque<"ConfigScopeResolver", ConfigScopeResolver>,
+  ): Opaque<"ConfigDispose", () => void>;
+  abstract onDidChange(
+    listener: Opaque<"ConfigChangeListener", (event: ConfigChangeEvent) => void>,
+  ): Opaque<"ConfigDispose", () => void>;
 
-  /** COMPAT(0.3.0): use `getBootstrap().root`. */
+  /** COMPAT(0.3.0): use `get("root")`. */
   abstract readonly root: string;
-  /** COMPAT(0.3.0): use `getBootstrap().host`. */
+  /** COMPAT(0.3.0): use `get("host")`. */
   abstract readonly host: string;
-  /** COMPAT(0.3.0): use `getBootstrap().port`. */
+  /** COMPAT(0.3.0): use `get("port")`. */
   abstract readonly port: number;
   /** COMPAT(0.3.0): startup-only dev SPA port. */
   abstract readonly devAppPort?: number;
   /** COMPAT(0.3.0): fixed at `<root>/web.db`. */
   abstract readonly dbPath: string;
-  /** COMPAT(0.3.0): use `getBootstrap().webDist`. */
+  /** COMPAT(0.3.0): use `get("web_dist")`. */
   abstract readonly webDist: string;
-  /** COMPAT(0.3.0): use `getPreviewOrigin()`. */
+  /** COMPAT(0.3.0): use `get("preview_origin")`. */
   abstract readonly previewOrigin: string | null;
-  /** COMPAT(0.3.0): use `getPenguinGoOrigin()`. */
+  /** COMPAT(0.3.0): use `get("penguin_go_origin")`. */
   abstract readonly penguinGoOrigin?: string;
-  /** COMPAT(0.3.0): use `getModelScopeBridgeUrl()`. */
+  /** COMPAT(0.3.0): use `get("modelscope_bridge_url")`. */
   abstract readonly modelscopeBridgeUrl?: string;
-  /** COMPAT(0.3.0): use `getAuthConfig().seedAdminPassword`. */
+  /** COMPAT(0.3.0): use `get("seed_admin_password")`. */
   abstract readonly seedAdminPassword: string | null;
-  /** COMPAT(0.3.0): use `getAuthConfig().authSessionTtlMs`. */
+  /** COMPAT(0.3.0): use `get("auth_session_ttl_ms")`. */
   abstract readonly authSessionTtlMs: number;
-  /** COMPAT(0.3.0): use `getAuthConfig().authSessionRenewMs`. */
+  /** COMPAT(0.3.0): use `get("auth_session_renew_ms")`. */
   abstract readonly authSessionRenewMs: number;
   /** COMPAT(0.3.0): always null; retained for pre-link HMR handshake compatibility. */
   abstract readonly desktopToken: string | null;
   /** COMPAT(0.3.0): always false; removed transition flag. */
   abstract readonly acceptOwnOrigin?: boolean;
-  /** COMPAT(0.3.0): use `getBootstrap().portFile`. */
+  /** COMPAT(0.3.0): use `get("port_file")`. */
   abstract readonly portFile: string | null;
-  /** COMPAT(0.3.0): use `getBootstrap().trustProxy`. */
+  /** COMPAT(0.3.0): use `get("trust_proxy")`. */
   abstract readonly trustProxy: boolean;
-  /** COMPAT(0.3.0): use `getPluginMarketUrl()`. */
+  /** COMPAT(0.3.0): use `get("plugin_market_url")`. */
   abstract readonly pluginMarketUrl?: string | null;
-  /** COMPAT(0.3.0): use `getBootstrap().cliEntry`. */
+  /** COMPAT(0.3.0): use `get("cli_entry")`. */
   abstract readonly cliEntry?: string | null;
   /** COMPAT(0.3.0): CLI launch metadata captured at boot. */
   abstract readonly cliLaunch?: CliLaunchSettings;
-}
-
-function readJsonString(settings: Settings, key: string): string | null | undefined {
-  const raw = settings.get(key);
-  if (raw === null) return undefined;
-  try {
-    const parsed = JSON.parse(raw) as unknown;
-    if (parsed === null) return null;
-    if (typeof parsed === "string") {
-      const trimmed = parsed.trim();
-      return trimmed.length > 0 ? trimmed : undefined;
-    }
-    return undefined;
-  } catch {
-    const trimmed = raw.trim();
-    return trimmed.length > 0 ? trimmed : undefined;
-  }
-}
-
-function readPositiveMs(settings: Settings, key: string, fallback: number): number {
-  const raw = settings.get(key);
-  if (raw === null) return fallback;
-  try {
-    const parsed = JSON.parse(raw) as unknown;
-    return typeof parsed === "number" && Number.isSafeInteger(parsed) && parsed > 0
-      ? parsed
-      : fallback;
-  } catch {
-    return fallback;
-  }
 }
 
 @Component()
 export class ConfigService implements Config {
   @Use() private readonly runtime!: BootstrapConfig;
   @Use() private readonly settings!: Settings;
+  private readonly resolvers: ConfigScopeResolver[] = [];
+  private readonly listeners = new Set<(event: ConfigChangeEvent) => void>();
+  private unwatchSettings: (() => void) | null = null;
 
-  getAuthConfig(): AuthConfigView {
-    const ttlDefault = this.runtime.authSessionTtlMs || DEFAULT_AUTH_SESSION_TTL_MS;
-    const renewDefault = this.runtime.authSessionRenewMs || DEFAULT_AUTH_SESSION_RENEW_MS;
-    const authSessionTtlMs = readPositiveMs(this.settings, AUTH_SESSION_TTL_MS_KEY, ttlDefault);
-    const authSessionRenewMs = Math.min(
-      authSessionTtlMs,
-      readPositiveMs(this.settings, AUTH_SESSION_RENEW_MS_KEY, renewDefault),
-    );
-    return {
-      seedAdminPassword: this.runtime.seedAdminPassword,
-      authSessionTtlMs,
-      authSessionRenewMs,
-    };
+  setup(): void {
+    this.unwatchSettings = this.settings.watch((key) => {
+      this.emitChange(ROOT_SCOPE, key);
+    });
   }
 
-  getBootstrap(): RuntimeBootstrapView {
-    const cli = getServerCliOptions();
-    return {
-      root: this.runtime.root,
-      host: this.runtime.host,
-      port: this.runtime.port,
-      webDist: this.runtime.webDist,
-      trustProxy: this.runtime.trustProxy,
-      cliEntry: this.runtime.cliEntry ?? null,
-      portFile: this.runtime.portFile,
-      profile: cli.profile ?? "release",
-      machine: cli.machine === true,
-    };
+  dispose(): void {
+    this.unwatchSettings?.();
+    this.unwatchSettings = null;
   }
 
-  getPreviewOrigin(): string | null {
-    const stored = readJsonString(this.settings, PREVIEW_ORIGIN_KEY);
-    if (stored !== undefined) return stored;
-    // HMR fallback: honor an older runtime's published `previewOrigin` when DB has no override.
-    return this.runtime.previewOrigin ?? null;
+  private resolveMountedBackend(scope: ConfigScope): ConfigBackend | null {
+    for (let i = this.resolvers.length - 1; i >= 0; i--) {
+      const backend = this.resolvers[i]!(scope);
+      if (backend !== null) return backend;
+    }
+    return null;
   }
 
-  setPreviewOrigin(origin: string | null): void {
-    this.settings.set(PREVIEW_ORIGIN_KEY, JSON.stringify(origin));
+  private readRootValue(key: string): unknown {
+    const stored = parseStoredValue(this.settings.get(key));
+    if (stored !== undefined) {
+      if (typeof stored === "string" && stored.trim() === "") {
+        return readBootstrapFallback(this.runtime, key);
+      }
+      return stored;
+    }
+    return readBootstrapFallback(this.runtime, key);
   }
 
-  getPenguinGoOrigin(): string | undefined {
-    const stored = readJsonString(this.settings, PENGUIN_GO_ORIGIN_KEY);
-    if (stored !== undefined) return stored ?? undefined;
-    return this.runtime.penguinGoOrigin;
+  private emitChange(scope: ConfigScope, key: string | null): void {
+    const event = createChangeEvent(scope, key);
+    for (const listener of [...this.listeners]) {
+      try {
+        listener(event);
+      } catch {
+        // Isolate listener failures so updates and sibling listeners stand.
+      }
+    }
   }
 
-  setPenguinGoOrigin(origin: string | null): void {
-    this.settings.set(PENGUIN_GO_ORIGIN_KEY, JSON.stringify(origin));
+  inspect(key: string, scope?: ConfigScope): ConfigInspect {
+    const target = normalizeScope(scope);
+    const layers: ConfigLayerValue[] = [];
+    const rootVal = this.readRootValue(key);
+    if (rootVal !== undefined) {
+      layers.push({ scope: ROOT_SCOPE, value: rootVal });
+    }
+    for (let len = 1; len <= target.length; len++) {
+      const prefix = target.slice(0, len);
+      const backend = this.resolveMountedBackend(prefix);
+      if (backend === null) continue;
+      const value = backend.get(key);
+      if (value !== undefined) {
+        layers.push({ scope: prefix, value });
+      }
+    }
+    const effective = layers.length > 0 ? layers[layers.length - 1]!.value : undefined;
+    return { key, scope: target, value: effective, layers };
   }
 
-  getModelScopeBridgeUrl(): string | undefined {
-    const stored = readJsonString(this.settings, MODELSCOPE_BRIDGE_URL_KEY);
-    if (stored !== undefined) return stored ?? undefined;
-    return this.runtime.modelscopeBridgeUrl;
+  get(key: string, scope?: ConfigScope): unknown {
+    return this.inspect(key, scope).value;
   }
 
-  setModelScopeBridgeUrl(url: string | null): void {
-    this.settings.set(MODELSCOPE_BRIDGE_URL_KEY, JSON.stringify(url));
-  }
-
-  getPluginMarketUrl(): string | null | undefined {
-    const stored = readJsonString(this.settings, PLUGIN_MARKET_URL_KEY);
-    if (stored !== undefined) return stored;
-    // HMR fallback: honor an older runtime's published `pluginMarketUrl` when DB has no override.
-    return this.runtime.pluginMarketUrl;
-  }
-
-  setPluginMarketUrl(url: string | null | undefined): void {
-    if (url === undefined) {
-      this.settings.set(PLUGIN_MARKET_URL_KEY, JSON.stringify(""));
+  async update(key: string, value: unknown, scope?: ConfigScope): Promise<void> {
+    const target = normalizeScope(scope);
+    if (target.length === 0) {
+      // `undefined` resets a server_settings override back to empty/default.
+      this.settings.set(key, value === undefined ? JSON.stringify("") : JSON.stringify(value));
+      // `settings.watch` emits when wired via `setup()`; emit directly if `setup()` was skipped.
+      if (this.unwatchSettings === null) {
+        this.emitChange(ROOT_SCOPE, key);
+      }
       return;
     }
-    this.settings.set(PLUGIN_MARKET_URL_KEY, JSON.stringify(url));
+    const backend = this.resolveMountedBackend(target);
+    if (backend === null) {
+      throw new ConfigValidationError(`No config backend mounted for scope /${target.join("/")}`);
+    }
+    await backend.update(key, value);
+    this.emitChange(target, key);
   }
 
-  getUpdateCheckEnabled(): boolean {
-    return this.settings.get(UPDATE_CHECK_ENABLED_KEY) !== "false";
+  at(scope: ConfigScope): Opaque<"ScopedConfig", ScopedConfig> {
+    const bound = Object.freeze([...normalizeScope(scope)]);
+    return {
+      scope: bound,
+      get: <T = unknown>(key: string): T | undefined => this.get(key, bound) as T | undefined,
+      inspect: (key: string): ConfigInspect => this.inspect(key, bound),
+      update: (key: string, value: unknown): Promise<void> => this.update(key, value, bound),
+      onDidChange: (listener: (event: ConfigChangeEvent) => void): (() => void) =>
+        this.onDidChange((event) => {
+          if (isScopePrefix(event.scope, bound)) listener(event);
+        }),
+    };
   }
 
-  setUpdateCheckEnabled(enabled: boolean): void {
-    this.settings.set(UPDATE_CHECK_ENABLED_KEY, JSON.stringify(enabled));
+  mount(
+    resolver: Opaque<"ConfigScopeResolver", ConfigScopeResolver>,
+  ): Opaque<"ConfigDispose", () => void> {
+    this.resolvers.push(resolver);
+    return () => {
+      const idx = this.resolvers.indexOf(resolver);
+      if (idx >= 0) this.resolvers.splice(idx, 1);
+    };
   }
 
-  projectFile(projectId: string): Opaque<"TomlConfigFile", TomlConfigFile> {
-    return projectConfigFile(this.runtime.root, projectId);
-  }
-
-  agentFile(projectId: string, agentId: string): Opaque<"YamlConfigFile", YamlConfigFile> {
-    return agentConfigFile(this.runtime.root, projectId, agentId);
-  }
-
-  agentVaultFile(projectId: string, agentId: string): Opaque<"TomlConfigFile", TomlConfigFile> {
-    return agentVaultConfigFile(this.runtime.root, projectId, agentId);
-  }
-
-  orgFile(projectId: string, orgId: string): Opaque<"TomlConfigFile", TomlConfigFile> {
-    return orgConfigFile(this.runtime.root, projectId, orgId);
+  onDidChange(
+    listener: Opaque<"ConfigChangeListener", (event: ConfigChangeEvent) => void>,
+  ): Opaque<"ConfigDispose", () => void> {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
   }
 
   // --- COMPAT(0.3.0) flat getters (remove at v0.3.0) ---
@@ -295,27 +358,40 @@ export class ConfigService implements Config {
   }
 
   get previewOrigin(): string | null {
-    return this.getPreviewOrigin();
+    const value = this.get("preview_origin");
+    return typeof value === "string" ? value : null;
   }
 
   get penguinGoOrigin(): string | undefined {
-    return this.getPenguinGoOrigin();
+    const value = this.get("penguin_go_origin");
+    return typeof value === "string" ? value : undefined;
   }
 
   get modelscopeBridgeUrl(): string | undefined {
-    return this.getModelScopeBridgeUrl();
+    const value = this.get("modelscope_bridge_url");
+    return typeof value === "string" ? value : undefined;
   }
 
   get seedAdminPassword(): string | null {
-    return this.getAuthConfig().seedAdminPassword;
+    const value = this.get("seed_admin_password");
+    return typeof value === "string" ? value : null;
   }
 
   get authSessionTtlMs(): number {
-    return this.getAuthConfig().authSessionTtlMs;
+    const value = this.get("auth_session_ttl_ms");
+    return typeof value === "number" && Number.isSafeInteger(value) && value > 0
+      ? value
+      : this.runtime.authSessionTtlMs;
   }
 
   get authSessionRenewMs(): number {
-    return this.getAuthConfig().authSessionRenewMs;
+    const ttl = this.authSessionTtlMs;
+    const value = this.get("auth_session_renew_ms");
+    const renew =
+      typeof value === "number" && Number.isSafeInteger(value) && value > 0
+        ? value
+        : this.runtime.authSessionRenewMs;
+    return Math.min(ttl, renew);
   }
 
   get desktopToken(): string | null {
@@ -335,7 +411,8 @@ export class ConfigService implements Config {
   }
 
   get pluginMarketUrl(): string | null | undefined {
-    return this.getPluginMarketUrl();
+    const value = this.get("plugin_market_url");
+    return typeof value === "string" || value === null ? value : undefined;
   }
 
   get cliEntry(): string | null | undefined {

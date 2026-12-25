@@ -589,7 +589,7 @@ export function createApp(boot: ServerBoot): Hono<AppEnv> {
   const loopbackRoles = loopbackHostRoles(deps.config.host);
   if (loopbackRoles) {
     app.use("*", async (c, next) => {
-      if (config().getPreviewOrigin()) {
+      if (config().get("preview_origin")) {
         await next();
         return;
       }

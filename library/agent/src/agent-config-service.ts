@@ -11,17 +11,21 @@ import fs from "node:fs/promises";
 import { isMap, isScalar, parse as parseYaml } from "yaml";
 import type { Document } from "yaml";
 import {
-  agentConfigFile,
-  agentVaultConfigFile,
+  configLockDir,
+  ConfigValidationError,
+  TomlConfigFile,
+  YamlConfigFile,
 } from "@prismshadow/penguin-library-setting/config-file";
 import {
   AGENT_AUTHORS,
   agentAuthorOf,
+  agentVaultPath,
   DEFAULT_COMPACTION_HANDOFF_NOTE,
   DEFAULT_COMPACTION_MAX_ROUNDS,
   DEFAULT_COMPACTION_REMINDER,
   DEFAULT_MEMORY_PROMPT,
   DEFAULT_MEMORY_WORKSPACE_PROMPT,
+  isValidId,
   DEFAULT_SCHEDULES_PROMPT,
   DEFAULT_SKILLS_PROMPT,
   DEFAULT_VAULT_PROMPT,
@@ -124,6 +128,37 @@ function setAuthor(doc: Document, author: AgentAuthor): void {
 export function maskApiKey(key: string): string {
   if (key.length <= 12) return "***";
   return `${key.slice(0, 4)}…${key.slice(-4)}`;
+}
+
+export function agentScope(
+  projectId: string,
+  agentId: string,
+): readonly ["projects", string, "agents", string] {
+  if (!isValidId(projectId))
+    throw new ConfigValidationError("projectId must be a valid identifier.");
+  if (!isValidId(agentId)) throw new ConfigValidationError("agentId must be a valid identifier.");
+  return ["projects", projectId, "agents", agentId];
+}
+
+/** Canonical Agent `system_config.yaml` file handle with OS-level cross-process locking. */
+export function agentConfigFile(root: string, projectId: string, agentId: string): YamlConfigFile {
+  agentScope(projectId, agentId);
+  return new YamlConfigFile(systemConfigPath(root, projectId, agentId), {
+    lockDir: configLockDir(root),
+  });
+}
+
+/** Canonical Agent `.vault.toml` file handle with mode `0600` and OS-level locking. */
+export function agentVaultConfigFile(
+  root: string,
+  projectId: string,
+  agentId: string,
+): TomlConfigFile {
+  agentScope(projectId, agentId);
+  return new TomlConfigFile(agentVaultPath(root, projectId, agentId), {
+    mode: 0o600,
+    lockDir: configLockDir(root),
+  });
 }
 
 @Component()

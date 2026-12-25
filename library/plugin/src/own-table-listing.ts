@@ -9,10 +9,8 @@ import {
   parsePluginTables,
   pluginTablesToToml,
 } from "@prismshadow/penguin-core";
-import {
-  ConfigCorruptError,
-  projectConfigFile,
-} from "@prismshadow/penguin-library-setting/config-file";
+import { ConfigCorruptError } from "@prismshadow/penguin-library-setting/config-file";
+import { projectConfigFile } from "@prismshadow/penguin-library-project/project-config-service";
 import { withOwnListing } from "./plugin-tables.js";
 import { migratePenguinGoRoutes } from "@prismshadow/penguin-library-project/project-config-migrations";
 

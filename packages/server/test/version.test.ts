@@ -65,7 +65,7 @@ function updateCheck(
 ) {
   const releases = fakeFetch(script);
   const config = {
-    getUpdateCheckEnabled: () => opts.enabled ?? true,
+    get: (key: string) => (key === "update_check_enabled" ? (opts.enabled ?? true) : undefined),
   } as unknown as Config;
   const service = wire(UpdateCheckService, {
     http: { fetch: releases.fetch },

@@ -1,20 +1,20 @@
 /**
- * Concurrency-safe canonical configuration file abstractions:
+ * Concurrency-safe configuration file abstractions:
  * - {@link ConfigFile}: format-agnostic base class providing canonical path
  *   resolution, in-process FIFO serialization, OS-level cross-process exclusive
  *   file locking (`fs-native-extensions` `waitForLock` / `unlock`), same-directory
  *   atomic temp-file + rename, content-hash CAS retry against non-cooperating
  *   external editors, mode `0600` enforcement for secret-bearing files, and
  *   error-isolated post-commit watchers.
- * - {@link TomlConfigFile}: TOML canonical config files (`.project_config.toml`,
- *   `.vault.toml`, `org_config.toml`) preserving unknown sections.
- * - {@link YamlConfigFile}: YAML canonical config files (`system_config.yaml`)
- *   preserving comments via `yaml.parseDocument`.
+ * - {@link TomlConfigFile}: TOML config file preserving unknown sections, with
+ *   stat-cached synchronous key reads and OS-locked atomic updates.
+ * - {@link YamlConfigFile}: YAML config file preserving comments via
+ *   `yaml.parseDocument`, with stat-cached synchronous key reads and OS-locked
+ *   atomic updates.
  *
- * Concurrency safety does not depend on sharing a single JS object instance:
- * in-process serialization and watchers are keyed by canonicalized path, and
- * cross-process exclusion is enforced by the OS kernel on a dedicated lockfile
- * (never unlinked, auto-released on process exit or crash).
+ * Both classes implement {@link ConfigBackend} so any domain can mount its
+ * canonical file onto a {@link Config} scope path without exposing file paths
+ * or format details to callers.
  */
 import { createHash } from "node:crypto";
 import fsSync from "node:fs";
@@ -23,16 +23,7 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import { parse as parseToml, stringify as stringifyToml } from "smol-toml";
 import { parseDocument, type Document } from "yaml";
-import {
-  agentVaultPath,
-  atomicWriteFile,
-  isValidId,
-  parseProjectConfigToml,
-  projectConfigPath,
-  projectDir,
-  renderProjectConfigToml,
-  systemConfigPath,
-} from "@prismshadow/penguin-core";
+import { atomicWriteFile } from "@prismshadow/penguin-core";
 
 const require = createRequire(import.meta.url);
 
@@ -69,7 +60,7 @@ export class ConfigConflictError extends Error {
   }
 }
 
-/** Thrown when a caller supplies an invalid scope identifier or invalid config payload. */
+/** Thrown when a caller supplies an invalid scope, key, or config payload. */
 export class ConfigValidationError extends Error {
   constructor(message: string) {
     super(message);
@@ -77,26 +68,35 @@ export class ConfigValidationError extends Error {
   }
 }
 
+/** Storage backend mountable onto a `Config` scope path. */
+export interface ConfigBackend {
+  get(key: string): unknown;
+  update(key: string, value: unknown): Promise<void>;
+  watch?(listener: (key: string | null) => void): () => void;
+}
+
 export interface ConfigFileOptions {
   /** POSIX file permission mode enforced on write (e.g. `0o600` for secret-bearing files). */
   mode?: number;
   /**
    * Dedicated directory for OS lockfiles (e.g. `<root>/.locks`) so lockfiles never
-   * clutter project or agent folders. Falls back to `path.dirname(filePath)` when omitted.
+   * clutter domain directories. Falls back to `path.dirname(filePath)` when omitted.
    */
   lockDir?: string;
 }
 
 export interface TomlConfigFileOptions extends ConfigFileOptions {
-  /** `"project"` uses the canonical `.project_config.toml` parser/renderer; `"toml"` uses generic TOML. */
-  format?: "project" | "toml";
+  /** Optional custom TOML parser (defaults to `smol-toml` `parse`). */
+  parse?: (raw: string) => Record<string, unknown>;
+  /** Optional custom TOML serializer (defaults to `smol-toml` `stringify`). */
+  render?: (table: Record<string, unknown>) => string;
 }
 
 export interface TableUpdateOutcome<R> {
   table: Record<string, unknown>;
   result: R;
   changed?: boolean;
-  /** When true, removes the file instead of writing an empty table (e.g. emptied `.vault.toml`). */
+  /** When true, removes the file instead of writing an empty table (e.g. emptied vault). */
   deleteFile?: boolean;
 }
 
@@ -119,9 +119,17 @@ interface WatcherEntry {
   listener: ConfigFileWatcher;
 }
 
+interface StatSnapshot<T> {
+  mtimeMs: number;
+  size: number;
+  ino: number;
+  data: T;
+}
+
 interface GlobalCoordinatorState {
   queues: Map<string, Promise<unknown>>;
   watchers: Set<WatcherEntry>;
+  snapshots: Map<string, StatSnapshot<unknown>>;
 }
 
 const GLOBAL_STATE_KEY = Symbol.for("penguin.setting.configFileState");
@@ -131,16 +139,17 @@ function globalState(): GlobalCoordinatorState {
   const g = globalThis as Record<symbol, GlobalCoordinatorState | undefined>;
   let state = g[GLOBAL_STATE_KEY];
   if (!state) {
-    state = { queues: new Map(), watchers: new Set() };
+    state = { queues: new Map(), watchers: new Set(), snapshots: new Map() };
     g[GLOBAL_STATE_KEY] = state;
+  } else if (!state.snapshots) {
+    state.snapshots = new Map();
   }
   return state;
 }
 
-function assertValidSegment(name: string, value: string): void {
-  if (typeof value !== "string" || !isValidId(value)) {
-    throw new ConfigValidationError(`${name} must be a valid identifier.`);
-  }
+/** Shared lock directory under a PenguinHarness data root (`<root>/.locks`). */
+export function configLockDir(root: string): string {
+  return path.join(path.resolve(root), ".locks");
 }
 
 function sha256(text: string): string {
@@ -190,11 +199,59 @@ function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
+function parseKeySegments(key: string): string[] {
+  const segments = key.split(".").filter((s) => s.length > 0);
+  if (
+    segments.length === 0 ||
+    segments.some((s) => s === "__proto__" || s === "constructor" || s === "prototype")
+  ) {
+    throw new ConfigValidationError(`Invalid config key: ${key}`);
+  }
+  return segments;
+}
+
+function getNestedValue(root: Record<string, unknown> | null, key: string): unknown {
+  if (root === null) return undefined;
+  if (key in root) return root[key];
+  const segments = parseKeySegments(key);
+  let cursor: unknown = root;
+  for (const segment of segments) {
+    if (!isPlainRecord(cursor) || !(segment in cursor)) return undefined;
+    cursor = cursor[segment];
+  }
+  return cursor;
+}
+
+function setNestedValue(root: Record<string, unknown>, key: string, value: unknown): void {
+  const segments = parseKeySegments(key);
+  if (segments.length === 1) {
+    const leaf = segments[0]!;
+    if (value === undefined) delete root[leaf];
+    else root[leaf] = value;
+    return;
+  }
+  let cursor: Record<string, unknown> = root;
+  for (let i = 0; i < segments.length - 1; i++) {
+    const seg = segments[i]!;
+    const existing = cursor[seg];
+    if (!isPlainRecord(existing)) {
+      if (value === undefined) return;
+      cursor[seg] = {};
+    } else {
+      cursor[seg] = { ...existing };
+    }
+    cursor = cursor[seg] as Record<string, unknown>;
+  }
+  const leaf = segments[segments.length - 1]!;
+  if (value === undefined) delete cursor[leaf];
+  else cursor[leaf] = value;
+}
+
 /**
  * Format-agnostic canonical configuration file with in-process FIFO serialization
  * and OS-level cross-process exclusive locking.
  */
-export abstract class ConfigFile {
+export abstract class ConfigFile implements ConfigBackend {
   readonly path: string;
   protected readonly mode: number | undefined;
   protected readonly lockDir: string | undefined;
@@ -205,12 +262,24 @@ export abstract class ConfigFile {
     this.lockDir = options.lockDir !== undefined ? path.resolve(options.lockDir) : undefined;
   }
 
+  abstract get(key: string): unknown;
+  abstract update(key: string, value: unknown): Promise<void>;
+
   /** Subscribes to committed writes on this file (and optional section). Returns unsubscribe. */
-  watch(listener: ConfigFileWatcher, section: string | null = null): () => void {
+  watch(listener: (key: string | null) => void): () => void;
+  watch(listener: ConfigFileWatcher, section: string | null): () => void;
+  watch(
+    listener: ConfigFileWatcher | ((key: string | null) => void),
+    section?: string | null,
+  ): () => void {
+    const wrapped: ConfigFileWatcher =
+      section === undefined
+        ? (ev) => (listener as (key: string | null) => void)(ev.section)
+        : (listener as ConfigFileWatcher);
     const entry: WatcherEntry = {
       canonicalKey: canonicalFileKey(this.path),
-      section,
-      listener,
+      section: section ?? null,
+      listener: wrapped,
     };
     const { watchers } = globalState();
     watchers.add(entry);
@@ -224,6 +293,42 @@ export abstract class ConfigFile {
       return path.join(this.lockDir, `${sha256(canonicalKey)}.lock`);
     }
     return `${this.path}.lock`;
+  }
+
+  protected invalidateSnapshot(): void {
+    globalState().snapshots.delete(canonicalFileKey(this.path));
+  }
+
+  protected readCachedSync<T>(parse: (raw: string) => T): T | null {
+    const key = canonicalFileKey(this.path);
+    let stat: fsSync.Stats;
+    try {
+      stat = fsSync.statSync(this.path);
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code === "ENOENT") {
+        globalState().snapshots.delete(key);
+        return null;
+      }
+      throw err;
+    }
+    const cached = globalState().snapshots.get(key) as StatSnapshot<T> | undefined;
+    if (
+      cached &&
+      cached.mtimeMs === stat.mtimeMs &&
+      cached.size === stat.size &&
+      cached.ino === stat.ino
+    ) {
+      return cached.data;
+    }
+    const raw = fsSync.readFileSync(this.path, "utf8");
+    const data = parse(raw);
+    globalState().snapshots.set(key, {
+      mtimeMs: stat.mtimeMs,
+      size: stat.size,
+      ino: stat.ino,
+      data,
+    });
+    return data;
   }
 
   protected notify(section: string | null): void {
@@ -297,6 +402,7 @@ export abstract class ConfigFile {
     }
     if (nextText === null) {
       await fs.rm(this.path, { force: true });
+      this.invalidateSnapshot();
       return true;
     }
     await fs.mkdir(path.dirname(this.path), { recursive: true });
@@ -304,23 +410,25 @@ export abstract class ConfigFile {
       followSymlinks: true,
       ...(this.mode !== undefined ? { mode: this.mode } : {}),
     });
+    this.invalidateSnapshot();
     return true;
   }
 }
 
-/** TOML canonical configuration file (`.project_config.toml`, `.vault.toml`, `org_config.toml`). */
+/** TOML configuration file preserving unknown sections and supporting dotted key access. */
 export class TomlConfigFile extends ConfigFile {
-  private readonly format: "project" | "toml";
+  private readonly customParse: ((raw: string) => Record<string, unknown>) | undefined;
+  private readonly customRender: ((table: Record<string, unknown>) => string) | undefined;
 
   constructor(filePath: string, options: TomlConfigFileOptions = {}) {
     super(filePath, options);
-    this.format = options.format ?? "toml";
+    this.customParse = options.parse;
+    this.customRender = options.render;
   }
 
   private parseTable(raw: string): Record<string, unknown> {
     try {
-      const parsed =
-        this.format === "project" ? parseProjectConfigToml(raw) : (parseToml(raw) as unknown);
+      const parsed = this.customParse ? this.customParse(raw) : (parseToml(raw) as unknown);
       if (!isPlainRecord(parsed)) {
         throw new Error("root value must be a table");
       }
@@ -332,11 +440,43 @@ export class TomlConfigFile extends ConfigFile {
   }
 
   private renderTable(table: Record<string, unknown>): string {
-    if (this.format === "project") {
-      return renderProjectConfigToml(table);
+    if (this.customRender) {
+      return this.customRender(table);
     }
     const text = stringifyToml(table);
     return text.endsWith("\n") ? text : `${text}\n`;
+  }
+
+  /** Stat-cached synchronous table read (returns null when absent; throws on corruption). */
+  readTableSync(): Record<string, unknown> | null {
+    return this.readCachedSync((raw) => this.parseTable(raw));
+  }
+
+  /** Synchronously reads a top-level or dotted key from the TOML file. */
+  get(key: string): unknown {
+    return getNestedValue(this.readTableSync(), key);
+  }
+
+  /** OS-locked update of a top-level or dotted key while preserving all other sections. */
+  async update(key: string, value: unknown): Promise<void> {
+    const segments = parseKeySegments(key);
+    const outcome = await this.withExclusiveLock(async () => {
+      for (let attempt = 0; attempt < MAX_CAS_RETRIES; attempt++) {
+        const before = await readRawIfExists(this.path);
+        const table: Record<string, unknown> = before.exists
+          ? { ...this.parseTable(before.text) }
+          : {};
+        setNestedValue(table, key, value);
+        const nextText = this.renderTable(table);
+        if (await this.commitAtomically(before.hash, nextText)) {
+          return true;
+        }
+      }
+      throw new ConfigConflictError(this.path);
+    });
+    if (outcome) {
+      this.notify(segments.join("."));
+    }
   }
 
   /** Reads and parses the full TOML table. Returns null when absent; throws on corruption. */
@@ -432,8 +572,56 @@ export class TomlConfigFile extends ConfigFile {
   }
 }
 
-/** YAML canonical configuration file (`system_config.yaml`) with comment preservation. */
+/** YAML configuration file preserving comments and supporting dotted key access. */
 export class YamlConfigFile extends ConfigFile {
+  private parseYamlObject(raw: string): Record<string, unknown> {
+    const doc = parseDocument(raw);
+    if (doc.errors.length > 0) {
+      throw new ConfigCorruptError(this.path, doc.errors[0]!.message);
+    }
+    const js = doc.toJS() as unknown;
+    return isPlainRecord(js) ? js : {};
+  }
+
+  /** Synchronously reads a top-level or dotted key from the YAML file (stat-cached). */
+  get(key: string): unknown {
+    const root = this.readCachedSync((raw) => this.parseYamlObject(raw));
+    return getNestedValue(root, key);
+  }
+
+  /** OS-locked, comment-preserving update of a top-level or dotted YAML key. */
+  async update(key: string, value: unknown): Promise<void> {
+    const segments = parseKeySegments(key);
+    const outcome = await this.withExclusiveLock(async () => {
+      for (let attempt = 0; attempt < MAX_CAS_RETRIES; attempt++) {
+        const before = await readRawIfExists(this.path);
+        let doc: Document;
+        if (before.exists) {
+          const parsed = parseDocument(before.text);
+          if (parsed.errors.length > 0) {
+            throw new ConfigCorruptError(this.path, parsed.errors[0]!.message);
+          }
+          doc = parsed;
+        } else {
+          if (value === undefined) return false;
+          doc = parseDocument("{}\n");
+        }
+        if (value === undefined) {
+          doc.deleteIn(segments);
+        } else {
+          doc.setIn(segments, value);
+        }
+        if (await this.commitAtomically(before.hash, doc.toString())) {
+          return true;
+        }
+      }
+      throw new ConfigConflictError(this.path);
+    });
+    if (outcome) {
+      this.notify(segments.join("."));
+    }
+  }
+
   /** Reads the YAML document while preserving comments; returns null when absent. */
   async readDocument(): Promise<Document | null> {
     const raw = await readRawIfExists(this.path);
@@ -486,55 +674,4 @@ export class YamlConfigFile extends ConfigFile {
     }
     return outcome.result;
   }
-}
-
-function lockDirFor(root: string): string {
-  return path.join(path.resolve(root), ".locks");
-}
-
-/** Canonical `.project_config.toml` handle for `projectId` (mode `0600`). */
-export function projectConfigFile(root: string, projectId: string): TomlConfigFile {
-  assertValidSegment("projectId", projectId);
-  return new TomlConfigFile(projectConfigPath(root, projectId), {
-    format: "project",
-    mode: 0o600,
-    lockDir: lockDirFor(root),
-  });
-}
-
-/** Canonical Agent `system_config.yaml` handle for `projectId`/`agentId`. */
-export function agentConfigFile(root: string, projectId: string, agentId: string): YamlConfigFile {
-  assertValidSegment("projectId", projectId);
-  assertValidSegment("agentId", agentId);
-  return new YamlConfigFile(systemConfigPath(root, projectId, agentId), {
-    lockDir: lockDirFor(root),
-  });
-}
-
-/** Canonical Agent `.vault.toml` handle for `projectId`/`agentId` (mode `0600`). */
-export function agentVaultConfigFile(
-  root: string,
-  projectId: string,
-  agentId: string,
-): TomlConfigFile {
-  assertValidSegment("projectId", projectId);
-  assertValidSegment("agentId", agentId);
-  return new TomlConfigFile(agentVaultPath(root, projectId, agentId), {
-    format: "toml",
-    mode: 0o600,
-    lockDir: lockDirFor(root),
-  });
-}
-
-/** Canonical organization `org_config.toml` handle for `projectId`/`orgId`. */
-export function orgConfigFile(root: string, projectId: string, orgId: string): TomlConfigFile {
-  assertValidSegment("projectId", projectId);
-  assertValidSegment("orgId", orgId);
-  return new TomlConfigFile(
-    path.join(projectDir(root, projectId), "orgs", orgId, "org_config.toml"),
-    {
-      format: "toml",
-      lockDir: lockDirFor(root),
-    },
-  );
 }

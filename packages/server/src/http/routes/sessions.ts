@@ -2216,9 +2216,13 @@ export class SessionApiRoutes {
       sessionsRepo,
     };
     this.modelOauthCallbackRoutes = modelOAuthCallbackRoutes(modelOAuthDeps);
+    const configuredGoOrigin = this.config.get("penguin_go_origin");
     this.modelsRoutes = modelsRoutes({
       ...modelDeps,
-      penguinGoOrigin: this.config.getPenguinGoOrigin() ?? normalizePenguinGoOrigin(undefined),
+      penguinGoOrigin:
+        typeof configuredGoOrigin === "string"
+          ? configuredGoOrigin
+          : normalizePenguinGoOrigin(undefined),
       ...(this.toolModelBindings !== undefined
         ? { toolModelBindings: this.toolModelBindings }
         : {}),

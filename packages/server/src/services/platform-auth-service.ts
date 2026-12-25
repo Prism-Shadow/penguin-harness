@@ -31,8 +31,9 @@ export class PlatformAuthProvider {
   @Provide() auth!: PlatformAuth;
 
   setup() {
+    const configured = this.config.get("penguin_go_origin");
     this.auth = new PlatformAuthService({
-      origin: this.config.getPenguinGoOrigin() ?? normalizePenguinGoOrigin(undefined),
+      origin: typeof configured === "string" ? configured : normalizePenguinGoOrigin(undefined),
       getKey: (projectId) => this.projectConfig.getGroupApiKey(projectId, PENGUIN_GO_PROVIDER_ID),
       applyCatalog: (projectId, catalog, apiKey, applyKeyToExisting) =>
         this.projectConfig.mergePlatformModels(

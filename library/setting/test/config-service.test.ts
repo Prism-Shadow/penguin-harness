@@ -1,20 +1,22 @@
 /**
  * Behavior tests for unified server configuration (`server-env`, `ConfigFile` /
- * `TomlConfigFile` / `YamlConfigFile`, and `Config` / `ConfigService`).
+ * `TomlConfigFile` / `YamlConfigFile`, and Scope-driven `Config` / `ConfigService`).
  *
  * - Given allowed core + deferred env vars (plus generic HOST/PORT), When checked, Then startup
  *   validation accepts them without error.
  * - Given any removed PENGUIN_* or MODELSCOPE_BRIDGE_URL env var, When checked, Then
  *   `assertNoRemovedServerEnv` throws `RemovedServerEnvError` naming the replacement.
- * - Given independent `TomlConfigFile` instances targeting the same `.project_config.toml` in
- *   the same process OR across multiple OS child processes, When they update different sections
- *   concurrently, Then OS + in-process locking serializes every write with zero lost sections
- *   and preserves unknown sections and mode `0600`.
+ * - Given independent `TomlConfigFile` instances targeting the same file in the same process
+ *   OR across 4 OS child processes, When they update different sections concurrently, Then OS
+ *   and in-process locking serialize every write with zero lost sections, preserving unknown
+ *   sections and mode `0600`.
  * - Given a corrupt TOML or YAML config file, When read or updated, Then `ConfigCorruptError`
  *   is thrown without overwriting the file on disk.
- * - Given `ConfigService` over `BootstrapConfig` + SQLite `Settings`, When DB overrides are
- *   absent or present, Then both the new `Config` methods and `COMPAT(0.3.0)` getters resolve
- *   consistently with HMR fallback semantics.
+ * - Given `ConfigService` with mounted TOML/YAML backends along a Scope prefix chain
+ *   (`[]` -> `["projects", "alpha"]` -> `["projects", "alpha", "agents", "writer"]`), When
+ *   callers read via `get`, `inspect`, `at(scope)`, and subscribe via `onDidChange`, Then
+ *   inheritance, targeted updates, `COMPAT(0.3.0)` getters, and prefix change notifications work
+ *   uniformly without domain-specific methods on `Config`.
  */
 import { execFile } from "node:child_process";
 import fs from "node:fs/promises";
@@ -22,6 +24,13 @@ import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 import { afterEach, describe, expect, it } from "vitest";
+import {
+  parseProjectConfigToml,
+  projectConfigPath,
+  renderProjectConfigToml,
+  systemConfigPath,
+  agentVaultPath,
+} from "@prismshadow/penguin-core";
 import { openDatabase } from "@prismshadow/penguin-library-db";
 import { wire } from "@prismshadow/penguin-core/kernel";
 import type { BootstrapConfig } from "@prismshadow/penguin-library-http/host-ports";
@@ -32,11 +41,11 @@ import {
   RemovedServerEnvError,
 } from "../src/server-env.js";
 import {
-  agentConfigFile,
-  agentVaultConfigFile,
   ConfigCorruptError,
-  projectConfigFile,
+  configLockDir,
+  ConfigValidationError,
   TomlConfigFile,
+  YamlConfigFile,
 } from "../src/config-file.js";
 import { ConfigService } from "../src/config-service.js";
 
@@ -48,6 +57,15 @@ async function makeTempRoot(): Promise<string> {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "penguin-config-service-"));
   tempRoots.push(dir);
   return dir;
+}
+
+function makeProjectFile(root: string, projectId: string): TomlConfigFile {
+  return new TomlConfigFile(projectConfigPath(root, projectId), {
+    parse: parseProjectConfigToml,
+    render: renderProjectConfigToml,
+    mode: 0o600,
+    lockDir: configLockDir(root),
+  });
 }
 
 afterEach(async () => {
@@ -129,9 +147,8 @@ describe("server-env validation and CLI arg parsing", () => {
 describe("ConfigFile (TomlConfigFile / YamlConfigFile)", () => {
   it("serializes concurrent writes across independent TomlConfigFile instances and preserves unknown sections", async () => {
     const root = await makeTempRoot();
-    // Two separate instances pointing at the same canonical file must still serialize cleanly.
-    const fileA = projectConfigFile(root, "alpha");
-    const fileB = projectConfigFile(root, "alpha");
+    const fileA = makeProjectFile(root, "alpha");
+    const fileB = makeProjectFile(root, "alpha");
     await fs.mkdir(path.dirname(fileA.path), { recursive: true });
     await fs.writeFile(fileA.path, '[future_section]\nflag = "keep-me"\n', "utf8");
 
@@ -139,11 +156,11 @@ describe("ConfigFile (TomlConfigFile / YamlConfigFile)", () => {
     const unsubscribe = fileA.watch((ev) => {
       if (ev.section === "command_policy") throw new Error("boom-watcher");
       seen.push(ev.section);
-    });
+    }, null);
     const seenAll: Array<string | null> = [];
     const unsubscribeAll = fileB.watch((ev) => {
       seenAll.push(ev.section);
-    });
+    }, null);
 
     await Promise.all([
       fileA.updateSection("command_policy", async () => {
@@ -163,7 +180,6 @@ describe("ConfigFile (TomlConfigFile / YamlConfigFile)", () => {
     expect(finalTable?.future_section).toEqual({ flag: "keep-me" });
     expect(finalTable?.command_policy).toEqual({ enabled: true });
     expect(finalTable?.plugins).toEqual({ all: { demo: "*" } });
-    // Even though fileA's watcher threw on command_policy, fileB's watcher still observed both in FIFO order.
     expect(seen).toEqual(["plugins"]);
     expect(seenAll).toEqual(["command_policy", "plugins"]);
 
@@ -171,14 +187,13 @@ describe("ConfigFile (TomlConfigFile / YamlConfigFile)", () => {
       const stat = await fs.stat(fileA.path);
       expect(stat.mode & 0o777).toBe(0o600);
     }
-    // Lockfiles live under `<root>/.locks/`, never polluting the project directory.
     expect(await fs.readdir(path.dirname(fileA.path))).toEqual([".project_config.toml"]);
   });
 
   it("serializes concurrent multi-process writes via OS file lock with zero lost sections", async () => {
     const root = await makeTempRoot();
-    const configPath = projectConfigFile(root, "multi").path;
-    const lockDir = path.join(root, ".locks");
+    const configPath = projectConfigPath(root, "multi");
+    const lockDir = configLockDir(root);
     await fs.mkdir(path.dirname(configPath), { recursive: true });
     await fs.writeFile(configPath, '[seed]\nowner = "root"\n', "utf8");
 
@@ -189,7 +204,7 @@ describe("ConfigFile (TomlConfigFile / YamlConfigFile)", () => {
       [
         `import { TomlConfigFile } from ${JSON.stringify(moduleUrl)};`,
         `const [filePath, lockDir, section] = process.argv.slice(2);`,
-        `const file = new TomlConfigFile(filePath, { format: "project", mode: 0o600, lockDir });`,
+        `const file = new TomlConfigFile(filePath, { mode: 0o600, lockDir });`,
         `await file.updateSection(section, async () => {`,
         `  await new Promise((r) => setTimeout(r, 20));`,
         `  return { value: { writer: section, pid: process.pid }, result: true };`,
@@ -205,10 +220,7 @@ describe("ConfigFile (TomlConfigFile / YamlConfigFile)", () => {
       ),
     );
 
-    const finalTable = await new TomlConfigFile(configPath, {
-      format: "project",
-      lockDir,
-    }).readTable();
+    const finalTable = await new TomlConfigFile(configPath, { lockDir }).readTable();
     expect(finalTable?.seed).toEqual({ owner: "root" });
     for (const section of sections) {
       expect(finalTable?.[section]).toMatchObject({ writer: section });
@@ -217,7 +229,7 @@ describe("ConfigFile (TomlConfigFile / YamlConfigFile)", () => {
 
   it("fails closed on corrupt TOML without overwriting the file", async () => {
     const root = await makeTempRoot();
-    const file = projectConfigFile(root, "broken");
+    const file = makeProjectFile(root, "broken");
     const brokenText = "not valid = [toml\n";
     await fs.mkdir(path.dirname(file.path), { recursive: true });
     await fs.writeFile(file.path, brokenText, "utf8");
@@ -229,22 +241,25 @@ describe("ConfigFile (TomlConfigFile / YamlConfigFile)", () => {
     expect(await fs.readFile(file.path, "utf8")).toBe(brokenText);
   });
 
-  it("preserves comments on Agent system_config.yaml and removes emptied .vault.toml", async () => {
+  it("preserves comments on YAML updates and removes emptied TOML vault files", async () => {
     const root = await makeTempRoot();
-    const yamlFile = agentConfigFile(root, "alpha", "writer");
+    const yamlFile = new YamlConfigFile(systemConfigPath(root, "alpha", "writer"), {
+      lockDir: configLockDir(root),
+    });
     await fs.mkdir(path.dirname(yamlFile.path), { recursive: true });
     await fs.writeFile(yamlFile.path, "# Keep this header comment\nmodel_id: demo\n", "utf8");
 
-    await yamlFile.updateDocument((doc) => {
-      doc!.set("author", "user");
-      return { result: true, changed: true };
-    });
+    await yamlFile.update("author", "user");
 
     const updatedYaml = await fs.readFile(yamlFile.path, "utf8");
     expect(updatedYaml).toContain("# Keep this header comment");
     expect(updatedYaml).toContain("author: user");
+    expect(yamlFile.get("author")).toBe("user");
 
-    const vaultFile = agentVaultConfigFile(root, "alpha", "writer");
+    const vaultFile = new TomlConfigFile(agentVaultPath(root, "alpha", "writer"), {
+      mode: 0o600,
+      lockDir: configLockDir(root),
+    });
     await vaultFile.updateTable(() => ({
       table: { API_TOKEN: "secret" },
       result: undefined,
@@ -262,8 +277,8 @@ describe("ConfigFile (TomlConfigFile / YamlConfigFile)", () => {
   });
 });
 
-describe("ConfigService (Config)", () => {
-  it("resolves typed methods and COMPAT(0.3.0) getters consistently with DB overrides and HMR fallback", async () => {
+describe("ConfigService (Scope-driven Config)", () => {
+  it("merges values along Scope prefix chains, supports at(scope) and onDidChange, and preserves COMPAT(0.3.0) getters", async () => {
     const root = await makeTempRoot();
     const db = openDatabase(":memory:");
     try {
@@ -287,32 +302,76 @@ describe("ConfigService (Config)", () => {
         cliEntry: "/opt/penguin/dist/penguin.js",
       };
       const config = wire(ConfigService, { runtime, settings });
+      config.setup();
+
+      // Mount project (TOML) and agent (YAML) scopes without Config knowing their paths
+      const unmountProject = config.mount((scope) =>
+        scope.length === 2 && scope[0] === "projects" ? makeProjectFile(root, scope[1]!) : null,
+      );
+      const unmountAgent = config.mount((scope) =>
+        scope.length === 4 && scope[0] === "projects" && scope[2] === "agents"
+          ? new YamlConfigFile(systemConfigPath(root, scope[1]!, scope[3]!), {
+              lockDir: configLockDir(root),
+            })
+          : null,
+      );
 
       // HMR fallback when server_settings has no override yet
-      expect(config.getPreviewOrigin()).toBe("https://legacy-preview.example");
+      expect(config.get("preview_origin")).toBe("https://legacy-preview.example");
       expect(config.previewOrigin).toBe("https://legacy-preview.example");
-      expect(config.getPluginMarketUrl()).toBe("https://legacy-market.example/market.json");
+      expect(config.get("plugin_market_url")).toBe("https://legacy-market.example/market.json");
       expect(config.pluginMarketUrl).toBe("https://legacy-market.example/market.json");
-      expect(config.getUpdateCheckEnabled()).toBe(true);
-      expect(config.getAuthConfig().seedAdminPassword).toBe("seed-password-1234");
+      expect(config.get("seed_admin_password")).toBe("seed-password-1234");
       expect(config.seedAdminPassword).toBe("seed-password-1234");
 
-      // DB overrides take precedence for both new methods and COMPAT(0.3.0) getters
-      config.setPreviewOrigin("https://preview.example");
-      config.setPluginMarketUrl(null);
-      config.setUpdateCheckEnabled(false);
+      const projectScope = ["projects", "alpha"] as const;
+      const agentScope = ["projects", "alpha", "agents", "writer"] as const;
+      const agentCfg = config.at(agentScope);
 
-      expect(config.getPreviewOrigin()).toBe("https://preview.example");
+      const affectedAgent: Array<string | null> = [];
+      const unsub = agentCfg.onDidChange((ev) => {
+        if (ev.affects("timeout_ms", agentScope)) affectedAgent.push(ev.key);
+      });
+
+      // Server -> Project -> Agent inheritance chain
+      await config.update("timeout_ms", 10_000);
+      expect(agentCfg.get<number>("timeout_ms")).toBe(10_000);
+
+      await config.update("timeout_ms", 20_000, projectScope);
+      expect(agentCfg.get<number>("timeout_ms")).toBe(20_000);
+
+      await agentCfg.update("timeout_ms", 30_000);
+      expect(agentCfg.get<number>("timeout_ms")).toBe(30_000);
+
+      const inspected = agentCfg.inspect("timeout_ms");
+      expect(inspected.value).toBe(30_000);
+      expect(inspected.layers).toEqual([
+        { scope: [], value: 10_000 },
+        { scope: ["projects", "alpha"], value: 20_000 },
+        { scope: ["projects", "alpha", "agents", "writer"], value: 30_000 },
+      ]);
+      expect(affectedAgent).toEqual(["timeout_ms", "timeout_ms", "timeout_ms"]);
+
+      // Unmounted scopes fail closed instead of inventing files on disk
+      await expect(config.update("x", 1, ["unknown", "scope"])).rejects.toBeInstanceOf(
+        ConfigValidationError,
+      );
+
+      // Root DB overrides take precedence for COMPAT(0.3.0) getters too
+      await config.update("preview_origin", "https://preview.example");
+      await config.update("plugin_market_url", null);
       expect(config.previewOrigin).toBe("https://preview.example");
-      expect(config.getPluginMarketUrl()).toBeNull();
       expect(config.pluginMarketUrl).toBeNull();
-      expect(config.getUpdateCheckEnabled()).toBe(false);
 
-      // Live runtime port update (written by listen callback) is reflected immediately
+      // Live runtime port update is reflected immediately
       runtime.port = 8123;
-      expect(config.getBootstrap().port).toBe(8123);
+      expect(config.get("port")).toBe(8123);
       expect(config.port).toBe(8123);
-      expect(config.projectFile("alpha").path).toBe(projectConfigFile(root, "alpha").path);
+
+      unsub();
+      unmountAgent();
+      unmountProject();
+      config.dispose();
     } finally {
       db.close();
     }

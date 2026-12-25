@@ -69,7 +69,7 @@ export class UpdateCheckService implements UpdateCheck {
   private inflight: Promise<UpdateCheckResponse> | null = null;
 
   async check(force = false): Promise<UpdateCheckResponse> {
-    if (this.config !== undefined && !this.config.getUpdateCheckEnabled()) {
+    if (this.config !== undefined && this.config.get("update_check_enabled") === false) {
       return {
         currentVersion: VERSION,
         buildDate: BUILD_DATE,

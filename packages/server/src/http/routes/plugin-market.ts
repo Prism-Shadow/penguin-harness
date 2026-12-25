@@ -61,8 +61,9 @@ export class PluginMarketRoutes {
   private source: MarketSource | null = null;
 
   setup(_ctx: ClassCtx, context: Json) {
-    const stored = this.config.getPluginMarketUrl();
-    const url = stored !== undefined ? stored : resolvePluginMarketUrl(undefined);
+    const stored = this.config.get("plugin_market_url");
+    const url =
+      stored === null || typeof stored === "string" ? stored : resolvePluginMarketUrl(undefined);
     // The mirrors the plugin index fetches try after a source's own URL (Settings › Plugins).
     const proxy = () => indexMirrorRules();
     const log = (line: string) => this.log.line(line);

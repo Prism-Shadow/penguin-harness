@@ -16,13 +16,13 @@ import { resolveListenOptions } from "./hmr/listen-options.js";
 import { offeredCli, type CliLaunch } from "./services/cli-shim.js";
 import { resolvePluginMarketUrl } from "@prismshadow/penguin-library-plugin/market";
 import {
-  DEFAULT_AUTH_SESSION_RENEW_MS,
-  DEFAULT_AUTH_SESSION_TTL_MS,
-} from "@prismshadow/penguin-library-setting/config-service";
-import {
   getServerCliOptions,
   type ServerCliOptions,
 } from "@prismshadow/penguin-library-setting/server-env";
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const DEFAULT_AUTH_SESSION_TTL_MS = 30 * DAY_MS;
+const DEFAULT_AUTH_SESSION_RENEW_MS = 29 * DAY_MS;
 
 export interface ServerConfig {
   /** Local data root directory (shared with the SDK/CLI). */

@@ -33,13 +33,14 @@ export class AuthServiceProvider {
     const cfg = this.config;
     const authConfig = {
       get seedAdminPassword() {
-        return cfg.getAuthConfig().seedAdminPassword;
+        const value = cfg.get("seed_admin_password");
+        return typeof value === "string" ? value : null;
       },
       get authSessionTtlMs() {
-        return cfg.getAuthConfig().authSessionTtlMs;
+        return cfg.authSessionTtlMs;
       },
       get authSessionRenewMs() {
-        return cfg.getAuthConfig().authSessionRenewMs;
+        return cfg.authSessionRenewMs;
       },
     };
     this.service = Object.assign(new AuthService(), {

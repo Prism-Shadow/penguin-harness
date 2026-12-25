@@ -93,6 +93,7 @@ import {
   groupKeyReaches,
   imageUrlMessage,
   inlineData,
+  isValidId,
   listProjectDirs,
   metaMaxTokens,
   migrateProjectConfigTable,
@@ -102,6 +103,7 @@ import {
   projectConfigFromTable,
   projectConfigPath,
   providerConnectionShape,
+  renderProjectConfigToml,
   resolveEntryCredential,
   userText,
   withholdsThinking,
@@ -171,7 +173,30 @@ import { migrateSeededPricesOnce } from "./seeded-price-migration.js";
 import { migrateImageInputFlagsOnce } from "./image-input-migration.js";
 import { platformStatesModalityPrices, withLocalModalityTables } from "./platform-price-guard.js";
 import type { ProjectDataMigrations } from "@prismshadow/penguin-library-setting";
-import { projectConfigFile } from "@prismshadow/penguin-library-setting/config-file";
+import {
+  configLockDir,
+  ConfigValidationError,
+  TomlConfigFile,
+} from "@prismshadow/penguin-library-setting/config-file";
+
+/** Canonical Scope path for a Project (`["projects", projectId]`). */
+export function projectScope(projectId: string): readonly ["projects", string] {
+  if (!isValidId(projectId)) {
+    throw new ConfigValidationError("projectId must be a valid identifier.");
+  }
+  return ["projects", projectId];
+}
+
+/** Canonical `.project_config.toml` file handle with mode `0600` and OS-level locking. */
+export function projectConfigFile(root: string, projectId: string): TomlConfigFile {
+  projectScope(projectId);
+  return new TomlConfigFile(projectConfigPath(root, projectId), {
+    parse: parseProjectConfigToml,
+    render: renderProjectConfigToml,
+    mode: 0o600,
+    lockDir: configLockDir(root),
+  });
+}
 import { presetProjectConfig } from "./project-config-seed.js";
 import { AUDIO_PROBE_PROMPT, AUDIO_PROBE_WAV, classifyAudioProbe } from "./audio-detect.js";
 import {

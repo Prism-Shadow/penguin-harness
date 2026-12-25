@@ -10,7 +10,7 @@
 
 ## `Config` 上的旧版平铺兼容字段（`COMPAT(0.3.0)`）
 
-`Config`（`library/setting/src/config-service.ts`，接口键 `penguin#Config`）以只读 `COMPAT(0.3.0)` getter 保留了全部旧版 `ServerConfig` 平铺属性（`root`、`host`、`port`、`devAppPort`、`dbPath`、`webDist`、`previewOrigin`、`penguinGoOrigin`、`modelscopeBridgeUrl`、`seedAdminPassword`、`authSessionTtlMs`、`authSessionRenewMs`、`desktopToken`、`acceptOwnOrigin`、`portFile`、`trustProxy`、`pluginMarketUrl`、`cliEntry`、`cliLaunch`），并代理至 `BootstrapConfig` 与 `ConfigService` 的类型化方法，使所有既有模块与依赖 `penguin#Config` 的外部插件无需破坏性迁移即可继续工作。待剩余 `penguin#Config` 消费方迁移至类型化方法（`getBootstrap()`、`getAuthConfig()`、`getPreviewOrigin()`、`getPenguinGoOrigin()`、`getModelScopeBridgeUrl()`、`getPluginMarketUrl()`）后，设置域与服务端维护者（`library/setting`、`packages/server`）于 v0.3.0 移除上述 `COMPAT(0.3.0)` 属性。
+`Config`（`library/setting/src/config-service.ts`，接口键 `penguin#Config`）以只读 `COMPAT(0.3.0)` getter 保留了全部旧版 `ServerConfig` 平铺属性（`root`、`host`、`port`、`devAppPort`、`dbPath`、`webDist`、`previewOrigin`、`penguinGoOrigin`、`modelscopeBridgeUrl`、`seedAdminPassword`、`authSessionTtlMs`、`authSessionRenewMs`、`desktopToken`、`acceptOwnOrigin`、`portFile`、`trustProxy`、`pluginMarketUrl`、`cliEntry`、`cliLaunch`），并代理至 `BootstrapConfig` 与 `Config.get(key)`，使所有既有模块与依赖 `penguin#Config` 的外部插件无需破坏性迁移即可继续工作。待剩余 `penguin#Config` 消费方迁移至 `Config.get(key, scope?)` 后，设置域与服务端维护者（`library/setting`、`packages/server`）于 v0.3.0 移除上述 `COMPAT(0.3.0)` 属性。
 
 ## 运行时 `platform.config` 结构与 `ConfigService` 回退读取
 

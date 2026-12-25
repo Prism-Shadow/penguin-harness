@@ -1,4 +1,4 @@
-# 统一 Config 服务、ConfigFile 跨进程文件锁与服务端环境变量清理
+# Scope 驱动的 Config 服务、跨进程文件锁 ConfigFile 与服务端环境变量清理
 
 - **Date:** 2026-12-25
 - **Type:** refactor
@@ -7,14 +7,14 @@
 
 [English](2026-12-25-config-service.md)
 
-在 `@prismshadow/penguin-library-setting` 中新增了统一的 `Config`（`ConfigService`）契约与具备操作系统级文件锁的 `ConfigFile` / `TomlConfigFile` / `YamlConfigFile` 抽象，将各作用域规范配置文件的写入统一收口，并将服务端环境变量收敛至核心引导集合。
+在 `@prismshadow/penguin-library-setting` 中引入了领域无关、由 Scope 路径驱动的统一 `Config`（`ConfigService`）接口以及具备操作系统级跨进程文件锁的 `ConfigFile` / `TomlConfigFile` / `YamlConfigFile` 抽象，将各业务域的规范配置文件挂载到对应 Scope 路径，并将服务端环境变量收敛至核心引导集合。
 
 ## 细节
 
-- 新增 `ConfigFile`、`TomlConfigFile` 与 `YamlConfigFile`（`@prismshadow/penguin-library-setting/config-file`），提供按规范化路径索引的进程内 FIFO 串行队列、基于 `fs-native-extensions`（`waitForLock` / `unlock`）在 `<root>/.locks/<hash>.lock` 上的操作系统级跨进程排他文件锁、同目录原子临时文件替换与针对外部编辑器的 SHA-256 CAS 重试、损坏文件 fail-closed、未知段与 YAML 注释保留、含密钥文件（`.project_config.toml` 与 `.vault.toml`）的 `0600` 权限控制，以及异常隔离的 watcher 通知。
-- 将 `library/project`、`library/plugin` 与 `library/agent` 中对 `.project_config.toml`、`system_config.yaml` 和 `.vault.toml` 的更新统一接入 `projectConfigFile`、`agentConfigFile` 与 `agentVaultConfigFile`。
-- 将 `library/http/src/host-ports.ts` 中的运行时宿主端口接口更名为 `BootstrapConfig`，由 `@prismshadow/penguin-library-setting` 中的 `Config`（`ConfigService`）以独立模块承接 `penguin#Config`，并在 `Config` 上以 `COMPAT(0.3.0)` getter 保留旧版平铺 `ServerConfig` 兼容字段。
-- 将 `AuthServiceProvider`、`UpdateCheckService`、`PluginMarketRoutes`、`PlatformAuthProvider`、`ModelScopeAuthProvider`、`MeRoutes`、`SessionApiRoutes` 与 `app.ts` 迁移为经由 `Config` 读取服务端配置。
+- 新增实现 `ConfigBackend` 的 `ConfigFile`、`TomlConfigFile` 与 `YamlConfigFile`（`@prismshadow/penguin-library-setting/config-file`），提供按规范化路径索引的进程内 FIFO 串行队列、基于 `fs-native-extensions`（`waitForLock` / `unlock`）在 `<root>/.locks/<hash>.lock` 上的操作系统级跨进程排他文件锁、基于 `stat` 缓存的同步读取、同目录原子临时文件替换与针对外部编辑器的 SHA-256 CAS 重试、损坏文件 fail-closed、未知段与 YAML 注释保留、含密钥文件 `0600` 权限控制及异常隔离的 watcher。
+- 配置文件路径所有权留在各自业务域内（`library/project` 提供 `projectConfigFile` / `projectScope`，`library/agent` 提供 `agentConfigFile` / `agentVaultConfigFile` / `agentScope`），将 `.project_config.toml`、`system_config.yaml` 和 `.vault.toml` 的读写切换至 `TomlConfigFile` 与 `YamlConfigFile`，并将 `["projects", projectId]` 与 `["projects", projectId, "agents", agentId]` 挂载到 `Config`。
+- 将 `library/http/src/host-ports.ts` 中的运行时宿主端口接口更名为 `BootstrapConfig`，由 `@prismshadow/penguin-library-setting` 中的 `Config`（`ConfigService`）承接 `penguin#Config`，对外提供统一的领域无关原语（`get`、`inspect`、`update`、`at`、`mount`、`onDidChange`），并以 `COMPAT(0.3.0)` getter 保留旧版平铺 `ServerConfig` 兼容字段。
+- 将 `AuthServiceProvider`、`UpdateCheckService`、`PluginMarketRoutes`、`PlatformAuthProvider`、`ModelScopeAuthProvider`、`MeRoutes`、`SessionApiRoutes` 与 `app.ts` 迁移为经由 `Config.get(key)` 读取各自域的配置项。
 - 在 `packages/server`、`packages/cli`、`packages/desktop`、`library/machine`、`Dockerfile`、`docker/compose.yaml` 以及独立发行启动脚本（`scripts/launchers/penguin` 与 `scripts/launchers/penguin.cmd`）中接入启动期旧环境变量校验（`assertNoRemovedServerEnv`）与 CLI 参数解析（`--host`、`--port`、`--web-dist`、`--dev-app-port`、`--profile`、`--machine`）。
 - 保留 4 个核心服务端环境变量（`PENGUIN_HOME`、`PENGUIN_TRUST_PROXY`、`PENGUIN_SEED_ADMIN_PASSWORD`、`PENGUIN_CLI_ENTRY`）以及 3 个暂缓清理并标记 `TODO(env-cleanup)` 的内部进程通信变量（`PENGUIN_PORT_FILE`、`PENGUIN_SUPERVISED`、`PENGUIN_SERVE_CHILD`）。
 - 更新 `library/toolchain/src/gen-ifaces/type-projector.ts`，按设备号与 inode 对 pnpm 硬链接的工作区声明文件去重。
