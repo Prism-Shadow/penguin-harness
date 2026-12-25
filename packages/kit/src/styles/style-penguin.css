@@ -2562,7 +2562,8 @@
   }
 
   .pk-sidebar-inner {
-    @apply bg-sidebar overflow-hidden group-data-[variant=floating]:ring-sidebar-border group-data-[variant=floating]:rounded-lg group-data-[variant=floating]:shadow-sm group-data-[variant=floating]:ring-1;
+    background-color: var(--sidebar-fill, var(--sidebar));
+    @apply overflow-hidden group-data-[variant=floating]:ring-sidebar-border group-data-[variant=floating]:rounded-lg group-data-[variant=floating]:shadow-sm group-data-[variant=floating]:ring-1;
   }
 
   /* While expanded (and while expanding), the sidebar's parts keep the expanded width and the
@@ -5419,13 +5420,111 @@
     @apply md:ms-0;
   }
 
+  /* variant="panes": the sidebar and the page are two surfaces side by side from the window's top to
+     its bottom, with one line between them and one under the page's part of the top row
+     (`--shell-row` high). The page's lies over the sidebar's: collapsing slides its edge to the
+     column of icons, and the same surface comes up under those as well. Nothing goes up or down.
+
+     `--fold` is that way as one number, 1 open and 0 collapsed. It does not inherit, so a frame of it
+     restyles this one box. For the same reason every rule under the shell's state ends in a class
+     that only its own part has: one that could end in any element restyles the whole page on the
+     frame that should answer the press. */
+  .pk-app-shell[data-variant="panes"] {
+    --shell-line: color-mix(in srgb, var(--foreground) 10%, transparent);
+
+    & > .pk-app-shell-body > .pk-sidebar-inset {
+      @apply overflow-hidden;
+    }
+
+    /* Over a picture (`data-wallpaper`) that is the page's surface. */
+    &[data-wallpaper] > .pk-app-shell-body > .pk-sidebar-inset {
+      @apply bg-transparent;
+    }
+  }
+
+  @media (width >= 48rem) {
+    .pk-app-shell[data-variant="panes"] {
+      /* The sidebar stands under the row, on the shell's own fill, and the surface draws the line. */
+      --sidebar-top: var(--shell-row, 0px);
+      --sidebar-fill: transparent;
+      --sidebar-line: 0px;
+
+      & > .pk-app-shell-body > .pk-sidebar-inset {
+        @apply overflow-clip bg-transparent;
+      }
+    }
+
+    .pk-app-shell-surface {
+      --fold: 1;
+      --fold-x: calc(
+        var(--sidebar-width-icon) + (var(--sidebar-width) - var(--sidebar-width-icon)) * var(--fold)
+      );
+      inset-inline: var(--fold-x) 0;
+      box-shadow: -1px 0 0 var(--shell-line);
+      transition: --fold var(--duration-spring-spatial-default) var(--ease-spring-spatial-default);
+      @apply bg-background;
+    }
+
+    .pk-app-shell-whole {
+      opacity: 0;
+      transition: opacity var(--duration-spring-spatial-default) var(--ease-spring-spatial-default);
+      @apply bg-background;
+    }
+
+    .pk-app-shell[data-sidebar="collapsed"] .pk-app-shell-surface {
+      --fold: 0;
+    }
+
+    .pk-app-shell[data-sidebar="collapsed"] .pk-app-shell-whole {
+      opacity: 1;
+    }
+
+    /* Both have the line under the row, so it stays as one comes up over the other. */
+    :is(.pk-app-shell-surface, .pk-app-shell-whole)::after {
+      content: "";
+      position: absolute;
+      inset-block-start: calc(var(--shell-row, 0px) - 1px);
+      inset-inline: 0;
+      height: 1px;
+      background-color: var(--shell-line);
+    }
+
+    .pk-app-shell[data-wallpaper] :is(.pk-app-shell-surface, .pk-app-shell-whole) {
+      background-color: transparent;
+    }
+
+    /* What the sidebar lays over the picture ends at the same edge, and goes with it. */
+    .pk-app-shell[data-wallpaper] .pk-app-shell-surface::before {
+      content: "";
+      position: absolute;
+      inset-block: 0;
+      inset-inline-end: calc(100% + 1px);
+      width: 100vw;
+      background-color: var(--sidebar-over-picture, var(--sidebar));
+    }
+
+    .pk-app-shell[data-wallpaper][data-sidebar="collapsed"] .pk-app-shell-surface {
+      opacity: 0;
+    }
+
+    /* A page that stands alone (`data-sidebar="none"`): no sidebar beside it, no row over it. */
+    .pk-app-shell[data-sidebar="none"] .pk-app-shell-surface {
+      inset: 0;
+      box-shadow: none;
+
+      &::after {
+        content: none;
+      }
+    }
+  }
+
   /* Where scrollbars are drawn beside the page (`data-drawn-scrollbars`, set by AppShell), a page's
      own ends where the sheet's round corners begin, so its thumb is whole at both ends. A page that
      fills the column with a scroller other than PageFrame marks it `data-pane-scroller`; a dock's
      panels (`data-dock-panel`) reach the lower corner alone. Only a bar that is styled can be told
      where to end, so this one gets the look of the thin one it replaces. */
   @supports selector(::-webkit-scrollbar) {
-    .pk-app-shell[data-variant="sheet"][data-drawn-scrollbars] [data-slot="sidebar-inset"] :is(.pk-page-frame, [data-pane-scroller], [data-dock-panel] :is(.overflow-auto, .overflow-y-auto)) {
+    .pk-app-shell:is([data-variant="sheet"], [data-variant="panes"]:not([data-wallpaper]))[data-drawn-scrollbars] [data-slot="sidebar-inset"] :is(.pk-page-frame, [data-pane-scroller], [data-dock-panel] :is(.overflow-auto, .overflow-y-auto)) {
       scrollbar-width: auto;
       scrollbar-color: auto;
 
@@ -5455,7 +5554,7 @@
       }
     }
 
-    .pk-app-shell[data-variant="sheet"][data-drawn-scrollbars] [data-slot="sidebar-inset"] [data-dock-panel] :is(.overflow-auto, .overflow-y-auto)::-webkit-scrollbar-track {
+    .pk-app-shell:is([data-variant="sheet"], [data-variant="panes"]:not([data-wallpaper]))[data-drawn-scrollbars] [data-slot="sidebar-inset"] [data-dock-panel] :is(.overflow-auto, .overflow-y-auto)::-webkit-scrollbar-track {
       @apply md:mt-0;
     }
   }
