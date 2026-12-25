@@ -14,7 +14,7 @@
  * ({@link leaveRunningPages}), the window's close or reload and a quit.
  */
 import { useEffect, useState, type RefObject } from "react";
-import { clearUnsaved, confirmDiscard, markUnsaved } from "@prismshadow/penguin-kit";
+import { confirmDiscard, useUnsavedChanges } from "@prismshadow/penguin-kit";
 import { setCloseGuard } from "./dock-close-guard";
 import { useAskBeforeLeaving } from "./use-ask-before-leaving";
 import "./unsaved/join-forms";
@@ -66,12 +66,9 @@ export function useFrameUnsaved(
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
   }, [frame]);
+  useUnsavedChanges(unsaved && guard === null);
   useEffect(() => {
-    if (!unsaved) return;
-    if (guard === null) {
-      const id = markUnsaved(null, null);
-      return () => clearUnsaved(id);
-    }
+    if (!unsaved || guard === null) return;
     const token = {};
     running.set(token, projectId);
     setCloseGuard(guard, confirmDiscard);
