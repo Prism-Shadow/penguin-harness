@@ -43,6 +43,7 @@ import {
   ItemMedia,
   ItemTitle,
   Progress,
+  Separator,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
@@ -290,16 +291,16 @@ export function DownloadsPanel() {
   return (
     <Card
       size="sm"
+      variant="floating"
       role="region"
       aria-labelledby={headingId}
       data-download-panel=""
       className={cn(
-        "pointer-events-auto min-h-0 w-full gap-0 bg-popover py-0 text-popover-foreground shadow-8 sm:w-80",
-        "max-h-[min(40dvh,14rem)] sm:max-h-[40dvh]",
+        "pointer-events-auto max-h-56 min-h-0 w-full sm:max-h-72 sm:w-80",
         "transition-opacity duration-(--duration-spring-effects-fast) ease-(--ease-spring-effects-fast) starting:opacity-0",
       )}
     >
-      <CardHeader className="min-h-10 items-center border-b py-1.5 pe-1.5">
+      <CardHeader className="min-h-10 items-center py-1.5 pe-1.5">
         <CardTitle>
           <h2
             id={headingId}
@@ -331,6 +332,7 @@ export function DownloadsPanel() {
           />
         </CardAction>
       </CardHeader>
+      {items.length > 0 && <Separator />}
       {items.length > 0 && (
         <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
           <ItemGroup aria-label={S.downloads.list} className="gap-0 divide-y">

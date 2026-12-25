@@ -26,6 +26,7 @@ import type { Components } from "react-markdown";
 import {
   Button,
   CodeBlock,
+  DocumentFrame,
   Empty,
   EmptyContent,
   EmptyHeader,
@@ -150,14 +151,7 @@ function viewBody(view: PreviewView): ReactNode {
     case "image":
       return <ZoomableImage key={view.reloadKey} src={view.src} alt={view.alt} />;
     case "pdf":
-      return (
-        <iframe
-          key={view.reloadKey}
-          src={view.src}
-          title={view.title}
-          className="h-full min-h-[60vh] w-full rounded-lg border"
-        />
-      );
+      return <DocumentFrame key={view.reloadKey} src={view.src} title={view.title} />;
     case "media":
       return (
         <MediaPreview

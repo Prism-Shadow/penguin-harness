@@ -13,7 +13,7 @@ import {
   ItemGroup,
   ItemMedia,
   ItemTitle,
-  Spinner,
+  Status,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
@@ -125,10 +125,9 @@ export function ManagedBrowserPages({
         </Alert>
       )}
       {tabs === null && !error && (
-        <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
-          <Spinner aria-hidden />
+        <Status role="status" status="running">
           {S.common.loading}
-        </p>
+        </Status>
       )}
       {tabs !== null && tabs.length > 0 && (
         <ItemGroup aria-label={S.builtinBrowser.panelTitle}>

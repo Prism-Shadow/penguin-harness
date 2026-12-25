@@ -531,14 +531,15 @@ function TreeSplit({
    * Gives the open tree its width in CSS (`treeWidthCss`), or `px` while the divider is dragged.
    * The panels' own shares are written after the row was laid out at a new size and would have it
    * laid out again, in every frame of a drag of the frame's edge. So they hold only while the
-   * panes spring, and otherwise follow along without a say (`data-rest`).
+   * panes spring, and otherwise follow along without a say (the panel's `own` sizing).
    */
   const rest = useCallback(
     (px?: number) => {
       const tree = treeEl.current;
       if (tree === null) return;
       const still = open.current && !springing.current;
-      tree.toggleAttribute("data-rest", still);
+      if (still) tree.dataset["sizing"] = "own";
+      else if (tree.dataset["sizing"] === "own") delete tree.dataset["sizing"];
       tree.style.width = still
         ? px === undefined
           ? treeWidthCss(layout.treeWidth.value)
@@ -703,14 +704,7 @@ function TreeSplit({
   return (
     <ResizablePanelGroup
       orientation="horizontal"
-      className={cn(
-        "min-h-0 min-w-0 flex-1",
-        // One column: the shares stay as they are and neither is drawn.
-        "[&>[data-row=all]]:grow! [&>[data-row=none]]:grow-0! [&>[data-row=none]]:overflow-hidden!",
-        "[&>[data-row=none]]:[content-visibility:hidden]",
-        // At rest the tree has its own width and the preview the remainder (`rest`).
-        "[&>[data-rest]]:grow-0! [&>[data-rest]]:shrink-0! [&>[data-rest]]:basis-auto! [&>[data-rest]~[data-panel]]:grow!",
-      )}
+      className="min-h-0 min-w-0 flex-1"
       // The shares also change with the frame's width: only a divider under the pointer sets px.
       onLayoutChange={(shares) => {
         if (handleEl.current?.dataset["separator"] === "active") rest(shareOf(shares));
@@ -739,7 +733,7 @@ function TreeSplit({
         groupResizeBehavior="preserve-pixel-size"
         collapsible
         collapsedSize={0}
-        data-row={narrow ? (treeShown ? "all" : "none") : undefined}
+        sizing={narrow ? (treeShown ? "whole" : "none") : undefined}
         // Hidden, the tree stays mounted with what it holds, out of reach of focus and readers.
         inert={!treeShown}
         aria-hidden={!treeShown || undefined}
@@ -760,7 +754,7 @@ function TreeSplit({
         id="files-preview"
         elementRef={previewEl}
         minSize={PREVIEW_MIN_WIDTH}
-        data-row={narrow ? (previewShown ? "all" : "none") : undefined}
+        sizing={narrow ? (previewShown ? "whole" : "none") : undefined}
         inert={!previewShown}
         aria-hidden={!previewShown || undefined}
         className="flex min-h-0 min-w-0 flex-col"

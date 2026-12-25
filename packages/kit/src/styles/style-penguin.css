@@ -8323,7 +8323,8 @@
   /* The control bar sits on the picture, so it carries its own ink: snow on a polar-night scrim,
      in both modes. It shows while paused, on hover and while a control has focus. */
   .pk-video {
-    @apply rounded-xl bg-media-surface text-media-ink;
+    /* Held at a small clip's own size (`w-fit`), it keeps the room its controls need. */
+    @apply min-w-[min(100%,--spacing(60))] rounded-xl bg-media-surface text-media-ink;
   }
 
   .pk-video-controls {

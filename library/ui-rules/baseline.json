@@ -99,7 +99,7 @@
     },
     "library/terminal/src/web/terminal-page.tsx page-background": {
       "a page outside the shell, on the terminal's own light or dark": [
-        "className={`flex h-[100dvh] w-full flex-col bg-background text-foreground ${chrome.root.className}`}"
+        "className={`flex h-dvh w-full flex-col bg-background text-foreground ${chrome.root.className}`}"
       ]
     },
     "library/terminal/src/web/terminal-panel.tsx page-background": {
@@ -137,11 +137,6 @@
     },
     "packages/web/src/components/palette/palette-dialog.tsx raw-control": {
       "the kit's CommandInput keeps cmdk's text and highlight; the panel has its own": ["<input"]
-    },
-    "packages/web/src/components/palette/palette-rows.tsx raw-control": {
-      "the kit's command items move the highlight among mounted rows; these are the few on screen": [
-        "role=\"option\""
-      ]
     },
     "packages/web/src/pages/login.tsx page-background": {
       "before sign-in there is no shell and no wallpaper to cover": [
