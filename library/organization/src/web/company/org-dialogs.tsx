@@ -1,7 +1,7 @@
 /**
  * Organization dialogs, invoked from the sidebar's organization switcher (and the empty
- * landing): create an organization — display name, the id (still required, generated from
- * that name by the field's own button), a one-sentence mission, the Project it belongs to
+ * landing): create an organization — display name (the id is made from it, or written under
+ * Details), a one-sentence mission, the Project it belongs to
  * when the user has several, the model its sessions run on (the Project default unless
  * chosen), the company workspace (the organization's own directory unless one is picked) and
  * the CEO's monthly budget, which is the whole company's and is typed in the currency the
@@ -622,6 +622,12 @@ export function CreateOrganizationDialog({
     });
   }, [open, draftKey, orgId, name, mission, workspace, modelRef, ceoBudget, currency]);
 
+  /** The draft the form stands on now; null while the dialog is closed. */
+  const shownDraftKey = useRef<string | null>(null);
+  useEffect(() => {
+    shownDraftKey.current = open ? draftKey : null;
+  }, [open, draftKey]);
+
   /** Whether there is anything in the form a "clear draft" would remove. */
   const draftContent = hasContent({
     orgId,
@@ -676,6 +682,8 @@ export function CreateOrganizationDialog({
     if (!projectId) return;
     const current = run.start();
     setFormError(null);
+    const kept = () => (draftKey === null ? "" : JSON.stringify(loadOrgDraft(draftKey)));
+    const sent = kept();
     try {
       // An omitted budget is the server's own default (100 USD a month); what was typed is in
       // the reader's currency and goes out in USD, which is what the chart file holds.
@@ -694,11 +702,15 @@ export function CreateOrganizationDialog({
       // The creation made the CEO's Agent, an employee from the start: the Agent list carries
       // every employment mark the shell shows, so it is read again.
       void reloadAgents().catch(() => undefined);
-      // The draft did its job: what it held is now an organization.
-      if (draftKey !== null) clearOrgDraft(draftKey);
-      setRestored(false);
-      // Opened again meanwhile, the form still holds what is an organization now.
-      if (current.left) resetForm();
+      // The draft did its job: what it held is now an organization. Opened again meanwhile, the
+      // form holds it too, unless something else was typed since: that is another one, and stays.
+      if (!current.left || kept() === sent) {
+        if (draftKey !== null) clearOrgDraft(draftKey);
+        if (!current.left || shownDraftKey.current === draftKey) {
+          setRestored(false);
+          if (current.left) resetForm();
+        }
+      }
       toast.success(
         current.left
           ? S.semanticId.createdAnyway(name.trim() || detail.orgId)

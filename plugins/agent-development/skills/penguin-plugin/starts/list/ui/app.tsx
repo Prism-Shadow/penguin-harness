@@ -63,7 +63,6 @@ import {
   Status,
   Textarea,
   toast,
-  UnsavedChangesPrompt,
   useFormDraft,
   useGuardedClose,
   useKitLocale,
@@ -344,7 +343,6 @@ function App() {
         )}
 
         {draft ? <OrderForm start={draft} save={save} close={() => setDraft(null)} /> : null}
-        <UnsavedChangesPrompt />
 
         <AlertDialog open={leaving !== null} onOpenChange={(open) => !open && setLeaving(null)}>
           <AlertDialogContent>

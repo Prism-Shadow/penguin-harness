@@ -14,6 +14,8 @@ import {
   setSelectedAppPath,
   pathWithAt,
   useWindowFrameAddress,
+  dockPageKey,
+  endWhenAllowed,
 } from "@prismshadow/penguin-web/internal";
 
 import {
@@ -138,6 +140,8 @@ function AgentWorkbenchWindow(props: WindowProps) {
     // Once per answer that says so: the host's handler is a fresh function each render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gone]);
+  /** What ends the page in the frame asks here first; another page of the app does, too. */
+  const guard = dockPageKey("app:" + props.appKey);
   /** Keep the selected workbench page when the window changes panes. */
   const [picked, setPicked] = useState<string | null>(null);
   const shown = (picked === null ? null : pages.find((page) => page.key === picked)) ?? tab;
@@ -170,7 +174,7 @@ function AgentWorkbenchWindow(props: WindowProps) {
       {!props.exitFullScreen && pages.length >= 2 && shown && (
         <Tabs
           value={shown.key}
-          onValueChange={(key) => setPicked(key as string)}
+          onValueChange={(key) => endWhenAllowed(guard, () => setPicked(key as string))}
           className="shrink-0 px-3"
         >
           <TabsList variant="line" overflow="menu" aria-label={props.title}>
@@ -190,6 +194,7 @@ function AgentWorkbenchWindow(props: WindowProps) {
             projectId={projectId}
             agentId={shortcut.agentId}
             tab={shown}
+            guard={guard}
             name={props.title}
             at={at}
             onLocation={onLocation}
