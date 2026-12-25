@@ -51,9 +51,14 @@ const trail = (page) => page.getByRole("navigation", { name: "面包屑" });
 const row = (page, tab) => page.locator(`main a[href$="tab=${tab}"]`);
 
 test("the page leads to every part, and the trail leads back", async ({ page }) => {
-  // An Agent without a conversation has no list of them to open.
+  // An Agent has a list of conversations to open once somebody has said something in one.
+  const made = await page.request.post(`${project}/agents/${AGENT}/sessions`, { data: {} });
+  await expect(made).toBeOK();
+  const { sessionId } = (await made.json()).session;
   await expect(
-    await page.request.post(`${project}/agents/${AGENT}/sessions`, { data: {} }),
+    await page.request.post(`/api/sessions/${sessionId}/tasks`, {
+      data: { input: [{ type: "text", text: "你好" }] },
+    }),
   ).toBeOK();
   await page.goto(PAGE);
   await expect(title(page)).toHaveText("页面测试");

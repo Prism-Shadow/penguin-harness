@@ -41,12 +41,15 @@ const card = (page, title) =>
     has: page.getByRole("heading", { name: title, exact: true }),
   });
 
+/** The dialog on screen; a toast has the role too. */
+const dialogOf = (page) => page.locator('[data-slot="dialog-content"]');
+
 const keyList = (page) => page.getByRole("list", { name: "密钥", exact: true });
 
 async function addKey(page, name, value) {
   await keyList(page).getByRole("button", { name: "添加" }).click();
   await page.getByRole("menuitem", { name: "手动填写" }).click();
-  const dialog = page.getByRole("dialog");
+  const dialog = dialogOf(page);
   await dialog.getByLabel("键名").fill(name);
   await dialog.locator("input[type=password]").fill(value);
   await dialog.getByRole("button", { name: "添加" }).click();
@@ -91,7 +94,7 @@ async function importMemories(page, file) {
   const chosen = page.waitForEvent("filechooser");
   await page.getByRole("button", { name: "导入到用户记忆" }).click();
   await (await chosen).setFiles(file);
-  const dialog = page.getByRole("dialog");
+  const dialog = dialogOf(page);
   await dialog.getByRole("button", { name: "导入" }).click();
   await expect(dialog).toBeHidden();
 }
@@ -116,7 +119,7 @@ test("memories come in from a file, and an export brings back a deleted one", as
   const zip = await readFile(await download.path());
 
   await zone.click();
-  await page.getByRole("dialog").getByRole("button", { name: "删除" }).click();
+  await dialogOf(page).getByRole("button", { name: "删除" }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "删除" }).click();
   await expect(zone).toBeHidden();
   await expect(pnpm).toBeVisible();
