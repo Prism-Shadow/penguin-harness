@@ -983,7 +983,7 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
         },
         {
           title: "Connect a model",
-          line: "It asks you to connect a model company: select Connect, or paste a key from its website. Using a model usually costs money.",
+          line: "With TokenDance or Penguin Go, select Connect and sign in. Others need a key: a long code, like a password, which you get on their website once you sign up. Using a model usually costs money.",
           href: "/map/capabilities/model/",
         },
         {

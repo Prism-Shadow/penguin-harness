@@ -16,5 +16,5 @@
 - **What it is made of** shows one tree at a time: the code, the CLI's commands, the data folder, the Skills. Lines join each feature with what is made for it, sizes stand beside the entries, and the number of entries is shown with the limit CI holds it to. The repositories have a list with their development Skills and a prompt to copy.
 - **Take part** says in three steps how to set up a development copy with your coding agent, and which Skill is for which task. **Good to know** holds the defaults to watch, the versions and releases, and the three kinds of documents, closed until you open them.
 - Three steps for the first time, from the download to the first sentence, and three worked examples that go through the features step by step.
-- Every place, tree and step has its own address, and Back returns to the one before. Ctrl+K (Cmd+K on a Mac) finds a place by its name in either language.
+- Every place, tree, route and step has its own address, and Back returns to the one before. Ctrl+K (Cmd+K on a Mac) finds a place by its name in either language.
 - The GitHub link in the sites' navigation bar shows only the mark when the number of stars is not known, in place of a dash.

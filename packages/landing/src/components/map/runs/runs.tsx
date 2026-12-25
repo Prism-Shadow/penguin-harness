@@ -51,7 +51,9 @@ function More({ step, nodes }: { step: string; nodes: Nodes }) {
           .flatMap((id) => nodes.get(id) ?? [])
           .map((place) => (
             <li key={place.id}>
-              <PlaceLink id={place.id}>{place.title[locale]}</PlaceLink>
+              <PlaceLink id={place.id} still>
+                {place.title[locale]}
+              </PlaceLink>
             </li>
           ))}
       </ul>

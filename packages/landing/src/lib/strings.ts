@@ -979,7 +979,7 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
         },
         {
           title: "连接一个模型",
-          line: "它会请你连接一家模型公司：点「连接」，或填入在那家网站上领的密钥。用模型通常要付费。",
+          line: "TokenDance 或 Penguin Go 点「连接」登录就行。别家要填密钥：一长串字符，像密码一样，在那家网站注册后就能领到。用模型通常要付费。",
           href: "/map/capabilities/model/",
         },
         {

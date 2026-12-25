@@ -183,6 +183,18 @@ test("the chosen route is kept by a reload, Back and a link", async ({ page }) =
   await expect(route(page, "Write on the page")).toHaveAttribute("aria-selected", "true");
 });
 
+test("a feature opened from a step leaves the page where it is", async ({ page }) => {
+  await open(page, { path: "/map/?at=runs:chat-remote/fetch" });
+  const link = told(page).locator(".runs-steps .map-place-link").first();
+  await link.scrollIntoViewIfNeeded();
+  await page.waitForTimeout(1000);
+  const before = await page.evaluate(() => scrollY);
+  await link.click();
+  await expect(page.getByRole("complementary", { name: "Details" })).toBeVisible();
+  await page.waitForTimeout(1000);
+  expect(await page.evaluate(() => scrollY)).toBe(before);
+});
+
 test("a place opened from the drawing leaves the route as it was", async ({ page }) => {
   await open(page);
   await route(page, "Write in Feishu").click();
