@@ -48,10 +48,12 @@ function budget(label, actual, limit) {
 // down again after kit/css-diet.
 // 900 bytes of the room moved from JavaScript to styles for kit/kit-insides and 200 for the fade a
 // reply arrives with (12-25); the sum is the same.
+// Then 586 of JavaScript over the limit for lists that are put in order by dragging (12-25): 279,470 in
+// use, and 30 because the count differs by some bytes from machine to machine. It goes down again.
 budget(
   "Kit JS (gzip)",
   js.reduce((sum, f) => sum + size(f.contents), 0),
-  278_884,
+  279_500,
 );
 budget("Kit CSS (gzip)", size(css), 78_582);
 // No page loads the declarations: our own type check does, and an Agent that writes a page reads the
