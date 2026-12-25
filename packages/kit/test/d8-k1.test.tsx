@@ -72,3 +72,12 @@ describe("work-group head focus ring (d8 K1-04)", () => {
     }
   })
 })
+
+describe("what stands at the end of a sidebar's row", () => {
+  it("goes by the row's 40px under a finger, also inside a SidebarOpenOnly", () => {
+    // The rule for a SidebarOpenOnly is the stronger one: under a finger it would put the 40px action 3px too low.
+    expect(css).toMatch(/@media not \(pointer: coarse\) \{\n\s*\[data-icon-cell\] ~ \[data-only="open"\] > :is\(\.pk-sidebar-menu-action, \.pk-sidebar-menu-badge\) \{/)
+    expect(rule(".pk-sidebar-menu-action")).toContain("pointer-coarse:top-0")
+    expect(rule(".pk-sidebar-menu-badge")).toContain("pointer-coarse:top-2.5")
+  })
+})

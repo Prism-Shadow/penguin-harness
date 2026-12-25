@@ -6260,9 +6260,11 @@
   }
 
   /* What stands at a row's end beside it, an action or a count, in a `SidebarOpenOnly`: on the row's
-     line. */
-  [data-icon-cell] ~ [data-only="open"] > :is(.pk-sidebar-menu-action, .pk-sidebar-menu-badge) {
-    top: calc(var(--spacing) * 0.75);
+     line. Under a finger the row is taller, and what they say for that themselves is right. */
+  @media not (pointer: coarse) {
+    [data-icon-cell] ~ [data-only="open"] > :is(.pk-sidebar-menu-action, .pk-sidebar-menu-badge) {
+      top: calc(var(--spacing) * 0.75);
+    }
   }
 
   /* A row without an icon there starts its text where the others' labels do. */
