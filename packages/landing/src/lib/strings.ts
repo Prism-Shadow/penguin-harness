@@ -819,7 +819,7 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
     description:
       "一页看懂 PenguinHarness：命令、代码、数据和 Skill 各为哪些功能而做，它怎样运行，有哪些仓库。",
     /** Beneath the title. */
-    lead: "PenguinHarness 能做什么、怎样运行、由哪些部分组成。",
+    lead: "PenguinHarness 是一个让 AI 替你干活的应用。这里能看到它会做什么、怎样运行、由什么组成。",
     /** The heads of the page's parts. */
     parts: {
       features: { title: "核心功能", line: "点开任意一个，看它能做什么、怎样开始。" },

@@ -811,7 +811,7 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
     title: "Harness Map",
     description:
       "PenguinHarness on one page: which features its commands, code, data and Skills are made for, how it runs, and where the repositories are.",
-    lead: "What PenguinHarness does, how it runs, and what it is made of.",
+    lead: "PenguinHarness is an app in which an AI does work for you. See what it can do, how it runs and what it is made of.",
     parts: {
       features: {
         title: "What it does",

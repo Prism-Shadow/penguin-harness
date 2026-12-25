@@ -27,6 +27,7 @@ import { Runs } from "../../components/map/runs";
 import { SkillGuide } from "../../components/map/skill-guide";
 import { MapStateContext } from "../../components/map/state";
 import type { MapState } from "../../components/map/state";
+import { NeonBackground } from "../../components/neon-bg";
 import { useDocumentMeta } from "../../lib/document-meta";
 import { readAddress, writeAddress } from "../../lib/map/address";
 import { loadIndex, world } from "../../lib/map/data";
@@ -191,9 +192,12 @@ export function MapPage() {
     <MapStateContext.Provider value={state}>
       <div ref={root} className="map site-ui" onClick={onClick}>
         <header className="map-top">
+          {/* The light the site's other pages stand in, here behind the head alone. */}
+          <div className="map-ground">
+            <NeonBackground />
+          </div>
           <h1>{S.map.title}</h1>
-          <p>{S.map.lead}</p>
-          <div>
+          <div className="map-tools">
             <SiteSearchButton
               label={S.map.search.button}
               shortcut={currentSearchShortcutLabel()}
@@ -205,6 +209,7 @@ export function MapPage() {
               text={atlas?.repositories?.setupPrompt[locale] ?? null}
             />
           </div>
+          <p>{S.map.lead}</p>
         </header>
         <Part name="features">
           <Features journeys={atlas?.journeys ?? []} onExample={(id) => toStep(id, 1)} />
