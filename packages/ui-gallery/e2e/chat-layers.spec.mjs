@@ -467,6 +467,17 @@ for (const ground of ["its own colour", "a wallpaper", "the window's material"])
     await page.goto(`/app.html?${query}`);
     const composer = page.locator("textarea[data-slot=prompt-input-textarea]");
     await composer.fill("One more thing");
+    // The rows that stood in while the list was read fade out first, and they are no glide.
+    await expect(page.locator('[data-session-id="s-mcp-setup"]').first()).toBeVisible();
+    const moving = () =>
+      page.evaluate(
+        () =>
+          document
+            .querySelector('[data-slot="sidebar"]')
+            .getAnimations({ subtree: true })
+            .filter((a) => a.effect.target.tagName === "LI").length,
+      );
+    await expect.poll(moving).toBe(0);
     await page.evaluate((material) => {
       if (material) document.documentElement.setAttribute("data-vibrancy", "");
       // As if a row on the way were the open one.
