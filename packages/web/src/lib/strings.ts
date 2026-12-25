@@ -1801,8 +1801,8 @@ export const zh = {
     /** 「用 AI 修复」 could not read the Agents it picks the default one from: the failure's words follow. */
     repairAgentsFailed: (reason: string) => `没能读取接手修复的 Agent：${reason}`,
     history: "历史",
-    /** The full-page route while it is still finding out which page it should show. */
-    loadingPage: "正在打开页面…",
+    /** An app that has been opening for a few seconds: only a first opening, which compiles it, takes so long. */
+    preparingPage: "正在准备这个应用，首次打开会久一点…",
     noHistory: "还没有记录过版本。",
     current: "当前",
     restore: "恢复",
