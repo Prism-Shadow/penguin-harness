@@ -5452,6 +5452,11 @@
       & > .pk-app-shell-body > .pk-sidebar-inset {
         @apply overflow-clip bg-transparent;
       }
+
+      /* Over both surfaces: collapsed, its icons stand on the page's. */
+      & > .pk-app-shell-body > [data-slot="sidebar"] {
+        z-index: var(--layer-sticky, 10);
+      }
     }
 
     .pk-app-shell-surface {

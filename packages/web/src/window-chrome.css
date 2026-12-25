@@ -233,14 +233,10 @@ body {
     --fold-foot: var(--rail-foot);
   }
   /* The sidebar's gap in the row of columns is always the hidden one's, so the page's box has one
-     start edge in both states and is laid out once. */
+     start edge in both states and is laid out once. An open sidebar then stands over the part of it
+     that holds nothing. */
   .ui-shell [data-slot="sidebar-gap"] {
     width: var(--sidebar-width-icon);
-  }
-  /* The page's box starts at the window's edge, so an open sidebar stands over the part of it that holds
-     nothing; under it, its rows could not be pressed. */
-  .ui-shell [data-slot="sidebar"] {
-    z-index: var(--layer-sticky);
   }
   /* These go with the card's edge on its clock (web-app/fold-parts.ts), so the compositor blends the
      ground and nothing is painted on the way. */
