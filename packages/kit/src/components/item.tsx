@@ -2,6 +2,7 @@ import * as React from "react"
 import { mergeProps } from "@base-ui/react/merge-props"
 import { useRender } from "@base-ui/react/use-render"
 import { cva, type VariantProps } from "class-variance-authority"
+import { ChevronRightIcon } from "lucide-react"
 import { hasChildElement, useAncestorFlag } from "../lib/dom-flag"
 import { textOf, truncateText, useComposedRefs } from "../lib/text"
 import { cn } from "../lib/utils"
@@ -151,6 +152,30 @@ function Item({
   )
 }
 
+/**
+ * An Item that is one button as a whole: a row that opens what it names, over the page or beside it.
+ * A row that leads to a page is a link instead (`<Item render={<Link />}>`). Its props are the
+ * button's. In a list, wrap the rows in GlideHighlight for the hover fill.
+ */
+function ItemButton({
+  variant,
+  size,
+  className,
+  children,
+  ...props
+}: React.ComponentProps<"button"> & VariantProps<typeof itemVariants>) {
+  return (
+    <Item
+      variant={variant}
+      size={size}
+      className={cn("text-start", className)}
+      render={<button type="button" {...props} />}
+    >
+      {children}
+    </Item>
+  )
+}
+
 const itemMediaVariants = cva(
   "pk-item-media flex shrink-0 items-center justify-center [&_svg]:pointer-events-none",
   {
@@ -244,15 +269,30 @@ function ItemActions({ beside, className, ...props }: React.ComponentProps<"div"
   )
 }
 
+/**
+ * The end of a row that only leads somewhere (the whole Item is the link): the count or the date
+ * given as children, then an arrow. It stays beside the text at every width.
+ */
+function ItemNext({ className, children, ...props }: React.ComponentProps<"div">) {
+  return (
+    <div data-slot="item-next" className={cn("pk-item-next", className)} {...props}>
+      {children}
+      <ChevronRightIcon aria-hidden className="rtl:-scale-x-100" />
+    </div>
+  )
+}
+
 const ItemHeader = part("div", "pk-item-header", "flex basis-full items-center justify-between")
 
 const ItemFooter = part("div", "pk-item-footer", "flex basis-full items-center justify-between")
 
 export {
   Item,
+  ItemButton,
   ItemMedia,
   ItemContent,
   ItemActions,
+  ItemNext,
   ItemGroup,
   ItemSeparator,
   ItemTitle,

@@ -132,15 +132,19 @@ export function ThemePacksSection() {
   const [refused, setRefused] = useState<string | null>(null);
   const importRow = useId();
   // The row is the page's last, and a file dropped on the packs above it may find it out of sight.
+  // The reason opens from no height, so the page moves once, when it has its own.
   useLayoutEffect(() => {
     if (refused === null) return;
     const reason = document.getElementById(`${importRow}-error`);
     if (!reason) return;
-    const show = () => reason.scrollIntoView({ block: "nearest" });
-    show();
-    // It opens from no height: once it has its own, a reason of several lines comes in whole.
+    let left = false;
     const opening = reason.getAnimations?.() ?? [];
-    void Promise.allSettled(opening.map((motion) => motion.finished)).then(show);
+    void Promise.allSettled(opening.map((motion) => motion.finished)).then(() => {
+      if (!left) reason.scrollIntoView({ block: "nearest" });
+    });
+    return () => {
+      left = true;
+    };
   }, [refused, importRow]);
   const [replacing, setReplacing] = useState<PendingReplace | null>(null);
   const [removing, setRemoving] = useState<ThemeEntry | null>(null);

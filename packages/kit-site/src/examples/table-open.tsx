@@ -10,7 +10,13 @@ import {
   TableRowButton,
 } from "@prismshadow/penguin-kit"
 
-import { machineName, machines } from "../blocks/demo-data"
+import { machines } from "../blocks/demo-data"
+
+const rows = [
+  { name: "This machine", sessions: machines.local.sessions },
+  { name: "build-box-02", sessions: machines.buildBox.sessions },
+  { name: "gpu-runner", sessions: machines.gpuRunner.sessions },
+]
 
 export default function TableOpen() {
   return (
@@ -24,10 +30,10 @@ export default function TableOpen() {
             </TableRow>
           </TableHeader>
           <TableBody>
-            {Object.values(machines).map((machine) => (
-              <TableRow key={machine.address}>
+            {rows.map((machine) => (
+              <TableRow key={machine.name}>
                 <TableCell>
-                  <TableRowButton>{machineName(machine, "en")}</TableRowButton>
+                  <TableRowButton>{machine.name}</TableRowButton>
                 </TableCell>
                 <TableCell className="text-right tabular-nums">{machine.sessions}</TableCell>
               </TableRow>

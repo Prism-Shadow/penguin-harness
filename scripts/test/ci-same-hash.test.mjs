@@ -118,7 +118,7 @@ test("without a clear answer everything runs", async () => {
   assert.deepEqual(once, { green: true, pictures: false, waits: 1 });
 });
 
-const SEES = ["What the owner sees 1", "What the owner sees 2"];
+const SEES = [1, 2, 3].map((machine) => `What the owner sees ${machine}`);
 const said = (what) => [{ name: `${LEFT_OUT} ${what}`, conclusion: "success" }];
 
 test("a green run that left out What the owner sees does not leave it out on the line", async () => {
@@ -187,7 +187,8 @@ test("the workflow has the jobs and the steps that are asked for", () => {
   const text = readFileSync(file, "utf8");
   const suites = [...text.matchAll(/^ +- suite: (.+)$/gm)].map(([, name]) => name);
   assert.match(text, /name: What the owner sees \$\{\{ matrix\.machine \}\}\n/);
-  assert.match(text, /\n {8}machine: \[1, 2\]\n/);
+  assert.match(text, /\n {8}machine: \[1, 2, 3\]\n/);
+  assert.ok(text.includes("owner-sees.mjs ${{ matrix.machine }}/3 "));
   assert.match(text, /\n {4}name: Gallery and pictures\n/);
   assert.deepEqual([...suites, ...SEES, "Gallery and pictures"].sort(), [...JOBS].sort());
   assert.equal(text.split(`name: "${LEFT_OUT} `).length - 1, 3);

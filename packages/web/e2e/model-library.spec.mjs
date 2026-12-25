@@ -54,6 +54,9 @@ test("a provider is connected by its key, and stays open after a reload", async 
   await key.press("Enter");
   // The first connection leads on to the defaults, which it can now serve.
   const defaults = page.getByRole("dialog", { name: "Default model settings" });
+  await expect(defaults).toBeVisible();
+  // They are the answer themselves: no message lies over their buttons.
+  await expect(page.getByText("Connected DeepSeek")).toHaveCount(0);
   await defaults.getByRole("button", { name: "Done" }).click();
   await expect(defaults).toBeHidden();
   await expect(part(page, "Ready to use").locator('[data-group="deepseek"]')).toBeVisible();
