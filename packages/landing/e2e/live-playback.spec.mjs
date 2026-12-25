@@ -182,6 +182,8 @@ test("opens the installed workbenches without navigating away from the homepage"
         .poll(() => image.evaluate((el) => el.complete && el.naturalWidth))
         .toBeGreaterThan(0);
       await expect(image).toBeVisible();
+      // Offered only where the Project has an image model, as the demo's has.
+      await expect(workbench.getByRole("button", { name: "Use as reference" })).toBeVisible();
       const prompt = workbench.getByRole("textbox", { name: "Describe the image" });
       await expect(prompt).toHaveValue("Penguin app icon");
       await prompt.fill("A lighthouse at dusk");
