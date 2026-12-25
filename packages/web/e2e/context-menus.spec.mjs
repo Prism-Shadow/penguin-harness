@@ -624,7 +624,9 @@ test("the menu of a conversation just clicked stays as the conversation comes on
   await openApp(page);
   await page.goto(`${BASE}/chat/${ids[REPLIED]}`);
   await expect(page.getByRole("textbox", { name: "Message" })).toBeFocused();
-  const box = page.locator(`[data-workspace-page="chat:${ids[QUIET]}"][data-pane] textarea`).first();
+  const box = page
+    .locator(`[data-workspace-page="chat:${ids[QUIET]}"][data-pane] textarea`)
+    .first();
   const row = chat(page, QUIET);
   // Right-clicked in the moment after the click, before the conversation is there.
   await row.evaluate((el, id) => {

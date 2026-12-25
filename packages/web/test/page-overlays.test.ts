@@ -122,7 +122,11 @@ const mountPages = async (at: string, running = false) => {
     route: "/apps",
     at,
     layers: [
-      h(ThemeProvider, null, h(WorkspaceWindows, null, h(PageArea, { running }), h(ShellDialog), h(WindowMenu))),
+      h(
+        ThemeProvider,
+        null,
+        h(WorkspaceWindows, null, h(PageArea, { running }), h(ShellDialog), h(WindowMenu)),
+      ),
     ],
   });
   await waitFor(() => document.querySelector("[data-workspace-page]") !== null);
