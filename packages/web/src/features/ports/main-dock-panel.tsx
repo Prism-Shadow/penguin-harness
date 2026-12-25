@@ -1,7 +1,7 @@
 import { machineForSession } from "../../lib/session-machines";
 import { EmptyState, ICONS } from "@prismshadow/penguin-ui";
 import { S } from "../../lib/strings";
-import { panelLabel, type DockPanelBodyProps, type PanelId } from "../dock/index";
+import { panelLabel, type DockPanelBodyProps, type PanelId } from "../../lib/dock-panel-registry";
 
 import { PortsPanel } from "./ports-panel";
 import { useChatSession } from "../../lib/chat-session";
