@@ -41,7 +41,7 @@ export default function SectionActionDemo() {
         <SectionHeader>
           <SectionTitle>Scheduled sessions</SectionTitle>
           <SectionAction>
-            <Button variant="link" size="sm" className="px-0">
+            <Button variant="link" size="sm">
               View all
             </Button>
           </SectionAction>

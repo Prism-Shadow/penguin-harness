@@ -37,7 +37,7 @@ export function ItemAvatar() {
           <Button
             size="icon-sm"
             variant="outline"
-            className="rounded-full"
+            shape="pill"
             aria-label="Add to the Project"
           >
             <Plus />

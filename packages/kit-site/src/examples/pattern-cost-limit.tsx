@@ -41,7 +41,7 @@ export function PatternCostLimit() {
             <Button
               size="sm"
               variant="outline"
-              className="rounded-full px-3"
+              shape="pill"
               onClick={() => {
                 setLimit(2)
                 setSpent(0.42)
@@ -53,7 +53,7 @@ export function PatternCostLimit() {
             {limit === 2 ? (
               <Button
                 size="sm"
-                className="rounded-full px-3"
+                shape="pill"
                 onClick={() => {
                   setLimit(4)
                   focusComposer()

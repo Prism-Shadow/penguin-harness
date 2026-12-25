@@ -2,7 +2,7 @@
 
 import * as React from "react"
 
-import { Calendar, Card, CardContent } from "@prismshadow/penguin-kit"
+import { Calendar, Card } from "@prismshadow/penguin-kit"
 
 export function CalendarBookedDates() {
   const [date, setDate] = React.useState<Date | undefined>(
@@ -14,22 +14,20 @@ export function CalendarBookedDates() {
   )
 
   return (
-    <Card className="mx-auto w-fit p-0">
-      <CardContent className="p-0">
-        <Calendar
-          mode="single"
-          defaultMonth={date}
-          selected={date}
-          onSelect={setDate}
-          disabled={bookedDates}
-          modifiers={{
-            booked: bookedDates,
-          }}
-          modifiersClassNames={{
-            booked: "line-through",
-          }}
-        />
-      </CardContent>
+    <Card flush className="mx-auto w-fit">
+      <Calendar
+        mode="single"
+        defaultMonth={date}
+        selected={date}
+        onSelect={setDate}
+        disabled={bookedDates}
+        modifiers={{
+          booked: bookedDates,
+        }}
+        modifiersClassNames={{
+          booked: "line-through",
+        }}
+      />
     </Card>
   )
 }
