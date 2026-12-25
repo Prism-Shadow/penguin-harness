@@ -2679,7 +2679,6 @@
  "Show the model on replies": "在回复上显示模型",
  "Applies on this device only.": "只对这台设备生效。",
  "Each reply names the model that wrote it.": "每条回复标出写它的模型。",
- "Composer": "输入框",
  "Release bot": "发版机器人",
  "Daily budget (USD)": "每日预算（美元）",
  "The Agent stops for the day once it spends its budget.": "预算用完后，Agent 当天停止工作。",

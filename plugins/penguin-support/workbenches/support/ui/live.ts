@@ -1,15 +1,29 @@
-// What the open question's dialog shows while its answer is written: folded from the Session's
+// What an open question shows while its answer is written: folded from the Session's
 // records as the page SDK's reader delivers them (the latest task's history, then live).
 
+export interface LiveRecord {
+  origin?: string[];
+  payload?: { type?: string; name?: string; role?: string; text?: string; event_type?: string };
+}
+type Activity =
+  "thinking" | "writing" | "reading" | "searching" | "helper" | "notes" | "summarizing" | "other";
+export interface LiveView {
+  running: boolean | null;
+  compacting: boolean;
+  text: string;
+  streaming: string;
+  activity: Activity | null;
+}
+
 /** The view before any record: nothing known yet. */
-export function emptyLive() {
+export function emptyLive(): LiveView {
   // running: null until a task_begin or task_end says. text: the current Request's finished
   // texts; streaming: the one still arriving. activity: a key of the strings' `activity`.
   return { running: null, compacting: false, text: "", streaming: "", activity: null };
 }
 
 // Plain words for what a tool call is doing (keys of `activity` in strings.js).
-const TOOL_ACTIVITY = {
+const TOOL_ACTIVITY: Record<string, Activity> = {
   read_file: "reading",
   exec_command: "searching",
   input_command: "searching",
@@ -19,11 +33,11 @@ const TOOL_ACTIVITY = {
   edit_file: "notes",
 };
 
-export const toolActivity = (name) =>
-  Object.hasOwn(TOOL_ACTIVITY, name) ? TOOL_ACTIVITY[name] : "other";
+export const toolActivity = (name = ""): Activity =>
+  (Object.hasOwn(TOOL_ACTIVITY, name) && TOOL_ACTIVITY[name]) || "other";
 
 /** The view after one more record. A subagent's record (it carries `origin`) changes nothing. */
-export function foldLive(view, record) {
+export function foldLive(view: LiveView, record: LiveRecord): LiveView {
   if (record.origin?.length) return view;
   const p = record.payload || {};
   switch (p.type) {
@@ -52,15 +66,15 @@ export function foldLive(view, record) {
       return view;
     case "text":
       if (view.compacting || p.role !== "assistant") return view;
-      return { ...view, text: joinText(view.text, p.text), streaming: "" };
+      return { ...view, text: joinText(view.text, p.text ?? ""), streaming: "" };
     default:
       return view;
   }
 }
 
 /** The draft to show: the current Request's text so far, or "" when none is being written. */
-export function draftOf(view) {
+export function draftOf(view: LiveView): string {
   return view.running === false ? "" : joinText(view.text, view.streaming);
 }
 
-const joinText = (a, b) => (a && b ? a + "\n\n" + b : a || b);
+const joinText = (a: string, b: string) => (a && b ? a + "\n\n" + b : a || b);
