@@ -40,7 +40,7 @@ import { badRequest, readJson } from "../validate.js";
 import { Bind, Component, Use } from "@prismshadow/penguin-core/kernel";
 import type { SessionIndex } from "@prismshadow/penguin-library-session";
 import type { OrgCache } from "@prismshadow/penguin-library-organization";
-import { Sessions as ManagerIface } from "../../runtime/session-manager.js";
+import { Sessions as ManagerIface } from "@prismshadow/penguin-library-platform/session-manager";
 import type { Machines } from "../../machines/service.js";
 import type { SystemStatus } from "../../services/system-status.js";
 
