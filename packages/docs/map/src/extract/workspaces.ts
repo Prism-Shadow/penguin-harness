@@ -22,8 +22,10 @@ export interface Workspace {
   /** Entry points a dependent may import. */
   entries: number;
   files: number;
-  /** Lines of source with something on them, tests left out. */
+  /** Lines of source with something on them, tests left out: the sum of `sources`. */
   lines: number;
+  /** Repository path of each source file -> its lines. */
+  sources: Map<string, number>;
   /** Outside packages declared for run time. */
   external: string[];
   /** Outside packages declared for development only. */
@@ -116,12 +118,15 @@ export function readWorkspaces(repo: string): Workspace[] {
 
   return found.map(({ root, short, dir, manifest }) => {
     const name = manifest.name ?? dir;
-    const sources = walkTs(path.join(repo, dir, "src"));
+    const files = walkTs(path.join(repo, dir, "src"));
+    const sources = new Map<string, number>();
     const imports = new Map<string, ImportUse>();
-    let lines = 0;
-    for (const file of sources) {
+    for (const file of files) {
       const text = fs.readFileSync(file, "utf8");
-      lines += text.split("\n").filter((line) => line.trim() !== "").length;
+      sources.set(
+        path.relative(repo, file).split(path.sep).join("/"),
+        text.split("\n").filter((line) => line.trim() !== "").length,
+      );
       const imported = new Map<string, boolean>();
       for (const [specifier, code] of importsOf(text)) {
         const target = packageOf(specifier);
@@ -154,8 +159,9 @@ export function readWorkspaces(repo: string): Workspace[] {
       description: manifest.description ?? "",
       private: manifest.private === true,
       entries: exported.filter((key) => key !== "./package.json").length,
-      files: sources.length,
-      lines,
+      files: files.length,
+      lines: [...sources.values()].reduce((all, lines) => all + lines, 0),
+      sources,
       external: outside(runtime),
       externalDev: outside(Object.keys(manifest.devDependencies ?? {})),
       imports,
