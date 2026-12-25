@@ -514,7 +514,10 @@ export function AppCenterPage() {
     const offer = () => {
       withdraw = offerUndo(said, undo);
     };
-    const timer = setTimeout(offer, moving ? Number(timingOf(root, "spatial-default").duration) : 0);
+    const timer = setTimeout(
+      offer,
+      moving ? Number(timingOf(root, "spatial-default").duration) : 0,
+    );
     let withdraw = () => clearTimeout(timer);
     hides.moved(() => withdraw());
   };
