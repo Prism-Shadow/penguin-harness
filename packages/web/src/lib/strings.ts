@@ -2470,15 +2470,15 @@ export const zh = {
    * an Agent's, an organization's and a channel's.
    */
   semanticId: {
-    /**
-     * The id field's generate button — its label says who proposes the id, its tooltip says
-     * what the proposal is derived from — and the clause the hint appends for it. The clause
-     * carries its own leading separator: what joins two clauses is punctuation, and
-     * punctuation belongs to the language.
-     */
+    /** The fold a create dialog keeps the id in: left empty, the id is made from the name. */
+    details: "详细",
+    /** Said when the dialog was closed while the request ran, and the thing was created all the same. */
+    createdAnyway: (name: string): string => `「${name}」已创建`,
+    /** Said when it failed after the dialog was closed. */
+    notCreated: (name: string, reason: string): string => `「${name}」没有创建成功：${reason}`,
+    /** The button beside the box: who proposes the id; its tooltip says from what. */
     generateIdLabel: "用 AI 生成",
     generateId: "从名称生成 ID",
-    idGenerateHint: "；也可以从显示名生成",
     /** What the field says about the id a proposal just filled in (see id-suggest-notice.ts). */
     idSuggest: {
       /** Under an id transliterated from the name: quiet, because nothing went wrong. */
@@ -2615,10 +2615,8 @@ export const zh = {
     idHint: "2~64 位：小写字母开头，仅小写字母、数字与下划线；创建后不可修改",
     idPrefixHint: "id 固定以「用户名-」为前缀，后接小写字母、数字或下划线；创建后不可修改",
     displayName: "显示名",
-    /** Create dialog only: leaving the name empty falls back to the id. In Project settings the saved name cannot be blanked. */
-    displayNameHint: "留空则使用 Project id 作为名称",
-    /** Under an empty id, after Create. */
-    idRequired: "请填写 id，或根据显示名称生成。",
+    /** Under an empty name, after Create, while no id is typed either. */
+    nameRequired: "请填写 Project 名称。",
     settings: "Project 设置",
     settingsTitle: "Project 设置",
     members: "成员",
@@ -2782,11 +2780,8 @@ export const zh = {
     createTitle: "创建 Agent",
     id: "Agent id",
     idHint: "2~64 位，小写字母开头，仅小写字母、数字和下划线；创建后不可改",
-    /** Under an empty id, after Create. */
-    idRequired: "请填写 id，或根据名称生成。",
-    /** The id field's generation clause: none, since the Generate button beside the box says it. */
-    idGenerateHint: "",
-    nameHint: "留空则使用 Agent id 作为名称",
+    /** Under an empty name, after Create, while no id is typed either. */
+    nameRequired: "请填写 Agent 名称。",
     description: "描述",
     /** Create dialog's skill picker: the library skills installed into the new Agent. */
     createPlugins: "插件",
@@ -6754,6 +6749,17 @@ export const zh = {
       composing: "正在生成组件…",
       /** Over a block that cannot be drawn; its source follows. */
       cannotShow: (reason: string) => `无法显示此组件：${reason}`,
+      /** The one line a card that can't be drawn leaves; it opens what the model wrote. */
+      notDrawn: "这张卡片画不出来，查看原文",
+      notDrawnWhy: "内容不符合卡片的格式。可以让智能体重写一次。",
+      /** A form's errors: a field that needs an answer, and a form with none at all. */
+      fillThis: "请填写这一项",
+      fillOne: "至少填写一项",
+      /** The button of a question with several answers, pressed with none ticked. */
+      pickOne: "至少选一项",
+      /** A form's name for a screen reader when the model gave it no title. */
+      form: "表单",
+      steps: "步骤",
       /** A rendered Mermaid diagram's accessible name. */
       diagram: "图表",
       /** The toggle that shows a diagram's source. */
@@ -6789,6 +6795,16 @@ export const zh = {
       precipitation: "降水",
       high: "最高",
       low: "最低",
+      highLow: "最高 / 最低",
+      /** The word beside a reading past one of its marks, by the side that is bad. */
+      ratherHigh: "偏高",
+      tooHigh: "过高",
+      ratherLow: "偏低",
+      tooLow: "过低",
+      /** What a reading is part of: "共 32 GB". */
+      ofWhole: (whole: string) => `共 ${whole}`,
+      /** A reading's small line, named for a screen reader. */
+      course: (label: string) => `${label}的近期走势`,
       hourly: "逐小时",
       daily: "未来几天",
       today: "今天",
@@ -7759,7 +7775,6 @@ export const zh = {
   /** Company mode: the organization switcher and dialogs, and the six organization pages. */
   company: {
     /** Under an empty required field, after Create or Save: what to put there. */
-    orgIdRequired: "请填写组织 id，或从显示名称生成一个。",
     nameRequired: "请填写组织名称。",
     missionRequired: "请写下组织的使命：它要做成什么。",
     timezoneRequired: "请填写 IANA 时区名，例如 Asia/Shanghai。",
@@ -7800,9 +7815,8 @@ export const zh = {
     orgId: "组织 id",
     orgIdHint: "2~64 位：小写字母开头，仅小写字母、数字与下划线",
     /** Behind the org id's "?": what the id is beyond its format. */
-    orgIdInfo: "组织 id 也是组织的目录名，创建后不可修改；可以点「用 AI 生成」从显示名或使命生成。",
+    orgIdInfo: "组织 id 也是组织的目录名，创建后不可修改；默认从显示名生成。",
     displayName: "显示名",
-    displayNameHint: "留空则使用组织 id",
     mission: "使命",
     missionHint: "一句话说明这个组织存在的目的；CEO 的初始化会话从它开始",
     missionPlaceholder: "例如：为 PenguinHarness 维护文档站，并每周发布一期更新摘要",
@@ -8451,9 +8465,8 @@ export const zh = {
       createTitle: "新建频道",
       creating: "创建中…",
       created: "频道已创建",
-      ownId: "自定频道 id",
       idField: "频道 id",
-      /** Save pressed with the channel's name emptied. */
+      /** Save pressed with the channel's name emptied, or Create with neither a name nor an id. */
       nameRequired: "请填写频道名称。",
       idHint: "2–64 位，小写字母开头，可含小写字母、数字和下划线",
       idReserved: "default_channel 留给全员频道",

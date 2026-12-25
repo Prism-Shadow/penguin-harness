@@ -2950,6 +2950,9 @@ importers:
       '@penguinharness/task-manager':
         specifier: workspace:*
         version: link:../../plugins/task-manager
+      '@prismshadow/a2ui':
+        specifier: workspace:*
+        version: link:../a2ui
       '@prismshadow/amsp':
         specifier: workspace:*
         version: link:../amsp

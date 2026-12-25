@@ -414,6 +414,8 @@ describe("the new ticket dialog", () => {
     expect(document.body.textContent).toContain(en.company.tickets.errTitle);
     await type(field(en.company.tickets.ticketTitle), "Write the FAQ");
     expect(document.body.textContent).not.toContain(en.company.tickets.errTitle);
+    expect(document.body.textContent).not.toContain(en.company.tickets.slug);
+    await click(button(en.semanticId.details));
     await type(field(en.company.tickets.slug), "Bad Slug");
     expect(document.body.textContent).toContain(en.company.tickets.slugInvalid);
 
