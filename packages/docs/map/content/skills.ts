@@ -345,10 +345,6 @@ const elsewhere = (repository: string, path: string, use: Text, ...others: Unlik
 export const guide: GuideInput[] = [
   {
     reader: t("改进 PenguinHarness", "Improve PenguinHarness"),
-    line: t(
-      "写给你的 AI 编程工具，比如 Claude Code。打开代码仓库，它就能读到。",
-      "For your AI coding tool, such as Claude Code. It finds them once the repository is open.",
-    ),
     skills: [
       elsewhere(
         "penguin-harness",
@@ -462,10 +458,6 @@ export const guide: GuideInput[] = [
   },
   {
     reader: t("让 Agent 替我做事", "Get things done"),
-    line: t(
-      "随插件装在 Agent 上，用得着时它自己会读。你说出想做的事就行。",
-      "They come with a plugin, and an Agent reads one when it needs it. Just say what you want done.",
-    ),
     skills: [
       ships(
         "multimodal-tools/multimodal-tools",
@@ -624,10 +616,6 @@ export const guide: GuideInput[] = [
   },
   {
     reader: t("让 Agent 做出新东西", "Build something new"),
-    line: t(
-      "做新的 Agent、应用和插件，或者把已有的变得更好。",
-      "New Agents, apps and plugins, or better versions of the ones you have.",
-    ),
     skills: [
       ships(
         "agent-development/agent-initialization",

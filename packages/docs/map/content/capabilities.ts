@@ -92,64 +92,55 @@ const talk: MapNodeInput[] = [
     t("你怎样把事情交给 AI，它怎样回答你。", "How you hand work to an AI, and how it answers."),
   ),
 
-  capability(
-    "chat",
-    "talk",
-    t("Chat", "Chat"),
-    t("说一句话，AI 就动手做", "Say it, and the AI does it"),
-    {
-      more: t(
-        "像聊天一样交代工作：查资料、写文件、改代码都行。AI 做的每一步都写在对话里；做到一半，你也可以补充要求，或者叫停。\n\n关掉网页，工作不会停，回来看结果就行。",
-        "Give it work the way you would write to a colleague: look something up, write a document, change some code. Every step shows in the chat, and you can add to the request or stop it halfway.\n\nClose the page and the work goes on. Come back for the result.",
+  capability("chat", "talk", t("Chat", "Chat"), t("说一句，AI 动手做", "Say it, the AI does it"), {
+    more: t(
+      "像聊天一样交代工作：查资料、写文件、改代码都行。AI 做的每一步都写在对话里；做到一半，你也可以补充要求，或者叫停。\n\n关掉网页，工作不会停，回来看结果就行。",
+      "Give it work the way you would write to a colleague: look something up, write a document, change some code. Every step shows in the chat, and you can add to the request or stop it halfway.\n\nClose the page and the work goes on. Come back for the result.",
+    ),
+    caution: t(
+      "默认情况下它不问就动手，会改文件、运行命令；可以改成先问你。",
+      "By default it changes files and runs commands without asking. You can have it ask first.",
+    ),
+    begin: [
+      t("点「新建对话」，选好文件夹和模型。", "Select New chat, then choose a folder and a model."),
+      t(
+        "想让它先问你，就在输入框旁的权限菜单里选「总是询问」。",
+        "To be asked first, choose Always ask in the permission menu beside the message box.",
       ),
-      caution: t(
-        "默认情况下它不问就动手，会改文件、运行命令；可以改成先问你。",
-        "By default it changes files and runs commands without asking. You can have it ask first.",
+      t(
+        "写下想做的事，按发送。做到一半也能补充或叫停。",
+        "Write what you want done and send it. You can add to it or stop it at any time.",
       ),
-      begin: [
-        t(
-          "点「新建对话」，选好文件夹和模型。",
-          "Select New chat, then choose a folder and a model.",
-        ),
-        t(
-          "想让它先问你，就在输入框旁的权限菜单里选「总是询问」。",
-          "To be asked first, choose Always ask in the permission menu beside the message box.",
-        ),
-        t(
-          "写下想做的事，按发送。做到一半也能补充或叫停。",
-          "Write what you want done and send it. You can add to it or stop it at any time.",
-        ),
-      ],
-      wires: ["file:uploads", "skill:agent-development/penguin-orchestration"],
-      code: [
-        at("library/session/src/web/chat", "对话页面", "The chat page"),
-        at(
-          "packages/server/src/http/routes/sessions.ts",
-          "注册对话的 HTTP 接口",
-          "Registers the HTTP routes of a conversation",
-        ),
-        at(
-          "library/platform/src/session-manager.ts",
-          "在服务器里运行每个 Task",
-          "Runs each Task in the server",
-          "SessionManager",
-        ),
-        at(
-          "packages/core/src/engine/context-engine.ts",
-          "请求模型、调用工具的循环",
-          "The loop that calls the model and the tools",
-          "ContextEngine",
-        ),
-        at("packages/cli/src/commands/chat.ts", "CLI：在终端里对话", "CLI: chat in the terminal"),
-        at(
-          "packages/cli/src/commands/run.ts",
-          "CLI：运行一个 Task 后退出",
-          "CLI: run one Task and exit",
-        ),
-      ],
-      links: [doc("chat", "对话指南", "Chat guide")],
-    },
-  ),
+    ],
+    wires: ["file:uploads", "skill:agent-development/penguin-orchestration"],
+    code: [
+      at("library/session/src/web/chat", "对话页面", "The chat page"),
+      at(
+        "packages/server/src/http/routes/sessions.ts",
+        "注册对话的 HTTP 接口",
+        "Registers the HTTP routes of a conversation",
+      ),
+      at(
+        "library/platform/src/session-manager.ts",
+        "在服务器里运行每个 Task",
+        "Runs each Task in the server",
+        "SessionManager",
+      ),
+      at(
+        "packages/core/src/engine/context-engine.ts",
+        "请求模型、调用工具的循环",
+        "The loop that calls the model and the tools",
+        "ContextEngine",
+      ),
+      at("packages/cli/src/commands/chat.ts", "CLI：在终端里对话", "CLI: chat in the terminal"),
+      at(
+        "packages/cli/src/commands/run.ts",
+        "CLI：运行一个 Task 后退出",
+        "CLI: run one Task and exit",
+      ),
+    ],
+    links: [doc("chat", "对话指南", "Chat guide")],
+  }),
   part(
     "chat/steering",
     t("插话、排队、打断", "Add to it, queue or interrupt"),
@@ -270,24 +261,18 @@ const talk: MapNodeInput[] = [
     },
   ),
 
-  capability(
-    "a2ui",
-    "talk",
-    t("A2UI", "A2UI"),
-    t("能点选的回答：表单、图表", "Answers with forms and charts"),
-    {
-      more: t(
-        "AI 要问你时，可以摆出选项或表单，你点一点就好，不用打字。选好的内容先填进输入框，还能改，按发送才算数。\n\n在命令行和聊天软件里，同样的内容会显示成文字。",
-        "When the AI needs to know something, it can offer choices or a form, so you click instead of typing. What you pick goes into the message box first, and nothing is sent until you press Send.\n\nIn the command line and in chat apps, the same content reads as plain text.",
-      ),
-      wires: ["plugin:a2ui"],
-      code: [
-        at("packages/a2ui/src/catalog.ts", "所有块的类型和上限", "Every block type and its limits"),
-        at("packages/ui/src/components/content/a2ui", "把块画成组件", "Draws the blocks"),
-      ],
-      links: [doc("chat", "对话指南：富输出组件", "Chat guide: rich output")],
-    },
-  ),
+  capability("a2ui", "talk", t("A2UI", "A2UI"), t("回答里的表单和图表", "Forms and charts"), {
+    more: t(
+      "AI 要问你时，可以摆出选项或表单，你点一点就好，不用打字。选好的内容先填进输入框，还能改，按发送才算数。\n\n在命令行和聊天软件里，同样的内容会显示成文字。",
+      "When the AI needs to know something, it can offer choices or a form, so you click instead of typing. What you pick goes into the message box first, and nothing is sent until you press Send.\n\nIn the command line and in chat apps, the same content reads as plain text.",
+    ),
+    wires: ["plugin:a2ui"],
+    code: [
+      at("packages/a2ui/src/catalog.ts", "所有块的类型和上限", "Every block type and its limits"),
+      at("packages/ui/src/components/content/a2ui", "把块画成组件", "Draws the blocks"),
+    ],
+    links: [doc("chat", "对话指南：富输出组件", "Chat guide: rich output")],
+  }),
   part(
     "a2ui/choices-and-forms",
     t("选项与表单", "Choices and forms"),
@@ -368,7 +353,7 @@ const manage: MapNodeInput[] = [
     "machines",
     "manage",
     t("远程机器", "Machines"),
-    t("让 AI 在别的电脑上干活", "Run the AI on another computer"),
+    t("在别的电脑上运行", "Run on other computers"),
     {
       more: t(
         "实验室的服务器、有显卡的主机，只要能通过 SSH 登录，就可以连上。之后在那边做的事，和在本地做一样看、一样聊。\n\n连接机器要用管理员账号。自己一个人用时，管理员就是你。",
@@ -467,38 +452,32 @@ const manage: MapNodeInput[] = [
     },
   ),
 
-  capability(
-    "project",
-    "manage",
-    t("Project", "Project"),
-    t("多人共用的项目空间", "A shared space for one project"),
-    {
-      more: t(
-        "一个 Project 是一个独立的空间，里面的人共用同一批 Agent、模型和规则。手上有几件不相干的事，就各开一个；要和同事合作，就把他们加进来。",
-        "A Project is a space of its own: the people in it share the same assistants, models and rules. Keep unrelated work in separate Projects, and add colleagues to the ones you share.",
+  capability("project", "manage", t("Project", "Project"), t("多人共用的空间", "A shared space"), {
+    more: t(
+      "一个 Project 是一个独立的空间，里面的人共用同一批 Agent、模型和规则。手上有几件不相干的事，就各开一个；要和同事合作，就把他们加进来。",
+      "A Project is a space of its own: the people in it share the same assistants, models and rules. Keep unrelated work in separate Projects, and add colleagues to the ones you share.",
+    ),
+    wires: [
+      "file:projects/<project>/organizations/<org>",
+      "file:projects/<project>/.project_config.toml",
+    ],
+    code: [
+      at(
+        "library/project/src/project-service.ts",
+        "创建、改名和删除",
+        "Creates, renames and deletes",
       ),
-      wires: [
-        "file:projects/<project>/organizations/<org>",
-        "file:projects/<project>/.project_config.toml",
-      ],
-      code: [
-        at(
-          "library/project/src/project-service.ts",
-          "创建、改名和删除",
-          "Creates, renames and deletes",
-        ),
-        at(
-          "packages/server/src/http/routes/projects.ts",
-          "注册 Project 的 HTTP 接口",
-          "Registers the Project's HTTP routes",
-        ),
-        at("library/project/src/web/projects", "切换器与设置", "The switcher and its settings"),
-        at("library/project/src/cli/project.ts", "CLI：列出 Project", "CLI: list Projects"),
-        disk("projectConfigPath", "Project 的配置文件", "the Project's config file"),
-      ],
-      links: [doc("web-app", "Web App 指南", "Web App guide")],
-    },
-  ),
+      at(
+        "packages/server/src/http/routes/projects.ts",
+        "注册 Project 的 HTTP 接口",
+        "Registers the Project's HTTP routes",
+      ),
+      at("library/project/src/web/projects", "切换器与设置", "The switcher and its settings"),
+      at("library/project/src/cli/project.ts", "CLI：列出 Project", "CLI: list Projects"),
+      disk("projectConfigPath", "Project 的配置文件", "the Project's config file"),
+    ],
+    links: [doc("web-app", "Web App 指南", "Web App guide")],
+  }),
   part(
     "project/members",
     t("成员", "Members"),
@@ -581,51 +560,41 @@ const manage: MapNodeInput[] = [
     },
   ),
 
-  capability(
-    "agent",
-    "manage",
-    t("Agent", "Agent"),
-    t("各有专长和记忆的 AI 助手", "Helpers with skills and memory"),
-    {
-      more: t(
-        "写清它负责什么、注意什么，再装上需要的本领，它就成了做某件事的专门助手。可以自己建，也可以说一句话，让现有的 Agent 替你建。\n\n还可以给它出几道题，让它照着分数改进自己，得分更高的版本才留下。",
-        "Say what it is for and what to watch out for, add the abilities it needs, and you have an assistant for that job. Set it up yourself, or describe it in a sentence and let an existing Agent do it.\n\nYou can also give it a set of test tasks and let it improve itself: a new version stays only if it scores higher.",
+  capability("agent", "manage", t("Agent", "Agent"), t("各有专长的助手", "Helpers with skills"), {
+    more: t(
+      "写清它负责什么、注意什么，再装上需要的本领，它就成了做某件事的专门助手。可以自己建，也可以说一句话，让现有的 Agent 替你建。\n\n还可以给它出几道题，让它照着分数改进自己，得分更高的版本才留下。",
+      "Say what it is for and what to watch out for, add the abilities it needs, and you have an assistant for that job. Set it up yourself, or describe it in a sentence and let an existing Agent do it.\n\nYou can also give it a set of test tasks and let it improve itself: a new version stays only if it scores higher.",
+    ),
+    wires: [
+      "library:agent-api",
+      "command:config vault",
+      "file:projects/<project>/agents/<agent>/shared_env",
+      "skill:agent-development/agent-initialization",
+      "skill:agent-development/penguin-config",
+      "skill:agent-development/penguin-orchestration",
+      "skill:agent-development/penguin-sdk",
+      "extensions/skills/skill-porting/agent-porting",
+      "plugin:rsi-workbench",
+      "plugin:default-rsi-toolkit",
+      "plugin:continual-learning",
+    ],
+    code: [
+      at("library/agent/src/agent-service.ts", "创建与管理 Agent", "Creates and manages Agents"),
+      at(
+        "packages/server/src/services/agent-routes.ts",
+        "注册 Agent 的 HTTP 接口",
+        "Registers the Agent's HTTP routes",
       ),
-      wires: [
-        "library:agent-api",
-        "command:config vault",
-        "file:projects/<project>/agents/<agent>/shared_env",
-        "skill:agent-development/agent-initialization",
-        "skill:agent-development/penguin-config",
-        "skill:agent-development/penguin-orchestration",
-        "skill:agent-development/penguin-sdk",
-        "extensions/skills/skill-porting/agent-porting",
-        "plugin:rsi-workbench",
-        "plugin:default-rsi-toolkit",
-        "plugin:continual-learning",
-      ],
-      code: [
-        at("library/agent/src/agent-service.ts", "创建与管理 Agent", "Creates and manages Agents"),
-        at(
-          "packages/server/src/services/agent-routes.ts",
-          "注册 Agent 的 HTTP 接口",
-          "Registers the Agent's HTTP routes",
-        ),
-        at(
-          "library/agent/src/web/agents",
-          "Agent 的页面与设置",
-          "The Agents page and its settings",
-        ),
-        at(
-          "library/agent/src/cli/agent.ts",
-          "CLI：创建、导出和装插件",
-          "CLI: create, export, add plugins",
-        ),
-        disk("agentStateDir", "Agent State", "the Agent State"),
-      ],
-      links: [doc("agents", "Agent 指南", "Guide to Agents")],
-    },
-  ),
+      at("library/agent/src/web/agents", "Agent 的页面与设置", "The Agents page and its settings"),
+      at(
+        "library/agent/src/cli/agent.ts",
+        "CLI：创建、导出和装插件",
+        "CLI: create, export, add plugins",
+      ),
+      disk("agentStateDir", "Agent State", "the Agent State"),
+    ],
+    links: [doc("agents", "Agent 指南", "Guide to Agents")],
+  }),
   part(
     "agent/prompt-and-settings",
     t("给它的要求", "Its instructions"),
@@ -745,7 +714,7 @@ const manage: MapNodeInput[] = [
     "workspace",
     "manage",
     t("Workspace", "Workspace"),
-    t("AI 干活的本地文件夹", "The folder the AI works in"),
+    t("干活的文件夹", "The working folder"),
     {
       more: t(
         "开始对话前选好文件夹：资料放在那里，做出的文件也在那里。没想好可以不选，会给它一个临时的。对话开始后就不能换了。\n\n想管得更严，可以打开「沙箱」，也就是给 AI 划定活动范围。打开后，它只能改这个文件夹里的文件；别处的文件仍然读得到，但改不了。",
@@ -864,7 +833,7 @@ const manage: MapNodeInput[] = [
     "session",
     "manage",
     t("Session", "Session"),
-    t("随时能接着聊的对话记录", "Chats you can pick up again"),
+    t("可续聊的对话记录", "Chats to pick up again"),
     {
       more: t(
         "对话都列在左边，点开哪段就接着哪段说，不用从头交代。想试别的做法，就把对话复制到之前的某条回答为止，从那里另说，原来的不动。\n\n聊得很长时，AI 会先把前面的内容写成摘要再继续，原文仍然完整保存。",
@@ -1040,64 +1009,58 @@ const core: MapNodeInput[] = [
     ),
   ),
 
-  capability(
-    "model",
-    "core",
-    t("模型库", "Model"),
-    t("接入各家模型，用自己的密钥", "Any model, with your own key"),
-    {
-      more: t(
-        "模型是 AI 的大脑，由 DeepSeek、OpenAI、Google 这样的公司提供。大多数公司会给你一个密钥：一长串字符，像密码一样。在那家公司的网站上注册后就能领到，复制过来便能用。\n\nTokenDance 和 Penguin Go 不用找密钥：点「连接」，登录就行。装在自己电脑上的模型也可以接。\n\n能力强的通常也更贵。小事选便宜的就好，对话进行到一半也能换。",
-        "A model is the brain of the AI, offered by companies such as OpenAI, Google and DeepSeek. Most of them give you a key: a long code that works like a password. You get it on the company's own website once you have signed up, and copy it here.\n\nTokenDance and Penguin Go need no key from you: select Connect and sign in. A model on your own computer works too.\n\nThe most capable ones usually cost more. Take a cheaper one for small jobs, and change it in the middle of a chat if you like.",
+  capability("model", "core", t("模型库", "Model"), t("接入各家模型", "Any model, your own key"), {
+    more: t(
+      "模型是 AI 的大脑，由 DeepSeek、OpenAI、Google 这样的公司提供。大多数公司会给你一个密钥：一长串字符，像密码一样。在那家公司的网站上注册后就能领到，复制过来便能用。\n\nTokenDance 和 Penguin Go 不用找密钥：点「连接」，登录就行。装在自己电脑上的模型也可以接。\n\n能力强的通常也更贵。小事选便宜的就好，对话进行到一半也能换。",
+      "A model is the brain of the AI, offered by companies such as OpenAI, Google and DeepSeek. Most of them give you a key: a long code that works like a password. You get it on the company's own website once you have signed up, and copy it here.\n\nTokenDance and Penguin Go need no key from you: select Connect and sign in. A model on your own computer works too.\n\nThe most capable ones usually cost more. Take a cheaper one for small jobs, and change it in the middle of a chat if you like.",
+    ),
+    caution: t(
+      "用哪家的模型，对话内容就会发给哪家，费用也由它向你收。",
+      "Your chats are sent to the company whose model you use, and that company bills you.",
+    ),
+    begin: [
+      t(
+        "打开「模型库」。有「未连接」字样的几家，点它登录就行，不用密钥。",
+        "Open Models. Where a company shows Not connected, select that and sign in; you need no key.",
       ),
-      caution: t(
-        "用哪家的模型，对话内容就会发给哪家，费用也由它向你收。",
-        "Your chats are sent to the company whose model you use, and that company bills you.",
+      t(
+        "别家点「设置」、「分组设置…」、「前往密钥管理」，注册后把密钥复制回来保存。",
+        "For the others: Settings, Group settings…, Manage keys. Sign up there, copy the key back here and save.",
       ),
-      begin: [
-        t(
-          "打开「模型库」。有「未连接」字样的几家，点它登录就行，不用密钥。",
-          "Open Models. Where a company shows Not connected, select that and sign in; you need no key.",
-        ),
-        t(
-          "别家点「设置」、「分组设置…」、「前往密钥管理」，注册后把密钥复制回来保存。",
-          "For the others: Settings, Group settings…, Manage keys. Sign up there, copy the key back here and save.",
-        ),
-        t(
-          "在「默认模型设置」里选一个模型，新对话就会用它。",
-          "Pick a model in Default model settings, and new chats will use it.",
-        ),
-      ],
-      wires: [
-        "command:config model",
-        "command:tools",
-        "file:projects/<project>/.project_config.toml",
-        "skill:agent-development/penguin-config",
-        "skill:agent-development/unified-llm-api",
-        "skill:model-development/ollama",
-        "skill:model-development/vllm",
-      ],
-      code: [
-        at(
-          "library/model/src/models-routes.ts",
-          "读写 Project 的模型表",
-          "Reads and writes the Project's model table",
-        ),
-        at(
-          "library/project/src/cli/config-model.ts",
-          "CLI：直接修改模型和密钥",
-          "CLI: edit models and keys in the files",
-        ),
-        at("library/model/src/web/models", "模型库页面", "The Models page"),
-        at(
-          "packages/core/src/llm/generative-model.ts",
-          "把请求交给 MMSP",
-          "Hands each request to MMSP",
-        ),
-      ],
-      links: [doc("models", "模型与供应商", "Models and providers")],
-    },
-  ),
+      t(
+        "在「默认模型设置」里选一个模型，新对话就会用它。",
+        "Pick a model in Default model settings, and new chats will use it.",
+      ),
+    ],
+    wires: [
+      "command:config model",
+      "command:tools",
+      "file:projects/<project>/.project_config.toml",
+      "skill:agent-development/penguin-config",
+      "skill:agent-development/unified-llm-api",
+      "skill:model-development/ollama",
+      "skill:model-development/vllm",
+    ],
+    code: [
+      at(
+        "library/model/src/models-routes.ts",
+        "读写 Project 的模型表",
+        "Reads and writes the Project's model table",
+      ),
+      at(
+        "library/project/src/cli/config-model.ts",
+        "CLI：直接修改模型和密钥",
+        "CLI: edit models and keys in the files",
+      ),
+      at("library/model/src/web/models", "模型库页面", "The Models page"),
+      at(
+        "packages/core/src/llm/generative-model.ts",
+        "把请求交给 MMSP",
+        "Hands each request to MMSP",
+      ),
+    ],
+    links: [doc("models", "模型与供应商", "Models and providers")],
+  }),
   part(
     "model/connect",
     t("连接账号与密钥", "Accounts and keys"),
@@ -1204,7 +1167,7 @@ const core: MapNodeInput[] = [
     "plugins",
     "core",
     t("插件市场", "Plugins"),
-    t("给 AI 装新本领的应用商店", "An app store for the AI"),
+    t("给 AI 的应用商店", "An app store for the AI"),
     {
       more: t(
         "想让它做幻灯片、分析数据或搜索网页，装上对应的插件就行。自带的默认 Agent 已经装好大部分，自己新建的要另外挑。",
@@ -1291,7 +1254,7 @@ const core: MapNodeInput[] = [
     "app-center",
     "core",
     t("应用中心", "App Center"),
-    t("放着所有应用的桌面", "A home screen for your apps"),
+    t("所有应用的桌面", "Home screen for apps"),
     {
       more: t(
         "应用像手机桌面上的图标，点一下就在窗口里打开。可以同时开几个，换到别的页面，它们也接着干活。\n\n应用由 Agent 托管：有的自带，有的随插件装上，也可以说一句话，让 Agent 替你做一个，用着再改。模型库、插件市场和成本中心也从这里进。",
@@ -1362,39 +1325,33 @@ const core: MapNodeInput[] = [
     },
   ),
 
-  capability(
-    "cost",
-    "core",
-    t("成本中心", "Cost"),
-    t("Token 用量和花费账单", "Token usage and spending"),
-    {
-      more: t(
-        "今天、最近一周和更久的花费都能看，也能只看一个 Agent 或一个模型。\n\n要限制花费，可以用目标模式：定一个用量上限（按 Token 计），用完就停。",
-        "See the spending of today, the last week or longer, for everything or for one Agent or model.\n\nTo limit spending, use Goal mode and give it a budget, counted in Tokens: it stops when that is used up.",
+  capability("cost", "core", t("成本中心", "Cost"), t("用量和花费", "Tokens and spending"), {
+    more: t(
+      "今天、最近一周和更久的花费都能看，也能只看一个 Agent 或一个模型。\n\n要限制花费，可以用目标模式：定一个用量上限（按 Token 计），用完就停。",
+      "See the spending of today, the last week or longer, for everything or for one Agent or model.\n\nTo limit spending, use Goal mode and give it a budget, counted in Tokens: it stops when that is used up.",
+    ),
+    caution: t(
+      "金额是按标价估算的，以模型公司的账单为准；普通对话没有花费上限。",
+      "Amounts are estimated from list prices; the company's bill is what counts. Ordinary chats have no limit.",
+    ),
+    wires: ["skill:agent-development/penguin-orchestration"],
+    code: [
+      at(
+        "library/observability/src/usage-recorder.ts",
+        "记录每次请求的用量",
+        "Records the usage of every request",
+        "UsageRecorder",
       ),
-      caution: t(
-        "金额是按标价估算的，以模型公司的账单为准；普通对话没有花费上限。",
-        "Amounts are estimated from list prices; the company's bill is what counts. Ordinary chats have no limit.",
+      at(
+        "library/observability/src/usage-routes.ts",
+        "用量的 HTTP 接口",
+        "The HTTP routes for usage",
       ),
-      wires: ["skill:agent-development/penguin-orchestration"],
-      code: [
-        at(
-          "library/observability/src/usage-recorder.ts",
-          "记录每次请求的用量",
-          "Records the usage of every request",
-          "UsageRecorder",
-        ),
-        at(
-          "library/observability/src/usage-routes.ts",
-          "用量的 HTTP 接口",
-          "The HTTP routes for usage",
-        ),
-        at("library/observability/src/web/usage", "成本中心页面", "The Cost Center page"),
-        at("library/observability/src/cli/cost.ts", "CLI：查看用量与费用", "CLI: usage and cost"),
-      ],
-      links: [doc("usage", "成本中心", "Cost Center")],
-    },
-  ),
+      at("library/observability/src/web/usage", "成本中心页面", "The Cost Center page"),
+      at("library/observability/src/cli/cost.ts", "CLI：查看用量与费用", "CLI: usage and cost"),
+    ],
+    links: [doc("usage", "成本中心", "Cost Center")],
+  }),
   part(
     "cost/breakdown",
     t("按 Agent 和模型看", "By Agent and by model"),
@@ -1448,7 +1405,7 @@ const core: MapNodeInput[] = [
     "resources",
     "core",
     t("任务管理器", "Resources"),
-    t("看运行中的任务和磁盘占用", "Running tasks and disk usage"),
+    t("任务和磁盘占用", "Tasks and disk usage"),
     {
       more: t(
         "电脑变慢或空间不够时，来这里看哪些对话还在跑、启动了哪些程序，也可以把它们停掉。存储页会列出可以放心清理的文件。\n\n管理员还能把设置、Agent 和对话存成一个文件，搬到新电脑上。",
@@ -1555,7 +1512,7 @@ const sidebar: MapNodeInput[] = [
     "file-browser",
     "sidebar",
     t("文件浏览", "File Browser"),
-    t("类似 VS Code 的本地编辑器", "A local editor, like VS Code"),
+    t("类似 VS Code 的本地编辑器", "A local VS Code"),
     {
       more: t(
         "在对话旁边打开文件面板，AI 刚写好的东西马上能看：文档、图片、PDF、代码都行，文字文件可以当场改。\n\n选中一段内容，还能加进对话，请它照着改。",
@@ -1644,7 +1601,7 @@ const sidebar: MapNodeInput[] = [
     "terminal",
     "sidebar",
     t("Terminal", "Terminal"),
-    t("对话旁边的命令行窗口", "A command line beside the chat"),
+    t("对话旁的命令行", "A shell beside the chat"),
     {
       more: t(
         "会用命令行的人，可以直接在这里输入命令，不用另开窗口。\n\n它是给你用的，和 AI 运行命令的地方分开。不会命令行也没关系，不影响用别的功能。",
@@ -1717,7 +1674,7 @@ const sidebar: MapNodeInput[] = [
     "trigger",
     "sidebar",
     t("定时任务", "Trigger"),
-    t("到点自动开工", "Starts work at a set time"),
+    t("到点自动开工", "Starts on schedule"),
     {
       more: t(
         "对它说「每天早上八点写一份行业简报」，它就会按时动手，结果写在对话里。只做一次的事也可以定时间。",
@@ -1846,7 +1803,7 @@ const sidebar: MapNodeInput[] = [
     "browser",
     "sidebar",
     t("Browser", "Browser"),
-    t("AI 能替你操作的浏览器", "A browser the AI can operate"),
+    t("AI 能操作的浏览器", "A browser the AI drives"),
     {
       more: t(
         "查订单、填表格、整理网页上的信息，都可以交给它。你看得见它在点哪里，随时能接过来自己操作。需要登录或付款时，它会请你来，不会自己输入密码。\n\n桌面应用自带浏览器；装上扩展，也可以用你自己的 Chrome。",
@@ -1960,7 +1917,7 @@ const sidebar: MapNodeInput[] = [
     "world",
     "sidebar",
     t("消息渠道", "World"),
-    t("在飞书、微信里给 AI 派活", "Message the AI from a chat app"),
+    t("在飞书、微信里派活", "Work from chat apps"),
     {
       more: t(
         "把一段对话接到聊天软件的机器人上，在手机里就能派活、收结果。\n\n这段对话在哪台电脑上运行，哪台就要开着：可以是你自己的，也可以是一台远程机器。",
