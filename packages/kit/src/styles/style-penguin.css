@@ -21,13 +21,6 @@
      hidden past that edge: no fade, which would lie over words (owner 2026-12-24). The two lines
      are always laid out, so nothing moves when one shows; lib/scroll.ts says how far, from 0 to 1
      over 96px, which is for a fade: the line takes it 50 times, so it is whole once 8px are hidden. */
-  :is(.pk-breadcrumb-link, .pk-hinted, .pk-floating-ball-tuck, .pk-floating-ball-handle, .pk-sortable-item-handle, .pk-citation-trigger, .pk-citation-source, .pk-clamped-text-trigger, .pk-emoji-picker-skin-tone):focus-visible,
-  .pk-card[data-interactive]:has(:focus-visible),
-  .pk-entity-card:has(.pk-entity-card-link):has(:focus-visible),
-  .pk-item[data-interactive]:has(:focus-visible) {
-    @apply ring-2 ring-ring;
-  }
-
   :is(.pk-dialog-body, .pk-drawer-body, .pk-sheet-body, .pk-floating-panel-body) {
     border-block: 1px solid transparent;
     border-top-color: color-mix(in oklab, var(--border) calc(min(1, var(--_sf-t, 0) * 50) * 100%), transparent);
@@ -53,6 +46,13 @@
   .pk-log-view:has([role="log"]:focus-visible),
   .pk-code-editor:has(.cm-focused) {
     @apply ring-2 ring-ring ring-offset-2 ring-offset-background;
+  }
+
+  :is(.pk-breadcrumb-link, .pk-hinted, .pk-floating-ball-tuck, .pk-floating-ball-handle, .pk-sortable-item-handle, .pk-citation-trigger, .pk-citation-source, .pk-clamped-text-trigger, .pk-emoji-picker-skin-tone):focus-visible,
+  .pk-card[data-interactive]:has(:focus-visible),
+  .pk-entity-card:has(.pk-entity-card-link):has(:focus-visible),
+  .pk-item[data-interactive]:has(:focus-visible) {
+    @apply ring-2 ring-ring;
   }
 
   :is(.pk-menubar-trigger, .pk-tabs-trigger, .pk-segmented-item, .pk-changes-toggle, .pk-title-bar-control, .pk-tab-bar-item, .pk-floating-panel-resize-grip, .pk-toc-link):focus-visible,
