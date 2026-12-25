@@ -470,7 +470,7 @@ export async function storeInstalledPlugin(root: string, name: string): Promise<
   const prefix = pluginsPrefix(root);
   const dir = installedPackageDir(prefix, name);
   const lock = JSON.parse(
-    await fs.readFile(path.join(prefix, "package-lock.json"), "utf8").catch(() => "{}"),
+    await fsp.readFile(path.join(prefix, "package-lock.json"), "utf8").catch(() => "{}"),
   ) as {
     packages?: Record<string, { integrity?: string }>;
   };
@@ -480,7 +480,7 @@ export async function storeInstalledPlugin(root: string, name: string): Promise<
     // Git links need not have npm lockfile integrity. Name their locally packed tarball,
     // rather than pretending that the registry vouched for this non-registry source.
     const archives = path.join(prefix, ARCHIVES_DIR);
-    await fs.mkdir(archives, { recursive: true });
+    await fsp.mkdir(archives, { recursive: true });
     const packed = await npm(
       prefix,
       ["pack", "--ignore-scripts", "--json", "--pack-destination", archives],
@@ -502,7 +502,7 @@ export async function adoptInstalledPlugins(
     if (!PACKAGE_NAME.test(name)) continue;
     const dir = installedPackageDir(prefix, name);
     if (
-      !(await fs.access(path.join(dir, "ifaces.json")).then(
+      !(await fsp.access(path.join(dir, "ifaces.json")).then(
         () => true,
         () => false,
       ))
