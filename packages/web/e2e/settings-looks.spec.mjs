@@ -581,7 +581,7 @@ for (const lang of ["zh", "en"]) {
         .filter((row) => row.checkVisibility({ contentVisibilityAuto: true }))
         .map((row) => {
           const { box, lines } = window.look;
-          // The words shown, not the unseen ones that a row with a warning keeps the room of.
+          // The words shown: each row also holds a warning's, unseen, to keep the room of them.
           const said = row.querySelector("[data-slot=item-description]:not([aria-hidden] *)");
           return {
             height: box(row).height,
