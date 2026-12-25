@@ -144,6 +144,8 @@ export abstract class OrgCache {
   ): void;
   abstract queueDeskNotice(row: Omit<OrgDeskNoticeRow, "seq">): void;
   abstract takeDeskNotices(projectId: string, orgId: string, agentId: string): OrgDeskNoticeRow[];
+  /** Takes back one change an employee has not been told yet; false when a sweep took it already. */
+  abstract withdrawDeskNotice(row: Omit<OrgDeskNoticeRow, "seq" | "at">): boolean;
   abstract deleteDeskNotices(projectId: string, orgId: string, agentId: string): void;
   abstract deleteOrg(projectId: string, orgId: string): void;
   abstract deleteProject(projectId: string): void;

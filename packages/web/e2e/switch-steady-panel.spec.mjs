@@ -19,6 +19,7 @@
  *   shell is started for the conversation come to, which has none.
  * - A conversation left with a page in each of its panels has both back, none of them goes to the
  *   one come to, and both take a press and the keyboard.
+ * - With a page in each panel, a press in one is taken at any moment after a press in the other.
  */
 import { test, expect } from "@playwright/test";
 import { provisionAndLogin } from "./auth.mjs";
@@ -269,8 +270,8 @@ test("a conversation being left keeps its own terminal and asks for nothing", as
   }
 });
 
-test("a conversation has the pages of both its panels back, and they work", async ({ page }) => {
-  const { start, plain } = await setUp(page, "panelboth");
+/** Opens a conversation with 应用中心 in its bottom panel and 插件市场 in the right one. */
+async function appInEachPanel(page, start) {
   await page.goto(`${BASE}/chat/${start}`);
   await pane(page, start).getByTestId("dock-toggle-right").click();
   await page.locator("[data-testid=dock]").getByRole("button", { name: "应用中心" }).click();
@@ -292,6 +293,12 @@ test("a conversation has the pages of both its panels back, and they work", asyn
     .click({ button: "right" });
   await page.getByRole("menuitem", { name: "移到下方" }).click();
   await expect(catalog).toHaveAttribute("data-pane");
+  return [catalog, market];
+}
+
+test("a conversation has the pages of both its panels back, and they work", async ({ page }) => {
+  const { start, plain } = await setUp(page, "panelboth");
+  const [catalog, market] = await appInEachPanel(page, start);
 
   for (const round of [1, 2]) {
     await row(page, plain).click();
@@ -309,4 +316,47 @@ test("a conversation has the pages of both its panels back, and they work", asyn
       await expect(search).toHaveValue("ab".repeat(round));
     }
   }
+});
+
+test("the page in one panel takes a press right after one in the other", async ({ page }) => {
+  const { start } = await setUp(page, "panelpress");
+  const apps = await appInEachPanel(page, start);
+  const boxes = apps.map((app) => app.locator("input:visible").first());
+  // A slow computer: 应用中心 takes its time to become the page at work.
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Emulation.setCPUThrottlingRate", { rate: 5 });
+  await boxes[1].click();
+  await expect(page).toHaveURL(/\/plugins\?/);
+
+  // A press in each frame, as it could come at any moment; none of them moves the focus.
+  await boxes[1].evaluate((box) => {
+    const tries = (window.__presses = { made: 0, refused: 0 });
+    const press = () => {
+      const event = new MouseEvent("mousedown", { bubbles: true, cancelable: true });
+      tries.made += 1;
+      if (!box.dispatchEvent(event)) tries.refused += 1;
+      window.__pressing = requestAnimationFrame(press);
+    };
+    press();
+  });
+  await boxes[0].click();
+  await expect(page).toHaveURL(/\/apps\?/);
+  await page.waitForTimeout(3000);
+  const tries = await page.evaluate(() => {
+    cancelAnimationFrame(window.__pressing);
+    return window.__presses;
+  });
+  expect(tries.made).toBeGreaterThan(10);
+  expect(tries.refused, `of ${tries.made} presses`).toBe(0);
+
+  // What is typed after such a press is written there, and the box keeps the keyboard.
+  await boxes[1].click();
+  await expect(page).toHaveURL(/\/plugins\?/);
+  await boxes[0].click();
+  await boxes[1].click();
+  await page.keyboard.type("ab");
+  await page.waitForTimeout(3000);
+  await expect(boxes[1]).toHaveValue("ab");
+  await expect(boxes[1]).toBeFocused();
+  await expect(boxes[0]).toHaveValue("");
 });

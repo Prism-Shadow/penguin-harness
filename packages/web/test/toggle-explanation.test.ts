@@ -66,9 +66,6 @@ const TITLED_BY_HAND: Readonly<Record<string, readonly string[]>> = {
   "library/organization/src/web/company/calendar-page.tsx": [
     "the event form's Enabled switch: a name only, in the form's field style",
   ],
-  "library/organization/src/web/company/tickets-page.tsx": [
-    "a toolbar filter (blocked only) beside the search box: a name only",
-  ],
   "packages/ui/src/components/content/a2ui/form-fields.tsx": [
     "a form an Agent asks the user to fill: the hint is the Agent's own words to the user",
   ],

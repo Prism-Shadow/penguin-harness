@@ -99,6 +99,8 @@ describe.each(Object.entries(KINDS))("hotkeys in a %s", (_name, M) => {
   }
   const open = async (children?: React.ReactNode) => {
     await mount(<Menu>{children}</Menu>)
+    // Removing takes no key from before the menu was drawn (menu-focus.test.tsx).
+    await React.act(async () => void (await new Promise(requestAnimationFrame)))
     await React.act(async () => menu()!.focus())
   }
 

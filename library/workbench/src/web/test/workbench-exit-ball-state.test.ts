@@ -21,9 +21,15 @@ import {
 import { blockedStorage, memoryStorage } from "@prismshadow/penguin-web/test-helpers/storage";
 
 describe("the exit ball's remembered placement", () => {
-  it("rests in the bottom-right corner on a first visit", () => {
-    // The right edge at the bottom of its range: the kit FloatingBall's { side: "right", y: 1 }.
-    expect(readExitBall(memoryStorage())).toEqual({ side: "right", ratio: 1 });
+  it("rests low on the left edge on a first visit, clear of an app's send button and settings", () => {
+    expect(readExitBall(memoryStorage())).toEqual({ side: "left", ratio: 0.8 });
+  });
+
+  it("stays in the corner somebody dragged it to", () => {
+    const corner = { side: "right", ratio: 1 } as const;
+    const storage = memoryStorage();
+    writeExitBall(corner, storage);
+    expect(readExitBall(storage)).toEqual(corner);
   });
 
   it("reads back the edge and the height the reader chose", () => {
@@ -46,7 +52,7 @@ describe("the exit ball's remembered placement", () => {
     ["an unknown side", JSON.stringify({ side: "top", ratio: 0.5 })],
     ["a ratio that is not a number", JSON.stringify({ side: "left", ratio: "0.5" })],
     ["a ratio that is not finite", '{"side":"left","ratio":1e999}'],
-  ])("reads %s as the corner", (_case, raw) => {
+  ])("reads %s as a first visit", (_case, raw) => {
     const placement = readExitBall(memoryStorage({ [EXIT_BALL_KEY]: raw }));
     expect(placement).toEqual(readExitBall(memoryStorage()));
   });

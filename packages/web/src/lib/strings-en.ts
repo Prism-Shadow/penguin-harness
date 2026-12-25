@@ -805,7 +805,7 @@ export const en: Strings = {
       status: "Status",
     },
     hints: {
-      nickname: "The name the sidebar and chats show; blank shows your username.",
+      nickname: "Shown in the sidebar and chats; blank shows your username.",
       password: "After a change, you sign in with the new one.",
       signOut: "To come back, you sign in again with your username and password.",
       language: "The interface's language; Follow system uses your browser's or system's.",
@@ -832,8 +832,7 @@ export const en: Strings = {
       "terminal.close": "End the terminal you are typing in. It asks first.",
       "editor.save": "Save the file you are editing.",
       "settings.open": "Appearance, keyboard, account and every other option.",
-      "appearance.reset":
-        "Theme, accent, fonts and the sidebar’s transparency go back to the default. Your own themes are kept.",
+      "appearance.reset": "Theme, accent, fonts, sidebar transparency. Keeps your own themes.",
       "approval.allow": "Acts on the approval whose keys are lit, even while you type.",
       "approval.deny": "Acts on the approval whose keys are lit, even while you type.",
       "notice.undo": "Works while a notice with Undo is showing.",
@@ -2900,7 +2899,13 @@ export const en: Strings = {
           .filter(Boolean)
           .join(", ") || (p === undefined ? "" : "None"),
       appsHint: (n: number): string => `${n} ${n === 1 ? "system app" : "system apps"}`,
-      /** The two rows in a card too narrow for the whole of it. */
+      /** The three rows in a card too narrow for the whole of it. */
+      instructionsShort: (lines: number): string =>
+        lines === 0
+          ? "Empty"
+          : lines < 1000
+            ? `${lines} ${lines === 1 ? "line" : "lines"}`
+            : `${Math.round(lines / 1000)}k lines`,
       pluginsShort: (p: number, u: number): string =>
         `${p} ${p === 1 ? "plugin" : "plugins"}${u > 0 ? `, ${u} ${u === 1 ? "update" : "updates"}` : ""}`,
       turnsShort: (turns: number | undefined): string =>
@@ -6771,8 +6776,9 @@ Example: Optimize the current app's interface so complete beginners with no tech
       "Text, images and files travel in both directions. A voice message arrives as WeChat's own transcription of it; a recording WeChat could not transcribe cannot be read.",
     /** Scan-to-connect: the button, and the states it moves through. */
     scanStart: "Connect by scanning",
-    /** The same control once a binding exists: scanning again replaces the stored credential. */
-    scanRescan: "Scan again",
+    /** The same control once a binding exists: scanning again replaces the stored credential and
+     *  turns the bot on, unless another channel holds the connection. */
+    scanRescan: "Scan again to connect",
     scanStarting: "Generating the code…",
     scanQrLabel: "WeChat bot authorization QR code",
     scanWaiting: "Waiting for the code to be scanned in WeChat…",
@@ -7225,6 +7231,10 @@ Example: Optimize the current app's interface so complete beginners with no tech
     range30d: "Last 30 days",
     range90d: "Last 90 days",
     rangeCustom: "Custom",
+    spanHour: "1 hour",
+    spanDay: "24 hours",
+    spanDays: (n: number): string => `${n} days`,
+    spanChosen: (n: number): string => (n === 1 ? "1 day" : `${n} days`),
     successRate: "Success rate",
     todayCost: "Today",
     hourBefore: "the hour before",
@@ -7889,15 +7899,28 @@ Example: Optimize the current app's interface so complete beginners with no tech
         done: "Done",
         rejected: "Rejected",
       } as Record<string, string>,
-      blockedOnly: "Blocked only",
+      show: "Which tickets to show",
+      shows: {
+        all: "All",
+        blocked: "Blocked",
+        overdue: "Overdue",
+        mine: "Waiting for you",
+      } as Record<string, string>,
+      noneShown: {
+        all: "No tickets",
+        blocked: "No blocked tickets",
+        overdue: "No overdue tickets",
+        mine: "No tickets wait for you",
+      } as Record<string, string>,
+      waitsOn: (name: string): string => `Waiting on ${name}`,
+      waitsForYou: "Waiting for you",
+      daysLate: (n: number): string => `${n} ${n === 1 ? "day" : "days"} late`,
       create: "New ticket",
       createTitle: "New ticket",
       empty: "No tickets yet",
-      emptyHint:
-        "Use New ticket, top right, to create one and name an owner; the owner's desk session starts work on it.",
-      /** The "×" that puts the empty-board note away for good (the same sentence stays in the page's "?"). */
-      dismissHint: "Got it",
-      columnEmpty: "Empty",
+      emptyHint: "A ticket gives one employee one thing to get done, and says what counts as done.",
+      /** The end of a long closed column: shows the rest of it. */
+      allClosed: (n: number): string => `All ${n}`,
       /** The create form's check on Create. */
       errTitle: "Enter a title for the ticket.",
       ticketTitle: "Title",
@@ -7927,8 +7950,6 @@ Example: Optimize the current app's interface so complete beginners with no tech
       blocked: "Blocked",
       blockedReason: "Blocked reason",
       blockedBy: "Waiting on",
-      blockedTooltip: (reason: string, by: string): string =>
-        `Blocked: ${reason} (waiting on ${by})`,
       unblock: "Unblock",
       unblockConfirm: (title: string): string => `Unblock "${title}"?`,
       block: "Mark blocked",
@@ -7942,15 +7963,22 @@ Example: Optimize the current app's interface so complete beginners with no tech
       addProgress: "Add progress",
       progressPlaceholder: "One line on what moved…",
       children: "Child tickets",
-      childrenEmpty: "No child tickets",
       cost: "This ticket's cost",
       rolledUpCost: "Total cost",
       parentLine: (title: string): string => `Parent ticket: ${title}`,
-      moveTitle: "Move ticket",
-      moveConfirm: (title: string, column: string): string => `Move "${title}" to "${column}"?`,
+      movedTo: (title: string, column: string): string => `“${title}” moved to ${column}`,
+      /** After an undo that came too late for somebody. */
+      undoneRunning: (title: string): string =>
+        `Undone, but a session is already working on “${title}”`,
+      undoneTold: (names: string[]): string =>
+        `Undone, but ${names.join(", ")} already read of the move`,
+      rejectTitle: (title: string): string => `Reject “${title}”?`,
+      reject: "Reject",
+      open: "Open",
+      /** The opened ticket's column, a choice that moves it. */
+      columnLabel: "Column",
       rejectReason: "Rejection reason",
       rejectReasonHint: "One line on why, recorded under the ticket's result",
-      moved: "Ticket moved",
       invalid:
         "This ticket is invalid: its status disagrees with its column, or its id is duplicated",
       invalidFiles: "Ticket files that failed to parse",
@@ -7959,15 +7987,11 @@ Example: Optimize the current app's interface so complete beginners with no tech
       created: "Ticket created",
       detail: "Ticket detail",
       back: "Back",
-      dragHint: "Drag to another column to move it",
       searchPlaceholder: "Search title or id",
       /** A search or the blocked filter matching nothing on the whole board, and the way back. */
       noMatchFor: (query: string): string => `No tickets match “${query}”`,
-      noBlocked: "No blocked tickets",
       clearSearch: "Clear search",
       showAll: "Show all tickets",
-      searchNoMatch: "No matching tickets",
-      dropHere: "Drop here",
       boardLabel: "Ticket board",
       overdue: "Overdue",
       summary: "Details",
@@ -7995,8 +8019,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
       noGoal: "No goal yet",
       noAcceptance: "No acceptance criteria yet",
       noResult: "No result yet",
-      moveTo: "Move to…",
-      move: "Move",
+      moveTo: "Move to",
       copyId: "Copy ticket id",
       invalidTickets: "Invalid tickets",
     },
@@ -8475,6 +8498,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
         "This agent is still an employee of an organization: make it leave in company mode, then delete it.",
       agent_folder_busy:
         "Another program has a file in this agent's folder open, so the folder could not be moved and nothing was deleted. Close that program and try again.",
+      ticket_changed: "The ticket has changed since it was moved, so the move stays.",
       ticket_not_found: "That ticket no longer exists.",
       ticket_invalid: "This ticket file needs repair; it accepts no changes until then.",
       ticket_session_failed: "The ticket session could not be started.",

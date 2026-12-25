@@ -3,7 +3,7 @@
  *
  * - A channel that was never connected shows its steps and one Connect button; pressed with nothing
  *   typed, it says what is missing. Feishu and Lark are chosen by name, and an address is typed
- *   only for another one.
+ *   only for another one, and it is still there after a look at Lark.
  * - A stored binding shows its switches: one is stored as it is flipped, and Save stands there only
  *   while a credential is being changed.
  */
@@ -50,9 +50,12 @@ test("remote control: steps first, then switches that store themselves", async (
   await dialog.getByRole("radio", { name: "其他地址" }).click();
   await connect.click();
   await expect(dialog.getByLabel("API 地址")).toHaveAttribute("aria-invalid", "true");
+  await dialog.getByLabel("API 地址").fill("https://open.example.test");
   await dialog.getByRole("radio", { name: "Lark" }).click();
   await expect(dialog.getByLabel("API 地址")).toHaveCount(0);
   await expect(dialog.getByLabel("App ID")).toHaveAttribute("aria-invalid", "true");
+  await dialog.getByRole("radio", { name: "其他地址" }).click();
+  await expect(dialog.getByLabel("API 地址")).toHaveValue("https://open.example.test");
 
   await dialog.getByRole("tab", { name: "Telegram", exact: true }).click();
   await expect(save).toHaveCount(0);

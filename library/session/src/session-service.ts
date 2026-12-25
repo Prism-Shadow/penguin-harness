@@ -1016,6 +1016,7 @@ export class SessionService {
     };
     this.deps.sessions.insert(row);
     this.deps.manager.adopt(row, session);
+    const info = await this.toInfo(row, false);
     // After the insert: a reader who reacts by fetching the list must find the row there.
     this.deps.notifyProjectUsers?.(args.projectId, {
       type: "session_created",
@@ -1023,8 +1024,10 @@ export class SessionService {
       agentId: args.agentId,
       sessionId: row.sessionId,
       source,
+      // Only a person's conversation joins a list on this word.
+      ...(source === "user" ? { session: info } : {}),
     });
-    return this.toInfo(row, false);
+    return info;
   }
 
   /** A new Session's snapshot: the settings, with the creator's picks (checked) on top. */

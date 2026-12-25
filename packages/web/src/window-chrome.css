@@ -762,7 +762,8 @@ body {
   height: var(--shell-row);
   padding-inline-start: var(--shell-nav-start);
 }
-/* Every control in the row has the row's size, whatever size it has elsewhere. */
+/* Every control in the row has the row's size, whatever size it has elsewhere: the kit's parts read
+   it from these. */
 @media (width >= 48rem), (pointer: fine) {
   .ui-shell .pk-app-shell-header .pk-button {
     height: var(--row-control);
@@ -775,52 +776,14 @@ body {
       [data-top-row],
       .pk-dock[data-side="right"] .pk-dock-header
     ) {
-    &
-      :is(
-        .pk-button,
-        .pk-toggle,
-        .pk-select-trigger,
-        .pk-native-select,
-        .pk-combobox-trigger,
-        .pk-input-group,
-        .pk-input,
-        .pk-segmented
-      ):not(.pk-input-group *, .pk-segmented *) {
-      height: var(--row-field);
-      min-height: 0;
-      padding-block: 0;
-    }
+    --bar-control: var(--row-control);
+    --bar-field: var(--row-field);
+    --bar-inset: 0px;
     /* What a plugin draws itself is no taller than the row's own either, whatever it says of itself. */
     & :is(button, select, input, [role="button"]):not([class*="pk-"]) {
       min-height: 0 !important;
       max-height: var(--row-control) !important;
       padding-block: 0 !important;
-    }
-    & [class*="pk-button-size-icon"] {
-      width: var(--row-control) !important;
-      height: var(--row-control) !important;
-    }
-    /* An icon's button with a fill of its own (a page's "…"). */
-    & [class*="pk-button-size-icon"]:not(.pk-button-variant-ghost, .pk-page-header-media > *) {
-      width: var(--row-field) !important;
-      height: var(--row-field) !important;
-    }
-    & .pk-dock-tab {
-      height: var(--row-control);
-    }
-    /* What stands before a page's title, a picture or a Back. The kit sets its size, `!important`
-       in a layer, which wins over one here: so it is capped. */
-    & .pk-page-header-media > * {
-      max-width: var(--row-control);
-      max-height: var(--row-control);
-    }
-    /* Nothing in the row is taller than it: what hangs under it goes by what its head holds
-       (page-strip.tsx). */
-    & .pk-page-header-actions {
-      min-height: 0;
-    }
-    & .pk-input-group:not(.pk-find-bar) > .pk-input-group-addon {
-      padding-block: 0;
     }
   }
 }
@@ -828,13 +791,13 @@ body {
 /* A find bar whose buttons go to a second line (find-bar.tsx) is as tall as its two lines. */
 @container find-row (width < 26rem) {
   .ui-shell .pk-find-bar {
-    --row-field: auto;
+    --bar-field: auto;
   }
 }
 @media (pointer: coarse) {
   @container find-row (width < 28rem) {
     .ui-shell .pk-find-bar {
-      --row-field: auto;
+      --bar-field: auto;
     }
   }
 }
@@ -982,47 +945,6 @@ body {
   :root[data-window-controls] [data-slot="sidebar"][data-mobile="true"] {
     padding-block-start: var(--window-top-row);
   }
-}
-
-/* What drags the window: the row's height across every page (index.html's strip), the row
-   (`data-window-drag`) and the page's top bar, minus every control on them. Electron folds the
-   page's app regions in document order, a later region over an earlier one, whatever paints on
-   top; the page's bar starts after the row's buttons, so it never takes their clicks. A drag region
-   swallows the pointer, so anything floating over one is marked no-drag too: a menu, a popover or
-   a dialog opened over the row stays usable. The window's own buttons on Windows and Linux are kept
-   by the kit (pk-title-bar-controls). A dock's header is dragged itself, to move the dock. */
-:root[data-window-controls]
-  .ui-shell
-  :is([data-slot="page-bar-row"], [data-top-row], .pk-app-shell-header) {
-  -webkit-app-region: drag;
-  app-region: drag;
-}
-:root[data-window-controls]
-  :is([data-window-drag], [data-slot="page-bar-row"], [data-top-row], .pk-app-shell-header)
-  :is(
-    button,
-    a,
-    input,
-    select,
-    textarea,
-    [role="button"],
-    [role="tab"],
-    [role="separator"],
-    [tabindex],
-    [data-no-drag]
-  ),
-:root[data-window-controls] .ui-shell :is(.pk-dock-header, [data-no-drag]),
-:root[data-window-controls]
-  :is(
-    [role="dialog"],
-    [role="alertdialog"],
-    [role="menu"],
-    [role="listbox"],
-    [role="tooltip"],
-    [data-slot="popover-content"]
-  ) {
-  -webkit-app-region: no-drag;
-  app-region: no-drag;
 }
 
 /* macOS's sidebar material behind the chrome (web-app/window-material.ts sets `data-vibrancy` only
