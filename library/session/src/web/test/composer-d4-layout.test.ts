@@ -17,7 +17,7 @@ const source = (rel: string) => readFileSync(fileURLToPath(new URL(rel, import.m
 const classOf = (text: string, marker: string) => {
   const at = text.indexOf(marker);
   expect(at).toBeGreaterThanOrEqual(0);
-  return text.slice(at, at + 800);
+  return text.slice(at, at + 1000);
 };
 
 describe("context popover lists on one grid", () => {

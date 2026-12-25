@@ -141,7 +141,8 @@ The shadow ramp is Fluent's, named by the key shadow's blur. Each step is a shar
 | `shadow-16` | `0 0 2px`, `0 8px 16px` |
 | `shadow-28` | `0 0 8px`, `0 14px 28px` |
 | `shadow-64` | `0 0 8px`, `0 32px 64px` |
-| `shadow-sheet` | `shadow-2` on the Lighter colours (6% / 7%; 12% / 14% in dark): the main pane's faint edge. The one named exception |
+| `shadow-lift` | `0 4px 20px` of the key colour at about a third: what comes a little nearer under the pointer |
+| `shadow-sheet` | `shadow-2` on the Lighter colours (6% / 7%; 12% / 14% in dark): the main pane's faint edge. This one and `shadow-lift` stand outside the ramp |
 
 Tailwind's names remain as aliases onto the ramp (`shadow-xs` → 2, `shadow-sm` → 4, `shadow-md` → 16, `shadow-lg` → 28, `shadow-xl` → 64) so older code lands on Fluent levels; new code names the step.
 
@@ -154,6 +155,7 @@ Tailwind's names remain as aliases onto the ramp (`shadow-xs` → 2, `shadow-sm`
 | InsetGroup card (a settings page) | `card` | none | `ring-1 ring-foreground/10` |
 | Destination card (a grid of places to open: the App Center, a dock’s start page) | `tile`, the brightest surface: `card` with 0.08 more OKLCH lightness (white in light), 0.12 more in dark, 0.17 more in dark over a picture; its chroma falls near white, so tiles on a cream page are near white, not yellow; 0.04 less when pressed | one wide, faint shadow, `0 14px 36px -14px` of the key colour at half; the same on hover | `edge-soft` |
 | Interactive or prominent card (Agent cards, quick starts, the pick-up row; an EntityCard with a stretched title, an `interactive` Item) | `card`; under the pointer the `accent` wash, pressed the `accent-pressed` wash | none, at rest or under the pointer | the ring |
+| Board card (`BoardCard`), on its column | `card`, on a ground a step darker | none at rest; `shadow-lift` on hover | none |
 | A conversation's composer (`PromptInput variant="raised"`), in every layout | `card`, on a ground a step darker | none at rest; while its text has focus one wide, faint shadow, `0 4px 20px` of the key colour at about a third (whole in dark), in 150ms | `edge-soft`; `edge` with focus (18% of the ink in dark). No focus ring: the caret, the edge and the shadow say it |
 | Segmented thumb, tabs' active pill, switch thumb | `background` / `card` | `shadow-2` | none |
 | Tooltip, toast | `popover` | `shadow-8` | ring + `border border-transparent` |
@@ -310,6 +312,7 @@ A thing (a conversation, a folder, a file, a running app, a message) has one men
   A letter serves a second verb only where the first can't stand: a running app has X Close, F Full screen, R Reload and M Mute; a folder of files has F New folder and U Upload; a terminal has V Paste and A Select all; a reply has T Copy as plain text beside its C; a file with words selected has L Copy path; and a conversation has T Remote control. A submenu shows its chevron alone, and an item that is chosen rather than run (a check, a radio) has no letter. A shortcut that works everywhere is shown as it is (⌘N), never as a letter.
 - **Off, and why.** An entry that can't be used now is dimmed and says why where its key would stand ("No reply yet"). One that can never be used here is left out, and nothing says that it is.
 - **The focus stays with the writer.** A right-click takes it from nobody, and a menu gives it back with the press that closes it, to where it was or to where the entry put it. The kit's menus do this by themselves. Every other popup that holds the focus gives it back in the same moment, as it starts to close and not once it has faded out, so a key pressed right after Escape is never lost; Escape pressed again during the fade reaches nothing behind it. A row that leaves by its own menu hands the focus to the next one.
+- **What opened last has the keyboard.** From its first frame, and nothing behind it takes the keyboard while it is open: a message box that comes on screen behind a menu waits until the menu closes. A key pressed before a menu was drawn never runs an entry that deletes, as nobody had seen what it would do. The same holds for a dialog, a popover and a list of choices.
 - **Under a finger.** Holding a thing opens its menu, whose entries are taller there and show no letters. The "…" stays on screen, as nobody is told that a thing can be held.
 - **A slip costs nothing.** ⌫ asks first. An entry that acts at once and takes the thing out of sight (Archive) can be undone from its toast.
 

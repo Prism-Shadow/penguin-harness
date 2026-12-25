@@ -103,13 +103,14 @@ import {
   Spinner,
   Textarea,
   toast,
+  useFormDraft,
+  useGuardedClose,
 } from "@prismshadow/penguin-kit";
 import { BotIcon, InfoIcon, Trash2Icon, TriangleAlertIcon } from "lucide-react";
 import {
   DialogPresence,
   type DialogPresenceProps,
 } from "@prismshadow/penguin-library-workspace/web/dialog-presence";
-import { useFormDraft, useGuardedClose } from "@prismshadow/penguin-ui";
 import {
   api,
   ApiError,
@@ -918,12 +919,9 @@ const normalizedOrgDraft = (d: OrgSettingsDraft) => ({
 function DeleteImpact({ plan }: { plan: OrgDeletePlan }) {
   if (plan.toDelete.length === 0 && plan.kept.length === 0) return null;
   return (
-    <ItemGroup
-      aria-label={S.company.deleteOrgImpact}
-      className="max-h-48 overflow-y-auto rounded-lg border bg-muted/50 p-1"
-    >
+    <ItemGroup flush aria-label={S.company.deleteOrgImpact} className="max-h-48 overflow-y-auto">
       {plan.toDelete.map((agent) => (
-        <Item key={agent.agentId} size="xs" className="px-2" data-impact="deleted">
+        <Item key={agent.agentId} size="xs" data-impact="deleted">
           <ItemMedia variant="icon">
             <Trash2Icon />
           </ItemMedia>
@@ -936,7 +934,7 @@ function DeleteImpact({ plan }: { plan: OrgDeletePlan }) {
         </Item>
       ))}
       {plan.kept.map(({ agent, reason }) => (
-        <Item key={agent.agentId} size="xs" className="px-2" data-impact="kept">
+        <Item key={agent.agentId} size="xs" data-impact="kept">
           <ItemMedia variant="icon">
             <BotIcon />
           </ItemMedia>

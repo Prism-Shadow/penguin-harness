@@ -136,6 +136,7 @@ export function AgentHome({
 
   const thinking = config.model?.thinkingLevel;
   const instructions = data.agentsMd.trim();
+  const instructionLines = instructions === "" ? 0 : instructions.split("\n").length;
   const parts =
     summary &&
     T.pluginsHint(
@@ -204,7 +205,10 @@ export function AgentHome({
           "prompt",
           FileTextIcon,
           S.agent.tabPrompt,
-          T.instructionsHint(instructions === "" ? 0 : instructions.split("\n").length),
+          <ByRoom
+            whole={T.instructionsHint(instructionLines)}
+            short={T.instructionsShort(instructionLines)}
+          />,
         )}
         {row(
           "tools",

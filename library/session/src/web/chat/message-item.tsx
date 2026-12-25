@@ -484,7 +484,7 @@ export function SentMessage({
         <SentRow>
           {carried && <SentAttachments images={shown} files={files} />}
           {text && (
-            <Bubble variant="muted" align="end" className="max-w-[min(100%,42rem)]">
+            <Bubble variant="muted" align="end" className="max-w-2xl">
               <BubbleContent className="whitespace-pre-wrap wrap-anywhere">
                 {/* The words in a box of their own: cut between two lines, they leave the bubble whole. */}
                 <div>

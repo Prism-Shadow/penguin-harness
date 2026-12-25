@@ -83,6 +83,7 @@ const baseName = (path: string) => path.slice(path.lastIndexOf("/") + 1);
 /** The drawing an older plugin hands over with its row: a 24×24 line path. */
 function PathGlyph({ d }: { d: string }) {
   return (
+    // ui-allow hand-svg: a plugin hands over the path of its glyph, not a component
     <svg
       viewBox="0 0 24 24"
       fill="none"

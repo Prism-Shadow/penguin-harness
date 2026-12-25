@@ -39,11 +39,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
-import type {
-  OrgStatus,
-  OrgTicketPriority,
-  OrgTicketStatus,
-} from "@prismshadow/penguin-library-organization/types";
+import type { OrgStatus, OrgTicketStatus } from "@prismshadow/penguin-library-organization/types";
 import { S, formatPercent } from "@prismshadow/penguin-web/internal";
 import type { Currency } from "@prismshadow/penguin-web/internal";
 
@@ -335,7 +331,7 @@ export function MoneyPerMonthInput({
 
 /**
  * Proposed, in progress and review are the board's normal flow and stay quiet (the column says
- * which); done finishes; rejected fails. What waits on a person is the blocked badge's.
+ * which); done finishes; rejected fails.
  */
 const STATUS_BADGE: Record<OrgTicketStatus, BadgeVariant> = {
   proposed: "outline",
@@ -348,26 +344,6 @@ const STATUS_BADGE: Record<OrgTicketStatus, BadgeVariant> = {
 export function TicketStatusBadge({ status }: { status: OrgTicketStatus }) {
   return (
     <Badge variant={STATUS_BADGE[status]}>{S.company.tickets.columns[status] ?? status}</Badge>
-  );
-}
-
-const PRIORITY_BADGE: Record<OrgTicketPriority, BadgeVariant> = {
-  P0: "destructive",
-  P1: "warning",
-  P2: "outline",
-};
-
-export function PriorityBadge({ priority }: { priority: OrgTicketPriority }) {
-  return <Badge variant={PRIORITY_BADGE[priority]}>{priority}</Badge>;
-}
-
-/** The blocked mark: a warning badge whose tooltip carries the reason and who it waits on. */
-export function BlockedBadge({ reason, by }: { reason: string; by?: string }) {
-  return (
-    <Tooltip>
-      <TooltipTrigger render={<Badge variant="warning">{S.company.tickets.blocked}</Badge>} />
-      <TooltipContent>{S.company.tickets.blockedTooltip(reason, by ?? "—")}</TooltipContent>
-    </Tooltip>
   );
 }
 

@@ -2,7 +2,7 @@
 
 A chat scroll container that keeps the reader’s place while replies stream.
 
-Import from `@prismshadow/penguin-kit`: `MessageScrollerProvider`, `MessageScroller`, `MessageScrollerViewport`, `MessageScrollerContent`, `MessageScrollerItem`, `MessageScrollerButton`, `MessageScrollerFloatingButton`, `useMessageScroller`, `useMessageScrollerScrollable`, `useMessageScrollerVisibility`, `MessageScrollerFrame`.
+Import from `@prismshadow/penguin-kit`: `MessageScrollerProvider`, `MessageScroller`, `MessageScrollerViewport`, `MessageScrollerContent`, `MessageScrollerItem`, `MessageScrollerButton`, `MessageScrollerFloatingButton`, `MessageScrollerNotice`, `useMessageScroller`, `useMessageScrollerScrollable`, `useMessageScrollerVisibility`, `MessageScrollerFrame`.
 
 ## Props
 

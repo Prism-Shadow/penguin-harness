@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:182d8c7284bd */}
+{/* en: sha256:43e0eaf5ca2b */}
 
 <ComponentPreview name="list-detail-demo" previewClassName="h-80" />
 
@@ -19,6 +19,7 @@ component: true
 ## 用法 \{#usage\}
 
 ```tsx showLineNumbers
+import * as React from "react"
 import {
   ListDetail,
   ListDetailBack,
@@ -28,13 +29,21 @@ import {
 ```
 
 ```tsx showLineNumbers
-<ListDetail open={open} onOpenChange={setOpen}>
-  <ListDetailList aria-label="Providers">…</ListDetailList>
-  <ListDetailContent>
-    <ListDetailBack>Providers</ListDetailBack>
-    …
-  </ListDetailContent>
-</ListDetail>
+export function Providers() {
+  const [open, setOpen] = React.useState(false)
+
+  return (
+    <ListDetail open={open} onOpenChange={setOpen}>
+      <ListDetailList aria-label="Providers">
+        {/* 选中一行时，同时调用 setOpen(true)。 */}
+      </ListDetailList>
+      <ListDetailContent>
+        <ListDetailBack>Providers</ListDetailBack>
+        …
+      </ListDetailContent>
+    </ListDetail>
+  )
+}
 ```
 
 ## 结构 \{#composition\}

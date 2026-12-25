@@ -6,7 +6,7 @@
  * drawing (a plugin's panel) its own line glyph in white on a tile its id picks; a tool nothing is
  * known of (a plugin's tab stored before the plugin loads) the default app icon.
  */
-import { useMemo, type ComponentType } from "react";
+import type { ComponentType } from "react";
 import { APP_ICON_FILES, AppIcon } from "@prismshadow/penguin-kit";
 import { markHueOf } from "@prismshadow/penguin-web/internal";
 
@@ -22,7 +22,7 @@ export function useMenuIconsRead(ids: readonly string[]): void {
 
 export function ToolIcon({
   id,
-  icon: Glyph,
+  icon,
   size = MENU_ICON_PX,
 }: {
   id: string;
@@ -30,16 +30,5 @@ export function ToolIcon({
   icon?: ComponentType | undefined;
   size?: number;
 }) {
-  // The glyph fills the tile's mark box whatever size it draws itself at.
-  const mark = useMemo(
-    () =>
-      Glyph &&
-      (() => (
-        <span className="flex [&_svg]:size-full">
-          <Glyph />
-        </span>
-      )),
-    [Glyph],
-  );
-  return <AppIcon app={id} size={size} {...(mark && { mark, hue: markHueOf(id) })} />;
+  return <AppIcon app={id} size={size} {...(icon && { mark: icon, hue: markHueOf(id) })} />;
 }

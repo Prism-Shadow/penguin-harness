@@ -3128,7 +3128,8 @@ export const zh = {
           .filter(Boolean)
           .join("、") || (p === undefined ? "" : "还没有"),
       appsHint: (n: number): string => `${n} 个系统应用`,
-      /** The two rows in a card too narrow for the whole of it. */
+      /** The three rows in a card too narrow for the whole of it. */
+      instructionsShort: (lines: number): string => (lines === 0 ? "空的" : `${lines} 行`),
       pluginsShort: (p: number, u: number): string => `${p} 个插件${u > 0 ? `，${u} 个更新` : ""}`,
       turnsShort: (turns: number | undefined): string =>
         turns === undefined || turns < 0 ? "轮数不限" : `最多 ${turns} 轮`,
@@ -7599,6 +7600,12 @@ export const zh = {
     range30d: "近 30 天",
     range90d: "近 90 天",
     rangeCustom: "自定义",
+    /** Over the page's one answer: how long the range is, in few words, as the chart's switches stand on the
+     * same line. The picker above has the range's name and its dates. */
+    spanHour: "最近一小时",
+    spanDay: "最近一天",
+    spanDays: (n: number): string => `近 ${n} 天`,
+    spanChosen: (n: number): string => `共 ${n} 天`,
     /** The page's one answer, under the range's name: its other figures. */
     successRate: "成功率",
     todayCost: "今日",
@@ -8056,10 +8063,17 @@ export const zh = {
       empty: "组织图为空",
       nodeMenu: "员工操作",
       hire: "招募下属",
-      setBudget: "设预算",
-      changeReportsTo: "调整汇报线",
-      nameAndAvatar: "名字与头像",
-      profileTitle: (name: string) => `名字与头像——${name}`,
+      /** The page's own button: a hire for the company, whoever it reports to. */
+      hireEmployee: "招募员工",
+      hireAction: "招募",
+      /** Under the chart while the CEO is alone. */
+      onlyCeo: "目前只有 CEO。",
+      hireFirst: "招募第一位员工",
+      /** A person's details: the tickets in progress. */
+      workingOn: "正在处理",
+      /** On a person's box, from the warning ratio on: how much of the budget is spent. */
+      budgetUsed: (percent: string): string => `预算 ${percent}`,
+      editTitle: (name: string): string => `编辑 ${name}`,
       employeeName: "名字",
       employeeNameHint: (agentId: string) =>
         `大家在这个组织里怎么称呼这位员工，可以是中文；和 id（${agentId}）一样可以用在 @ 后面。两位员工同名时，会各自带上 id 作备注。留空则用 Agent 自己的名字。`,
@@ -8067,13 +8081,10 @@ export const zh = {
         "大家在这个组织里怎么称呼这位员工，可以是中文；和 id 一样可以用在 @ 后面。留空则用 Agent 自己的名字。",
       renewDesk: "换工位",
       leave: "离任",
-      setThinkingLevel: "设思考等级",
       /** An entry whose Agent no longer exists: the card's flag, and the chart's notice when it is the CEO. */
       agentMissing: "Agent 已删除",
       ceoMissing: (ceoId: string): string =>
         `CEO 的 Agent 已删除，组织无法运行：重新创建 id 为 ${ceoId} 的 Agent 即可恢复。`,
-      invalidEntry: "该条目无效",
-      workspaceTail: "工作区",
       /** Hire dialog. */
       hireTitle: (manager: string): string => `为 ${manager} 招募下属`,
       hireSource: "来源",
@@ -8106,8 +8117,6 @@ export const zh = {
       hireStdioQuestion: (name: string): string => `招募 ${name}？`,
       hired: (name: string): string => `已招募 ${name}`,
       /** Budget / reporting line / desk renewal / leave dialogs. */
-      budgetTitle: (name: string): string => `设置 ${name} 的预算`,
-      reportsToTitle: (name: string): string => `调整 ${name} 的汇报线`,
       reportsToCycle: "不能汇报给自己或自己的下属",
       renewDeskTitle: (name: string): string => `为 ${name} 换工位`,
       renewDeskExplain: "换工位会开一个新的工位会话并重置上下文；改了工作区就写入员工树。",
@@ -8123,27 +8132,19 @@ export const zh = {
       left: (name: string): string => `${name} 已离任`,
       saved: "组织图已更新",
       /** The page: the canvas and its zoom control, the legend, counts, a failed refresh, the detached row. */
-      canvas: "组织图画布",
-      zoom: "缩放",
-      zoomIn: "放大",
-      zoomOut: "缩小",
-      zoomFit: "适应窗口",
-      legend: "运行态图例",
-      employeeCount: (n: number): string => `${n} 位员工`,
       spend: "本周期支出",
       detached: "上级不在组织图中",
       detachedNotice: (n: number): string =>
-        `${n} 位员工的汇报线接不到 CEO：上级已离开组织，或汇报线成环。用「调整汇报线」把它们接回员工树。`,
+        `${n} 位员工的汇报线接不到 CEO：上级已离开组织，或汇报线成环。编辑这些员工，重新选择上级。`,
       /** Hire and edit dialogs: the two sections, the current value, and the field hints. */
       hireAgentSection: "Agent",
       hirePositionSection: "职位",
       agentHint: "只列出本 Project 中尚未加入组织的 Agent",
       clearBudget: "设为不限",
-      currentValue: (value: string): string => `当前：${value}`,
       manager: "上级",
+      chooseManager: "选择上级",
       reportsToHint: "只列出不在其下属范围内的员工；其下属随之一起移动",
       /** The thinking-level edit: it writes the employee's Agent config, the place a desk reads it from. */
-      thinkingLevelTitle: (name: string): string => `设置 ${name} 的思考等级`,
       thinkingLevelInfo:
         "写入该员工 Agent 的配置，与开发模式里这个 Agent 的设置是同一处。工位会话自下一个模型上下文起使用它，新开的工单会话直接使用；在工位会话里选的思考等级只固定那一个会话。",
       /** No level of the Agent's own: the Project default applies, and this is what it resolves to. */
@@ -8238,14 +8239,26 @@ export const zh = {
         done: "已完成",
         rejected: "已拒绝",
       } as Record<string, string>,
-      blockedOnly: "只看被阻塞",
+      show: "显示哪些工单",
+      shows: { all: "全部", blocked: "被阻塞", overdue: "已逾期", mine: "等你处理" } as Record<
+        string,
+        string
+      >,
+      noneShown: {
+        all: "没有工单",
+        blocked: "没有被阻塞的工单",
+        overdue: "没有逾期的工单",
+        mine: "没有等你处理的工单",
+      } as Record<string, string>,
+      waitsOn: (name: string): string => `等 ${name}`,
+      waitsForYou: "等你处理",
+      daysLate: (n: number): string => `逾期 ${n} 天`,
       create: "新建工单",
       createTitle: "新建工单",
       empty: "还没有工单",
-      emptyHint: "点右上角「新建工单」建一张并指定负责人，负责人的工位会话会接手处理。",
-      /** The "×" that puts the empty-board note away for good (the same sentence stays in the page's "?"). */
-      dismissHint: "知道了",
-      columnEmpty: "空",
+      emptyHint: "把一件事交给一位员工，写明做成什么样才算完成。",
+      /** The end of a long closed column: shows the rest of it. */
+      allClosed: (n: number): string => `全部 ${n} 个`,
       /** The create form's check on Create. */
       errTitle: "请填写工单标题。",
       ticketTitle: "标题",
@@ -8276,7 +8289,6 @@ export const zh = {
       blocked: "被阻塞",
       blockedReason: "阻塞原因",
       blockedBy: "等谁",
-      blockedTooltip: (reason: string, by: string): string => `被阻塞：${reason}（等 ${by}）`,
       unblock: "解除阻塞",
       unblockConfirm: (title: string): string => `解除「${title}」的阻塞？`,
       block: "标记阻塞",
@@ -8290,16 +8302,22 @@ export const zh = {
       addProgress: "追加进度",
       progressPlaceholder: "一句话记下进展…",
       children: "子工单",
-      childrenEmpty: "没有子工单",
       cost: "本单成本",
       rolledUpCost: "总成本",
       /** The card's muted parent line; the drawer names the parent in a labelled field instead. */
       parentLine: (title: string): string => `父工单：${title}`,
-      moveTitle: "移动工单",
-      moveConfirm: (title: string, column: string): string => `将「${title}」移到「${column}」？`,
+      movedTo: (title: string, column: string): string => `「${title}」已移到「${column}」`,
+      /** After an undo that came too late for somebody. */
+      undoneRunning: (title: string): string => `已撤销，但「${title}」已经有会话在处理`,
+      undoneTold: (names: string[]): string =>
+        `已撤销，但${names.join("、")}已经在巡检中看到了这次移动`,
+      rejectTitle: (title: string): string => `拒绝「${title}」？`,
+      reject: "拒绝",
+      open: "打开",
+      /** The opened ticket's column, a choice that moves it. */
+      columnLabel: "所在的列",
       rejectReason: "拒绝理由",
       rejectReasonHint: "一句话说明为什么拒绝，记入工单的结果",
-      moved: "工单已移动",
       invalid: "该工单无效：状态与所在列不符，或 id 重复",
       invalidFiles: "无法解析的工单文件",
       edit: "编辑字段",
@@ -8308,15 +8326,11 @@ export const zh = {
       detail: "工单详情",
       /** Header control of the detail dialog: back to the ticket this one was opened from (a parent, a child). */
       back: "返回",
-      dragHint: "拖到另一列即可移动",
       searchPlaceholder: "搜索标题或 id",
       /** A search or the blocked filter matching nothing on the whole board, and the way back. */
       noMatchFor: (query: string): string => `没有与「${query}」匹配的工单`,
-      noBlocked: "没有被阻塞的工单",
       clearSearch: "清除搜索",
       showAll: "显示全部工单",
-      searchNoMatch: "没有匹配的工单",
-      dropHere: "拖到这里",
       /** The board's sideways scroller, a tab stop while it overflows. */
       boardLabel: "工单看板",
       overdue: "已逾期",
@@ -8346,8 +8360,7 @@ export const zh = {
       noGoal: "还没有写目标",
       noAcceptance: "还没有写验收标准",
       noResult: "还没有结果",
-      moveTo: "移到…",
-      move: "移动",
+      moveTo: "移到",
       copyId: "复制工单 id",
       invalidTickets: "无效的工单",
     },
@@ -8824,6 +8837,7 @@ export const zh = {
       agent_employed: "该 Agent 仍是组织的员工：先在公司模式让其离任，再删除。",
       agent_folder_busy:
         "其他程序正占用该 Agent 目录中的文件，目录无法移走，未删除任何内容。关闭该程序后重试。",
+      ticket_changed: "工单在移动之后又有改动，没有撤销。",
       ticket_not_found: "该工单已不存在。",
       ticket_invalid: "该工单文件需要修复，修好前不接受改动。",
       ticket_session_failed: "无法发起工单会话。",

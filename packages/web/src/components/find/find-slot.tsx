@@ -7,6 +7,7 @@
  * whenever its top edge moves (`holdPlace`, stream-follow.ts), so nothing here may touch it.
  */
 import { useLayoutEffect, useRef, useSyncExternalStore } from "react";
+import { ChatHeaderFind } from "@prismshadow/penguin-kit";
 import { usePaneFocus } from "../../lib/page-focus";
 
 const slots = new Set<HTMLElement>();
@@ -18,7 +19,7 @@ function changed(): void {
 }
 
 /** The place itself, in the header of a conversation. A page off screen offers none. */
-export function FindSlot({ className }: { className?: string }) {
+export function FindSlot() {
   const ref = useRef<HTMLDivElement>(null);
   const focused = usePaneFocus();
   useLayoutEffect(() => {
@@ -32,7 +33,7 @@ export function FindSlot({ className }: { className?: string }) {
     };
   }, [focused]);
   // Its buttons and results take the pointer: a header drags the desktop window.
-  return <div ref={ref} data-find-slot data-no-drag className={className} />;
+  return <ChatHeaderFind ref={ref} data-find-slot data-no-drag />;
 }
 
 function follow(listener: () => void): () => void {
