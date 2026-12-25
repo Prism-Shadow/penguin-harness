@@ -311,7 +311,10 @@ export async function placePackage(
     } finally {
       // The old version and anything left of the staging; a held file stays for the sweep, and
       // a kept old version stays until someone moves it back.
-      if (!kept) await fs.rm(work, { recursive: true, force: true }).catch(() => undefined);
+      if (!kept) {
+        await fs.rm(work, { recursive: true, force: true }).catch(() => undefined);
+        await fs.rmdir(path.join(prefix, STAGING_DIR)).catch(() => undefined);
+      }
     }
   });
 }

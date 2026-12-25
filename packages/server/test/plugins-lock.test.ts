@@ -5,19 +5,34 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { usePushedPluginLibrary } from "@prismshadow/penguin-core";
-import { pluginsPrefix } from "@prismshadow/penguin-library-plugin/install";
+import { pluginsPrefix, prefixDependencies } from "@prismshadow/penguin-library-plugin/install";
 import {
+  BUILTIN_ARCHIVE_PREFIX,
   PLUGINS_LOCK_VERSION,
-  isStagedBuiltinPackage,
+  isBuiltinStagedInPrefix,
   pluginsLockPath,
   readPluginsLock,
 } from "@prismshadow/penguin-library-plugin/plugins-lock";
+import { APP_PLUGINS_DIR_RESOURCE_ID, type AppPluginsRoot } from "../src/hmr/platform.js";
 import type { InstalledPluginsResponse } from "../src/api/types.js";
 import { shipHybrids, writeClassPackage, type HybridPackage } from "./plugin-fixtures.js";
 import { apiClient, createTestApp, loginAdmin, restartTestApp } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 
 const SETTING_PKG = "@prismshadow/penguin-library-setting";
+
+function requiredAppPlugins(app: TestApp): string[] {
+  const pinned = app.deps.hmr.resources.claim<AppPluginsRoot>(APP_PLUGINS_DIR_RESOURCE_ID);
+  return [...(pinned?.required ?? [SETTING_PKG])];
+}
+
+function requiredLockEntries(names: readonly string[]) {
+  return names.map((name) => ({
+    name,
+    version: expect.any(String),
+    integrity: expect.stringMatching(/^sha512-/),
+  }));
+}
 
 const LOCKED_PRE: HybridPackage = {
   name: "@penguinharness/lock-pre",
@@ -40,39 +55,33 @@ describe("<root>/plugins.lock", () => {
     t = undefined;
   });
 
-  it("stages required and builtin plugins into <root>/plugins/node_modules/ and records them in plugins.lock", async () => {
+  it("installs active required and builtin plugins into <root>/plugins/ and records them in plugins.lock", async () => {
     t = await createTestApp({ durableDatabase: true });
     const admin = apiClient(t.app, (await loginAdmin(t.app)).cookie);
     const { machineId } = (await (
       await admin.get("/api/projects/default_project/plugins/installed")
     ).json()) as InstalledPluginsResponse;
 
-    const settingDir = path.join(pluginsPrefix(t.root), "node_modules", ...SETTING_PKG.split("/"));
-    expect(isStagedBuiltinPackage(settingDir)).toBe(true);
+    const prefix = pluginsPrefix(t.root);
+    const required = requiredAppPlugins(t);
+    expect(required).toContain(SETTING_PKG);
+    expect(await isBuiltinStagedInPrefix(prefix, SETTING_PKG)).toBe(true);
+    expect((await prefixDependencies(prefix))[SETTING_PKG]).toMatch(
+      new RegExp(`^${BUILTIN_ARCHIVE_PREFIX}`),
+    );
     expect(await readPluginsLock(t.root)).toEqual({
       version: PLUGINS_LOCK_VERSION,
-      plugins: [
-        {
-          name: SETTING_PKG,
-          version: expect.any(String),
-          integrity: expect.stringMatching(/^sha512-/),
-        },
-      ],
+      plugins: requiredLockEntries(required),
     });
 
     await shipHybrids(t, LOCKED_PRE);
     expect(await t.reload()).toBe(true);
 
-    const preDir = path.join(pluginsPrefix(t.root), "node_modules", ...LOCKED_PRE.name.split("/"));
-    expect(isStagedBuiltinPackage(preDir)).toBe(true);
+    expect(await isBuiltinStagedInPrefix(prefix, LOCKED_PRE.name)).toBe(true);
     expect(await readPluginsLock(t.root)).toEqual({
       version: PLUGINS_LOCK_VERSION,
       plugins: [
-        {
-          name: SETTING_PKG,
-          version: expect.any(String),
-          integrity: expect.stringMatching(/^sha512-/),
-        },
+        ...requiredLockEntries(required),
         {
           name: LOCKED_PRE.name,
           version: "1.0.0",
@@ -88,7 +97,7 @@ describe("<root>/plugins.lock", () => {
       `/api/projects/default_project/plugins/installed?specifier=${encodeURIComponent(LOCKED_PRE.name)}&machineId=${machineId}`,
     );
     expect(del.status).toBe(200);
-    expect((await readPluginsLock(t.root))?.plugins.map((p) => p.name)).toEqual([SETTING_PKG]);
+    expect((await readPluginsLock(t.root))?.plugins.map((p) => p.name)).toEqual(required);
   });
 
   it("reloads plugins from <root>/plugins/node_modules/ across restart and self-heals a missing or corrupt lockfile", async () => {
@@ -108,15 +117,12 @@ describe("<root>/plugins.lock", () => {
       machines: { [machineId]: { [PERSISTENT_PLUGIN.name]: {} } },
     });
     expect(await t.reload()).toBe(true);
+    const required = requiredAppPlugins(t);
     const locked = await readPluginsLock(t.root);
     expect(locked).toEqual({
       version: PLUGINS_LOCK_VERSION,
       plugins: [
-        {
-          name: SETTING_PKG,
-          version: expect.any(String),
-          integrity: expect.stringMatching(/^sha512-/),
-        },
+        ...requiredLockEntries(required),
         {
           name: PERSISTENT_PLUGIN.name,
           version: "0.0.0",

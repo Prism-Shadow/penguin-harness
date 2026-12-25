@@ -33,13 +33,12 @@ import type {
 import type { ReassemblyChange } from "./ports.js";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import {
-  installedPackageDir,
   linkedPackages,
   PluginInstallError,
   pluginsPrefix,
   readInstalledVersion,
 } from "./install.js";
-import { isStagedBuiltinPackage } from "./plugins-lock.js";
+import { isBuiltinStagedInPrefix } from "./plugins-lock.js";
 import type { PluginLibrary } from "./library-module.js";
 import { discoverBuiltinPlugins, listProjectIds, type PluginBase } from "./loader.js";
 import { pluginPartsOn, uninstallAgentPlugin } from "./plugin-uninstall.js";
@@ -107,7 +106,7 @@ export class PluginServerUninstall {
   /** Whether the package is in this server's prefix, installed or linked by an operator. */
   private async onServer(pkg: string): Promise<boolean> {
     const prefix = pluginsPrefix(this.deps.root);
-    if (isStagedBuiltinPackage(installedPackageDir(prefix, pkg))) return false;
+    if (await isBuiltinStagedInPrefix(prefix, pkg)) return false;
     if ((await readInstalledVersion(prefix, pkg)) !== null) return true;
     return (await linkedPackages(prefix)).has(pkg);
   }

@@ -94,6 +94,8 @@ export function pluginsPrefix(root: string): string {
 
 /** `<prefix>/archives`: the tarballs packed from uploaded zips, which the prefix's manifest names. */
 export const ARCHIVES_DIR = "archives";
+/** Dependency spec prefix distinguishing harness-installed built-ins from operator installs. */
+export const BUILTIN_ARCHIVE_PREFIX = `file:${ARCHIVES_DIR}/builtin-`;
 /** `<prefix>/.staging`: where an uploaded package is unpacked and packed; emptied after each install. */
 export const STAGING_DIR = ".staging";
 
@@ -213,6 +215,16 @@ export async function prefixDependencies(prefix: string): Promise<Record<string,
   } catch {
     return {};
   }
+}
+
+/** Whether a `<root>/plugins/package.json` dependency spec belongs to a harness-staged built-in. */
+export function isBuiltinArchiveSpec(spec: unknown): boolean {
+  return typeof spec === "string" && spec.startsWith(BUILTIN_ARCHIVE_PREFIX);
+}
+
+/** Whether `name` in `prefix` (`<root>/plugins`) is currently a harness-staged built-in. */
+export async function isBuiltinStagedInPrefix(prefix: string, name: string): Promise<boolean> {
+  return isBuiltinArchiveSpec((await prefixDependencies(prefix))[name]);
 }
 
 /**

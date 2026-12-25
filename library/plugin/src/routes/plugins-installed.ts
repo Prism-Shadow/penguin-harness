@@ -106,7 +106,7 @@ import {
 import type { ModuleActor, PluginPackages } from "../mechanisms.js";
 import { pluginTableEdits } from "../plugin-tables.js";
 import { isSystemAppModule } from "../system-app-modules.js";
-import { isStagedBuiltinPackage } from "../plugins-lock.js";
+import { isBuiltinStagedInPrefix } from "../plugins-lock.js";
 import {
   installedPackageDir,
   linkedPackages,
@@ -1263,7 +1263,7 @@ export function installedPluginRoutes(deps: InstalledPluginsDeps): Hono<AppEnv> 
       );
     }
     const prefix = pluginsPrefix(deps.root);
-    const stagedBuiltin = isStagedBuiltinPackage(installedPackageDir(prefix, archive.name));
+    const stagedBuiltin = await isBuiltinStagedInPrefix(prefix, archive.name);
     const current = stagedBuiltin ? null : await readInstalledVersion(prefix, archive.name);
     const occupiedOnDisk =
       !stagedBuiltin &&

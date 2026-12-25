@@ -1,9 +1,9 @@
 /**
- * `<root>/plugins.lock` (TOML) and `<root>/plugins/node_modules/` staging.
+ * `<root>/plugins.lock` (TOML) and `<root>/plugins/` built-in installation helpers.
  *
- * Every active plugin — required platform library plugins, shipped built-in plugins, and
- * operator-installed plugins — is materialized under `<root>/plugins/node_modules/` and
- * recorded in `<root>/plugins.lock`:
+ * Every active plugin — required platform library plugins, shipped built-ins, and
+ * operator-installed plugins — lives in `<root>/plugins/node_modules/` as a standard prefix
+ * dependency recorded in `<root>/plugins/package.json`, and is listed in `<root>/plugins.lock`:
  *
  * ```toml
  * version = 1
@@ -12,31 +12,41 @@
  * name = "@prismshadow/penguin-library-setting"
  * version = "0.2.23"
  * integrity = "sha512-..."
- *
- * [[plugins]]
- * name = "@penguinharness/rsi-workbench"
- * version = "0.1.0"
- * integrity = "sha512-..."
  * ```
  *
- * Boot loads exclusively from `<root>/plugins/node_modules/` without querying `web.db` before
- * `DbModule` has initialized schemas. `integrity` is informational only (not enforced at boot);
- * staged built-in copies carry `.penguin-builtin` so updates refresh them atomically while
- * operator-installed overrides under `<root>/plugins/node_modules/` are never clobbered.
+ * Built-in/app plugins are installed through the prefix's existing `placePackage` path with a
+ * local `file:archives/builtin-<slug>-<hash>.tgz` dependency so subsequent `npm install` runs
+ * never prune them, operator overrides are preserved, and boot loads exclusively from
+ * `<root>/plugins/node_modules/` without querying `web.db`.
  */
-import { createHash, randomBytes } from "node:crypto";
+import { createHash } from "node:crypto";
 import { existsSync, statSync } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { parse as parseToml, stringify as stringifyToml } from "smol-toml";
+import * as tar from "tar";
 import { atomicWriteFile } from "@prismshadow/penguin-core";
 import { packageEntry } from "@prismshadow/penguin-core/plugin-host";
-import { pluginsPrefix } from "./install.js";
-import { discoverBuiltinPlugins, resolvePluginPackage, type PluginBase } from "./loader.js";
+import {
+  ARCHIVES_DIR,
+  BUILTIN_ARCHIVE_PREFIX,
+  installedPackageDir,
+  isBuiltinArchiveSpec,
+  isBuiltinStagedInPrefix,
+  pluginsPrefix,
+  prefixDependencies,
+  withPrefixLock,
+} from "./install.js";
+import { resolvePluginPackage, type PluginBase } from "./loader.js";
+import { placePackage } from "./prefix-place.js";
+
+export { BUILTIN_ARCHIVE_PREFIX, isBuiltinArchiveSpec, isBuiltinStagedInPrefix };
 
 export const PLUGINS_LOCK_FILE = "plugins.lock";
 export const PLUGINS_LOCK_VERSION = 1;
-export const BUILTIN_MARKER_FILE = ".penguin-builtin";
+
+/** Fixed tarball timestamp so identical staged trees pack to identical bytes. */
+const PACK_MTIME = new Date("1985-10-26T08:15:00.000Z");
 
 export interface PluginsLockEntry {
   readonly name: string;
@@ -57,11 +67,6 @@ export function pluginsLockPath(root: string): string {
 /** The single runtime plugin base for a data root (`<root>/plugins/package.json`). */
 export function rootPluginBase(root: string): PluginBase {
   return { file: path.join(pluginsPrefix(root), "package.json"), builtin: false };
-}
-
-/** Whether `pkgDir` under `<root>/plugins/node_modules/` was staged from a build's built-ins. */
-export function isStagedBuiltinPackage(pkgDir: string): boolean {
-  return existsSync(path.join(pkgDir, BUILTIN_MARKER_FILE));
 }
 
 export function parsePluginsLock(raw: string): PluginsLock | null {
@@ -89,7 +94,7 @@ export function parsePluginsLock(raw: string): PluginsLock | null {
     ) {
       return null;
     }
-    if (seen.has(row.name)) continue;
+    if (seen.has(row.name)) return null;
     seen.add(row.name);
     plugins.push({ name: row.name, version: row.version, integrity: row.integrity });
   }
@@ -150,104 +155,123 @@ export function samePluginsLock(a: PluginsLock | null, b: PluginsLock): boolean 
   return true;
 }
 
+function builtinArchiveName(name: string, integrity: string): string {
+  const slug = name.replace(/^@/, "").replaceAll("/", "-");
+  const digest = createHash("sha256").update(integrity).digest("hex").slice(0, 12);
+  return `builtin-${slug}-${digest}.tgz`;
+}
+
 /**
- * Materializes a built-in/app plugin directory into `<root>/plugins/node_modules/<name>/`.
+ * Installs a built-in or required app plugin directory into `<root>/plugins/` via `placePackage`,
+ * packing a local tarball under `<root>/plugins/archives/` and recording it in
+ * `<root>/plugins/package.json` so subsequent `npm install` runs reconcile it without pruning.
  *
- * Skips copy when the staged copy's `.penguin-builtin` integrity already matches `sourceDir`.
- * Leaves operator-installed packages (directories without `.penguin-builtin`) untouched unless
- * `overwriteUser` is true (used only for required app-root plugins).
+ * Skips work when the recorded archive spec already matches `sourceDir`'s digest. Preserves
+ * operator-installed packages (non-`builtin-` specs) unless `overwriteUser` is true.
  */
-export async function stageBuiltinPackage(
+export async function installBuiltinPackage(
   root: string,
   name: string,
   sourceDir: string,
   options: { overwriteUser?: boolean } = {},
 ): Promise<PluginsLockEntry> {
-  await ensureRootPluginsManifest(root);
-  const destDir = path.join(pluginsPrefix(root), "node_modules", ...name.split("/"));
+  const prefix = pluginsPrefix(root);
+  const destDir = installedPackageDir(prefix, name);
   const sourceIntegrity = await computePackageIntegrity(sourceDir);
   const sourceVersion = await readPackageVersion(path.join(sourceDir, "package.json"));
+  const archive = builtinArchiveName(name, sourceIntegrity);
+  const spec = `file:${ARCHIVES_DIR}/${archive}`;
 
-  const existing = await fs.lstat(destDir).catch(() => null);
-  if (existing !== null) {
-    const stagedMarker = await readBuiltinMarker(destDir);
-    if (stagedMarker === null && options.overwriteUser !== true) {
-      // Operator-installed override under `<root>/plugins/node_modules/` takes precedence.
+  return withPrefixLock(prefix, async () => {
+    const existingSpec = (await prefixDependencies(prefix))[name];
+    const hasDir = existsSync(destDir);
+    if (
+      hasDir &&
+      existingSpec !== undefined &&
+      !isBuiltinArchiveSpec(existingSpec) &&
+      options.overwriteUser !== true
+    ) {
       return {
         name,
         version: await readPackageVersion(path.join(destDir, "package.json")),
         integrity: await computePackageIntegrity(destDir),
       };
     }
-    if (stagedMarker === sourceIntegrity) {
+    if (hasDir && existingSpec === spec && existsSync(path.join(prefix, ARCHIVES_DIR, archive))) {
       return { name, version: sourceVersion, integrity: sourceIntegrity };
     }
-  }
 
-  const prevEntry = existing !== null ? packageEntry(destDir) : null;
-  const prevStamp = prevEntry !== null ? entryMtimeMs(prevEntry) : null;
+    const prevEntry = hasDir ? packageEntry(destDir) : null;
+    const prevStamp = prevEntry !== null ? entryMtimeMs(prevEntry) : null;
 
-  await fs.mkdir(path.dirname(destDir), { recursive: true });
-  const suffix = `${process.pid}-${randomBytes(4).toString("hex")}`;
-  const tmpDir = `${destDir}.stage-${suffix}`;
-  const backupDir = `${destDir}.prev-${suffix}`;
-  try {
-    await fs.cp(sourceDir, tmpDir, { recursive: true, dereference: true });
-    await fs.writeFile(
-      path.join(tmpDir, BUILTIN_MARKER_FILE),
-      `${JSON.stringify({ integrity: sourceIntegrity })}\n`,
-      "utf8",
+    await placePackage(
+      root,
+      name,
+      async (staged) => {
+        await fs.cp(sourceDir, staged, { recursive: true, dereference: true });
+      },
+      spec,
+      {
+        beforeSwap: async (staged) => {
+          const archivesDir = path.join(prefix, ARCHIVES_DIR);
+          await fs.mkdir(archivesDir, { recursive: true });
+          await tar.c(
+            {
+              gzip: true,
+              cwd: path.dirname(staged),
+              file: path.join(archivesDir, archive),
+              portable: true,
+              mtime: PACK_MTIME,
+            },
+            [path.basename(staged)],
+          );
+        },
+      },
     );
-    if (existing !== null) {
-      await fs.rename(destDir, backupDir);
-    }
-    try {
-      await fs.rename(tmpDir, destDir);
-    } catch (err) {
-      if (existing !== null) {
-        await fs.rename(backupDir, destDir).catch(() => {});
-      }
-      throw err;
-    }
-    if (existing !== null) {
-      await fs.rm(backupDir, { recursive: true, force: true }).catch(() => {});
-    }
-  } catch (err) {
-    await fs.rm(tmpDir, { recursive: true, force: true }).catch(() => {});
-    throw err;
-  }
 
-  // Ensure the entry file's mtime strictly advances when replaced in-place so Node's `?v=` ESM
-  // cache-busting query reloads the new generation's code.
-  if (prevStamp !== null) {
-    const nextEntry = packageEntry(destDir);
-    if (nextEntry !== null) {
-      const nextStamp = entryMtimeMs(nextEntry);
-      if (nextStamp !== null && nextStamp <= prevStamp) {
+    if (prevStamp !== null) {
+      const nextEntry = packageEntry(destDir);
+      const nextStamp = nextEntry !== null ? entryMtimeMs(nextEntry) : null;
+      if (nextEntry !== null && nextStamp !== null && nextStamp <= prevStamp) {
         const bumped = (prevStamp + 10) / 1000;
         await fs.utimes(nextEntry, bumped, bumped).catch(() => {});
       }
     }
-  }
 
-  return { name, version: sourceVersion, integrity: sourceIntegrity };
+    return { name, version: sourceVersion, integrity: sourceIntegrity };
+  });
 }
 
 /**
- * Syncs every built-in plugin shipped by `builtinBases` into `<root>/plugins/node_modules/`,
- * preserving any operator-installed overrides (directories without `.penguin-builtin`).
+ * Refreshes built-ins already staged in `<root>/plugins/package.json` from `builtinBases`
+ * (leaving never-staged built-ins and operator overrides untouched).
  */
-export async function syncBuiltinPlugins(
+export async function refreshStagedBuiltins(
   root: string,
   builtinBases: readonly PluginBase[],
 ): Promise<void> {
+  const deps = await prefixDependencies(pluginsPrefix(root));
+  const staged = Object.entries(deps)
+    .filter(([, spec]) => isBuiltinArchiveSpec(spec))
+    .map(([name]) => name);
+  await installActiveBuiltins(root, staged, builtinBases);
+}
+
+/**
+ * Ensures every built-in package named in `specifiers` is installed into `<root>/plugins/`
+ * (preserving any operator-installed override). Unused built-ins are never copied or hashed.
+ */
+export async function installActiveBuiltins(
+  root: string,
+  specifiers: readonly string[],
+  builtinBases: readonly PluginBase[],
+): Promise<void> {
   const onlyBuiltins = builtinBases.filter((b) => b.builtin);
-  if (onlyBuiltins.length === 0) return;
-  const names = await discoverBuiltinPlugins(onlyBuiltins);
-  for (const name of names) {
+  if (onlyBuiltins.length === 0 || specifiers.length === 0) return;
+  for (const name of specifiers) {
     const found = resolvePluginPackage(name, onlyBuiltins);
     if (found === null) continue;
-    await stageBuiltinPackage(root, name, found.dir);
+    await installBuiltinPackage(root, name, found.dir);
   }
 }
 
@@ -266,33 +290,6 @@ export async function resolvePluginsLockEntries(
     entries.push({ name, version, integrity });
   }
   return entries;
-}
-
-async function ensureRootPluginsManifest(root: string): Promise<void> {
-  const prefix = pluginsPrefix(root);
-  const manifest = path.join(prefix, "package.json");
-  if (existsSync(manifest)) return;
-  await fs.mkdir(prefix, { recursive: true });
-  await fs
-    .writeFile(
-      manifest,
-      `${JSON.stringify({ name: "penguin-plugins", private: true }, null, 2)}\n`,
-      { encoding: "utf8", flag: "wx" },
-    )
-    .catch((err) => {
-      if ((err as NodeJS.ErrnoException).code !== "EEXIST") throw err;
-    });
-}
-
-async function readBuiltinMarker(pkgDir: string): Promise<string | null> {
-  try {
-    const raw = JSON.parse(await fs.readFile(path.join(pkgDir, BUILTIN_MARKER_FILE), "utf8")) as {
-      integrity?: unknown;
-    };
-    return typeof raw.integrity === "string" ? raw.integrity : null;
-  } catch {
-    return null;
-  }
 }
 
 async function readPackageVersion(manifestPath: string): Promise<string> {
@@ -332,7 +329,7 @@ async function collectPackageFiles(rootDir: string, relDir: string): Promise<str
   const entries = await fs.readdir(dir, { withFileTypes: true }).catch(() => []);
   const out: string[] = [];
   for (const entry of entries) {
-    if (entry.name === BUILTIN_MARKER_FILE || entry.name === "node_modules") continue;
+    if (entry.name === "node_modules") continue;
     const rel = relDir === "" ? entry.name : `${relDir}/${entry.name}`;
     const full = path.join(dir, entry.name);
     if (entry.isDirectory()) {

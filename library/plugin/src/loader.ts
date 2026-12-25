@@ -44,7 +44,7 @@ import type {
   Resources,
 } from "@prismshadow/penguin-core/kernel";
 import { moduleDefOf } from "@prismshadow/penguin-core/kernel";
-import { pluginsPrefix } from "./install.js";
+import { isBuiltinArchiveSpec, pluginsPrefix } from "./install.js";
 import { workspacePrefixManifest } from "./workspace-prefix.js";
 import { readManifest } from "@prismshadow/penguin-hmr/manifest";
 import { pluginPlatformPorts } from "./ports.js";
@@ -54,7 +54,16 @@ import { PluginHost, pluginHostFrom } from "./host.js";
 import { checkIfaces, ifaceQuestions, packageOf } from "./iface-check.js";
 import { loadTypeScript, TypeScriptUnavailable, type TypeScript } from "./typescript.js";
 
-const BUILTIN_MARKER_FILE = ".penguin-builtin";
+function isBuiltinStagedInManifest(manifestFile: string, name: string): boolean {
+  try {
+    const raw = JSON.parse(readFileSync(manifestFile, "utf8")) as {
+      dependencies?: Record<string, unknown>;
+    };
+    return isBuiltinArchiveSpec(raw.dependencies?.[name]);
+  } catch {
+    return false;
+  }
+}
 
 /**
  * Where a Project's list lives, for a surface that has to name the file. The data root's
@@ -437,8 +446,7 @@ export async function readPluginDeclaration(
   return {
     modules: [...read.plugin.modules],
     replaces: [...read.plugin.replaces],
-    builtin:
-      resolved.base.builtin || existsSync(path.join(path.dirname(read.where), BUILTIN_MARKER_FILE)),
+    builtin: resolved.base.builtin || isBuiltinStagedInManifest(resolved.base.file, specifier),
   };
 }
 
