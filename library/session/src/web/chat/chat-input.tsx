@@ -1053,13 +1053,13 @@ export function ChatInput({
   /** Live text mirror for slash-command run() closures (the commands memo deliberately doesn't depend on text). */
   const textRef = useRef(text);
   textRef.current = text;
-  // Staged images and files (the "+" menu, paste, drop): a draft keeps its tray while parked, so
-  // its uploads carry on; any other composer owns one for its life and drops it on unmount.
+  // Staged images and files (the "+" menu, paste, drop). The tray belongs to the unsent message
+  // (draft-uploads.ts), not to this composer: an effect's cleanup must not empty it, since that
+  // also runs when an <Activity> hides the page or the composer. Without one there is nothing to
+  // free: the subagent composer takes text only.
   const [tray] = useState(() => draftUploads?.tray ?? new AttachmentTray());
-  useEffect(
-    () => (draftUploads?.tray === tray ? undefined : () => tray.dispose()),
-    [tray, draftUploads],
-  );
+  // Back at a message that waited for a day: its uploads are renewed before anyone presses Send.
+  useEffect(() => tray.renew(), [tray]);
   const {
     images,
     audio: audioClips,
@@ -1968,6 +1968,7 @@ export function ChatInput({
   const send = async () => {
     // A message names its attachments once they are uploaded: one still on its way, or one that
     // failed, is said out loud rather than sent without.
+    tray.renew();
     if (tray.busy > 0) {
       toastInfo(S.chat.attachmentsPending);
       return;
