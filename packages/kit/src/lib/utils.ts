@@ -10,3 +10,8 @@ const twMerge = extendTailwindMerge({
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs))
 }
+
+/** A URL as a CSS `url()`, with quotes, backslashes and line breaks escaped. */
+export function cssUrl(url: string) {
+  return `url("${url.replace(/["\\\n\r\f]/g, (c) => `\\${c.charCodeAt(0).toString(16)} `)}")`
+}

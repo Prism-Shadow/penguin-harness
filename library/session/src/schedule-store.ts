@@ -204,6 +204,7 @@ export function serializeSchedule(fields: {
   enabled: boolean;
   startAt: string;
   period?: string;
+  days?: readonly string[];
   endAt?: string;
   sessionId?: string;
   workspace?: string;
@@ -215,6 +216,7 @@ export function serializeSchedule(fields: {
     enabled: fields.enabled,
     start_at: fields.startAt,
     ...(fields.period !== undefined ? { period: fields.period } : {}),
+    ...(fields.days !== undefined ? { days: fields.days } : {}),
     ...(fields.endAt !== undefined ? { end_at: fields.endAt } : {}),
     ...(fields.sessionId !== undefined ? { session_id: fields.sessionId } : {}),
     ...(fields.workspace !== undefined ? { workspace: fields.workspace } : {}),

@@ -177,12 +177,14 @@ describe("calendar events", () => {
       enabled: true,
       startAt: "2026-09-01T09:00:00+08:00",
       period: "1d",
+      days: ["mon", "fri"],
     });
     const parsed = parseCalendarEvent("sweep", raw);
     expect(parsed.ok).toBe(true);
     if (parsed.ok) {
       expect(parsed.value.title).toBe("Morning sweep");
       expect(parsed.value.periodMs).toBe(86_400_000);
+      expect(parsed.value.days).toEqual(["mon", "fri"]);
       expect(parsed.value.name).toBe("sweep");
     }
     const bad = parseCalendarEvent("sweep", `${raw}session_id = "session-x"\n`);

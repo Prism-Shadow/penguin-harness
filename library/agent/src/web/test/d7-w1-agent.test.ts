@@ -56,7 +56,8 @@ describe("the Agent in the row under the message box", () => {
 describe("framed lists on the sheet", () => {
   it("take the card fill with their border", () => {
     expect(source("../agents/agents-page.tsx")).toContain('framed && "rounded-xl border bg-card"');
-    for (const file of ["schedules-tab", "vault-tab", "memory-tab"]) {
+    // The scheduled tasks stand in the kit's InsetGroup, which draws its own card.
+    for (const file of ["vault-tab", "memory-tab"]) {
       expect(source(`../agents/${file}.tsx`)).toMatch(
         /<ItemGroup className="rounded-xl border bg-card"/,
       );

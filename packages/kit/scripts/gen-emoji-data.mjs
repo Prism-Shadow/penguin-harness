@@ -2,9 +2,9 @@
 /**
  * Writes the EmojiPicker's bundled data from Emojibase (emojibase-data, MIT, https://emojibase.dev),
  * so the picker works offline and asks no third party for anything. What an emoji is (its group,
- * version and skins) goes to src/data/emoji.json once, its label and tags to
- * src/data/emoji-<locale>.json in the same order; the picker puts the two together as frimousse's
- * `EmojiData` and drops what the browser cannot draw at run time.
+ * version and skins) goes to src/data/emoji.json once, its words to src/data/emoji-<locale>.json in
+ * the same order, each a list of its label and then its tags; the picker puts the two together as
+ * frimousse's `EmojiData` and drops what the browser cannot draw at run time.
  *
  *   node scripts/gen-emoji-data.mjs <path to an unpacked emojibase-data package>
  *
@@ -39,12 +39,12 @@ for (const locale of ["en", "zh"]) {
     .map((e) => {
       const skins = e.skins?.filter((s) => typeof s.tone === "number")
       const aliases = e.skins?.filter((s) => Array.isArray(s.tone)).map((s) => s.emoji)
-      words.push({
-        label: capital(e.label),
+      words.push([
+        capital(e.label),
         // A tag the label already holds adds nothing to a search (a label match finds the emoji
         // anyway) and only weighs on the bundle: test/emoji-search-tags.test.ts.
-        tags: (e.tags ?? []).filter((t) => !e.label.toLowerCase().includes(t.toLowerCase())),
-      })
+        ...(e.tags ?? []).filter((t) => !e.label.toLowerCase().includes(t.toLowerCase())),
+      ])
       return {
         emoji: e.emoji,
         category: e.group,

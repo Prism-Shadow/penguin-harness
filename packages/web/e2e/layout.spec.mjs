@@ -668,10 +668,7 @@ test("layout: mobile chat dropdowns stay inside the viewport", async ({ page }) 
     d390.clientWidth,
   );
   // Single line = ~33px (py-2 + one text line); a wrapped header would measure ~48px+.
-  const workHeader = page
-    .locator("[data-step-view]")
-    .filter({ has: allow })
-    .locator("[data-group-header]");
+  const workHeader = page.locator("[data-step-view]").last().locator("[data-group-header]");
   expect(
     await workHeader.evaluate((el) => el.clientHeight),
     "work-group header stays single-line @390",
@@ -683,7 +680,7 @@ test("layout: mobile chat dropdowns stay inside the viewport", async ({ page }) 
 
   // While PENDING the one-line rule yields on purpose: the user must read the whole command
   // before deciding, so it stands in a box of its own that wraps and never clips sideways.
-  const command = page.getByRole("region", { name: "cmd", exact: true });
+  const command = page.getByRole("region", { name: "Command", exact: true });
   await expect(command, "full command shown while pending @390").toHaveText("ls -la");
   expect(
     await command.evaluate((el) => el.scrollWidth > el.clientWidth + 1),

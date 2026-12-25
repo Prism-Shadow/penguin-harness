@@ -143,16 +143,20 @@ export function refreshSchedules(
   if (projectId === null) return Promise.resolve();
   const entry = entryFor(projectId, machineId);
   if (entry.inflight) return entry.inflight;
-  const request = (async () => {
+  // A read that a write has overtaken knows the task as it was before.
+  const overtaken = () => entry.inflight !== request;
+  const request: Promise<void> = (async () => {
     try {
       const res = await api.listProjectSchedules(projectId, machineId);
+      if (overtaken()) return;
       entry.items = res.schedules;
       entry.error = null;
     } catch (e) {
+      if (overtaken()) return;
       // The list it already has stays: a refetch failing is not news that the tasks are gone.
       entry.error = failureNode(e, { what: "a Project's scheduled tasks could not be listed" });
     } finally {
-      entry.inflight = null;
+      if (!overtaken()) entry.inflight = null;
     }
     notify();
   })();
@@ -160,6 +164,24 @@ export function refreshSchedules(
   // `await`: any second caller for this Project runs after that point and finds the promise here.
   entry.inflight = request;
   return request;
+}
+
+/**
+ * The answer to a write is that task's row: it is in the list at once, and the read after the write
+ * brings what else has changed.
+ */
+export function noteSavedSchedule(
+  projectId: string,
+  saved: ProjectScheduleItem,
+  machineId: string | null = null,
+): void {
+  const entry = peek(projectId, machineId);
+  if (entry === undefined) return;
+  entry.inflight = null;
+  if (entry.items === null) return;
+  const at = entry.items.findIndex((i) => i.agentId === saved.agentId && i.name === saved.name);
+  entry.items = at < 0 ? [...entry.items, saved] : entry.items.with(at, saved);
+  notify();
 }
 
 /**
