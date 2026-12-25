@@ -34,7 +34,6 @@ import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import { requireHuman } from "@prismshadow/penguin-library-auth/middleware";
 import { optionalBoolean, readJson } from "@prismshadow/penguin-library-http/validate";
 import type { ProxySettings } from "@prismshadow/penguin-library-http/host-ports";
-import { MAX_ATTACHMENT_MB, MIN_ATTACHMENT_MB } from "./attachment-limits.js";
 import type {
   ProxyProbeDto,
   ProxyProbeProvider,
@@ -88,17 +87,6 @@ function parseProxyUrl(value: unknown, normalize: (value: string) => string | nu
  * point of the setting (an admin typing 100GB must be told no, not obeyed), so the failure has to
  * be legible rather than a generic `bad_request`.
  */
-function parseAttachmentMb(value: unknown, field: string): number {
-  if (typeof value === "number" && Number.isInteger(value)) {
-    if (value >= MIN_ATTACHMENT_MB && value <= MAX_ATTACHMENT_MB) return value;
-  }
-  throw new HttpError(
-    400,
-    "invalid_attachment_limit",
-    `${field} must be a whole number of MB between ${MIN_ATTACHMENT_MB} and ${MAX_ATTACHMENT_MB}.`,
-  );
-}
-
 function optionalResourceLimit(
   body: Record<string, unknown>,
   key: ResourceLimit,
@@ -154,28 +142,6 @@ export function adminSettingsRoutes(deps: AdminSettingsRouteDeps): Hono<AppEnv> 
     const browserLimit = optionalResourceLimit(body, "browserMaxOpen");
     const proxyUrlProvided = body.proxyUrl !== undefined;
     const proxyUrl = proxyUrlProvided ? parseProxyUrl(body.proxyUrl, deps.normalizeProxyUrl) : null;
-    const attachmentMaxMb =
-      body.attachmentMaxMb === undefined
-        ? undefined
-        : parseAttachmentMb(body.attachmentMaxMb, "attachmentMaxMb");
-    const attachmentTotalMb =
-      body.attachmentTotalMb === undefined
-        ? undefined
-        : parseAttachmentMb(body.attachmentTotalMb, "attachmentTotalMb");
-    // The pair is only meaningful together, so the relation is checked against the EFFECTIVE
-    // post-write values: a PUT that raises only the per-file cap must be refused when the stored
-    // total would leave a legal single attachment unsendable, and one that lowers only the total
-    // must be refused for the same reason. Checked before any write, like every other field.
-    const stored = deps.serverSettingsRepo.getAttachmentLimitsMb();
-    const effectiveMax = attachmentMaxMb ?? stored.attachmentMaxMb;
-    const effectiveTotal = attachmentTotalMb ?? stored.attachmentTotalMb;
-    if (effectiveTotal < effectiveMax) {
-      throw new HttpError(
-        400,
-        "invalid_attachment_limit",
-        `attachmentTotalMb (${effectiveTotal}) must not be below attachmentMaxMb (${effectiveMax}).`,
-      );
-    }
     // Read per tick by the organization scheduler and per request by the organization routes, so
     // flipping it needs no restart: off holds every automatic trigger and 404s the routes.
     if (terminalLimit !== undefined)
@@ -194,10 +160,6 @@ export function adminSettingsRoutes(deps: AdminSettingsRouteDeps): Hono<AppEnv> 
     if (proxyForApp !== undefined) deps.serverSettingsRepo.setProxyForApp(proxyForApp);
     if (proxyForAgent !== undefined) deps.serverSettingsRepo.setProxyForAgent(proxyForAgent);
     if (proxyUrlProvided) deps.serverSettingsRepo.setProxyUrl(proxyUrl);
-    if (attachmentMaxMb !== undefined) deps.serverSettingsRepo.setAttachmentMaxMb(attachmentMaxMb);
-    if (attachmentTotalMb !== undefined) {
-      deps.serverSettingsRepo.setAttachmentTotalMb(attachmentTotalMb);
-    }
     // Mirror the app switch + address into the process: rebuilds the global fetch
     // dispatcher (live change, no restart; a no-op when nothing effectively changed).
     // Through the claimed capability, not a direct import: this route runs inside the
