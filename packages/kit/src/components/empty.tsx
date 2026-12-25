@@ -3,18 +3,19 @@ import { cva, type VariantProps } from "class-variance-authority"
 import { cn } from "../lib/utils"
 import { part } from "../lib/part"
 
-/** `variant="outline"` frames it, where it stands for a list or a file that isn't there yet. */
+/** `variant="outline"` frames it, where it stands for a list or a file that isn't there yet; `muted` gives it a quiet ground. */
 function Empty({
   variant = "default",
   className,
   ...props
-}: React.ComponentProps<"div"> & { variant?: "default" | "outline" }) {
+}: React.ComponentProps<"div"> & { variant?: "default" | "outline" | "muted" }) {
   return (
     <div
       data-slot="empty"
       className={cn(
         "pk-empty flex w-full min-w-0 flex-1 flex-col items-center justify-center text-center text-balance",
         variant === "outline" && "border",
+        variant === "muted" && "bg-muted/30",
         className
       )}
       {...props}

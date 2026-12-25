@@ -2,6 +2,7 @@
 
 import { Toggle as TogglePrimitive } from "@base-ui/react/toggle"
 import { cva, type VariantProps } from "class-variance-authority"
+import { AT_START, FOR_A_FINGER } from "../lib/control-place"
 import { cn } from "../lib/utils"
 
 const toggleVariants = cva(
@@ -17,12 +18,28 @@ const toggleVariants = cva(
       },
       size: {
         default: "pk-toggle-size-default",
+        xs: "h-6 min-w-6 rounded-md px-1.5 text-xs",
         sm: "pk-toggle-size-sm",
         lg: "pk-toggle-size-lg",
         icon: "pk-toggle-size-icon",
         "icon-sm": "pk-toggle-size-icon-sm",
       },
+      /** `start` is a row of words: as wide as its place, regular weight, and it wraps and grows. */
+      align: {
+        center: "",
+        start: AT_START,
+      },
+      /** At least 40px under a finger. */
+      touch: {
+        true: FOR_A_FINGER,
+      },
     },
+    compoundVariants: [
+      { align: "start", size: "xs", className: "h-auto min-h-6 py-0.5" },
+      { align: "start", size: "sm", className: "h-auto min-h-7 py-0.5" },
+      { align: "start", size: "default", className: "h-auto min-h-8 py-1" },
+      { align: "start", size: "lg", className: "h-auto min-h-9 py-1" },
+    ],
     defaultVariants: {
       variant: "default",
       size: "default",
@@ -34,6 +51,8 @@ function Toggle({
   className,
   variant = "default",
   size = "default",
+  align,
+  touch,
   filled = false,
   ...props
 }: TogglePrimitive.Props &
@@ -45,7 +64,7 @@ function Toggle({
     <TogglePrimitive
       data-slot="toggle"
       className={cn(
-        toggleVariants({ variant, size }),
+        toggleVariants({ variant, size, align, touch }),
         filled && "[&_svg]:transition-[fill] aria-pressed:[&_svg]:fill-current",
         className
       )}
