@@ -130,8 +130,8 @@ const OWN_INPUT_SLACK_MS = 750;
 
 /** What to do when the download fails: the settings that decide where it comes from. */
 export const INSTALL_NEXT_STEP = {
-  en: 'An administrator can choose another npm registry under Settings → Plugins → Plugin Sources (or add the "npm registry mirror" under Plugin mirrors) and select Retry on the Computer Use card, or give an agent-desktop installed by other means in the card\'s advanced "agent-desktop program path".',
-  zh: "管理员可以在 设置 › 插件 › 插件源 中换一个 npm registry（或在「插件镜像」中加入「npm registry 镜像」），然后在电脑操作卡片上点「重试」；也可以在卡片的高级选项「agent-desktop 程序路径」中填写以其他方式安装的 agent-desktop。",
+  en: 'An administrator can choose another npm registry under Plugins › Plugin sources (or add the "npm registry mirror" under Plugin mirrors) and select Retry under Plugins › Computer Use › Options, or give an agent-desktop installed by other means there, in the advanced "agent-desktop program path".',
+  zh: "管理员可以在 插件市场 › 插件源 中换一个 npm registry（或在「插件镜像」中加入「npm registry 镜像」），然后在 插件市场 › 电脑操作 › 选项 中点「重试」；也可以在那里的高级选项「agent-desktop 程序路径」中填写以其他方式安装的 agent-desktop。",
 };
 
 /** An install that failed is tried again on demand after this long. */

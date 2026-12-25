@@ -7,7 +7,7 @@ Import from `@prismshadow/penguin-kit`: `UsageBar`, `UsageBarLegend`, `UsageBarT
 ## Props
 
 - **UsageBar** `size?: "default" | "sm"`, `items: readonly UsageBarItem[]`, `max?: number`, `label: string`
-- **UsageBarLegend** `showEmpty?: boolean`
+- **UsageBarLegend** `showEmpty?: boolean`, `columns?: boolean`
 
 ## Usage
 

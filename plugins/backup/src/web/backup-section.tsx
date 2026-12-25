@@ -99,7 +99,7 @@ export function BackupSection({ openPage, kept }: Pick<SettingsPageProps, "openP
             data-settings-anchor="backup-restore"
             className="flex scroll-mt-6 flex-wrap items-center justify-end gap-x-4 gap-y-3 px-4 py-3"
           >
-            <p className="min-w-0 flex-[1_1_16rem] text-xs text-muted-foreground">
+            <p className="min-w-0 flex-[1_1_16rem] text-xs text-balance text-muted-foreground">
               {S.backup.notIn}
             </p>
             <div className="flex flex-wrap gap-2 @max-md:w-full">

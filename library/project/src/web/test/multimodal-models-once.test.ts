@@ -4,6 +4,7 @@
  *
  * - Every row says there is no model; what to do about it, and the way to the Models page, is said
  *   once over all of them.
+ * - A tool of another plugin has that plugin's own icon.
  * - A row a model can serve has its picker instead, and with every row served the notice is gone.
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -28,6 +29,15 @@ import { hasButton, mount, unmountAll, waitFor } from "@prismshadow/penguin-web/
 const PLUGIN = "@penguinharness/multimodal-tools";
 const PAINTER = { provider: "studio", modelId: "painter" };
 
+/** A tool another plugin declares, and that plugin as the library lists it. */
+const READER = {
+  key: "ocr",
+  title: { en: "Row ocr", zh: "行 ocr" },
+  package: "@acme/reader",
+  candidates: [],
+};
+const READER_ICON = "/api/plugins/reader/icon.png";
+
 /** The six bindings the plugin declares; those named can be served by the one model there is. */
 const bindings = (served: string[]) =>
   ["t2t", "search", "fetch", "t2i", "t2v", "t2s"].map((key) => ({
@@ -37,7 +47,7 @@ const bindings = (served: string[]) =>
     candidates: served.includes(key) ? [PAINTER] : [],
   }));
 
-async function open(served: string[]) {
+async function open(served: string[], more: (typeof READER)[] = []) {
   stubFetch(({ path }) => {
     if (path === "/api/me") return json(ADMIN_ME);
     if (path === "/api/projects") return json({ projects: [PROJECT] });
@@ -45,7 +55,13 @@ async function open(served: string[]) {
       const models = served.length === 0 ? [] : [{ ...PAINTER, name: "Painter", vision: true }];
       return json({ providers: {}, models });
     }
-    if (path.includes("tool-bindings")) return json({ bindings: bindings(served) });
+    if (path.includes("tool-bindings")) return json({ bindings: [...bindings(served), ...more] });
+    if (path === "/api/plugins")
+      return json({
+        groups: [
+          { plugins: [{ name: "reader", package: READER.package, icon: { url: READER_ICON } }] },
+        ],
+      });
     return apiError(404, "not_found");
   });
   const page = h(MemoryRouter, null, h(MultimodalModelsSection, { projectId: "p1", owner: true }));
@@ -86,6 +102,14 @@ describe("the Multimodal models page", () => {
     expect(hasButton(en.defaultModels.missingAction)).toBe(true);
     // Six bindings and the vision model, plus the words quoted by the notice itself.
     expect(times(en.defaultModels.none)).toBe(8);
+  });
+
+  it("marks another plugin's tool with that plugin's own icon", async () => {
+    await open([], [READER]);
+    const row = [...document.querySelectorAll('[data-slot="item"]')].find((item) =>
+      item.textContent!.includes("Row ocr"),
+    )!;
+    await waitFor(() => row.innerHTML.includes(READER_ICON));
   });
 
   it("drops the notice once every row can be served", async () => {

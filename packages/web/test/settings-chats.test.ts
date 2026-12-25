@@ -12,8 +12,6 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.hoisted(() => vi.stubEnv("VITE_NEW_SETTINGS", "1"));
-
 import { createElement as h } from "react";
 import { RouterProvider, createMemoryRouter } from "react-router";
 import { searchSettings } from "@prismshadow/penguin-library-setting/web/settings-search";
