@@ -44,7 +44,8 @@ function useWrap(root: React.RefObject<HTMLElement | null>) {
     const inset = parseFloat(paddingLeft) || 0
     // By the options, not by scrollWidth: the raised chip still has its place and width of before,
     // and a control that wrapped once would never stand on one line again.
-    if (Math.max(...items.map((item) => item.offsetLeft + item.offsetWidth)) + inset <= room + 1) return
+    // The 2px are the rounding to whole pixels: the options' places go up by it, the well's width down.
+    if (Math.max(...items.map((item) => item.offsetLeft + item.offsetWidth)) + inset <= room + 2) return
     const widest = Math.max(...items.map((item) => item.getBoundingClientRect().width)) + gap
     const most = Math.max(1, Math.floor((room - 2 * inset + gap) / widest))
     el.style.setProperty("--cols", `${Math.ceil(items.length / Math.ceil(items.length / most))}`)

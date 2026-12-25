@@ -2,13 +2,14 @@
 
 A file on a message, during upload and after, with its preview, size and actions.
 
-Import from `@prismshadow/penguin-kit`: `Attachment`, `AttachmentGroup`, `AttachmentMedia`, `AttachmentContent`, `AttachmentTitle`, `AttachmentDescription`, `AttachmentActions`, `AttachmentAction`, `AttachmentTrigger`, `attachmentVariants`, `attachmentMediaVariants`.
+Import from `@prismshadow/penguin-kit`: `Attachment`, `AttachmentGroup`, `AttachmentMedia`, `AttachmentContent`, `AttachmentProgress`, `AttachmentTitle`, `AttachmentDescription`, `AttachmentActions`, `AttachmentAction`, `AttachmentTrigger`, `attachmentVariants`, `attachmentMediaVariants`.
 
 ## Props
 
 - **Attachment** `size?: "default" | "sm" | "xs"`, `orientation?: "horizontal" | "vertical"`, `state?: "done" | "error" | "idle" | "processing" | "uploading"`
 - **AttachmentGroup** `showNewest?: boolean`
 - **AttachmentMedia** `variant?: "icon" | "image"`
+- **AttachmentProgress** `value?: number`, `label: string`
 - **AttachmentAction** `focusableWhenDisabled?: boolean`, `variant?: "default" | "destructive" | "field" | "ghost" | "link" | "outline" | "secondary"`, `size?: "default" | "icon" | "icon-lg" | "icon-sm" | "icon-xs" | "lg" | "sm" | "xs"`, `unchanged?: boolean`, `corner?: boolean`
 
 ## Usage

@@ -12,7 +12,7 @@ Import from `@prismshadow/penguin-kit`: `Select`, `SelectContent`, `SelectGroup`
 - **SelectScrollDownButton** `keepMounted?: boolean`
 - **SelectScrollUpButton** `keepMounted?: boolean`
 - **SelectSeparator** `orientation?: "horizontal" | "vertical"`
-- **SelectTrigger** `disabled?: boolean`, `size?: "default" | "sm"`, `variant?: "default" | "plain"`
+- **SelectTrigger** `disabled?: boolean`, `size?: "default" | "sm"`, `wrap?: boolean`, `variant?: "default" | "plain"`
 - **SelectValue** `placeholder?`
 
 ## Usage
@@ -52,6 +52,8 @@ const items = [
   </SelectContent>
 </Select>
 ```
+
+As it closes, the focus goes to its own trigger. For a picker beside a message box use a [Popover](popover.md), which gives it back to the box.
 
 ## Composition
 

@@ -33,7 +33,7 @@ let mayNotSend: () => boolean;
 
 function Page({ shown = true }: { shown?: boolean }) {
   renders += 1;
-  left = usePageLeft(a, shown);
+  left = usePageLeft(a, shown, null);
   mayNotSend = useIsPageLeft();
   return null;
 }

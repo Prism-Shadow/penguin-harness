@@ -6,7 +6,7 @@ Import from `@prismshadow/penguin-kit`: `AgentAvatar`, `Avatar`, `AvatarImage`, 
 
 ## Props
 
-- **AgentAvatar** `id: string`, `src?: string`, `size?: "default" | "lg" | "sm" | number`
+- **AgentAvatar** `id: string`, `src?: string`, `size?: "default" | "lg" | "sm" | "xs" | number`
 - **Avatar** `size?: "default" | "lg" | "sm"`
 - **AvatarImage** `onLoadingStatusChange?: (status: ImageLoadingStatus) => void`, `keepMounted?: boolean`
 - **AvatarFallback** `delay?: number`, `kind?: "group" | "person"`

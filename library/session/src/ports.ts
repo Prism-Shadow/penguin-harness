@@ -12,6 +12,7 @@ import type {
   ModelRefDto,
   RuntimeSession,
   SessionBackgroundTasks,
+  SessionInfo,
   SessionUnsaved,
   SessionStatus,
   ApprovalReason,
@@ -169,6 +170,11 @@ export type SessionCreatedEvent = {
   agentId: string;
   sessionId: string;
   source: SessionSource;
+  /**
+   * The new Session as a list serves it, for a person's conversation (source `user`): the row
+   * joins the list without a request. Absent for any other source, and from an older server.
+   */
+  session?: SessionInfo;
 };
 
 /**

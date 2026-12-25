@@ -548,6 +548,8 @@ export function AppSidebar() {
 
 The sidebar reads these variables, and most default to a base token. Override one to change the sidebar alone. `--sidebar-accent` is the fill of the current row: a see-through part of the ink, so that it reads on any `--sidebar`.
 
+If the list keeps a heading pinned at its top, set `--sidebar-head-room` to its height on the rows below, and a row the keyboard goes up to scrolls clear of it.
+
 ```css
 :root {
   --sidebar: oklch(0.935 0 0);
@@ -594,6 +596,8 @@ Inside a sidebar collapsed to icons, the kit's own parts take their icon layout 
 To keep every icon where it is while the sidebar folds, use one column in both states: `SidebarColumn`, in a `Sidebar` with `layout="expanded"`. It is laid out once, at the open width, and cut as the sidebar gets narrower. Folding then restyles nothing in the lists, however much they hold.
 
 ```tsx
+import { SidebarColumn, SidebarOpenOnly } from "@prismshadow/penguin-kit"
+
 <Sidebar collapsible="icon" layout="expanded">
   <SidebarColumn>
     <SidebarContent keepRows>
@@ -613,7 +617,9 @@ To keep every icon where it is while the sidebar folds, use one column in both s
 - **`SidebarContent keepRows`:** its rows with an `icon` stay in the folded sidebar.
 - **`SidebarOpenOnly`:** shown while the sidebar is open, and out of the keyboard's reach while it is folded. Set `list` for a list of thousands of rows.
 - **`SidebarRailOnly`:** shown while it is folded, such as a count that moves to the icon's corner.
+- **`SidebarSearch`:** a `SearchInput` as a row. Folded, its magnifier opens the sidebar with the field focused.
+- **`SidebarSplitRow`:** a row with buttons beside it in `actions`. Set `--sidebar-row-actions` to the room they take if there is more than one.
 
-Pass a row's icon as `icon`, not as a child, and give the row a tooltip for the folded state. For a row that is no button, such as a search field, use `SidebarMenuIcon`.
+Pass a row's icon as `icon`, not as a child, and give the row a tooltip for the folded state. For a row that is no button, use `SidebarMenuIcon`.
 
 If you animate the fold yourself, set `data-folding` on the column while it moves: both kinds of parts are then drawn, and you can fade them.

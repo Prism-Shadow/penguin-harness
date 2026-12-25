@@ -60,6 +60,9 @@ const nameOf = (el) =>
     .trim()
     .slice(0, 40);
 
+/** A page's title: its heading, or the trail that stands in its place on an Agent's page. */
+const TITLE = 'h1, [data-slot="page-header-title"]';
+
 /** What is wrong with the header now, and the names of the actions on it. */
 function header(phone) {
   const seen = (el) => el.checkVisibility({ visibilityProperty: true, opacityProperty: true });
@@ -79,7 +82,7 @@ function header(phone) {
   const nav = document.querySelector('[data-slot="window-nav"] button')?.getBoundingClientRect();
   const line = nav && (nav.top + nav.bottom) / 2;
   const inHead = (el) => head !== null && head.contains(el);
-  const parts = [...document.querySelectorAll(`${CONTROL}, h1`)]
+  const parts = [...document.querySelectorAll(`${CONTROL}, ${TITLE}`)]
     .filter((el) => seen(el) && !el.closest("[data-popup-open] *, [inert]"))
     .map((el) => ({ el, name: nameOf(el), ...box(el) }))
     .filter((part) => part.right - part.left > 1 && part.bottom - part.top > 1)
@@ -104,7 +107,7 @@ function header(phone) {
   }
   // A channel's name stands over its purpose, so its row is no `head` with one line.
   const title =
-    head?.querySelector("h1") ??
+    head?.querySelector(TITLE) ??
     [...document.querySelectorAll('[data-top-row] [aria-level="1"]')].find(seen);
   if (title) {
     const texts = [title, ...title.querySelectorAll("*")].filter((el) =>
@@ -405,9 +408,17 @@ test("every row of every page's menu has one gap, one icon size and one text siz
     await page.keyboard.press("Escape");
   }
   const seen = Object.values(looks).flat();
-  expect(seen).toContain("models: Add provider");
+  // One that left the row for want of room, and one that is always in the menu.
+  expect(seen).toContain("app center: New group");
+  expect(seen).toContain("models: Restore defaults");
   expect(Object.keys(looks), JSON.stringify(looks, null, 1)).toHaveLength(1);
 });
+
+/**
+ * What a header has only while its page is narrow: Tasks is sorted there by these, elsewhere by its
+ * table's heads. At the largest text that is so beside the sidebar at 1440 px too.
+ */
+const NARROW_ONLY = ["Sort by", "High to low, press to reverse", "排序方式", "从高到低，点按反转"];
 
 /** The page's header at every width, open and folded: what is wrong and the widths it is wrong at. */
 async function survey(widths) {
@@ -447,8 +458,18 @@ async function survey(widths) {
     return looked.get(key) ?? [];
   };
   const wrong = {};
-  let whole = null;
   let cut = null;
+  // What must stay is all the header has on the widest page, beside the sidebar and without it.
+  const widest = new Set();
+  await at(widths[0]);
+  for (const folded of [false, true]) {
+    await turn(folded);
+    // The answer to a width that has lasted, as below.
+    await new Promise((done) => setTimeout(done, 200));
+    await drawn();
+    for (const name of header(false).names) widest.add(name);
+  }
+  const whole = [...widest].filter((name) => !NARROW_ONLY.includes(name));
   for (const folded of [false, true]) {
     await at(widths[0]);
     await turn(folded);
@@ -464,7 +485,6 @@ async function survey(widths) {
         await drawn();
         now = header(phone);
       }
-      whole ??= now.names;
       const gone = await missing(whole, now.names);
       for (const fault of [...now.faults, ...gone.map((name) => `${name} is gone`)])
         (wrong[fault] ??= []).push(`${width}${folded ? " folded" : ""}`);
@@ -485,7 +505,7 @@ async function survey(widths) {
       await new Promise((done) => setTimeout(done, 100));
       const { left, right } = [
         ...document.querySelectorAll(
-          '[data-session-toolbar] h1, .pk-page-header h1, [data-top-row] [aria-level="1"]',
+          '[data-session-toolbar] h1, .pk-page-header [data-slot="page-header-title"], [data-top-row] [aria-level="1"]',
         ),
       ]
         .find((el) => el.checkVisibility({ visibilityProperty: true }))
@@ -524,7 +544,7 @@ for (const [platform, locale, textSize] of [
     await page.setViewportSize({ width: WIDTHS[0], height: 900 });
     const pages = await shellPages(page, `heads_${platform}`, "password123");
     await setAccountPrefs(page.request, { lang: locale, textSize });
-    const script = `(${standInBridge})("${platform}"); (${still})(); const nameOf = ${nameOf}; ${header} window.survey = ${survey};`;
+    const script = `(${standInBridge})("${platform}"); (${still})(); const nameOf = ${nameOf}; const TITLE = ${JSON.stringify(TITLE)}; const NARROW_ONLY = ${JSON.stringify(NARROW_ONLY)}; ${header} window.survey = ${survey};`;
     const visit = async (app, entry) => {
       const { wrong, cut } = await app.evaluate((widths) => window.survey(widths), WIDTHS);
       expect.soft(wrong, entry.name).toEqual({});
@@ -538,7 +558,9 @@ for (const [platform, locale, textSize] of [
       if (cut === null) return;
       // The whole of a title that is cut is there when it is pointed at.
       const title = app
-        .locator('[data-session-toolbar] h1, .pk-page-header h1, [data-top-row] [aria-level="1"]')
+        .locator(
+          '[data-session-toolbar] h1, .pk-page-header [data-slot="page-header-title"], [data-top-row] [aria-level="1"]',
+        )
         .filter({ visible: true })
         .first();
       // As a hand comes, in more than one move: a cut line draws itself anew at the first one, to have

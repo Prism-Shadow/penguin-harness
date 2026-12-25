@@ -43,7 +43,7 @@ import {
 } from "@prismshadow/penguin-web/internal";
 import type { FilesScope, Listings, TreeRow } from "@prismshadow/penguin-web/internal";
 
-import { CoveredPane } from "./files/covers";
+import { CoveredPane } from "@prismshadow/penguin-kit";
 import { FileBrowser, type FileBrowserPreview } from "./files/file-browser";
 
 export interface DirBrowserProps {

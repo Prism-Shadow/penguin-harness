@@ -1055,11 +1055,20 @@ export function ModelsPage() {
   const filter = useDeferredValue(query);
   /** The entry of the list last chosen, per Project in this browser (chosen-provider.ts). */
   const [chosen, setChosen] = useState<string | null>(() => loadChosenProvider(projectId));
+  // Back on the page, what was on screen stands: the list too, for who went back to it.
+  const chosenFor = useRef(projectId);
   useEffect(() => {
-    setChosen(loadChosenProvider(projectId));
+    if (chosenFor.current === projectId) return;
+    chosenFor.current = projectId;
+    const last = loadChosenProvider(projectId);
+    setChosen(last);
+    setDetail(last !== null);
   }, [projectId]);
-  /** On a narrow page, whether the chosen one is on screen instead of the list. */
-  const [detail, setDetail] = useState(false);
+  /**
+   * Whether the person has one open: on a page with room for one column it shows instead of the
+   * list, also when the sidebar beside it made the page narrow.
+   */
+  const [detail, setDetail] = useState(chosen !== null);
   /** While a search runs, the provider its answer is narrowed to. */
   const [searchIn, setSearchIn] = useState<string | null>(null);
   /** Keys typed and not saved yet, per provider: another one can be looked at meanwhile. */
@@ -1958,7 +1967,7 @@ export function ModelsPage() {
       {rows === null ? (
         // A failed load says so above, with nothing below pretending to load.
         loadError === null && (
-          <ListDetail aria-busy="true">
+          <ListDetail open={detail} aria-busy="true">
             <ListDetailList aria-label={S.models.title}>
               <div className="flex flex-col gap-3">
                 {Array.from({ length: 8 }, (_, i) => (
@@ -1986,7 +1995,8 @@ export function ModelsPage() {
           </EmptyContent>
         </Empty>
       ) : (
-        <ListDetail open={detail} onOpenChange={setDetail}>
+        // One that was opened and is gone since leaves the list, not a provider nobody opened.
+        <ListDetail open={detail && (searching || shown === chosen)} onOpenChange={setDetail}>
           <ListDetailList aria-label={S.models.title}>
             <ProviderList
               sections={sections}

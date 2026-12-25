@@ -27,8 +27,8 @@ type Entry = { id: symbol; scope: string | null; discard: (() => void) | null }
 let forms: readonly Entry[] = []
 let saves: readonly { id: symbol; scope: string }[] = []
 let question: { answer: Promise<boolean>; settle: (discard: boolean) => void } | null = null
-/** The mounted prompts, which can draw the card. */
-let prompts = 0
+/** The mounted prompts, which can draw the card; the first of them does. */
+let prompts: readonly object[] = []
 const listeners = new Set<() => void>()
 const changed = () => listeners.forEach((listener) => listener())
 
@@ -66,7 +66,7 @@ const own: UnsavedRegistry = {
   confirmDiscard() {
     if (question !== null) return question.answer
     // Nobody can ask: a leave that silently never happened would keep the person where they are.
-    if (prompts === 0) return Promise.resolve(true)
+    if (prompts.length === 0) return Promise.resolve(true)
     let settle: (discard: boolean) => void = () => {}
     const answer = new Promise<boolean>((resolve) => (settle = resolve))
     question = { answer, settle }
@@ -111,8 +111,8 @@ export async function guardLeave(action: () => void, scope?: string): Promise<bo
   return true
 }
 
-/** For the prompt: whether the question is up. */
-export const isAsking = () => question !== null
+/** For the prompt: whether the question is up and it is the one to draw it, or two would lie over each other. */
+export const isAsking = (prompt: object) => question !== null && prompts[0] === prompt
 export function watchUnsaved(listener: () => void): () => void {
   listeners.add(listener)
   return () => void listeners.delete(listener)
@@ -127,11 +127,12 @@ export function answerDiscard(discard: boolean): void {
 }
 
 /** A prompt that goes while it asks answers "keep editing": nothing waits for a card that is gone. */
-export function registerPrompt(): () => void {
-  prompts += 1
+export function registerPrompt(prompt: object): () => void {
+  prompts = [...prompts, prompt]
   return () => {
-    prompts -= 1
-    if (prompts === 0) answerDiscard(false)
+    prompts = prompts.filter((other) => other !== prompt)
+    if (prompts.length === 0) answerDiscard(false)
+    else changed()
   }
 }
 

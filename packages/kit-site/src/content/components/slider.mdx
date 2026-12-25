@@ -59,5 +59,11 @@ Name the slider with `aria-label`. With two thumbs and `aria-label="Price"`, the
 
 ## API Reference
 
-See the [Base UI Slider](https://base-ui.com/react/components/slider#api-reference) documentation.
+See the [Base UI Slider](https://base-ui.com/react/components/slider#api-reference) documentation. Besides its props, `Slider` takes:
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `scrollsPage` | `boolean` | `false` | Lets a finger scroll the page over the slider. |
+
+With `scrollsPage`, the press has already set a value when the page starts to scroll. The browser then sends `pointercancel`: put the old value back there.
 

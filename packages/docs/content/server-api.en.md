@@ -105,8 +105,8 @@ Sign-in, sign-out, account claiming, and the current user's password, profile, p
 | PUT | `/api/me/profile` | Sets the avatar and nickname: `{displayName?, avatar?}` → `{user}` |
 | GET | `/api/me/prefs` | Reads UI preferences |
 | PUT | `/api/me/prefs` | Writes UI preferences (shallow merge); `browserBackend` is refused (`400`), since it is chosen through [`PUT /api/builtin-browser/backend`](#agent-browser), and so is `backgroundImageId`, which only the background image route writes |
-| GET | `/api/me/drafts` | Your unsent drafts: `{drafts: {<kind>:<id>: value}}`. With `?browser=<name>`, also the state each is in, `{states: {<key>: {chain, number}}}`; `&key=` reads one alone |
-| PATCH | `/api/me/drafts` | Saves drafts, at most 50 per request: `{browser, saves: [{key, draft, at, try}]}` → `{saved: {<key>: {isTaken, draft, state}}}`. `at` is the state your edit began at, `null` for none, and `draft: null` empties the draft. If the stored draft has changed since, that save changes nothing and the answer holds the stored one. `{drafts}`, without states, overwrites and answers `204` |
+| GET | `/api/me/drafts` | Your unsent drafts: `{drafts: {<kind>:<id>: value}}` |
+| PATCH | `/api/me/drafts` | Writes drafts by key, `null` removes one: `{drafts}`, at most 50 per request; answers `204` |
 | GET | `/api/me/background-image` | Your background image: `{image, imageId}`, both `null` when there is none |
 | PUT | `/api/me/background-image` | Sets the background image (a PNG, JPEG or WebP data URL up to 1 MiB) or removes it with `null`: `{image}` → `{imageId}` |
 | GET | `/api/me/archived-sessions/groups` | The groups of [Settings › Storage & backup › Archived chats](/settings#archived-chats): `?q=&source=&projectId=&servers=` → `{groups, total, asOf}` |
@@ -810,6 +810,7 @@ All paths below are under `/api/projects/:projectId/organizations`. While the se
 | GET / POST | `/:orgId/tickets` | The board by column, plus files that could not be parsed / creates a ticket |
 | GET / PUT | `/:orgId/tickets/:ticketId` | Ticket detail / updates the ticket |
 | POST | `/:orgId/tickets/:ticketId/move` | `{status, reason?}`; moving into `rejected` needs a reason |
+| POST | `/:orgId/tickets/:ticketId/undo-move` | Takes a move of yours back: `status` is the column it came from, `movedAt` the `at` of its `history` entry. Answers `ticket` and `told`, the employees whose sweep had already listed the move. `409 ticket_changed` when that move is no longer the last thing written into the ticket |
 | POST | `/:orgId/tickets/:ticketId/block` | `{reason, by?}`, where `by` is a ticket id or a principal; the ticket stays in its column |
 | POST | `/:orgId/tickets/:ticketId/unblock` | Clears the block |
 | POST | `/:orgId/tickets/:ticketId/progress` | `{text}`: appends one plain sentence to `## Progress` |
