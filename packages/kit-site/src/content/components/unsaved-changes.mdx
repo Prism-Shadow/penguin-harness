@@ -44,10 +44,17 @@ Give `close` to Cancel too. After a successful save, close the dialog directly.
 Send the draft inside `save`, and return what the server stored:
 
 ```tsx
-await form.save(async (draft) => {
-  const answer = await putSettings(draft)
-  return answer.settings
-})
+import { Button, useFormDraft } from "@prismshadow/penguin-kit"
+
+function SaveName({ stored, put }: { stored: string; put: (name: string) => Promise<{ name: string }> }) {
+  const form = useFormDraft(stored)
+  const save = () => form.save(async (draft) => (await put(draft)).name)
+  return (
+    <Button unchanged={!form.dirty} onClick={save}>
+      Save
+    </Button>
+  )
+}
 ```
 
 The stored value becomes the draft. What the person typed while the save ran stays, as an edit. If the request fails, nothing changes and `save` throws the error.

@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:ef3fa3ace0b9 */}
+{/* en: sha256:0b5de2e39a24 */}
 
 <ComponentPreview name="unsaved-changes-demo" previewClassName="h-48" />
 
@@ -46,10 +46,17 @@ export function AgentDialog({ agent }: { agent: { name: string } }) {
 在 `save` 里发送草稿，并返回服务器存下的值：
 
 ```tsx
-await form.save(async (draft) => {
-  const answer = await putSettings(draft)
-  return answer.settings
-})
+import { Button, useFormDraft } from "@prismshadow/penguin-kit"
+
+function SaveName({ stored, put }: { stored: string; put: (name: string) => Promise<{ name: string }> }) {
+  const form = useFormDraft(stored)
+  const save = () => form.save(async (draft) => (await put(draft)).name)
+  return (
+    <Button unchanged={!form.dirty} onClick={save}>
+      Save
+    </Button>
+  )
+}
 ```
 
 存下的值会成为新的草稿。保存期间用户继续输入的内容会保留，算作修改。请求失败时什么都不变，`save` 会抛出这个错误。
