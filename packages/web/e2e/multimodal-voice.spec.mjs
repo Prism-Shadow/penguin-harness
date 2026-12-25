@@ -191,8 +191,10 @@ test("The model library displays chat audio support without an editable switch",
   await expect(card.getByText("Audio", { exact: true })).toBeVisible();
   await card.getByRole("button", { name: "Gemini 4 Argon", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Model settings", exact: true });
-  await expect(dialog.getByText("Vision", { exact: true })).toBeVisible();
-  await expect(dialog.getByText("Audio", { exact: true })).toBeVisible();
+  // Its tags: the closed Details hold a price that is called Audio too.
+  const tags = dialog.locator('[data-slot="badge"]');
+  await expect(tags.filter({ hasText: /^Vision$/ })).toBeVisible();
+  await expect(tags.filter({ hasText: /^Audio$/ })).toBeVisible();
   await dialog.getByRole("button", { name: "Details" }).click();
   await expect(dialog.getByText("Max output tokens", { exact: true })).toBeVisible();
   await expect(dialog.getByRole("switch", { name: "Audio input" })).toHaveCount(0);
@@ -278,7 +280,8 @@ test("A recording can be heard, cancelled and kept, and only the chosen clips ar
   await record.click();
   await page.getByRole("meter").first().waitFor();
   await page.waitForTimeout(300);
-  await page.getByRole("link", { name: "Models", exact: true }).first().click();
+  // Any page of the sidebar: an app such as Models has a row there only while it is open.
+  await page.getByRole("link", { name: "Agents", exact: true }).click();
   await expect(composer).toHaveCount(0);
   await page.goBack();
   await expect(composer.locator("audio")).toHaveCount(3);
