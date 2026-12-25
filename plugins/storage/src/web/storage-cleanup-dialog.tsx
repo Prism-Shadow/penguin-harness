@@ -29,8 +29,8 @@ import {
   ItemDescription,
   ItemTitle,
   Spinner,
+  toast,
 } from "@prismshadow/penguin-kit";
-import { toastAttention, toastInfo, toastSuccess } from "@prismshadow/penguin-ui";
 import { useStore } from "zustand/react";
 import {
   formatDateTime,
@@ -188,9 +188,9 @@ export function StorageCleanupReview({ openSubPage, kept, foot }: SettingsPagePr
     const failed = result.skipped.filter((s) => s.reason === "failed").length;
     const skipped = result.skipped.length - failed;
     const text = S.storage.temp.summary(result.removed, formatSize(result.bytes), skipped, failed);
-    if (failed > 0) toastAttention(text);
-    else if (result.removed > 0) toastSuccess(text);
-    else toastInfo(text);
+    if (failed > 0) toast.warning(text);
+    else if (result.removed > 0) toast.success(text);
+    else toast.info(text);
     // This review is done: the next one starts from what the server picks then.
     kept.delete(STORE);
     kept.delete(DAYS);

@@ -13,11 +13,11 @@ import {
   isBackgroundImage,
   readBackground,
   shownBackground,
-} from "@prismshadow/penguin-ui/boot";
-import type { BackgroundSettings } from "@prismshadow/penguin-ui/boot";
+} from "@prismshadow/penguin-kit/boot";
+import type { BackgroundSettings } from "@prismshadow/penguin-kit/boot";
 import { subscribeAccountApplied, writeCached } from "../lib/account-sync/cache";
 
-// The keys, the vocabulary and the reader are the shared package's (`@prismshadow/penguin-ui/boot`):
+// The keys, the vocabulary and the reader are the shared package's (`@prismshadow/penguin-kit/boot`):
 // the pre-paint script reads the same store, so a reload paints the image from the first frame.
 export {
   BACKGROUND_MODES,
@@ -25,13 +25,13 @@ export {
   BUILTIN_BACKGROUNDS,
   builtinBackgroundUrl,
   isBackgroundImage,
-} from "@prismshadow/penguin-ui/boot";
+} from "@prismshadow/penguin-kit/boot";
 export type {
   BackgroundMode,
   BackgroundPicture,
   BackgroundPosition,
   BackgroundSettings,
-} from "@prismshadow/penguin-ui/boot";
+} from "@prismshadow/penguin-kit/boot";
 
 export const BACKGROUND_IMAGE_KEY = BACKGROUND_STORAGE_KEYS.image;
 export const BACKGROUND_SETTINGS_KEY = BACKGROUND_STORAGE_KEYS.settings;

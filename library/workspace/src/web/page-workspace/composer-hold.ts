@@ -5,7 +5,7 @@
  * composer stands there, at full strength, over both pages, and goes in the frame that the
  * conversation's own is ready to be seen.
  */
-import { layer } from "@prismshadow/penguin-ui";
+import { layer } from "@prismshadow/penguin-kit/themes";
 import { fadeOut } from "@prismshadow/penguin-kit";
 
 /** The chat page's foot (ComposerFooter), by either of the names it is drawn under. */

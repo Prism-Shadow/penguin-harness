@@ -70,10 +70,11 @@ import {
   EmptyDescription,
   EmptyHeader,
   EmptyMedia,
+  guardLeave,
+  toast,
 } from "@prismshadow/penguin-kit";
 import { ServerIcon } from "kubai-icons-react/line";
 import { PackageIcon, TriangleAlertIcon } from "lucide-react";
-import { guardLeave, toastSuccess, toastError } from "@prismshadow/penguin-ui";
 import { focusControl } from "./settings-anchor";
 import { ConfirmDialog, SettingsCard, SettingsRow, SettingsSection } from "./settings-kit";
 
@@ -289,7 +290,7 @@ export function PluginsSection({
   const configureSourcesWithAi = async (failed: readonly FailedPluginDownload[]) => {
     const request = pluginSourceConfigRequest(failed, projectCtx?.agents ?? []);
     if (request === null) {
-      toastError(S.plugins.installModel.configureWithAiNoAgent);
+      toast.error(S.plugins.installModel.configureWithAiNoAgent);
       return;
     }
     if (onCloseDialog !== undefined) {
@@ -419,7 +420,7 @@ export function PluginsSection({
       const res = await api.adminRunPluginConfigAction({ name: entry.name, action }, machine);
       setEntries(res.plugins);
       const message = localized(res.message, res.messageZh) ?? res.message;
-      if (res.ok) toastSuccess(message);
+      if (res.ok) toast.success(message);
       else
         toastFailure(
           toldFailure(message, {

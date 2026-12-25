@@ -79,7 +79,9 @@ describe("interactive cards (d7 K1-06, DM)", () => {
   })
 
   it("gives Card, a stretched EntityCard and an interactive Item one recipe", () => {
-    expect(css).toMatch(/\.pk-card\[data-interactive\], \.pk-entity-card:has\(\.pk-entity-card-link\), \.pk-item\[data-interactive\] \{\n\s*@apply relative shadow-none /)
+    expect(css).toMatch(/\.pk-card\[data-interactive\], \.pk-entity-card:has\(\.pk-entity-card-link\), \.pk-item\[data-interactive\] \{\n\s*@apply relative shadow-none;/)
+    // Its ring is the one of the shared rule at the top of the sheet.
+    expect(css).toMatch(/\.pk-card\[data-interactive\]:has\(:focus-visible\),\n\s*\.pk-entity-card:has\(\.pk-entity-card-link\):has\(:focus-visible\),\n\s*\.pk-item\[data-interactive\]:has\(:focus-visible\) \{\n\s*@apply ring-2 ring-ring;/)
     expect(css).not.toMatch(/\.pk-entity-card:has\(\.pk-entity-card-link\) \{\n\s*@apply hover:bg-muted/)
   })
 })

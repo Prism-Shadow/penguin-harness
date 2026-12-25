@@ -127,7 +127,7 @@ export const KEY_RULES: readonly KeyRule[] = [
     kind: "exact",
     key: "penguin.sidebarClarity",
     scope: "browser",
-    why: "How much of the desktop shows through the sidebar on this Mac (the key lives in @prismshadow/penguin-ui/boot); pure appearance, not kept in the account.",
+    why: "How much of the desktop shows through the sidebar on this Mac (the key lives in @prismshadow/penguin-kit/boot); pure appearance, not kept in the account.",
   },
   {
     kind: "exact",
@@ -145,7 +145,7 @@ export const KEY_RULES: readonly KeyRule[] = [
     kind: "exact",
     key: "penguin.themeId",
     scope: "browser",
-    why: "Which theme renders the app (the key lives in @prismshadow/penguin-ui/boot); pure appearance.",
+    why: "Which theme renders the app (the key lives in @prismshadow/penguin-kit/boot); pure appearance.",
   },
   {
     kind: "family",

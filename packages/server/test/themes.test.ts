@@ -80,11 +80,11 @@ const PACK_MANIFEST = {
     display: "MiSans",
   },
 };
-/** The UI package's Frost: the base pack every served build carries. */
-const FROST_DIR = path.resolve(import.meta.dirname, "../../ui/src/themes/modern");
+/** The kit's Frost: the base pack every served build carries. */
+const FROST_DIR = path.resolve(import.meta.dirname, "../../kit/src/themes/modern");
 
 /**
- * A served build's files carrying Frost's sources, as the UI package's Vite plugin writes them
+ * A served build's files carrying Frost's sources, as the kit's Vite plugin writes them
  * (Frost has no fonts of its own, so its fonts.json maps none): the contract an import is checked
  * against, and the Frost an export hands out.
  */

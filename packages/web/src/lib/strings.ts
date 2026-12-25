@@ -10,7 +10,7 @@
  * label/sentence or in a proper name (Agent State). zh says "Agent" too, spaced from Chinese
  * (docs/ui-rewrite/glossary.md, D1), on every surface: never 「智能体」.
  */
-import type { AccentChoice } from "@prismshadow/penguin-ui/boot";
+import type { AccentChoice } from "@prismshadow/penguin-kit/boot";
 import type { ThinkingLevelName } from "@prismshadow/penguin-core/interfaces";
 import type { PeakWindows } from "./peak-windows";
 import type { ProtocolClientType } from "./protocol-client-types";
