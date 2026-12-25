@@ -55,7 +55,6 @@ const OSC_COLOR_QUERY_RESPONSES = new Map<number, string>([
 ]);
 
 /**
- * @pinnedKey "@prismshadow/penguin-server#TerminalExitInfo"
  */
 export interface TerminalExitInfo {
   exitCode: number;
@@ -146,7 +145,6 @@ function shellNotice(notice: TerminalNotice | null): ShellNotice | null {
 }
 
 /**
- * @pinnedKey "@prismshadow/penguin-server#TerminalSessionInfo"
  */
 export interface TerminalSessionInfo {
   id: string;

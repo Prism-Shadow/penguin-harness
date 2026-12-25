@@ -19,7 +19,7 @@
   "dependencies": {
     "@penguinharness/agent-company": "workspace:*",
     "@penguinharness/agent-development": "workspace:*",
-    "@penguinharness/agent-state-git": "workspace:*",
+    "@penguinharness/agent-state-gix": "workspace:*",
     "@penguinharness/backup": "workspace:*",
     "@penguinharness/browser-automation": "workspace:*",
     "@penguinharness/computer-use": "workspace:*",
@@ -33,7 +33,8 @@
     "@penguinharness/storage": "workspace:*",
     "@penguinharness/task-manager": "workspace:*",
     "@penguinharness/trace-lookup": "workspace:*",
-    "@penguinharness/use-bento-slides": "workspace:*"
+    "@penguinharness/use-bento-slides": "workspace:*",
+    "fs-native-extensions": "1.6.0"
   },
   "devDependencies": {
     "@penguinharness/a2ui": "https://github.com/Prism-Shadow/penguin-harness-apps/releases/download/v2026.11.25/a2ui-0.2.19.tgz",

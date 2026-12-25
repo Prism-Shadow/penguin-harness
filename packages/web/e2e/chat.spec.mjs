@@ -1,5 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { provisionAndLogin } from "./auth.mjs";
+import { setAccountPrefs } from "./account-prefs.mjs";
 
 const BASE = process.env.BASE_URL;
 const MOCK = process.env.MOCK_URL;
@@ -9,6 +10,7 @@ const P = "password123";
 test("chat + tool approval + stats/cost/copy + traces + files", async ({ page }) => {
   // --- seed via API (cookies land in the browser context) ---
   await provisionAndLogin(page.request, U, P);
+  await setAccountPrefs(page.request, { activityDisplayMode: "standard", currency: "USD" });
 
   const projects = await (await page.request.get(`${BASE}/api/projects`)).json();
   const projectId = projects.projects[0].projectId;

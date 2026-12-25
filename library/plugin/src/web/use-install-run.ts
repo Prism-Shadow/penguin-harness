@@ -327,36 +327,32 @@ export function useInstallRun(io: InstallRunIo) {
             for (const s of all) mark(s.key, "done");
             break;
           }
-          const remote = latest.current.remote;
-          if (!remote && agentsAfter && !latest.current.libraryReady) {
-            note(S.plugins.run.log.waitLibrary);
-            await until(
-              () => latest.current.libraryReady || cancelRequested.current,
-              LIBRARY_WAIT_MS,
-              latest.current.refreshLibrary,
-            ).catch(() => {
-              throw new StepFailed(said(S.plugins.run.libraryTimeout));
-            });
-            if (!cancelRequested.current) note(S.plugins.run.log.libraryRead);
-          }
           for (const s of serverSteps) mark(s.key, "done");
           i = all.indexOf(serverSteps[serverSteps.length - 1]!);
           continue;
         }
         mark(step.key, "current");
         stoppedAt.current = step.key;
-        if (step.kind === "machineLibrary") {
+        // Reading the local library is a prerequisite of the Agent write. A timeout must
+        // leave the successful download done, both for Retry and for a cancel's rollback.
+        const machine = step.kind === "machineLibrary";
+        const needsLibrary = step.kind === "agent" || step.kind === "newAgent";
+        if (machine || (needsLibrary && !latest.current.remote && !latest.current.libraryReady)) {
           note(S.plugins.run.log.waitLibrary);
+          if (retry && !latest.current.libraryReady) latest.current.refreshLibrary?.();
           await until(
             () => latest.current.libraryReady || cancelRequested.current,
-            MACHINE_LIBRARY_WAIT_MS,
-            latest.current.refreshLibrary,
+            machine ? MACHINE_LIBRARY_WAIT_MS : LIBRARY_WAIT_MS,
+            () => latest.current.refreshLibrary?.(),
           ).catch(() => {
-            throw new StepFailed(said(S.plugins.run.machineTimeout));
+            throw new StepFailed(
+              said(machine ? S.plugins.run.machineTimeout : S.plugins.run.libraryTimeout),
+            );
           });
           checkCancel();
           note(S.plugins.run.log.libraryRead);
-        } else if (step.kind === "agent") {
+        }
+        if (step.kind === "agent") {
           const target = step.target ?? "";
           const name = latest.current.nameOf(target);
           note(S.plugins.run.log.agentStart(name));

@@ -4,16 +4,13 @@
  * preset while the switch is on and unconfined while it is off, and the card reports whether
  * this OS has a sandbox backend.
  */
-import fs from "node:fs/promises";
-import os from "node:os";
-import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { parseManifest } from "@prismshadow/penguin-core/kernel";
 import type { ModuleDef } from "@prismshadow/penguin-core/kernel";
 import type { PluginConfigEntry, PluginConfigResponse, SessionSandbox } from "../src/api/types.js";
 import { PluginHost } from "@prismshadow/penguin-library-plugin/host";
 import type { SandboxService } from "@prismshadow/penguin-library-sandbox/service";
-import { apiClient, createTestApp, loginAdmin, provisionUser } from "./helpers.js";
+import { apiClient, createTestApp, loginAdmin, provisionUser, restartTestApp } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 
 /** What the server defaults to on this OS; Linux offers sandbox-dsh (Landlock) beside bubblewrap. */
@@ -68,12 +65,7 @@ afterEach(async () => {
   for (const t of apps.splice(0)) await t.cleanup();
 });
 
-async function boot(opts: { plugins?: PluginHost; dbPath?: string } = {}) {
-  const t = await createTestApp({
-    ...(opts.plugins ? { plugins: opts.plugins } : {}),
-    ...(opts.dbPath ? { config: { dbPath: opts.dbPath } } : {}),
-  });
-  apps.push(t);
+async function attach(t: TestApp) {
   const admin = apiClient(t.app, (await loginAdmin(t.app)).cookie);
   const sandbox = t.deps.tree.api<SandboxService>("SandboxModule", "sandbox");
   await sandbox.whenReady();
@@ -86,6 +78,12 @@ async function boot(opts: { plugins?: PluginHost; dbPath?: string } = {}) {
     t.deps.serverSettingsRepo.set("plugin-config:sandbox", JSON.stringify(doc));
   const onDisk = () => JSON.parse(t.deps.serverSettingsRepo.get("plugin-config:sandbox")!) as Doc;
   return { t, sandbox, card, save, store, onDisk };
+}
+
+async function boot(opts: { plugins?: PluginHost; durableDatabase?: boolean } = {}) {
+  const t = await createTestApp(opts);
+  apps.push(t);
+  return attach(t);
 }
 
 /** A member's Project with a model, and the calls a composer makes in it. */
@@ -125,22 +123,15 @@ describe("the sandbox switch", () => {
   ])(
     "reads pre-switch settings %j as on=%s, applies them, and leaves the disk alone",
     async (doc, on, applied) => {
-      const dir = await fs.mkdtemp(path.join(os.tmpdir(), "penguin-sandbox-switch-"));
-      try {
-        const dbPath = path.join(dir, "web.db");
-        const first = await boot({ plugins: fakeBackend(), dbPath });
-        first.store(doc);
-        await apps.pop()!.cleanup();
-        const next = await boot({ plugins: fakeBackend(), dbPath });
-        expect((await next.card()).values.enabled).toBe(on);
-        expect(next.sandbox.currentSettings()).toEqual(applied);
-        expect(next.t.deps.serverSettingsRepo.get("plugin-config:sandbox")).toBe(
-          JSON.stringify(doc),
-        );
-      } finally {
-        for (const t of apps.splice(0)) await t.cleanup();
-        await fs.rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
-      }
+      const first = await boot({ plugins: fakeBackend(), durableDatabase: true });
+      first.store(doc);
+      apps.pop();
+      const restarted = await restartTestApp(first.t, { plugins: fakeBackend() });
+      apps.push(restarted);
+      const next = await attach(restarted);
+      expect((await next.card()).values.enabled).toBe(on);
+      expect(next.sandbox.currentSettings()).toEqual(applied);
+      expect(next.t.deps.serverSettingsRepo.get("plugin-config:sandbox")).toBe(JSON.stringify(doc));
     },
   );
 

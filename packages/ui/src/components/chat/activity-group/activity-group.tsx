@@ -85,7 +85,7 @@ const TITLE_INK: Readonly<Record<ActivityMark["state"], string>> = {
   error: "text-tone-danger-fg",
 };
 
-export const DEFAULT_ACTIVITY_DISPLAY_MODE = "standard";
+export const DEFAULT_ACTIVITY_DISPLAY_MODE = "compact";
 export type ActivityDisplayMode = "standard" | "expanded" | "compact";
 
 export interface ActivityStepSummary {
@@ -252,7 +252,8 @@ export function ActivityGroup({
   const hookState = activityState(state);
   const running = hookState === "running";
   const inFlight = stepRunning ?? state === "running";
-  const displayMode = stepNavigation ? preference : DEFAULT_ACTIVITY_DISPLAY_MODE;
+  // Only work groups follow the reasoning preference. Other activities open while running.
+  const displayMode = stepNavigation ? preference : "standard";
   const [view, setView] = useState(() => initialReadingState(displayMode));
   // A preference change applies the new defaults before React commits the next frame.
   if (view.mode !== displayMode) setView(initialReadingState(displayMode));

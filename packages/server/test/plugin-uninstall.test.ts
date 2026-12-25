@@ -43,8 +43,8 @@ import type { TestApp } from "./helpers.js";
 import { contentTable, writePrefixPackage } from "./plugin-fixtures.js";
 
 const PROJECT = "owner_u-uninstall";
-const HOST_KEY = "@prismshadow/penguin-server#WorkbenchHost";
-const MAIN_KEY = "@prismshadow/penguin-server#WorkbenchMain";
+const HOST_KEY = "penguin#WorkbenchHost";
+const MAIN_KEY = "penguin#WorkbenchMain";
 const VERSION = "2026.11.05.1";
 
 const skill = (name: string) =>

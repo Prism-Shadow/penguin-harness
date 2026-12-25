@@ -12,7 +12,7 @@
  * - While the measure is on its way (`folders` null), a line says so; confirming meanwhile keeps
  *   the data, which is the default.
  */
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import type {
   PluginDataFolder,
   PluginHoldersResponse,
@@ -67,12 +67,20 @@ export function KeptPluginData({
           <p>{S.agentPlugins.keptDataTitle}</p>
           <ul className="space-y-1 text-xs">
             {folders.map((f) => (
-              <li key={f.workbench} className="break-all">
-                {S.agentPlugins.keptDataLine(f.workbench, f.path, pluginDataSize(f))}
+              <li key={f.workbench} className="wrap-anywhere">
+                {S.agentPlugins.keptDataLine(f.workbench, pluginDataSize(f))}
+                <bdi className="block" dir="ltr">
+                  {f.path.split(/(?<=[/\\])/).map((part, index) => (
+                    <Fragment key={index}>
+                      {index > 0 && <wbr />}
+                      {part}
+                    </Fragment>
+                  ))}
+                </bdi>
               </li>
             ))}
           </ul>
-          <p className="text-xs">{S.agentPlugins.keptDataNote}</p>
+          <p className="text-balance text-xs">{S.agentPlugins.keptDataNote}</p>
         </>
       )}
       <Checkbox

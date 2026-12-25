@@ -1,8 +1,7 @@
 /**
  * A showcase grid's cards / list switch: two flat icon buttons side by side — four squares for
  * the cards, squares with lines of text beside them for the list. The current one is pressed and
- * in the body's ink; the other is in the muted ink and deepens on hover. Neither has a box at
- * rest or on hover, like every icon-only control here.
+ * has solid tiles. The other stays outlined, even when its ink deepens on hover.
  *
  * Each button names itself (`aria-label`) and shows the same words on hover; the group names
  * what it switches. The marks are the registry's `layoutGrid` and `layoutList` in their line
@@ -59,7 +58,7 @@ export function ShowcaseLayoutToggle({
               if (layout !== value) onChange(layout);
             }}
           >
-            <ShowcaseMark d={glyph} />
+            <ShowcaseMark d={glyph} filled={value === layout} />
           </button>
         );
       })}

@@ -7,6 +7,7 @@
  *   not written its file; approving it executes the command and completes the reply.
  * - Given a completed conversation, when it reloads and receives a follow-up, history appears
  *   once and the new turn completes instead of becoming stranded (the #89 regression).
+ * - Work starts in Compact. A saved display choice survives reopening the turn in another theme.
  * - Work displays share the count and elapsed time, including after a completed turn is reopened.
  * - A skewed browser clock measures live thinking and resumes it across a mid-thought reload.
  * - Given a Compact run waiting on an approval, its line opens by itself with Allow and Deny.
@@ -26,7 +27,7 @@ test.use({ actionTimeout: 10_000 });
 
 async function createSession(page, userId, approvalMode = "always-ask", themeId = null) {
   await provisionAndLogin(page.request, userId, PASSWORD);
-  await setAccountPrefs(page.request, { themeId });
+  await setAccountPrefs(page.request, { themeId, activityDisplayMode: null });
   const projects = await page.request.get(`${BASE}/api/projects`);
   expect(projects.ok(), await projects.text()).toBeTruthy();
   const projectId = (await projects.json()).projects[0].projectId;
@@ -82,10 +83,15 @@ test("a pending tool survives reload and writes only after approval", async ({ p
   await send(page, "files rewrite test printf smoke-approved > smoke-approved.txt");
   const allow = page.getByRole("button", { name: "允许", exact: true });
   await expect(allow).toBeVisible();
+  const pendingGroup = page.locator("[data-step-view]").filter({ has: allow });
+  const header = pendingGroup.locator("[data-group-header]");
+  await expect(pendingGroup).toHaveAttribute("data-step-view", "compact");
+  await expect(header).toHaveAttribute("aria-expanded", "true");
   expect((await page.request.get(fileUrl)).status()).toBe(404);
 
   await page.reload();
   await expect(allow).toBeVisible();
+  await expect(header).toHaveAttribute("aria-expanded", "true");
   expect((await page.request.get(fileUrl)).status()).toBe(404);
   await allow.click();
   await expect(page.getByText("The file was rewritten.", { exact: true })).toBeVisible();
@@ -153,7 +159,8 @@ test("the account's display setting changes saved history and survives a differe
 
   const group = activityRoot(page),
     rows = activityRows(group);
-  // A new account starts in Standard on every theme, including Doodle.
+  await expect(group).toHaveAttribute("data-step-view", "compact");
+  await expect(rows).toHaveCount(0);
   await openSteps(group);
   await expect(rows).toHaveCount(4);
   await expectFoldedBodies(group);
@@ -176,8 +183,16 @@ test("the account's display setting changes saved history and survives a differe
   await rows.last().locator("button[aria-expanded]").first().click();
   await expect(rows.getByText("entry 2", { exact: true })).toBeVisible();
 
+  await changeActivityDisplay(page, userId, "标准");
+  await expect
+    .poll(
+      async () =>
+        (await (await page.request.get(`${BASE}/api/me/prefs`)).json()).prefs.activityDisplayMode,
+    )
+    .toBe("standard");
   await setAccountPrefs(page.request, { themeId: "github" });
   await page.reload();
+  await expect(group).toHaveAttribute("data-step-view", "standard");
   await expect(count).toHaveText("2 步");
   await expect(rows).toHaveCount(0);
   await expect(page.getByText("Both tools finished.", { exact: true })).toHaveCount(1);

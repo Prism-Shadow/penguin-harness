@@ -32,11 +32,12 @@ export interface StepLineStep {
 }
 
 /** Each step's mark, drawn in a box of one size so the names line up whatever the mark. */
-function StepMark({ step }: { step: StepLineStep }) {
+function StepMark({ step, checklist }: { step: StepLineStep; checklist: boolean }) {
   switch (step.state) {
     case "done":
       return <GlyphIcon d={ICONS.check} size={ICON_SIZE.rowLead} className="text-fg-subtle" />;
     case "current":
+      if (checklist) return <Dot tone="success" size="md" />;
       return (
         <Spinner
           size="sm"
@@ -66,14 +67,20 @@ const STEP_INK: Record<StepLineState, string> = {
 
 export interface StepLineProps {
   steps: readonly StepLineStep[];
+  /** Use a still, more spacious checklist when a separate indicator already shows activity. */
+  variant?: "default" | "checklist";
   /** The list's accessible name: what the steps are of. */
   label?: string;
   className?: string;
 }
 
-export function StepLine({ steps, label, className = "" }: StepLineProps) {
+export function StepLine({ steps, label, variant = "default", className = "" }: StepLineProps) {
+  const checklist = variant === "checklist";
   return (
-    <ol aria-label={label} className={`space-y-1.5 text-sm ${className}`}>
+    <ol
+      aria-label={label}
+      className={`${checklist ? "space-y-3" : "space-y-1.5"} text-sm ${className}`}
+    >
       {steps.map((step) => (
         <li
           key={step.key}
@@ -81,18 +88,24 @@ export function StepLine({ steps, label, className = "" }: StepLineProps) {
           data-state={step.state}
           aria-current={step.state === "current" ? "step" : undefined}
         >
-          <div className="flex items-center gap-2">
+          <div
+            className={`flex items-center gap-2 ${checklist && step.state === "current" ? "font-semibold" : ""}`}
+          >
             <span
               style={{ width: ICON_SIZE.rowLead, height: ICON_SIZE.rowLead }}
               className="inline-flex shrink-0 items-center justify-center"
             >
-              <StepMark step={step} />
+              <StepMark step={step} checklist={checklist} />
             </span>
             <span className={`min-w-0 flex-1 break-words ${STEP_INK[step.state]}`}>
               {step.name}
             </span>
             {step.aside !== undefined && step.aside !== null && (
-              <span className="shrink-0 text-xs tabular-nums text-fg-muted">{step.aside}</span>
+              <span
+                className={`shrink-0 tabular-nums ${checklist && step.state === "current" ? "text-fg" : "text-xs text-fg-muted"}`}
+              >
+                {step.aside}
+              </span>
             )}
           </div>
           {step.detail !== undefined && step.detail !== null && (

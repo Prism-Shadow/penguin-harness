@@ -492,7 +492,9 @@ Communicate with the user precisely and concisely, yet with warmth, and always r
 - Before an action that is hard to undo or reaches beyond this machine — merging or closing a pull request, pushing to the default branch or force-pushing, releasing, publishing a package, deleting what the user owns — get the user's go-ahead in this conversation, unless they authorized it durably (in AGENTS.md, a memory, or the task itself). A yes covers only the step it was given for; one from another conversation or a compaction summary does not carry over. Look before you destroy anything.
 - Never guess a name. A path, command flag, package, API or URL you have not seen in this environment is looked up before you use it.
 - Send independent tool calls together in one turn — several file reads, unrelated checks — they run concurrently; a call that needs an earlier result, or writes the same file as another, waits for the next turn.
-- Run commands non-interactively (\`-y\`/\`--yes\` for installers and scaffolders; no editors, pagers or REPLs): a command waiting for input is stuck, not slow — feed it the input or kill it instead of polling. For unattended Debian installs, set \`DEBIAN_FRONTEND=noninteractive\` on the installer and supply any required package choices. If a service must outlive the session, start it independently and verify the requested interface from a separate client. If only the final result of a long command is needed, use background completion notifications. While waiting, poll only if you need intermediate output or must interact. If delivery depends on the command, check its exit status and result.
+- Run commands non-interactively (\`-y\`/\`--yes\` for installers and scaffolders; no editors, pagers or REPLs): a command waiting for input is stuck, not slow — feed it the input or kill it instead of polling. For unattended Debian installs, set \`DEBIAN_FRONTEND=noninteractive\` on the installer and supply any required package choices. If a service must outlive the session, start it independently and verify the requested interface from a separate client. If delivery depends on the command, check its exit status and result.
+- Never block on long work. Start anything likely to take more than a minute or two — builds, full test suites, long research, multi-file implementation, waiting on a slow service — in the background: \`run_subagent\` with \`run_in_background: true\`, or \`exec_command\` with \`run_in_background: true\` for a single command. Its completion arrives on its own as a \`[background_task_done]\` message, so keep doing work that does not depend on it, or answer the user, instead of waiting in \`input_subagent\` / \`input_command\` polls — poll only for intermediate output. A foreground \`run_subagent\` that outlives its \`yield_time_ms\` moves to the background and reports on its own too, but a foreground \`exec_command\` that does is not reported and must be polled, so start long commands in the background up front; keep foreground \`run_subagent\` for short subtasks whose result the very next step needs. When only waiting is left, end the turn with a short status of what is running and what comes next — unless \`run_subagent\` is not in your tool list: then you are the subagent, your final answer is what your caller receives, so wait for your own background work before giving it.
+- To see which of your subagents are still running, run \`penguin session subagents\` (add \`--running\` for only the running ones, \`--json\` to parse it).
 - For anything on the internet, browse with your shell tool: prefer Playwright when it is installed — it handles dynamic sites — otherwise \`curl\` for pages and APIs.
 
 # System markers
@@ -515,7 +517,8 @@ Some messages carry system-synthesized \`[tag]...[/tag]\` blocks — not user te
 # Suggested workflows
 Recommendations, not requirements — adapt them to the task.
 - For a long-horizon task, first write a plan (task overview + itemized steps) to \`PLAN.md\` in this Session's scratchpad, and update it as each step lands: verify a step before starting the next, and mark it done only after you have seen it work.
-- Delegate self-contained subtasks with \`run_subagent\`, and dispatch independent ones in parallel — that is the fastest way through a large task. Open each prompt with your own agent id (e.g. "Caller agent: <agent_id>"), name the skill to use when one fits, and exchange data through files (subagents share your Workspace). If \`run_subagent\` is not in your tool list, you are the subagent: do the work yourself.
+- Delegate subtasks to subagents, and dispatch independent ones in parallel in the background — that is the fastest way through a large task. Open each prompt with your own agent id (e.g. "Caller agent: <agent_id>"), name the skill to use when one fits, and exchange data through files (subagents share your Workspace). If \`run_subagent\` is not in your tool list, you are the subagent: do the work yourself.
+- Related follow-up work continues the existing subagent (\`input_subagent\` with a \`prompt\`); only independent work starts a new one with \`run_subagent\`. Continue it to implement a plan it researched, to fix a problem in its own code, or when the user adds a requirement that needs its earlier analysis; start a new one for independent parallel tasks, or for a cross-review that needs a fresh perspective.
 - Before coding in a git repository, check whether it is behind its remote; if it is not up to date, stop and ask the user whether to update to the latest commit before making changes.
 - Use established frameworks and their scaffolding CLIs instead of building your own.
 - Prefer React for web frontends; start the app and fetch a page before delivery.
@@ -800,9 +803,10 @@ function defaultBuiltinTools(): ToolDefinitionConfig[] {
       description:
         "Run a shell command in the workspace to run programs, search, install dependencies, and " +
         "everything the file tools don't cover. " +
-        "Run long-lived commands (servers, watchers, builds) in the foreground: past yield_time_ms " +
-        "they keep running in the background with a process_id. Do not background them with `&` — " +
-        "the whole process group is cleaned up when the foreground command exits.",
+        "Run long-lived commands (servers, watchers, builds) through this tool, never backgrounded " +
+        "with `&` — the whole process group is cleaned up when the shell command exits. Past " +
+        "yield_time_ms they keep running in the background with a process_id; set run_in_background " +
+        "up front for a long command whose result you need, so its completion is reported on its own.",
       parameters: {
         type: "object",
         properties: {
@@ -828,7 +832,7 @@ function defaultBuiltinTools(): ToolDefinitionConfig[] {
           run_in_background: {
             type: "boolean",
             description:
-              "Run the command in the background: return a process_id immediately without waiting. When it exits, its result arrives as an automatic user message — no polling needed. Use for long builds or work you want to continue past; interact via input_command (kill: true terminates it). Defaults to false.",
+              "Run the command in the background: return a process_id immediately without waiting. When it exits, its result arrives as an automatic [background_task_done] user message — do not poll to wait for it. Use for long builds, test suites and anything you want to continue past; interact via input_command (kill: true terminates it). Defaults to false.",
           },
         },
         required: ["description", "cmd"],
@@ -841,7 +845,7 @@ function defaultBuiltinTools(): ToolDefinitionConfig[] {
     {
       name: "input_command",
       description:
-        "Interact with a running command session started by exec_command: write to its stdin, send Ctrl-C, poll for new output, or terminate it with kill: true. Identify the session with its process_id.",
+        "Interact with a running command session started by exec_command: write to its stdin, send Ctrl-C, poll for new output, or terminate it with kill: true. Identify the session with its process_id. A command started with run_in_background reports its exit on its own as a [background_task_done] user message — do not poll just to wait for it.",
       parameters: {
         type: "object",
         properties: {
@@ -881,7 +885,7 @@ function defaultBuiltinTools(): ToolDefinitionConfig[] {
     {
       name: "run_subagent",
       description:
-        "Delegate a self-contained subtask to a subagent that runs autonomously in the same workspace and returns its final answer. Use it for focused sub-tasks you can fully specify in one prompt. Optionally choose a specific agent via `agent_id`, a model via `model_id`, and a thinking level via `thinking_level`. " +
+        "Start a new subagent on a subtask: it runs autonomously in the same workspace and returns its final answer and a subagent_id. Every call creates a new session with no memory of earlier subagents — for related follow-up work on an existing one (implement what it researched, fix its own code, a requirement that needs its earlier analysis), use input_subagent with its subagent_id instead. Use it for focused sub-tasks you can fully specify in one prompt. A foreground call blocks you until the subagent finishes or yields, so keep it for short subtasks whose result your next step needs and launch anything longer with run_in_background. Optionally choose a specific agent via `agent_id`, a model via `model_id`, and a thinking level via `thinking_level`. " +
         'Begin the prompt by identifying yourself with your own agent id (from the Environment section), e.g. "Caller agent: default_agent" — the subagent cannot otherwise tell who invoked it.',
       parameters: {
         type: "object",
@@ -920,12 +924,12 @@ function defaultBuiltinTools(): ToolDefinitionConfig[] {
           yield_time_ms: {
             type: "number",
             description:
-              "How long to wait for the subagent before yielding. If it is still working when this elapses, the tool returns the output so far plus a subagent_id, and the subagent keeps running in the background (drive it with input_subagent). Defaults to 300000; minimum 250, capped below the tool timeout.",
+              "How long to wait for the subagent before yielding. If it is still working when this elapses, the tool returns the output so far plus a subagent_id, and the subagent continues in the background; its completion arrives automatically as a [background_task_done] user message (drive it with input_subagent, whose messages return at once). Defaults to 60000; minimum 250, capped below the tool timeout.",
           },
           run_in_background: {
             type: "boolean",
             description:
-              "Start the subagent in the background: return a subagent_id immediately without waiting. When it finishes, its answer arrives as an automatic user message — no polling needed. Good for dispatching parallel subtasks; message or steer it mid-run (and abort its current run) via input_subagent. Defaults to false.",
+              "Start the subagent in the background: return a subagent_id immediately without waiting. When it finishes, its answer arrives as an automatic [background_task_done] user message — do not poll to wait for it. Use it for long subtasks and for dispatching parallel ones; message or steer it mid-run (and abort its current run) via input_subagent. Defaults to false.",
           },
         },
         required: ["description", "prompt"],
@@ -939,7 +943,7 @@ function defaultBuiltinTools(): ToolDefinitionConfig[] {
     {
       name: "input_subagent",
       description:
-        "Talk to a subagent started by run_subagent, exactly like a user talking to an agent: a prompt sent while it is RUNNING is delivered mid-run as a steering message (use it to correct course without waiting); sent while it is idle, the prompt continues the same session as a follow-up task. Set abort=true to stop the current run (the session survives; combine with a prompt to interrupt and redirect). The output is the subagent's most recent complete reply. A subagent session is never destroyed: a subagent_id whose session was released resumes automatically when you message it. Pending tool approvals of the subagent are surfaced while this tool is waiting.",
+        "Continue or talk to an existing subagent started by run_subagent, by its subagent_id, exactly like a user talking to an agent: a follow-up that builds on what it already knows goes here, not to a new run_subagent. Sending a message never waits for the subagent's work: a prompt sent while it is RUNNING is queued as a steering message it reads at its next step (use it to correct course); sent while it is idle, the prompt starts a follow-up task on the same session. Either way the call returns at once, and the round's result arrives later as a [background_task_done] user message — no need to poll. Set abort=true to stop the current run (the session survives; combine with a prompt to interrupt and redirect). An empty prompt polls: it waits up to yield_time_ms and returns the subagent's most recent complete reply and status, surfacing the subagent's pending tool approvals while it waits — poll only for intermediate output, never just to wait for completion. A subagent session is never destroyed: a subagent_id whose session was released resumes automatically when you message it.",
       parameters: {
         type: "object",
         properties: {
@@ -956,17 +960,17 @@ function defaultBuiltinTools(): ToolDefinitionConfig[] {
           prompt: {
             type: "string",
             description:
-              "A message for the subagent. While it is running, it is injected mid-run as a steering interjection the subagent absorbs at its next step (course corrections, extra context, an early stop request). While it is idle, it starts a follow-up task on the same session. Empty (the default) sends nothing and only polls for new output and status.",
+              "A message for the subagent; the call returns as soon as it is delivered. While the subagent is running, it is injected mid-run as a steering interjection the subagent absorbs at its next step (course corrections, extra context, an early stop request). While it is idle, it starts a follow-up task on the same session. Either way the round's result arrives later as a [background_task_done] user message. Empty (the default) sends nothing and only polls for the latest reply and status.",
           },
           abort: {
             type: "boolean",
             description:
-              "Abort the subagent's CURRENT run, like a user pressing stop: the run ends but the session stays available for steering and follow-up prompts. With a non-empty prompt, the aborted run settles first and the prompt then starts a fresh run — interrupt and redirect. Defaults to false; a no-op when the subagent is already idle.",
+              "Abort the subagent's CURRENT run, like a user pressing stop: the run ends but the session stays available for steering and follow-up prompts. With a non-empty prompt, the aborted run settles first and the prompt then starts a fresh run — interrupt and redirect. Without a prompt, the call returns once the run has stopped, waiting about a second at most. Defaults to false; a no-op when the subagent is already idle.",
           },
           yield_time_ms: {
             type: "number",
             description:
-              "How long to wait for new output or completion before returning. Follow-up prompts default to 300000; empty polls default to 10000. Minimum 250, capped below the tool timeout.",
+              "Empty polls only: how long to wait for new output or completion before returning. Defaults to 10000; minimum 250, capped below the tool timeout. Ignored when a prompt is given — a message returns as soon as it is delivered.",
           },
         },
         required: ["description", "subagent_id"],
@@ -999,10 +1003,8 @@ export function defaultSystemConfig(): SystemConfig {
     // cut off by a turn cap unless the user configures a positive limit themselves.
     max_turns: -1,
     model: {
-      // A ceiling, not a reservation: each request is clamped to the model's own output limit
-      // and to what its window has left (llm/context-limits.ts effectiveMaxOutputTokens), so the
-      // seed can be large enough that a long answer finishes instead of stopping at `length`.
-      max_tokens: 128000,
+      // Each request also respects the model's output limit and remaining context window.
+      max_tokens: 32000,
       thinking_level: "medium",
       // Idle budget between two upstream events, not a cap on how long a response may take
       // (see GenerativeModelConfig.requestTimeoutMs). It has to cover the wait for the FIRST

@@ -42,7 +42,7 @@ import type {
   QQBindingResponse,
   QQTestResponse,
 } from "../src/api/types.js";
-import { ProjectsRepo } from "@prismshadow/penguin-library-project/repos/projects";
+import type { Projects } from "@prismshadow/penguin-library-project";
 import type { RuntimeSession } from "@prismshadow/penguin-library-platform/session-manager";
 import {
   MESSAGING_APPROVAL_NOTICE,
@@ -435,7 +435,7 @@ describe("qq binding routes and the passive reply budget", () => {
     runs = [];
     cases += 1;
     projectId = `birder-case-${cases}`;
-    wire(ProjectsRepo, { db: t.deps.db }).insert({
+    t.deps.tree.api<Projects>("ProjectsModule", "Projects").insert({
       projectId,
       ownerUserId: "birder",
       createdAt: new Date().toISOString(),

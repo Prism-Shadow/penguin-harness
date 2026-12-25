@@ -3,6 +3,7 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import type ts from "typescript";
 import { UsageError } from "../kit-context.js";
+import { namespaceForPackage } from "./namespace.js";
 import type { NameResolvers, Ts } from "./types.js";
 
 /**
@@ -124,57 +125,29 @@ export function createNameResolvers(): NameResolvers {
     }
   }
 
-  /** module name for a source file: nearest module.json's name, else nearest package.json's name. */
-  const moduleNameCache = new Map<string, string>();
-  function moduleNameOf(fileName: string): string {
-    let dir = path.dirname(fileName);
-    if (moduleNameCache.has(dir)) return moduleNameCache.get(dir)!;
-    const start = dir;
-    for (;;) {
-      // A module's name is the `name` of the defineModule({...}) literal in its module.ts;
-      // a plugin package's classes are keyed by the package name (the table it ships is
-      // generated over its own tsconfig, so the key only has to agree within it).
-      const mts = path.join(dir, "module.ts");
-      if (fs.existsSync(mts)) {
-        const m =
-          /(?:defineModule|manifestOf|@Module|@Component)\(\s*\{\s*"?name"?:\s*"([^"]+)"/.exec(
-            fs.readFileSync(mts, "utf8"),
-          );
-        if (m) {
-          moduleNameCache.set(start, m[1]!);
-          return m[1]!;
-        }
-      }
-      const pkg = path.join(dir, "package.json");
-      if (fs.existsSync(pkg)) {
-        const name = (JSON.parse(fs.readFileSync(pkg, "utf8")) as { name: string }).name;
-        moduleNameCache.set(start, name);
-        return name;
-      }
-      const parent = path.dirname(dir);
-      if (parent === dir) throw new Error(`no module.json or package.json above ${fileName}`);
-      dir = parent;
-    }
-  }
-
   /**
-   * The package a declaration belongs to — the second half of an opaque identity. A
-   * by-name comparison is only safe when the name is qualified by who declared it: two
-   * packages may both declare a `Resources`, and they must not match.
+   * The declaring package of a file — normalized across relative, package, and symlinked paths.
    */
   const packageCache = new Map<string, string>();
   function packageOf(fileName: string): string {
-    if (/\/lib\.[\w.]+\.d\.ts$/.test(fileName)) return "lib";
+    const normalized = fileName.split(path.sep).join("/");
+    if (/\/lib\.[\w.]+\.d\.ts$/.test(normalized)) return "lib";
     // pnpm nests `node_modules/.pnpm/<pkg>@<ver>/node_modules/<pkg>/…`: the LAST segment names the package.
-    const segments = [...fileName.matchAll(/node_modules\/(@[^/]+\/[^/]+|[^/@.][^/]*)/g)];
+    const segments = [...normalized.matchAll(/node_modules\/(@[^/]+\/[^/]+|[^/@.][^/]*)/g)];
     if (segments.length > 0) return segments[segments.length - 1]![1]!;
-    let dir = path.dirname(fileName);
+    let dir = path.dirname(path.resolve(fileName));
+    const visited: string[] = [];
     for (;;) {
-      if (packageCache.has(dir)) return packageCache.get(dir)!;
+      if (packageCache.has(dir)) {
+        const hit = packageCache.get(dir)!;
+        for (const d of visited) packageCache.set(d, hit);
+        return hit;
+      }
+      visited.push(dir);
       const pkg = path.join(dir, "package.json");
       if (fs.existsSync(pkg)) {
-        const name = (JSON.parse(fs.readFileSync(pkg, "utf8")) as { name: string }).name;
-        packageCache.set(dir, name);
+        const name = (JSON.parse(fs.readFileSync(pkg, "utf8")) as { name?: string }).name ?? "?";
+        for (const d of visited) packageCache.set(d, name);
         return name;
       }
       const parent = path.dirname(dir);
@@ -183,5 +156,12 @@ export function createNameResolvers(): NameResolvers {
     }
   }
 
-  return { packageNameOf, moduleNameOf, packageOf };
+  /** Build-owned wire namespace for a declaring file. */
+  function namespaceOf(fileName: string): string {
+    const pkg = packageOf(fileName);
+    if (pkg === "?") throw new Error(`no package.json above ${fileName}`);
+    return namespaceForPackage(pkg);
+  }
+
+  return { packageNameOf, namespaceOf, packageOf };
 }

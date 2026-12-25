@@ -408,7 +408,7 @@ export function claimHmrCapabilities(resources: Resources): HmrClaim {
 /**
  * What the runtime publishes, as the tree sees it. The runtime registers live objects in
  * the resource registry; the platform claims them once and hands each to a node of its own
- * (RuntimeDb, RuntimeChannels, …) that provides it under an interface from the library's
+ * (DbModule, RuntimeChannels, …) that provides it under an interface from the library's
  * port file, re-exported below. Every
  * other node reaches the runtime only through these — `@Use() db!: Db` — so what a bundle
  * needs from its host is written down and checked, not assumed.
@@ -515,14 +515,6 @@ export class RuntimeConfig {
   }
 }
 @Module()
-export class RuntimeDb {
-  @Provide() db!: Db;
-  constructor(private readonly caps: HmrCapabilities) {}
-  setup() {
-    this.db = this.caps.db;
-  }
-}
-@Module()
 export class RuntimeChannels {
   @Provide() channels!: Channels;
   constructor(private readonly caps: HmrCapabilities) {}
@@ -555,37 +547,9 @@ export class RuntimeHmrControl {
   }
 }
 
-/**
- * The App re-assembling itself from the same bundle — how a plugin change applies without
- * a process restart. The PLATFORM's own, above the seam: it re-boots its inner tree with
- * the kernel's upgrade, and the runtime holds the same outer instance throughout (see
- * hmr/platform.ts). Nothing here is a runtime capability, so it works on every runtime.
- */
-/**
- * A configuration change that a re-assembly applies: written just before the new tree
- * boots, in the same queue as every other re-assembly (so two edits of one file never
- * interleave), and undone before the previous tree is restored when that boot fails — the
- * restore boot reads the same configuration, and a change that broke the tree once would
- * break it again.
- */
-export interface ReassemblyChange {
-  write(): Promise<void>;
-  undo(): Promise<void>;
-}
-/** Triggers in-process App tree re-assembly when the active plugin set changes. */
-@Interface()
-export abstract class Reassembly {
-  /** Whether the re-assembled tree is the one now running; false when its boot failed and the previous one was restored. */
-  abstract reassemble(change?: ReassemblyChange): Promise<boolean>;
-}
-@Module()
-export class AppReassembly {
-  @Provide() reassembly!: Reassembly;
-  constructor(private readonly run: (change?: ReassemblyChange) => Promise<boolean>) {}
-  setup() {
-    this.reassembly = { reassemble: this.run };
-  }
-}
+/** Data for a queued plugin edit, not a capability exported by RuntimeModule. */
+export type { ReassemblyChange } from "@prismshadow/penguin-library-http/plugin-ports";
+
 @Module()
 export class RuntimeDesktop {
   @Provide() desktop!: Desktop;

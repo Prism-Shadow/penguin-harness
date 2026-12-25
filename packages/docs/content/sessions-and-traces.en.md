@@ -71,7 +71,7 @@ A Trace is an append-only JSON Lines file. Each line is one AMSP record; see [AM
 - `task_begin` and `task_end` come in pairs and delimit one Task: one prompt's run plus the `hook` records of its stop hooks; each goal round is a Task of its own, while a manual compaction and a model switch are none. The Session writes them itself:
   - `task_begin` comes before everything the Task writes, its input included, so a Task opens with it. The Session's first file still starts with `session_meta`.
   - Task records never open a file. When a Task ends on a completed compaction, its `task_end`, and the next Task's `task_begin`, are appended behind the `compaction_end` in the old file; the next context's first message opens the new one. A Task with a compaction in its middle therefore ends in a later file than it began.
-  - A `task_begin` with no `task_end` before the next `task_begin` or the end of the Trace is a Task that never reached its end: the process exited or the run failed. While the Session runs, the last one is the Task in progress.
+  - A `task_begin` with no `task_end` before the next `task_begin` or the end of the Trace is a Task that never reached its end: the process exited (a Task that fails inside a running process still closes, with an `abort` and `task_end`). While the Session runs, the last one is the Task in progress.
   - Traces written before these records have none. Readers derive the boundaries for them from the user's prompts, as before, and Traces are never rewritten.
 - The main Session's `session_meta` is also streamed, once, when it is written, and never sent again. That happens at three moments:
   - a new Session's first message writes it at the head of the first file, before that Task's `task_begin`;

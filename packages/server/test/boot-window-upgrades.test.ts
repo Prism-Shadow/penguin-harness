@@ -22,7 +22,6 @@ import type { TestApp } from "./helpers.js";
 import { attachTerminalWebSocket } from "@prismshadow/penguin-library-terminal/ws";
 import { answerStartingUpgrades, startingResponse, TRY_AGAIN_LATER } from "../src/hmr/starting.js";
 import { liveNode } from "../src/hmr/live-node.js";
-import type { Reassembly } from "../src/hmr/capabilities.js";
 import { apiSocketPath } from "../src/api/types.js";
 
 /** A listener over `fetch`, on an ephemeral port; `close` ends it and its connections. */
@@ -144,7 +143,6 @@ describe("a handshake while a swap has the running tree disposed", () => {
     attachApp(server, t);
     try {
       expect(await handshake(port, cookie)).toBe("served");
-      const reassembly = t.deps.tree.api<Reassembly>("RuntimeModule", "Reassembly");
       // What a swap does first: the running tree is disposed before its successor is built.
       (await t.deps.hmr.ensure()).api.business()!.dispose();
       expect(() => t.boot.tree.api("IdentityModule", "Auth")).toThrow(
@@ -154,7 +152,7 @@ describe("a handshake while a swap has the running tree disposed", () => {
       expect(await handshake(port, cookie)).toBe("served");
       expect(await handshake(port, "penguin_session=forged")).toEqual({ refused: 401 });
 
-      expect(await reassembly.reassemble()).toBe(true);
+      expect(await t.reload()).toBe(true);
       expect(await handshake(port, cookie)).toBe("served");
     } finally {
       await close();

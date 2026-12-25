@@ -71,7 +71,7 @@ Web App 的服务器事件（运行状态、审批请求、标题、goal 进度�
 
 1. `ping`；
 2. 新 Session 的第一条消息上，该 Session 的 `session_meta`；
-3. `task_begin`，然后是 Session 所记录的本次输入：每个文本项一条用户 `text`，其后每张图片一条 `image_url`；
+3. `task_begin`，然后是 Session 所记录的本次输入：每个文本项一条用户 `text`，其后每张图片一条 `image_url`，模型支持音频输入时再接每段音频一条 `inline_data`（每段音频也在文本中以一行 `[attached file: …]` 注明）；
 4. 本次运行的记录；
 5. `task_end`，在最后一个 Task 的 stop 钩子记录之后；
 6. `data: [DONE]`。
@@ -124,7 +124,7 @@ data: [DONE]
 - 没有哪个帧专门给出 Session 的 id：新 Session 由它的 `session_meta`（流的第一条记录）给出，延续 Session 的运行即请求所带的 `session_id`。
 - 服务器先订阅 Session、再启动 Task，所以这次运行的内容不会漏掉。被拒绝的请求（例如会话正忙或请求体有误）在流开始之前以 JSON 作答。
 - 流从本次运行的第一条主 Session 记录开始：Session 在此之前发布的内容（例如后台子 Agent 的输出）不在这条流上。
-- Session 回到空闲时写出 `[DONE]`。响应体在它之前就结束，意味着连接断了，运行的结局未知：`GET …/sessions/:sessionId` 给出它的状态，历史给出它的记录。
+- Session 回到空闲、且不再欠着后台工作的回报时写出 `[DONE]`。某个 Task 结束时，它在后台启动的工作（以 `run_in_background` 启动的命令或子智能体）还没有回报，运行就没有结束：回报开启 Session 的下一个 Task，流里也带着这个 Task，直到某个 Task 结束时已没有要回报的工作，才写出 `[DONE]`。Task 被中止或失败，运行立即结束。响应体在它之前就结束，意味着连接断了，运行的结局未知：`GET …/sessions/:sessionId` 给出它的状态，历史给出它的记录。
 - 服务器未能完成的运行，在 `[DONE]` 之前留下最后一个未闭合的 `task_begin`。
 - 断开连接即中止运行，并拒绝其待决的审批。`POST …/sessions/:sessionId/abort` 中止运行而保留流：记录以 `abort` 和 `task_end` 结束，流以 `[DONE]` 结束。
 
@@ -172,6 +172,7 @@ interface MessagesResponse {
 
 - 分窗读取带 `page`，其中的图片按引用下发：主 Session 记录里 PNG、JPEG、GIF 或 WebP 的 `data:` URL 会被替换为所在入口的 `…/sessions/:sessionId/trace-image?file=&ordinal=[&i=]`，由它返回图片。
 - Session 存入其 scratchpad 的用户图片记为 `penguin-file:<文件名>`，客户端无法解析这种形式，API 的任何应答与帧都不会携带它：全量读取、`live` 以及流上的每一帧都以所在入口的 `…/sessions/:sessionId/trace-image?name=<文件名>` 代替，分窗读取则给出上面的按位置地址。两种地址都返回该图片，请把它们当作不透明地址使用。`name` 形式的应答带 `Cache-Control: private, no-cache`。
+- Session 存下的用户音频记为 `data` 为 `penguin-file:<文件名>` 的 `inline_data`。全量读取、`live`、分窗读取的页以及流上的每一帧都以 `data: ""` 携带它，`mime_type` 不变；文件由消息文本中的 `[attached file: …]` 行指明。
 - Session 运行期间带 `live`，`before` 页除外。`cursor` 是读取历史时流的最后一个 id，`fragments` 把每条仍在流式产出的消息表示为一条 `partial_*` `start`，携带到此为止流出的全部内容。丢弃暂存的、id 不晚于 cursor（同一 epoch）的 `partial_*` 记录，以 `fragments` 代替，再交付其余记录。cursor 从不丢弃完整记录，完整记录与历史去重即可。cursor 的 epoch 与流不同时，跳过 `live`，交给 `resync_required` 之后的从头开始处理。
 
 ## 审批
@@ -193,7 +194,7 @@ POST …/sessions/:sessionId/approvals/:toolCallId   {"decision": "allow" | "den
 
 ## 运行的结果
 
-`[DONE]` 只说明运行结束了，运行的情况在记录里。客户端的 `RunResult` 从主 Session 的记录（不带 `origin` 的那些）中读出它，依次判定：
+`[DONE]` 只说明运行结束了，运行的情况在记录里。客户端的 `RunResult` 从主 Session 的记录（不带 `origin` 的那些）中读出它；运行包含多个 Task 时只读最后一个 Task，`usage` 与 `requests` 除外，它们计整个运行。状态依次判定：
 
 1. 最后一个 `task_begin` 没有 `task_end`，或没有任何 Task 开始：`fatal`，错误码 `internal`。服务器在驱动运行时出了故障。
 2. 有 `abort` 记录：`aborted`，带其错误。达到轮次上限的 Task 也这样结束，错误码为 `max_turns`。
@@ -219,6 +220,7 @@ POST …/sessions/:sessionId/approvals/:toolCallId   {"decision": "allow" | "den
 | --- | --- |
 | `user_abort` | 运行被中止：经 `POST …/abort`、运行流的调用方断开连接，或有人在 Web App 中中止 |
 | `backoff_interrupted`、`compaction_interrupted` | 中止发生在引擎等待重试期间，或压缩期间 |
+| `server_shutdown` | 运行进行中服务端关闭（重启、更新或停止）；不认识该错误码的读取方按普通中断显示，只带 `error_message`、不显示错误码 |
 | `max_turns` | Task 达到轮次上限；`error_message` 写明上限 |
 | `timeout` | 模型连接没有了动静 |
 | `network` | 连接中断、没有更具体错误码的供应商错误，或无法归类的故障 |

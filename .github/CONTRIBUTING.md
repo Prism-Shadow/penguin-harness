@@ -245,7 +245,7 @@ pnpm test:e2e                                        # core live-model e2e, need
 - **Release prep bumps the repo version**: the same `release: X.Y.Z` PR that renames
   `changelog/unreleased/` also bumps the root and every workspace `package.json`
   (`packages/*` and `plugins/*`, except the plugins that carry their own version)
-  `version`, plus core's `VERSION` constant (`packages/core/src/index.ts`), to the release
+  `version`, plus core's `VERSION` constant (`packages/core/src/internal/version.ts`), to the release
   version. The release workflow refuses a tag push whose version does not match the
   repo's, so a forgotten bump fails before anything is published (v0.2.1 was tagged with a
   0.2.0 repo, and every dev build nagged about an update until the repo caught up).

@@ -246,13 +246,10 @@ export interface ModelProviderInfo {
    * and the default sequence below is what places it first for everyone else.
    */
   recommended?: boolean;
-  /**
-   * The model id, in this group, offered as a Project's default model when the group becomes
-   * connected: its first group key lands through the connect flow or the group settings, and the
-   * Project's default is outside the group (services/connect-default-offer.ts). Nothing is
-   * offered when the Project's table no longer holds that row.
-   */
+  /** The chat model this group offers as the Project default when the user saves a group key. */
   connectDefault?: string;
+  /** Tool binding keys and their model ids in this group, offered alongside the chat model. */
+  connectTools?: Readonly<Record<string, string>>;
 }
 
 /** A single built-in model's catalog entry (`modelId` is the upstream id; paired with `provider` it forms the catalog's unique key). */
@@ -429,6 +426,14 @@ export function fixedClientTypeRefuses(
 /** Provider id for the ModelScope group. */
 export const MODELSCOPE_PROVIDER_ID = "modelscope";
 
+/** Penguin Go and TokenDance use the same ids for DeepSeek tools, with different protocols. */
+const DEEPSEEK_CONNECT_TOOLS = {
+  s2t: "deepseek-asr",
+  t2s: "deepseek-tts",
+  search: "deepseek-search",
+  fetch: "deepseek-fetch",
+} as const;
+
 /**
  * Provider list (web model page groups in this order BY DEFAULT — a user's dragged
  * arrangement is stored per Project and wins over this sequence; see the web's
@@ -468,7 +473,8 @@ export const MODEL_PROVIDERS: ModelProviderInfo[] = [
     clientType: "openai-chat",
     addable: true,
     recommended: true,
-    connectDefault: "deepseek-v4.1-flash",
+    connectDefault: "deepseek-flash-latest",
+    connectTools: DEEPSEEK_CONNECT_TOOLS,
     // https://tokendance.space/docs/api-key-oauth
     oauth: {
       authorizeUrl: "https://tokendance.space/auth",
@@ -499,6 +505,7 @@ export const MODEL_PROVIDERS: ModelProviderInfo[] = [
       format: "penguin-go",
     },
     connectDefault: "deepseek-flash",
+    connectTools: DEEPSEEK_CONNECT_TOOLS,
   },
   {
     // One key serves the whole group, but its models sit on four protocols (see the group's
@@ -924,6 +931,10 @@ export function effectivePricing(
   return out;
 }
 
+// Keep Gemini chat requests below the 65,536-token limit reported by Penguin Go
+// for Argon. Use the same decimal 64K ceiling on the direct and gateway presets.
+const GEMINI_CHAT_MAX_OUTPUT_TOKENS = 64_000;
+
 /**
  * Built-in model catalog, clustered by provider. Within each provider, entries are in
  * dictionary order by model id, except that newer versions of the same series come first
@@ -1291,6 +1302,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     displayName: "Gemini 4 Neon",
     provider: "openrouter",
     contextWindow: 1048576,
+    maxOutputTokens: GEMINI_CHAT_MAX_OUTPUT_TOKENS,
     pricing: usd(0.15, 3, 15),
     supportsVision: true,
     clientType: "openai-responses",
@@ -1305,6 +1317,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     displayName: "Gemini 4 Argon",
     provider: "openrouter",
     contextWindow: 1048576,
+    maxOutputTokens: GEMINI_CHAT_MAX_OUTPUT_TOKENS,
     pricing: usd(0.2, 4, 20),
     supportsVision: true,
     clientType: "openai-responses",
@@ -1320,6 +1333,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     displayName: "Gemini 3.8 Flash",
     provider: "openrouter",
     contextWindow: 1048576,
+    maxOutputTokens: GEMINI_CHAT_MAX_OUTPUT_TOKENS,
     pricing: usd(0.15, 1.5, 7.5),
     discount: 0.5,
     supportsVision: true,
@@ -1339,6 +1353,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     displayName: "Gemini 3.6 Flash",
     provider: "openrouter",
     contextWindow: 1048576,
+    maxOutputTokens: GEMINI_CHAT_MAX_OUTPUT_TOKENS,
     pricing: usd(0.15, 1.5, 7.5),
     discount: 0.5,
     supportsVision: true,
@@ -1353,6 +1368,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     displayName: "Gemini 3.5 Flash",
     provider: "openrouter",
     contextWindow: 1048576,
+    maxOutputTokens: GEMINI_CHAT_MAX_OUTPUT_TOKENS,
     pricing: usd(0.15, 1.5, 9),
     supportsVision: true,
     clientType: "openai-responses",
@@ -1365,6 +1381,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     displayName: "Gemini 3.5 Flash-Lite",
     provider: "openrouter",
     contextWindow: 1048576,
+    maxOutputTokens: GEMINI_CHAT_MAX_OUTPUT_TOKENS,
     pricing: usd(0.03, 0.3, 2.5),
     supportsVision: true,
     clientType: "openai-responses",
@@ -2895,6 +2912,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     displayName: "Gemini 4 Hydrogen",
     provider: PENGUIN_GO_PROVIDER_ID,
     contextWindow: 1048576,
+    maxOutputTokens: GEMINI_CHAT_MAX_OUTPUT_TOKENS,
     pricing: usd(0.075, 1.5, 7.5),
     supportsVision: true,
     clientType: "mmsp",
@@ -2908,6 +2926,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     displayName: "Gemini 4 Argon",
     provider: PENGUIN_GO_PROVIDER_ID,
     contextWindow: 1048576,
+    maxOutputTokens: GEMINI_CHAT_MAX_OUTPUT_TOKENS,
     pricing: usd(0.2, 4, 20),
     supportsVision: true,
     clientType: "mmsp",
@@ -2918,6 +2937,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     displayName: "Gemini 3.8 Flash",
     provider: PENGUIN_GO_PROVIDER_ID,
     contextWindow: 1048576,
+    maxOutputTokens: GEMINI_CHAT_MAX_OUTPUT_TOKENS,
     pricing: usd(0.075, 0.75, 3.75),
     supportsVision: true,
     clientType: "mmsp",
@@ -2928,6 +2948,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     displayName: "Gemini 3.6 Flash",
     provider: PENGUIN_GO_PROVIDER_ID,
     contextWindow: 1048576,
+    maxOutputTokens: GEMINI_CHAT_MAX_OUTPUT_TOKENS,
     pricing: usd(0.075, 0.75, 3.75),
     supportsVision: true,
     clientType: "mmsp",
@@ -2938,6 +2959,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     displayName: "Gemini 3.5 Flash",
     provider: PENGUIN_GO_PROVIDER_ID,
     contextWindow: 1048576,
+    maxOutputTokens: GEMINI_CHAT_MAX_OUTPUT_TOKENS,
     pricing: usd(0.15, 1.5, 9),
     supportsVision: true,
     clientType: "mmsp",
@@ -2948,6 +2970,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     displayName: "Gemini 3.5 Flash-Lite",
     provider: PENGUIN_GO_PROVIDER_ID,
     contextWindow: 1048576,
+    maxOutputTokens: GEMINI_CHAT_MAX_OUTPUT_TOKENS,
     pricing: usd(0.03, 0.3, 2.5),
     supportsVision: true,
     clientType: "mmsp",
@@ -2958,6 +2981,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     displayName: "Gemini 3.1 Flash-Lite",
     provider: PENGUIN_GO_PROVIDER_ID,
     contextWindow: 1048576,
+    maxOutputTokens: GEMINI_CHAT_MAX_OUTPUT_TOKENS,
     pricing: usd(0.025, 0.25, 1.5, { audio: { cacheRead: 0.05, cacheWrite: 0.5 } }),
     supportsVision: true,
     clientType: "mmsp",
@@ -2968,6 +2992,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     displayName: "Gemini 3.1 Pro (Preview)",
     provider: PENGUIN_GO_PROVIDER_ID,
     contextWindow: 1048576,
+    maxOutputTokens: GEMINI_CHAT_MAX_OUTPUT_TOKENS,
     pricing: usd(0.2, 2, 12),
     supportsVision: true,
     clientType: "mmsp",
@@ -3163,6 +3188,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     displayName: "Gemini 4 Argon",
     provider: "opencode-go",
     contextWindow: 1048576,
+    maxOutputTokens: GEMINI_CHAT_MAX_OUTPUT_TOKENS,
     pricing: usd(0.2, 4, 20),
     supportsVision: true,
     clientType: "google-official",
@@ -3173,6 +3199,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     displayName: "Gemini 4 Argon Contributor",
     provider: "opencode-go",
     contextWindow: 1048576,
+    maxOutputTokens: GEMINI_CHAT_MAX_OUTPUT_TOKENS,
     pricing: usd(0.2, 4, 20),
     supportsVision: true,
     retired: true,
@@ -3910,6 +3937,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     displayName: "Gemini 4 Neon",
     provider: "google",
     contextWindow: 1048576,
+    maxOutputTokens: GEMINI_CHAT_MAX_OUTPUT_TOKENS,
     pricing: usd(0.15, 3, 15),
     supportsVision: true,
   },
@@ -3921,6 +3949,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     displayName: "Gemini 4 Argon",
     provider: "google",
     contextWindow: 1048576,
+    maxOutputTokens: GEMINI_CHAT_MAX_OUTPUT_TOKENS,
     pricing: usd(0.2, 4, 20),
     discount: 0.5,
     supportsVision: true,
@@ -3935,6 +3964,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     displayName: "Gemini 3.8 Flash",
     provider: "google",
     contextWindow: 1048576,
+    maxOutputTokens: GEMINI_CHAT_MAX_OUTPUT_TOKENS,
     pricing: usd(0.15, 1.5, 7.5),
     discount: 0.5,
     supportsVision: true,
@@ -3946,6 +3976,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     displayName: "Gemini 3.6 Flash",
     provider: "google",
     contextWindow: 1048576,
+    maxOutputTokens: GEMINI_CHAT_MAX_OUTPUT_TOKENS,
     pricing: usd(0.15, 1.5, 7.5),
     discount: 0.5,
     supportsVision: true,
@@ -3957,6 +3988,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     displayName: "Gemini 3.5 Flash",
     provider: "google",
     contextWindow: 1048576,
+    maxOutputTokens: GEMINI_CHAT_MAX_OUTPUT_TOKENS,
     pricing: usd(0.15, 1.5, 9),
     supportsVision: true,
   },
@@ -3965,6 +3997,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     displayName: "Gemini 3.5 Flash-Lite",
     provider: "google",
     contextWindow: 1048576,
+    maxOutputTokens: GEMINI_CHAT_MAX_OUTPUT_TOKENS,
     pricing: usd(0.03, 0.3, 2.5),
     supportsVision: true,
   },
@@ -3973,6 +4006,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     displayName: "Gemini 3.1 Flash-Lite",
     provider: "google",
     contextWindow: 1048576,
+    maxOutputTokens: GEMINI_CHAT_MAX_OUTPUT_TOKENS,
     pricing: usd(0.025, 0.25, 1.5, { audio: { cacheRead: 0.05, cacheWrite: 0.5 } }),
     supportsVision: true,
   },
@@ -3982,6 +4016,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     displayName: "Gemini 3.1 Pro (Preview)",
     provider: "google",
     contextWindow: 1048576,
+    maxOutputTokens: GEMINI_CHAT_MAX_OUTPUT_TOKENS,
     pricing: usd(0.2, 2, 12),
     supportsVision: true,
   },
@@ -3990,6 +4025,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     displayName: "Gemini 3 Flash (Preview)",
     provider: "google",
     contextWindow: 1048576,
+    maxOutputTokens: GEMINI_CHAT_MAX_OUTPUT_TOKENS,
     pricing: usd(0.05, 0.5, 3, { audio: { cacheRead: 0.1, cacheWrite: 1 } }),
     supportsVision: true,
   },

@@ -45,7 +45,13 @@ function sameList(a: readonly PendingSteeringInfo[], b: readonly PendingSteering
     a.length === b.length &&
     a.every((p, i) => {
       const q = b[i]!;
-      return p.id === q.id && p.text === q.text && p.images === q.images && p.files === q.files;
+      return (
+        p.id === q.id &&
+        p.text === q.text &&
+        p.images === q.images &&
+        p.audio === q.audio &&
+        p.files === q.files
+      );
     })
   );
 }

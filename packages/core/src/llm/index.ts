@@ -57,11 +57,16 @@ export {
   effectiveMaxContextLength,
 } from "./context-limits.js";
 export {
+  acceptsChatAudio,
+  modelClientFor,
+  modelClientFor as thinkingClientFor,
+  registryModel,
+  registryModel as registryThinkingRow,
+} from "./model-registry.js";
+export {
   OPT_IN_THINKING_CLIENTS,
   modelDefaultThinkingLevel,
   modelThinkingInfo,
-  registryThinkingRow,
-  thinkingClientFor,
   thinkingLevelOnModel,
   thinkingOptedIn,
   withholdsThinking,

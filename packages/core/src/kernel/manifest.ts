@@ -62,16 +62,19 @@ export interface Manifest {
   readonly kind?: "module" | "component";
 }
 
-const ManifestType = type({
-  name: "string > 0",
-  "requires?": { "[string]": { iface: "string > 0", "from?": "string > 0" } },
-  "provides?": { "[string]": "string > 0" },
-  "contributes?": { "[string]": type({ id: "string > 0", "[string]": "unknown" }).array() },
-  "context?": { version: "number.integer >= 1", "schema?": "unknown" },
-  "children?": type("string").or({ keyed: "string" }).array(),
-  "exports?": "string[]",
-  "kind?": "'module' | 'component'",
-});
+let cachedManifestType: ReturnType<typeof buildManifestType> | null = null;
+function buildManifestType() {
+  return type({
+    name: "string > 0",
+    "requires?": { "[string]": { iface: "string > 0", "from?": "string > 0" } },
+    "provides?": { "[string]": "string > 0" },
+    "contributes?": { "[string]": type({ id: "string > 0", "[string]": "unknown" }).array() },
+    "context?": { version: "number.integer >= 1", "schema?": "unknown" },
+    "children?": type("string").or({ keyed: "string" }).array(),
+    "exports?": "string[]",
+    "kind?": "'module' | 'component'",
+  });
+}
 
 /**
  * Strict parse of a manifest document; throws with the arktype summary on failure. An empty
@@ -79,6 +82,7 @@ const ManifestType = type({
  * plugin that only contributes writes its name and its contributions — and reads as empty.
  */
 export function parseManifest(doc: unknown, where = "manifest"): Manifest {
+  const ManifestType = (cachedManifestType ??= buildManifestType());
   const out = ManifestType(doc);
   if (out instanceof type.errors) throw new Error(`${where}: ${out.summary}`);
   return {
@@ -93,6 +97,20 @@ export function parseManifest(doc: unknown, where = "manifest"): Manifest {
 /** The iface-table key a manifest reference resolves to. */
 export function ifaceKey(moduleName: string, ref: string): string {
   return ref.includes("#") ? ref : `${moduleName}#${ref}`;
+}
+
+/**
+ * Human demangled display form of a wire key (`<namespace>#<Name>`):
+ * - `penguin#Db` → `penguin::Db`
+ * - `penguin.server#ProjectMachines` → `penguin::server::ProjectMachines`
+ * - `@acme/git#Repo` → `@acme/git::Repo`
+ */
+export function formatIfaceKey(key: string): string {
+  const hash = key.indexOf("#");
+  if (hash <= 0 || hash === key.length - 1) return key;
+  const ns = key.slice(0, hash);
+  const displayNs = ns === "penguin.server" ? "penguin::server" : ns;
+  return `${displayNs}::${key.slice(hash + 1)}`;
 }
 
 /** `<module>.<slot>` → its two halves. */

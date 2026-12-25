@@ -38,7 +38,7 @@ import type { AppData } from "@prismshadow/penguin-library-setting/app-data";
 import { createTestApp, provisionUser } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 
-const HOST_KEY = "@prismshadow/penguin-server#AppData";
+const HOST_KEY = "penguin#AppData";
 const PROJECT = "default_project";
 
 /** A plugin module that requires `iface` and hands what it was given to the test. */

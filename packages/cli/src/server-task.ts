@@ -33,6 +33,8 @@ interface ServerEventFrame {
   origin?: string[];
   /** The follow-ups queued behind the run, oldest first (`task_state`). */
   pendingFollowUps?: Array<{ id: string; text: string }>;
+  /** On an idle `task_state`: whether the Session owes no background report (absent from a server before the field). */
+  quiescent?: boolean;
 }
 
 /** The server's goal_finished event: how the goal ended and its counters (the server maps the goal hook's stop event to it). */
@@ -203,6 +205,20 @@ export interface WatchTaskOptions {
     knownIds: ReadonlySet<string>;
     onQueued?: (followUpId: string | null) => void;
   };
+  /**
+   * A one-shot caller's watch (`penguin run`, `penguin session input`), which ends only once
+   * the Session is quiescent (05 「一次性调用方等到静默」): an idle `task_state` with
+   * `quiescent: false` after a completed Task means a background report is still owed, so the
+   * watch goes on — through the Task the report starts — until an idle with `quiescent: true`.
+   * An idle without the field (a server before it, a subagent child's state) ends it as before,
+   * and so does an idle after a Task that did not complete. `onWaiting` hears a wait begin
+   * (true) and end (false); `onFollowUpTask` hears each Task a wait led to, before its records.
+   * Closing the stream during a wait ends the watch with the last Task's outcome.
+   */
+  untilQuiescent?: {
+    onWaiting?: (waiting: boolean) => void;
+    onFollowUpTask?: () => void;
+  };
 }
 
 /** Result of one watched task. */
@@ -245,7 +261,8 @@ export async function nextFrameOrDeadline(
  * Consumes the stream until the task ends (`task_state` returns to idle). Call it AFTER
  * `waitReady()` and after POSTing the task/steer — every `task_state` seen here is a
  * flip, so the first `idle` is the end (for a queued message, the first one after its run
- * started; see `WatchTaskOptions.queued`).
+ * started; see `WatchTaskOptions.queued`), or, for a one-shot caller, the first quiescent
+ * one (see `WatchTaskOptions.untilQuiescent`).
  */
 export async function watchTask(
   stream: SessionStream,
@@ -263,6 +280,8 @@ export async function watchTask(
   let queuedIn: string | undefined;
   let withdrawn = false;
   let timedOut = false;
+  /** Idle after a completed Task while background reports are owed (see `untilQuiescent`). */
+  let awaitingReports = false;
   let outcome: GoalOutcome | undefined;
   let round = 0;
   // Set by a stop hook's `continue` event, spent by the input that follows it.
@@ -338,7 +357,24 @@ export async function watchTask(
       }
       if (ev.type === "task_state") {
         if (ev.contextWindow !== undefined) renderer?.setContextWindow(ev.contextWindow);
-        if (ev.state === "idle") break;
+        if (ev.state === "idle") {
+          const owed =
+            opts.untilQuiescent !== undefined &&
+            ev.quiescent === false &&
+            tally.end().status === "completed";
+          if (!owed) break;
+          if (!awaitingReports) {
+            awaitingReports = true;
+            opts.untilQuiescent?.onWaiting?.(true);
+          }
+          continue;
+        }
+        if (awaitingReports) {
+          // An owed report started the Session's next Task: the watch carries it.
+          awaitingReports = false;
+          opts.untilQuiescent?.onWaiting?.(false);
+          opts.untilQuiescent?.onFollowUpTask?.();
+        }
       }
       if (waiting) continue;
       if (ev.type === "approval_request") answerApproval(ev);

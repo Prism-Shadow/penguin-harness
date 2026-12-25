@@ -138,7 +138,7 @@ All paths are relative to the Base URL. A path under it that matches no route is
 | GET | `/sessions/:sessionId/trace-image` | An image a history read or a stream frame references |
 | GET | `/sessions/:sessionId/approvals` | `{approvals: [{tool_call, origin?}]}`, the calls waiting for an answer; `?wait=<1–60>` holds the answer until one waits. See [Approvals](/amsp#approvals) |
 | POST | `/sessions/:sessionId/tasks` | `{input}` → `202` `{session_id}`: a run that does not hold the connection |
-| POST | `/sessions/:sessionId/abort` | `202` when a run was interrupted, `204` when none was running |
+| POST | `/sessions/:sessionId/abort` | `202` when a run was interrupted (a Task stopped, or a run's wait for background reports ended), `204` when none was running |
 | POST | `/sessions/:sessionId/approvals/:toolCallId` | `{decision: "allow" \| "deny"}`; `204`, or `404` `approval_not_found` when it was already answered |
 
 Every `/sessions/:sessionId` route answers only for an API conversation of the agent the key belongs to; any other id is `404` `session_not_found`.
@@ -154,11 +154,14 @@ interface RunRequest {
 }
 type InputItem =
   | { type: "text"; text: string }
-  | { type: "image_url"; image_url: string }; // a data: URL, or an http(s) URL
+  | { type: "image_url"; image_url: string } // a data: URL, or an http(s) URL
+  | { type: "inline_data"; data: string; mime_type: "audio/wav" | "audio/mpeg" }; // base64 audio
 ```
 
-- `input` must carry a non-empty text or an image.
+- `input` must carry a non-empty text, an image or an audio clip.
 - An image is a `data:` URL of an image type, within the 20 MB per-image cap and the server's attachment total, or an `http(s)` URL, which goes to the model as it is. Files are not accepted.
+- An audio clip is WAV or MP3 in base64 (`audio/x-wav`, `audio/wave`, `audio/vnd.wave` and `audio/mp3` are accepted as aliases), within 20 MB and the same attachment total. It is saved to the conversation's scratchpad and named in the message text; a model without audio input is still sent the input, with the clip as a file only. A `penguin-file:` value is refused with `400`.
+- The run's input is recorded as its texts, then its images, then its audio clips.
 - Without `session_id`, the run starts a new conversation, and its `session_meta`, the stream's first record, names it. With it, the run continues that conversation, which must be an API conversation of the same agent; any other id is `404` `session_not_found`.
 
 ### Run without holding the connection
@@ -178,7 +181,8 @@ type InputItem =
 - A new API conversation uses the model, thinking level, workspace and approval mode chosen on the agent's API tab, plus the server's new-chat sandbox. Its title is generated from the first input, and its usage and cost count toward the Project, as for any conversation.
 - API conversations are archived by rule, so they are listed under [Settings › Archived chats](/settings#archived-chats) rather than in the sidebar. Unarchive one to read it, answer its approvals and type into it; it then stays in the sidebar through later runs, marked with the API icon. A program can continue an archived conversation, and it stays archived.
 - A conversation runs one thing at a time: a run on a conversation that is still working is refused with `409`, and nothing is queued. The owner sets **Maximum concurrent runs** under **Run settings** on the API tab (default: 4, a positive integer). Running conversations, including those started in the Web App, and API conversations still starting count toward it. At the limit, a new API run or a run on an idle conversation is refused with `429` and `Retry-After: 2` before another conversation is created. Saving a new limit takes effect for subsequent requests and does not interrupt running conversations.
-- Disconnecting from a run stream aborts the run. To stop a run and still receive how it ended, `POST /sessions/:sessionId/abort`: the stream stays open, its records end with `abort` and `task_end`, and it ends with `[DONE]`.
+- A run returns the agent's final answer. When the agent ends a Task while work it started in the background is still running, with only a status of what it is waiting for, the run waits: the work's report starts the conversation's next Task on the same stream, and the run ends once nothing is left to report. `client.run()` returns the last Task's text. Work the agent leaves running that never reports, such as a dev server, does not hold the run.
+- Disconnecting from a run stream aborts the run. To stop a run and still receive how it ended, `POST /sessions/:sessionId/abort`: the stream stays open, its records end with `abort` and `task_end`, and it ends with `[DONE]`. An abort while the run waits for background reports stops no Task, because none is running: the stream ends with `[DONE]` at once, the result is the last Task's (`completed`, with its text), and the background work keeps running. Its report starts a Task in the conversation later, outside this run.
 
 ### Errors
 
@@ -268,7 +272,7 @@ const result = await client.run({
 ### Aborting
 
 - Abort the `signal` passed to `stream()` or `run()` to drop the connection: the server aborts the run, and the run rejects with the signal's reason, an `AbortError` by default. Records not yet read are dropped.
-- `run.abort()` asks the server to abort and keeps the connection: the records end with `abort` and `task_end`, the stream with `[DONE]`, and `result()` resolves with `status: "aborted"`.
+- `run.abort()` asks the server to abort and keeps the connection: the records end with `abort` and `task_end`, the stream with `[DONE]`, and `result()` resolves with `status: "aborted"`. While the run waits for background reports, no Task is running, so the stream ends at once and `result()` resolves with the last Task's `status: "completed"` and text; the background work keeps running.
 - `client.abort(sessionId)` does the same for a conversation by id, and returns whether a run was interrupted.
 
 ### When a run fails

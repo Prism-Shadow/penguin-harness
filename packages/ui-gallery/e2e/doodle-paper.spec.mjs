@@ -69,6 +69,20 @@ async function expectPaperEdge(page, surface, stroke = surface) {
   expect(sides, "painted top, right, bottom and left borders").toEqual([true, true, true, true]);
 }
 
+// Compact starts folded. Let the opening transition finish before sampling the closing edge.
+async function openRunningGroup(page) {
+  const frame = page
+    .locator(".ui-frame")
+    .filter({ has: page.locator('[data-group-header][data-state="running"]') })
+    .first();
+  const head = frame.locator("[data-group-header]");
+  await expect(head).toHaveAttribute("aria-expanded", "false");
+  await head.click();
+  await expect(head).toHaveAttribute("aria-expanded", "true");
+  await expect(frame.locator(":scope > [data-fold]")).toHaveAttribute("data-fold", "settled");
+  return { frame, head };
+}
+
 for (const [mode, lang, width] of [
   ["light", "en", 1280],
   ["dark", "zh", 390],
@@ -79,11 +93,7 @@ for (const [mode, lang, width] of [
     await page.setViewportSize({ width, height: 850 });
     const prefs = new URLSearchParams({ theme: "doodle", mode, lang });
     await page.goto(`/app.html?route=/chat/s-link-check&${prefs}`);
-    const frame = page
-      .locator(".ui-frame")
-      .filter({ has: page.locator('[data-group-header][data-state="running"]') })
-      .first();
-    const head = frame.locator("[data-group-header]");
+    const { frame, head } = await openRunningGroup(page);
     await expect(head).toHaveCSS(
       "background-color",
       await frame.evaluate((el) => getComputedStyle(el).backgroundColor),
@@ -136,9 +146,8 @@ for (const [mode, lang, width] of [
 test("Doodle keeps the fold's perimeter in place while the sheet closes", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.goto("/app.html?route=/chat/s-link-check&theme=doodle&mode=light&lang=zh");
-  const header = page.locator('[data-group-header][data-state="running"]').first();
-  await expect(header).toHaveAttribute("aria-expanded", "true");
-  const phases = await header.evaluate(async (button) => {
+  const { head } = await openRunningGroup(page);
+  const phases = await head.evaluate(async (button) => {
     const frame = button.closest(".ui-frame");
     const samples = [];
     button.click();

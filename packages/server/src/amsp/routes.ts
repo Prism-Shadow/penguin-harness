@@ -63,6 +63,7 @@ export interface AmspRouteDeps
     SessionHistoryDeps["manager"] &
     ApprovalsDeps["manager"] & {
       decideApproval(sessionId: string, toolCallId: string, decision: "allow" | "deny"): boolean;
+      endQuiescenceWaits(sessionId: string): boolean;
     };
 }
 
@@ -161,8 +162,12 @@ export function amspRoutes(deps: AmspRouteDeps): Hono<AppEnv> {
   app.post("/sessions/:sessionId/abort", (c) => {
     const sessionId = c.var.amsp.session!.sessionId;
     // Pending approvals are denied first, then the run is signalled; a run stream stays open
-    // until it ends with [DONE], the run's records saying it was aborted.
-    return c.body(null, deps.manager.abortTask(sessionId) ? 202 : 204);
+    // until it ends with [DONE], the run's records saying it was aborted. A run waiting on an
+    // idle Session for owed background reports ends at once instead, with its last Task's
+    // answer; the background work is not stopped (05 「一次性调用方等到静默」).
+    const stopped = deps.manager.abortTask(sessionId);
+    const waitEnded = deps.manager.endQuiescenceWaits(sessionId);
+    return c.body(null, stopped || waitEnded ? 202 : 204);
   });
 
   app.post("/sessions/:sessionId/approvals/:toolCallId", async (c) => {

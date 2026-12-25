@@ -4,9 +4,6 @@
  * surviving a restart. A backend with settings of its own declares its own group inside the
  * sandbox's and reads it itself through PluginConfig — nothing hands it a bag of values.
  */
-import fs from "node:fs/promises";
-import os from "node:os";
-import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { parseManifest } from "@prismshadow/penguin-core/kernel";
 import type { ModuleDef } from "@prismshadow/penguin-core/kernel";
@@ -15,7 +12,7 @@ import type { PluginConfigResponse } from "../src/api/types.js";
 import type { PluginConfig } from "@prismshadow/penguin-library-plugin/config";
 import { PluginHost } from "@prismshadow/penguin-library-plugin/host";
 import type { SandboxService } from "@prismshadow/penguin-library-sandbox/service";
-import { apiClient, createTestApp, loginAdmin } from "./helpers.js";
+import { apiClient, createTestApp, loginAdmin, restartTestApp } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 
 /** What the backend saw at each confine: the policy, and the runner it read from its own group. */
@@ -30,7 +27,7 @@ function backend(seen: Seen[]): ModuleDef {
     manifest: parseManifest({
       name: "TestBackend",
       requires: {
-        config: { iface: "@prismshadow/penguin-server#PluginConfig", from: "PluginConfigModule" },
+        config: { iface: "penguin#PluginConfig", from: "PluginConfigModule" },
       },
       provides: {},
       contributes: {
@@ -78,10 +75,14 @@ function backend(seen: Seen[]): ModuleDef {
   };
 }
 
-async function appWith(seen: Seen[], dbPath?: string) {
+function backendHost(seen: Seen[]): PluginHost {
   const host = new PluginHost();
   host.use({ specifier: "test-backend", modules: [backend(seen)], replaces: [] });
-  const t = await createTestApp({ plugins: host, ...(dbPath ? { config: { dbPath } } : {}) });
+  return host;
+}
+
+async function appWith(seen: Seen[], options?: { durableDatabase?: boolean }) {
+  const t = await createTestApp({ plugins: backendHost(seen), ...options });
   const admin = apiClient(t.app, (await loginAdmin(t.app)).cookie);
   const sandbox = t.deps.tree.api<SandboxService>("SandboxModule", "sandbox");
   await sandbox.whenReady();
@@ -319,7 +320,7 @@ describe("sandbox settings group", () => {
             name: "ProbedBackend",
             requires: {
               config: {
-                iface: "@prismshadow/penguin-server#PluginConfig",
+                iface: "penguin#PluginConfig",
                 from: "PluginConfigModule",
               },
             },
@@ -396,32 +397,28 @@ describe("sandbox settings group", () => {
   });
 
   it("keeps what was saved across a restart", async () => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), "penguin-sandbox-settings-"));
-    const dbPath = path.join(dir, "web.db");
-    let second: Awaited<ReturnType<typeof appWith>> | undefined;
-    try {
-      const first = await appWith([], dbPath);
-      await first.admin.put("/api/admin/plugin-config", {
-        name: "sandbox",
-        values: { enabled: true, defaultPreset: "read-only" },
-      });
-      await first.admin.put("/api/admin/plugin-config", {
-        name: "sandbox-test",
-        values: { runner: "runner-c" },
-      });
-      await first.t.cleanup();
+    const first = await appWith([], { durableDatabase: true });
+    apps.push(first.t);
+    const savePolicy = await first.admin.put("/api/admin/plugin-config", {
+      name: "sandbox",
+      values: { enabled: true, defaultPreset: "read-only" },
+    });
+    expect(savePolicy.status).toBe(200);
+    const saveBackend = await first.admin.put("/api/admin/plugin-config", {
+      name: "sandbox-test",
+      values: { runner: "runner-c" },
+    });
+    expect(saveBackend.status).toBe(200);
 
-      const seen: Seen[] = [];
-      second = await appWith(seen, dbPath);
-      expect(second.sandbox.currentSettings()).toEqual({ mode: "read-only" });
-      second.spawn();
-      expect(seen.at(-1)?.runner).toBe("runner-c");
-    } finally {
-      // The database lives outside either app's root, so it is only removable once the app
-      // holding it is closed: Windows refuses to unlink an open file (EBUSY on web.db-shm),
-      // and fs.rm retries that past the test's timeout.
-      await second?.t.cleanup();
-      await fs.rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
-    }
+    // restartTestApp disposes `first.t` and transfers root ownership to the restarted app.
+    apps.pop();
+    const seen: Seen[] = [];
+    const second = await restartTestApp(first.t, { plugins: backendHost(seen) });
+    apps.push(second);
+    const sandbox = second.deps.tree.api<SandboxService>("SandboxModule", "sandbox");
+    await sandbox.whenReady();
+    expect(sandbox.currentSettings()).toEqual({ mode: "read-only" });
+    sandbox.confiner()(["true"], { workspaceDir: "/w" } as never);
+    expect(seen.at(-1)?.runner).toBe("runner-c");
   });
 });

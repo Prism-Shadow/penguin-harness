@@ -375,6 +375,7 @@ describe("rowToEntry (the persistence funnel)", () => {
     modelId: "my-model",
     original: null,
     vision: true,
+    audioInput: false,
     contextWindow: "",
     maxTokens: "",
     fastMode: false,

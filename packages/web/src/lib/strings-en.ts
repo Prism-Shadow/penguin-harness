@@ -466,6 +466,7 @@ export const en: Strings = {
       "terminal.new": "New terminal",
       "terminal.close": "Close the focused terminal",
       "editor.save": "Save",
+      "settings.open": "Open Settings",
     },
     groups: {
       general: "General",
@@ -1008,7 +1009,10 @@ export const en: Strings = {
     trayIcon: "Tray icon",
     trayIconInfo:
       "The desktop app keeps an icon in the system tray — the Windows notification area, the macOS menu bar, the Linux tray — for as long as it runs: click it to come back to the window, right-click it to start a session or quit. On by default; turning it off removes the icon at once, no restart, and closing the window then no longer hides it, so the app stays in the Dock on macOS and quits on Windows and Linux.",
-    currencyInfo: "Display currency for prices; storage is always USD.",
+    currencyFollowLanguage: "Follow language",
+    currencyFollowLanguageShort: "Auto",
+    currencyInfo:
+      "Follow language shows USD in English and CNY in Chinese. Amounts are stored in USD.",
     sendShortcut: "Send with",
     sendShortcutInfo: (modified: string) =>
       `With ${modified} selected, Enter starts a new line. Shift+Enter always does.`,
@@ -1932,6 +1936,9 @@ export const en: Strings = {
     chatDefaultsAgent: "Agent",
     chatDefaultsNotSet: "Not set",
     chatDefaultsApprovalNotSet: "Not set (defaults to allow all)",
+    /** The Project's config file names no approval mode there is; `setting` is the line as written there. */
+    chatDefaultsApprovalUnread: (setting: string): string =>
+      `The approval mode in the Project's config file could not be read (${setting}), so new conversations always ask.`,
     chatDefaultsThinkingNotSet: "Not set (follow the agent's config)",
     /** The model default is single-sourced with the Models page (the same default_model); this is just another entry point. */
     chatDefaultsModelHint: "Same default model as the Models page",
@@ -1949,6 +1956,13 @@ export const en: Strings = {
     /** Off unless the Project's config turns it on: what on and off mean, behind the switch's "?". */
     commandPolicyEnableInfo:
       "On: a command that matches a rule below is refused, or waits for a person's go-ahead. Off: only the approval mode applies.",
+    /** What the Project's config file states and nobody can read; `setting` is the line as written there. */
+    commandPolicySwitchUnread: (setting: string): string =>
+      `The Project's config file does not say whether the policy is on (${setting}), so it is on.`,
+    commandPolicyRulesUnread: (setting: string): string =>
+      `The rules in the Project's config file are not a list (${setting}), so the default rules apply.`,
+    commandPolicyRulesNoPattern: (names: readonly string[]): string =>
+      `These rules in the Project's config file have no regular expression, so they guard nothing: ${names.join(", ")}.`,
     commandPolicyRules: "Rules",
     commandPolicyRestore: "Restore defaults",
     /** Buffered like every edit (Save writes it), but it replaces the whole list in one click. */
@@ -2706,21 +2720,24 @@ export const en: Strings = {
       `Detected ${protocol}; base URL normalized to ${url}`,
     /** The ONE failure toast: every mode collapses to it, naming only what the user can act on. */
     detectFailedBody: "Could not detect the protocol. Please check the API key and the base URL.",
-    /** The vision probe learned nothing: not a protocol problem, so it must not send the reader to the key or the URL. */
-    detectVisionFailed: "Could not tell whether this model accepts images; vision left as it was",
     /** Save-time detection came back empty: the save proceeds on the compatible client. */
     detectFellBack: "Protocol not detected; saved as OpenAI Chat Completions",
     addProtocolHintDetect:
       "Choose a protocol from the base URL field's suffix. Detect checks OpenAI Responses, Anthropic Messages, OpenAI Chat Completions, and Google GenAI. Select MMSP manually. Saving without a protocol runs detection first.",
     vision: "Vision support",
-    /** Detect action beside the vision switch. */
-    detectVision: "Detect",
-    detectingVision: "Testing…",
-    detectVisionHint:
-      "Send one tiny test image to see whether this model accepts images (uses your API key)",
-    detectVisionNeedsId: "Fill in the model id first, then detect.",
-    detectVisionOk: "This model accepts images; vision turned on",
-    detectVisionNo: "This model does not accept images; vision left off",
+    audioInput: "Audio input",
+    detectInput: "Detect",
+    detectVision: "Detect vision support",
+    detectAudio: "Detect audio input",
+    detectInputHint:
+      "Each check sends a synthetic image or audio sample. Your provider may charge for the request.",
+    detectInputNeedsId: "Enter a model ID before checking input support.",
+    detectVisionOk: "This model accepts images. Vision is on.",
+    detectVisionNo: "This model does not accept images. Vision is off.",
+    detectVisionFailed: "Could not check image support. The vision setting is unchanged.",
+    detectAudioOk: "This model accepts audio. Audio input is on.",
+    detectAudioNo: "This connection does not accept audio. Audio input is off.",
+    detectAudioFailed: "Could not check audio support. The audio input setting is unchanged.",
     visionOffProxyHint: "Images are read via the vision proxy model",
     thinkingLevels: "Thinking levels",
     thinkingLevelsInfo:
@@ -2743,6 +2760,7 @@ export const en: Strings = {
       "Anthropic's fast mode is a limited research preview: until your organization is granted access, requests return a 429 rate-limit error.",
     fastModeBadge: "Fast",
     visionBadge: "Vision",
+    audioBadge: "Audio",
     freeBadge: "Free",
     /**
      * Rides the group's own collapse bar, which on this group carries five actions — the most
@@ -2855,8 +2873,10 @@ export const en: Strings = {
       `Disconnect ${label}? This deletes the group key; models that use it stop working, models with their own key are unaffected.`,
     disconnected: (label: string): string => `Disconnected ${label}`,
     connectDefaultSwitchTitle: "Switch default model",
-    connectDefaultOffer: (group: string, current: string, model: string): string =>
-      `${group} is connected. The current default model, ${current}, is not in this group. Switch to ${model}? New Sessions will use it by default.`,
+    connectDefaultOffer: (current: string, model: string): string =>
+      `Switch new chats from ${current} to ${model}?`,
+    connectDefaultTools: (group: string): string =>
+      `Speech recognition, speech synthesis, web search and page reading will also switch to the available DeepSeek models from ${group}.`,
     connectDefaultOfferUnset: (group: string, model: string): string =>
       `${group} is connected. Make ${model} the default model? New Sessions will use it by default.`,
     connectDefaultSwitch: "Switch",
@@ -3347,8 +3367,7 @@ export const en: Strings = {
   /** Plugin library page (library/plugin/src/web/plugins-page.tsx): one card per library plugin, installed on agents as a whole. */
   plugins: {
     builtin: "built in",
-    builtinHint:
-      "Ships with this build and cannot be uninstalled from the server: enabling it downloads nothing, and it loads only once you enable it.",
+    builtinHint: "Uninstalling this built-in plugin keeps its bundled files.",
     installedRestart: "restart to load",
     stateFailed: "failed to load",
     /** A module plugin the running build cannot run at all: it needs a module or interface this build lacks. */
@@ -3396,7 +3415,7 @@ export const en: Strings = {
       apps: (n: number) => (n === 1 ? "1 app" : `${n} apps`),
       tools: (n: number) => (n === 1 ? "1 tool (MCP)" : `${n} tools (MCP)`),
       hooks: (n: number) => (n === 1 ? "1 hook" : `${n} hooks`),
-      module: "A server module",
+      module: "1 server module",
       back: "Back",
       locationLabel: "Install to",
       locationList: "Location",
@@ -3404,19 +3423,19 @@ export const en: Strings = {
       newAgentHint: (name: string) => `Named "${name}", created by the install`,
       alreadyInstalled: "Installed",
       noAgents: "This Project has no Agents to add it to yet.",
-      installingTitle: (name: string) => `Installing ${name}`,
+      stepOf: (step: number, total: number) => `Step ${step} of ${total}`,
       agentFailed: "Failed",
       remoteQueued: "Handed to that machine, which downloads and installs it itself.",
     },
     run: {
       stepsLabel: "Install progress",
       fetch: "Download the package",
-      modules: "Start its server module",
-      enable: "Enable its server module",
+      modules: "Start the plugin service",
+      enable: "Install the service for this Project",
       handoff: (machine: string) => `Hand it to ${machine}`,
       machineLibrary: (machine: string) => `Wait for ${machine}'s plugin library`,
-      agent: (name: string) => `Add to ${name}`,
-      newAgent: (name: string) => `Create the agent "${name}" with it`,
+      agent: (name: string) => `Install on ${name}`,
+      newAgent: (name: string) => `Create the agent "${name}" and install the plugin`,
       apps: "Prepare the app",
       retryHint: "Retry picks up at the step that failed; steps already done are not redone.",
       showLog: "Show log",
@@ -3425,7 +3444,7 @@ export const en: Strings = {
       libraryTimeout: "The server has it, but the plugin library has not read it yet. Try again.",
       machineTimeout:
         "That machine has not reported the plugin in its library yet: it may still be downloading, or cannot reach its own plugin sources. Try again later.",
-      nothingForAgents: "It carries nothing for Agents, so the chosen Agents need nothing added.",
+      nothingForAgents: "This plugin does not need to be installed on an agent.",
       blocked: "Another install is running. Try again once it has finished.",
       log: {
         start: (name: string, version: string | null, agents: string) =>
@@ -3433,11 +3452,11 @@ export const en: Strings = {
         serverFailed: (why: string) => `The server install failed: ${why}`,
         waitLibrary: "Waiting for the plugin library to read it…",
         libraryRead: "The plugin library has it.",
-        agentStart: (name: string) => `Adding it to ${name}…`,
+        agentStart: (name: string) => `Installing on ${name}…`,
         agentCreating: (name: string) => `Creating the agent "${name}"…`,
         agentCreated: (name: string) => `Created the agent "${name}" with it installed.`,
-        agentDone: (name: string) => `Added to ${name}.`,
-        agentFailed: (name: string, why: string) => `Could not add it to ${name}: ${why}`,
+        agentDone: (name: string) => `Installed on ${name}.`,
+        agentFailed: (name: string, why: string) => `Could not install on ${name}: ${why}`,
         appReady: (app: string, agent: string) => `App ${app} (${agent}) is ready.`,
         appFailed: (app: string, agent: string, why: string) =>
           `App ${app} (${agent}) did not load: ${why}`,
@@ -3462,26 +3481,37 @@ export const en: Strings = {
       },
     },
     uninstallRun: {
-      flowTitle: (name: string) => `Uninstall ${name}`,
-      confirmTitle: (name: string) => `Uninstall ${name}`,
-      runningTitle: (name: string) => `Uninstalling ${name}`,
-      doneTitle: (name: string) => `${name} is uninstalled`,
-      failedTitle: (name: string) => `${name} was not fully uninstalled`,
+      fromServer: "Uninstall from server",
+      fromProject: "Remove from this project",
+      fromAgent: "Remove from Agent",
+      flowTitle: (name: string, scope: "agent" | "server") =>
+        scope === "server" ? `Uninstall ${name} from server` : `Remove ${name} from this Agent`,
+      runningTitle: (name: string, scope: "agent" | "server") =>
+        scope === "server"
+          ? `Uninstalling ${name} from the server`
+          : `Removing ${name} from this Agent`,
+      doneTitle: (name: string, scope: "agent" | "server") =>
+        scope === "server"
+          ? `Uninstalled ${name} from the server`
+          : `Removed ${name} from this Agent`,
+      failedTitle: (name: string, scope: "agent" | "server") =>
+        scope === "server"
+          ? `Could not fully uninstall ${name} from the server`
+          : `Could not remove ${name} from this Agent`,
+      removing: "Removing…",
       stepsLabel: "Uninstall progress",
       logLabel: "Uninstall log",
       running: "Uninstalling…",
       agent: (name: string) => `Remove from ${name}`,
       library: "Remove from the plugin library",
       machineList: (machine: string) => `Remove from ${machine}'s plugin list`,
-      server: "Remove from every Agent and from the server",
-      alsoLibrary: "Also remove it from the plugin library",
+      server: "Uninstall from this machine and its agents",
+      alsoLibrary: "Also uninstall from server",
       alsoLibraryHint:
-        "No other Agent uses it. Once it leaves the library, installing it again downloads it again.",
+        "No other Agent uses this plugin. It will be removed from every project on this machine and the package deleted. Reinstalling requires a new download.",
       log: {
-        start: (name: string) => `Uninstalling ${name}`,
         retry: (step: string) => `Retrying: ${step}`,
         failed: (step: string, why: string) => `"${step}" failed: ${why}`,
-        done: "Uninstalled.",
         agentRemoved: (name: string) => `Removed from ${name}.`,
         nothingLeft: (name: string) => `${name} no longer had it.`,
         partFailed: (part: string, why: string) => `Could not remove ${part}: ${why}`,
@@ -3495,7 +3525,7 @@ export const en: Strings = {
     source: {
       link: (path: string) => `Linked from ${path}`,
       builtin: "Built in to this release",
-      server: "Installed on this server by an admin",
+      server: "Admin-installed",
       market: "Plugin market",
       official: "Official plugin market",
       buildIndex: "The catalogue this release carries",
@@ -3506,16 +3536,10 @@ export const en: Strings = {
       empty: "No Agent has it yet.",
     },
     installModel: {
-      enableTitle: (name: string) => `Enable the server module of ${name}`,
       enableBody: (name: string) =>
-        `The server module of ${name} will be enabled for this Project. It ships with the build: nothing is downloaded.`,
-      disableTitle: (name: string) => `Disable the server module of ${name}`,
+        `${name} is built in. Installing it turns on its service for this Project.`,
       disableBody: (name: string) =>
-        `The server module of ${name} will be disabled for this Project; while another Project enables it, it keeps running.`,
-      installServer: "Install on server",
-      uninstallServer: "Uninstall from server",
-      enableModule: "Enable server module",
-      disableModule: "Disable server module",
+        `This turns off ${name} for this Project only. The built-in files and Agent copies stay in place. Other Projects can still use it.`,
       adminOnly: "Only an admin can change the server",
       installAgent: "Install on Agent",
       flowTitle: (name: string) => `Install ${name}`,
@@ -3523,7 +3547,6 @@ export const en: Strings = {
       toAgents: "Continue to Agents",
       ready: "Ready on this server",
       thisServer: "This server",
-      enableNow: "Enable",
       installDetails: "How this affects the server",
       chooseAgent: "Choose an agent",
       chooseAgentHelp: "Choose who will use this plugin. You can add it to more than one agent.",
@@ -3531,7 +3554,8 @@ export const en: Strings = {
         "The plugin is installed. Choose an agent to use it; until you add it to one, no agent has it.",
       chooseLater: "Choose later",
       addAnother: "Add to another agent",
-      projectServiceOff: "This project’s service is off. You can still add the plugin to an agent.",
+      projectServiceOff:
+        "This project’s service is off. You can still install the plugin on an agent.",
       projectReady: "The plugin’s service is enabled for this project.",
       add: "Add",
       addToAgent: (name: string) => `Add to ${name}`,
@@ -3564,7 +3588,7 @@ export const en: Strings = {
       cancelledBody: "Every step this install had done is undone; everything is as it was before.",
       background: "Continue in background",
       doneTitle: (name: string) => `${name} is ready`,
-      doneAgents: (agents: string) => `Added to ${agents}.`,
+      doneAgents: (agents: string) => `Installed on ${agents}.`,
       doneService: "It is installed on this server, and this project can use it now.",
       failedTitle: (name: string) => `${name} could not be installed`,
       failedHelp:
@@ -3655,16 +3679,14 @@ export const en: Strings = {
         clearSelection: "Clear",
         downloadSelected: (count: number) => `Download selected (${count})`,
       },
-      uninstallTitle: (name: string) => `Uninstall ${name} from the server`,
       uninstallBody: (name: string, agents: number) =>
         agents === 0
-          ? `${name} will be uninstalled from the server. No Agent has it.`
-          : `${name} will be uninstalled from the server and from ${agents} ${agents === 1 ? "Agent" : "Agents"}.`,
+          ? `This will uninstall ${name} from all Projects on this machine. No agents have it installed.`
+          : `This will uninstall ${name} from all Projects on this machine. ${agents} ${agents === 1 ? "agent has" : "agents have"} it installed.`,
       /** A server older than the rule that an uninstall keeps workbench data: its uninstall deletes it. */
       uninstallCopies:
         "Their copies are deleted, local edits included, and so are the workbenches' data and history.",
-      uninstallCopiesKeep:
-        "Their copies are deleted, local edits included, and so is the workbenches' history.",
+      uninstallCopiesKeep: "This deletes their plugin copies, local edits and workbench history.",
       /** What the server uninstall keeps: the workbenches' data, in each Agent's folder. */
       uninstallKeptData: (agents: number, size: string) =>
         `The workbenches' data stays in each Agent's folder, under app/data/: ${size}, on ${agents} ${agents === 1 ? "Agent" : "Agents"}. Installing the plugin again finds it.`,
@@ -3672,13 +3694,13 @@ export const en: Strings = {
       holdersLoading: "Looking for the Agents that have it…",
       moreAgents: (n: number) => `${n} more ${n === 1 ? "Agent" : "Agents"}`,
       sharedRefused: (projects: string) =>
-        `The plugin table of ${projects} lists it for every machine: remove it from the Project's config first, then uninstall it from the server.`,
+        `This plugin is shared across all machines in ${projects}. Remove the shared entry in the Project configuration before uninstalling.`,
       uninstalledToast: (name: string, agents: number) =>
         agents === 0
-          ? `Uninstalled ${name} from the server`
-          : `Uninstalled ${name} from the server and from ${agents} ${agents === 1 ? "Agent" : "Agents"}`,
+          ? `Uninstalled ${name} from this machine`
+          : `Uninstalled ${name} from this machine and ${agents} ${agents === 1 ? "Agent" : "Agents"}`,
       uninstalledPartly: (name: string, parts: string) =>
-        `Uninstalled ${name} from the server; these parts could not be deleted: ${parts}`,
+        `Uninstalled ${name} from this machine. These parts could not be deleted: ${parts}`,
       machineKeepsCopies: (machine: string) =>
         `${machine} runs an older server: its Agents keep their copies.`,
       failedNote: (reason: string) => `Install failed: ${reason}`,
@@ -3725,7 +3747,6 @@ export const en: Strings = {
     replacesLabel: "replaces",
     restartPending:
       "A listed plugin is not running and this server could not apply it without a restart: restart the server to load it.",
-    uninstall: "Remove",
     install: "Install",
     installing: "Installing…",
     /** A channel install's download: the percent while the total is known, a pulse before that. */
@@ -3743,13 +3764,13 @@ export const en: Strings = {
       `Updated ${name} to v${version} in the plugin library`,
     updatePackageTo: (version: string) => `Update to v${version}`,
     applyConfirmInstall: (name: string) => `Install ${name}`,
-    applyConfirmRemove: (name: string) => `Remove ${name}`,
+    applyConfirmRemove: (name: string) => `Remove ${name} from this project`,
     applyConfirmInstallBody: (name: string) =>
-      `Installs ${name} on the whole server, shared by every Project.`,
+      `Installing ${name} makes it available to all Projects on this machine.`,
     applyConfirmRemoveBody: (name: string) =>
-      `Removes ${name} from the server; it stays while another Project still uses it.`,
+      `Uninstalling ${name} removes it from this Project on this machine. The package stays installed if another Project uses it.`,
     applyConfirmWarning: (install: boolean) =>
-      `${install ? "Installing" : "Removing"} reloads the server's plugins; running agents are not affected.`,
+      `${install ? "Installing" : "Removing the plugin from this project"} reloads the server’s plugins. Running agents are not affected.`,
     pageTitle: "Plugins",
     /** The header's machine picker: which machine's plugins the page shows and edits. */
     viewMachine: "Machine",
@@ -3839,6 +3860,7 @@ export const en: Strings = {
     listLayout: "List view",
     /** The first tab of the market: every plugin, whatever the grouping. */
     tabAll: "All",
+    scrollCategories: { previous: "Show earlier categories", next: "Show more categories" },
     /** The sort select: its accessible name and its options. */
     sortLabel: "Sort",
     sort: {
@@ -3885,9 +3907,9 @@ export const en: Strings = {
     shippedNoEntry: "Ships with this build; the registry has no entry for it yet.",
     /** In place of the description of a package that carries none. */
     noDescription: "No description",
-    /** The "built in" tag on a library plugin: it ships with the build and needs no download. */
+    /** The built-in tag explains which files stay after uninstalling. */
     libraryBuiltinHint:
-      "Ships with this build and cannot be uninstalled from the server; install it on an agent to use it there.",
+      "Install this built-in plugin on an agent to use it there. Uninstalling keeps the bundled files.",
     pluginCount: (n: number): string => (n === 1 ? "1 plugin" : `${n} plugins`),
     searchPlaceholder: "Search plugins",
     /** Sections of the plugin detail dialog: the description (and the package's README), then the files it installs. */
@@ -4021,6 +4043,7 @@ export const en: Strings = {
     uninstalledToast: (plugin: string, agent: string): string =>
       `Uninstalled ${plugin} from ${agent}`,
     blankAgent: "New blank agent",
+    updateOnAgents: (n: number): string => `Update on ${n} ${n === 1 ? "Agent" : "Agents"}`,
     updateOutdated: (n: number): string => `Update available: update ${n} agent install(s)`,
     updateConfirmTitle: (name: string): string => `Update ${name}`,
     updateConfirmWarning: (name: string): string =>
@@ -4030,7 +4053,7 @@ export const en: Strings = {
     /** Uninstall confirmation: removing the installed copy deletes its files (local edits included). */
     uninstallConfirmTitle: (name: string): string => `Uninstall ${name}`,
     uninstallConfirmBody: (plugin: string, agent: string, withMcp: boolean): string =>
-      `Uninstall ${plugin} from ${agent}? Its installed skill and hook files (local edits included)${withMcp ? " and its MCP servers" : ""} will be deleted.`,
+      `Remove ${plugin} from ${agent}? Its installed skill and hook files (local edits included)${withMcp ? " and its MCP servers" : ""} will be deleted.`,
     mcpNeedsSetup: (keys: string[]): string => `Needs setup: ${keys.join(", ")}`,
     mcpSetUpWhere: "set it in the Vault tab",
     mcpSetUpByOwner: "the Project owner sets it",
@@ -4139,9 +4162,9 @@ export const en: Strings = {
       "A workbench's data and versions are deleted with it. To stop using one for now, turn its switch off instead.",
     /** The uninstall confirm's account of the workbench data it leaves in place. */
     keptDataTitle: "These stay on the agent:",
-    keptDataLine: (workbench: string, path: string, size: string) =>
-      `${workbench}'s data in ${path} (${size})`,
-    keptDataNote: "Installing the plugin again finds its data. A workbench's versions go with it.",
+    keptDataLine: (workbench: string, size: string) => `Data for ${workbench} (${size})`,
+    keptDataNote:
+      "Removing the plugin deletes workbench history. Reinstall it to access the saved data.",
     deleteDataOption: (size: string) => `Also delete its data (${size})`,
     dataMeasuring: "Measuring its workbench data…",
     /** A data folder's contents; `complete` false when the count stopped early (at least that much). */
@@ -4826,8 +4849,10 @@ Example: Optimize the current app's interface so complete beginners with no tech
     /**
      * Abort banner (user interruptions, and the turn cap). The cause localizes from
      * `errorCode`; `errorMessage` (raw, untranslatable) rides verbatim. The turn cap's line is
-     * localized whole (its message only restates the cap in English). A legacy Trace without a
-     * code renders its English `reason` prose as-is.
+     * localized whole (its message only restates the cap in English). A code this build does not
+     * know (a newer writer's) is never shown raw: the marker keeps only `errorMessage`, bare when
+     * there is none. A legacy Trace
+     * without a code renders its English `reason` prose as-is.
      */
     aborted: (item?: { errorCode?: string; errorMessage?: string; reason?: string }) => {
       if (item?.errorCode === "max_turns") return "[Stopped]: reached the maximum turns per task";
@@ -4838,8 +4863,15 @@ Example: Optimize the current app's interface so complete beginners with no tech
             ? "aborted during reconnect backoff"
             : item?.errorCode === "compaction_interrupted"
               ? "aborted during compaction"
-              : (item?.errorCode ?? item?.reason ?? "");
-      const text = cause ? `${cause}${item?.errorMessage ? `: ${item.errorMessage}` : ""}` : "";
+              : item?.errorCode === "server_shutdown"
+                ? "server restarted"
+                : item?.errorCode === undefined
+                  ? (item?.reason ?? "")
+                  : "";
+      // A code this build does not know drops out; its free-text detail still shows.
+      const text = cause
+        ? `${cause}${item?.errorMessage ? `: ${item.errorMessage}` : ""}`
+        : (item?.errorMessage ?? "");
       return `[Aborted]${text ? `: ${text}` : ""}`;
     },
     requestRetry: {
@@ -4908,6 +4940,17 @@ Example: Optimize the current app's interface so complete beginners with no tech
     toolImageAlt: "Image from tool output",
     imagesAsPathHint:
       "This model cannot view images directly: on send, images are saved to the session scratchpad and passed as file paths (viewed via read_file)",
+    audioAsFileHint:
+      "This model does not support audio input. The Agent will receive the audio as a file.",
+    uploadRecording: "Upload recording",
+    recordAudio: "Record audio",
+    uploadFileAudioDesc: "Includes WAV and MP3",
+    recordAudioDesc: "Record and preview",
+    recordAudioUnsupported: "Audio not supported",
+    cancelRecording: "Cancel recording",
+    recordDenied: "Allow microphone access in your browser or system settings to record.",
+    playAudio: "Play",
+    pauseAudio: "Pause",
     infoPanel: "Session info",
     sessionStats: "Stats",
     /** Info-dropdown Session id row: the id itself is a click-to-copy button. */
@@ -5101,6 +5144,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     statsLabel: "Stats",
     removeImage: "Remove image",
     filesInMessage: (n: number) => `${n} ${n === 1 ? "file" : "files"}`,
+    audioInMessage: (n: number) => `${n} audio ${n === 1 ? "clip" : "clips"}`,
     imagesInMessage: (n: number) => `${n} ${n === 1 ? "image" : "images"}`,
     openPreview: "Click to preview",
     showMoreFiles: (n: number) => `Show ${n} more ${n === 1 ? "file" : "files"}`,
@@ -5449,6 +5493,15 @@ Example: Optimize the current app's interface so complete beginners with no tech
     dropFilesDesc: "Images and files are added to the message draft",
     /** Toast when non-image files are dropped in goal mode (the objective carries images only). */
     dropFilesGoalHint: "Goal mode takes images only; the files were not attached.",
+    /** Toast: folders in a paste, by name; "" stands for a file that cannot be read. */
+    pasteRefused: (names: string[]): string => {
+      const named = names.filter((name) => name !== "");
+      return named.length === 0
+        ? "What you copied can't be read as a file, so it was not attached."
+        : `Folders can't be attached: ${named.join(", ")}. Copy the files inside instead.`;
+    },
+    /** Toast: a file pasted into the box of a subagent's conversation, which takes text only. */
+    pasteTextOnly: "Messages to a subagent are text only; the file was not attached.",
     /** A paste too long for the text box, attached as a text file instead. */
     longPasteAttached: (name: string): string =>
       `The pasted text was long, so it was attached as ${name}.`,
@@ -5458,6 +5511,10 @@ Example: Optimize the current app's interface so complete beginners with no tech
     /** Toast: a picked batch went past the per-message file count; the rest were not added. */
     tooManyFiles: (max: number, dropped: number): string =>
       `A message can carry at most ${max} files; ${dropped} more were not attached.`,
+    newChatDefaultsWaiting:
+      "Reading the Project's new chat defaults. The message goes out right after.",
+    newChatDefaultsFailed:
+      "The Project's new chat defaults could not be read. No message is sent until they are.",
     /** Toast on send while an attachment is still being processed or uploaded. */
     attachmentsPending: "Attachments are still processing or uploading; send once they finish.",
     /** Toast on send while an attachment stopped on an error. */

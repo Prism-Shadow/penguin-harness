@@ -6,10 +6,8 @@
  * `compaction.max_context_length` are fixed numbers, while the space they must fit into is
  * the model's `context_window` minus whatever the input already occupies. Small-window
  * models (a local vLLM with `--max-model-len 32768`, say) reject any request whose
- * `input + max_tokens` exceeds the window with a non-retryable 400 — with the seeded
- * per-Agent `max_tokens` (128000) that is *every* request, before compaction ever gets a
- * chance to run. Everything here is derived at use from the configured values; stored
- * config is never rewritten.
+ * `input + max_tokens` exceeds the window with a non-retryable 400, even on the first
+ * request. Compute limits per request without rewriting stored configuration.
  *
  * `OUTPUT_SAFETY_MARGIN` is the tunable of the per-request margin: the output floor is derived
  * from it (PR #235 review), so the floor cannot drift above the margin. The compaction room
@@ -202,8 +200,8 @@ export function approximateMessagesTokens(messages: AmspRecord[]): number {
  * entry.
  *
  * With no usable `contextWindow` the window term derives from {@link DEFAULT_CONTEXT_WINDOW}
- * rather than switching off. The configured cap may be the full assumed window (the seeded
- * 128000), and sent verbatim it would make every request to a smaller-window model a
+ * even when the configured cap fills the entire assumed window. Sending such a cap
+ * verbatim would make every request to a smaller-window model a
  * non-retryable 400; bounded by the assumption, the cost is that a large-window model whose
  * entry omits `context_window`, with compaction disabled, has its outputs narrowed as the
  * context nears the assumed mark. With compaction on it never gets there: the threshold

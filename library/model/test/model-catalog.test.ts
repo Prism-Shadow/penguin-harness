@@ -4,12 +4,14 @@
  * default of new Projects keeps for its usage after a Project drops its row.
  * Given a new Project, GPT-6 Luna sends a Responses tool request through core's GenerativeModel
  * and the installed MMSP, through OpenAI, OpenRouter and OpenCode Go.
+ * Given a recording and a large Agent budget, the outgoing Penguin Go Argon request keeps
+ * the audio and stays within the Gemini output limit. A smaller budget passes through unchanged.
  * Given OpenCode Go's group key, Gemini 4 Argon streams a tool call through
  * Go's Interactions endpoint with the group key and conversation header, never Google's API.
  * Given a Nano Banana preset, asking for an image reaches its provider's image-capable
  * endpoint and returns the original image bytes through MMSP.
  */
-import { AutoLLMClient } from "@prismshadow/mmsp";
+import { AutoLLMClient, listSupportedModels } from "@prismshadow/mmsp";
 import { describe, expect, it, vi } from "vitest";
 import { CLIENT_CREDENTIALS } from "@prismshadow/mmsp/credentials";
 import { stubFetch } from "./fixtures/fetch.js";
@@ -17,8 +19,10 @@ import {
   APP_URL,
   GenerativeModel,
   attributionHeaders,
+  inlineData,
   userText,
   canonicalClientType,
+  defaultSystemConfig,
   effectiveConnection,
   providerConnectionShape,
   resolveEntryCredential,
@@ -58,7 +62,7 @@ import {
   unroutableVendorModel,
   vendorClientType,
 } from "../src/model-catalog/index.js";
-import { modelModalities } from "../src/model-modalities.js";
+import { modelModalities, supportsChatAudio } from "../src/model-modalities.js";
 
 /**
  * The band a billed rate lies in, USD per million tokens. Wide on purpose — no row's value is
@@ -186,6 +190,33 @@ describe("model-catalog", () => {
     }
   });
 
+  it("matches Penguin Go Gemini input and output to the official registry without changing the protocol", () => {
+    const entries = presetModelEntries().filter((m) => m.provider === "penguin-go");
+    const official = listSupportedModels().filter((row) => row.client === "google-official");
+    expect(supportsChatAudio("gemini-4-argon", "mmsp", PENGUIN_GO_BASE_URL)).toBe(true);
+    for (const entry of entries) {
+      const id = entry.model_id;
+      const google = official.find((row) => row.model === id);
+      if (!google) continue;
+      const route = modelModalities(id, "mmsp", PENGUIN_GO_BASE_URL + "/");
+      expect(route, id).toEqual({
+        client: "mmsp",
+        input: google.input_modalities,
+        output: google.output_modalities,
+      });
+      const chat = google.output_modalities.includes("Text");
+      const audio = chat && google.input_modalities.includes("Audio");
+      expect(supportsChatAudio(id, "mmsp", PENGUIN_GO_BASE_URL), id).toBe(audio);
+      expect(entry.vision !== false, id).toBe(google.input_modalities.includes("Image"));
+      expect(catalogEntryFor("penguin-go", id)?.tool === true, id).toBe(!chat);
+    }
+    expect(modelModalities("gemini-nano-banana-2.1", "mmsp", PENGUIN_GO_BASE_URL).input).toContain(
+      "Video",
+    );
+    expect(supportsChatAudio("deepseek-asr", "mmsp", PENGUIN_GO_BASE_URL)).toBe(false);
+    expect(supportsChatAudio("gemini-4-argon", "mmsp", "https://custom.invalid")).toBe(false);
+  });
+
   const GET_NUMBER = {
     name: "get_number",
     description: "Read a number.",
@@ -293,6 +324,55 @@ describe("model-catalog", () => {
       }
     },
   );
+
+  it("caps Penguin Go Argon requests without raising a smaller Agent budget", async () => {
+    const entry = presetModelEntries().find(
+      (row) => row.provider === "penguin-go" && row.model_id === "gemini-4-argon",
+    )!;
+    const stop = {
+      role: "assistant",
+      event_type: "stop",
+      content_items: [],
+      usage_metadata: null,
+      finish_reason: "stop",
+    };
+    const fake = stubFetch(
+      () =>
+        new Response(`data: ${JSON.stringify(stop)}\n\ndata: [DONE]\n\n`, {
+          headers: { "content-type": "text/event-stream" },
+        }),
+    );
+    try {
+      const connection = storedConnection(entry);
+      const wav = "UklGRiQAAABXQVZFZm10IBAAAAABAAEAgD4AAAB9AAACABAAZGF0YQAAAAA=";
+      const defaultBudget = defaultSystemConfig().model!.max_tokens!;
+      for (const maxTokens of [defaultBudget, 128_000, 8_000]) {
+        const model = new GenerativeModel({
+          ...connection,
+          modelId: entry.model_id,
+          apiKey: "test-key",
+          contextWindow: entry.context_window!,
+          maxOutputTokens: entry.max_output_tokens!,
+          audioInput: supportsChatAudio(entry.model_id, connection.clientType, connection.baseUrl),
+          maxTokens,
+          tools: [],
+        });
+        const stream = model.streamGenerate({
+          newMessages: [userText("Transcribe this."), inlineData("user", wav, "audio/wav")],
+        });
+        for await (const _ of stream) {
+          // Drain the response before inspecting the recorded request.
+        }
+      }
+      const requests = fake.calls.map((call) => JSON.parse(call.body));
+      expect(requests.map((body) => body.config.max_tokens)).toEqual([32_000, 64_000, 8_000]);
+      expect(requests[0].messages[0].content_items).toContainEqual(
+        expect.objectContaining({ mime_type: "audio/wav", data: wav }),
+      );
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 
   it("streams a Go Gemini Interactions tool call with the group key and Session", async () => {
     const events = [
@@ -720,6 +800,7 @@ describe("model-catalog", () => {
       // live, or which hour it was, when the Project was created or re-synced.
       expect(entry.pricing, entry.model_id).toEqual(cat.pricing);
       expect(entry.vision).toBe(cat.supportsVision ? undefined : false);
+      expect(entry, entry.model_id).not.toHaveProperty("audio");
       // A value the group's table already carries is not repeated on the row: the row follows
       // the table, and a value stored on it is one the row really differs by.
       const group = table[entry.provider];
@@ -1030,10 +1111,9 @@ describe("MMSP's clients as the catalog reads them", () => {
       ["gemini-new-unlisted", "google-official", developer],
     ] as const)
       expect(modelModalities(id, protocol, endpoint).audioTranscription).toBe(false);
-    expect(modelModalities("gemini-4-argon", "mmsp", PENGUIN_GO_BASE_URL).input).toEqual([
-      "Text",
-      "Image",
-    ]);
+    expect(
+      modelModalities("gemini-4-argon", "mmsp", "https://custom.invalid/api/v1").input,
+    ).toEqual(["Text", "Image"]);
     expect(modelModalities("google/gemini-4-neon", "openai-responses").input).not.toContain(
       "Audio",
     );

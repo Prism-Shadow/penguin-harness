@@ -9,12 +9,11 @@
  * a custom row where its `thinking_levels` override names some. Every other row sends its level
  * as it always has.
  */
-import { listSupportedModels, thinkingInfo } from "@prismshadow/mmsp";
+import { thinkingInfo } from "@prismshadow/mmsp";
 import type { SupportedModel, ThinkingInfo } from "@prismshadow/mmsp";
-import { CLIENT_CREDENTIALS, routedClientType } from "@prismshadow/mmsp/credentials";
 import { THINKING_LEVEL_NAMES } from "../interfaces/environment.js";
 import type { ThinkingLevelName } from "../interfaces/shared.js";
-import { sameEndpoint } from "../state/model-connection.js";
+import { modelClientFor, registryModel } from "./model-registry.js";
 
 /** Clients whose rows send a thinking level only once opted in. */
 export const OPT_IN_THINKING_CLIENTS: ReadonlySet<string> = new Set(["openai-chat"]);
@@ -24,36 +23,6 @@ export type MmspThinkingInfo = ThinkingInfo;
 
 /** A registry row of MMSP's; `thinking` is absent on a row with no levels. */
 export type RegistryThinkingRow = SupportedModel;
-
-const registry: RegistryThinkingRow[] = listSupportedModels();
-
-/** The client a request to this model goes through, or undefined where nothing routes it. */
-export function thinkingClientFor(modelId: string, clientType?: string): string | undefined {
-  try {
-    return routedClientType(modelId, clientType) ?? undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-/**
- * MMSP's registry row for a model on its routed client and endpoint (the row's own base URL,
- * else the client's environment or default endpoint): a gateway may answer differently from its
- * client under the same model id, so only a matching endpoint counts.
- */
-export function registryThinkingRow(
-  modelId: string,
-  client: string,
-  baseUrl?: string,
-): RegistryThinkingRow | undefined {
-  const credentials = CLIENT_CREDENTIALS[client];
-  const endpoint =
-    baseUrl || (credentials && process.env[credentials.baseUrlEnv]) || credentials?.defaultBaseUrl;
-  if (endpoint === undefined) return undefined;
-  return registry.find(
-    (r) => r.model === modelId && r.client === client && sameEndpoint(r.base_url, endpoint),
-  );
-}
 
 /**
  * Whether a row on an opt-in client is opted in: a registry row for its endpoint answers alone
@@ -66,7 +35,7 @@ export function thinkingOptedIn(
   override: readonly unknown[] | undefined,
   baseUrl?: string,
 ): boolean {
-  const row = registryThinkingRow(modelId, client, baseUrl);
+  const row = registryModel(modelId, client, baseUrl);
   if (row !== undefined) return (row.thinking?.levels.length ?? 0) > 0;
   return namesAChoice(override);
 }
@@ -91,7 +60,7 @@ export function withholdsThinking(
   clientType?: string,
   baseUrl?: string,
 ): boolean {
-  const client = thinkingClientFor(modelId, clientType);
+  const client = modelClientFor(modelId, clientType);
   if (client === undefined || !OPT_IN_THINKING_CLIENTS.has(client)) return false;
   return !thinkingOptedIn(modelId, client, override, baseUrl);
 }
@@ -124,9 +93,9 @@ export function modelThinkingInfo(
   clientType?: string,
   baseUrl?: string,
 ): ModelThinkingInfo | undefined {
-  const client = thinkingClientFor(modelId, clientType);
+  const client = modelClientFor(modelId, clientType);
   if (client === undefined) return undefined;
-  const row = registryThinkingRow(modelId, client, baseUrl);
+  const row = registryModel(modelId, client, baseUrl);
   let info: MmspThinkingInfo | undefined;
   try {
     info = row ? row.thinking : thinkingInfo(modelId, client);

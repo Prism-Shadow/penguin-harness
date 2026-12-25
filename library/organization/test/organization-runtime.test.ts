@@ -23,6 +23,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { parseOrgTriggerMessage, saveProjectConfig } from "@prismshadow/penguin-core";
 import type { AmspRecord } from "@prismshadow/penguin-core";
 import { openDatabase } from "@prismshadow/penguin-library-db";
+import { SCOPE_SCHEMA_SQL, ScopeNodesRepo } from "@prismshadow/penguin-library-scope";
 import { MembersRepo } from "@prismshadow/penguin-library-project/repos/members";
 import { OrgCacheRepo } from "@prismshadow/penguin-library-organization/organizations";
 import { ProjectsRepo } from "@prismshadow/penguin-library-project/repos/projects";
@@ -48,7 +49,8 @@ import { ProjectConfigService } from "@prismshadow/penguin-library-project/proje
 import { SEMANTIC_ID_RULES } from "@prismshadow/penguin-library-project/semantic-id";
 import { suggestSemanticId } from "@prismshadow/penguin-library-project/semantic-id-suggest";
 import { isNewSemanticId } from "@prismshadow/penguin-library-http/ids";
-import type { ServerEvent, UtilityCompletion } from "@prismshadow/penguin-library-project";
+import type { CompanyServerEvent } from "../src/organization.js";
+import type { UtilityCompletion } from "@prismshadow/penguin-library-project";
 import { makeTempRoot } from "./org-harness.js";
 
 const P = "p1";
@@ -103,7 +105,7 @@ describe("organization runtime", () => {
   let agentsCreated: Array<{ agentId: string; plugins: readonly string[] }>;
   let briefs: Map<string, string>;
   let costs: Map<string, number>;
-  let events: ServerEvent[];
+  let events: CompanyServerEvent[];
   let errors: ErrorRecordArgs[];
   let logs: string[];
   let companyMode: boolean;
@@ -139,6 +141,9 @@ describe("organization runtime", () => {
       models: [{ provider: "custom", model_id: "m-bench" }],
     });
     db = openDatabase(":memory:");
+    db.exec(SCOPE_SCHEMA_SQL);
+    const scopeNodes = wire(ScopeNodesRepo, { db });
+    scopeNodes.setup();
     wire(UsersRepo, { db }).insert({
       userId: "alice",
       passwordHash: "x",
@@ -148,7 +153,7 @@ describe("organization runtime", () => {
       avatar: null,
       createdAt: "2026-08-01T00:00:00Z",
     });
-    const projects = wire(ProjectsRepo, { db });
+    const projects = wire(ProjectsRepo, { db, scopeNodes });
     projects.insert({ projectId: P, ownerUserId: "alice", createdAt: "2026-08-01T00:00:00Z" });
     sessions = wire(SessionsRepo, { db });
     cache = wire(OrgCacheRepo, { db });
