@@ -82,18 +82,15 @@ describe("Dialog title leading (d4 K3-02)", () => {
 
 describe("Field dims with its own disabled control (d4 K3-03)", () => {
   it("dims the label and content of a field whose direct control is disabled, once", () => {
-    const field = '.pk-field:not([data-disabled="true"]) > '
-    const controls = [
-      ':is([data-slot="checkbox"], [data-slot="switch"], [data-slot="radio-group-item"])[data-disabled]',
-      ":is(input, textarea, select, button):disabled",
-    ]
-    const texts = ":is(.pk-field-label, .pk-field-title, .pk-field-label-row, .pk-field-content)"
-    // The control before the text, and after it (a switch at the row's end).
-    const selectors = [
-      ...controls.map((control) => `${field}${control} ~ ${texts}`),
-      `${field}${texts}:has( ${controls.map((control) => `~ ${control}`).join(", ")} )`,
-    ]
-    expect(css.replace(/\s+/g, " ")).toContain(`${selectors.join(", ")} { opacity: 0.5; }`)
+    const flat = css.replace(/\s+/g, " ")
+    expect(flat).toContain(
+      '.pk-field:not([data-disabled="true"]):has( > :is([data-slot="checkbox"], [data-slot="switch"], [data-slot="radio-group-item"])[data-disabled], > :is(input, textarea, select, button):disabled ) { --opacity: 0.5; }'
+    )
+    expect(flat).toContain(
+      ".pk-field > :is(.pk-field-label, .pk-field-title, .pk-field-label-row, .pk-field-content) { opacity: var(--opacity); }"
+    )
+    // A disabled control dims its own field alone: an inner field starts again.
+    expect(flat).toMatch(/\.pk-field \{ @apply [^;]*; --opacity: 1; \}/)
   })
 })
 
