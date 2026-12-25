@@ -177,8 +177,7 @@ export const zh = {
     checkoutImageFailed: "本服务端从源码检出运行，未能构建要装到机器上的安装镜像。构建输出：",
     /** The tag on this server's own row, shown only while the row wears a custom alias (DC: 本机). */
     localTitle: "本机",
-    noneInUse: "还没有在用的机器",
-    sshHint: "用「添加机器」从 ssh 配置里选一台，或手动填写一台新的。",
+    noneInUse: "还没有其他机器。",
     /** The ssh host form — the add dialog's manual tab, and configuring a host this app wrote. */
     host: {
       configureVerb: "配置",
@@ -371,10 +370,7 @@ export const zh = {
       updateNeeded: "需要更新",
       /** Why Use waits, in the card's middle while no job moves there. */
       why: {
-        stopped: "服务已停止",
         notConnected: "未连接",
-        notInstalled: "尚未安装",
-        failed: "上次任务失败",
         windows: "暂时还不能连接 Windows 机器",
       },
     },
@@ -643,7 +639,7 @@ export const zh = {
     /** For keys that no command may take: Copy, Cut, Paste, Select all and Quit. */
     kept: (name: string): string => `这组键要留给「${name}」，不能用作快捷键`,
     desktopMenuReserved: "会覆盖桌面应用菜单里使用同一组合的快捷键",
-    saveFailed: "快捷键未能保存到账号",
+    saveFailed: "快捷键未能保存到账户",
   },
 
   /** Server-side terminal (the in-app dock and the standalone /terminal page). */
@@ -995,7 +991,7 @@ export const zh = {
     categories: {
       account: {
         title: "账户",
-        description: "头像、昵称和登录密码，跟随账号同步到所有设备。",
+        description: "头像、昵称和登录密码，跟随账户同步到所有设备。",
       },
       usage: {
         title: "用量与费用",
@@ -1019,15 +1015,15 @@ export const zh = {
       },
       keyboard: {
         title: "快捷键",
-        description: "每个命令的快捷键，跟随账号在所有设备上生效。",
+        description: "每个命令的快捷键，跟随账户在所有设备上生效。",
       },
       device: {
         title: "本机",
-        description: "只对这台电脑上的桌面应用生效，不随账号同步。",
+        description: "只对这台电脑上的桌面应用生效，不随账户同步。",
       },
       users: {
         title: "用户与组织",
-        description: "这台服务端上的账号，以及是否为所有人开放公司模式。",
+        description: "这台服务端上的账户，以及是否为所有人开放公司模式。",
       },
       sandbox: {
         title: "Agent 运行沙箱",
@@ -1102,7 +1098,7 @@ export const zh = {
     archivedInfo:
       "你归档的对话，以及由程序开启的对话（API、定时任务、penguin run）。取消归档后，对话回到左侧列表并一直留在那里。",
     /** The Shortcuts page's "?": what follows the platform, where bindings live, and the browser's own claims. */
-    shortcutsInfo: "按账号和平台分别保存。",
+    shortcutsInfo: "按账户和平台分别保存。",
     /** After it in a browser tab only. */
     shortcutsBrowserInfo: "浏览器自己保留的组合（如 ⌘W）只在桌面应用里生效，列表中已标出。",
     accountTitle: "账户",
@@ -1350,7 +1346,7 @@ export const zh = {
     },
     background: {
       title: "背景图片",
-      info: "保存在你的账号里，换一个浏览器或在桌面应用登录也能看到。",
+      info: "保存在你的账户里，换一个浏览器或在桌面应用登录也能看到。",
       /** What a picture may be: read while choosing, so it stays under the label. */
       formats: "PNG、JPEG 或 WebP，不超过 20 MB。",
       choose: "选择图片",
@@ -1498,11 +1494,11 @@ export const zh = {
       replaced: (name: string) => `已替换「${name}」。`,
       replaceTitle: (name: string) => `替换已安装的「${name}」？`,
       replaceBody: (name: string) =>
-        `替换已安装的「${name}」？服务端上已有同 id 的这个主题包，替换后，选用它的账号都会换上这次导入的版本。`,
+        `替换已安装的「${name}」？服务端上已有同 id 的这个主题包，替换后，选用它的账户都会换上这次导入的版本。`,
       replace: "替换",
       removeTitle: (name: string) => `移除主题包「${name}」？`,
       removeBody: (name: string) =>
-        `移除主题包「${name}」？选用它的账号会改用白领；之后再导入同一 id 的主题包，它们会自动换回。`,
+        `移除主题包「${name}」？选用它的账户会改用白领；之后再导入同一 id 的主题包，它们会自动换回。`,
       removed: (name: string) => `已移除「${name}」。`,
     },
     colorMode: "明暗",
@@ -1560,7 +1556,7 @@ export const zh = {
       },
       pick: "选一款字体，在这里看效果。",
       notes: {
-        size: (size: string) => `${size}，跟随账号，在别的设备登录也能用。`,
+        size: (size: string) => `${size}，跟随账户，在别的设备登录也能用。`,
         nameOnly: "只保存字体名。没装它的设备显示主题的字体。",
         hanNone: "没有中文字，中文仍用主题的字体。",
         hanSome: (all: number, missing: number) =>
@@ -2104,7 +2100,7 @@ export const zh = {
     aiCreatePlaceholder: "描述你想要的应用，例如：一个记录每日待办的看板",
     /** The fixed instruction after the user's draft: an app of the Agent's own, a plugin package with a workbench, shown here. */
     aiCreateTail:
-      "请把它做成你自己的应用，不要另建独立项目：先按 web-design Skill 定下界面，再按 penguin-plugin Skill 把它做成带工作台（Workbench）的插件包，安装到当前 Agent 上，检查它能正常加载、并且在应用中心有它的图标。完成后告诉我它的名称。",
+      "请把它做成你自己的应用，不要另建独立项目：按 penguin-plugin Skill 把它做成带工作台（Workbench）的插件包，安装到当前 Agent 上，检查它能正常加载、并且在应用中心有它的图标。完成后告诉我它的名称。",
     aiCreateExamples: {
       board: {
         label: "每日待办看板",
@@ -2585,7 +2581,7 @@ export const zh = {
     logout: "登出",
     /** The sign-out confirmation: dialog name and body. */
     logoutConfirmTitle: "登出？",
-    logoutConfirmBody: "将退出当前账号并回到登录页；进行中的对话会在服务端继续运行。",
+    logoutConfirmBody: "将退出当前账户并回到登录页；进行中的对话会在服务端继续运行。",
     admin: "管理员",
     /** Login footer: the offline rescue for a forgotten admin password (other users ask the admin instead); the command follows on a line of its own. */
     forgotAdminNote: "忘记管理员密码？停止服务后执行：",
@@ -2599,7 +2595,7 @@ export const zh = {
     claimFailedTitle: "登录链接已失效",
     /** Nobody at this browser can mint a link, so the way in is the form below or whoever runs the server. */
     claimFailedServer:
-      "首次登录链接在服务端设置密码后即失效，重启服务端也会换发新的链接。请在下方用账号密码登录，或向管理员索取新的登录链接。",
+      "首次登录链接在服务端设置密码后即失效，重启服务端也会换发新的链接。请在下方用用户名和密码登录，或向管理员索取新的登录链接。",
   },
 
   /**
@@ -2642,7 +2638,7 @@ export const zh = {
     /** The Account page's row: what the button beside it changes. */
     password: "密码",
     oldPassword: "当前密码",
-    oldPasswordHint: "当前账号登录所用的密码——先校验它，新密码才会生效",
+    oldPasswordHint: "当前账户登录所用的密码——先校验它，新密码才会生效",
     newPassword: "新密码",
     confirmPassword: "确认新密码",
     passwordMismatch: "两次输入的新密码不一致，请重新输入确认密码。",
@@ -2650,7 +2646,7 @@ export const zh = {
     oldPasswordRequired: "请输入当前密码。",
     newPasswordRequired: "请输入新密码。",
     confirmPasswordRequired: "请再输入一次新密码。",
-    initialPasswordBanner: "当前账号正在使用初始密码，建议尽快修改",
+    initialPasswordBanner: "当前账户正在使用初始密码，建议尽快修改",
     changeNow: "去修改",
   },
 
@@ -2779,7 +2775,7 @@ export const zh = {
     deleteConfirm: "确认删除该 Project？项目目录将被递归删除，不可恢复。",
     deleteDefaultForbidden: "default_project 与 CLI 共用，不允许在 Web 端删除",
     deleteLastForbidden:
-      "这是当前账号最后一个 Project，删除后将无 Project 可用；请先创建新的 Project",
+      "这是当前账户最后一个 Project，删除后将无 Project 可用；请先创建新的 Project",
     noCredentialTitle: "尚未配置模型 credential",
     noCredentialBody: "当前 Project 的默认模型尚未配置 API key，发起对话前请先前往模型页配置。",
     noChatModels: "请为这个项目添加一个支持对话的模型，然后发送消息。",
@@ -4017,6 +4013,9 @@ export const zh = {
     deleteDone: "已删除",
     /** Count of the files a memory keeps in its folder, beside its title. */
     fileCount: (n: number): string => `${n} 个文件`,
+    /** The labelled lines of a memory: why it holds, and what to do with it. */
+    why: "原因",
+    howToApply: "怎么用",
     keptFiles: "文件",
     keptFilesHint:
       "这条记忆在同名文件夹里附带的文件：Agent 反复使用的脚本及其所需文件，正文写明各自的用途与运行方式。该 Agent 此后的每个会话都可能经 shell 运行它们，受该会话的沙箱与审批约束；Project 的每位成员都能读到它们。依赖某个脚本之前，先看看它的内容。",
@@ -6431,7 +6430,9 @@ export const zh = {
     /** The memory-change card header's text action: opens the Memory panel on its list (a visible label rather than a second brain glyph beside the card's own). */
     memoryOpenList: "打开记忆列表",
     memoryBack: "返回列表",
-    memoryEmptyAll: "还没有任何记忆——在对话里说「记住……」即可让 agent 保存",
+    memoryBackToTopic: "返回这条记忆",
+    memoryEmptyAll: "还没有记忆",
+    memoryEmptyHow: "在对话里说「记住……」，Agent 就会保存",
     /** Visible label on the Memory panel's header link (not a tooltip-only glyph): says what the click does and where it lands. */
     openAgentMemory: "在 Agent 设置中管理",
     memoryShowMore: (n: number) => `显示其余 ${n} 条`,
@@ -7601,6 +7602,7 @@ export const zh = {
     emptyRangeBody: "换一个更长的时间范围看看。",
     emptyFilteredTitle: "筛选后没有用量",
     clearFilters: "清除筛选",
+    noUse: "没有用量",
     emptyEverTitle: "还没有用量",
     emptyEverBody: "和 Agent 对话后，这里会显示花了多少钱、花在哪里。",
     errors: "异常",
@@ -7660,7 +7662,47 @@ export const zh = {
     task: (n: number) => `第 ${n} 轮`,
     globalSummary: "全局统计",
     tasksLabel: "轮次",
-    messages: "消息",
+    messages: "步骤",
+    /** One step of a round, in words; the name the file gives its records is in the opened step. */
+    steps: {
+      sessionMeta: "对话信息",
+      taskBegin: "本轮开始",
+      taskEnd: "本轮结束",
+      userMessage: "用户消息",
+      image: "图片",
+      audio: "音频",
+      toolOutput: "输出",
+      arguments: "参数",
+      approval: "审批",
+      request: "模型请求",
+      requestEnd: "模型请求结束",
+      usage: "Token 用量",
+      input: "输入",
+      output: "输出",
+      mcpConnect: "连接 MCP 服务器",
+      toolList: "工具清单",
+      toolCount: (n: number) => `${n} 个工具`,
+      hook: "钩子",
+      sessionId: "对话 ID",
+      source: "来源",
+      provider: "提供商",
+      model: "模型",
+      contextWindow: "上下文窗口",
+      agentState: "Agent 数据目录",
+      workspace: "工作区",
+      thisRequest: "本次请求",
+      soFar: "对话累计",
+      total: "合计",
+      reason: "原因",
+      noEnd: "没有结束记录",
+      waited: (time: string) => `等待 ${time}`,
+      asRecorded: "原始记录",
+      recordedAs: "记录名",
+      role: "角色",
+      toolName: "工具名",
+      callId: "调用 ID",
+      outcome: "结果",
+    },
     /** The control above the drawn round cards: how many earlier rounds are not drawn yet; a click draws the next page of them. */
     earlierRounds: (n: number) => `更早的 ${n} 轮`,
     /** Spoken by an open round's placeholder while its messages are being read. */
@@ -7669,22 +7711,21 @@ export const zh = {
     zoomReset: "显示整轮",
     zoomOut: "缩小",
     zoomIn: "放大",
-    linkHint: "在时间轴上拖选可放大，点击时间线段跳到对应消息。",
+    linkHint: "在时间轴上拖选可放大，点击时间线段跳到对应步骤。",
     /** The Trace file picker's panel: its title, and how many files it lists. */
     filesTitle: "Trace 文件",
     fileCount: (n: number) => `${n} 个文件`,
     toolCalls: "工具调用",
     cacheHit: "命中缓存",
-    /** The uncached part of the input, beside its cache hits (a round's readings). */
-    cacheMiss: "未命中缓存",
     hitRate: "命中率",
+    /** Why a cost reads as a dash. */
+    costUnknown: "没有这个模型的价格，算不出成本。可以在模型设置里填写。",
     avgToolCalls: "每轮平均工具调用",
     /** The round-card badge reuses `chat.compactionTitle`, which names the mode (压缩 / 清空) and is the stem of the conversation row's state titles (压缩中 / 压缩完毕), so the Trace view and the conversation cannot drift apart; there is deliberately no Trace-local copy of that word. */
     inProgress: "进行中",
     systemPrompt: "系统提示词",
-    toolDefs: (n: number) => `工具定义（${n}）`,
     /** A `session_update` row's summary: what the record is, ahead of the model it names. */
-    sessionUpdate: "Session 设置变更",
+    sessionUpdate: "对话设置变更",
     exportFile: "导出",
     /** The round navigator the toolbar's rounds button opens: its title, and how many rounds it lists. */
     roundNav: "轮次导航",
@@ -7694,7 +7735,7 @@ export const zh = {
     jumpToRoundPlaceholder: "轮次编号或提问",
     /** The navigator's list when nothing answers its field. */
     noRoundMatch: "没有匹配的轮次",
-    /** The panel a round's ring opens, and the name of the button standing in for a ring on a round with no context snapshot. */
+    /** The accessible name of a round's numbers, or the file's. */
     roundReadings: "本轮读数",
   },
 
@@ -7921,6 +7962,9 @@ export const zh = {
     sessionList: {
       desks: "工位",
       deskOf: (name: string): string => `${name} 的工位`,
+      /** An empty desk: the tickets its employee has open, and those past the first few. */
+      deskTickets: (name: string): string => `${name} 未完成的工单`,
+      moreTickets: (n: number): string => `还有 ${n} 张，打开工单看板`,
       running: "运行中",
       noEmployees: "这个组织还没有员工",
       untitledSession: "未命名会话",
@@ -7934,53 +7978,17 @@ export const zh = {
       agentMissing: "Agent 已删除，无法打开工位",
     },
     overview: {
-      title: "概览",
-      employees: "员工",
-      onDesk: "在岗",
-      running: "运行中",
-      paused: "预算已暂停",
-      board: "看板",
-      blocked: "被阻塞",
+      /** The figures under the mission, each of which opens its page. */
+      employeesCount: (n: number, running = 0): string =>
+        running === 0 ? `${n} 位员工` : `${n} 位员工，${running} 位运行中`,
+      ticketsCount: (n: number): string => (n === 0 ? "没有未完成的工单" : `${n} 张未完成工单`),
+      todayCount: (n: number): string => (n === 0 ? "今天没有日程" : `今天 ${n} 项日程`),
+      spent: (cost: string, budget?: string): string =>
+        budget === undefined ? `本周期支出 ${cost}` : `本周期支出 ${cost} / ${budget}`,
+      finished: "本周期已完成",
       today: "今日日程",
-      todayEmpty: "今天没有日程",
-      spend: "本周期支出",
-      reviewTickets: "审核中的工单",
-      alerts: "告警",
-      alertsEmpty: "本周期没有预算告警",
-      /** A fresh organization: point the user at the CEO. */
-      firstStep: "组织刚建立：先打开 CEO 的工位会话，确认使命、招募员工并安排日程。",
-      /** The hero: who made it, how big it is, which period the spend counts. */
-      createdBy: (user: string): string => `由 ${user} 创建`,
-      employeesCount: (n: number): string => `${n} 位员工`,
-      period: (period: string): string => `${period} 周期`,
       openCeoDesk: "打开 CEO 工位",
-      /** The hero's mission, clamped to one line until the toggle opens it. */
-      mission: "使命",
-      expand: "展开",
-      collapse: "收起",
-      /** A stat card's one line: quiet counts, or the warning that waits on the reader. */
-      employeesLine: (onDesk: number, running: number): string =>
-        `${onDesk} 位在岗，${running} 位运行中`,
-      pausedCount: (n: number): string => `${n} 位预算已暂停`,
-      blockedCount: (n: number): string => `${n} 张被阻塞`,
-      reviewCount: (n: number): string => (n === 0 ? "没有待审核的工单" : `${n} 张待审核`),
-      failedCount: (n: number): string => `${n} 项未按时`,
-      upcomingCount: (n: number): string => `${n} 项待触发`,
-      /** The KPI strip. */
-      openTickets: "未完结工单",
-      boardTotal: (n: number): string => `共 ${n} 张`,
-      todayCount: (n: number): string => `${n} 项`,
       upcoming: "待触发",
-      failed: "未按时",
-      budgetLeft: (amount: string): string => `剩余 ${amount}`,
-      overBudget: (amount: string): string => `超支 ${amount}`,
-      /** The corner button of a KPI cell and of the hero's spend block: where it jumps to. */
-      openChart: "打开组织图",
-      openBoard: "打开工单看板",
-      openCalendar: "打开日历",
-      openFinance: "打开财务",
-      /** The counts under the board bar: each opens the board filtered to the column it counts. */
-      openColumn: (column: string): string => `查看「${column}」的工单`,
       /** The three first steps of a new organization (replaces the empty sections). */
       firstStepsTitle: "三步上手",
       firstStepsInfo:
@@ -7991,19 +7999,18 @@ export const zh = {
       stepHireBody: "在组织图里为 CEO 招募下属：选已有 Agent 或新建一个，给头衔与预算。",
       stepScheduleTitle: "安排日程",
       stepScheduleBody: "在日历里为员工安排巡检：到点即向它的工位会话发送提示词。",
-      stepDone: "已完成",
       goToChart: "去组织图",
       goToCalendar: "去日历",
-      /** The inbox: what names the reader, what is stuck and what has landed, newest first. */
-      inbox: "收件箱",
-      inboxInfo: "提到你或所有人的消息、被阻塞的工单、本周期完成的工单。",
-      inboxEmpty: "收件箱是空的",
-      /** The filter chips over the rows, each with its own count. */
-      inboxFilters: { all: "全部", mention: "@我", blocked: "被阻塞", done: "已完成" },
+      /** What names the reader and what is stuck, newest first. */
+      inbox: "等你处理",
+      inboxInfo: "提到你或所有人的消息，以及被阻塞的工单。",
+      inboxEmpty: "没有等你处理的事",
       /** The chip that leads a row, naming what the row is. */
-      inboxCategories: { mention: "@我", blocked: "被阻塞", done: "已完成" },
+      inboxCategories: { mention: "@我", blocked: "被阻塞" },
       /** Today's timeline. */
       timelineMore: (n: number): string => `还有 ${n} 项，打开日历查看`,
+      /** The hint of a figure that leads to the page it counts. */
+      opens: (page: string): string => `打开${page}`,
     },
     calendarOutcomes: {
       fired: "已运行",

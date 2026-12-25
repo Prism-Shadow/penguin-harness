@@ -150,6 +150,30 @@ function Item({
   )
 }
 
+/**
+ * An Item that is one button as a whole: a row that opens what it names, over the page or beside it.
+ * A row that leads to a page is a link instead (`<Item render={<Link />}>`). Its props are the
+ * button's. In a list, wrap the rows in GlideHighlight for the hover fill.
+ */
+function ItemButton({
+  variant,
+  size,
+  className,
+  children,
+  ...props
+}: React.ComponentProps<"button"> & VariantProps<typeof itemVariants>) {
+  return (
+    <Item
+      variant={variant}
+      size={size}
+      className={cn("text-start", className)}
+      render={<button type="button" {...props} />}
+    >
+      {children}
+    </Item>
+  )
+}
+
 const itemMediaVariants = cva(
   "pk-item-media flex shrink-0 items-center justify-center [&_svg]:pointer-events-none",
   {
@@ -183,7 +207,15 @@ function ItemMedia({
 
 const ItemContent = part("div", "pk-item-content", "flex min-w-0 flex-1 flex-col [&+[data-slot=item-content]]:flex-none")
 
-function ItemTitle({ className, children, ...props }: React.ComponentProps<"div">) {
+function ItemTitle({
+  className,
+  children,
+  lines = 1,
+  ...props
+}: React.ComponentProps<"div"> & {
+  /** `2` for a title that is a sentence: it wraps once before it is cut. */
+  lines?: 1 | 2
+}) {
   return (
     <div
       data-slot="item-title"
@@ -193,7 +225,10 @@ function ItemTitle({ className, children, ...props }: React.ComponentProps<"div"
       )}
       {...props}
     >
-      {truncateText(children, undefined, { titled: props.title == null })}
+      {truncateText(children, lines === 2 ? "line-clamp-2 min-w-0 text-start" : undefined, {
+        titled: props.title == null,
+        lines: lines === 2,
+      })}
     </div>
   )
 }
@@ -225,6 +260,7 @@ const ItemFooter = part("div", "pk-item-footer", "flex basis-full items-center j
 
 export {
   Item,
+  ItemButton,
   ItemMedia,
   ItemContent,
   ItemActions,

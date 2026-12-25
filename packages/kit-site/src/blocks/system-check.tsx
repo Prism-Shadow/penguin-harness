@@ -1,20 +1,10 @@
-import {
-  CheckIcon,
-  ChevronDownIcon,
-  CircleHelpIcon,
-  MinusIcon,
-  RefreshCwIcon,
-  TriangleAlertIcon,
-} from "lucide-react"
+import * as React from "react"
+import { RefreshCwIcon } from "lucide-react"
 
 import {
   Button,
-  Card,
-  CardAction,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
+  CodeBlock,
+  CodeBlockContent,
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
@@ -23,13 +13,18 @@ import {
   ItemContent,
   ItemDescription,
   ItemGroup,
-  ItemMedia,
   ItemSeparator,
   ItemTitle,
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-  cn,
+  PageFrame,
+  PageHeader,
+  PageHeaderActions,
+  PageHeaderContent,
+  PageHeaderDescription,
+  PageHeaderTitle,
+  Section,
+  SectionContent,
+  SectionHeader,
+  SectionTitle,
   useKitLocale,
 } from "@prismshadow/penguin-kit"
 
@@ -101,90 +96,85 @@ const copy = {
   },
 }
 
-/** Each state has its own shape, so the states part without color; the tooltip names it. */
-const marks: Record<State, { icon: typeof CheckIcon; className: string }> = {
-  ok: { icon: CheckIcon, className: "text-success" },
-  action: { icon: TriangleAlertIcon, className: "text-warning" },
-  unknown: { icon: CircleHelpIcon, className: "text-muted-foreground" },
-  na: { icon: MinusIcon, className: "text-muted-foreground" },
-}
+// What needs the person comes first; the state is the heading over its checks.
+const order: State[] = ["action", "unknown", "ok", "na"]
 
 export default function SystemCheck() {
   const t = copy[useKitLocale() === "zh" ? "zh" : "en"]
-  const checks = t.checks
-  const waiting = checks.filter((c) => c.state === "action").length
+  const waiting = t.checks.filter((c) => c.state === "action").length
   return (
-    <main className="flex min-h-svh items-start justify-center p-4 sm:p-10">
-      <Card className="w-full max-w-2xl">
-        <CardHeader>
-          <CardTitle>
-            <h1>{t.title}</h1>
-          </CardTitle>
-          <CardDescription>
-            {t.lead(waiting, checks.length)}
-          </CardDescription>
-          <CardAction>
+    <PageFrame>
+      <PageHeader>
+        <PageHeaderContent>
+          <PageHeaderTitle>{t.title}</PageHeaderTitle>
+          <PageHeaderDescription>{t.lead(waiting, t.checks.length)}</PageHeaderDescription>
+        </PageHeaderContent>
+        <PageHeaderActions>
+          <Button variant="outline">
+            <RefreshCwIcon />
+            {t.again}
+          </Button>
+        </PageHeaderActions>
+      </PageHeader>
+      <div className="flex flex-col gap-8">
+        {order.map((state) => (
+          <Section key={state}>
+            <SectionHeader>
+              <SectionTitle>{t.marks[state]}</SectionTitle>
+            </SectionHeader>
+            <SectionContent>
+              {/* Out by a row's own padding, so that names stand under the title. */}
+              <div className="-mx-3">
+                <ItemGroup>
+                  {t.checks
+                    .filter((c) => c.state === state)
+                    .map((c, i) => (
+                      <React.Fragment key={c.title}>
+                        {i > 0 ? <ItemSeparator /> : null}
+                        <CheckRow check={c} />
+                      </React.Fragment>
+                    ))}
+                </ItemGroup>
+              </div>
+            </SectionContent>
+          </Section>
+        ))}
+      </div>
+    </PageFrame>
+  )
+}
+
+function CheckRow({ check }: { check: Check }) {
+  const t = copy[useKitLocale() === "zh" ? "zh" : "en"]
+  return (
+    <Collapsible>
+      <Item>
+        <ItemContent>
+          <ItemTitle>{check.title}</ItemTitle>
+          <ItemDescription>{check.finding}</ItemDescription>
+        </ItemContent>
+        <ItemActions>
+          {check.details ? (
+            <CollapsibleTrigger render={<Button variant="ghost" size="sm" aria-label={t.detailsOf(check.title)} />}>
+              {t.details}
+            </CollapsibleTrigger>
+          ) : null}
+          {check.action ? (
             <Button variant="outline" size="sm">
-              <RefreshCwIcon />
-              {t.again}
+              {check.action}
             </Button>
-          </CardAction>
-        </CardHeader>
-        <CardContent>
-          <ItemGroup aria-label={t.list}>
-            {checks.map((c, i) => {
-              const mark = { ...marks[c.state], label: t.marks[c.state] }
-              return (
-                <div key={c.title}>
-                  {i > 0 ? <ItemSeparator /> : null}
-                  <Collapsible>
-                    <Item size="sm" className="flex-wrap px-0 sm:flex-nowrap">
-                      <ItemMedia>
-                        <Tooltip>
-                          <TooltipTrigger
-                            render={<span role="img" aria-label={mark.label} className={cn("flex [&_svg]:size-4", mark.className)} />}
-                          >
-                            <mark.icon />
-                          </TooltipTrigger>
-                          <TooltipContent>{mark.label}</TooltipContent>
-                        </Tooltip>
-                      </ItemMedia>
-                      <ItemContent className="min-w-0">
-                        <ItemTitle>{c.title}</ItemTitle>
-                        <ItemDescription>{c.finding}</ItemDescription>
-                      </ItemContent>
-                      {c.action || c.details ? (
-                        <ItemActions className="flex-wrap max-sm:basis-full max-sm:pl-7">
-                          {c.details ? (
-                            <CollapsibleTrigger
-                              render={<Button variant="ghost" size="sm" className="group" aria-label={t.detailsOf(c.title)} />}
-                            >
-                              {t.details}
-                              <ChevronDownIcon className="motion-chevron group-data-[panel-open]:rotate-180" />
-                            </CollapsibleTrigger>
-                          ) : null}
-                          {c.action ? (
-                            <Button variant="outline" size="sm">
-                              {c.action}
-                            </Button>
-                          ) : null}
-                        </ItemActions>
-                      ) : null}
-                    </Item>
-                    {c.details ? (
-                      <CollapsibleContent>
-                        <pre className="bg-code text-code-foreground mb-3 ml-7 overflow-x-auto rounded-lg p-3 font-mono text-xs leading-relaxed">
-                          {c.details}
-                        </pre>
-                      </CollapsibleContent>
-                    ) : null}
-                  </Collapsible>
-                </div>
-              )
-            })}
-          </ItemGroup>
-        </CardContent>
-      </Card>
-    </main>
+          ) : null}
+        </ItemActions>
+      </Item>
+      {check.details ? (
+        <CollapsibleContent>
+          <div className="px-3 pb-3">
+            <CodeBlock size="sm">
+              <CodeBlockContent wrap>{check.details}</CodeBlockContent>
+            </CodeBlock>
+          </div>
+        </CollapsibleContent>
+      ) : null}
+    </Collapsible>
   )
 }

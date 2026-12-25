@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:667e3ab1ecdf */}
+{/* en: sha256:dad4b1ac798f */}
 
 <ComponentPreview name="item-demo" />
 
@@ -139,6 +139,12 @@ ItemGroup
 </Item>
 ```
 
+## 按钮 \{#button\}
+
+点一下就在当前页面上方或旁边打开内容的行，用 `ItemButton`。在列表里，把这些行放进 [`GlideHighlight`](/docs/components/glide-highlight)，悬停时就有底色。
+
+<ComponentPreview name="item-button" />
+
 ## 下拉菜单 \{#dropdown\}
 
 <ComponentPreview name="item-dropdown" />
@@ -155,6 +161,18 @@ ItemGroup
 | `size`    | `"default" \| "sm" \| "xs"`         | `"default"` |
 | `interactive` | `boolean`                       | `false`     |
 | `render`  | `React.ReactElement`                |             |
+
+### ItemButton
+
+整行就是一个按钮的 `Item`。它接受 `Item` 的 `variant` 和 `size`，以及 `button` 的所有属性。如果这一行通向另一个页面，请把 `Item` 渲染成链接。
+
+```tsx
+<ItemButton onClick={open}>
+  <ItemContent>
+    <ItemTitle>Fix the sign-in page</ItemTitle>
+  </ItemContent>
+</ItemButton>
+```
 
 ### ItemGroup
 
@@ -217,6 +235,10 @@ ItemGroup
 ```tsx
 <ItemTitle>Item Title</ItemTitle>
 ```
+
+| 属性 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `lines` | `1 \| 2` | `1` | 标题最多显示几行，超出后截断。标题是一句话时用 `2`。 |
 
 ### ItemDescription
 

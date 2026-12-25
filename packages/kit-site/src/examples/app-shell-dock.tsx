@@ -88,7 +88,7 @@ export default function AppShellDockDemo() {
           <SidebarInset>
             <AppShellHeader>
               <SidebarTrigger>
-                <NavIcon icon={SidebarIcon} className="pk-rtl-flip" />
+                <NavIcon icon={SidebarIcon} />
               </SidebarTrigger>
               <span className="min-w-0 flex-1 truncate text-sm font-medium">
                 Fix the flaky upload test

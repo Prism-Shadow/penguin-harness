@@ -2,8 +2,8 @@
  * The Cost Center in a browser, with the answers of a made-up month.
  *
  * - Given any width from 1440 down to 390 px, in Chinese and English, nothing on the page runs past
- *   it, the page does not scroll sideways, and neither the answer, the switches nor two figures of
- *   one row lie over each other.
+ *   it, the page does not scroll sideways, and neither the answer, the switches nor the parts of
+ *   one row lie over each other, and every name in the list can be read.
  * - Given a window narrowed until the legend needs a second line, it stays clear of the dates.
  * - Given a range in which two days had use, the axis still runs over the whole range.
  * - Given the page and Settings › Usage & costs, both show the same answer, switches and list.
@@ -14,7 +14,15 @@ import { setAccountPrefs } from "./account-prefs.mjs";
 import { watchSocket } from "./api-socket.mjs";
 
 const BASE = process.env.BASE_URL;
-const AGENTS = ["general", "customer-correspondence-and-sales-assistant", "night"];
+// More than the chart names, so that it draws the last ones together and the list marks them.
+const AGENTS = [
+  "general",
+  "customer-correspondence-and-sales-assistant",
+  "night",
+  "reviewer",
+  "archivist",
+  "tides",
+];
 const MODELS = [
   { provider: "made-up", modelId: "made-up-large-with-a-long-name-2026-12", price: 5 },
   { provider: "made-up", modelId: "small", price: null },
@@ -65,7 +73,7 @@ function usage(query) {
       completed: used(i) ? 54 : 0,
       denominator: used(i) ? 60 : 0,
     })),
-    byAgentSeries: AGENTS.map((agentId, i) => ({ agentId, ...entity(3 - i, 400) })),
+    byAgentSeries: AGENTS.map((agentId, i) => ({ agentId, ...entity(AGENTS.length - i, 400) })),
     byModelSeries: MODELS.map(({ price, ...ref }, i) => ({
       ...ref,
       ...entity(4 - 2 * i, price),
@@ -117,6 +125,12 @@ function faults() {
       }),
     );
   apart([...root.querySelectorAll('[data-slot="stat"], [data-slot="segmented"]')].filter(shown));
+  for (const row of root.querySelectorAll("tbody tr"))
+    apart([...row.querySelectorAll('td > span, td [data-slot="usage-bar"]')].filter(shown));
+  // A name that is cut keeps room for a few letters.
+  const unread = [...root.querySelectorAll('tbody [data-slot="truncate"]')].filter(
+    (el) => el.clientWidth < Math.min(el.scrollWidth - 1, 64),
+  );
   // A figure is as wide as its words, which its cell may be too narrow for.
   const cut = [...root.querySelectorAll("td.text-end, th.text-end")]
     .filter(shown)
@@ -125,6 +139,7 @@ function faults() {
     past: past.map(name),
     over,
     cut: cut.map(name),
+    unread: unread.map(name),
     sideways: root.scrollWidth - root.clientWidth,
   };
 }
@@ -142,7 +157,7 @@ for (const lang of ["zh", "en"]) {
         await page.waitForTimeout(250);
         expect
           .soft(await page.evaluate(faults), `${width} px, split ${by}`)
-          .toEqual({ past: [], over: [], cut: [], sideways: 0 });
+          .toEqual({ past: [], over: [], cut: [], unread: [], sideways: 0 });
       }
     }
   });
@@ -186,6 +201,7 @@ test("shows the same in Settings", async ({ page }) => {
     };
   };
   const own = await said("/usage");
-  expect(own.list).toHaveLength(AGENTS.length);
+  // One line more than Agents: it marks those the chart draws together.
+  expect(own.list).toHaveLength(AGENTS.length + 1);
   expect(await said("/settings/usage")).toEqual(own);
 });

@@ -10,7 +10,7 @@
  * "you are not a member" notice and the sidebar row's own Join — so the two cannot ask
  * different questions.
  */
-import { createContext, useContext, useId, useState, type ReactNode } from "react";
+import { createContext, useContext, useId, useRef, useState, type ReactNode } from "react";
 import {
   DialogPresence,
   type DialogPresenceProps,
@@ -219,7 +219,14 @@ function NewChannelForm({
   const [refusedId, setRefusedId] = useState<string | undefined>(undefined);
   const [formError, setFormError] = useState<ReactNode>(null);
   const [busy, setBusy] = useState(false);
-  const requestClose = useGuardedClose(onClose, form.scope, { locked: busy });
+  /** The channel itself is being made. The wait for its id before that can still be given up. */
+  const [making, setMaking] = useState(false);
+  const left = useRef(false);
+  const leave = () => {
+    left.current = true;
+    onClose();
+  };
+  const requestClose = useGuardedClose(leave, form.scope, { locked: making });
   const id = channelId.trim();
   const problem = channelIdProblem(id, taken);
   // Checked on Create (the kit's Forms pattern); after the first press, as the fields change.
@@ -239,17 +246,14 @@ function NewChannelForm({
     }
     setBusy(true);
     setFormError(null);
+    let made = id;
     try {
-      const made =
-        id !== ""
-          ? id
-          : (
-              await api.suggestSemanticId(projectId, {
-                name: name.trim(),
-                kind: "channel",
-                taken: [...taken],
-              })
-            ).id;
+      if (made === "") {
+        const asked = { name: name.trim(), kind: "channel" as const, taken: [...taken] };
+        made = (await api.suggestSemanticId(projectId, asked)).id;
+        if (left.current) return;
+      }
+      setMaking(true);
       const created = await api.createOrgChannel(projectId, orgId, {
         channelId: made,
         name: name.trim(),
@@ -261,11 +265,14 @@ function NewChannelForm({
       onCreated(created);
     } catch (e) {
       if (e instanceof ApiError && ID_ERROR_CODES.has(e.code)) {
+        // The id made here is written in, so the sentence under the field speaks of something.
+        form.patch({ channelId: made });
         setIdShown(true);
         setRefusedId(apiErrorText(e));
       } else setFormError(failureNode(e, { what: "a channel could not be created" }));
     } finally {
       setBusy(false);
+      setMaking(false);
     }
   };
 
@@ -275,7 +282,7 @@ function NewChannelForm({
       requestClose={requestClose}
       footer={
         <>
-          <Button variant="outline" onClick={requestClose} disabled={busy}>
+          <Button variant="outline" onClick={requestClose} disabled={making}>
             {S.common.cancel}
           </Button>
           <Button disabled={busy} onClick={() => void submit()}>
