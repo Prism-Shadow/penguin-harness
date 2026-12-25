@@ -17,7 +17,7 @@ import { fitPageHeaders, fitPromptInputDetails } from "@prismshadow/penguin-kit"
 import { panelMinWidth } from "@prismshadow/penguin-library-session/web/dock/use-panel-width";
 import { run, type Edge, type Path } from "./fold-edge";
 import { readSeen, type Fade, type Place, type Seen } from "./fold-copy";
-import { readForms, reform, type Forms } from "./fold-forms";
+import { WHOLE_FORM, readForms, reform, type Forms } from "./fold-forms";
 import { letGo, readColumns, regrid } from "./fold-grid";
 import { holdLines } from "./fold-place";
 import { rerow } from "./fold-rows";
@@ -335,8 +335,12 @@ function compare(
   // scroller, a row's ground): it stays, so its scrollbar does, and what is in it is carried. A
   // column that starts there (a list beside what it opens) has its far side move along: it is no frame.
   let [startWas, startNow] = [NaN, NaN];
+  // A list that takes its other form as one goes as one, however long it is.
   const tall = (el: HTMLElement, { height }: Place) =>
-    height > innerHeight * TALL && !resized.has(el) && !painted(getComputedStyle(el));
+    height > innerHeight * TALL &&
+    !resized.has(el) &&
+    !el.matches(WHOLE_FORM) &&
+    !painted(getComputedStyle(el));
   // Lines that wrap to fewer bring in what was past the window's edge: it comes along with the part
   // over or under it. `parts` is told nearest first, `up` if they stand above that part.
   const bring = (

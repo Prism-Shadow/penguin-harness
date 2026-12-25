@@ -129,7 +129,8 @@ export function ModelTable({
   );
   const columns = 4 + Number(speed);
   return (
-    <div className="@container/models">
+    // Beside a sidebar that folds, the list takes its other form as one (web-app/fold-forms.ts).
+    <div data-fold-form="" className="@container/models">
       <Table size="lg" getScrollLabel={() => S.models.title}>
         <TableHeader>
           <TableRow>
@@ -302,7 +303,8 @@ function ModelTableRow({
       >
         {/* The name takes what the other columns leave, on as many lines as it needs there. */}
         <TableCell wrap className="w-full">
-          <div className="flex items-center gap-2">
+          {/* In two lines the name stands as high as in one, so the first row stays where it is. */}
+          <div className="flex items-center gap-2 @max-xl/models:pt-1">
             {mark && <ModelMark plain provider={row.provider} modelId={row.modelId} name={label} />}
             <div className="flex min-w-0 flex-1 flex-col gap-1">
               <div className="flex min-w-0 items-baseline justify-between gap-3">
