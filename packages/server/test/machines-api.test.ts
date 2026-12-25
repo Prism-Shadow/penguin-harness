@@ -88,7 +88,11 @@
  *   the image's suffix, laid down beside — never in — the server's own hmr store; the image is
  *   laid down once and outlives a restart, an upgrade's image replaces the old one, an image
  *   that cannot be read ends the job before any install, and a pushed server's own state wins.
+ *   A server that uses no other machine never unpacks it, and the first install does, with no
+ *   network once the release's package is here.
  */
+import { execFile, execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import http from "node:http";
 import os from "node:os";
@@ -112,10 +116,13 @@ import { TraceCache, dirNameOf } from "@prismshadow/penguin-library-machine/trac
 import type { MachinesEffects } from "../src/machines/service.js";
 import { remoteLayoutFor } from "@prismshadow/penguin-library-machine/layout";
 import type { RemoteLayout } from "@prismshadow/penguin-library-machine/layout";
+import { installOnRemote } from "@prismshadow/penguin-library-machine/install-server";
 import type {
   PushPlan,
   RemoteInstallOutcome,
 } from "@prismshadow/penguin-library-machine/install-server";
+import { releaseCache } from "@prismshadow/penguin-library-machine/release-cache";
+import type { ExecResult, MachineChannel } from "@prismshadow/penguin-library-machine/transport";
 import type { RemoteIdentity } from "@prismshadow/penguin-library-machine/detect";
 import type { CheckoutPacker } from "../src/machines/checkout-image.js";
 import { readPushedBuild, writePushedBuild } from "../src/hmr/pushed-build.js";
@@ -4450,9 +4457,9 @@ describe("machines API", () => {
       (await (
         await admin.get("/api/projects/default_project/machines")
       ).json()) as MachinesResponse;
-    const installNas = async () => {
+    const installNas = async (withinMs?: number) => {
       await admin.post("/api/projects/default_project/machines/ssh:nas/install");
-      await waitFor(() => t.deps.machines.job()?.running === false);
+      await waitFor(() => t.deps.machines.job()?.running === false, withinMs);
       return t.deps.machines.job()!;
     };
     const imageRoot = () => path.join(machinesRoot, "machines", "release-image");
@@ -4529,6 +4536,117 @@ describe("machines API", () => {
       expect(fs.readdirSync(imageRoot())).not.toEqual(laid);
       for (const svc of [reborn, upgraded]) svc.stop();
     });
+
+    it("is not laid down for a server that uses no other machine, and is for the first install", async () => {
+      const shippedImage = shipping(CHECKOUT_BUILD);
+      fs.writeFileSync(
+        shippedImage.body.replace(/\.gz$/, ".json"),
+        JSON.stringify({ platform: { bundle: "store/platform/0123456789abcdef.mjs" } }),
+      );
+      await boot({
+        resolvePlan: () => null,
+        shippedImage,
+        install: async () => {
+          return { kind: "installed", output: "done", identity: IDENTITY };
+        },
+      });
+      await t.deps.machines.syncOutOfDate();
+      expect(fs.existsSync(imageRoot())).toBe(false);
+      expect((await listed()).imageVersion).toMatch(/^9\.9\.9\+hmr\./);
+
+      expect((await installNas()).result).toMatchObject({ ok: true });
+      expect(fs.readdirSync(imageRoot())).toHaveLength(1);
+    });
+
+    // The real installer in a real shell, in a home of its own. The release's package is one an
+    // earlier install left here: that, and not the image, is what no install can do without.
+    it.skipIf(process.platform === "win32")(
+      "the first install works without a network, out of what the release ships",
+      async () => {
+        const away = fs.mkdtempSync(path.join(os.tmpdir(), "penguin-no-network-"));
+        programs.push(away);
+        const at = (...parts: string[]) => path.join(away, ...parts);
+        const script = (file: string, text: string) => {
+          fs.mkdirSync(path.dirname(file), { recursive: true });
+          fs.writeFileSync(file, `#!/bin/sh\n${text}\n`, { mode: 0o755 });
+        };
+        script(at("package", "penguin", "bin", "penguin"), "echo 9.9.9");
+        fs.mkdirSync(at("package", "penguin", "lib"));
+        fs.writeFileSync(at("package", "penguin", "lib", "package.json"), '{"version":"9.9.9"}');
+        const pack = (from: string, to: string, ...names: string[]) => {
+          execFileSync("tar", ["-czf", to, "-C", from, ...names]);
+          const sum = createHash("sha256").update(fs.readFileSync(to)).digest("hex");
+          fs.writeFileSync(`${to}.sha256`, `${sum}  ${path.basename(to)}\n`);
+        };
+        // A release is its program and the checksum of it, in one file.
+        fs.mkdirSync(at("bundle"));
+        pack(at("package"), at("bundle", "payload.tar.gz"), "penguin");
+        // Neither that machine nor this one reaches anything.
+        script(at("tools", "curl"), "exit 7");
+        const asked: string[] = [];
+        const home = at("home");
+        fs.mkdirSync(home);
+        const run = (command: string, opts: { input?: Buffer } = {}): Promise<ExecResult> =>
+          new Promise((resolve) => {
+            const child = execFile(
+              "/bin/sh",
+              ["-c", command],
+              { env: { HOME: home, TMPDIR: away, PATH: `${at("tools")}:/usr/bin:/bin` } },
+              (error, stdout, stderr) =>
+                resolve({
+                  code: error === null ? 0 : Number(error.code ?? 1),
+                  stdout: stdout + stderr,
+                  stderr,
+                  timedOut: false,
+                }),
+            );
+            child.stdin!.end(opts.input);
+          });
+        const channel: MachineChannel = {
+          exec: (command) => run(command),
+          stream: run,
+          oneShot: run,
+          copyTo: () => Promise.reject(new Error("no Windows machine here")),
+        };
+
+        await release({
+          install: (opts) =>
+            installOnRemote({
+              ...opts,
+              channel,
+              assets: () => path.resolve(__dirname, "..", "..", ".."),
+            }),
+          carryRelease: (version, platform) => {
+            const releases = path.join(machinesRoot, "machines", "releases");
+            const file = path.join(releases, `v${version}`, `penguin-${platform}.tar.gz`);
+            fs.mkdirSync(path.dirname(file), { recursive: true });
+            pack(at("bundle"), file, "payload.tar.gz", "payload.tar.gz.sha256");
+            return releaseCache(releases, (input) => {
+              asked.push(String(input));
+              return Promise.reject(new Error("no network"));
+            })(version, platform);
+          },
+        });
+        expect(fs.existsSync(imageRoot())).toBe(false);
+
+        // The installer runs a hundred small programs: a busy machine takes its time over them.
+        const job = await installNas(60_000);
+        expect(job.result, job.log.join("\n")).toMatchObject({ ok: true, installed: "installed" });
+        expect(asked).toEqual([]);
+        // The machine holds the whole image: every part the release ships.
+        const hmr = path.join(home, ".penguin", "data", "hmr");
+        const shipped = path.join(imageRoot(), fs.readdirSync(imageRoot())[0]!, "hmr");
+        const files = (dir: string) =>
+          (fs.readdirSync(dir, { recursive: true }) as string[])
+            .filter((name) => fs.statSync(path.join(dir, name)).isFile())
+            .sort();
+        expect(files(path.join(hmr, "store"))).toEqual(files(path.join(shipped, "store")));
+        expect(fs.readFileSync(path.join(hmr, "harness.json"), "utf8")).toBe(
+          fs.readFileSync(path.join(shipped, "harness.json"), "utf8"),
+        );
+      },
+      90_000,
+    );
 
     it("an image that cannot be read ends the install before anything is installed, in words, offering nothing", async () => {
       const shippedImage = shipping(CHECKOUT_BUILD);
