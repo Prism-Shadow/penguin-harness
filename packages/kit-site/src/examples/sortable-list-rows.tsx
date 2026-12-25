@@ -25,13 +25,13 @@ export function SortableListRows() {
   return (
     <SidebarProvider className="min-h-0 w-full max-w-xs">
       <SidebarMenu aria-label="Chats" {...reorder.props}>
-      {chats.map((chat) => (
-        <SidebarMenuItem key={chat}>
-          <SidebarMenuButton>
-            <span>{chat}</span>
-          </SidebarMenuButton>
-        </SidebarMenuItem>
-      ))}
+        {chats.map((chat) => (
+          <SidebarMenuItem key={chat}>
+            <SidebarMenuButton>
+              <span>{chat}</span>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
+        ))}
       </SidebarMenu>
     </SidebarProvider>
   )

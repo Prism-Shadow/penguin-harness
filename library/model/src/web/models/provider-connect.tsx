@@ -138,7 +138,7 @@ export function ProviderConnect({
             )}
           </ItemContent>
           <ItemActions className="items-start">
-            <div className="flex w-60 max-w-full flex-col gap-2">
+            <div className="flex w-60 max-w-full flex-col gap-2 @max-md:flex-1">
               <PasswordInput
                 ref={field}
                 autoComplete="off"

@@ -59,7 +59,7 @@ Card
 
 A row with media, a title, a description and actions.
 
-- Exports: `Item`, `ItemMedia`, `ItemContent`, `ItemActions`, `ItemGroup`, `ItemSeparator`, `ItemTitle`, `ItemDescription`, `ItemHeader`, `ItemFooter`, `itemVariants`, `itemMediaVariants`
+- Exports: `Item`, `ItemButton`, `ItemMedia`, `ItemContent`, `ItemActions`, `ItemNext`, `ItemGroup`, `ItemSeparator`, `ItemTitle`, `ItemDescription`, `ItemHeader`, `ItemFooter`, `itemVariants`, `itemMediaVariants`
 - Full page, every example's source inline: `/docs/components/item.md` on the kit site
 
 ### Usage
@@ -73,6 +73,7 @@ import {
   ItemContent,
   ItemDescription,
   ItemMedia,
+  ItemNext,
   ItemTitle,
   Button,
   ItemFooter,
@@ -110,6 +111,7 @@ ItemGroup
     │   ├── ItemTitle
     │   └── ItemDescription
     ├── ItemActions
+    ├── ItemNext
     └── ItemFooter
 ```
 
@@ -376,7 +378,7 @@ import {
 
 #### Typography
 
-`Typography` gives the plain HTML inside it the styles on this page. A class on a child still wins, and kit components keep their own look. [Markdown](content.md#markdown) renders into it.
+`Typography` gives the plain HTML inside it the styles on this page. A class on a child still wins, and kit components keep their own look. Anything else that draws itself, such as a card in a reply, goes into an element with the class `not-prose`. [Markdown](content.md#markdown) renders into it.
 
 ```tsx title="typography-prose.tsx"
 import { Typography } from "@prismshadow/penguin-kit"
@@ -655,9 +657,43 @@ StatGroup
 
 `StatGroup` fits as many columns as it can, each at least 12rem wide. Set `--stat-min` to change the width.
 
-With `columns`, the stats share the row instead: at most that many equal columns, and fewer once a column would be narrower than `--stat-min`, which is 9rem here. Four tiles then become a 2 by 2 grid on a phone.
+With `columns`, the stats share the row instead: at most that many equal columns, and fewer once a column would be narrower than `--stat-min`, which is 9rem here. Four tiles then become a 2 by 2 grid on a phone, and six stand in twos.
 
 The gap is `--stat-gap`, 16px by default. Set the variable rather than a `gap-*` class, so the column widths follow it.
+
+## Sparkline
+
+How one figure moved lately, as a line with no axis.
+
+- Exports: `Sparkline`, `sparklinePoints`
+- Full page, every example's source inline: `/docs/components/sparkline.md` on the kit site
+
+### Usage
+
+```tsx
+import { Sparkline } from "@prismshadow/penguin-kit"
+```
+
+```tsx
+<Sparkline values={[20, 24, 40, 38, 42]} label="Processor, the last 5 readings" />
+```
+
+## Clock Face
+
+A dial that shows a time of day.
+
+- Exports: `ClockFace`
+- Full page, every example's source inline: `/docs/components/clock-face.md` on the kit site
+
+### Usage
+
+```tsx
+import { ClockFace } from "@prismshadow/penguin-kit"
+```
+
+```tsx
+<ClockFace hour={10} minute={8} label="10:08" />
+```
 
 ## Animated Number
 

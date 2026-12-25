@@ -6,6 +6,7 @@
  * - A draft is worth keeping once the user typed something; the prefilled budget does not count.
  * - A full draft round-trips; an absent, unparsable or empty stored value reads as no draft,
  *   and a wrong-shaped field costs only itself.
+ * - A kept budget comes back only in the currency it was typed in.
  * - A draft with content is stored and removed once empty again; clearing one key leaves
  *   another user's draft alone; a storage that throws costs the dialog nothing.
  */
@@ -13,6 +14,7 @@ import { describe, expect, it } from "vitest";
 import {
   type OrgCreateDraft,
   EMPTY_ORG_DRAFT,
+  draftBudget,
   clearOrgDraft,
   hasContent,
   loadOrgDraft,
@@ -66,6 +68,7 @@ describe("parseOrgDraft", () => {
       workspace: "/w",
       model: { provider: "anthropic", modelId: "claude" },
       ceoBudget: "250",
+      currency: "CNY",
     });
     expect(parseOrgDraft(serializeOrgDraft(d))).toEqual(d);
   });
@@ -116,5 +119,19 @@ describe("loadOrgDraft / saveOrgDraft / clearOrgDraft", () => {
     expect(loadOrgDraft(key, throwingStorage)).toBeNull();
     expect(() => saveOrgDraft(key, draft(), throwingStorage)).not.toThrow();
     expect(() => clearOrgDraft(key, throwingStorage)).not.toThrow();
+  });
+});
+
+describe("draftBudget", () => {
+  it("brings an amount back only in the currency it was typed in", () => {
+    const kept = draft({ name: "Acme", ceoBudget: "700", currency: "CNY" });
+    expect(draftBudget(kept, "CNY")).toBe("700");
+    expect(draftBudget(kept, "USD")).toBeNull();
+  });
+
+  it("leaves the default where nothing says the currency, or no amount is kept", () => {
+    const old = parseOrgDraft(JSON.stringify({ name: "Acme", ceoBudget: "700" }))!;
+    expect(draftBudget(old, "USD")).toBeNull();
+    expect(draftBudget(draft({ currency: "USD" }), "USD")).toBeNull();
   });
 });

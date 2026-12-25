@@ -89,11 +89,7 @@ test("without the list of Projects the page says so, and opens when the server a
   await expect(inPage(page, "projects")).toBeVisible();
   expect(await said()).toEqual([]);
   works();
-  await expect(page.getByRole("tab", { name: "工具" })).toHaveAttribute(
-    "aria-selected",
-    "true",
-    BY_ITSELF,
-  );
+  await expect(page.getByRole("heading", { level: 1, name: "工具" })).toBeVisible(BY_ITSELF);
   await expect(page.locator("[data-list-failed]")).toHaveCount(0);
   await expect(sidebar(page).getByText("Billing exporter")).toBeVisible();
   expect(new URL(page.url()).pathname + new URL(page.url()).search).toBe(
