@@ -8,6 +8,7 @@
 import { Component, Interface, Use } from "@prismshadow/penguin-core/kernel";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import type { UserFinder } from "./auth.js";
+import { isHumanAuthContext } from "./authenticator.js";
 import type { AuthContext } from "./authenticator.js";
 
 /** Authorization requirement evaluated against an authenticated {@link AuthContext}. */
@@ -49,7 +50,7 @@ export class AuthorizerService implements Authorizer {
         };
       }
       case "human": {
-        if (!context.amr.includes("token")) return { allowed: true };
+        if (isHumanAuthContext(context)) return { allowed: true };
         return {
           allowed: false,
           status: 403,

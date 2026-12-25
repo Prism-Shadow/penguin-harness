@@ -44,12 +44,12 @@ export class PasswordFactor implements AuthFactor {
     readonly principalId?: string;
   }): Promise<{ readonly principalId: string; readonly amr: string }> {
     const body = input.payload as Partial<PasswordFactorPayload> | null | undefined;
-    const password = typeof body?.password === "string" ? body.password : "";
     const givenUserId = typeof body?.userId === "string" ? body.userId : undefined;
     const userId = input.principalId ?? givenUserId;
-    if (!userId || password === "") {
+    if (userId === undefined || typeof body?.password !== "string") {
       throw new HttpError(400, "invalid_credentials", "Username and password are required.");
     }
+    const password = body.password;
     if (
       input.principalId !== undefined &&
       givenUserId !== undefined &&

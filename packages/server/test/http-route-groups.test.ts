@@ -19,6 +19,7 @@ import { Hono } from "hono";
 import { wire } from "@prismshadow/penguin-core/kernel";
 import type { ClassCtx, Contributed } from "@prismshadow/penguin-core/kernel";
 import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
+import { LOCAL_API_TOKEN_VERIFIER_ID } from "@prismshadow/penguin-library-auth";
 import type { Authenticator, Authorizer, UserFinder } from "@prismshadow/penguin-library-auth";
 import type { UserRow } from "@prismshadow/penguin-library-auth/repos/users";
 import { HttpModule, HttpErrorSink } from "../src/http/app.js";
@@ -53,11 +54,21 @@ function authenticatorStub(
     verifyRequest: (creds) => {
       if (creds.bearer !== undefined && creds.bearer !== null) {
         onBearer?.();
+        if (creds.verifierId !== undefined && creds.verifierId !== LOCAL_API_TOKEN_VERIFIER_ID) {
+          return null;
+        }
         return asks.apiTokens.includes(creds.bearer)
-          ? { principalId, amr: ["token"], authTime: "", via: "token", renewed: false }
+          ? {
+              principalId,
+              amr: ["token"],
+              authTime: "",
+              verifierId: LOCAL_API_TOKEN_VERIFIER_ID,
+              via: "token",
+              renewed: false,
+            }
           : null;
       }
-      if (creds.bearerOnly) return null;
+      if (creds.verifierId !== undefined) return null;
       for (const cookie of creds.cookies ?? []) {
         if (asks.cookies.includes(cookie.token)) {
           return {

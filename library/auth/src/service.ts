@@ -15,6 +15,7 @@ import type {
   Users,
 } from "./auth.js";
 import type { Authenticator } from "./authenticator.js";
+import { LOCAL_API_TOKEN_VERIFIER_ID } from "./factors/local-api-token.js";
 import { randomBytes } from "node:crypto";
 import { tokensEqual } from "./api-token.js";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
@@ -300,20 +301,16 @@ export class AuthService implements Auth {
       throw new HttpError(400, "invalid_password", "Password must be at least 8 characters.");
     }
     this.users.updatePassword(userId, await this.hasher.hash(newPassword), false);
-    // A successful set proves at least what the successful login that resets the counter
-    // proves (the old password, or a desktop/setup session), so it resets it too. Without
-    // this, anyone spamming the login endpoint holds the backoff window open, and the sign-in
-    // that follows a first-login claim (routes/me.ts) would 429 AFTER the password committed —
-    // reporting failure for a change that took, with the claimer's setup session already gone.
-    this.authenticator.resetThrottle(userId);
     // EVERY first-login session for this account, not just the link this process printed: an
     // earlier boot's link can still be live in a terminal scrollback, and a `setup` session is
     // allowed to change the password without knowing the old one — so one left behind is an
-    // account takeover waiting to happen.
+    // account takeover waiting to happen. Complete mandatory cleanup BEFORE invoking throttle
+    // reset hooks so a faulty extension can never leave setup sessions alive.
     if (userId === ADMIN_USER_ID) {
       this.authSessions.deleteByUserAndVia(userId, "setup");
       this.state.firstLoginToken = null;
     }
+    this.authenticator.resetThrottle(userId);
   }
 
   /** Ends a session: delegates to {@link Authenticator.logout}. */
@@ -332,7 +329,10 @@ export class AuthService implements Auth {
   }
 
   authenticateApiToken(token: string): { user: UserRow; via: SessionVia } | null {
-    const verified = this.authenticator.verifyRequest({ bearer: token, bearerOnly: true });
+    const verified = this.authenticator.verifyRequest({
+      bearer: token,
+      verifierId: LOCAL_API_TOKEN_VERIFIER_ID,
+    });
     if (!verified) return null;
     const user = this.users.findById(verified.principalId);
     return user === null ? null : { user, via: verified.via };

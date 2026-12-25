@@ -35,6 +35,7 @@ import {
 } from "@prismshadow/penguin-library-setting/attachment-limits";
 import { isAgentImport, MAX_PACKAGE_BYTES } from "@prismshadow/penguin-library-agent/agent-zip";
 import { declined } from "../hmr/hono-seam.js";
+import { LOCAL_API_TOKEN_VERIFIER_ID } from "@prismshadow/penguin-library-auth";
 import type { Authenticator, UserFinder } from "@prismshadow/penguin-library-auth";
 import type { ProjectAccessProbe } from "@prismshadow/penguin-library-http/attribution";
 
@@ -195,6 +196,12 @@ export class HttpModule {
           // demanding kind is assumed; the routes whose answer turns on the kind never reach
           // here, the socket declines them for HTTP (api/types.ts sessionKindPath).
           c.set("sessionVia", "password");
+          c.set("authContext", {
+            principalId: user.userId,
+            amr: ["password"],
+            authTime: "",
+            sessionId: "socket",
+          });
           await next();
         });
         asUser.set(userId, app);
@@ -313,10 +320,11 @@ export class HttpModule {
       (c.var.user as AppEnv["Variables"]["user"] | undefined) === undefined
         ? authenticate(c, next)
         : next();
-    // Only an actual Bearer may exchange credentials: a cookie an earlier user gate already
-    // authenticated (a Remote one included) must not skip this transport check.
+    // Only the built-in local API token Bearer may exchange credentials: a cookie or any other
+    // contributed Bearer verifier must not skip this provenance check.
     const tokenGate: MiddlewareHandler<AppEnv> = (c, next) =>
-      c.var.sessionVia === "token" && bearerToken(c.req.header("authorization")) !== null
+      c.var.authContext?.verifierId === LOCAL_API_TOKEN_VERIFIER_ID &&
+      bearerToken(c.req.header("authorization")) !== null
         ? next()
         : authenticateToken(c, next);
     const mount = (r: (typeof routes)[number]) => {

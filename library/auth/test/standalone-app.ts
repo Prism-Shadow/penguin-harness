@@ -192,11 +192,12 @@ export async function createAuthTestApp(options: AuthTestAppOptions = {}): Promi
   const passwordFactor = wire(PasswordFactor, { users, hasher, clock });
   const authenticator = wire(AuthenticatorService, {
     authSessions,
+    users,
     config,
     clock,
   });
   authenticator.registerFactor(passwordFactor);
-  authenticator.registerTokenVerifier(wire(LocalApiTokenVerifier, { state, clock }));
+  authenticator.registerTokenVerifier(wire(LocalApiTokenVerifier, { state, users, clock }));
   authenticator.setup();
   const authService = wire(AuthService, {
     users,

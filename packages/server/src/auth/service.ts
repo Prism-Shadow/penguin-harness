@@ -41,6 +41,7 @@ export class AuthenticatorProvider {
   setup(ctx: ClassCtx) {
     const authenticator = wire(AuthenticatorService, {
       authSessions: this.authSessions,
+      users: this.users,
       config: this.config,
       clock: this.clock,
     });
@@ -54,6 +55,7 @@ export class AuthenticatorProvider {
     authenticator.registerTokenVerifier(
       wire(LocalApiTokenVerifier, {
         state: this.state,
+        users: this.users,
         clock: this.clock,
       }),
     );

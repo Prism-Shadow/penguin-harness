@@ -15,8 +15,9 @@
  * That guard stays for Bearer requests too — the CLI always sends application/json.
  */
 import type { UserFinder } from "./auth.js";
-import type { Authenticator } from "./authenticator.js";
+import type { AuthContext, Authenticator } from "./authenticator.js";
 import type { AuthRequirement, Authorizer } from "./authorizer.js";
+import { LOCAL_API_TOKEN_VERIFIER_ID } from "./factors/local-api-token.js";
 import type { Context, MiddlewareHandler } from "hono";
 import { getCookie, setCookie } from "hono/cookie";
 import { parse } from "hono/utils/cookie";
@@ -118,15 +119,20 @@ export function authMiddleware(
   options: { apiTokenOnly?: boolean } = {},
 ): MiddlewareHandler<AppEnv> {
   return async (c, next) => {
-    const bearer = bearerToken(c.req.header("authorization"));
+    const authHeader = c.req.header("authorization");
+    const bearer = bearerToken(authHeader);
+    // Distinguish absent/non-Bearer Authorization from an explicitly empty "Bearer" header,
+    // which must fail closed instead of falling back to an ambient session cookie.
+    const explicitEmptyBearer =
+      bearer === null && authHeader !== undefined && /^Bearer(?:\s|$)/i.test(authHeader.trim());
     const cookies = sessionCookies(getCookie(c), c.req.url);
     const verified = authenticator.verifyRequest({
-      bearer,
+      bearer: explicitEmptyBearer ? "" : bearer,
       cookies,
-      bearerOnly: options.apiTokenOnly,
+      ...(options.apiTokenOnly ? { verifierId: LOCAL_API_TOKEN_VERIFIER_ID } : {}),
     });
     if (!verified) {
-      if (bearer !== null) {
+      if (bearer !== null || explicitEmptyBearer) {
         throw new HttpError(401, "unauthorized", "Invalid API token.");
       }
       if (
@@ -153,9 +159,16 @@ export function authMiddleware(
         cookieOptions(c, authenticator.sessionTtlMs, trustProxy),
       );
     }
+    const authContext: AuthContext = {
+      principalId: verified.principalId,
+      amr: verified.amr,
+      authTime: verified.authTime,
+      ...(verified.sessionId !== undefined ? { sessionId: verified.sessionId } : {}),
+      ...(verified.verifierId !== undefined ? { verifierId: verified.verifierId } : {}),
+    };
     c.set("user", user);
     c.set("sessionVia", verified.via);
-    c.set("authContext", verified);
+    c.set("authContext", authContext);
     await next();
   };
 }

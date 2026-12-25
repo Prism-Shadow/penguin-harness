@@ -17,8 +17,11 @@ import { newAuthRuntimeState } from "../src/runtime-state.js";
 import { AuthenticatorService } from "../src/authenticator.js";
 import { AuthorizerService } from "../src/authorizer.js";
 import { PasswordFactor } from "../src/factors/password.js";
-import { LocalApiTokenVerifier } from "../src/factors/local-api-token.js";
-import { authMiddleware, requireAuthz } from "../src/middleware.js";
+import {
+  LOCAL_API_TOKEN_VERIFIER_ID,
+  LocalApiTokenVerifier,
+} from "../src/factors/local-api-token.js";
+import { authMiddleware, requireAuthz, requireHuman } from "../src/middleware.js";
 import { authRoutes } from "../src/auth-routes.js";
 
 const FAST_HASHER = { hash: (pw: string) => hashPassword(pw, 1024) };
@@ -33,6 +36,7 @@ function extractCookie(res: Response): string | null {
 describe("Authenticator, Authorizer, and AuthSessions", () => {
   let db: DatabaseSync;
   let app: Hono<AppEnv>;
+  let users: UsersRepo;
   let authSessions: AuthSessionsRepo;
   let authenticator: AuthenticatorService;
 
@@ -40,13 +44,14 @@ describe("Authenticator, Authorizer, and AuthSessions", () => {
     db = openDatabase(":memory:");
     const now = new Date("2026-12-25T12:00:00.000Z");
     const clock = { now: () => now };
-    const users = wire(UsersRepo, { db });
+    users = wire(UsersRepo, { db });
     authSessions = wire(AuthSessionsRepo, { db });
     const state = newAuthRuntimeState();
     state.apiToken = LOCAL_API_TOKEN;
 
     authenticator = wire(AuthenticatorService, {
       authSessions,
+      users,
       config: {
         seedAdminPassword: null,
         authSessionTtlMs: SESSION_TTL_MS,
@@ -55,7 +60,14 @@ describe("Authenticator, Authorizer, and AuthSessions", () => {
       clock,
     });
     authenticator.registerFactor(wire(PasswordFactor, { users, hasher: FAST_HASHER, clock }));
-    authenticator.registerTokenVerifier(wire(LocalApiTokenVerifier, { state, clock }));
+    authenticator.registerTokenVerifier(wire(LocalApiTokenVerifier, { state, users, clock }));
+    authenticator.registerTokenVerifier({
+      id: "external-pat",
+      verifyBearer: (token) =>
+        token === "alice-pat"
+          ? { principalId: "alice", amr: ["pat"], authTime: now.toISOString() }
+          : null,
+    });
     authenticator.setup();
 
     const authorizer = wire(AuthorizerService, { users });
@@ -74,17 +86,23 @@ describe("Authenticator, Authorizer, and AuthSessions", () => {
 
     const api = new Hono<AppEnv>();
     api.use("*", authMiddleware(authenticator, users, false));
-    api.get("/me", (c) => c.json({ userId: c.var.user.userId, amr: c.var.authContext?.amr }));
+    api.get("/me", (c) => c.json({ userId: c.var.user.userId, authContext: c.var.authContext }));
     api.post("/admin-only", requireAuthz(authorizer, { kind: "admin" }), (c) =>
       c.json({ ok: true }),
     );
-    api.post("/human-only", requireAuthz(authorizer, { kind: "human" }), (c) =>
-      c.json({ ok: true }),
-    );
+    api.post("/human-only", requireAuthz(authorizer, { kind: "human" }), (c) => {
+      requireHuman(c);
+      return c.json({ ok: true });
+    });
     api.post("/mfa-only", requireAuthz(authorizer, { kind: "amr", factor: "totp" }), (c) =>
       c.json({ ok: true }),
     );
     app.route("/api", api);
+
+    const localOnly = new Hono<AppEnv>();
+    localOnly.use("*", authMiddleware(authenticator, users, false, { apiTokenOnly: true }));
+    localOnly.post("/exchange", (c) => c.json({ verifierId: c.var.authContext?.verifierId }));
+    app.route("/api/local-only", localOnly);
 
     users.insert({
       userId: "admin",
@@ -115,21 +133,74 @@ describe("Authenticator, Authorizer, and AuthSessions", () => {
       body: JSON.stringify(body),
     });
 
-  it("authenticates password logins, populates AuthContext AMR, and enforces Authorizer rules", async () => {
+  it("authenticates password logins without exposing raw tokens in AuthContext and enforces Authorizer", async () => {
     const res = await postJson("/api/auth/login", { userId: "alice", password: "alice-pass-123" });
     expect(res.status).toBe(200);
     const cookie = extractCookie(res)!;
+    const rawToken = cookie.slice(cookie.indexOf("=") + 1);
     const me = await app.request("http://localhost/api/me", { headers: { cookie } });
-    expect(await me.json()).toEqual({ userId: "alice", amr: ["password"] });
+    const meJson = (await me.json()) as { userId: string; authContext: Record<string, unknown> };
+    expect(meJson.userId).toBe("alice");
+    expect(meJson.authContext.amr).toEqual(["password"]);
+    expect(meJson.authContext).not.toHaveProperty("matchedCookie");
+    expect(JSON.stringify(meJson.authContext)).not.toContain(rawToken);
     expect((await postJson("/api/admin-only", {}, { cookie })).status).toBe(403);
     expect((await postJson("/api/human-only", {}, { cookie })).status).toBe(200);
     expect((await postJson("/api/mfa-only", {}, { cookie })).status).toBe(403);
   });
 
-  it("enforces Bearer precedence, rejects wrong Bearer fail-closed, and emits revocation events", async () => {
-    const bearer = { authorization: `Bearer ${LOCAL_API_TOKEN}` };
-    expect((await postJson("/api/admin-only", {}, bearer)).status).toBe(200);
-    expect((await postJson("/api/human-only", {}, bearer)).status).toBe(403);
+  it("pins apiTokenOnly to local-api-token, denies non-interactive Bearers on human routes, and rejects empty Bearer", async () => {
+    const localBearer = { authorization: `Bearer ${LOCAL_API_TOKEN}` };
+    const patBearer = { authorization: "Bearer alice-pat" };
+
+    // Local API token passes local-only exchange and admin, but fails human.
+    const exchangeOk = await postJson("/api/local-only/exchange", {}, localBearer);
+    expect(exchangeOk.status).toBe(200);
+    expect(await exchangeOk.json()).toEqual({ verifierId: LOCAL_API_TOKEN_VERIFIER_ID });
+    expect((await postJson("/api/admin-only", {}, localBearer)).status).toBe(200);
+    expect((await postJson("/api/human-only", {}, localBearer)).status).toBe(403);
+
+    // Contributed non-local Bearer cannot pass local-only exchange or human-only routes.
+    expect((await postJson("/api/local-only/exchange", {}, patBearer)).status).toBe(401);
+    expect((await postJson("/api/human-only", {}, patBearer)).status).toBe(403);
+
+    // Explicit wrong or empty Bearer fails closed instead of falling back to an ambient cookie.
+    const login = await postJson("/api/auth/login", {
+      userId: "admin",
+      password: "admin-pass-123",
+    });
+    const cookie = extractCookie(login)!;
+    expect(
+      (
+        await app.request("http://localhost/api/me", {
+          headers: { cookie, authorization: "Bearer wrong-token" },
+        })
+      ).status,
+    ).toBe(401);
+    expect(
+      (
+        await app.request("http://localhost/api/me", {
+          headers: { cookie, authorization: "Bearer" },
+        })
+      ).status,
+    ).toBe(401);
+  });
+
+  it("rejects delimiter-injected/reserved factor AMR and isolates failing revocation listeners", async () => {
+    authenticator.registerFactor({
+      id: "bad-comma",
+      verify: async () => ({ principalId: "alice", amr: "password,totp" }),
+    });
+    authenticator.registerFactor({
+      id: "bad-reserved",
+      verify: async () => ({ principalId: "alice", amr: "setup" }),
+    });
+    await expect(
+      authenticator.authenticate({ factor: "bad-comma", payload: {} }),
+    ).rejects.toThrow();
+    await expect(
+      authenticator.authenticate({ factor: "bad-reserved", payload: {} }),
+    ).rejects.toThrow();
 
     const login = await postJson("/api/auth/login", {
       userId: "admin",
@@ -137,16 +208,15 @@ describe("Authenticator, Authorizer, and AuthSessions", () => {
     });
     const cookie = extractCookie(login)!;
     const rawToken = cookie.slice(cookie.indexOf("=") + 1);
-    const badBearer = await app.request("http://localhost/api/me", {
-      headers: { cookie, authorization: "Bearer wrong-token" },
-    });
-    expect(badBearer.status).toBe(401);
-
     const events: SessionRevokedEvent[] = [];
-    const unsub = authenticator.onSessionRevoked((e) => events.push(e));
+    const unsubBad = authenticator.onSessionRevoked(() => {
+      throw new Error("boom");
+    });
+    const unsubGood = authenticator.onSessionRevoked((e) => events.push(e));
     expect((await postJson("/api/auth/logout", {}, { cookie })).status).toBe(204);
     authSessions.deleteByUser("admin");
-    unsub();
+    unsubBad();
+    unsubGood();
 
     expect(events).toEqual([
       { principalId: "admin", tokenHash: sessionTokenHash(rawToken) },

@@ -9,9 +9,12 @@
 import { Component, Interface, Use } from "@prismshadow/penguin-core/kernel";
 import type { ClassCtx, Opaque, Slot } from "@prismshadow/penguin-core/kernel";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
-import type { AuthSessions, SessionRevokedEvent, SessionVia } from "./auth.js";
-import { decodeSessionAmr, sessionTokenHash } from "./repos/auth-sessions.js";
+import type { AuthSessions, SessionRevokedEvent, SessionVia, UserFinder } from "./auth.js";
+import { assertValidAmrTag, decodeSessionAmr, sessionTokenHash } from "./repos/auth-sessions.js";
 import type { AuthClock, AuthConfig } from "./service.js";
+
+/** Legacy host-only session tags that login factors may not mint via `authenticate()`. */
+const RESERVED_FACTOR_AMR = new Set(["setup", "desktop", "remote", "token"]);
 
 /** Verified identity context attached to an authenticated request or session. */
 export interface AuthContext {
@@ -22,6 +25,21 @@ export interface AuthContext {
   readonly authTime: string;
   /** Session token hash when backed by a persisted session; omitted for stateless credentials. */
   readonly sessionId?: string;
+  /** Trusted verifier id when authenticated by a {@link TokenVerifier}; omitted for cookie sessions. */
+  readonly verifierId?: string;
+}
+
+/**
+ * Shared interactive-human policy: only persisted cookie sessions (including `password`,
+ * `desktop`, `setup`, and `remote`) satisfy `human`; stateless Bearer verifiers (both the
+ * local API token and any contributed machine/API verifier) are refused.
+ */
+export function isHumanAuthContext(context: AuthContext): boolean {
+  return (
+    context.sessionId !== undefined &&
+    context.verifierId === undefined &&
+    !context.amr.includes("token")
+  );
 }
 
 /** Request-verification outcome returned to inbound HTTP/WS gates. */
@@ -38,8 +56,8 @@ export interface VerifiedAuth extends AuthContext {
 export interface RequestCredentials {
   readonly bearer?: string | null;
   readonly cookies?: readonly { readonly name: string; readonly token: string }[];
-  /** When true, refuse cookie sessions and accept only a verified Bearer credential. */
-  readonly bearerOnly?: boolean;
+  /** When set, refuse cookie sessions and accept only the named {@link TokenVerifier.id}. */
+  readonly verifierId?: string;
 }
 
 /** Result of completing an authentication flow. */
@@ -105,6 +123,7 @@ export function projectSessionVia(amr: readonly string[]): SessionVia {
 @Component({ name: "AuthenticatorImpl" })
 export class AuthenticatorService implements Authenticator {
   @Use() private readonly authSessions!: AuthSessions;
+  @Use() private readonly users!: UserFinder;
   @Use() private readonly config!: AuthConfig;
   @Use() private readonly clock!: AuthClock;
 
@@ -146,11 +165,18 @@ export class AuthenticatorService implements Authenticator {
     if (credentials.bearer !== undefined && credentials.bearer !== null) {
       if (credentials.bearer.length === 0) return null;
       for (const verifier of this.tokenVerifiers) {
+        if (credentials.verifierId !== undefined && verifier.id !== credentials.verifierId) {
+          continue;
+        }
         const verified = verifier.verifyBearer(credentials.bearer);
         if (verified !== null) {
+          const amr = verified.amr.map((tag) => assertValidAmrTag(tag));
           return {
-            ...verified,
-            via: projectSessionVia(verified.amr),
+            principalId: verified.principalId,
+            amr,
+            authTime: verified.authTime,
+            verifierId: verifier.id,
+            via: projectSessionVia(amr),
             renewed: false,
           };
         }
@@ -158,7 +184,7 @@ export class AuthenticatorService implements Authenticator {
       return null;
     }
 
-    if (credentials.bearerOnly) return null;
+    if (credentials.verifierId !== undefined) return null;
 
     for (const cookie of credentials.cookies ?? []) {
       const session = this.verifySessionCookie(cookie.token);
@@ -192,9 +218,17 @@ export class AuthenticatorService implements Authenticator {
       );
     }
     const verified = await factor.verify({ payload: input.payload });
+    const amrTag = assertValidAmrTag(verified.amr);
+    if (RESERVED_FACTOR_AMR.has(amrTag)) {
+      throw new HttpError(
+        500,
+        "invalid_factor_amr",
+        `Factor "${factor.id}" returned reserved AMR "${amrTag}".`,
+      );
+    }
     const now = this.clock.now();
     this.authSessions.deleteExpired(now.toISOString());
-    const amr = [verified.amr];
+    const amr = [amrTag];
     const issued = this.authSessions.issue({
       userId: verified.principalId,
       amr,
@@ -220,7 +254,13 @@ export class AuthenticatorService implements Authenticator {
 
   resetThrottle(principalId: string): void {
     for (const factor of this.factors) {
-      factor.resetThrottle?.(principalId);
+      try {
+        factor.resetThrottle?.(principalId);
+      } catch (err) {
+        console.error(
+          `[auth] factor "${factor.id}" resetThrottle failed: ${err instanceof Error ? err.message : String(err)}`,
+        );
+      }
     }
   }
 
@@ -231,9 +271,12 @@ export class AuthenticatorService implements Authenticator {
     const now = this.clock.now();
     const expiresAt = Date.parse(session.expiresAt);
     if (expiresAt <= now.getTime()) {
-      this.authSessions.delete(tokenHash);
+      this.authSessions.deleteExpired(now.toISOString());
       return null;
     }
+    // Check principal existence before accepting or renewing so an orphaned session on a legacy
+    // database without the users FK does not shadow a valid fallback cookie or renew a deleted user.
+    if (this.users.findById(session.userId) === null) return null;
     const renewable = expiresAt - Date.parse(session.createdAt) >= this.sessionRenewMs;
     let renewed = false;
     if (renewable && expiresAt - now.getTime() < this.sessionRenewMs) {

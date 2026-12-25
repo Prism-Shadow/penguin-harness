@@ -25,15 +25,26 @@ export interface SessionRevokedEvent {
   readonly factor?: string;
 }
 
+const AMR_TAG_PATTERN = /^[a-z0-9][a-z0-9._-]*$/;
+
+/** Validates and normalizes a single RFC 8176 AMR identifier (no commas, whitespace, or mixed case). */
+export function assertValidAmrTag(raw: string): string {
+  if (!AMR_TAG_PATTERN.test(raw)) {
+    throw new Error(`Invalid AMR tag: ${JSON.stringify(raw)}`);
+  }
+  return raw;
+}
+
 /**
  * Encodes an AMR factor list into the `via` column while preserving full backward compatibility
  * with single-value legacy rows (`["password"]` -> `"password"`, `["password", "totp"]` -> `"password,totp"`).
+ * Rejects empty or delimiter-containing tags so readback cannot synthesize unverified factors.
  */
 export function encodeSessionAmr(amr: readonly string[]): string {
   const unique: string[] = [];
   for (const raw of amr) {
-    const tag = raw.trim();
-    if (tag !== "" && !unique.includes(tag)) unique.push(tag);
+    const tag = assertValidAmrTag(raw);
+    if (!unique.includes(tag)) unique.push(tag);
   }
   return unique.length > 0 ? unique.join(",") : "password";
 }
@@ -84,7 +95,13 @@ export class AuthSessionsRepo implements AuthSessions {
 
   private emitRevoked(event: SessionRevokedEvent): void {
     for (const listener of [...this.revocationListeners]) {
-      listener(event);
+      try {
+        listener(event);
+      } catch (err) {
+        console.error(
+          `[auth] session revocation listener failed: ${err instanceof Error ? err.message : String(err)}`,
+        );
+      }
     }
   }
 
@@ -159,9 +176,9 @@ export class AuthSessionsRepo implements AuthSessions {
     }
   }
 
-  /** Opportunistically clean up expired sessions (called during login/validation). */
+  /** Opportunistically clean up expired sessions (called during login/validation). Does not emit explicit revocation events. */
   deleteExpired(nowIso: string): void {
-    this.db.prepare("DELETE FROM auth_sessions WHERE expires_at < ?").run(nowIso);
+    this.db.prepare("DELETE FROM auth_sessions WHERE expires_at <= ?").run(nowIso);
   }
 
   /** Clear all sessions for a user (forces re-login after an admin resets the password). */
@@ -171,17 +188,20 @@ export class AuthSessionsRepo implements AuthSessions {
   }
 
   /**
-   * Clear a user's sessions of one kind. Used to end EVERY first-login session when a password
-   * is set: an earlier boot's link may still be live in someone's scrollback, and a `setup`
-   * session may change the password without knowing the old one.
+   * Clear a user's sessions matching an exact decoded AMR tag (including legacy NULL -> "password").
+   * Used to end EVERY first-login session when a password is set.
    */
   deleteByUserAndVia(userId: string, via: SessionViaValue): void {
-    // Match both legacy single-value rows ("setup") and multi-factor encoded rows ("setup,totp").
-    this.db
-      .prepare(
-        "DELETE FROM auth_sessions WHERE user_id = ? AND (via = ? OR via LIKE ? OR via LIKE ? OR via LIKE ?)",
-      )
-      .run(userId, via, `${via},%`, `%,${via}`, `%,${via},%`);
+    const rows = this.db
+      .prepare("SELECT token_hash, via FROM auth_sessions WHERE user_id = ?")
+      .all(userId) as Array<{ token_hash: string; via: string | null }>;
+    const matchingHashes = rows
+      .filter((r) => decodeSessionAmr(r.via).includes(via))
+      .map((r) => r.token_hash);
+    const del = this.db.prepare("DELETE FROM auth_sessions WHERE token_hash = ?");
+    for (const hash of matchingHashes) {
+      del.run(hash);
+    }
     this.emitRevoked({ principalId: userId, factor: via });
   }
 }

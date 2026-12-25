@@ -13,7 +13,7 @@
  */
 import { Hono } from "hono";
 import { Bind, Component, Use } from "@prismshadow/penguin-core/kernel";
-import { authMiddleware, requireAuthz } from "@prismshadow/penguin-library-auth/middleware";
+import { authMiddleware } from "@prismshadow/penguin-library-auth/middleware";
 import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import type { Authenticator, Authorizer, UserFinder } from "@prismshadow/penguin-library-auth";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
@@ -68,9 +68,16 @@ export function hmrRoutes(deps: HmrRouteDeps): Hono<AppEnv> {
     }
     await next();
   });
-  // Then the platform's cookie / API-token gate, and admin authorization on top.
+  // Then the platform's cookie / API-token gate, and admin authorization on top (preserving the
+  // existing HMR wire error code/message).
   routes.use("*", authMiddleware(deps.authenticator, deps.users, deps.config.trustProxy));
-  routes.use("*", requireAuthz(deps.authorizer, { kind: "admin" }));
+  routes.use("*", async (c, next) => {
+    const ctx = c.var.authContext;
+    if (!ctx || !deps.authorizer.check(ctx, { kind: "admin" }).allowed) {
+      throw new HttpError(403, "forbidden", "Hot platform APIs are admin-only.");
+    }
+    await next();
+  });
 
   // What the store lacks of these blobs, so the push that follows carries only those. A
   // pusher that gets a 404 here is talking to a generation older than the probe and sends
