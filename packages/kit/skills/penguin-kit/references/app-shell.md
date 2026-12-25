@@ -8,7 +8,7 @@ Import every part from `@prismshadow/penguin-kit`. Each `##` is one component; i
 
 The window layout for a desktop app.
 
-- Exports: `AppShell`, `AppShellBody`, `AppShellHeader`, `AppShellSkipLink`
+- Exports: `AppShell`, `AppShellBody`, `AppShellHeader`, `AppShellSkipLink`, `AppShellSurface`
 - Full page, every example's source inline: `/docs/components/app-shell.md` on the kit site
 
 ### Usage

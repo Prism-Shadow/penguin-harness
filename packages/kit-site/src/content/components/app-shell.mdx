@@ -95,6 +95,16 @@ On a narrower window the column fills the screen. A dock sits inside the sheet.
 
 The main column paints over the sidebar beside it, so a sheet's shadow falls on the sidebar along its start edge as it does on the chrome around its other three.
 
+### Panes
+
+With `variant="panes"` the sidebar and the page are two surfaces side by side, from the top of the window to its bottom. One line stands between them, and one runs under the page's top row. Collapse the sidebar and the page's surface takes the whole window, icons included.
+
+<ComponentPreview name="app-shell-panes" type="block" />
+
+Put an `AppShellSurface` first in `AppShellBody`, and one with `whole` after the `Sidebar`. Name the height of the top row in `--shell-row` on the shell: the sidebar starts under it. `--shell-line` is the color of the lines, for a dock's edge too.
+
+Over a person's own picture, mark the shell `data-wallpaper`: the page is then clear, and the picture is its surface.
+
 ### Without a title bar
 
 A desktop window can leave out the `TitleBar` and put the page's own bar there instead: one thin row over the whole window with the window's controls, the sidebar button and the page's title and actions, which also drags the window. Mark a box `data-window-drag` to make it drag the window; the buttons, links and fields inside it stay clickable.
@@ -127,7 +137,17 @@ The window, as tall as the viewport. It never scrolls. Takes the props of a `div
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
-| `variant` | `"flat" \| "sheet"` | `"flat"` | `flat` rules the main column off from the sidebar and the title bar. `sheet` lays it on the chrome as a lifted sheet. |
+| `variant` | `"flat" \| "sheet" \| "panes"` | `"flat"` | `flat` rules the main column off from the sidebar and the title bar. `sheet` lays it on the chrome as a lifted sheet. `panes` stands it beside the sidebar as a surface of its own, up to the window's top. |
+
+With `panes` the shell carries the sidebar's state as `data-sidebar`. Set it to `none` yourself while a page stands alone, without a sidebar or a top row.
+
+### AppShellSurface
+
+The surfaces of a `panes` shell, drawn under its columns. They hold nothing and show from 768px up. Takes the props of a `div`.
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `whole` | `boolean` | `false` | The surface the whole window has once the sidebar is collapsed. |
 
 ### AppShellBody
 
