@@ -53,8 +53,8 @@ const TOGGLE_ROW_HOMES = new Set([
  * ToggleRow / MenuToggleRow, or earns a line here in review.
  */
 const TITLED_BY_HAND: Readonly<Record<string, readonly string[]>> = {
-  "library/agent/src/web/agents/agent-settings-page.tsx": [
-    "a tool's call-description switch in its table cell; the column name repeats beside it only where the table stacks on a phone",
+  "library/agent/src/web/agents/agent-tools.tsx": [
+    "a tool's call-description switch in its form's field style: FieldLabel, its '?', the switch",
   ],
   "library/session/src/web/schedules/schedule-form-modal.tsx": [
     "the task form's Enabled switch: a name only, in the form's field style",

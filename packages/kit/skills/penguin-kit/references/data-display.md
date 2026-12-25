@@ -59,7 +59,7 @@ Card
 
 A row with media, a title, a description and actions.
 
-- Exports: `Item`, `ItemMedia`, `ItemContent`, `ItemActions`, `ItemGroup`, `ItemSeparator`, `ItemTitle`, `ItemDescription`, `ItemHeader`, `ItemFooter`, `itemVariants`, `itemMediaVariants`
+- Exports: `Item`, `ItemButton`, `ItemMedia`, `ItemContent`, `ItemActions`, `ItemNext`, `ItemGroup`, `ItemSeparator`, `ItemTitle`, `ItemDescription`, `ItemHeader`, `ItemFooter`, `itemVariants`, `itemMediaVariants`
 - Full page, every example's source inline: `/docs/components/item.md` on the kit site
 
 ### Usage
@@ -73,6 +73,7 @@ import {
   ItemContent,
   ItemDescription,
   ItemMedia,
+  ItemNext,
   ItemTitle,
   Button,
   ItemFooter,
@@ -110,6 +111,7 @@ ItemGroup
     │   ├── ItemTitle
     │   └── ItemDescription
     ├── ItemActions
+    ├── ItemNext
     └── ItemFooter
 ```
 
@@ -181,7 +183,7 @@ import { MotionItem, MotionList } from "@prismshadow/penguin-kit"
 
 Rows and columns of data, with an optional caption and footer.
 
-- Exports: `Table`, `TableHeader`, `TableBody`, `TableFooter`, `TableHead`, `TableRow`, `TableCell`, `TableCaption`
+- Exports: `Table`, `TableHeader`, `TableBody`, `TableFooter`, `TableHead`, `TableRow`, `TableCell`, `TableRowButton`, `TableCaption`
 - Full page, every example's source inline: `/docs/components/table.md` on the kit site
 
 ### Usage
@@ -376,13 +378,56 @@ import {
 
 #### Typography
 
-`Typography` applies the styles on this page to the plain HTML inside it. A class on a child still wins, and kit components keep their own look. [Markdown](content.md#markdown) renders into it.
+`Typography` gives the plain HTML inside it the styles on this page. A class on a child still wins, and kit components keep their own look. Anything else that draws itself, such as a card in a reply, goes into an element with the class `not-prose`. [Markdown](content.md#markdown) renders into it.
+
+```tsx title="typography-prose.tsx"
+import { Typography } from "@prismshadow/penguin-kit"
+
+export function TypographyProse() {
+  return (
+    <Typography className="w-full max-w-xl">
+      <h2>Getting started</h2>
+      <p>
+        Install the CLI, then run <code>penguin init</code> in your project. It writes{" "}
+        <a href="#config">
+          <code>.penguin/settings.json</code>
+        </a>{" "}
+        and asks which tools the agent may use without asking.
+      </p>
+      <ul>
+        <li>Reading files is allowed by default.</li>
+        <li>Running commands asks once per session; pushing to main always asks.</li>
+      </ul>
+      <blockquote>Sessions that are already running keep their old policy.</blockquote>
+    </Typography>
+  )
+}
+```
 
 Use `size="sm"` for a chat message.
 
 #### Heading and Text
 
 `Heading` renders an `h1` to `h6`. `Text` renders a `p`; its `variant` is `default`, `lead`, `large`, `small`, `muted` or `caption`. Both take `render` to use another element; a heading keeps its level for screen readers.
+
+```tsx title="typography-heading-text.tsx"
+import { Heading, InlineCode, Text } from "@prismshadow/penguin-kit"
+
+export function TypographyHeadingText() {
+  return (
+    <div className="flex w-full max-w-xl flex-col gap-3">
+      <Heading level={3}>Machines</Heading>
+      <Text variant="lead">1 of 3 offline</Text>
+      <Text>
+        Each machine runs its own agent host. Connect one with{" "}
+        <InlineCode>penguin connect</InlineCode> and it appears here.
+      </Text>
+      <Text variant="muted">gpu-runner was last seen 2 days ago.</Text>
+      <Text variant="caption">A session can’t start on a machine that is offline.</Text>
+    </div>
+  )
+}
+```
 
 ## Empty
 
@@ -452,14 +497,14 @@ import { Skeleton } from "@prismshadow/penguin-kit"
 ```
 
 ```tsx
-<Skeleton className="h-[20px] w-[100px] rounded-full" />
+<Skeleton className="h-5 w-24" />
 ```
 
 ## Chart
 
 Charts built on Recharts, styled by the kit.
 
-- Exports: `ChartContainer`, `ChartTooltip`, `ChartTooltipContent`, `ChartLegend`, `ChartLegendContent`, `ChartKey`, `ChartSwatch`, `ChartStyle`, `useChartTween`
+- Exports: `ChartContainer`, `ChartBar`, `ChartTooltip`, `ChartTooltipContent`, `ChartLegend`, `ChartLegendContent`, `ChartKey`, `ChartSwatch`, `ChartStyle`, `useChartTween`
 - Types: `ChartConfig`, `ChartKeyItem`
 - Full page, every example's source inline: `/docs/components/chart.md` on the kit site
 
@@ -498,7 +543,7 @@ export function MyChart() {
 }
 ```
 
-The kit doesn’t wrap Recharts, so the Recharts docs apply as they are.
+The kit doesn’t wrap Recharts, so the Recharts docs apply as they are. The one part that takes a Recharts part’s place is `ChartBar`, for charts with many bars.
 
 Pass `isAnimationActive={false}` to every series, as the examples here do, so charts don’t animate in when the page loads. When what a series shows changes later (a series toggle, new figures), spread `useChartTween(key)` on it instead: it draws settled on load and tweens each change of `key` from the old marks on the kit’s enter duration, as the interactive bar chart at the top does.
 
@@ -612,9 +657,43 @@ StatGroup
 
 `StatGroup` fits as many columns as it can, each at least 12rem wide. Set `--stat-min` to change the width.
 
-With `columns`, the stats share the row instead: at most that many equal columns, and fewer once a column would be narrower than `--stat-min`, which is 9rem here. Four tiles then become a 2 by 2 grid on a phone.
+With `columns`, the stats share the row instead: at most that many equal columns, and fewer once a column would be narrower than `--stat-min`, which is 9rem here. Four tiles then become a 2 by 2 grid on a phone, and six stand in twos.
 
 The gap is `--stat-gap`, 16px by default. Set the variable rather than a `gap-*` class, so the column widths follow it.
+
+## Sparkline
+
+How one figure moved lately, as a line with no axis.
+
+- Exports: `Sparkline`, `sparklinePoints`
+- Full page, every example's source inline: `/docs/components/sparkline.md` on the kit site
+
+### Usage
+
+```tsx
+import { Sparkline } from "@prismshadow/penguin-kit"
+```
+
+```tsx
+<Sparkline values={[20, 24, 40, 38, 42]} label="Processor, the last 5 readings" />
+```
+
+## Clock Face
+
+A dial that shows a time of day.
+
+- Exports: `ClockFace`
+- Full page, every example's source inline: `/docs/components/clock-face.md` on the kit site
+
+### Usage
+
+```tsx
+import { ClockFace } from "@prismshadow/penguin-kit"
+```
+
+```tsx
+<ClockFace hour={10} minute={8} label="10:08" />
+```
 
 ## Animated Number
 
@@ -732,6 +811,30 @@ import { Icon } from "@prismshadow/penguin-kit"
 ```tsx
 <Icon name="settings" />
 ```
+
+## Icon Text
+
+An icon with a few words or a figure beside it: a count, a link out, a reason.
+
+- Exports: `IconText`
+- Full page, every example's source inline: `/docs/components/icon-text.md` on the kit site
+
+### Usage
+
+```tsx
+import { IconText } from "@prismshadow/penguin-kit"
+import { UsersIcon } from "lucide-react"
+```
+
+```tsx
+<IconText icon={<UsersIcon />} label="Agents that use it">
+  3
+</IconText>
+```
+
+A figure alone does not say what it counts. Give it a `label`: it shows in a tooltip, and a screen reader reads it after the figure.
+
+For several facts on one line, use [Meta Line](data-display.md#meta-line).
 
 ## App Icon
 
@@ -983,3 +1086,22 @@ import { Truncate } from "@prismshadow/penguin-kit"
 ```
 
 Give it a parent with a width: a flex row needs `min-w-0` on the item that holds it.
+
+## Keep Room
+
+Shows a value in the room of its widest version, so nothing beside it moves.
+
+- Exports: `KeepRoom`
+- Full page, every example's source inline: `/docs/components/keep-room.md` on the kit site
+
+### Usage
+
+```tsx
+import { KeepRoom } from "@prismshadow/penguin-kit"
+```
+
+```tsx
+<KeepRoom room={["Back up all", "Back up 2 parts"]}>Back up all</KeepRoom>
+```
+
+The room is as wide as the widest entry of `room` and as tall as the tallest. Place the value in it with `className`, such as `justify-items-center` in a button or `justify-items-end` for a number at a row’s end.

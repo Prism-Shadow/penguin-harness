@@ -21,8 +21,7 @@ import {
   FoldContent,
   FoldTrigger,
 } from "@prismshadow/penguin-kit";
-import { ReportIssueAction, toldReport } from "@prismshadow/penguin-ui";
-import { S } from "@prismshadow/penguin-web/internal";
+import { ReportIssueAction, toldReport, S } from "@prismshadow/penguin-web/internal";
 
 export function SourceFailuresNotice({ failures }: { failures: PluginIndexResponse["failures"] }) {
   // Each report is made when its failure arrives (a new listing), not when it is pressed, so the

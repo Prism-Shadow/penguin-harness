@@ -65,6 +65,11 @@ async function fromTile(page, way) {
   await page.getByRole("menuitem", { name: way }).click();
 }
 const customize = (page) => fromTile(page, "Customize this theme");
+/** Opens the worn theme's page. The page before it stays until then, with an Adjust and modes of its own. */
+async function edit(page) {
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Save", exact: true })).toBeVisible();
+}
 async function color(page, name, hex) {
   await page.getByRole("button", { name: new RegExp(`^#[0-9a-f]{6}, ${name}$`) }).click();
   const box = page.getByRole("dialog").getByRole("textbox");
@@ -341,7 +346,7 @@ test("text nobody could read is not saved: Save leads to the way to mend it", as
 test("text unreadable in both modes is mended in one after the other", async ({ page }) => {
   const own = { ...MOSS, light: { text: "#f0f0f0" }, dark: { text: "#333333" } };
   await open(page, { ownThemes: [own], ownTheme: own.id });
-  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  await edit(page);
   const adjust = page.getByRole("button", { name: "Adjust" });
   const save = page.getByRole("button", { name: "Save", exact: true });
   await adjust.press("Enter");
@@ -363,7 +368,7 @@ test("text that no colour makes easy to read is adjusted once in each mode", asy
   const grey = { main: "#777777", text: "#8a8a8a" };
   const own = { ...MOSS, light: grey, dark: grey };
   await open(page, { ownThemes: [own], ownTheme: own.id });
-  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  await edit(page);
   // The accent has an Adjust of its own.
   const adjust = page
     .getByRole("alert")
@@ -447,7 +452,7 @@ test("a browser with no room left shows the theme and starts again", async ({ pa
   await expect.poll(() => value(page, "--ui-shell-field")).toBe("#cfe0d2");
 
   // Nothing more fits: a longer name is refused, and it is said.
-  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  await edit(page);
   await page.getByRole("textbox", { name: "Name", exact: true }).fill("M".repeat(40));
   await page.evaluate(() => {
     for (let at = 0, size = 64; size >= 1; at++) {
@@ -510,7 +515,7 @@ test("a theme on an imported pack starts from the pack's own colours", async ({ 
     });
     await page.reload();
     await expect.poll(() => value(page, "--ui-shell-field")).toBe("#cfe0d2");
-    await page.getByRole("button", { name: "Edit", exact: true }).click();
+    await edit(page);
     await expect(page.getByRole("button", { name: "#fffdf8, Main area" })).toBeVisible();
     await expect(page.getByRole("button", { name: "#402e40, Text" })).toBeVisible();
     await page.getByRole("radio", { name: "Dark", exact: true }).click();
@@ -625,7 +630,7 @@ test("the open theme's name stands in a field, and changing it renames the theme
     ownThemes: [MOSS, { ...MOSS, id: "fern0001", name: "Fern" }],
     ownTheme: MOSS.id,
   });
-  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  await edit(page);
   const name = page.getByRole("textbox", { name: "Name", exact: true });
   const save = page.getByRole("button", { name: "Save", exact: true });
   await expect(name).toHaveValue("Moss");

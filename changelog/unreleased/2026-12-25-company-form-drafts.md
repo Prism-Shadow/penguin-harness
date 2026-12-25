@@ -1,0 +1,10 @@
+# A new company or channel keeps what you entered
+
+- **Date:** 2026-12-25
+- **Type:** fix
+- **Scope:** `web`, `organization`
+
+[中文版](2026-12-25-company-form-drafts.zh.md)
+
+- A budget typed in ¥ stays that money when the currency changes: 700 in ¥ is no longer sent, or read back later, as $700.
+- You can cancel a new channel while its id is still being made. If somebody has taken that id meanwhile, it stands in its field with the reason.

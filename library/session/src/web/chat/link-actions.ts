@@ -78,7 +78,7 @@ export function subscribeLinkActions(listener: () => void): () => void {
 
 /** What the rows say, as a snapshot that stays equal while nothing a reader sees has changed. */
 const rowsKey = (rows: readonly LinkRow[]): string =>
-  rows.map((row) => `${row.glyph}\n${row.label}`).join("\n\n");
+  rows.map((row) => `${row.icon ?? row.glyph}\n${row.label}`).join("\n\n");
 
 /**
  * The contributed rows for `href`, re-read whenever a contributor's offer or a gate changes; none

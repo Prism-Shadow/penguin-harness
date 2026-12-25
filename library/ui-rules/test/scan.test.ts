@@ -1,6 +1,8 @@
 /** The scan around the rules: what it reads, what a comment can set aside, and what it says. */
 import { describe, expect, it } from "vitest";
 import { formatFindings, NothingScanned, pageSurface, scan, type ScanFile } from "../src/index.js";
+import { readCss } from "../src/read/css.js";
+import { fullSelectors } from "../src/read/selector.js";
 
 const css = (text: string): ScanFile => ({ path: "ui/style.css", text });
 const plain = (...files: ScanFile[]) => scan(files, { surface: "app-plain" });
@@ -131,12 +133,16 @@ describe("what is read", () => {
   });
 
   it("does not write out a selector that doubles with every level", () => {
-    // Processor time: the clock says more about the other programs.
-    const from = process.cpuUsage();
-    const text = `${"& + &, .b & { ".repeat(16)}color: red;${"}".repeat(16)}\n.a { font-size: 13px }`;
-    expect(plain(css(text)).findings.map((f) => f.rule)).toContain("px-text");
-    expect(process.cpuUsage(from).user / 1000).toBeLessThan(5000);
-  }, 60_000);
+    const nested = (levels: number) =>
+      `${"& + &, .b & { ".repeat(levels)}color: red;${"}".repeat(levels)}\n.a { font-size: 13px }`;
+    // Sixteen levels in full are 65,536 selectors, the longest with as many parts. Counted and not
+    // timed: a time says more about the other programs.
+    const whole = fullSelectors(readCss(nested(16)).rules[0]!);
+    expect(whole.length).toBeGreaterThan(0);
+    expect(whole.length).toBeLessThan(100);
+    expect(whole.join("").length).toBeLessThan(10_000);
+    expect(plain(css(nested(6))).findings.map((f) => f.rule)).toContain("px-text");
+  });
 
   it("finds the ring of a class in the stylesheet that draws it", () => {
     const text = 'export const A = () => <button className="pk-a outline-none">a</button>;';

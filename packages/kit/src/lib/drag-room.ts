@@ -92,17 +92,15 @@ export class DragRoom {
     this.shown = this.items
     this.spots = this.places
     const moved = this.items.filter((item) => item.style.translate)
-    for (const item of moved) {
-      if (!glide) item.style.transition = "none"
-      item.style.translate = "0px"
+    for (const { style } of moved) {
+      if (glide) style.translate = "0px"
+      else Object.assign(style, { transition: "none", translate: "" })
     }
-    if (!glide) void this.list.offsetHeight
-    // A later drag may have moved it on by then.
+    // Once they are drawn there; a later drag may have moved one on by then.
     const clean = () => {
-      for (const { style } of moved) if (style.translate === "0px") style.transition = style.translate = ""
+      for (const { style } of moved) if (!style.translate || style.translate === "0px") style.transition = style.translate = ""
     }
-    if (glide) setTimeout(clean, 1000)
-    else clean()
+    setTimeout(clean, glide ? 1000 : 100)
   }
 
   private get gaps() {

@@ -13,8 +13,8 @@ import { useId, useMemo } from "react";
 import { Area, CartesianGrid, ComposedChart, YAxis } from "recharts";
 import type { UsageGranularity, UsageSeriesPoint } from "@prismshadow/penguin-server/api";
 import {
+  cn,
   ChartContainer,
-  ChartLegend,
   ChartTooltip,
   ChartTooltipContent,
   type ChartConfig,
@@ -34,16 +34,6 @@ import { CHART_CLASS, bucketAxis } from "./usage-charts";
 const COST_COLOR = "var(--chart-1)";
 
 /**
- * The cost chart's legend: none, but while the charts stand two to a row (@4xl/main, the page's
- * two-column grid) it holds the band the neighbour's legend takes (LEGEND_BAND_STYLE's height),
- * so the two plots share their zero line and date labels. In one column there is no neighbour,
- * and the plot runs down to the card's padding.
- */
-function NoLegend() {
-  return <div aria-hidden className="@4xl/main:min-h-[calc(var(--spacing)*4+2rem)]" />;
-}
-
-/**
  * Buckets past which per-point dots stop being drawn: a dot needs room or the row fuses into a
  * rope (61 minute buckets in a half-width card). Past it only the hovered point gets its dot.
  */
@@ -56,7 +46,6 @@ export function TrendChart({
   currency = "USD",
   breaks,
   money: moneyProp,
-  paired = false,
 }: {
   /** The chart's accessible name. */
   label: string;
@@ -67,11 +56,6 @@ export function TrendChart({
   breaks?: number[];
   /** How an amount reads on the axis and in the tooltip; the usage page's own precision by default. */
   money?: (usd: number) => string;
-  /**
-   * Stands beside another chart in a two-column grid: hold the band its legend takes, so the two
-   * plots share their zero line and date labels. Alone (company finance) there is no band.
-   */
-  paired?: boolean;
 }) {
   // An id of the chart's own: two cost charts on one page must not share a gradient.
   const { locale } = useLocale();
@@ -105,7 +89,7 @@ export function TrendChart({
     <SettledWidth>
       <ChartContainer
         config={config}
-        className={CHART_CLASS}
+        className={cn("h-64", CHART_CLASS)}
         aria-label={label}
         role="group"
         onKeyDown={closeOnEscape}
@@ -162,9 +146,6 @@ export function TrendChart({
               area={`url(#${fillId})`}
             />
           </g>
-          {/* One series needs no key; beside a neighbour the band its legend takes stays reserved
-            (NoLegend), so the two plots share their zero line and date labels. */}
-          {paired && <ChartLegend content={NoLegend} />}
         </ComposedChart>
       </ChartContainer>
     </SettledWidth>

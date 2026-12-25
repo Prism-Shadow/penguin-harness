@@ -6,9 +6,9 @@ base: base
 component: true
 ---
 
-{/* en: sha256:2c832f32de87 */}
+{/* en: sha256:fd11b10065b2 */}
 
-<ComponentPreview name="dock-demo" />
+<ComponentPreview name="dock-demo" frame="window" />
 
 Dock 在内容旁边放终端、文件或浏览器页面。
 
@@ -72,13 +72,19 @@ Dock
 
 右侧 Dock 的头部和旁边的 [Chat Header](/docs/components/chat-header) 一样高，所以两者下方的分隔线连成一条。`DockSubBar` 是头部下方属于面板自己的一栏，比如文件的面包屑，高度相同。标签页多到放不下时，标签栏会把选中的标签页滚动到可见位置。
 
-<ComponentPreview name="dock-side" />
+<ComponentPreview name="dock-side" frame="window" />
 
 ### 紧凑的子栏 \{#compact-sub-bar\}
 
 子栏旁边没有窗格头部需要对齐时（比如在底部 Dock 里），给 `DockSubBar` 设置 `size="sm"`。这样头部和子栏就是两条 36px 的窄条。
 
-<ComponentPreview name="dock-sub-bar-sm" />
+<ComponentPreview name="dock-sub-bar-sm" frame="window" />
+
+### 移到另一侧 \{#move-to-the-other-side\}
+
+把标签页拖出标签栏，页面上会用轮廓标出 Dock 将停在哪里，指针移到上面时会填色。拖在手里的标签页由 `useDrag` 绘制。标签页的菜单里也要提供同样的移动，供键盘和触屏使用。
+
+<ComponentPreview name="dock-drop-target" frame="window" />
 
 ### 显示和隐藏 \{#show-and-hide\}
 
@@ -176,3 +182,14 @@ export function Workbench() {
 | `onValueCommitted` | `(size: number) => void` | - |
 
 拖动它，或聚焦后用方向键，调整 Dock 的尺寸；拖动时按 Esc 可以撤回。拖动结束或用按键调整后，`onValueCommitted` 会报告以 px 为单位的尺寸。保存下来，再作为 `--dock-size` 传回。
+
+### DockDropTarget \{#dockdroptarget\}
+
+| 属性 | 类型 | 默认值 |
+| ------ | -------------------------------------------------------------- | ------- |
+| `box` | `{ left: number; top: number; width: number; height: number }` | - |
+| `over` | `boolean` | `false` |
+
+Dock 将要占据的位置，以窗口的 px 为单位。拖动期间在 portal 里渲染它，并写明松手后会怎样。
+
+它不接收指针事件：把指针位置和 `box` 比较，得出 `over`。

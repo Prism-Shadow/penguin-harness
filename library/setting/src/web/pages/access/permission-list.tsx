@@ -15,7 +15,11 @@ import {
   XIcon,
 } from "kubai-icons-react/line";
 import {
+  Field,
+  FieldContent,
+  FieldDescription,
   FieldLabel,
+  FieldTitle,
   RadioGroup,
   RadioGroupItem,
   Table,
@@ -157,22 +161,20 @@ export function PermissionList({
           aria-labelledby={labelledBy}
           value={chosen}
           onValueChange={(next) => onPick(next as string)}
-          className="hidden @[33rem]:block"
+          className="hidden @lg:block"
         >
           <Table aria-labelledby={labelledBy} className="table-fixed">
             <TableHeader>
               <TableRow className="border-0 hover:bg-transparent">
-                <TableHead scope="col" className="w-[32%] ps-0 align-bottom @[42rem]:w-2/5">
+                <TableHead scope="col" className="w-3/10 ps-0 align-bottom @2xl:w-2/5">
                   <span className="sr-only">{T.permission}</span>
                 </TableHead>
                 {columns.map((column) => (
                   <TableHead
                     key={column.id}
                     scope="col"
-                    className={cn(
-                      "h-auto rounded-t-lg p-0 align-top whitespace-normal",
-                      column.id === chosen && "bg-foreground/5",
-                    )}
+                    data-state={column.id === chosen ? "selected" : undefined}
+                    className="h-auto rounded-t-lg p-0 align-top whitespace-normal"
                   >
                     <label
                       htmlFor={`${id}-${column.id}`}
@@ -212,11 +214,8 @@ export function PermissionList({
               cell={(column, mark, last) => (
                 <TableCell
                   key={column.id}
-                  className={cn(
-                    "relative text-center",
-                    column.id === chosen && "bg-foreground/5",
-                    last && "rounded-b-lg",
-                  )}
+                  data-state={column.id === chosen ? "selected" : undefined}
+                  className={cn("relative text-center", last && "rounded-b-lg")}
                 >
                   {mark}
                   {/* The whole column is the radio's label, so a click anywhere in it chooses. */}
@@ -233,33 +232,26 @@ export function PermissionList({
           </Table>
         </RadioGroup>
       )}
-      <div className={cn("flex flex-col gap-3", beside && "@[33rem]:hidden")}>
+      <div className={cn("flex flex-col gap-3", beside && "@lg:hidden")}>
         <RadioGroup
           aria-labelledby={labelledBy}
           value={chosen}
           onValueChange={(next) => onPick(next as string)}
-          className="gap-2 @[19rem]:grid-cols-2"
+          className="gap-2 @2xs:grid-cols-2"
         >
           {columns.map((column) => (
-            <FieldLabel
-              key={column.id}
-              htmlFor={`${id}-one-${column.id}`}
-              className="flex w-full items-start gap-2 rounded-lg border px-3 py-2.5 text-sm font-normal"
-            >
-              <RadioGroupItem
-                id={`${id}-one-${column.id}`}
-                value={column.id}
-                disabled={column.disabled ?? false}
-                className="mt-0.5"
-              />
-              <span className="min-w-0 wrap-anywhere">
-                {column.name}
-                {column.note !== undefined && (
-                  <span className="block text-xs text-balance text-muted-foreground">
-                    {column.note}
-                  </span>
-                )}
-              </span>
+            <FieldLabel key={column.id} htmlFor={`${id}-one-${column.id}`}>
+              <Field orientation="horizontal" data-disabled={column.disabled || undefined}>
+                <RadioGroupItem
+                  id={`${id}-one-${column.id}`}
+                  value={column.id}
+                  disabled={column.disabled ?? false}
+                />
+                <FieldContent>
+                  <FieldTitle className="font-normal">{column.name}</FieldTitle>
+                  {column.note !== undefined && <FieldDescription>{column.note}</FieldDescription>}
+                </FieldContent>
+              </Field>
             </FieldLabel>
           ))}
         </RadioGroup>

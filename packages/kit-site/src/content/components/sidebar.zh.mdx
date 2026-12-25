@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:1abbe8535f01 */}
+{/* en: sha256:8246c9531114 */}
 
 
 import { ExternalLinkIcon } from "lucide-react"
@@ -370,6 +370,10 @@ export function AppSidebar() {
 
 在触屏上，每一行和行上的按钮会变大，方便手指点按。
 
+打开菜单的按钮（`<DropdownMenuTrigger render={<SidebarMenuButton />}>`）在菜单打开期间保持填充色。
+
+通往页面的每一行都写上 `isActive`，不是当前页也写 `false`。在手机上，侧边栏是一块面板，选中这样的一行或一个链接后它会关上。打开菜单、折叠内容或执行操作的行，不会关上面板。
+
 ```tsx showLineNumbers
 <SidebarMenuButton render={<a href="#" />} isActive>
   <HomeIcon />
@@ -379,7 +383,7 @@ export function AppSidebar() {
 
 | 属性       | 类型                                | 默认值      |
 | ---------- | ----------------------------------- | ----------- |
-| `isActive` | `boolean`                           | `false`     |
+| `isActive` | `boolean`                           | -           |
 | `variant`  | `"default" \| "outline" \| "filled"` | `"default"` |
 | `size`     | `"default" \| "sm" \| "compact" \| "lg"` | `"default"` |
 | `tooltip`  | `string \| TooltipContent props`     | —           |
@@ -451,15 +455,17 @@ export function AppSidebar() {
 
 ## SidebarTrigger
 
-展开或收起侧边栏的按钮。要用自己的按钮，从 `useSidebar` 取 `toggleSidebar`：
+展开或收起侧边栏的按钮。把图标作为子元素传入，就会替换默认图标。在从右到左的文字里，图标会自动左右翻转。
+
+要用自己的按钮，从 `useSidebar` 取 `toggleSidebar`：
 
 ```tsx showLineNumbers
-import { useSidebar } from "@prismshadow/penguin-kit"
+import { Button, useSidebar } from "@prismshadow/penguin-kit"
 
 export function CustomTrigger() {
   const { toggleSidebar } = useSidebar()
 
-  return <button onClick={toggleSidebar}>Toggle Sidebar</button>
+  return <Button onClick={toggleSidebar}>Toggle Sidebar</Button>
 }
 ```
 
@@ -585,34 +591,35 @@ export function AppSidebar() {
 
 ### 折叠时不重排 \{#folding-without-reflow\}
 
-套件自带的部件通过 `sidebar-icon` 变体取得图标布局：在收起为图标的侧边栏里，或在标了 `data-sidebar-layout="icon"` 的容器里。标了 `data-sidebar-layout="expanded"` 的容器，在收起的侧边栏里仍保持展开布局。
+在收起为图标的侧边栏里，套件自带的部件通过 `sidebar-icon` 变体取得图标布局。标了 `data-sidebar-layout="icon"` 的容器，在任何地方都有这种布局。
 
-两种状态下都用同一列，让图标位于图标栏宽度的正中，由页面的边缘滑过去盖住文字。这样侧边栏收起时，每个图标都停在原位。不要另排一列淡入的图标：它们会落在原来那些图标的旁边。
-
-给每一行加上收起时用的工具提示，并让被边缘盖住的内容不能用键盘聚焦。
-
-给 `Sidebar` 设置 `layout="expanded"` 后，侧边栏自己的标记（`data-state`、`data-collapsible`）也始终为展开。这样折叠时，侧边栏里的内容都不用重算样式，无论内容多少，折叠都从下一帧开始。折叠的样子由你读取 `useSidebar().state`，画在自己的元素上。
+想让侧边栏收起时每个图标都停在原位，就在两种状态下用同一列：在设了 `layout="expanded"` 的 `Sidebar` 里放 `SidebarColumn`。它按展开时的宽度只排一次版，侧边栏变窄时被裁切。这样无论列表有多长，收起时里面的内容都不用重算样式。
 
 ```tsx
+import { SidebarColumn, SidebarOpenOnly } from "@prismshadow/penguin-kit"
+
 <Sidebar collapsible="icon" layout="expanded">
-  <div data-sidebar-layout="expanded">
-    <SidebarMenu compact>
-      <SidebarMenuItem>
-        <SidebarMenuButton size="compact" icon={<InboxIcon />} tooltip="收件箱">
-          <span>收件箱</span>
-        </SidebarMenuButton>
-      </SidebarMenuItem>
-    </SidebarMenu>
-  </div>
+  <SidebarColumn>
+    <SidebarContent keepRows>
+      <SidebarMenu compact>
+        <SidebarMenuItem>
+          <SidebarMenuButton size="compact" icon={<InboxIcon />} tooltip="收件箱">
+            <span>收件箱</span>
+          </SidebarMenuButton>
+        </SidebarMenuItem>
+      </SidebarMenu>
+      <SidebarOpenOnly>{/* 图标栏放不下的内容 */}</SidebarOpenOnly>
+    </SidebarContent>
+  </SidebarColumn>
 </Sidebar>
 ```
 
-行的图标用 `icon` 传入，不要写成子元素：这样收起前后图标都在同一位置，标签在行尾截断。不是按钮的行（例如搜索框）用 `SidebarMenuIcon`。
+- **`SidebarContent keepRows`：** 带 `icon` 的行在收起后仍然留着。
+- **`SidebarOpenOnly`：** 只在展开时显示，收起后键盘也到不了。列表有几千行时加上 `list`。
+- **`SidebarRailOnly`：** 只在收起时显示，例如移到图标角上的计数。
+- **`SidebarSearch`：** 作为一行的 `SearchInput`。收起后点击放大镜，侧边栏展开，光标进入搜索框。
+- **`SidebarSplitRow`：** 旁边带按钮的一行，按钮写在 `actions` 里。按钮不止一个时，把 `--sidebar-row-actions` 设为它们占用的宽度。
 
-侧边栏收起时，标签不该重新换行。把展开时一行的长度告诉这一列：
+行的图标用 `icon` 传入，不要写成子元素，并给每一行加上收起时用的工具提示。不是按钮的行用 `SidebarMenuIcon`。
 
-```css
-[data-sidebar-layout="expanded"] {
-  --sidebar-row-width: calc(var(--sidebar-width) - var(--spacing) * 4);
-}
-```
+如果收起的动画由你自己来做，就在动画期间给这一列加上 `data-folding`：两种部件此时都会画出来，你可以让它们淡入淡出。

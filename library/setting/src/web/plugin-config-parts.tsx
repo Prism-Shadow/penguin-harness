@@ -60,11 +60,8 @@ export function OptionSelect({
           what tells two of them apart is its end. */}
       <SelectTrigger
         variant={variant}
-        className={cn(
-          "h-auto min-h-8 min-w-0 text-start *:data-[slot=select-value]:text-clip *:data-[slot=select-value]:wrap-anywhere *:data-[slot=select-value]:whitespace-normal",
-          variant === "default" && "w-full",
-          className,
-        )}
+        wrap
+        className={cn("min-w-0", variant === "default" && "w-full", className)}
         {...control}
       >
         <SelectValue />

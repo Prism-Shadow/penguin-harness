@@ -28,23 +28,6 @@ import { Spinner } from "@prismshadow/penguin-kit"
 
 <ComponentPreview name="spinner-custom" />
 
-```tsx showLineNumbers title="components/loader-spinner.tsx"
-import { LoaderIcon } from "lucide-react"
-
-import { cn } from "@prismshadow/penguin-kit"
-
-export function LoaderSpinner({ className, ...props }: React.ComponentProps<"svg">) {
-  return (
-    <LoaderIcon
-      role="status"
-      aria-label="Loading"
-      className={cn("size-4 animate-spin", className)}
-      {...props}
-    />
-  )
-}
-```
-
 ## Size
 
 Use the `size-*` utility class to change the size of the spinner.

@@ -31,7 +31,7 @@ import {
 
 export function CommandManyItems() {
   return (
-    <Command className="max-w-sm rounded-lg border">
+    <Command className="max-w-sm">
       <CommandInput placeholder="Type a command or search…" />
       <CommandList className="max-h-72">
         <CommandEmpty>No results found.</CommandEmpty>

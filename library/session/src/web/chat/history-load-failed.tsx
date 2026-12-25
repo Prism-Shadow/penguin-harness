@@ -20,9 +20,10 @@ import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@prismshadow/penguin-kit";
 import { ChevronRightIcon, CircleXIcon, ServerIcon } from "lucide-react";
-import { exceptionReport, isReportable } from "@prismshadow/penguin-ui";
 import { HistoryMachineRetry } from "./history-machine-retry";
 import {
+  exceptionReport,
+  isReportable,
   S,
   machineForSession,
   machineLink,

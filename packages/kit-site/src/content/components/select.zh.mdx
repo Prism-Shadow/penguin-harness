@@ -10,7 +10,7 @@ links:
   api: https://base-ui.com/react/components/select#api-reference
 ---
 
-{/* en: sha256:8034e64b1906 */}
+{/* en: sha256:6052d424beb8 */}
 
 <ComponentPreview name="select-demo" />
 
@@ -41,7 +41,7 @@ const items = [
 ]
 
 <Select items={items}>
-  <SelectTrigger className="w-[180px]">
+  <SelectTrigger className="w-44">
     <SelectValue placeholder="Choose a machine" />
   </SelectTrigger>
   <SelectContent>
@@ -129,5 +129,6 @@ Select
 | --------- | ---------------------- | ----------- |
 | `size`    | `"sm" \| "default"`    | `"default"` |
 | `variant` | `"default" \| "plain"` | `"default"` |
+| `wrap`    | `boolean`              | `false`     |
 
-`plain` 用作分组列表 [Inset Group](/docs/components/inset-group) 里设置行的触发器。
+`plain` 用作分组列表 [Inset Group](/docs/components/inset-group) 里设置行的触发器。设置 `wrap` 后，放不下的值会换行，不再用省略号截断；当几个值只有结尾不同时使用。

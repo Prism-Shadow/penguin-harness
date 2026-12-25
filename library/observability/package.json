@@ -71,6 +71,7 @@
       "import": "./dist/cli/cost.messages.js"
     },
     "./web": "./src/web/index.ts",
+    "./web/usage/chart-parts": "./src/web/usage/chart-parts.tsx",
     "./web/usage/errors-panel": "./src/web/usage/errors-panel.tsx",
     "./web/usage/module": "./src/web/usage/module.ts",
     "./web/usage/usage-charts": "./src/web/usage/usage-charts.tsx",

@@ -10,6 +10,7 @@ import type {
   ChatDefaultsDto,
   CommandPolicyDto,
   CommandPolicyRuleDto,
+  ModelsResponse,
   ProjectSummary,
 } from "@prismshadow/penguin-server/api";
 import { ADMIN_ME } from "./admin-settings";
@@ -50,16 +51,22 @@ export function projectSettingsServer(
     unreadPolicy?: CommandPolicyDto["unread"];
     unknownPolicyKeys?: string[];
     chatDefaults?: ChatDefaultsDto;
+    models?: ModelsResponse;
+    /** The factory rules the server names; the one factory rule here by default. */
+    defaultRules?: CommandPolicyRuleDto[];
+    /** The master switch as stored; on by default. */
+    enabled?: boolean;
   } = {},
 ): ProjectSettingsServer {
   let policy: CommandPolicyDto = {
-    enabled: true,
+    enabled: stored.enabled ?? true,
     rules,
-    defaultRules: [FACTORY_RULE],
+    defaultRules: stored.defaultRules ?? [FACTORY_RULE],
     ...(stored.unreadPolicy !== undefined ? { unread: stored.unreadPolicy } : {}),
     ...(stored.unknownPolicyKeys !== undefined ? { unknownKeys: stored.unknownPolicyKeys } : {}),
   };
   let chatDefaults = stored.chatDefaults ?? {};
+  let project = PROJECT;
   const defaultsPuts: unknown[] = [];
   const converged = () => apiError(500, "internal", "refused by the test");
   let refusal: (() => Response) | null = null;
@@ -70,7 +77,11 @@ export function projectSettingsServer(
       await new Promise<void>((resolve) => held!.push(resolve));
     }
     if (req.path === "/api/me") return json(ADMIN_ME);
-    if (req.path === "/api/projects" && req.method === "GET") return json({ projects: [PROJECT] });
+    if (req.path === "/api/projects" && req.method === "GET") return json({ projects: [project] });
+    if (req.path === "/api/projects/p1" && req.method === "PATCH") {
+      project = { ...project, ...(req.body as { name: string }) };
+      return json({ project });
+    }
     if (req.path === "/api/projects/p1/agents") return json({ agents: [] });
     if (req.path === "/api/projects/p1/members") {
       return json({ members: [{ userId: "admin", role: "owner" }] });
@@ -82,7 +93,12 @@ export function projectSettingsServer(
       }
       return json(chatDefaults);
     }
-    if (req.path === "/api/projects/p1/models") return json({ providers: {}, models: [] });
+    if (req.path === "/api/projects/p1/models") {
+      return json(stored.models ?? { providers: {}, models: [] });
+    }
+    if (req.path === "/api/projects/p1/models/default" && req.method === "PUT") {
+      return json({ defaultModel: req.body });
+    }
     if (req.path === "/api/projects/p1/command-policy" && req.method === "GET") {
       return json(policy);
     }

@@ -190,15 +190,15 @@ function draftOf(detail: OrgTicketDetail): TicketDraft {
  * What the draft changed, as the update body: empty when nothing did. A ticket always has an owner
  * and a title, so an emptied one is not sent (and holds Save, see the dialog).
  */
-function draftUpdate(base: OrgTicketDetail, d: TicketDraft): OrgTicketUpdateRequest {
+function draftUpdate(base: TicketDraft, d: TicketDraft): OrgTicketUpdateRequest {
   const body: OrgTicketUpdateRequest = {};
-  if (d.title.trim() && d.title.trim() !== base.title) body.title = d.title.trim();
+  if (d.title.trim() && d.title.trim() !== base.title.trim()) body.title = d.title.trim();
   if (d.owner !== "" && d.owner !== base.owner) body.owner = d.owner;
-  if (d.parent !== (base.parent ?? "")) body.parent = d.parent === "" ? null : d.parent;
+  if (d.parent !== base.parent) body.parent = d.parent === "" ? null : d.parent;
   const notify = splitPrincipalList(d.notify);
-  if (notify.join(",") !== base.notify.join(",")) body.notify = notify;
+  if (notify.join(",") !== splitPrincipalList(base.notify).join(",")) body.notify = notify;
   if (d.priority !== base.priority) body.priority = d.priority;
-  if (d.due !== (base.due ?? "")) body.due = d.due === "" ? null : d.due;
+  if (d.due !== base.due) body.due = d.due === "" ? null : d.due;
   for (const text of ["goal", "acceptanceCriteria", "result"] as const)
     if (d[text] !== base[text]) body[text] = d[text];
   return body;
@@ -275,10 +275,12 @@ function TicketDialog({
   const [editing, setEditing] = useState<Editing | null>(null);
   const [draft, setDraft] = useState<TicketDraft | null>(null);
   /** The ticket as it stood when the form opened: what others write meanwhile is not a change of it. */
-  const [base, setBase] = useState<OrgTicketDetail | null>(null);
+  const [base, setBase] = useState<TicketDraft | null>(null);
   const [confirmUnblock, setConfirmUnblock] = useState(false);
   /** The block form's fields while it is open: why, and on whom the ticket waits. */
   const [blockDraft, setBlockDraft] = useState({ reason: "", by: "" });
+  const typedBlock = useRef(blockDraft);
+  typedBlock.current = blockDraft;
   const [progressText, setProgressText] = useState("");
   /** Asking why it is refused. */
   const [rejecting, setRejecting] = useState(false);
@@ -289,6 +291,9 @@ function TicketDialog({
   /** Whether the board and roster on hand are this organization's, so the fields can read names. */
   const contextReady = contextOrg === `${projectId}/${orgId}`;
   const { tickets: ticketsVersion, runs: runsVersion } = company.versions;
+  /** What stands in the form, so that a save can tell whether more was typed since. */
+  const typed = useRef<TicketDraft | null>(null);
+  typed.current = draft;
   /** What Save would send; empty while nothing changed. */
   const pendingUpdate =
     base === null || editing !== "ticket" || draft === null ? {} : draftUpdate(base, draft);
@@ -377,12 +382,15 @@ function TicketDialog({
 
   const startEdit = () => {
     if (detail === null) return;
-    setBase(detail);
+    setBase(draftOf(detail));
     setDraft(draftOf(detail));
     setEditing("ticket");
   };
 
-  /** Writes what the form changed; it closes once that landed. */
+  /**
+   * Writes what the form changed; it closes once that landed, unless more was typed meanwhile: that
+   * stays in it, unsaved, beside what was sent.
+   */
   const save = () => {
     if (detail === null || !dirty) return;
     if (titleEmpty) {
@@ -391,9 +399,11 @@ function TicketDialog({
       return;
     }
     const body = pendingUpdate;
+    const sent = typed.current;
     void run(async () => {
       await api.updateOrgTicket(projectId, orgId, detail.ticketId, body);
-      setEditing(null);
+      if (typed.current === sent) setEditing(null);
+      else setBase(sent);
     }, S.company.tickets.saved);
   };
 
@@ -411,13 +421,15 @@ function TicketDialog({
       focusFirstInvalid();
       return;
     }
-    const by = blockDraft.by.trim();
+    const sent = blockDraft;
+    const by = sent.by.trim();
     void run(async () => {
       await api.blockOrgTicket(projectId, orgId, detail.ticketId, {
-        reason: blockDraft.reason.trim(),
+        reason: sent.reason.trim(),
         ...(by !== "" ? { by } : {}),
       });
-      setEditing(null);
+      // More may have been typed while it was on its way: that stays, to be sent as well.
+      if (typedBlock.current === sent) setEditing(null);
     });
   };
 
@@ -427,7 +439,8 @@ function TicketDialog({
       await api.progressOrgTicket(projectId, orgId, detail.ticketId, {
         text: progressText.trim(),
       });
-      setProgressText("");
+      // Emptied only of what was sent: more may have been typed while it was on its way.
+      setProgressText((text) => (text === progressText ? "" : text));
     });
   };
 

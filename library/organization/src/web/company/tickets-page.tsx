@@ -89,7 +89,13 @@ import {
   useAuth,
   toastApiError,
   ReadFailed,
+  focusFirstInvalid,
 } from "@prismshadow/penguin-web/internal";
+import {
+  DetailsFold,
+  sayNotCreated,
+  useCreateRun,
+} from "@prismshadow/penguin-web/features/semantic-id";
 
 import { useCompany } from "./company-state";
 import { OrgPage, useOrg } from "./org-layout";
@@ -653,9 +659,10 @@ export function TicketsPage() {
         employees={employees.map((e) => ({ agentId: e.agentId, name: e.name }))}
         tickets={board === null ? [] : allTickets(board)}
         onClose={() => setCreateOpen(false)}
-        onCreated={(ticketId) => {
-          setCreateOpen(false);
+        onCreated={(ticketId, away) => {
           company.ticketsChanged();
+          if (away) return;
+          setCreateOpen(false);
           openTicket(ticketId);
         }}
       />
@@ -670,7 +677,8 @@ interface CreateTicketDialogProps {
   employees: ReadonlyArray<{ agentId: string; name: string }>;
   tickets: readonly OrgTicketItem[];
   onClose: () => void;
-  onCreated: (ticketId: string) => void;
+  /** `away`: the person closed the dialog before the answer came, so the ticket is not opened. */
+  onCreated: (ticketId: string, away: boolean) => void;
 }
 
 /** The create form, mounted per opening. Exported for test/company-dialogs-guard.test.ts. */
@@ -717,9 +725,11 @@ function CreateTicketForm({
     },
   );
   const { title, slug, goal, acceptance, owner, parent, notify, priority, due } = form.draft;
-  const [busy, setBusy] = useState(false);
+  const run = useCreateRun(() => discardUnsaved(form.scope));
+  const { busy } = run;
   const memberIds = useProjectMemberIds(projectId);
-  const requestClose = useGuardedClose(onClose, form.scope, { locked: busy });
+  const askClose = useGuardedClose(onClose, form.scope);
+  const requestClose = () => run.leave(askClose, onClose);
   // Checked on Create (the kit's Forms pattern); after the first press, as each field changes.
   const [submitted, setSubmitted] = useState(false);
   const ids = useId();
@@ -735,10 +745,11 @@ function CreateTicketForm({
     setSubmitted(true);
     const found = check();
     if (found.title !== undefined || found.slug !== undefined) {
-      document.getElementById(`${ids}-${found.title !== undefined ? "title" : "slug"}`)?.focus();
+      // The field marks itself invalid on this render, unfolded if it was not; put the caret in it.
+      focusFirstInvalid();
       return;
     }
-    setBusy(true);
+    const current = run.start();
     try {
       const detail = await api.createOrgTicket(projectId, orgId, {
         title: title.trim(),
@@ -754,12 +765,13 @@ function CreateTicketForm({
       toast.success(S.company.tickets.created);
       // Saved: forget the form now, not at unmount. The board opens the new ticket next, and the
       // leave guard would hold that over a form with nothing left unsaved.
-      discardUnsaved(form.scope);
-      onCreated(detail.ticketId);
+      if (!current.left) discardUnsaved(form.scope);
+      onCreated(detail.ticketId, current.left);
     } catch (e) {
-      toastApiError(e);
+      if (current.left) sayNotCreated(title.trim(), e, "a ticket could not be created");
+      else toastApiError(e);
     } finally {
-      setBusy(false);
+      run.end(current);
     }
   };
 
@@ -767,7 +779,7 @@ function CreateTicketForm({
     <Dialog
       open={open}
       onOpenChange={(next) => {
-        if (!next) requestClose();
+        if (!next) run.leave(askClose, onClose);
       }}
       onOpenChangeComplete={onOpenChangeComplete}
     >
@@ -794,16 +806,6 @@ function CreateTicketForm({
                 autoFocus
                 {...(errors.title !== undefined ? { error: errors.title } : {})}
                 onChange={(v) => form.patch({ title: v })}
-              />
-              <TicketTextField
-                id={`${ids}-slug`}
-                label={S.company.tickets.slug}
-                optional
-                value={slug}
-                info={S.company.tickets.slugHint}
-                {...(errors.slug !== undefined ? { error: errors.slug } : {})}
-                mono
-                onChange={(v) => form.patch({ slug: v })}
               />
               <TicketTextField
                 label={S.company.tickets.goal}
@@ -852,11 +854,24 @@ function CreateTicketForm({
                 members={memberIds}
                 onChange={(v) => form.patch({ notify: v })}
               />
+              {/* Made from the title when left empty; folded away for who wants a certain one. */}
+              <DetailsFold needed={errors.slug !== undefined}>
+                <TicketTextField
+                  id={`${ids}-slug`}
+                  label={S.company.tickets.slug}
+                  optional
+                  value={slug}
+                  info={S.company.tickets.slugHint}
+                  {...(errors.slug !== undefined ? { error: errors.slug } : {})}
+                  mono
+                  onChange={(v) => form.patch({ slug: v })}
+                />
+              </DetailsFold>
             </FieldGroup>
           </DialogBody>
           {/* A submit button inside the form: Enter in a one-line field creates, as Create does. */}
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={requestClose} disabled={busy}>
+            <Button type="button" variant="outline" onClick={requestClose}>
               {S.common.cancel}
             </Button>
             <Button type="submit" disabled={busy}>

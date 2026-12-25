@@ -101,6 +101,16 @@ A desktop window can leave out the `TitleBar` and put the page's own bar there i
 
 Keep that row where it is when the sidebar is hidden: only the main column's start edge moves. Wrap each page in [PageBar](/docs/components/page-header#in-a-top-bar) to put its `PageHeader` on that row.
 
+A row lower than the controls' own sizes names theirs, and every button, field and tab in it follows. `--bar-control` is the size of an icon button, and `--bar-field` the height of anything with a fill or an edge. Add `--bar-inset: 0px` so they give up their padding and least height.
+
+```css
+.window-row {
+  --bar-control: calc(var(--spacing) * 5.75);
+  --bar-field: calc(var(--spacing) * 5.375);
+  --bar-inset: 0px;
+}
+```
+
 ### Window material
 
 On a desktop window with a material of its own behind it, such as macOS vibrancy, set `data-vibrancy` on the root once the window reports that the material is there. The page then clears down to the shell, which lays `--sidebar-vibrant` over the material, and the sidebar paints nothing of its own.

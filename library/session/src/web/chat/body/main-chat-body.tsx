@@ -9,6 +9,7 @@ import {
   withoutOrgSessions,
 } from "@prismshadow/penguin-web/internal";
 import { MessageStream } from "../message-stream";
+import { questionVisit } from "../open-at-question";
 import { RunningSubagentsProvider } from "../running-subagents";
 import { ChatDropRegion } from "../drop-zone";
 import { ConversationOutline } from "../conversation-outline";
@@ -50,7 +51,7 @@ import { releaseSessionCache } from "../../lib/session-cache-release";
 import type { MainChatView } from "./main-chat-view";
 import { PaneState } from "./transcript-parts";
 import { Arrival } from "../arrival";
-import { EmptyChatBrand } from "../start-brand";
+import { EmptyChat } from "../empty-desk";
 import { ComposerFooter } from "./composer-footer";
 
 /** The scroll-up backfill while the conversation's machine is out of reach. */
@@ -72,6 +73,7 @@ const MainChatStream = memo(function MainChatStream({
   addComposerReference,
   outline,
   railFit,
+  question,
 }: {
   showCopy: boolean;
   copy: MainChatView["allItems"] | null;
@@ -83,6 +85,7 @@ const MainChatStream = memo(function MainChatStream({
   addComposerReference: MainChatView["addComposerReference"];
   outline: MainChatView["outline"];
   railFit: MainChatView["railFit"];
+  question: string | null;
 }) {
   const onLoadOlder = offline === null ? stream.loadOlder : NO_LOAD;
   const older = useMemo(
@@ -136,6 +139,7 @@ const MainChatStream = memo(function MainChatStream({
         onAddExcerpt={addComposerReference}
         older={older}
         outline={outlineNode}
+        questionVisit={question}
       />
     </RunningSubagentsProvider>
   );
@@ -352,7 +356,7 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                           {showCopy && copy.length === 0 ? (
                             <OfflineHistoryNote copy={{ items: copy }} />
                           ) : emptyChat ? (
-                            <EmptyChatBrand />
+                            <EmptyChat session={selected} />
                           ) : (
                             // An organization's conversation cites the organization's files
                             // by path; they read as capsules, as they do in its channels, and a
@@ -376,6 +380,7 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                                   addComposerReference={addComposerReference}
                                   outline={outline}
                                   railFit={railFit}
+                                  question={liveReady ? questionVisit(location) : null}
                                 />
                               </ConversationCitedFiles>
                             </PathCapsulesProvider>

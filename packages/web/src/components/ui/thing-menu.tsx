@@ -15,6 +15,7 @@ import {
   DropdownMenuContent,
   DropdownMenuTrigger,
   EntityCard,
+  TableRow,
   Item,
   Tooltip,
   TooltipContent,
@@ -48,6 +49,7 @@ function systemsOwn(event: MouseEvent, selected: Range | null): boolean {
 const SLOTS = new Map<unknown, string>([
   [Item, "item"],
   [EntityCard, "entity-card"],
+  [TableRow, "table-row"],
 ]);
 
 /**
@@ -60,7 +62,7 @@ export function ThingMenu({
   children,
 }: {
   getItems: GetItems;
-  /** An `Item` or an `EntityCard`. */
+  /** An `Item`, an `EntityCard` or a `TableRow`. */
   render: ReactElement;
   children: ReactNode;
 }) {

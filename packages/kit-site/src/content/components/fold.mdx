@@ -49,7 +49,7 @@ The Collapsible root: `open`, `defaultOpen` and `onOpenChange`.
 | --- | --- | --- | --- |
 | `size` | `"xs" \| "sm" \| "default"` | `"sm"` | The button size. `"xs"` for a fold inside a list. |
 
-Carries `aria-expanded` and `aria-controls`.
+Carries `aria-expanded` and `aria-controls`. Where the opened content would end below the lower edge of the box it scrolls in, that box scrolls along, at most until the row the trigger stands in is at its top. Content too tall to be shown whole goes up by half the box at most.
 
 ### FoldContent
 

@@ -1,6 +1,6 @@
 /**
- * The proxy settings of the server and the test of what they reach, as the pages that draw them use
- * them (proxy-section.tsx, pages/server/proxy.tsx): the two switches, the typed address and the
+ * The proxy settings of the server and the test of what they reach, as the Server
+ * page uses them (pages/server/proxy.tsx): the two switches, the typed address and the
  * probe of every provider.
  *
  * Each switch writes the moment it is flipped, with only its own value in the PUT, shows the new
@@ -25,7 +25,8 @@ import type {
   ServerSettings,
 } from "@prismshadow/penguin-server/api";
 import { useEffect, useId, useRef, useState } from "react";
-import { toastSuccess, useFormDraft, useSaving } from "@prismshadow/penguin-ui";
+import { useFormDraft, useSaving } from "@prismshadow/penguin-kit";
+import { toastSuccess } from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
 import {
   ApiError,
@@ -133,10 +134,12 @@ export function useProxySettings() {
     setBusy(true);
     setAddressError(null);
     try {
-      const res = await api.adminPutSettings({ proxyUrl });
-      adopt(res.settings);
-      lastPassword.current = "";
-      address.adopt(typedAddress(res.settings.proxyUrl ?? ""));
+      await address.save(async () => {
+        const res = await api.adminPutSettings({ proxyUrl });
+        adopt(res.settings);
+        lastPassword.current = "";
+        return typedAddress(res.settings.proxyUrl ?? "");
+      });
       toastSuccess(S.common.saved);
     } catch (e) {
       // The address is the only validated field: its rejection renders inline;

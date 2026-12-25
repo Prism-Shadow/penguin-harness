@@ -21,10 +21,10 @@ Development mode is one person talking to one agent. Company mode, the Web App's
 
 - You need an admin account. Company mode is off by default on every server, and only admins see its server switch.
 
-1. Open **Settings** › **Users & organization** › **Company mode**, and turn on **Enable company mode**. The change is saved at once.
+1. Open **Settings › Account & users**, and under **Company mode** turn on **Open to everyone on this server**. The change is saved at once.
 2. Open the Project menu at the top of the sidebar. Under **Work mode**, at the end of the menu, select **Company**, which has a **Beta** tag.
 
-To go back, open the organization menu, which has taken the Project menu's place, and select **Development** under **Work mode**. Every user sees **Work mode** while the server switch is on. To hide it for yourself only, turn off **Company mode** under **Settings** › **General**; organizations keep running. See [Switches and lifecycle](#switches-and-lifecycle).
+To go back, open the organization menu, which has taken the Project menu's place, and select **Development** under **Work mode**. Every user sees **Work mode** while the server switch is on. To hide it for yourself only, turn off **Show in my Project menu** under **Settings › Account & users**; organizations keep running. See [Switches and lifecycle](#switches-and-lifecycle).
 
 ## Create an organization
 
@@ -294,8 +294,8 @@ The organization settings include **Working language**, **Approval mode**, **Pau
 
 | Switch | Where | Effect |
 | --- | --- | --- |
-| Server | **Settings** › **Users & organization** › **Company mode** (admins only; off by default) | Off stops the organization scheduler: nothing fires, and nothing is backfilled when it is turned back on. Every organization route answers 404, and **Work mode** disappears from everyone's menu. |
-| Personal | **Settings** › **General** › **Company mode** (shown only while the server switch is on) | Hides **Work mode** for you only. Organizations keep running. |
+| Server | **Settings › Account & users** › **Open to everyone on this server** (admins only; off by default) | Off stops the organization scheduler: nothing fires, and nothing is backfilled when it is turned back on. Every organization route answers 404, and **Work mode** disappears from everyone's menu. |
+| Personal | **Settings › Account & users** › **Show in my Project menu** (shown only while the server switch is on) | Hides **Work mode** for you only. Organizations keep running. |
 | Organization | **Pause organization** in the organization settings | Stops all of the organization's automatic triggers. People can still open any desk and talk to it. |
 
 **Deleting an organization** is the Project owner's: **Delete organization** at the end of the organization settings, confirmed by typing its id. Its directory moves to the Project's trash (`organizations/.trash/`), and moving it back restores it. **Also delete this company's agents** is on by default. The confirmation names the agents that go with it, deleted for good with all their conversations exactly as a delete on the **Agents** page deletes one, and the ones it keeps: built-in agents, and agents another organization also employs. Only the agents it named are deleted: one hired while it was open is kept, and so is every employee while another organization's `org_chart.yaml` cannot be read. Unchecked, every employee stays an agent of the Project, its desk and ticket Sessions included. Those Sessions keep the mark that says they belonged to the organization, so they never reappear in development mode's session list, and with the organization gone no page lists them. While the old CEO's agent exists, a new organization cannot take the same id.

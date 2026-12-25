@@ -17,17 +17,23 @@ const statVariants = cva("pk-stat @container/stat min-w-24", {
       default: "pk-stat-variant-default",
       outline: "pk-stat-variant-outline",
     },
+    size: {
+      default: "",
+      lg: "pk-stat-size-lg",
+    },
   },
-  defaultVariants: { variant: "default" },
+  defaultVariants: { variant: "default", size: "default" },
 })
 
 /**
  * One reading: a label, the value under it and an optional line of detail. A reading is not a
- * control, so the stat is plain elements; `variant="outline"` sets it in its own tile.
+ * control, so the stat is plain elements; `variant="outline"` sets it in its own tile. `size="lg"`
+ * is for the one reading a page is about.
  */
 function Stat({
   className,
   variant = "default",
+  size = "default",
   children,
   ...props
 }: React.ComponentProps<"div"> & VariantProps<typeof statVariants>) {
@@ -36,8 +42,9 @@ function Stat({
     <div
       data-slot="stat"
       data-variant={variant}
+      data-size={size}
       data-has-action={hasAction ? "" : undefined}
-      className={cn(statVariants({ variant }), className)}
+      className={cn(statVariants({ variant, size }), className)}
       {...props}
     >
       {children}
@@ -50,7 +57,7 @@ function Stat({
 /**
  * A row of stats. By default it fits as many columns as it can, each at least `--stat-min` (12rem)
  * wide. With `columns` the stats share the row instead: that many equal columns while each is at
- * least `--stat-min` (9rem here), otherwise one column (four and six step through half first). The
+ * least `--stat-min` (9rem here), otherwise one column (four step through two, six through three to two). The
  * gap is `--stat-gap` (16px); set the variable, not a `gap-*` class.
  */
 function StatGroup({

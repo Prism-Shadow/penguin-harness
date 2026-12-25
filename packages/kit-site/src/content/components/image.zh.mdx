@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:62f213412942 */}
+{/* en: sha256:1245b6040b1d */}
 
 <ComponentPreview name="image-demo" />
 
@@ -28,7 +28,7 @@ import { Image } from "@prismshadow/penguin-kit"
 
 ## 状态 \{#states\}
 
-加载失败的图片显示「图片加载失败」。必须完整显示的图片（比如截图），用 `variant="outline"` 和 `[&_img]:object-contain`。图片框自己没有尺寸时（`inline-block max-w-full`），和图片一样大。
+加载失败的图片显示「图片加载失败」。必须完整显示的图片（比如截图），用 `variant="outline"` 和 `fit="contain"`。图片框自己没有尺寸时（`inline-block max-w-full`），和图片一样大。
 
 <ComponentPreview name="image-states" />
 
@@ -53,6 +53,7 @@ import { Image } from "@prismshadow/penguin-kit"
 | `src`       | `string`                             | -           | 图片 URL。 |
 | `alt`       | `string`                             | -           | 必填。装饰性图片传 `""`。 |
 | `variant`   | `"default" \| "outline" \| "ghost"`  | `"default"` | 柔和底色、底色加边框，或都不要。 |
+| `fit` | `"cover" \| "contain"` | `"cover"` | 填满边框并裁掉边缘，或完整显示图片。 |
 | `className` | `string`                             | -           | 设定尺寸。 |
 
 其余 `<img>` 属性（比如 `loading="lazy"`）传给图片。

@@ -5,6 +5,8 @@
  *
  * - Save waits for an edit and writes it at once, with no second question.
  * - What an employee writes while the form is open is not written over: only the edit is sent.
+ * - What is typed while the form saves stays in it, open and unsaved; so do words typed while the
+ *   ticket is being marked blocked.
  * - An emptied title is named under it when Save is pressed, and nothing is sent.
  * - Leaving with unsaved edits asks first — its Cancel, and the dialog's close —
  *   "keep editing" keeps the text; an untouched form closes without a question.
@@ -81,6 +83,10 @@ function ticketServer(): FakeFetch {
       ticket = { ...ticket, ...(req.body as Partial<OrgTicketDetail>) };
       return json(ticket);
     }
+    if (req.path === `${ORG}/tickets/T-1/block`) {
+      ticket = { ...ticket, blocked: (req.body as { reason: string }).reason };
+      return json(ticket);
+    }
     if (req.path === `${ORG}/tickets/T-1`) return json(ticket);
     if (req.path === `${ORG}/tickets`) {
       return json({
@@ -151,6 +157,18 @@ async function openTicket() {
 const edit = () => click(button(en.common.edit));
 const promptOpen = () => hasButton(en.common.discard);
 
+/** Holds every write until the answer is let go. */
+function holdWrites(): () => void {
+  let answer = () => {};
+  const held = new Promise<void>((resolve) => (answer = resolve));
+  const send = globalThis.fetch;
+  vi.stubGlobal("fetch", async (input: string | URL, init?: RequestInit) => {
+    if (init?.method === "PUT" || init?.method === "POST") await held;
+    return send(input, init);
+  });
+  return answer;
+}
+
 describe("editing a ticket", () => {
   beforeAll(() => setActiveStrings(en));
   afterAll(() => setActiveStrings(zh));
@@ -177,6 +195,63 @@ describe("editing a ticket", () => {
     expect(network.requests.find((r) => r.method === "PUT")!.body).toEqual({
       goal: "Ship the guide and the FAQ",
     });
+  });
+
+  it("stays open with what is typed while the form saves, unsaved", async () => {
+    const network = await openTicket();
+    const answer = holdWrites();
+    await edit();
+    await type(field(en.company.tickets.ticketTitle), "Write the guide");
+    await type(field(en.company.tickets.goal), "Ship the guide and the FAQ");
+    await click(button(en.common.save));
+    await type(field(en.company.tickets.goal), "Ship the guide, the FAQ and a video");
+    await run(answer);
+    await waitFor(() => !button(en.common.save).disabled);
+    expect(field(en.company.tickets.goal).value).toBe("Ship the guide, the FAQ and a video");
+
+    await click(button(en.common.save));
+    await waitFor(() => !hasButton(en.common.save));
+    expect(network.requests.filter((r) => r.method === "PUT").map((r) => r.body)).toEqual([
+      { title: "Write the guide", goal: "Ship the guide and the FAQ" },
+      { goal: "Ship the guide, the FAQ and a video" },
+    ]);
+  });
+
+  it("keeps what is typed while the ticket is being marked blocked", async () => {
+    const network = await openTicket();
+    const answer = holdWrites();
+    await click(button(en.company.tickets.block));
+    await type(field(en.company.tickets.blockedReason), "The paint is late");
+    await click(button(en.company.tickets.block));
+    await type(field(en.company.tickets.blockedReason), "The paint is late, Friday at best");
+    await run(answer);
+    await waitFor(() => !button(en.company.tickets.block).disabled);
+    expect(field(en.company.tickets.blockedReason).value).toBe("The paint is late, Friday at best");
+
+    await click(button(en.company.tickets.block));
+    await waitFor(() => hasButton(en.company.tickets.unblock));
+    const sent = network.requests.filter((r) => r.path === `${ORG}/tickets/T-1/block`);
+    expect(sent.map((r) => r.body)).toEqual([
+      { reason: "The paint is late" },
+      { reason: "The paint is late, Friday at best" },
+    ]);
+  });
+
+  it("sends a value typed back to what it was while the form saved", async () => {
+    const network = await openTicket();
+    const answer = holdWrites();
+    await edit();
+    await type(field(en.company.tickets.goal), "Ship the guide and the FAQ");
+    await click(button(en.common.save));
+    await type(field(en.company.tickets.goal), "Ship the guide");
+    await run(answer);
+    await waitFor(() => !button(en.common.save).disabled);
+    await click(button(en.common.save));
+    await waitFor(() => !hasButton(en.common.save));
+    expect(network.requests.filter((r) => r.method === "PUT").map((r) => r.body)).toEqual([
+      { goal: "Ship the guide and the FAQ" },
+      { goal: "Ship the guide" },
+    ]);
   });
 
   it("sends only the edit when an employee wrote the result meanwhile", async () => {

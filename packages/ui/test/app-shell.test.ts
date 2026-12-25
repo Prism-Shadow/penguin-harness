@@ -41,7 +41,9 @@ describe("AppShell", () => {
   it("is the ui-shell window with its nav and main slots, and a dock slot only when docked", () => {
     const html = shell();
     expect(html).toMatch(/^<div class="ui-shell [^"]*"><aside data-slot="nav"/);
-    expect(markupStructure(html)).toContain('<div data-slot="main"><span>Page</span></div>');
+    expect(markupStructure(html)).toContain(
+      '<div data-slot="main" data-shell-main=""><span>Page</span></div>',
+    );
     expect(html).not.toContain('data-slot="dock"');
     expect(shell({ dock: text("Dock") })).toContain('data-slot="dock"');
   });

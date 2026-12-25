@@ -26,7 +26,7 @@ const zh = {
       },
       traces: { title: "对话记录", hint: "恢复后放进「已归档对话」。" },
     } satisfies Record<BackupPart, { title: string; hint: string }>,
-    notIn: "账号、密钥、消息机器人、用量记录、对话里的附件和工作区里的文件不在备份里。",
+    notIn: "账户、密钥、消息机器人、用量记录、对话里的附件和工作区里的文件不在备份里。",
     keepSafe: "备份文件里可能有对话与 Agent 的记忆，请妥善保管。恢复时，本机已有的内容默认保留。",
     backUpAll: "备份全部",
     backUpSome: (n: number): string => (n === 0 ? "备份所选" : `备份所选 ${n} 项`),
