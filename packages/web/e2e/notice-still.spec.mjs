@@ -1,0 +1,206 @@
+/**
+ * The notices about the whole app move nothing by themselves (web-app/app-layout.tsx).
+ *
+ * Every frame is read between its layout and its paint, from the page's first one on.
+ *
+ * - Given an account that still has its initial password, when a page is opened, then the notice
+ *   stands above it in the first painted frame, and the page's title never moves.
+ * - Given somebody closed that notice, when the page is opened again, then it is in no frame.
+ * - Given the page is on screen and only now the app learns that the Project's config file cannot
+ *   be read, or that the host has a suggestion, then a strip lies over the page: the title, the
+ *   rows, the message box and the top row's buttons stand where they stood, in every frame, and the
+ *   strip lies over none of them.
+ * - Given both, then one strip is there, and it says what is broken.
+ */
+import { test, expect } from "@playwright/test";
+import { setAccountPrefs } from "./account-prefs.mjs";
+import { watchSocket } from "./api-socket.mjs";
+import { ADMIN_ID, ADMIN_PASSWORD, login, provisionAndLogin, userFor } from "./auth.mjs";
+
+const BASE = process.env.BASE_URL;
+
+// The next spec on this server finds the administrator's language as it was.
+test.afterEach(async ({ page }) => {
+  await setAccountPrefs(page.request, { lang: null });
+});
+const WIDTHS = [1440, 390];
+const BANNER = "[data-shell-notices] [data-banner]";
+const FAULT = {
+  file: "/srv/penguin/projects/demo/.project_config.toml",
+  line: "7",
+  column: "1",
+  reason: "expected a value",
+};
+const OFFERS = [
+  {
+    command: "install-cli",
+    label: "Install the penguin command…",
+    labelZh: "安装 penguin 命令…",
+    notice: {
+      text: "The 'penguin' command is not installed: adding it to /usr/local/bin needs administrator permission.",
+      textZh: "penguin 命令尚未安装：写入 /usr/local/bin 需要管理员权限。",
+    },
+  },
+];
+
+/** Reads in every frame where what matches `parts` stands, and whether `notice` is there. */
+function watchPlaces({ parts, notice }) {
+  const seen = { frames: 0, noticed: 0, moved: [], first: new Map() };
+  window.__still = seen;
+  const read = () => {
+    const now = [...document.querySelectorAll(parts)].filter(
+      (el) => el.closest(notice) === null && el.checkVisibility({ visibilityProperty: true }),
+    );
+    if (now.length === 0) return;
+    seen.frames += 1;
+    if (document.querySelector(notice) !== null) seen.noticed += 1;
+    for (const el of now) {
+      const { left, top } = el.getBoundingClientRect();
+      const was = seen.first.get(el);
+      if (was === undefined) seen.first.set(el, [left, top]);
+      // Up to 2 px is the line of a font's sample, which is as tall as the face that draws it.
+      else if (Math.abs(was[0] - left) > 2 || Math.abs(was[1] - top) > 2)
+        seen.moved.push(
+          `${el.dataset.slot ?? el.tagName} ${el.ariaLabel ?? ""} ${was.map(Math.round)} then ${[left, top].map(Math.round)}`,
+        );
+    }
+  };
+  const tick = () => {
+    const observer = new ResizeObserver(() => {
+      observer.disconnect();
+      read();
+    });
+    if (document.documentElement) observer.observe(document.documentElement);
+    requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+}
+const places = (page) =>
+  page.evaluate(() => {
+    const { frames, noticed, moved } = window.__still;
+    return { frames, noticed, moved: [...new Set(moved)] };
+  });
+
+const picture = async (page, name) =>
+  page.screenshot({ path: test.info().outputPath(`${name}.png`) });
+
+for (const width of WIDTHS)
+  test(`the initial password's notice is there from the first frame at ${width}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await provisionAndLogin(page.request, userFor(`notice${width}`), "password123");
+    await setAccountPrefs(page.request, { lang: "en", initialPasswordBannerDismissed: false });
+    const open = async () => {
+      await page.goto(`${BASE}/settings/account`);
+      await expect(page.locator("h1")).toBeVisible();
+      await page.waitForLoadState("networkidle");
+      await page.waitForTimeout(800);
+    };
+    // The first visit fetches the fonts.
+    await open();
+    await page.addInitScript(watchPlaces, { parts: "main h1", notice: BANNER });
+    await open();
+    await picture(page, `password-${width}`);
+    const { frames, noticed, moved } = await places(page);
+    expect(frames).toBeGreaterThan(20);
+    expect(moved).toEqual([]);
+    expect(noticed).toBe(frames);
+
+    await page.locator(BANNER).getByRole("button", { name: "Close" }).click();
+    await expect(page.locator(BANNER)).toHaveCount(0);
+    await expect
+      .poll(
+        async () =>
+          (await (await page.request.get(`${BASE}/api/me/prefs`)).json()).prefs
+            .initialPasswordBannerDismissed,
+      )
+      .toBe(true);
+    await open();
+    expect((await places(page)).noticed).toBe(0);
+  });
+
+/** What the strip lies over by more than its rule: a part of the page one reads or presses. */
+const under = (page, strip) =>
+  page.evaluate((selector) => {
+    const s = document.querySelector(selector).getBoundingClientRect();
+    const parts =
+      "[data-top-row] button, [data-slot=page-bar-row] button, [data-slot=composer], h1";
+    return [...document.querySelectorAll(parts)]
+      .filter((el) => el.checkVisibility({ visibilityProperty: true }))
+      .filter((el) => {
+        const r = el.getBoundingClientRect();
+        return (
+          Math.min(r.right, s.right) - Math.max(r.left, s.left) > 2 &&
+          Math.min(r.bottom, s.bottom) - Math.max(r.top, s.top) > 2
+        );
+      })
+      .map((el) => el.ariaLabel ?? el.textContent.slice(0, 40));
+  }, strip);
+
+const CONFIG = "[data-project-config]";
+const HOST = "[data-host-notice]";
+
+for (const width of WIDTHS)
+  for (const [name, path] of [
+    ["settings", "/settings/appearance"],
+    ["start", "/chat"],
+  ])
+    test(`what the app learns later lies over the page at ${width}, ${name}`, async ({ page }) => {
+      test.setTimeout(120_000);
+      await page.setViewportSize({ width, height: 900 });
+      await login(page.request, ADMIN_ID, ADMIN_PASSWORD);
+      await setAccountPrefs(page.request, { lang: "en", initialPasswordBannerDismissed: true });
+      const { projects } = await (await page.request.get(`${BASE}/api/projects`)).json();
+      const socket = await watchSocket(page);
+      let suggest;
+      const suggested = new Promise((resolve) => (suggest = resolve));
+      socket.answer("GET", "/api/command", async () => {
+        await suggested;
+        return { status: 200, body: { offers: OFFERS } };
+      });
+      const parts =
+        "main h1, main [data-slot=item], main [data-slot=composer], [data-top-row] button, [data-slot=page-bar-row] button";
+      const settled = async () => {
+        await page.waitForLoadState("networkidle");
+        await page.waitForTimeout(1000);
+      };
+      await page.goto(`${BASE}${path}`);
+      await settled();
+
+      await page.evaluate(watchPlaces, { parts, notice: `:is(${CONFIG}, ${HOST})` });
+      await page.waitForTimeout(300);
+      suggest();
+      await expect(page.locator(HOST)).toBeVisible();
+      await page.waitForTimeout(600);
+      await picture(page, `host-${name}-${width}`);
+      const host = await places(page);
+      expect(host.frames).toBeGreaterThan(20);
+      expect(host.moved).toEqual([]);
+      expect(await under(page, HOST)).toEqual([]);
+
+      // The next read of the list says that the file is broken, once the page is at rest.
+      let answer;
+      const answered = new Promise((resolve) => (answer = resolve));
+      socket.answer("GET", "/api/projects", async () => {
+        await answered;
+        return {
+          status: 200,
+          body: { projects: projects.map((project) => ({ ...project, configFault: FAULT })) },
+        };
+      });
+      await page.goto(`${BASE}${path}`);
+      await expect(page.locator(HOST)).toBeVisible();
+      await page.waitForTimeout(1000);
+      await page.evaluate(watchPlaces, { parts, notice: `:is(${CONFIG}, ${HOST})` });
+      await page.waitForTimeout(300);
+      answer();
+      await expect(page.locator(CONFIG)).toBeVisible();
+      await settled();
+      await expect(page.locator(HOST)).toHaveCount(0);
+      expect((await places(page)).moved).toEqual([]);
+      expect(await under(page, CONFIG)).toEqual([]);
+      await picture(page, `config-${name}-${width}`);
+      await page.locator(CONFIG).getByRole("button").first().click();
+      await expect(page.getByText(FAULT.file)).toBeVisible();
+    });

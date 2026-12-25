@@ -1,5 +1,5 @@
 /**
- * The strip under the header: the one place for a notice about the whole app that comes and goes on
+ * The strip under the header: the one place for a notice about the whole app that comes or goes on
  * its own (PenguinHarness out of reach, server-away-notice.tsx), while somebody reads or is about to
  * press something. So it moves nothing: it lies over the page, right under the header of the
  * conversation in front, or of the page, and is as wide as that.
@@ -11,6 +11,8 @@
  * (`--shell-strip`, window-chrome.css).
  *
  * One strip at a time: whatever else uses it stays away while the server does (useServerReach).
+ * That is what the app only learns once it is on screen: a config file that cannot be read
+ * (project-config-notice.tsx), then the host's suggestion (host-command-notice.tsx).
  */
 import {
   useLayoutEffect,

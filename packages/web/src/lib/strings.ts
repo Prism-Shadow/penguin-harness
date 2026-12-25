@@ -8638,6 +8638,8 @@ export const zh = {
     /** A settings field's address that is none (a plugin index, say), under its box; `value` is the one refused. */
     invalidHttpUrl: (value: string) =>
       `「${value}」不是有效的地址：要以 http:// 或 https:// 开头，中间不能有空格。`,
+    /** The strip is one line high: which file and line is behind its "?" (below). */
+    projectConfigTitle: "这个 Project 的配置文件读不出来",
     /**
      * An answer that is not the server's: no JSON came back. Something between the page and the
      * server answered in its place, and the generic failure would blame the server.

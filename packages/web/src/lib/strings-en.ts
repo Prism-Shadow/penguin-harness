@@ -8268,6 +8268,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     noAnswer: "No answer came. Please try again in a moment",
     invalidHttpUrl: (value: string) =>
       `“${value}” isn’t a valid address. It must start with http:// or https:// and contain no spaces.`,
+    projectConfigTitle: "This project’s config file can’t be read",
     projectConfigUnreadable: (file: string, line: string) =>
       `This project's config file can't be read because of a syntax error on line ${line}: ${file}. Correct it, then try again.`,
     notTheServer: {
