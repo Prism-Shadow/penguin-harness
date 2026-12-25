@@ -168,16 +168,6 @@ const OPEN_AT_HOUR = 7;
 /** Events shown per month cell until the grid has been measured. */
 const MONTH_CELL_CHIPS = 3;
 
-/**
- * The create control that fills an empty calendar slot — a month cell, an hour row of the week
- * and day columns: a ghost Button, so it takes focus, the keyboard and the kit's hover wash. It
- * lies *under* the events drawn in the same cell (later in the DOM, so they paint above it
- * without a layer of their own): an event is a button too, and a button may not nest inside a
- * button. With nobody hired there is no event to create, so the slot is disabled.
- * Positioning is the call site's.
- */
-const CREATE_SLOT_CLASS = "absolute h-auto rounded-none p-0";
-
 /** A day's number: today in the primary fill, a day of another month quieter. */
 function DayNumber({ ms, today, quiet = false }: { ms: number; today: boolean; quiet?: boolean }) {
   return (
@@ -604,28 +594,30 @@ export function CalendarPage() {
       <Button
         data-cal-compact
         variant="ghost"
+        shape="cell"
         aria-label={S.company.calendar.dayEvents(`${day.key} ${weekday}`, list.length)}
         onClick={() => {
           setAnchor(day.dayStartMs);
           setView("day");
         }}
-        className={cn(
-          DAY_COMPACT,
-          "h-full min-h-14 w-full min-w-0 flex-col justify-start gap-1 rounded-none px-0 py-1.5 font-normal",
-        )}
+        className={cn(DAY_COMPACT, "h-full min-h-14 w-full min-w-0 items-start font-normal")}
       >
-        <DayNumber ms={day.dayStartMs} today={isToday} quiet={!day.inMonth} />
-        {list.length > 0 && (
-          <span
-            aria-hidden
-            className="flex flex-wrap items-center justify-center gap-px text-xs text-muted-foreground"
-          >
-            {faces.map((agentId) => (
-              <EmployeeAvatar key={agentId} id={agentId} size={DAY_FACE} className="rounded-sm" />
-            ))}
-            {list.length > faces.length && <span className="ml-1 tabular-nums">{list.length}</span>}
-          </span>
-        )}
+        <span className="flex min-w-0 flex-col items-center gap-1 py-1.5">
+          <DayNumber ms={day.dayStartMs} today={isToday} quiet={!day.inMonth} />
+          {list.length > 0 && (
+            <span
+              aria-hidden
+              className="flex flex-wrap items-center justify-center gap-px text-xs text-muted-foreground"
+            >
+              {faces.map((agentId) => (
+                <EmployeeAvatar key={agentId} id={agentId} size={DAY_FACE} className="rounded-sm" />
+              ))}
+              {list.length > faces.length && (
+                <span className="ml-1 tabular-nums">{list.length}</span>
+              )}
+            </span>
+          )}
+        </span>
       </Button>
     );
   };
@@ -654,10 +646,11 @@ export function CalendarPage() {
               render={
                 <Button
                   variant="ghost"
+                  shape="cell"
                   aria-label={createLabel}
                   disabled={employees.length === 0}
                   onClick={() => openCreate(createMs)}
-                  className={cn(CREATE_SLOT_CLASS, "inset-0")}
+                  className="absolute inset-0"
                 />
               }
             />
@@ -752,9 +745,10 @@ export function CalendarPage() {
                 render={
                   <Button
                     variant="ghost"
+                    shape="cell"
                     aria-label={createLabel}
                     disabled={employees.length === 0}
-                    className={cn(CREATE_SLOT_CLASS, "inset-x-0")}
+                    className="absolute inset-x-0"
                     style={{ top: units(h * HOUR), height: units(HOUR) }}
                     onClick={() => openCreate(day.dayStartMs + h * 3_600_000)}
                   />
