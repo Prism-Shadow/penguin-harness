@@ -11,6 +11,7 @@
  */
 import { spawn } from "node:child_process";
 import path from "node:path";
+import { StringDecoder } from "node:string_decoder";
 import { isWslNotice, toLinuxPath, within } from "./profile.js";
 
 /** What the provider hands the launcher. */
@@ -94,6 +95,97 @@ export function noticeFilter(write: (chunk: string) => void): {
   };
 }
 
+function isUtf16LeBytes(bytes: Buffer): boolean {
+  return (
+    (bytes.length >= 2 && bytes[0] === 0xff && bytes[1] === 0xfe) ||
+    bytes.some((byte, i) => i % 2 === 1 && byte === 0)
+  );
+}
+
+/** Finds the end index (exclusive) of the first line in `bytes`, handling UTF-16LE and UTF-8. */
+function findFirstLineEnd(bytes: Buffer, utf16: boolean): number {
+  if (utf16) {
+    for (let i = 0; i + 1 < bytes.length; i += 2) {
+      if (bytes[i] === 0x0a && bytes[i + 1] === 0x00) return i + 2;
+    }
+    return -1;
+  }
+  const lf = bytes.indexOf(0x0a);
+  return lf === -1 ? -1 : lf + 1;
+}
+
+/**
+ * Byte-level stderr filter for `wsl.exe`: decodes inbox UTF-16LE notices and errors cleanly
+ * (even split across byte boundaries or followed by UTF-8 output from Linux) before filtering
+ * leading `wsl:` notices.
+ */
+export function stderrNoticeFilter(write: (chunk: string) => void): {
+  push(chunk: Buffer): void;
+  end(): void;
+} {
+  let pending: Buffer = Buffer.alloc(0);
+  let passthrough: StringDecoder | null = null;
+  let seenBom = false;
+
+  const decodeLine = (bytes: Buffer, utf16: boolean): string => {
+    const text = bytes.toString(utf16 ? "utf16le" : "utf8");
+    if (!seenBom && text.startsWith("\uFEFF")) {
+      seenBom = true;
+      return text.slice(1);
+    }
+    return text;
+  };
+
+  const enterPassthrough = (encoding: "utf8" | "utf16le") => {
+    passthrough = new StringDecoder(encoding);
+    if (pending.length > 0) {
+      const rest = pending;
+      pending = Buffer.alloc(0);
+      const text = passthrough.write(rest);
+      if (text !== "") write(text);
+    }
+  };
+
+  return {
+    push(chunk) {
+      if (passthrough !== null) {
+        const text = passthrough.write(chunk);
+        if (text !== "") write(text);
+        return;
+      }
+      pending = pending.length === 0 ? chunk : Buffer.concat([pending, chunk]);
+      while (pending.length > 0 && passthrough === null) {
+        const utf16 = isUtf16LeBytes(pending);
+        const lineEnd = findFirstLineEnd(pending, utf16);
+        if (lineEnd === -1) {
+          if (pending.length > 4096) enterPassthrough(utf16 ? "utf16le" : "utf8");
+          break;
+        }
+        const lineBytes = pending.subarray(0, lineEnd);
+        pending = pending.subarray(lineEnd);
+        const line = decodeLine(lineBytes, utf16);
+        if (!isWslNotice(line.replace(/\r?\n$/, ""))) {
+          write(line);
+          enterPassthrough(utf16 ? "utf16le" : "utf8");
+        }
+      }
+    },
+    end() {
+      if (passthrough !== null) {
+        const tail = passthrough.end();
+        if (tail !== "") write(tail);
+        return;
+      }
+      if (pending.length > 0) {
+        const utf16 = isUtf16LeBytes(pending);
+        const text = decodeLine(pending, utf16);
+        pending = Buffer.alloc(0);
+        if (!isWslNotice(text.replace(/\r?\n$/, ""))) write(text);
+      }
+    },
+  };
+}
+
 function main(): void {
   const encoded = process.argv[2];
   if (encoded === undefined) {
@@ -106,9 +198,8 @@ function main(): void {
     windowsHide: true,
     env: { ...process.env, WSL_UTF8: "1" },
   });
-  const filter = noticeFilter((chunk) => process.stderr.write(chunk));
-  child.stderr.setEncoding("utf8");
-  child.stderr.on("data", (chunk: string) => filter.push(chunk));
+  const filter = stderrNoticeFilter((chunk) => process.stderr.write(chunk));
+  child.stderr.on("data", (chunk: Buffer) => filter.push(chunk));
   child.stderr.on("end", () => filter.end());
   child.on("error", (err) => {
     process.stderr.write(`penguin-wsl: could not start ${job.wsl}: ${err.message}\n`);

@@ -210,14 +210,34 @@ function powershell(env: NodeJS.ProcessEnv = process.env): string {
   );
 }
 
-/** The command that raises the consent prompt for the install script (each argument quoted once). */
-export function elevationCommand(script: string, log: string): string {
-  const args = ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script, "-Log", log]
-    .map((arg) => `'${arg.replace(/'/g, "''")}'`)
-    .join(",");
+function quoteWinArg(value: string): string {
+  return `"${value.replace(/(\\*)"/g, '$1$1\\"').replace(/(\\*)$/, "$1$1")}"`;
+}
+
+function quotePsSingle(value: string): string {
+  return `'${value.replace(/'/g, "''")}'`;
+}
+
+/** The command that raises the consent prompt for the install script (safe with spaces/quotes). */
+export function elevationCommand(
+  script: string,
+  log: string,
+  psExe: string = powershell(),
+): string {
+  const argLine = [
+    "-NoProfile",
+    "-NonInteractive",
+    "-ExecutionPolicy",
+    "Bypass",
+    "-File",
+    quoteWinArg(script),
+    "-Log",
+    quoteWinArg(log),
+  ].join(" ");
   return (
     `$ErrorActionPreference='Stop'; ` +
-    `Start-Process -FilePath 'powershell.exe' -Verb RunAs -WindowStyle Hidden -ArgumentList @(${args})`
+    `Start-Process -FilePath ${quotePsSingle(psExe)} -Verb RunAs -WindowStyle Hidden ` +
+    `-ArgumentList ${quotePsSingle(argLine)}`
   );
 }
 

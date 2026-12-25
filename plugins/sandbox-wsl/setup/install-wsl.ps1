@@ -15,8 +15,12 @@ $env:WSL_UTF8 = '1'
 $wsl = Join-Path $env:SystemRoot 'System32\wsl.exe'
 try {
   $p = Start-Process -FilePath $wsl -ArgumentList '--install', '--no-distribution' -NoNewWindow -Wait -PassThru `
-    -RedirectStandardOutput "$Log.out" -RedirectStandardError "$Log.err"
-  $code = $p.ExitCode
+    -RedirectStandardOutput "$Log.out" -RedirectStandardError "$Log.err" -ErrorAction Stop
+  if ($null -eq $p -or $null -eq $p.ExitCode) {
+    $code = -1
+  } else {
+    $code = $p.ExitCode
+  }
 } catch {
   "failed to start wsl.exe: $($_.Exception.Message)" | Out-File -Append -Encoding utf8 $Log
   $code = -1
