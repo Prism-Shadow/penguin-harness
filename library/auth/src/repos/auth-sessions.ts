@@ -92,6 +92,11 @@ function safeErrorMessage(err: unknown): string {
   }
 }
 
+function normalizeIsoUtc(iso: string): string {
+  const ms = Date.parse(iso);
+  return Number.isFinite(ms) ? new Date(ms).toISOString() : iso;
+}
+
 @Component()
 export class AuthSessionsRepo implements AuthSessions {
   @Use() private readonly db!: Db;
@@ -158,11 +163,15 @@ export class AuthSessionsRepo implements AuthSessions {
       .prepare(
         "INSERT INTO auth_sessions (token_hash, user_id, created_at, expires_at, via) VALUES (?, ?, ?, ?, ?)",
       )
-      .run(row.tokenHash, row.userId, row.createdAt, row.expiresAt, storedVia);
+      .run(row.tokenHash, row.userId, row.createdAt, normalizeIsoUtc(row.expiresAt), storedVia);
   }
 
   findByTokenHash(tokenHash: string): AuthSessionRow | null {
-    const r = this.db.prepare("SELECT * FROM auth_sessions WHERE token_hash = ?").get(tokenHash);
+    const r = this.db
+      .prepare(
+        "SELECT token_hash, user_id, created_at, expires_at, CASE WHEN instr(via, char(0)) > 0 THEN '' ELSE via END AS via FROM auth_sessions WHERE token_hash = ?",
+      )
+      .get(tokenHash);
     if (!r) return null;
     const rawVia = (r.via as string | null) ?? null;
     const amr = decodeSessionAmr(rawVia);
@@ -180,7 +189,7 @@ export class AuthSessionsRepo implements AuthSessions {
   touch(tokenHash: string, expiresAt: string): void {
     this.db
       .prepare("UPDATE auth_sessions SET expires_at = ? WHERE token_hash = ?")
-      .run(expiresAt, tokenHash);
+      .run(normalizeIsoUtc(expiresAt), tokenHash);
   }
 
   delete(tokenHash: string): void {
@@ -195,13 +204,13 @@ export class AuthSessionsRepo implements AuthSessions {
 
   /** Opportunistically clean up expired sessions (called during login/validation). Does not emit explicit revocation events. */
   deleteExpired(nowIso: string): void {
-    // Compare parsed instants via SQLite julianday() so offset-formatted timestamps (e.g. -02:00)
-    // are evaluated by UTC instant rather than raw string order.
+    const ms = Date.parse(nowIso);
+    if (!Number.isFinite(ms)) return;
+    // All repo write paths store `expires_at` as canonical UTC `.toISOString()`, so indexed
+    // lexicographical range deletion matches UTC instant order without defeating idx_auth_sessions_expires.
     this.db
-      .prepare(
-        "DELETE FROM auth_sessions WHERE julianday(expires_at) IS NOT NULL AND julianday(expires_at) <= julianday(?)",
-      )
-      .run(nowIso);
+      .prepare("DELETE FROM auth_sessions WHERE expires_at <= ?")
+      .run(new Date(ms).toISOString());
   }
 
   /** Clear all sessions for a user (forces re-login after an admin resets the password). */
@@ -218,9 +227,9 @@ export class AuthSessionsRepo implements AuthSessions {
   deleteByUserAndVia(userId: string, via: string): void {
     const tag = assertValidAmrTag(via);
     // SQLite GLOB is case-sensitive and `tag` is validated to [a-z0-9._-] (no GLOB metachars).
-    // Canonical list check mirrors `decodeSessionAmr`: only `[a-z0-9._,-]` chars, no leading/trailing/empty/non-alnum-start tags.
+    // Canonical list check mirrors `decodeSessionAmr` (including rejecting embedded NUL bytes).
     const canonical =
-      "(via NOT GLOB '*[^a-z0-9._,-]*' AND via GLOB '[a-z0-9]*' AND via NOT GLOB '*,' AND via NOT GLOB '*,[^a-z0-9]*')";
+      "(instr(via, char(0)) = 0 AND via NOT GLOB '*[^a-z0-9._,-]*' AND via GLOB '[a-z0-9]*' AND via NOT GLOB '*,' AND via NOT GLOB '*,[^a-z0-9]*')";
     const matchTag = "(via = ? OR via GLOB ? OR via GLOB ? OR via GLOB ?)";
     const sql =
       tag === "password"

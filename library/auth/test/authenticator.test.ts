@@ -269,4 +269,28 @@ describe("Authenticator, Authorizer, and AuthSessions", () => {
       { principalId: "admin" },
     ]);
   });
+
+  it("treats embedded-NUL via as noncanonical and normalizes offset expirations to UTC", () => {
+    // Embedded NUL byte in raw DB column must not truncate to "setup" on read or match deleteByUserAndVia.
+    db.prepare(
+      "INSERT INTO auth_sessions (token_hash, user_id, created_at, expires_at, via) VALUES (?, ?, ?, ?, 'setup' || char(0) || 'x')",
+    ).run("nul-hash", "admin", "2026-01-01T00:00:00.000Z", "2099-01-01T00:00:00.000Z");
+    const nulRow = authSessions.findByTokenHash("nul-hash");
+    expect(nulRow?.amr).toEqual([]);
+    authSessions.deleteByUserAndVia("admin", "setup");
+    expect(authSessions.findByTokenHash("nul-hash")).not.toBeNull();
+
+    // Offset-formatted timestamps (including basic -0200) normalize to canonical UTC for indexed expiry sweeps.
+    authSessions.insert({
+      tokenHash: "offset-future",
+      userId: "admin",
+      createdAt: "2026-01-01T00:00:00.000Z",
+      expiresAt: "2026-01-01T10:00:00-0200", // 12:00:00Z
+      via: "password",
+    });
+    authSessions.deleteExpired("2026-01-01T11:00:00.000Z");
+    expect(authSessions.findByTokenHash("offset-future")).not.toBeNull();
+    authSessions.deleteExpired("2026-01-01T12:00:00.000Z");
+    expect(authSessions.findByTokenHash("offset-future")).toBeNull();
+  });
 });

@@ -317,6 +317,21 @@ export function builtinBrowserRoutes(
   const queryActor = (c: Context<AppEnv>) => actorOf(c, sessionIdQuery(c));
   const bodyActor = (c: Context<AppEnv>, body: Body) =>
     actorOf(c, sessionIdOf(body) ?? sessionIdQuery(c));
+  const requireProjectScope = (
+    actor: Actor,
+    projectId: string | undefined,
+    sessionId: string | undefined,
+  ): void => {
+    if (projectId === undefined || !deps.resourceAccess) return;
+    deps.resourceAccess.access.requireProjectAccess(actor.userId, projectId);
+    if (
+      sessionId !== undefined &&
+      (deps.resourceAccess.sessions.findById(sessionId)?.projectId ?? draftProject(sessionId)) !==
+        projectId
+    ) {
+      throw new HttpError(404, "session_not_found", "Session is unavailable.");
+    }
+  };
   const hub = () => {
     if (browser.extensions === null || deps.pairing === undefined) {
       throw new HttpError(404, "not_found", "This server does not offer driving your own Chrome.");
@@ -493,16 +508,7 @@ export function builtinBrowserRoutes(
       return c.json({ tab } satisfies { tab: BuiltinBrowserTab });
     }
     const actor = bodyActor(c, body);
-    if (projectId !== undefined && management) {
-      management.access.requireProjectAccess(actor.userId, projectId);
-      if (
-        sessionId !== undefined &&
-        (management.sessions.findById(sessionId)?.projectId ?? draftProject(sessionId)) !==
-          projectId
-      ) {
-        throw new HttpError(404, "session_not_found", "Session is unavailable.");
-      }
-    }
+    requireProjectScope(actor, projectId, sessionId ?? sessionIdQuery(c));
     const tab = await browser.openTab(actor, {
       ...(projectId !== undefined ? { projectId } : {}),
       ...(url !== undefined ? { url } : {}),
@@ -768,12 +774,14 @@ export function builtinBrowserRoutes(
     ) {
       throw badRequest("domains must be a list of site names.");
     }
-    const result = await browser.importFrom(bodyActor(c, body), {
+    const sessionId = sessionIdOf(body);
+    const projectId = isLocalApiToken(c) ? undefined : optString(body, "projectId");
+    const actor = bodyActor(c, body);
+    requireProjectScope(actor, projectId, sessionId ?? sessionIdQuery(c));
+    const result = await browser.importFrom(actor, {
       sourceId,
-      ...(sessionIdOf(body) !== undefined ? { sessionId: sessionIdOf(body)! } : {}),
-      ...(!isLocalApiToken(c) && typeof body.projectId === "string"
-        ? { projectId: body.projectId }
-        : {}),
+      ...(sessionId !== undefined ? { sessionId } : {}),
+      ...(projectId !== undefined ? { projectId } : {}),
       ...(cookies !== undefined ? { cookies } : {}),
       ...(history !== undefined ? { history } : {}),
       ...(Array.isArray(domains)
@@ -837,16 +845,22 @@ export function builtinBrowserRoutes(
     ) {
       throw badRequest('storages is a non-empty list of "cookies", "cache" and "storage".');
     }
+    const sessionId = sessionIdOf(body);
     const projectId = isLocalApiToken(c) ? undefined : optString(body, "projectId");
     // A conversation on a machine clears its Project's partition here, as one on this server does.
-    const machineId = await machineOfCall(c, sessionIdOf(body), projectId, undefined);
+    const machineId = await machineOfCall(c, sessionId, projectId, undefined);
     if (machineId === null) throw sessionNotFound();
-    await browser.clearData(
+    const actor =
       machineId === undefined
         ? bodyActor(c, body)
-        : { userId: c.var.user.userId, isAdmin: c.var.user.isAdmin },
+        : { userId: c.var.user.userId, isAdmin: c.var.user.isAdmin };
+    if (machineId === undefined) {
+      requireProjectScope(actor, projectId, sessionId ?? sessionIdQuery(c));
+    }
+    await browser.clearData(
+      actor,
       storages as ("cookies" | "cache" | "storage")[],
-      sessionIdOf(body),
+      sessionId,
       projectId,
     );
     return c.body(null, 204);
