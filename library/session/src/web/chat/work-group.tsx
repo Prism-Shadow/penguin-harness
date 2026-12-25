@@ -89,7 +89,8 @@ export function SessionWorkGroup({
       head={runHead(items, ctx, isLast)}
       steps={items}
       ctx={ctx}
-      renderStep={(item) => <MessageItem item={item} ctx={ctx} />}
+      live={isLast && ctx.taskRunning}
+      renderStep={(item, last) => <MessageItem item={item} ctx={ctx} last={last} />}
     />
   );
 }

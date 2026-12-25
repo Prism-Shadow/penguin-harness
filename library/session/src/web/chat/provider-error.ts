@@ -9,6 +9,7 @@
  *   "req_…"`, "request ID req_…", `x-request-id: …`).
  * - The sentence meant for a person, when the message is a JSON body (`400 {"type":"error",
  *   "error":{…,"message":"…"}}`): what a notice shows in place of the raw body.
+ * - The wait the provider asks for, which core puts at the message's end (`(Retry-After: 90 s)`).
  *
  * Null when the message does not say (the sentence: the message as it came): nothing is guessed.
  */
@@ -23,6 +24,14 @@ const REQUEST_ID =
 export function httpStatusOf(message: string | undefined): number | null {
   if (message === undefined) return null;
   const found = LEADING_STATUS.exec(message) ?? NAMED_STATUS.exec(message);
+  return found === null ? null : Number(found[1]);
+}
+
+const ASKED_WAIT = / \(Retry-After: (\d+) s\)$/;
+
+/** How long the provider asks to wait before the next request (s); null when it asks for nothing. */
+export function askedWaitOf(message: string | undefined): number | null {
+  const found = ASKED_WAIT.exec(message ?? "");
   return found === null ? null : Number(found[1]);
 }
 
@@ -47,7 +56,7 @@ export function providerWordsOf(message: string): string {
   if (!/^[\s:-]*$/.test(message.slice(0, start).replace(LEADING_STATUS, ""))) return message;
   let body: unknown;
   try {
-    body = JSON.parse(message.slice(start));
+    body = JSON.parse(message.slice(start).replace(ASKED_WAIT, ""));
   } catch {
     return message;
   }
@@ -141,7 +150,7 @@ const ADDED_CODE =
  * other message is what an SDK or Node says of an answer it could not use.
  */
 export function providerSentenceOf(message: string | undefined): string | null {
-  const whole = (message ?? "").trim();
+  const whole = (message ?? "").replace(ASKED_WAIT, "").trim();
   const said = providerWordsOf(whole);
   if (said === whole && !LEADING_STATUS.test(whole)) return null;
   const words = said

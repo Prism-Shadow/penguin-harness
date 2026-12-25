@@ -55,6 +55,8 @@ describe("a provider's error message", () => {
     [`{"message":"${TOO_LONG}"}`, TOO_LONG],
     [`422 {"detail":"${TOO_LONG}"}`, TOO_LONG],
     [`400 {"error":"${TOO_LONG}"}`, TOO_LONG],
+    // The wait it asks for, after the body.
+    ['429 {"error":{"message":"slow down"}} (Retry-After: 90 s)', "slow down"],
     // Nothing to read: the message as it came.
     [`400 Bad Request: ${TOO_LONG}`, `400 Bad Request: ${TOO_LONG}`],
     ['upstream said {"message":"busy"}', 'upstream said {"message":"busy"}'],

@@ -411,8 +411,8 @@ export interface ReconnectItem extends RequestFailureFacts, WorkStep, HeldRunEnd
   /**
    * CLIENT-clock arrival time of the request_end (the countdown anchor — client-local, so
    * server clock skew cannot bend the ticker). On history replay the following
-   * request_begin/abort arrives immediately and flips retrying/gaveUp, so a replayed item
-   * never stays in the waiting state to tick.
+   * request_begin/abort arrives immediately and flips retrying/gaveUp; one that still waits is
+   * set back by what has passed of its wait (resumeCountdown).
    */
   arrivedAtMs?: number;
 }
@@ -1189,6 +1189,17 @@ export function seedHistoryWindow(
 }
 
 /**
+ * A page opened in the middle of a wait for the next attempt counts what is left of it, on the
+ * server's clock like the wait itself; the record alone would start the count over.
+ */
+function resumeCountdown(model: StreamModel, nowMs: number, serverNowMs: number | null): void {
+  const waiting = findLastWaitingReconnect(model);
+  if (waiting?.arrivedAtMs === undefined || waiting.atMs === undefined) return;
+  const waited = (serverNowMs ?? nowMs) - waiting.atMs;
+  waiting.arrivedAtMs = nowMs - Math.min(Math.max(0, waited), waiting.plannedDelayMs ?? 0);
+}
+
+/**
  * Replay a history rebuild. `serverNowMs` is the server's clock when it produced the
  * response (see StreamControllerDeps.loadMessages); null when unavailable.
  */
@@ -1199,6 +1210,7 @@ export function pushMessages(
   serverNowMs: number | null = null,
 ): void {
   for (const msg of messages) pushMessage(model, msg, nowMs);
+  resumeCountdown(model, nowMs, serverNowMs);
   if (serverNowMs !== null) observeServerTime(model.workClock, serverNowMs, nowMs);
   // Re-anchor a Task still open at the end of the replay. Every message in a
   // rebuild is fed the same `nowMs`, so startTask stamped taskStartLocalMs

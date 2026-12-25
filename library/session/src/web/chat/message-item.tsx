@@ -46,7 +46,13 @@ import { isAudioFileName } from "./audio-clips";
 
 import { MessageFilesCard } from "./message-files-card";
 import { MemoryChangesCard } from "./memory-changes-card";
-import { fatalFailure, ladderFailure, llmErrorNotice, requestNotice } from "./request-notice";
+import {
+  fatalFailure,
+  ladderFailure,
+  ladderGoesOn,
+  llmErrorNotice,
+  requestNotice,
+} from "./request-notice";
 import { SessionThinking } from "./thinking-block";
 import { SessionToolCall } from "./tool-call-card";
 import { SessionSubagentChip } from "./subagent-chip";
@@ -286,10 +292,10 @@ function lineActions(
  * (request_end.retry_in_ms ≥ 2s — with the exponential ladder a wait can reach 30s, and a static
  * line reads as a hang), anchored on the CLIENT arrival time of the event (skew-free), whole
  * seconds on the page's one second-aligned clock, in a slot that keeps its width as they count
- * down. While it runs, two presses: "Retry now" (skips the remaining backoff server-side; the
- * line flips once the request_begin arrives — no optimistic state beyond holding the presses) and
- * "Stop retrying" (the ordinary session abort; the engine's abort-during-backoff path ends the
- * turn and re-enables the composer). The presses belong to ONE attempt: a ladder reuses this
+ * down. While the ladder goes on, two presses: "Retry now" (skips the remaining backoff
+ * server-side; held while an attempt runs, when there is no wait to skip) and "Stop retrying" (the
+ * ordinary session abort; the engine's abort-during-backoff path ends the turn and re-enables the
+ * composer). A press belongs to ONE attempt: a ladder reuses this
  * component across all of them (the item keeps its id through the collapse, see stream-model's
  * continuedLadder), and the attempt is part of the key that re-arms them, so one press never
  * leaves a later attempt with dead controls. History safety: replay delivers the following
@@ -330,8 +336,12 @@ function ReconnectLine({
       onRetryNow: main ? ctx.onRetryNow : undefined,
       onStop: main ? ctx.onGiveUp : undefined,
     },
+    ladderGoesOn(item, last && ctx.taskRunning),
     { ...standing, last, helps: main },
   );
+  // The longest sentence this ladder has had: the next attempt may ask for no wait, and says less.
+  const [room, setRoom] = useState(notice.longest);
+  if ((notice.longest?.length ?? 0) > (room?.length ?? 0)) setRoom(notice.longest);
   const show = ctx.onShowFailure;
   const failure = {
     ...ladderFailure(item, notice.phase),
@@ -362,11 +372,17 @@ function ReconnectLine({
             : lineActions(own, show === undefined ? undefined : () => show(failure, null))
         }
       >
-        {notice.countdown !== null && target !== null && left !== null && left > 0 ? (
-          <CountdownText sentence={notice.countdown} seconds={left} wait={target} />
-        ) : (
-          <span>{notice.text}</span>
-        )}
+        {/* As tall as its longest sentence so far, so no attempt moves anything below. */}
+        <span
+          data-room={notice.longest === null ? undefined : (room ?? undefined)}
+          className="grid grid-cols-1 *:[grid-area:1/1] data-room:before:invisible data-room:before:[grid-area:1/1] data-room:before:content-[attr(data-room)]"
+        >
+          {notice.countdown !== null && target !== null && left !== null && left > 0 ? (
+            <CountdownText sentence={notice.countdown} seconds={left} wait={target} />
+          ) : (
+            <span>{notice.text}</span>
+          )}
+        </span>
       </MessageBubble>
     </div>
   );

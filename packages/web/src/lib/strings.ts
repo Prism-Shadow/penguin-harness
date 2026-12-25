@@ -20,6 +20,13 @@ import type { AgentAuthor, SemanticIdSuggestReason } from "@prismshadow/penguin-
 import { setWebLocale } from "@prismshadow/penguin-web-plugin/host";
 import { cjk } from "./zh-spacing";
 
+/**
+ * A wait as its sentence says it: seconds up to two minutes, then minutes, then hours. What isn't a
+ * number reads as seconds: a countdown asks with `NaN` for the place of its seconds.
+ */
+const waitOf = (s: number): string =>
+  s >= 7200 ? `${Math.ceil(s / 3600)} 小时` : s >= 120 ? `${Math.ceil(s / 60)} 分钟` : `${s} 秒`;
+
 export const zh = {
   appName: "PenguinHarness",
 
@@ -5056,7 +5063,7 @@ export const zh = {
         item?.errorCode === "user_abort"
           ? "用户中断"
           : item?.errorCode === "backoff_interrupted"
-            ? "重试等待中被中断"
+            ? "在等待重试时停止"
             : item?.errorCode === "compaction_interrupted"
               ? "压缩过程中被中断"
               : item?.errorCode === "server_shutdown"
@@ -5073,22 +5080,24 @@ export const zh = {
     /**
      * A model request's retry ladder, one line per ladder, in the shape of the stop marker
      * 「[已中断]：…」: a bracketed label, where it stands, and why in parentheses. `n` is the attempt
-     * the line is about — the next one while it waits, the one sent after — of the turn's `m` at
-     * most (the engine counts the first request as attempt 1).
+     * the line is about: the next one while it waits, the one sent after (the engine counts the
+     * first request as attempt 1). How many it makes at most is not said: the ladder ends earlier
+     * than the turn's ceiling when nothing is received at all.
      */
     requestRetry: {
-      waiting: (seconds: number, n: number, m: number) => `${seconds} 秒后发起第 ${n}/${m} 次请求`,
-      /** The wait is over (or there was none) and the request is going out. */
-      sending: (n: number, m: number) => `正在发起第 ${n}/${m} 次请求`,
-      /** The request went out; the line now only records it. */
-      sent: (n: number, m: number) => `已发起第 ${n}/${m} 次请求`,
-      /** The line while it waits, or while the attempt goes out. */
-      retrying: (sentence: string, why: string) => `[重试中]：${sentence}（${why}）`,
-      /** The line once the attempt went out: it stays as the record of a ladder that recovered. */
-      retried: (sentence: string, why: string) => `[已重试]：${sentence}（${why}）`,
       /**
-       * Why, in short: the cause in words, and the HTTP status when the provider's message names
-       * one. The provider's own words are the failure details' (「[详情]」), never the line's.
+       * The line while the ladder goes on: `what` happened (`failure.what`) and the attempt it is
+       * at. The two differ only at their end, so nothing before it moves between them. `asks`:
+       * the wait the provider asks for (`failure.asksToWait`), or nothing.
+       */
+      waiting: (what: string, seconds: number, n: number, asks: string) =>
+        `[重试中]：${what}。${asks}第 ${n} 次尝试将在 ${waitOf(seconds)}后开始。`,
+      trying: (what: string, n: number) => `[重试中]：${what}。第 ${n} 次尝试正在进行。`,
+      /** The line once something has followed it: the record of a ladder that recovered. */
+      retried: (what: string, n: number) => `[已重试]：${what}。已重新发送，这是第 ${n} 次尝试。`,
+      /**
+       * Why, in short, for a compaction that failed (compaction-degraded-hint.ts): the cause in
+       * words, and the HTTP status when the provider's message names one.
        */
       why: (cause: string, status: number | null) =>
         status === null ? cause : `${cause}，HTTP ${status}`,
@@ -5122,8 +5131,6 @@ export const zh = {
                               : kind === "denied"
                                 ? "服务商不为该账号或模型提供服务（余额、权限或模型不存在）"
                                 : null,
-      /** A retry whose cause has no words (an unknown code). */
-      unknownCause: "原因未知",
       /** Skips the remaining backoff wait. */
       retryNow: "立即重试",
       /** The ordinary session abort. */
@@ -5177,7 +5184,7 @@ export const zh = {
         turnedAway: "它表示不向这个国家或地区提供服务。请换一家的模型。",
         busy: "稍等片刻再重试。",
         slow: "重试一次，还不行就换一个模型。",
-        down: "通常很快会恢复，过几分钟再重试。",
+        down: "通常很快会恢复。过几分钟再重试，或换一个模型。",
         offline: "请检查网络连接，再重试。",
         notRunning: "确认模型的服务或你的代理正在运行，再重试。",
         certificate: "对方的证书没有通过验证。检查这台电脑的日期，以及代理或安全软件，再重试。",
@@ -5224,6 +5231,12 @@ export const zh = {
       fixAccount: (p: string) => `打开 ${p}`,
       /** Both sentences on one line, in the failure's details. */
       said: (what: string, todo: string) => `${what}。${todo}`,
+      /**
+       * A provider that says when to come back: during the wait, and with `thenRetry` in place of
+       * `todo` once nothing waits for it any more.
+       */
+      asksToWait: (s: number) => `它要求等 ${waitOf(s)}。`,
+      thenRetry: "到时再重试。",
       /** Before `todo`, once a ladder of retries gave up. */
       tried: (n: number) => (n > 1 ? `已尝试 ${n} 次。` : ""),
       /** Instead of `todo`, once a Retry has sent the request again. */

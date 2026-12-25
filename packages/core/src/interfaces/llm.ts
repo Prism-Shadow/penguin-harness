@@ -97,6 +97,11 @@ export interface GenerativeModelConfig {
    */
   sessionId?: string;
   /**
+   * The caller sends a request that failed again itself, so the provider's SDK must not
+   * (llm/provider-retries.ts). Only the engine's client has a caller that does.
+   */
+  callerRetries?: boolean;
+  /**
    * tool_call_id uniqueness registry (Session-level). Pass the same instance when rebuilding a new
    * GenerativeModel on compaction so the uniqueness scope covers the whole Session; defaults to a fresh
    * one. See llm/tool-call-ids.ts.
@@ -174,6 +179,12 @@ export interface LLMOutcome {
    * reason behind a retried request.
    */
   errorMessage?: string;
+  /**
+   * On `retryable`: how long the provider asks to wait before the next request (ms). The engine's
+   * wait is at least that long. `errorMessage` ends with it too (`Retry-After: 90 s`), so that
+   * whoever reads the record can say whose wait it is.
+   */
+  retryAfterMs?: number;
 }
 
 /**

@@ -4,7 +4,7 @@
  * in the desktop app's own window.
  *
  * - Given a failure on this server, the dialog shows the report as it would be shared: the
- *   provider's message, the model, the attempts of how many, the version, how it is installed
+ *   provider's message, the model, the attempts made, the version, how it is installed
  *   and this server's OS — and no key-shaped string, though the provider's message held one.
  * - Given Copy, the clipboard gets that same report, and a toast says it was copied.
  * - Given a provider's failure, it says what happened and what to do, its main button is what
@@ -68,7 +68,6 @@ const version = (over: Partial<VersionResponse>): VersionResponse =>
 const FAILURE: RequestFailure = {
   phase: "gaveUp",
   attempt: 6,
-  maxAttempts: 10,
   status: "retryable",
   errorCode: "network",
   message: `503 overloaded; echoed key ${KEY}`,
@@ -146,7 +145,7 @@ describe("a failed request's details", () => {
     const shown = report();
     expect(shown).toContain("503 overloaded; echoed key");
     expect(shown).toContain("- Model: claude-4-8");
-    expect(shown).toContain("6 attempts failed (at most 10)");
+    expect(shown).toContain("6 attempts failed");
     expect(shown).toContain("- PenguinHarness: v0.2.18");
     expect(shown).toContain("- OS: macOS (arm64)");
     expect(shown).not.toContain(KEY);

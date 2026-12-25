@@ -11,6 +11,13 @@ import type { PeakWindows } from "./peak-windows";
 import type { ProtocolClientType } from "./protocol-client-types";
 import type { Strings } from "./strings";
 
+/**
+ * A wait as its sentence says it: seconds up to two minutes, then minutes, then hours. What isn't a
+ * number reads as seconds: a countdown asks with `NaN` for the place of its seconds.
+ */
+const waitOf = (s: number): string =>
+  s >= 7200 ? `${Math.ceil(s / 3600)} h` : s >= 120 ? `${Math.ceil(s / 60)} min` : `${s} s`;
+
 export const en: Strings = {
   appName: "PenguinHarness",
 
@@ -4860,7 +4867,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
         item?.errorCode === "user_abort"
           ? "aborted by user"
           : item?.errorCode === "backoff_interrupted"
-            ? "aborted during reconnect backoff"
+            ? "stopped while waiting to retry"
             : item?.errorCode === "compaction_interrupted"
               ? "aborted during compaction"
               : item?.errorCode === "server_shutdown"
@@ -4875,11 +4882,10 @@ Example: Optimize the current app's interface so complete beginners with no tech
       return `[Aborted]${text ? `: ${text}` : ""}`;
     },
     requestRetry: {
-      waiting: (seconds: number, n: number, m: number) => `attempt ${n}/${m} in ${seconds} s`,
-      sending: (n: number, m: number) => `sending attempt ${n}/${m}`,
-      sent: (n: number, m: number) => `attempt ${n}/${m} sent`,
-      retrying: (sentence: string, why: string) => `[Retrying]: ${sentence} (${why})`,
-      retried: (sentence: string, why: string) => `[Retried]: ${sentence} (${why})`,
+      waiting: (what, seconds, n, asks) =>
+        `[Retrying]: ${what}. ${asks}Attempt ${n} starts in ${waitOf(seconds)}.`,
+      trying: (what, n) => `[Retrying]: ${what}. Attempt ${n} is running.`,
+      retried: (what, n) => `[Retried]: ${what}. It was sent again, as attempt ${n}.`,
       why: (cause: string, status: number | null) =>
         status === null ? cause : `${cause}, HTTP ${status}`,
       cause: (kind: string | undefined): string | null =>
@@ -4908,7 +4914,6 @@ Example: Optimize the current app's interface so complete beginners with no tech
                               : kind === "denied"
                                 ? "the provider will not serve this account or model (balance, permission, or no such model)"
                                 : null,
-      unknownCause: "cause unknown",
       retryNow: "Retry now",
       stop: "Stop retrying",
     },
@@ -4953,7 +4958,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
           "It says that it doesn’t serve this country or region. Choose a model from another provider.",
         busy: "Wait a moment, then retry.",
         slow: "Retry, and if that doesn’t help, choose another model.",
-        down: "This usually passes. Retry in a few minutes.",
+        down: "This usually passes. Retry in a few minutes, or choose another model.",
         offline: "Check your internet connection, then retry.",
         notRunning: "Make sure that the model’s server, or your proxy, is running, then retry.",
         certificate:
@@ -4999,6 +5004,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
       },
       fixAccount: (p: string) => `Open ${p}`,
       said: (what: string, todo: string) => `${what}.${todo && ` ${todo}`}`,
+      asksToWait: (s) => `It asks to wait ${waitOf(s)}. `,
+      thenRetry: "Retry after that.",
       tried: (n: number) => (n > 1 ? `Tried ${n} times. ` : ""),
       sentAgain: "It was sent again.",
     },

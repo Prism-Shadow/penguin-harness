@@ -23,9 +23,10 @@
  *
  * A model request that failed in Standard mode, where running groups list their steps:
  * - Given each state of a retry ladder (waiting, going out, sent, given up) and a fatal error,
- *   it is one notice line with its presses after it — Retry now and Stop retrying while it waits,
- *   Retry on the last line, and Details on every one — and no "?" anywhere; the provider's own
- *   words are not on the line.
+ *   it is one notice line with its presses after it — Retry now and Stop retrying for as long as
+ *   the ladder goes on, Retry on the last line, and Details on every one — and no "?" anywhere;
+ *   the provider's own words are not on the line.
+ * - Given a ladder's countdown whose seconds read like its attempt, only the seconds count.
  * - Given a retry ladder that has not given up, it sits inside the Running work group rather than
  *   splitting thinking and tool steps into separate groups, and folds away with the group once the
  *   turn finishes; a ladder that gave up sits outside the settled group as the turn's last line.
@@ -338,9 +339,13 @@ describe("MessageStream error banner", () => {
     gaveUp: false,
     ...over,
   });
-  const failures = (items: ChatItem[], taskRunning = true) => {
+  const failuresStream = (items: ChatItem[], taskRunning = true) => {
     stubLocalStorage().setItem("penguin.activityDisplayMode", "standard");
-    vi.stubGlobal("matchMedia", () => ({ matches: false }));
+    vi.stubGlobal("matchMedia", () => ({
+      matches: false,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
     const transcript = createElement(RouterStream, {
       items,
       version: 1,
@@ -354,8 +359,10 @@ describe("MessageStream error banner", () => {
       },
       onAddExcerpt: () => {},
     });
-    return renderToStaticMarkup(createElement(ThemeProvider, null, transcript));
+    return createElement(ThemeProvider, null, transcript);
   };
+  const failures = (items: ChatItem[], taskRunning = true) =>
+    renderToStaticMarkup(failuresStream(items, taskRunning));
   afterEach(() => vi.unstubAllGlobals());
   const groupHeaders = (html: string) => html.match(/data-group-header\b/g)?.length ?? 0;
 
@@ -370,13 +377,13 @@ describe("MessageStream error banner", () => {
       "a ladder sending its next attempt",
       ladder({}),
       true,
-      [S.chat.workRunning, S.chat.failureReport.open],
+      [S.chat.workRunning, t.retryNow, t.stop, S.chat.failureReport.open],
     ],
     [
       "a ladder whose attempt went out",
       ladder({ retrying: true }),
       true,
-      [S.chat.workRunning, S.chat.failureReport.open],
+      [S.chat.workRunning, t.retryNow, t.stop, S.chat.failureReport.open],
     ],
     ["a ladder that gave up", gaveUp, false, [S.chat.retryRun, S.chat.failureReport.open]],
     [
@@ -395,6 +402,14 @@ describe("MessageStream error banner", () => {
     },
   );
 
+  it("counts the seconds alone where the attempt reads the same", () => {
+    const html = failures([ladder({ plannedDelayMs: 3_000, arrivedAtMs: Date.now() })]);
+    const line = /data-retry-countdown=""[^>]*>(.*?)<\/span>/.exec(html)![1]!;
+    const [before] = line.split("<");
+    expect(before).toContain("第 3 次");
+    expect(before).toContain("将在");
+  });
+
   it("keeps an in-turn retry inside the single Running group instead of splitting it, and folds it away when done", () => {
     const step1: ChatItem = {
       kind: "thinking",
@@ -411,12 +426,13 @@ describe("MessageStream error banner", () => {
     };
     const runningHtml = failures([step1, retried, step2], true);
     expect(groupHeaders(runningHtml)).toBe(1);
-    expect(runningHtml).toContain(t.retried(t.sent(3, 10), "网络或服务暂时不可用，HTTP 503"));
+    const record = t.retried("模型服务暂时出了问题", 3);
+    expect(runningHtml).toContain(record);
 
     const settledHtml = failures([step1, retried, step2, reply], false);
     expect(groupHeaders(settledHtml)).toBe(1);
     expect(pressNames(settledHtml)).toEqual([S.chat.workDone]);
-    expect(settledHtml).not.toContain(t.sent(3, 10));
+    expect(settledHtml).not.toContain(record);
 
     // A ladder that gave up stays outside the settled group as the turn's last line.
     const endedHtml = failures([step1, gaveUp], false);
@@ -540,6 +556,20 @@ describe("MessageStream error banner", () => {
       expect.objectContaining({ switchedTo: to }),
       expect.objectContaining({ label: S.chat.retryRun }),
     );
+    await unmountAll();
+  });
+
+  it("keeps the room of the longest sentence a ladder has had", async () => {
+    const at = (attempt: number, errorMessage: string, plannedDelayMs: number) =>
+      failuresStream([ladder({ attempt, errorMessage, plannedDelayMs, arrivedAtMs: Date.now() })]);
+    const room = () => document.querySelector("[data-room]")!.getAttribute("data-room")!;
+    const { rerender } = await mount(at(4, "429 Too many requests (Retry-After: 9 s)", 9_000));
+    const asked = room();
+    expect(asked).toContain(S.chat.failure.asksToWait(9));
+    // The ladder's own wait is longer now, so the provider's is not named any more.
+    await rerender(at(5, "429 Too many requests (Retry-After: 9 s)", 16_000));
+    expect(document.body.textContent).not.toContain(S.chat.failure.asksToWait(9));
+    expect(room()).toBe(asked);
     await unmountAll();
   });
 });

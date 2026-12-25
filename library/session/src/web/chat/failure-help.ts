@@ -11,6 +11,7 @@
 import { S, providerInfo } from "@prismshadow/penguin-web/internal";
 
 import {
+  askedWaitOf,
   breakdownOf,
   complaintOf,
   httpStatusOf,
@@ -213,7 +214,10 @@ const unsure = (kind: FailureKind, { message }: FailedRequest): boolean =>
   kind === "refused" ||
   kind === "unknown" ||
   // The code for too many requests, with a sentence about something else.
-  (kind === "busy" && !limitPasses(message) && !namesRate(message));
+  (kind === "busy" &&
+    askedWaitOf(message) === null &&
+    !limitPasses(message) &&
+    !namesRate(message));
 
 /** What is left to somebody who may not open the settings that would help: who can, and a way on. */
 function withoutSettings(
@@ -261,12 +265,15 @@ export function failureHelp(failed: FailedRequest): FailureHelp {
                 : "again";
   const instead = moved ? null : withoutSettings(kind, helps, failed.locked);
   const fix = instead?.fix ?? helps;
+  const wait = helps === "again" ? askedWaitOf(failed.message) : null;
   return {
     kind,
     what: failureWhat(failed, kind),
     todo: moved
       ? t.switched(switchedTo.modelId)
-      : (instead?.todo ?? (address !== undefined ? t.ownTodo[address] : t.todo[kind])),
+      : wait !== null
+        ? `${t.asksToWait(wait)}${t.thenRetry}`
+        : (instead?.todo ?? (address !== undefined ? t.ownTodo[address] : t.todo[kind])),
     words: !moved && unsure(kind, failed) ? providerSentenceOf(failed.message) : null,
     fix,
     label: fix === "account" ? t.fixAccount(provider) : t.fix[fix],

@@ -85,6 +85,7 @@ import { markInterruptedToolCall } from "../interfaces/llm.js";
 import { userAgent } from "../internal/version.js";
 import { attributionHeaders } from "./app-attribution.js";
 import { newAutoLLMClient } from "./model-client.js";
+import { askedWaitMs, withoutOwnRetries } from "./provider-retries.js";
 import type { AutoLLMClientOptions } from "./model-client.js";
 import { ToolCallIdAllocator, stripToolCallIdSuffix } from "./tool-call-ids.js";
 import { imageReferenceDataUrl, unavailableImageNote } from "./image-references.js";
@@ -577,6 +578,19 @@ export function describeError(error: unknown): string {
   return parts.join(": ") || error.message || String(error);
 }
 
+/** A failure the engine's ladder may outlast, with the wait the provider asks for, if any. */
+function transientFailure(errorCode: "rate_limited" | "network", error: unknown): LLMOutcome {
+  const retryAfterMs = askedWaitMs(error);
+  const errorMessage = describeError(error);
+  if (retryAfterMs === undefined) return { status: "retryable", errorCode, errorMessage };
+  return {
+    status: "retryable",
+    errorCode,
+    errorMessage: `${errorMessage} (Retry-After: ${Math.ceil(retryAfterMs / 1000)} s)`,
+    retryAfterMs,
+  };
+}
+
 /** The errors that mean "a response arrived and cannot be used": a JSON parse failure, and MMSP's own stream errors. */
 const UNUSABLE_RESPONSE_ERRORS: ReadonlySet<string> = new Set([
   "SyntaxError",
@@ -766,6 +780,7 @@ export function isFatalProviderRejection(error: unknown): boolean {
 export class GenerativeModel implements LLMInterface {
   private client: AutoLLMClient;
   private readonly clientOptions: Omit<AutoLLMClientOptions, "apiKey">;
+  private readonly callerRetries: boolean;
   private currentApiKey: string | undefined;
   private readonly resolveApiKey: (() => Promise<string | undefined>) | undefined;
   private readonly uniConfig: UniConfig;
@@ -847,13 +862,8 @@ export class GenerativeModel implements LLMInterface {
     this.resolveApiKey = config.resolveApiKey;
     // MMSP refuses a keyless base URL its client's environment key may not go to here, at
     // construction; newAutoLLMClient words that refusal as a ModelCredentialError.
-    this.client = newAutoLLMClient(
-      {
-        ...this.clientOptions,
-        ...(this.currentApiKey !== undefined ? { apiKey: this.currentApiKey } : {}),
-      },
-      config.modelId,
-    );
+    this.callerRetries = config.callerRetries === true;
+    this.client = this.newClient(this.currentApiKey);
 
     this.uniConfig = buildUniConfig(config);
     this.defaultThinkingLevel = config.thinkingLevel;
@@ -871,16 +881,21 @@ export class GenerativeModel implements LLMInterface {
     this.lastRequestTotal = this.baseInputTokens;
   }
 
+  private newClient(apiKey: string | undefined): AutoLLMClient {
+    const client = newAutoLLMClient(
+      { ...this.clientOptions, ...(apiKey !== undefined ? { apiKey } : {}) },
+      this.clientOptions.model,
+    );
+    return this.callerRetries ? withoutOwnRetries(client) : client;
+  }
+
   /** Swap a rotated credential into MMSP without losing its stateful conversation. */
   private async refreshApiKey(): Promise<void> {
     if (this.resolveApiKey === undefined) return;
     const nextApiKey = await this.resolveApiKey();
     if (nextApiKey === undefined || nextApiKey === this.currentApiKey) return;
     const history = this.client.getHistory();
-    const next = newAutoLLMClient(
-      { ...this.clientOptions, apiKey: nextApiKey },
-      this.clientOptions.model,
-    );
+    const next = this.newClient(nextApiKey);
     if (history.length > 0) next.setHistory(history);
     this.client = next;
     this.currentApiKey = nextApiKey;
@@ -1179,17 +1194,13 @@ export class GenerativeModel implements LLMInterface {
         // like a transport drop — the ladder may well outlast a burst — but classified
         // apart, because a host that has somewhere else to run the Session can tell the two
         // apart and move it.
-        outcome = {
-          status: "retryable",
-          errorCode: "rate_limited",
-          errorMessage: describeError(error),
-        };
+        outcome = transientFailure("rate_limited", error);
       } else {
         // Everything else — network/transport drops, 5xx, and anything unclassifiable —
         // retries on the engine's ladder. The detail rides on the outcome so observability
         // (request_end -> the Cost center's errors panel) shows the real reason behind a
         // retried request.
-        outcome = { status: "retryable", errorCode: "network", errorMessage: describeError(error) };
+        outcome = transientFailure("network", error);
       }
     } finally {
       clearTimer();

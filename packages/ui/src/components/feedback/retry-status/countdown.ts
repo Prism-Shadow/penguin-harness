@@ -11,8 +11,11 @@ export function countdownSeconds(
   return Math.max(0, Math.ceil((targetMs - nowMs) / 1000));
 }
 
-/** A number no countdown sentence holds by itself: where it lands is where the seconds go. */
-const PROBE = 987_654_321;
+/**
+ * What no countdown sentence holds by itself: where it lands is where the seconds go. Not a large
+ * number, which a sentence that counts a long wait in minutes would turn into another.
+ */
+const PROBE = NaN;
 
 /**
  * The caller's countdown sentence around its seconds: the words before them and after them, so the
