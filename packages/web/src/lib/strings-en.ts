@@ -5513,10 +5513,14 @@ Example: Optimize the current app's interface so complete beginners with no tech
       `A message can carry at most ${max} files; ${dropped} more were not attached.`,
     newChatDefaultsWaiting:
       "Reading the Project's new chat defaults. The message goes out right after.",
+    newChatModelsWaiting: "Reading the Project's models. The message goes out right after.",
+    newChatAgentWaiting: "Reading the list of Agents. The message goes out right after.",
     newChatDefaultsFailed:
       "The Project's new chat defaults could not be read. No message is sent until they are.",
     /** Toast on send while an attachment is still being processed or uploaded. */
     attachmentsPending: "Attachments are still processing or uploading; send once they finish.",
+    /** Toast: the page was left while such a message waited, so it was not sent. */
+    notSentIsDraft: "Your message was not sent. It is saved as a draft.",
     /** Toast on send while an attachment stopped on an error. */
     attachmentsFailed: "Some attachments did not upload; retry or remove them before sending.",
     /** A staged tile's state, for its hint and accessible name. */

@@ -217,6 +217,7 @@ import {
 import { isStopAction, midRunAction } from "./composer-send";
 import { composerNotice } from "./composer-notice";
 import { useComposerAutoFocus } from "./composer-autofocus";
+import { useSending, type ComposerBox, type Sending } from "./on-its-way";
 import { RefusedHandoffNotice } from "./refused-handoff-notice";
 import { FileDropZone } from "./drop-zone";
 import { ContextGauge } from "./context-gauge";
@@ -713,6 +714,8 @@ export function ChatInput({
   sandbox,
   onChangePermission,
   modeSaving,
+  modelsPending = false,
+  box = null,
   autoFocus,
   agents,
   agentsMachineId = null,
@@ -942,6 +945,13 @@ export function ChatInput({
   /** Saves a preset's approval mode and sandbox together; a returned promise keeps the permission button's pick on screen until the save settles. */
   onChangePermission: (pick: PermissionPick) => void | Promise<unknown>;
   modeSaving: boolean;
+  /** The models are not in yet. Send is offered all the same: `beforeSend` waits for them. */
+  modelsPending?: boolean;
+  /**
+   * This composer, for the parent that stores its draft (on-its-way.ts). That parent also takes a
+   * sent message's words out of the stored draft; without one, `onTextChange` is told what stays.
+   */
+  box?: ComposerBox | null;
   /** Take the keyboard each time the composer comes on screen, under the rules of composer-autofocus.ts. */
   autoFocus?: boolean;
   /** Agent list of the current Project: the `/agent` command's candidates (without any, the command isn't offered). */
@@ -997,7 +1007,8 @@ export function ChatInput({
    * Callback when the user edits the text body (including paths that rewrite the text such as
    * running a slash command); the clear after a successful send does **not** call back — at
    * that point the parent has already cleared the draft cache entirely, and calling back would
-   * resurrect it.
+   * resurrect it. Words typed while the message was on its way stay; they are called back only
+   * without a {@link box}, whose parent keeps them itself.
    */
   onTextChange?: (text: string) => void;
   /**
@@ -1106,6 +1117,19 @@ export function ChatInput({
   // Takes the keyboard each time the composer comes on screen, not only when it mounts: see
   // composer-autofocus.ts for why the textarea's own `autoFocus` never fired for a Session.
   useComposerAutoFocus(textareaRef, autoFocus === true);
+  // The page can have been taken down and opened again with its message still on its way: the box
+  // then shows that message, and gives it up once it has gone.
+  const { waits, begin } = useSending(box, text, textareaRef, (left) => {
+    setText(left);
+    onTextChange?.(left);
+    setSelectedSkills([]);
+    setSteeringSkills([]);
+    onSkillsChange?.([], []);
+    setTarget(null);
+    onHandoffTargetChange?.(null);
+    setPendingModel(null);
+    onPendingModelChange?.(null);
+  });
   // Shell-style ↑/↓ history recall state (null = not navigating); ended by the text-mismatch effect below.
   const historyNavRef = useRef<HistoryStep["nav"]>(null);
   // Short placeholder on narrow screens: a long hint would wrap and get clipped in a single-line textarea.
@@ -1190,7 +1214,8 @@ export function ChatInput({
     !running &&
     !compacting &&
     !busy &&
-    (!onChangeModel || models?.some((m) => sameModelRef(m, modelRef))) &&
+    !waits &&
+    (!onChangeModel || modelsPending || models?.some((m) => sameModelRef(m, modelRef))) &&
     (goalOn
       ? text.trim().length > 0 &&
         attachments.length === 0 &&
@@ -1297,7 +1322,7 @@ export function ChatInput({
   // meaningful while running: an idle Session is always Send (gated by canSend above) and a
   // compacting one is always Stop (see isStopAction).
   const midRun = midRunAction({
-    sending: busy,
+    sending: busy || waits,
     goalOn,
     canSteerChannel: onSteer !== undefined,
     canQueueChannel: onQueueFollowUp !== undefined,
@@ -1937,6 +1962,13 @@ export function ChatInput({
     if (restored && !sameModelRef(restored, modelRef)) setPendingModel(restored);
   }, [models, initialPendingModelRef, modelRef, onSwitchModel, staged]);
 
+  /** Takes a message that has gone out of the box. What was typed since belongs to the next one. */
+  const clearSentText = (message: Sending) => {
+    const left = message.left();
+    setText(left);
+    if (box === null && left !== "") onTextChange?.(left);
+  };
+
   /**
    * The full normal send path (task / handoff / model switch), also the follow-up queue path
    * and the fallback target when a steer hits the completion race: assembles the [use_skills]
@@ -1960,15 +1992,17 @@ export function ChatInput({
       // No file attachments: they were already cleared when goal mode engaged (and blocked
       // from being added since), so there is nothing to carry here.
       setBusy(true);
+      const message = begin(text);
+      let ok = false;
       try {
         // Attached images ride the round-1 message (see the goalOn declaration above).
         const goalInput: TaskInputPart[] = [
           { type: "text", text: buildSkillsMessage(selectedSkills, t) },
         ];
         await appendAttachmentParts(goalInput, tray, machineId);
-        const ok = await onSend(goalInput, { budget: goalBudget! });
+        ok = await onSend(goalInput, { budget: goalBudget! });
         if (ok) {
-          setText("");
+          clearSentText(message);
           tray.clear({ consumedOn: machineId });
           setSelectedSkills([]);
           setSteeringSkills([]);
@@ -1976,6 +2010,7 @@ export function ChatInput({
         }
       } finally {
         setBusy(false);
+        message.end(ok);
         textareaRef.current?.focus();
       }
       return;
@@ -2013,9 +2048,11 @@ export function ChatInput({
     // goes where it runs.
     const destination = target ? null : machineId;
     setBusy(true);
+    const message = begin(text);
+    let ok = false;
     try {
       await appendAttachmentParts(input, tray, destination);
-      const ok = target
+      ok = target
         ? await onHandoff!(target, input)
         : switchModel
           ? await onSwitchModel!(
@@ -2025,7 +2062,7 @@ export function ChatInput({
           : await post(input, null);
       // Only clear the draft after a successful send: on failure (network / conflict / server error) keep the user's input and attachments.
       if (ok) {
-        setText("");
+        clearSentText(message);
         tray.clear({ consumedOn: destination });
         setReferences([]);
         setTarget(null);
@@ -2035,6 +2072,7 @@ export function ChatInput({
       }
     } finally {
       setBusy(false);
+      message.end(ok);
       textareaRef.current?.focus();
     }
   };
@@ -2078,6 +2116,7 @@ export function ChatInput({
         typed || (invoked.length ? S.chat.skillsAutoMessage(invoked) : ""),
       );
       setBusy(true);
+      const message = begin(text);
       let res: "queued" | "not_running" | "failed" = "failed";
       try {
         const steerImages = (await tray.imageParts(machineId)).map((p) =>
@@ -2096,12 +2135,13 @@ export function ChatInput({
           setSelectedSkills(remaining);
           setSteeringSkills([]);
           if (selectedSkills.length > 0) onSkillsChange?.(remaining, []);
-          setText("");
+          clearSentText(message);
           tray.clear({ consumedOn: machineId });
           setReferences([]);
         }
       } finally {
         setBusy(false);
+        message.end(res === "queued");
         textareaRef.current?.focus();
       }
       // Completion race: the SSE snapshot can still say running after /steer reports that the

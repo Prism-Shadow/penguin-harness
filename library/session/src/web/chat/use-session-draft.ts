@@ -26,6 +26,7 @@ import { useCallback, useEffect, useMemo, useRef } from "react";
 import type { ModelRefDto } from "@prismshadow/penguin-server/api";
 import { useAuth } from "@prismshadow/penguin-web/internal";
 import { clearDraft, loadDraft, saveDraft, sessionDraftKey, type DraftCache } from "./draft-cache";
+import { sentWords, type ComposerBox } from "./on-its-way";
 
 const SAVE_DEBOUNCE_MS = 300;
 
@@ -48,13 +49,15 @@ function writeDraft(key: string, draft: DraftCache): void {
 export function useSessionDraft(sessionId: string | null): {
   /** Initial draft value for the current session (recomputed with sessionId; consumed by ChatInput after it remounts on sessionId). */
   initial: DraftCache;
+  /** The composer that shows this draft (ChatInput's `box`); null while nothing is stored. */
+  box: ComposerBox | null;
   onTextChange: (text: string) => void;
   onHandoffTargetChange: (agentId: string | null) => void;
   /** Staged `/model` switch target change (picked/removed); like the handoff target, a discrete action writes immediately. */
   onPendingModelChange: (ref: ModelRefDto | null) => void;
   /** Selected-skills change (wired directly to ChatInput's onSkillsChange; a discrete action writes immediately). */
   onSkillsChange: (names: string[], steering?: string[]) => void;
-  /** Discard the current session's draft after a successful send. */
+  /** Takes the message `box` has sent out of the draft; what was typed since stays. */
   discard: () => void;
   /** Where the words of the message `id` are that the server handed back: in this draft, sent with it since, or neither. */
   whereIs: (id: string) => "here" | "sent" | null;
@@ -71,6 +74,7 @@ export function useSessionDraft(sessionId: string | null): {
   const userId = useAuth().user?.userId ?? null;
   const key = userId && sessionId ? sessionDraftKey(userId, sessionId) : null;
   const initial = useMemo<DraftCache>(() => (key ? loadDraft(key) : {}), [key]);
+  const box = useMemo<ComposerBox | null>(() => (key ? { draft: key } : null), [key]);
 
   const seededKey = useRef(key);
   const textRef = useRef(initial.text ?? "");
@@ -158,33 +162,49 @@ export function useSessionDraft(sessionId: string | null): {
 
   const onSkillsChange = useCallback(
     (names: string[], steering: string[] = []) => {
+      // Steering answers late too: the page may be at another conversation by now (see discard).
+      if (seededKey.current !== key) {
+        if (key) writeDraft(key, { ...loadDraft(key), skills: names, steeringSkills: steering });
+        return;
+      }
       skillsRef.current = names;
       steeringSkillsRef.current = steering;
       // Same as the handoff target: discrete action writes immediately.
       persistNow();
     },
-    [persistNow],
+    [persistNow, key],
   );
 
   const discard = useCallback(() => {
-    cancelPending();
-    // Also clear the text, the selected skills and both staged switch chips: ChatInput's
-    // clear after a successful send doesn't fire a callback (same convention as
-    // onTextChange); without this, a later flush triggered by any discrete action (a skill
-    // toggle, a staged chip) would resurrect the already-sent text or selection.
-    textRef.current = "";
-    skillsRef.current = [];
-    steeringSkillsRef.current = [];
-    handoffRef.current = null;
-    switchModelRef.current = null;
-    // A returned message that the server still offers stays named, or its words would come again.
-    if (seededKey.current === key) {
+    // The page may be at another conversation by now: what it holds is not of this one then.
+    const here = seededKey.current === key;
+    if (here) {
+      if (timer.current !== null) persistNow();
+      // Also clear the text, the selected skills and both staged switch chips: ChatInput's
+      // clear after a successful send doesn't fire a callback (same convention as
+      // onTextChange); without this, a later flush triggered by any discrete action (a skill
+      // toggle, a staged chip) would resurrect the already-sent text or selection.
+      skillsRef.current = [];
+      steeringSkillsRef.current = [];
+      handoffRef.current = null;
+      switchModelRef.current = null;
+      // A returned message that the server still offers stays named, or its words would come again.
       sentOnRef.current = [...sentOnRef.current, ...tookBackRef.current];
       tookBackRef.current = [];
     }
-    const { tookBack = [], sentOn = [] } = key ? loadDraft(key) : {};
-    if (key) writeDraft(key, { sentOn: [...sentOn, ...tookBack] });
-  }, [cancelPending, key]);
+    if (!key) return;
+    const { tookBack = [], sentOn = [], ...stored } = loadDraft(key);
+    const named = { sentOn: [...sentOn, ...tookBack] };
+    const sent = sentWords(box);
+    if (sent === null) {
+      // Other words stand there since: they stay as they are.
+      if (tookBack.length > 0) writeDraft(key, { ...stored, ...named });
+      return;
+    }
+    if (here) textRef.current = sent.left(textRef.current);
+    // From what is stored, not from this page: it may be gone, and the draft open in a new one.
+    writeDraft(key, { text: sent.left(stored.text ?? ""), ...named });
+  }, [persistNow, box, key]);
   // The stored draft too: another window of this browser may have taken it in.
   const whereIs = useCallback(
     (id: string) => {
@@ -226,6 +246,7 @@ export function useSessionDraft(sessionId: string | null): {
 
   return {
     initial,
+    box,
     onTextChange,
     onHandoffTargetChange,
     onPendingModelChange,

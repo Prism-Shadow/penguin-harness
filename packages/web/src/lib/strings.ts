@@ -5815,10 +5815,15 @@ export const zh = {
       `一条消息最多附 ${max} 个文件，另外 ${dropped} 个未添加。`,
     /** Composer's top band after Send, while the Project's new-chat defaults are still being read. */
     newChatDefaultsWaiting: "正在读取 Project 的新对话默认值，读到后自动发送。",
+    /** The same band, while the Project's models, then the Agents, are still being read. */
+    newChatModelsWaiting: "正在读取 Project 的模型，读到后自动发送。",
+    newChatAgentWaiting: "正在读取 Agent 列表，读到后自动发送。",
     /** Composer's top band once they could not be read; with a Retry button. */
     newChatDefaultsFailed: "无法读取 Project 的新对话默认值，读到之前不会发送消息。",
     /** Toast on send while an attachment is still being processed or uploaded. */
     attachmentsPending: "附件还在处理或上传，完成后再发送。",
+    /** Toast: the page was left while such a message waited, so it was not sent. */
+    notSentIsDraft: "消息没有发送，已存为草稿。",
     /** Toast on send while an attachment stopped on an error. */
     attachmentsFailed: "有附件未能上传，重试或移除后再发送。",
     /** A staged tile's state, for its hint and accessible name. */

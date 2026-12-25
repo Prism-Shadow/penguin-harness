@@ -69,6 +69,7 @@ export function useMainChatTranscript(scope: ReturnType<typeof useMainChatRoutin
   // or a refresh, discarded on successful send.
   const {
     initial: sessionDraft,
+    box: draftBox,
     onTextChange: onDraftTextChange,
     onHandoffTargetChange: onDraftHandoffChange,
     onPendingModelChange: onDraftPendingModelChange,
@@ -195,6 +196,7 @@ export function useMainChatTranscript(scope: ReturnType<typeof useMainChatRoutin
     offlineHistory,
     stream,
     sessionDraft,
+    draftBox,
     onDraftTextChange,
     onDraftHandoffChange,
     onDraftPendingModelChange,
