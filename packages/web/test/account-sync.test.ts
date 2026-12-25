@@ -22,13 +22,15 @@
  *   sign-in.
  * - New chat is one draft for every device. Words typed there on two devices, in either order, both
  *   stay when one of them sends: the account keeps the other's, and the sender's never go up over
- *   them but wait in its browser, across a reload, until those are gone. A sent message is taken out of the account, also
- *   when an answer was lost or the page was reloaded before it.
+ *   them but wait in its browser, across a reload, until those are gone. A sent message is taken
+ *   out of the account, also when an answer was lost or the page was reloaded before it. All tabs
+ *   of a browser count as one device, and a tab leaves the others' pending names in place.
  * - At sign-in the server's imported theme packs are cached beside the preferences, so the
  *   account's choice of one reads as that pack; a read that fails leaves the last list cached.
  */
 import { INITIAL_THEME_ID } from "@prismshadow/penguin-ui";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { draftMark } from "@prismshadow/penguin-server/api";
 import { syncedStorage, writeCached } from "../src/lib/account-sync/cache";
 import { accountKeyOf, cacheKeyOf, planDrafts } from "../src/lib/account-sync/drafts";
 import { BACKGROUND_IMAGE_ID_KEY, planPrefs } from "../src/lib/account-sync/prefs";
@@ -256,11 +258,14 @@ describe("New chat's draft on two devices", () => {
   let store: Storage;
 
   /** The account as the server keeps it (library/auth's user-drafts repo), and this device signed in. */
-  const signIn = async (account: typeof held = {}) => {
+  const signIn = async (
+    account: typeof held = {},
+    browser = memoryStorage({ [PREFS_IMPORTED_KEY]: "1" }),
+  ) => {
     held = account;
     fault = null;
     isOlder = false;
-    store = stubLocalStorage(memoryStorage({ [PREFS_IMPORTED_KEY]: "1" }));
+    store = stubLocalStorage(browser);
     stubFetch((req) => {
       if (req.path === "/api/me/prefs") return json({ prefs: {} });
       if (req.path !== "/api/me/drafts") return apiError(404, "not_found");
@@ -277,7 +282,8 @@ describe("New chat's draft on two devices", () => {
       const kept: string[] = [];
       for (const [key, value] of Object.entries(drafts)) {
         const text = held[key]?.text ?? "";
-        if (over[key] !== undefined && text !== "" && !over[key].includes(text)) kept.push(key);
+        if (over[key] !== undefined && text !== "" && !over[key].includes(draftMark(text)))
+          kept.push(key);
         else held = { ...held, [key]: value };
       }
       return fault === "answer" ? apiError(503, "unavailable") : json({ kept });
@@ -358,6 +364,67 @@ describe("New chat's draft on two devices", () => {
     await send();
     expect(held[KEY]).toEqual(MODEL);
     expect(store.getItem(syncPendingKey("ann"))).toBeNull();
+  });
+
+  /** Another tab of this browser: its own copy of the module over the same storage. */
+  const openTab = async () => {
+    vi.resetModules();
+    const cache = await import("../src/lib/account-sync/cache");
+    const sync = await import("../src/lib/account-sync/sync");
+    await sync.startAccountSync("ann");
+    return {
+      write: async (key: string, value: unknown) => {
+        cache.syncedStorage.setItem(key, JSON.stringify(value));
+        await sync.flushAccountSync();
+      },
+      stop: sync.stopAccountSync,
+    };
+  };
+
+  it("keeps waiting words pending when another tab saves something", async () => {
+    await signIn();
+    const tab = await openTab();
+    elsewhere("other counts the ropes");
+    await type("first asks the pilot");
+    await tab.write("penguin.chatDraft.session.ann.s1", { text: "a reply" });
+    tab.stop();
+    await reload();
+    expect(JSON.parse(store.getItem(CACHED)!)).toEqual({ text: "first asks the pilot", ...MODEL });
+  });
+
+  it("knows the words of the browser's other tabs as its own", async () => {
+    await signIn();
+    const tab = await openTab();
+    await type("hello");
+    await tab.write(CACHED, { text: "hello world" });
+    expect(held[KEY]?.text).toBe("hello world");
+    await type("hello again");
+    await tab.write(CACHED, MODEL);
+    expect(held[KEY]).toEqual(MODEL);
+    tab.stop();
+  });
+
+  it("sends nothing more once signed out, also when the answer comes later", async () => {
+    vi.useFakeTimers();
+    await signIn();
+    elsewhere("other counts the ropes");
+    const typed = type("first asks the pilot");
+    stopAccountSync();
+    await typed;
+    held = {};
+    await vi.advanceTimersByTimeAsync(2 * KEPT_RETRY_MS);
+    expect(held).toEqual({});
+  });
+
+  it("lets words that were pending before the update go up as they did then", async () => {
+    const store = memoryStorage({
+      [PREFS_IMPORTED_KEY]: "1",
+      [CACHED]: JSON.stringify({ text: "half a sentence" }),
+      [syncPendingKey("ann")]: JSON.stringify({ prefs: [], drafts: [KEY] }),
+    });
+    await signIn({ [KEY]: { text: "half" } }, store);
+    await flushAccountSync();
+    expect(held[KEY]?.text).toBe("half a sentence");
   });
 
   it("takes a sent message out of the account whatever the network did", async () => {

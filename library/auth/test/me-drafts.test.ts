@@ -20,6 +20,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   DRAFT_VALUE_MAX_CHARS,
   DRAFTS_PATCH_MAX_ENTRIES,
+  draftMark,
 } from "@prismshadow/penguin-library-workspace/drafts";
 import { DRAFTS_MAX_COUNT } from "@prismshadow/penguin-library-workspace/user-drafts";
 import type { DraftsPatchResponse, DraftsResponse } from "../src/me-routes.js";
@@ -101,7 +102,7 @@ describe("/api/me/drafts", () => {
     const write = async (value: unknown, over: string[]) => {
       const res = await ann.patch("/api/me/drafts", {
         drafts: { [chat]: value, "session:session-1": { text: "reply" } },
-        over: { [chat]: over },
+        over: { [chat]: over.map(draftMark) },
       });
       expect(res.status).toBe(200);
       return ((await res.json()) as DraftsPatchResponse).kept;

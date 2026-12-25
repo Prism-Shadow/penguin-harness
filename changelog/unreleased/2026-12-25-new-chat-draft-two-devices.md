@@ -11,4 +11,4 @@ With New chat open on two devices of one account, unsent words on one of them no
 ## Details
 
 - While the account holds another device's unsent words, what you type in New chat stays in this browser, also after a reload. It reaches your other devices within half a minute after those words are sent or removed.
-- `PATCH /api/me/drafts` takes an optional `over`, the texts a draft may be written over, and answers `200` with `{kept}`, the drafts it left as they were. It answered `204` before. A request without `over` writes every draft as before.
+- `PATCH /api/me/drafts` takes an optional `over`, marks of the words a draft may be written over, and answers `200` with `{kept}`, the drafts it left as they were. It answered `204` before. A request without `over` writes every draft as before.

@@ -15,8 +15,6 @@ export interface DraftWrite {
   key: string;
   /** The draft's JSON text; null removes it. */
   valueJson: string | null;
-  /** Written only over a draft without text or with one of these; any other stays as it is. */
-  over?: readonly string[];
   /** The Session the key names, so the draft goes with it; null when it names none. */
   sessionId: string | null;
   /** The Project the key names, so the draft goes with it; null when it names none. */
@@ -30,13 +28,12 @@ export abstract class UserDraftsStore {
   /**
    * Applies the writes together, then drops the user's least recently written drafts outside
    * them until the user holds at most `maxCount` drafts of at most `maxChars` characters in all.
-   * Returns the keys not written, because they hold other words than the write may go over.
    */
   abstract apply(
     userId: string,
     writes: readonly DraftWrite[],
     bounds: { maxCount: number; maxChars: number },
-  ): string[];
+  ): void;
   /** Every user's drafts of one Session (the Session is being deleted). */
   abstract deleteBySession(sessionId: string): void;
   /** Every user's drafts of one Project and of the Sessions indexed under it (the Project is being deleted). */
