@@ -955,6 +955,7 @@ export function CalendarEventDialog({
           <Button
             size="sm"
             variant="primary"
+            loading={busy}
             disabled={busy || !form.dirty || !valid}
             onClick={() => void onSave(draft)}
           >
@@ -963,7 +964,8 @@ export function CalendarEventDialog({
         </>
       }
     >
-      <div className="space-y-3">
+      {/* While it is written nothing can be typed: a save that lands closes the form. */}
+      <div className="space-y-3" inert={busy}>
         {event !== undefined && (
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-gray-500 dark:text-gray-400">
             {event.nextFireAt !== undefined && (
