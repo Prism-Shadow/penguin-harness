@@ -74,7 +74,7 @@ export function PatternVerification() {
           </Trace>
         </section>
       ))}
-      <Button variant="outline" size="sm" className="self-start rounded-full px-3 text-sm">
+      <Button variant="outline" size="sm" shape="pill" className="self-start">
         Run the end-to-end tests
       </Button>
     </div>

@@ -147,7 +147,7 @@ export default function CleanupReview() {
                   <Button
                     variant="link"
                     size="sm"
-                    className="ml-auto h-auto px-0"
+                    className="ml-auto"
                     onClick={() => choosable.forEach((i) => toggle(i.key, !allOn))}
                   >
                     {allOn ? t.deselectAll : t.selectAll}

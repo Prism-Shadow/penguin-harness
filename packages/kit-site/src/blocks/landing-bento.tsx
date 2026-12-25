@@ -98,7 +98,7 @@ function phrases(text: string) {
 
 function Cell({ title, text, className, children }: { title: string; text: string; className?: string; children: React.ReactNode }) {
   return (
-    <Card className={cn("gap-4 overflow-hidden md:min-h-56", className)}>
+    <Card className={cn("md:min-h-56", className)}>
       <CardHeader>
         <CardTitle>{title}</CardTitle>
         <CardDescription>{text}</CardDescription>

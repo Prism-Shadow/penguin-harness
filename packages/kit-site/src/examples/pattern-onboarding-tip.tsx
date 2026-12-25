@@ -21,7 +21,7 @@ export function PatternOnboardingTip() {
   return (
     <div className="flex min-h-40 flex-col items-center justify-end gap-3">
       <Popover open={open} onOpenChange={setOpen}>
-        <PopoverTrigger render={<Button variant="outline" size="sm" className="rounded-full" />}>
+        <PopoverTrigger render={<Button variant="outline" size="sm" shape="pill" />}>
           Plan mode
           {isNew ? <Badge variant="info">New</Badge> : null}
         </PopoverTrigger>

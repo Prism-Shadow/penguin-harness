@@ -148,7 +148,8 @@ export function TraceToolCalls() {
         <Button
           variant="outline"
           size="sm"
-          className="mt-auto self-start rounded-full px-3 text-sm"
+          shape="pill"
+          className="mt-auto self-start"
           onClick={turn.send}
         >
           Replay

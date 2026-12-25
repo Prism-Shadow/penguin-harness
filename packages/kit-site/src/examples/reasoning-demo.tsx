@@ -46,7 +46,7 @@ export function ReasoningDemo() {
       <Button
         variant="outline"
         size="sm"
-        className="rounded-full px-3 text-sm"
+        shape="pill"
         disabled={streaming}
         onClick={() => setRun((r) => r + 1)}
       >
