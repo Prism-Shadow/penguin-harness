@@ -67,6 +67,16 @@ ItemGroup
     └── ItemFooter
 ```
 
+## Group
+
+Use `ItemGroup` to group related items together. This differs from shadcn/ui: directly in a `CardContent`, the rows of a group without a frame line up with the card’s text by themselves. Such a row takes no `px-*` of its own: its padding is what the alignment counts on.
+
+### Framed List
+
+`variant="outline"` puts one frame round the list and a rule between its rows, for a section’s list or for the names a dialog lists. With a `max-h-*` class, a long list scrolls inside the frame.
+
+Set `flush` on a list without a frame that stands under a heading or a text. The rows’ words and icons then stand on that edge, and the ground under the pointer reaches out past it. Leave it off for `outline` and `muted` Items, whose own edge stands under the heading, and for a group with a border.
+
 ## A whole example
 
 ```tsx

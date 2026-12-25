@@ -404,7 +404,6 @@ export function ImportPluginTabs({
                     id={`${fieldId}-${from}-ask`}
                     size="xs"
                     variant="link"
-                    className="h-auto px-0"
                     onClick={() => askAgentWith(value)}
                   >
                     {S.plugins.importLinkAskAgent}

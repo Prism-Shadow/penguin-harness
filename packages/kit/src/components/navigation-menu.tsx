@@ -152,7 +152,7 @@ function NavigationMenuIndicator({
       )}
       {...props}
     >
-      <div className="pk-navigation-menu-indicator-arrow relative top-[60%] h-2 w-2 rotate-45" />
+      <div className="pk-navigation-menu-indicator-arrow relative top-3/5 h-2 w-2 rotate-45" />
     </NavigationMenuPrimitive.Icon>
   )
 }
