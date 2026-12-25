@@ -66,7 +66,9 @@
   color: var(--map-muted);
 }
 .ls-copy {
-  display: inline-grid;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
   margin-left: 0.75rem;
   color: var(--map-muted);
   font-size: 0.75rem;
@@ -77,13 +79,6 @@
 .ls-copy:hover {
   color: var(--map-ink);
   text-decoration-color: currentColor;
-}
-.ls-copy span,
-.map-copy span {
-  grid-area: 1 / 1;
-}
-:is(.ls-copy, .map-copy) span[aria-hidden="true"] {
-  visibility: hidden;
 }
 
 /* ---------- Repositories: the organisation at a glance, and how to begin in the core ones ---------- */

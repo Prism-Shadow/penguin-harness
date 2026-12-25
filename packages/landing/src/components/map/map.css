@@ -24,9 +24,9 @@
   --wt-g1: #b8671b;
   --wt-g2: #1d8f6a;
   --wt-g3: #8b4fd0;
-  max-width: 120rem;
+  max-width: 80rem;
   margin: 0 auto;
-  padding: 0 1.5rem 3rem;
+  padding: 0 1.5rem 6rem;
   color: var(--map-ink);
   font-size: 0.875rem;
   line-height: 1.45;
@@ -55,114 +55,79 @@
 
 /* ---------- Title ---------- */
 .map-top {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.25rem 0.875rem;
-  padding: 0.5rem 0 0.625rem;
+  padding: 3rem 0 4rem;
 }
 .map-top h1 {
-  font-size: 1.25rem;
-  font-weight: 700;
-  white-space: nowrap;
+  font-size: 2.25rem;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  line-height: 1.25;
 }
 .map-top p {
-  flex: 1;
+  margin-top: 0.75rem;
   color: var(--map-muted);
+  font-size: 1.125rem;
+  line-height: 1.6;
 }
-/* What the lines and greys mean, before one looks at them: a line of its own, or in the first. */
-.map-top .wt-legend {
-  flex: 1 0 100%;
-  order: 1;
-}
-@media (min-width: 1880px) {
-  .map-top p {
-    flex: none;
-  }
-  .map-top .wt-legend {
-    flex: 1;
-    order: 0;
-    margin-left: 1rem;
-  }
-}
-.map-search {
+.map-top > div {
   display: flex;
-  width: 11rem;
-  height: 2rem;
+  flex-wrap: wrap;
+  margin-top: 1.5rem;
+  gap: 0.75rem;
+}
+.map-top .site-search-trigger {
+  width: 24rem;
+  margin: 0;
+}
+.map-copy {
+  display: inline-flex;
+  height: 2.75rem;
   align-items: center;
   gap: 0.5rem;
-  padding: 0 0.5rem 0 0.625rem;
+  padding: 0 1.25rem;
   border: 1px solid var(--map-line-strong);
-  border-radius: 6px;
-  color: var(--map-muted);
-}
-.map-search:hover {
-  border-color: var(--map-muted);
-}
-.map-search span {
-  flex: 1;
-  text-align: left;
-}
-.map-search kbd {
-  font-size: 0.75rem;
-}
-.map-search svg {
-  width: 1rem;
-  height: 1rem;
-  flex-shrink: 0;
-}
-
-.map-copy {
-  display: grid;
-  height: 2rem;
-  flex-shrink: 0;
-  align-items: center;
-  padding: 0 0.875rem;
-  border-radius: 6px;
-  background: var(--map-ink);
-  color: var(--map-land);
+  border-radius: 8px;
+  background: var(--map-raised);
   font-weight: 500;
+  transition: background-color 150ms ease-out;
 }
 .map-copy:hover {
-  opacity: 0.88;
+  background: var(--map-tile);
+}
+.map-copy-text {
+  display: inline-grid;
+}
+.map-copy-text > span {
+  grid-area: 1 / 1;
+}
+.map-copy-text > span[aria-hidden="true"] {
+  visibility: hidden;
+}
+.map-copy svg {
+  width: 1rem;
+  height: 1rem;
 }
 
-/* ---------- The parts below the trees ---------- */
-.map-foot {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  padding-top: 0.875rem;
-  color: var(--map-muted);
-  font-size: 0.75rem;
-}
-.map-foot button {
-  margin-left: 0.875rem;
-  color: var(--map-ink);
-  text-decoration: underline;
-  text-decoration-color: var(--map-line-strong);
-  text-underline-offset: 3px;
-}
-.map-foot button:hover {
-  text-decoration-color: currentColor;
-}
+/* ---------- The parts ---------- */
 .map-part {
-  margin-top: 3.5rem;
   scroll-margin-top: 5rem;
 }
+.map-part + .map-part {
+  margin-top: 6rem;
+}
 .map-part > header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0 0.875rem;
-  margin-bottom: 0.875rem;
+  margin-bottom: 1.5rem;
 }
 .map-part > header h2 {
-  font-size: 1.125rem;
-  font-weight: 700;
+  font-size: 1.5rem;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  line-height: 2rem;
 }
 .map-part > header p {
+  margin-top: 0.25rem;
   color: var(--map-muted);
+  font-size: 1rem;
 }
 /* The number of an example's step, at the place it happens. */
 .map-mark {
@@ -176,29 +141,32 @@
 }
 
 /* ---------- The panel ---------- */
-/* It lies over the page, on the side the choice leaves free: nothing moves for it. */
-.map-side {
-  position: sticky;
-  z-index: 20;
-  top: 4.25rem;
-  height: 0;
-}
+/* An ordinary drawer at the right edge; the page beside it stays in use. */
 .map-panel {
-  position: absolute;
-  top: var(--panel-top, 0.5rem);
+  position: fixed;
+  z-index: var(--layer-dock);
+  top: 0;
   right: 0;
-  width: var(--panel-width, 22rem);
-  max-height: var(--panel-room, 70dvh);
+  bottom: 0;
+  width: min(28rem, 100%);
   overflow-y: auto;
-  border: 1px solid var(--map-line-strong);
-  border-radius: 6px;
+  outline: none;
+  border-left: 1px solid var(--map-line);
   background: var(--map-raised);
-  box-shadow: var(--map-shadow);
+  animation: map-drawer 180ms ease-out;
+  box-shadow: 0 0 2.5rem rgb(17 24 39 / 0.12);
   overscroll-behavior: contain;
 }
-.map[data-panel="left"] .map-panel {
-  right: auto;
-  left: 0;
+@keyframes map-drawer {
+  from {
+    transform: translateX(2rem);
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .map-panel {
+    animation: none;
+  }
 }
 .map-status {
   flex-shrink: 0;
@@ -211,22 +179,29 @@
   white-space: nowrap;
 }
 
-/* ---------- The panel ---------- */
 .map-detail {
-  padding: 0.875rem 1.125rem 1.5rem;
+  padding: 1rem 1.75rem 2.5rem;
 }
 .map-detail-top {
   display: flex;
+  min-height: 2.25rem;
   align-items: center;
   justify-content: space-between;
   color: var(--map-muted);
-  font-size: 0.8125rem;
+}
+.map-detail-top .map-place-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  margin-left: -0.25rem;
 }
 .map-detail-top button {
-  margin-right: -0.375rem;
-  padding: 0.375rem;
+  margin-right: -0.625rem;
+  padding: 0.625rem;
+  border-radius: 8px;
 }
 .map-detail-top button:hover {
+  background: var(--map-tile);
   color: var(--map-ink);
 }
 .map-detail-top svg {
@@ -237,25 +212,34 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.5rem;
-  margin-top: 0.25rem;
-  font-size: 1.25rem;
+  gap: 0.25rem 0.75rem;
+  margin-top: 0.75rem;
+  font-size: 1.5rem;
   font-weight: 600;
-  line-height: 1.3;
+  line-height: 2rem;
   overflow-wrap: anywhere;
 }
-.map-detail h2 svg {
-  width: 1.25rem;
-  height: 1.25rem;
+.map-detail h2 small {
+  color: var(--map-muted);
+  font-size: 0.9375rem;
+  font-weight: 400;
+}
+.map-detail h2 > svg {
+  width: 1.5rem;
+  height: 1.5rem;
   color: var(--map-muted);
 }
 .map-detail-line {
-  margin-top: 0.375rem;
-  color: var(--map-muted);
+  margin-top: 0.625rem;
+  font-size: 1.0625rem;
+  line-height: 1.6;
   text-wrap: pretty;
 }
 .map-about {
-  margin-top: 1rem;
+  margin-top: 0.75rem;
+  color: var(--map-muted);
+  font-size: 0.9375rem;
+  line-height: 1.7;
 }
 .map-about * + :is(p, ul, ol) {
   margin-top: 0.625rem;
@@ -273,13 +257,29 @@
   text-underline-offset: 2px;
 }
 .map-block {
-  margin-top: 1.25rem;
+  margin-top: 1.75rem;
+}
+.map-block h3 {
+  margin-bottom: 0.75rem;
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+/* What only a developer needs, closed until it is asked for. */
+.map-developers {
+  margin-top: 2rem;
   padding-top: 1rem;
   border-top: 1px solid var(--map-line);
 }
-.map-block h3 {
-  margin-bottom: 0.625rem;
-  font-weight: 600;
+.map-developers summary {
+  color: var(--map-muted);
+  font-weight: 500;
+  cursor: pointer;
+}
+.map-developers summary:hover {
+  color: var(--map-ink);
+}
+.map-developers .map-block {
+  margin-top: 1.25rem;
 }
 .map-facts > div {
   display: flex;
@@ -359,8 +359,9 @@
 }
 .map-parts li > span:last-child {
   display: block;
+  margin-top: 0.125rem;
   color: var(--map-muted);
-  font-size: 0.8125rem;
+  line-height: 1.6;
 }
 .map-parts .map-status {
   margin-left: 0.375rem;
@@ -471,8 +472,8 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin: 0 -1.25rem;
-  padding: 0.75rem 1.25rem;
+  margin: 0 -1.75rem;
+  padding: 0.75rem 1.75rem;
   border-top: 1px solid var(--map-line);
   background: var(--map-raised);
 }
@@ -503,36 +504,31 @@
 /* ---------- A phone ---------- */
 @media (max-width: 767px) {
   .map {
-    padding: 0 1rem 2rem;
+    padding: 0 1rem 4rem;
+  }
+  .map-top {
+    padding: 2rem 0 3rem;
+  }
+  .map-top h1 {
+    font-size: 1.875rem;
   }
   .map-top p {
-    order: 1;
-    flex-basis: 100%;
+    font-size: 1rem;
   }
-  .map-search {
-    width: auto;
-    margin-left: auto;
+  .map-top .site-search-trigger,
+  .map-copy {
+    width: 100%;
   }
-  .map-search kbd {
+  .map-top kbd {
     display: none;
   }
-  /* A sheet from below, with room under the page to scroll the last line clear of it. */
-  .map:has(.map-panel) {
-    padding-bottom: 55dvh;
+  .map-copy {
+    justify-content: center;
   }
-  .map [aria-pressed] {
-    scroll-margin-top: 7rem;
+  .map-part + .map-part {
+    margin-top: 4rem;
   }
-  .map .map-panel {
-    position: fixed;
-    top: auto;
-    right: 0;
-    bottom: 0;
-    left: 0;
-    width: auto;
-    height: 52dvh;
-    max-height: none;
-    border-width: 1px 0 0;
-    border-radius: 12px 12px 0 0;
+  .map-detail {
+    padding: 0.75rem 1.25rem 2rem;
   }
 }

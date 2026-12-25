@@ -1,0 +1,180 @@
+/** What it does: a row to a group, its name at the head, its four features beside each other. */
+.ft-group,
+.ft-examples {
+  display: grid;
+  padding: 1.75rem 0;
+  border-top: 1px solid var(--map-line);
+  grid-template-columns: 12.5rem minmax(0, 1fr);
+}
+.ft-group > header {
+  padding: 0.75rem 1.5rem 0 0;
+}
+.ft-group h3,
+.ft-examples h3 {
+  font-size: 1.125rem;
+  font-weight: 600;
+  line-height: 1.5rem;
+}
+/* The colour the group's lines have further down. */
+.ft-group h3::after {
+  display: inline-block;
+  width: 0.5rem;
+  height: 0.5rem;
+  margin-left: 0.5rem;
+  border-radius: 50%;
+  vertical-align: 0.0625rem;
+  background: var(--ft-group);
+  content: "";
+}
+.ft-group h3[data-group="0"] {
+  --ft-group: var(--wt-g0);
+}
+.ft-group h3[data-group="1"] {
+  --ft-group: var(--wt-g1);
+}
+.ft-group h3[data-group="2"] {
+  --ft-group: var(--wt-g2);
+}
+.ft-group h3[data-group="3"] {
+  --ft-group: var(--wt-g3);
+}
+.ft-group > header p {
+  margin-top: 0.5rem;
+  color: var(--map-muted);
+  text-wrap: pretty;
+}
+.ft-group > ul {
+  display: grid;
+  gap: 0.5rem;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.map .ft-tile {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  width: 100%;
+  height: 100%;
+  padding: 0.75rem;
+  border-radius: 10px;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 150ms ease-out;
+}
+.ft-tile:hover {
+  background: var(--map-tile);
+}
+.ft-tile[aria-pressed="true"] {
+  background: var(--map-hover);
+}
+.ft-name {
+  display: flex;
+  min-height: 1.5rem;
+  align-items: center;
+  gap: 0.5rem;
+}
+.ft-name svg {
+  width: 1.25rem;
+  height: 1.25rem;
+  flex-shrink: 0;
+}
+.ft-name strong {
+  font-size: 1.125rem;
+  font-weight: 600;
+  line-height: 1.5rem;
+  white-space: nowrap;
+}
+.ft-name small {
+  color: var(--map-muted);
+  font-size: 0.8125rem;
+}
+.ft-line {
+  display: block;
+  margin-top: 0.5rem;
+  font-size: 0.9375rem;
+  line-height: 1.6;
+  text-wrap: pretty;
+}
+.ft-parts {
+  display: flex;
+  flex-wrap: wrap;
+  margin-top: 0.625rem;
+  gap: 0.125rem 0.75rem;
+  color: var(--map-muted);
+  font-size: 0.8125rem;
+  line-height: 1.5rem;
+}
+.ft-parts > span {
+  white-space: nowrap;
+}
+
+/* ---------- The examples ---------- */
+.ft-examples {
+  align-items: start;
+}
+.ft-examples h3 {
+  padding: 0.75rem 1.5rem 0 0;
+}
+.ft-examples ul {
+  display: grid;
+  gap: 0.5rem;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.map .ft-examples button {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  padding: 0.75rem;
+  border-radius: 10px;
+  text-align: left;
+  cursor: pointer;
+}
+.ft-examples button:hover {
+  background: var(--map-tile);
+}
+.ft-examples strong {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-size: 0.9375rem;
+  font-weight: 500;
+}
+.ft-examples svg {
+  width: 1rem;
+  height: 1rem;
+  color: var(--map-muted);
+}
+.ft-examples span {
+  display: block;
+  margin-top: 0.25rem;
+  color: var(--map-muted);
+}
+
+@media (max-width: 1100px) {
+  .ft-group,
+  .ft-examples {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ft-group > header,
+  .ft-examples h3 {
+    padding: 0 0 0.5rem;
+  }
+  .ft-group > header p {
+    margin-top: 0.125rem;
+  }
+  .ft-group > ul,
+  .ft-examples ul {
+    margin: 0 -0.75rem;
+  }
+}
+@media (max-width: 1100px) {
+  .ft-group > ul {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 767px) {
+  .ft-group > ul,
+  .ft-examples ul {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
