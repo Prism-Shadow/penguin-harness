@@ -14,7 +14,7 @@ Import from `@prismshadow/penguin-kit`: `Sidebar`, `SidebarContent`, `SidebarFoo
 - **SidebarMenuSubButton** `size?: "md" | "sm"`, `isActive?: boolean`
 - **SidebarProvider** `defaultOpen?: boolean`, `open?: boolean`, `onOpenChange?: (open: boolean) => void`, `keyboardShortcut?: false | string`
 - **SidebarSeparator** `orientation?: "horizontal" | "vertical"`
-- **SidebarTrigger** `focusableWhenDisabled?: boolean`, `variant?: "default" | "destructive" | "field" | "ghost" | "link" | "outline" | "secondary"`, `size?: "default" | "icon" | "icon-lg" | "icon-sm" | "icon-xs" | "lg" | "sm" | "xs"`, `unchanged?: boolean`
+- **SidebarTrigger** `focusableWhenDisabled?: boolean`, `variant?: "default" | "destructive" | "field" | "ghost" | "link" | "outline" | "secondary"`, `size?: "default" | "icon" | "icon-lg" | "icon-sm" | "icon-xs" | "lg" | "sm" | "xs"`, `shape?: "default" | "pill"`, `unchanged?: boolean`
 - **SidebarResizeHandle** `onReset?: ReactEventHandler<HTMLDivElement> & (() => void)`, `min?: number`, `max?: number`, `step?: number`, `defaultWidth?: number`, `onValueChange?: (width: number) => void`, `onValueCommitted?: (width: number) => void`
 
 ## Usage

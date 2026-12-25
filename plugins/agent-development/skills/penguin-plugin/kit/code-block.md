@@ -7,7 +7,7 @@ Import from `@prismshadow/penguin-kit`: `CodeBlock`, `CodeBlockHeader`, `CodeBlo
 ## Props
 
 - **CodeBlock** `variant?: "default" | "destructive"`, `size?: "default" | "sm"`
-- **CodeBlockCopyButton** `focusableWhenDisabled?: boolean`, `value: readonly string[] & string | string`, `variant?: "default" | "destructive" | "field" | "ghost" | "link" | "outline" | "secondary"`, `size?: "default" | "icon" | "icon-lg" | "icon-sm" | "icon-xs" | "lg" | "sm" | "xs"`, `unchanged?: boolean`
+- **CodeBlockCopyButton** `focusableWhenDisabled?: boolean`, `value: readonly string[] & string | string`, `variant?: "default" | "destructive" | "field" | "ghost" | "link" | "outline" | "secondary"`, `size?: "default" | "icon" | "icon-lg" | "icon-sm" | "icon-xs" | "lg" | "sm" | "xs"`, `shape?: "default" | "pill"`, `unchanged?: boolean`
 - **CodeBlockContent** `wrap?: boolean`, `lineNumbers?: boolean`, `startLine?: number`
 - **CodeBlockLine** `variant?: "added" | "default" | "highlighted" | "removed"`
 
