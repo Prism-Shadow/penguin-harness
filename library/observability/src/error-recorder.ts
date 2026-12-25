@@ -56,7 +56,7 @@
 import { isHttpError } from "@prismshadow/penguin-library-http/errors";
 import { Component, Use } from "@prismshadow/penguin-core/kernel";
 import type { Clock } from "@prismshadow/penguin-library-http/host-ports";
-import type { Telemetry } from "../mechanisms/telemetry.js";
+import type { Telemetry } from "./telemetry.js";
 import {
   MESSAGE_MAX,
   type ErrorContext,
