@@ -124,7 +124,7 @@ export abstract class Telemetry extends Interface<{
  * The calls a measured module makes (PRFC-0008), for a Telemetry dependency that may be absent
  * (narrow trees and tests omit it): with none, or with the switch off, they just run.
  */
-import type { Telemetry, TelemetryKeys, TelemetrySampleInput } from "./telemetry.js";
+import type { TelemetrySampleInput } from "./telemetry.js";
 
 type Describe<T> = (result: T) => Pick<TelemetrySampleInput, "bytes" | "attrs">;
 
