@@ -51,6 +51,7 @@ import type {
   SessionBackgroundTasks,
   SwitchModelOpts,
   SessionSandbox,
+  ShownPermission,
   ApprovalMode,
   SessionInfo,
   SessionServerEvent,
@@ -4761,6 +4762,8 @@ export abstract class SessionServiceIface {
   ): SandboxSettings;
   /** Stores one Session's policy (`pickSandbox`'s): its next command runs under it. */
   abstract updateSandbox(sessionId: string, policy: SandboxSettings): void;
+  /** Makes a Session as strict as the page that sends to it showed it; it never loosens one. */
+  abstract holdToShown(sessionId: string, shown: ShownPermission | undefined): void;
   /**
    * Absolute path of a Session's **latest** Trace file (the current context shard);
    * undefined when no Trace exists. Costs a directory walk, so only the single-session

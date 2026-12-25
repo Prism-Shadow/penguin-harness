@@ -40,6 +40,7 @@ import {
   noteSessionSeen,
   patchSession,
   rememberSessionMachine,
+  shownPermission,
   toastApiError,
   useAgentAvatarSrc,
   useProject,
@@ -530,7 +531,11 @@ function SubagentComposer({
         ?.contextWindow
     : undefined;
 
-  const send = (text: string) => messageSubagent(sessionId, childSessionId, text);
+  const send = (text: string) =>
+    messageSubagent(sessionId, childSessionId, {
+      text,
+      noLooserThan: shownPermission({ approvalMode, sandbox }),
+    });
   const sendFailure = (err: unknown): void => {
     toastApiError(err, {
       text:
