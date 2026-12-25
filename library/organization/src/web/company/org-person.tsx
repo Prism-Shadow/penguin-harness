@@ -37,6 +37,7 @@ import {
   ItemDescription,
   ItemMedia,
   ItemTitle,
+  Link,
   MetaLine,
   MetaLineItem,
   Popover,
@@ -186,13 +187,13 @@ export function OrgPerson({
               <DescriptionListTerm>{chart.workingOn}</DescriptionListTerm>
               {tickets.map((t) => (
                 <DescriptionListDetails key={t.ticketId}>
-                  <Button
-                    variant="link"
-                    className="h-auto px-0"
+                  <Link
+                    variant="standalone"
+                    render={<button type="button" />}
                     onClick={pick(() => onOpenTicket(t.ticketId))}
                   >
                     {t.title}
-                  </Button>
+                  </Link>
                 </DescriptionListDetails>
               ))}
             </DescriptionListItem>

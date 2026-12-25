@@ -40,6 +40,7 @@ import {
   Empty,
   EmptyHeader,
   EmptyTitle,
+  Link,
   OrgChart,
   Section,
   SectionContent,
@@ -322,13 +323,12 @@ export function OrgChartPage() {
       {chart.employees.length === 1 && ceo !== undefined && (
         <p className="mt-4 text-center text-sm text-muted-foreground">
           {S.company.chart.onlyCeo}{" "}
-          <Button
-            variant="link"
-            className="h-auto px-0"
+          <Link
+            render={<button type="button" />}
             onClick={() => setHireFor({ manager: ceo, choose: false })}
           >
             {S.company.chart.hireFirst}
-          </Button>
+          </Link>
         </p>
       )}
       {detached.length > 0 && (
