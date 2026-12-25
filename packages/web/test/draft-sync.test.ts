@@ -8,6 +8,8 @@
  *   an earlier version had yet to save is joined to it, however late the account can be read.
  * - Given a message that was accepted while the save of its draft was still on its way, its words do
  *   not come back when that save comes and the page is loaded again; what was typed since stays.
+ * - Given words typed right behind a message, without a space, none of its last word stays with
+ *   them, and nothing of them where the page has taken them along.
  * - Given a message too large for a draft of the account, and its page gone before the answer, the
  *   next page asks the server for it: taken, its words leave the box; not taken, they stay.
  * - Given New chat pressed while a message is on its way, and the page gone before the answer, the
@@ -172,6 +174,23 @@ describe("the drafts of a browser and the account's", () => {
     await reload();
     expect(cached()).toMatchObject({ text: "and more" });
     expect(held()).toMatchObject({ [KEY]: { text: "and more" } });
+  });
+
+  it("leaves nothing of what was typed right behind a message and has gone along", async () => {
+    await reload();
+    type("hello");
+    await flushAccountSync();
+    type("helloand mo");
+    const leaving = leaveDraft(CACHE, "hello");
+    const query = new URLSearchParams(await leaving.saved);
+    const [browser, name] = [query.get("browser")!, query.get("try")!];
+    account.sent("ann", { key: KEY, browser, try: name });
+    expect(held()).toMatchObject({ [KEY]: { text: "and mo" } });
+    // The page goes to the conversation, with all that its box holds.
+    syncedStorage.removeItem(CACHE);
+    leaving.end();
+    await flushAccountSync();
+    expect([cached(), held()[KEY]]).toEqual([null, undefined]);
   });
 
   it.each([true, false])(
@@ -411,6 +430,22 @@ describe("a box and the draft stored for it", () => {
     const left = one.save({ id: "a", text: "fix the bug and more" }, show);
     expect(left).toMatchObject({ id: expect.any(String), text: "and more" });
     expect(left!.id).not.toBe("a");
+  });
+
+  it("keeps what was typed right behind a message once, when only that has gone", () => {
+    box("");
+    const sending = { sentAt: "2026-12-24", text: "fix the bug" };
+    const write = (draft: object) => void (stored = JSON.stringify(draft));
+    const was = { id: "a", text: "fix the bugand th", sending };
+    const one = new BoxDraft<{ id?: string; text?: string }>({ read: () => stored, write }, was);
+    let caret = 0;
+    const place = (text: string, at: (caret: number) => number) => {
+      [shown, caret] = [text, at("fix the bugand the te".length)];
+      return true;
+    };
+    stored = '{"id":"b","text":"and th"}';
+    one.save({ ...was, text: "fix the bugand the tests" }, place);
+    expect([shown, text(), caret]).toEqual(["and the tests", "and the tests", "and the te".length]);
   });
 
   it("does not put the words back into the mark of a message once they are out", () => {

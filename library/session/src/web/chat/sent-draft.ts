@@ -295,15 +295,15 @@ export function notePosted(
 
 /**
  * Takes a sent message out of the stored draft it was written in (storedSent). What was written
- * after it stays, but for what went along: all that its box `held`. An entry with nothing left goes,
- * and the slot keeps its model alone. False when no stored draft holds it.
+ * after it stays, but for what went along: all of its box, which last `saved` this text. An entry
+ * with nothing left goes, and the slot keeps its model alone. False when no stored draft holds it.
  */
 export function takeSentFromDraft(
   userId: string,
   projectId: string,
   draftId: string | undefined,
   sent: Sent,
-  { held, storage }: { held?: string; storage?: DraftStorage } = {},
+  { saved, storage }: { saved?: string; storage?: DraftStorage } = {},
 ): boolean {
   const stored = storedSent(userId, projectId, draftId, sent, storage);
   if (stored === null) return false;
@@ -313,7 +313,7 @@ export function takeSentFromDraft(
   // The account can have taken the words out by now, as the mark says. And another window can have
   // written beside them, which this box has not shown yet.
   const text =
-    held === undefined ? textAfterSend(before, mark!) : joinText(held, before, "").text.trim();
+    saved === undefined ? textAfterSend(before, mark!) : joinText(saved, before, "").text.trim();
   const key = draftKey(userId, projectId);
   if (text.trim() !== "") {
     const more = skills?.filter((name) => !sent.skills?.includes(name)) ?? [];

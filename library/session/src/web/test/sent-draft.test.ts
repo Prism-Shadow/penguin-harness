@@ -58,10 +58,10 @@ const write = (text: string, sending = false) =>
     storage,
   );
 const parked = () => findDraftSession(USER, PROJECT, () => true, storage);
-/** The message has gone; `held` is all that its box held by then, and went along. */
-const take = (held?: string) =>
+/** The message has gone, and all of its box along, which last `saved` this. */
+const take = (saved?: string) =>
   takeSentFromDraft(USER, PROJECT, undefined, sent, {
-    ...(held === undefined ? {} : { held }),
+    ...(saved === undefined ? {} : { saved }),
     storage,
   });
 

@@ -34,7 +34,7 @@ import type {
   UserDraftsStore,
 } from "@prismshadow/penguin-library-auth";
 import type { DraftAt, DraftSave, DraftSaved, DraftSend, DraftState } from "./drafts.js";
-import { joinText, joinUnknown } from "./join-text.js";
+import { behindMessage, joinText, joinUnknown } from "./join-text.js";
 import {
   DRAFTS_MAX_COUNT,
   DRAFTS_MAX_TOTAL_CHARS,
@@ -252,8 +252,10 @@ class AccountDrafts {
     if (message !== undefined && message.text === undefined) return;
     // Another draft can say the same words again, and is none of the message's business.
     const isThere = message !== undefined && message.id === boxOf(key, now.value).id;
+    const rest = (text: string) =>
+      joinText(message!.text!, behindMessage(text, message!.text!), "");
     const value = isThere
-      ? restOf(key, now.value, joinText(message.text!, textOf(key, now.value), "").text.trim())
+      ? restOf(key, now.value, rest(textOf(key, now.value)).text.trim())
       : now.value;
     // The state counts up in any case. Is the save not here yet, the page takes the words out, and
     // what it saved before must not bring them back.

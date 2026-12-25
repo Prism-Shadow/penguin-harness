@@ -237,6 +237,12 @@ describe("who may write over what", () => {
     expect((await read()).drafts[CHAT]).toEqual(box("hello again"));
   });
 
+  it("leaves what was typed right behind a message without its last word", async () => {
+    await save(CHAT, box("hello worldand more"), null, { name: "m1", message: "hello world" });
+    sent({ key: CHAT, browser: "laptop", try: "m1" });
+    expect((await read()).drafts[CHAT]).toMatchObject({ text: "and more" });
+  });
+
   it("keeps what others wrote into the draft while its message was on its way", async () => {
     const mine = await save("session:s", box("hello world"), null, {
       name: "m1",
