@@ -1,0 +1,339 @@
+/**
+ * How it runs. The drawing's places are in plan.ts, in pixels; here is how things look. One accent:
+ * the chosen route. What it does not use is faint.
+ */
+.runs {
+  container-type: inline-size;
+  --runs-accent: var(--map-lit);
+  --runs-tint: color-mix(in srgb, var(--map-lit) 5%, var(--map-land));
+  --runs-off: 0.32;
+  --runs-off-line: 0.18;
+  color: var(--map-ink);
+}
+
+/* A thin light line on dark is harder to see than its counterpart. */
+:root.dark .runs {
+  --runs-off-line: 0.28;
+}
+
+/* ---------- Drawing and steps ---------- */
+.runs-views {
+  display: grid;
+}
+.runs-views > * {
+  min-width: 0;
+  grid-area: 1 / 1;
+}
+/* Every route takes the room of the longest. */
+.runs-room {
+  visibility: hidden;
+}
+.runs-body {
+  padding: 1.75rem 1.5rem;
+  border: 1px solid var(--map-line);
+  border-radius: 16px;
+  background: var(--map-raised);
+  display: grid;
+  align-content: start;
+  justify-items: center;
+  gap: 1.5rem;
+}
+.runs-picture {
+  max-width: 100%;
+}
+/* On a phone what is below is out of sight, and the room would only be a hole. */
+@media (max-width: 767px) {
+  .runs-room {
+    display: none;
+  }
+  /* The drawing takes the width a small phone has. */
+  .runs-body {
+    padding: 1.25rem 0.25rem;
+  }
+}
+.runs-wide {
+  display: none;
+}
+@container (min-width: 750px) {
+  .runs-body {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: start;
+    gap: 2rem;
+  }
+}
+@container (min-width: 900px) {
+  .runs-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .runs-wide {
+    display: block;
+  }
+  .runs-narrow {
+    display: none;
+  }
+  .runs-steps {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    column-gap: 2rem;
+  }
+}
+@container (min-width: 1190px) {
+  .runs-body {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .runs-steps {
+    display: block;
+    padding-top: 1rem;
+  }
+}
+
+.runs-drawing {
+  position: relative;
+  flex-shrink: 0;
+}
+.runs-drawing > * {
+  position: absolute;
+}
+.runs-drawing [data-state] {
+  transition:
+    opacity 200ms ease-out,
+    background-color 200ms ease-out,
+    border-color 200ms ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .runs-drawing [data-state] {
+    transition: none;
+  }
+}
+.runs-drawing [data-state="off"] {
+  opacity: var(--runs-off);
+}
+/* Lines and rings step back further than names, which have to be read. */
+.runs-lines [data-state="off"] {
+  opacity: var(--runs-off-line);
+}
+/* Only with a mouse: on a phone the colour would stay after a tap. */
+@media (hover: hover) {
+  .runs-drawing button:not(:disabled, .runs-number):hover {
+    color: var(--runs-accent);
+  }
+}
+
+.runs-computer {
+  border: 1px solid color-mix(in srgb, var(--runs-accent) 45%, transparent);
+  border-radius: 16px;
+  background: var(--runs-tint);
+}
+.runs-computer-name {
+  position: absolute;
+  top: 0.625rem;
+  left: 0.875rem;
+  display: flex;
+  gap: 0.375rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.35;
+  text-align: left;
+  white-space: nowrap;
+}
+.runs-computer-name svg {
+  width: 1.125rem;
+  height: 1.125rem;
+}
+.runs-computer-name small {
+  display: block;
+  margin-top: 0.125rem;
+  font-weight: 400;
+}
+.runs-box {
+  border: 1px solid var(--map-line-strong);
+  border-radius: 12px;
+  background: var(--map-land);
+}
+.runs-box[data-state="on"] {
+  border-color: var(--map-muted);
+}
+.runs-box button:not(.runs-number) {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  align-items: center;
+  justify-content: center;
+  gap: 0.625rem;
+  text-align: left;
+}
+.runs-box svg {
+  width: 1.375rem;
+  height: 1.375rem;
+  flex-shrink: 0;
+}
+.runs-box b,
+.runs-box small {
+  display: block;
+  white-space: nowrap;
+}
+.runs-box b {
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.35;
+}
+.runs-drawing small {
+  color: var(--map-muted);
+  font-size: 0.75rem;
+  line-height: 1.35;
+}
+/* On the upper edge, where no line ends. */
+.runs-box .runs-number {
+  position: absolute;
+  top: -0.75rem;
+  left: 0.875rem;
+}
+
+/* ---------- The Agent and its circle ---------- */
+.runs-agent {
+  border-radius: 50%;
+  background: var(--map-land);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--runs-accent) 35%, transparent);
+}
+.runs-agent > svg {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.runs-agent circle {
+  fill: none;
+  stroke: var(--runs-accent);
+  stroke-width: 2.5;
+}
+.runs-agent path {
+  fill: var(--runs-accent);
+  stroke: var(--runs-accent);
+  stroke-linejoin: round;
+  stroke-width: 3;
+}
+.runs-agent p {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding-bottom: 0.75rem;
+}
+.runs-agent p b {
+  font-size: 1.0625rem;
+  font-weight: 650;
+}
+.runs-station {
+  position: absolute;
+  display: flex;
+  height: 2rem;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0 0.75rem;
+  border: 1px solid var(--runs-accent);
+  border-radius: 1rem;
+  background: var(--map-land);
+  font-size: 0.875rem;
+  font-weight: 600;
+  transform: translate(-50%, -50%);
+  white-space: nowrap;
+}
+.runs-station:has(.runs-number) {
+  padding-left: 0.3125rem;
+}
+
+/* ---------- Lines and numbers ---------- */
+.runs-lines {
+  overflow: visible;
+  pointer-events: none;
+}
+.runs-way {
+  fill: none;
+  stroke: var(--map-muted);
+  stroke-width: 1.5;
+}
+.runs-head {
+  fill: var(--map-muted);
+}
+[data-state="on"] > .runs-way {
+  stroke: var(--runs-accent);
+  stroke-width: 2.25;
+}
+[data-state="on"] > .runs-head {
+  fill: var(--runs-accent);
+}
+.runs-number {
+  display: grid;
+  width: 1.375rem;
+  height: 1.375rem;
+  flex-shrink: 0;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--runs-accent);
+  color: var(--map-land);
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  line-height: 1;
+}
+.runs-drawing .runs-number:is([data-pointed], [data-opened]) {
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--runs-accent) 25%, transparent);
+}
+.runs-marks .runs-number {
+  position: absolute;
+  box-shadow: 0 0 0 3px var(--map-land);
+  transform: translate(-50%, -50%);
+}
+
+/* ---------- The steps ---------- */
+.runs-told {
+  width: 100%;
+}
+.runs-steps button {
+  display: grid;
+  width: 100%;
+  padding: 0.625rem;
+  border-radius: 8px;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 0.75rem;
+  text-align: left;
+}
+.runs-steps button:is(:hover, [data-pointed]) {
+  background: var(--map-tile);
+}
+.runs-steps li {
+  border-radius: 8px;
+}
+.runs-steps li:has(> [aria-expanded="true"]) {
+  background: var(--map-tile);
+}
+.runs-more {
+  padding: 0 0.625rem 0.875rem 2.75rem;
+  font-size: 0.875rem;
+}
+.runs-more .map-about {
+  margin-top: 0;
+  font-size: 0.875rem;
+}
+.runs-more .map-names {
+  margin-top: 0.625rem;
+}
+.runs-more .map-developers {
+  margin-top: 0.625rem;
+  padding-top: 0;
+  border: 0;
+}
+.runs-more .map-code {
+  margin-top: 0.5rem;
+}
+.runs-steps button > b {
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.375rem;
+}
+.runs-line {
+  margin-bottom: 0.5rem;
+  text-wrap: pretty;
+}

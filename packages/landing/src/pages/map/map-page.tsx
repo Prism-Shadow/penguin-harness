@@ -1,22 +1,255 @@
-/** The Harness Map (/map and every place under it), a chunk of its own (see router.tsx). */
-import { useSiteLocale } from "@prismshadow/penguin-ui/site";
+/**
+ * The Harness Map (/map and every place under it), a chunk of its own (see router.tsx): one page
+ * of trees and drawings, and the chosen place's details over the side it leaves free. The address
+ * is the state (lib/map/address.ts); this component reads it, loads what it needs, and turns what
+ * the reader does into addresses.
+ */
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { MouseEvent, ReactNode } from "react";
+import { Link, useLocation, useNavigate } from "react-router";
+import {
+  SiteSearchButton,
+  SiteSearchDialog,
+  currentSearchShortcutLabel,
+  useSearchHotkey,
+  useSiteLocale,
+} from "@prismshadow/penguin-ui/site";
+import type { SiteSearchResult } from "@prismshadow/penguin-ui/site";
+import type { AtlasIndex } from "../../../../docs/map/src/types";
+import { CopyButton } from "../../components/map/copy-button";
+import { Drawer } from "../../components/map/drawer";
+import { Features } from "../../components/map/features/features";
+import { Know } from "../../components/map/know";
+import { DetailPanel, ItemPanel } from "../../components/map/panel";
+import { Runs } from "../../components/map/runs/runs";
+import { MapStateContext } from "../../components/map/state";
+import type { MapState } from "../../components/map/state";
+import { Structure } from "../../components/map/structure/structure";
+import { TakePart } from "../../components/map/take-part/take-part";
+import { NeonBackground } from "../../components/neon-bg";
 import { useDocumentMeta } from "../../lib/document-meta";
-import { world } from "../../lib/map/data";
+import { readAddress, writeAddress } from "../../lib/map/address";
+import { loadIndex, world } from "../../lib/map/data";
+import { MAP_ITEMS } from "../../lib/map/items";
+import { untilMoved } from "../../lib/map/in-sight";
+import { routeOf } from "../../lib/map/runs";
+import { findPlaces, matchRanges } from "../../lib/map/search";
+import { threadOf } from "../../lib/map/thread";
 import { S } from "../../lib/strings";
+import "../../components/map/map.css";
+
+// Kept for the visit: switching the language remounts the page.
+let index: AtlasIndex | null = null;
+
+interface PlaceResult extends SiteSearchResult {
+  id: string;
+}
+
+type PartName = "features" | "runs" | "structure" | "takePart" | "know";
+
+function Part({ name, children }: { name: PartName; children: ReactNode }) {
+  return (
+    <section id={name} className="map-part" aria-labelledby={`map-${name}`}>
+      <h2 id={`map-${name}`}>{S.map[name].title}</h2>
+      {children}
+    </section>
+  );
+}
 
 export function MapPage() {
   const { locale } = useSiteLocale();
-  useDocumentMeta(S.map.title, S.map.description);
+  const location = useLocation();
+  const navigate = useNavigate();
+  const address = useMemo(
+    () => readAddress(location.pathname, location.search),
+    [location.pathname, location.search],
+  );
+
+  const [atlas, setAtlas] = useState(index);
+  useEffect(() => {
+    if (atlas) return;
+    // A chunk that fails to load reloads the page (main.tsx): nothing to handle here.
+    loadIndex().then(
+      (loaded) => setAtlas((index = loaded)),
+      () => undefined,
+    );
+  }, [atlas]);
+  const nodes = useMemo(
+    () => new Map((atlas?.nodes ?? world.nodes).map((node) => [node.id, node])),
+    [atlas],
+  );
+
+  // ---- what the address names --------------------------------------------------------------
+  const node = address.id === null ? undefined : nodes.get(address.id);
+  const item = address.at === null ? undefined : MAP_ITEMS[address.at];
+  const selected = node?.id ?? (item ? address.at : null);
+  /** A step of part 2 opens where it stands, not in the drawer. */
+  const inPlace = routeOf(address.at) !== undefined;
+  useEffect(() => {
+    if (!atlas || address.id === null || node) return;
+    // A place that has gone: the nearest one its address still names.
+    let id = address.id;
+    while (id.includes("/") && !nodes.has(id)) id = id.slice(0, id.lastIndexOf("/"));
+    void navigate(writeAddress({ id: nodes.has(id) ? id : null }), { replace: true });
+  }, [atlas, address.id, node, nodes, navigate]);
+  const thread = useMemo(
+    () => (node ? threadOf(node.id, nodes, atlas?.edges ?? []) : new Set<string>()),
+    [atlas, node, nodes],
+  );
+
+  const goTo = useCallback((to: string) => void navigate(to), [navigate]);
+  const clear = useCallback(() => goTo(writeAddress({})), [goTo]);
+  const choose = useCallback(
+    (id: string | null) =>
+      goTo(writeAddress(id === null ? {} : id in MAP_ITEMS ? { at: id } : { id })),
+    [goTo],
+  );
+  const state = useMemo(
+    (): MapState => ({
+      nodes,
+      selected,
+      toggle: (id) => choose(id === selected ? null : id),
+    }),
+    [nodes, selected, choose],
+  );
+
+  // ---- keeping the choice in sight ---------------------------------------------------------
+  const root = useRef<HTMLDivElement>(null);
+  const still = location.state?.still === true;
+  useEffect(() => {
+    if (selected === null || still) return;
+    const chosen = inPlace ? '.runs-steps [aria-expanded="true"]' : '[aria-pressed="true"]';
+    const reveal = () => {
+      const boxes = [...root.current!.querySelectorAll<HTMLElement>(chosen)].filter(
+        (box) => box.getClientRects().length > 0,
+      );
+      const seen = boxes.some((box) => {
+        const { top, bottom } = box.getBoundingClientRect();
+        return top >= 64 && bottom <= window.innerHeight;
+      });
+      if (!seen) boxes[0]?.scrollIntoView({ block: "center", behavior: "smooth" });
+    };
+    return untilMoved(root.current!, reveal);
+  }, [selected, inPlace, still, atlas]);
+
+  // ---- search ------------------------------------------------------------------------------
+  const [searching, setSearching] = useState(false);
+  const returnFocus = useRef<HTMLElement | null>(null);
+  const openSearch = useCallback(() => {
+    returnFocus.current = document.activeElement as HTMLElement | null;
+    setSearching(true);
+  }, []);
+  useSearchHotkey(searching, openSearch);
+  const search = useCallback(
+    (query: string): PlaceResult[] =>
+      findPlaces(nodes, query).map(({ id }) => {
+        const found = nodes.get(id)!;
+        const holders: string[] = [];
+        for (let at = found.parent; at !== null; at = nodes.get(at)?.parent ?? null)
+          holders.unshift(nodes.get(at)?.title[locale] ?? at);
+        return {
+          key: id,
+          id,
+          title: found.title[locale],
+          context: holders.join(" / "),
+          snippet: found.line[locale],
+        };
+      }),
+    [nodes, locale],
+  );
+
+  useDocumentMeta(
+    node ? `${node.title[locale]} | ${S.map.title}` : S.map.title,
+    node ? node.line[locale] : S.map.description,
+  );
+
+  const onClick = (event: MouseEvent) => {
+    const on = event.target as Element;
+    if (
+      selected !== null &&
+      !inPlace &&
+      !on.closest("a, button, input, label, summary, code, pre, aside, [role=dialog]")
+    )
+      clear();
+  };
+
   return (
-    <section className="mx-auto max-w-5xl px-4 py-16">
-      <h1 className="text-3xl font-semibold">{S.map.title}</h1>
-      <ul className="mt-8">
-        {world.nodes
-          .filter((node) => node.parent === null)
-          .map((node) => (
-            <li key={node.id}>{node.title[locale]}</li>
-          ))}
-      </ul>
-    </section>
+    <MapStateContext.Provider value={state}>
+      <div ref={root} className="map site-ui" onClick={onClick}>
+        <header className="map-top">
+          {/* The light the site's other pages stand in, here behind the head alone. */}
+          <div className="map-ground">
+            <NeonBackground />
+          </div>
+          <h1>{S.map.title}</h1>
+          <p>{S.map.lead}</p>
+          <div className="map-tools">
+            <SiteSearchButton
+              label={S.map.search.button}
+              shortcut={currentSearchShortcutLabel()}
+              onOpen={openSearch}
+            />
+            <CopyButton
+              className="map-copy"
+              label={S.map.setup}
+              text={atlas?.repositories?.setupPrompt[locale] ?? null}
+            />
+            <Link className="map-download" to="/download/">
+              {S.map.download}
+            </Link>
+          </div>
+        </header>
+        <Part name="features">
+          <Features />
+        </Part>
+        <Part name="runs">
+          <Runs nodes={nodes} selected={selected} onSelect={choose} />
+        </Part>
+        <Part name="structure">
+          <Structure repositories={atlas?.repositories ?? null} />
+        </Part>
+        <Part name="takePart">
+          <TakePart
+            guide={atlas?.guide ?? []}
+            prompt={atlas?.repositories?.setupPrompt[locale] ?? null}
+          />
+        </Part>
+        <Part name="know">
+          <Know />
+        </Part>
+        {selected !== null && !inPlace && (
+          <Drawer escape={!searching} onClose={clear}>
+            {node ? (
+              <DetailPanel
+                key={node.id}
+                node={node}
+                nodes={nodes}
+                thread={thread}
+                locale={locale}
+                onClose={clear}
+              />
+            ) : (
+              <ItemPanel
+                key={selected}
+                item={item!}
+                kind={S.map.item}
+                nodes={nodes}
+                locale={locale}
+                onClose={clear}
+              />
+            )}
+          </Drawer>
+        )}
+        <SiteSearchDialog<PlaceResult>
+          open={searching}
+          onClose={() => setSearching(false)}
+          returnFocusRef={returnFocus}
+          search={search}
+          highlight={matchRanges}
+          onSelect={({ id }) => goTo(writeAddress({ id }))}
+          labels={S.map.search}
+        />
+      </div>
+    </MapStateContext.Provider>
   );
 }

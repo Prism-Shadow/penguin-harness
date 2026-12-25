@@ -15,7 +15,7 @@ export interface Text {
   en: string;
 }
 
-/** `planned` places are drawn dashed, and only with the "Planned" switch on. */
+/** `planned` places are drawn dashed, and only with "Planned" checked. */
 export type Status = "shipped" | "experimental" | "planned";
 
 /** The world's eight regions, top to bottom. A region's id is the first segment of every id in it. */
@@ -122,7 +122,7 @@ interface NodeBase {
    */
   note?: Text;
   status: Status;
-  /** 1 is visible from the parent's level, 2 one zoom deeper, 3 only in the detail panel. */
+  /** 1 stands in a view of the map, 2 may stand in one, 3 is told of in the detail panel. */
   weight: 1 | 2 | 3;
   icon?: string;
   /** Markdown, a few short paragraphs at most; the detail panel only. */

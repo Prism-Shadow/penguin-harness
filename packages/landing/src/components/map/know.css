@@ -1,0 +1,170 @@
+/** Good to know: folded lines, plain tables, and the way of a release as names between arrows. */
+.know details + details {
+  border-top: 1px solid var(--map-line);
+}
+.know summary {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 1rem 0;
+  list-style: none;
+  cursor: pointer;
+}
+.know summary::-webkit-details-marker {
+  display: none;
+}
+.know summary svg {
+  width: 1rem;
+  height: 1rem;
+  flex-shrink: 0;
+  color: var(--map-muted);
+  transition: transform 150ms ease-out;
+}
+.know details[open] > summary svg {
+  transform: rotate(90deg);
+}
+.know summary h3 {
+  font-size: 1rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.know-run h3 {
+  font-weight: 600;
+}
+.know summary:hover {
+  background: var(--map-tile);
+}
+.know button {
+  color: inherit;
+  font: inherit;
+  font-weight: 500;
+  text-align: left;
+}
+.know :is(button, a):hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.know button[aria-pressed="true"] {
+  font-weight: 700;
+  text-decoration: underline 2px;
+  text-underline-offset: 3px;
+}
+.know-table {
+  width: calc(100% - 1.75rem);
+  margin: 0 0 1.75rem 1.75rem;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+  table-layout: fixed;
+}
+.know-table :is(th, td) {
+  padding: 0.5rem 1.5rem 0.5rem 0;
+  border-top: 1px solid var(--map-line);
+  text-align: left;
+  vertical-align: top;
+}
+.know-table thead th,
+.know-table th[scope="rowgroup"] {
+  border-top: 0;
+  color: var(--map-muted);
+  font-weight: 500;
+}
+.know-table th[scope="rowgroup"] {
+  padding-top: 0.875rem;
+}
+.know-table thead th:nth-child(1) {
+  width: 21%;
+}
+.know-table thead th:nth-child(4) {
+  width: 32%;
+}
+.know-values span {
+  color: var(--map-muted);
+}
+.know-values :is(a, b),
+.know code {
+  font-family: var(--map-mono);
+  font-size: 0.8125rem;
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+.know-table td > a,
+.know-table td span > a {
+  text-decoration: underline;
+  text-decoration-color: var(--map-line-strong);
+  text-underline-offset: 3px;
+}
+.know-run,
+.know-rule {
+  margin: 0 0 1.75rem 1.75rem;
+}
+.know-rule {
+  color: var(--map-muted);
+}
+.know-rule button {
+  color: var(--map-ink);
+}
+.know-run ol {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 0;
+  margin-top: 0.375rem;
+}
+.know-run li {
+  position: relative;
+  padding-right: 3.5rem;
+}
+.know-run li:not(:last-child)::after {
+  position: absolute;
+  top: 0;
+  right: 1rem;
+  color: var(--map-muted);
+  font-family: var(--map-mono);
+  content: "──►";
+}
+.know-run small {
+  margin-left: 0.375rem;
+  color: var(--map-muted);
+  font-size: 0.75rem;
+}
+
+@media (max-width: 760px) {
+  .know summary p {
+    display: none;
+  }
+  .know-table,
+  .know-run,
+  .know-rule {
+    width: 100%;
+    margin-left: 0;
+  }
+  .know-table :is(tbody, tr, th, td) {
+    display: block;
+    padding: 0.0625rem 0;
+    border: 0;
+  }
+  .know-table thead {
+    display: none;
+  }
+  .know-table tr {
+    padding: 0.5rem 0;
+    border-top: 1px solid var(--map-line);
+  }
+  .know-table td::before {
+    color: var(--map-muted);
+    font-size: 0.75rem;
+    content: attr(data-head) " ";
+  }
+  .know-run ol {
+    display: block;
+  }
+  .know-run li {
+    padding: 0 0 0 1.75rem;
+  }
+  .know-run li:not(:last-child)::after {
+    right: auto;
+    bottom: 0;
+    left: 0;
+    top: auto;
+    content: "↓";
+  }
+}

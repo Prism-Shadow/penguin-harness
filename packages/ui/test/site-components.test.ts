@@ -279,7 +279,6 @@ describe("the site bar", () => {
       "Benchmarks",
       "Leaderboards",
       "Docs",
-      "Harness Map",
     ]);
     expect(moreTriggerAt("/download/")).toContain('aria-expanded="false"');
     expect(moreTriggerAt("/download/")).not.toContain("data-current");
@@ -300,6 +299,7 @@ describe("the site bar", () => {
         attrs!.includes('aria-current="page"'),
       ]),
     ).toEqual([
+      ["Harness Map", false],
       ["RFCs", false],
       ["AMSP", true],
       ["Theme Packs", false],
@@ -309,7 +309,7 @@ describe("the site bar", () => {
   it("marks a list page as current on its detail pages, and nothing on a lookalike path", () => {
     expect(currentAt("/plugins/goal/")).toEqual(["Plugins"]);
     expect(currentAt("/leaderboards")).toEqual(["Leaderboards"]);
-    expect(currentAt("/map/capabilities/chat/")).toEqual(["Harness Map"]);
+    expect(moreTriggerAt("/map/capabilities/chat/")).toContain("data-current");
     expect(currentAt("/benchmarks-old")).toEqual([]);
   });
 });

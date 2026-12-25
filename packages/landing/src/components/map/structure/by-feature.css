@@ -1,0 +1,395 @@
+/**
+ * The features in numbers. Sizes are bars in the colour of the group; ink for what differs from row
+ * to row, grey for units and zeros, and one warm tone for a document that is missing.
+ */
+.sf-shares h3 {
+  margin-bottom: 0.625rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+.sf-shares {
+  padding-bottom: 1.5rem;
+}
+/* One whole, its parts told apart by a gap besides their colours. */
+.sf-whole {
+  display: flex;
+  overflow: hidden;
+  height: 1.25rem;
+  gap: 2px;
+  border-radius: 6px;
+}
+.sf-whole i {
+  min-width: 2px;
+  flex-basis: 0;
+  background: var(--g);
+}
+.sf-shares dl {
+  display: grid;
+  gap: 1rem;
+  margin-top: 1rem;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+.sf-shares dt::before {
+  display: inline-block;
+  width: 0.625rem;
+  height: 0.625rem;
+  margin-right: 0.5rem;
+  border-radius: 3px;
+  background: var(--g);
+  content: "";
+}
+.sf-shares dd {
+  padding-left: 1.125rem;
+}
+.sf-shares b {
+  display: block;
+  font-size: 1.5rem;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 2rem;
+}
+.sf-shares span {
+  color: var(--map-muted);
+  font-size: 0.8125rem;
+}
+
+.sf {
+  --sf-missing: #a8480f;
+  /* The numbers of a column end this far from its left edge: there the bars begin. */
+  --sf-code: 3.75rem;
+  --sf-cli: 3.75rem;
+  --sf-skills: 4.25rem;
+  --sf-data: 3rem;
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  table-layout: fixed;
+}
+:root.dark .sf {
+  --sf-missing: #e8a06a;
+}
+.sf-col-group {
+  width: 6.5rem;
+}
+.sf-col-feature {
+  width: 9rem;
+}
+.sf-col-code,
+.sf-col-skills {
+  width: 17%;
+}
+.sf-col-cli {
+  width: 12%;
+}
+.sf-col-reader {
+  width: 5rem;
+}
+/* Its head is the longest. */
+.sf-col-reader:last-child {
+  width: 6rem;
+}
+.sf :is(th, td) {
+  padding: 0.5rem;
+  font-weight: 400;
+  text-align: left;
+}
+
+/* ---------- The heads ---------- */
+.sf thead {
+  position: sticky;
+  z-index: 1;
+  /* Under the site's bar. */
+  top: 3.5rem;
+  background: var(--map-raised);
+}
+.sf thead :is(th, td) {
+  padding-block: 0.25rem;
+  vertical-align: top;
+}
+.sf .sf-heads th {
+  color: var(--map-muted);
+  font-size: 0.8125rem;
+  text-align: center;
+}
+.sf thead tr:last-child th {
+  padding-bottom: 0.5rem;
+  border-bottom: 1px solid var(--map-line-strong);
+  font-weight: 600;
+}
+.sf thead small {
+  display: block;
+  color: var(--map-muted);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 400;
+  line-height: 1rem;
+}
+.sf thead .sf-measure > div {
+  text-align: right;
+  white-space: nowrap;
+}
+.sf .sf-document {
+  padding-inline: 0.25rem;
+  text-align: center;
+  white-space: nowrap;
+}
+
+/* ---------- The rows ---------- */
+.sf .sf-group {
+  color: color-mix(in srgb, var(--g) 70%, var(--map-ink));
+  font-weight: 600;
+  vertical-align: top;
+  cursor: auto;
+}
+.sf tbody + tbody > tr:first-child > * {
+  border-top: 1px solid var(--map-line-strong);
+}
+.sf-feature {
+  /* A link to a row shows it below the heads, which stay in sight. */
+  scroll-margin-top: 8.625rem;
+  cursor: pointer;
+}
+.sf-feature:hover > :not(.sf-group),
+.sf-feature[data-open] > :not(.sf-group),
+.sf-detail > td {
+  background: var(--map-tile);
+}
+.sf-feature button {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+.sf-feature button svg {
+  width: 0.875rem;
+  height: 0.875rem;
+  flex-shrink: 0;
+  color: var(--map-muted);
+  transition: transform 0.15s;
+}
+.sf-feature [aria-expanded="true"] svg {
+  transform: rotate(90deg);
+}
+.sf-measure > div {
+  display: grid;
+  align-items: center;
+  column-gap: 0.625rem;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.sf [data-size="code"] > div {
+  grid-template-columns: var(--sf-code) minmax(0, 1fr);
+}
+.sf [data-size="cli"] > div {
+  grid-template-columns: var(--sf-cli) minmax(0, 1fr);
+}
+.sf [data-size="skills"] > div {
+  grid-template-columns: var(--sf-skills) minmax(0, 1fr);
+}
+.sf [data-size="data"] > div {
+  grid-template-columns: var(--sf-data) minmax(0, 1fr);
+}
+.sf-measure i {
+  width: max(2px, calc(var(--share) * 100%));
+  height: 0.5rem;
+  border-radius: 0 4px 4px 0;
+  background: var(--g);
+}
+.sf [data-none] {
+  color: var(--map-muted);
+}
+.sf [data-none] i {
+  visibility: hidden;
+}
+.sf-document svg {
+  display: inline-block;
+  width: 1rem;
+  height: 1rem;
+  color: var(--map-muted);
+  vertical-align: -0.1875rem;
+}
+.sf [data-missing],
+.sf-missing {
+  color: var(--sf-missing);
+}
+.sf-label {
+  display: none;
+}
+.sf-step {
+  display: inline-block;
+}
+
+/* ---------- The open row ---------- */
+.sf .sf-detail > td {
+  padding: 0.5rem 1rem 1.5rem 0.875rem;
+}
+.sf-detail > td > div {
+  display: grid;
+  gap: 2rem;
+  grid-template-columns: minmax(0, 1fr) 23rem;
+}
+.sf-tree {
+  font-size: 0.8125rem;
+  line-height: var(--st-row);
+}
+.sf-tree a,
+.sf-documents a {
+  text-decoration: underline;
+  text-decoration-color: var(--map-line-strong);
+  text-underline-offset: 4px;
+}
+.sf-tree a:hover,
+.sf-documents a:hover {
+  text-decoration-color: currentColor;
+}
+.sf-tree .map-place-link {
+  color: inherit;
+}
+.sf-branch {
+  font-weight: 600;
+}
+/* The words behind a name stay together: on its line, or below it. */
+.sf-leaf .st-note {
+  display: inline-block;
+}
+.sf-branch .st-note {
+  margin-left: 0.75rem;
+  font-weight: 400;
+}
+.sf-leaf {
+  flex: 0 1 100%;
+  min-width: 0;
+}
+/* A size stands near its path. */
+.sf-leaf:not(:last-child) {
+  flex-basis: 26rem;
+}
+.sf-name {
+  margin-right: 0.75rem;
+  font-family: var(--map-mono);
+  line-height: 1;
+  overflow-wrap: anywhere;
+}
+.sf-size {
+  flex-shrink: 0;
+  width: 6rem;
+  text-align: right;
+  color: var(--map-muted);
+  font-variant-numeric: tabular-nums;
+}
+.sf .sf-fold {
+  margin: 0;
+}
+.sf-documents > div + div {
+  margin-top: 0.875rem;
+}
+.sf-documents dt {
+  color: var(--map-muted);
+  font-size: 0.8125rem;
+}
+.sf-documents dd {
+  margin-top: 0.125rem;
+}
+/* Skills that stand in the tree: their names alone, none broken at its hyphens. */
+.sf-names a {
+  white-space: nowrap;
+}
+/* Behind, so that a line that begins with the next stands on the edge. */
+.sf-documents a,
+.sf-names small {
+  margin-right: 0.25rem;
+}
+.sf-documents small {
+  color: var(--map-muted);
+  font-size: 0.8125rem;
+  white-space: nowrap;
+}
+/* ---------- Less wide ---------- */
+@media (max-width: 1199px) {
+  .sf-col-group {
+    width: 5rem;
+  }
+  .sf-col-feature {
+    width: 7.75rem;
+  }
+  .sf-col-code,
+  .sf-col-skills {
+    width: 15%;
+  }
+  .sf-col-cli {
+    width: 11.5%;
+  }
+  .sf-col-reader {
+    width: 4.5rem;
+  }
+  .sf-col-reader:last-child {
+    width: 5.875rem;
+  }
+  .sf-detail > td > div {
+    grid-template-columns: minmax(0, 1fr) 18rem;
+  }
+}
+/* A phone: a card to a feature, its numbers in words. */
+@media (max-width: 899px) {
+  .sf-shares dl {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .sf,
+  .sf :is(tbody, tr, th, td) {
+    display: block;
+  }
+  .sf thead {
+    display: none;
+  }
+  .sf .sf-feature {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.125rem 0.875rem;
+    padding: 0.75rem 0;
+    border-top: 1px solid var(--map-line);
+  }
+  .sf .sf-feature > :is(th, td):nth-child(n) {
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+  .sf .sf-feature > th:nth-child(n) {
+    flex-basis: 100%;
+  }
+  .sf .sf-feature > .sf-group {
+    padding: 0.5rem 0;
+  }
+  .sf-feature button {
+    width: 100%;
+    font-size: 1rem;
+    line-height: 1.5rem;
+  }
+  .sf .sf-feature .sf-measure[data-none],
+  .sf-measure i {
+    display: none;
+  }
+  .sf .sf-feature .sf-measure > div {
+    display: block;
+  }
+  .sf-label {
+    display: inline;
+    color: var(--map-muted);
+  }
+  .sf-measure .sf-label {
+    margin-left: 0.25rem;
+  }
+  .sf-document .sf-label {
+    margin-right: 0.25rem;
+  }
+  .sf .sf-detail > td {
+    padding: 0.75rem;
+    border-radius: 10px;
+  }
+  .sf-detail > td > div {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
