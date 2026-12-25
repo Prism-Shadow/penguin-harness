@@ -12,6 +12,7 @@ const BY_ID: Record<string, IconName> = {
   "capabilities/agent": "robot",
   "capabilities/model": "cube",
   "capabilities/plugins": "puzzle",
+  "capabilities/app-center": "tiles",
   "capabilities/workspace": "folder",
   "capabilities/file-browser": "file",
   "capabilities/terminal": "terminalWindow",
@@ -35,7 +36,16 @@ export function iconOf(node: NodeSummary): IconName | null {
   return BY_ID[node.id] ?? BY_KIND[node.kind] ?? null;
 }
 
-export function MapIcon({ name, className }: { name: IconName; className?: string }) {
+/** `path` draws another glyph of the same 24 x 24 set in its stead. */
+export function MapIcon({
+  name,
+  path,
+  className,
+}: {
+  name: IconName;
+  path?: string;
+  className?: string;
+}) {
   return (
     <svg
       viewBox="0 0 24 24"
@@ -47,7 +57,7 @@ export function MapIcon({ name, className }: { name: IconName; className?: strin
       aria-hidden="true"
       className={className}
     >
-      <path d={ICONS[name]} />
+      <path d={path ?? ICONS[name]} />
     </svg>
   );
 }

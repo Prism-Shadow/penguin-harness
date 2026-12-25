@@ -15,12 +15,23 @@ const read = (href: string) => {
 
 describe("an address", () => {
   it("brings back what it was written from", () => {
-    const nothing = { id: null, at: null, example: null, step: 0 };
+    const nothing = {
+      id: null,
+      at: null,
+      example: null,
+      step: 0,
+      tree: null,
+      mark: null,
+      run: null,
+    };
     for (const address of [
       nothing,
       { ...nothing, at: "runs:approval" },
       { ...nothing, id: "libraries/session" },
       { ...nothing, id: "capabilities/chat", example: "first-chat", step: 2 },
+      { ...nothing, tree: "code" as const },
+      { ...nothing, tree: "cli" as const, mark: "session" },
+      { ...nothing, run: "chat" as const },
     ])
       expect(read(writeAddress(address))).toEqual(address);
   });
@@ -30,6 +41,21 @@ describe("an address", () => {
       id: "libraries/session",
       at: null,
     });
+  });
+
+  it("names no tree or route that is not there, and marks nothing without a tree", () => {
+    expect(read("/map/?run=moon").run).toBeNull();
+    expect(read("/map/?tree=moon&mark=chat")).toMatchObject({ tree: null, mark: null });
+    expect(read("/map/libraries/session/?tree=cli&mark=chat")).toMatchObject({
+      id: "libraries/session",
+      tree: null,
+      mark: null,
+    });
+  });
+
+  it("leads the two routes that are gone to those that tell the same now", () => {
+    expect(read("/map/?run=remote").run).toBe("page");
+    expect(read("/map/?run=chat-remote").run).toBe("chat");
   });
 
   it("starts an example at its first step when the step makes no sense", () => {

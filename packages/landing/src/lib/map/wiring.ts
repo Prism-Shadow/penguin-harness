@@ -1,6 +1,6 @@
 /**
  * Which tree entries are made for which features: the order they stand in, what a fold hides, and
- * what belongs together when one of them is pointed at. Drawn by components/map/trees/.
+ * what belongs together when one of them is pointed at. Drawn by components/map/structure/.
  */
 import type { NodeSummary, Tree, TreeEntry, Wire } from "../../../../docs/map/src/types";
 
@@ -30,42 +30,47 @@ export function featureGroups(nodes: Iterable<NodeSummary>): FeatureGroup[] {
     }));
 }
 
-/** An entry as a tree draws it. A fold stands for entries that are not worth a line each. */
+/** An entry as a tree draws it. */
 export interface Row extends TreeEntry {
   children?: Row[];
-  /** How many entries this line stands for when it is none itself. */
-  fold?: number;
+  /** This line stands for so many entries of its folder that every feature shares. */
+  shared?: number;
 }
 
 export interface Branch extends Omit<Tree, "entries"> {
   entries: Row[];
 }
 
-/** How many root entries that serve no feature get a line of their own; the others share one. */
-const ROOT_LINES: Partial<Record<TreeId, number>> = { data: 0, repo: 2 };
+/** The size of what lies in a folder; undefined where nothing in it has one. */
+export function sizeOf(entries: readonly TreeEntry[]): number | undefined {
+  const sizes = entries.flatMap(({ size, children }) => size ?? sizeOf(children ?? []) ?? []);
+  return sizes.length > 0 ? sizes.reduce((sum, size) => sum + size, 0) : undefined;
+}
 
 /**
- * The root of the data folder and of the repository hold much that few readers look for. What has
- * contents, a size or a feature keeps its line, so that every line of a feature ends at a name, and
- * of the rest the first ones the content names.
+ * What every feature shares gets one line at the end of its folder, so that an open tree is what
+ * the features are made of. A single one keeps its own line.
  */
-function foldRoot(id: TreeId, entries: readonly Row[], serves: (entry: Row) => boolean): Row[] {
-  const lines = ROOT_LINES[id];
-  if (lines === undefined) return [...entries];
-  const lesser = entries.filter(
-    (entry) => !entry.children && entry.size === undefined && !serves(entry),
-  );
-  const folded = new Set(lesser.slice(lines));
-  if (folded.size < 2) return [...entries];
-  const fold: Row = { id: `${id}/rest`, name: "…", fold: folded.size, children: [...folded] };
-  if (fold.children!.every((entry) => entry.base)) fold.base = true;
-  return [...entries.filter((entry) => !folded.has(entry)), fold];
+function gatherShared(entries: readonly Row[], holder: string): Row[] {
+  const shared = entries.filter(({ base }) => base);
+  if (shared.length < 2) return [...entries];
+  const size = sizeOf(shared);
+  return [
+    ...entries.filter(({ base }) => !base),
+    {
+      id: `${holder}/shared`,
+      name: "",
+      base: true,
+      shared: shared.length,
+      children: shared,
+      ...(size === undefined ? {} : { size }),
+    },
+  ];
 }
 
 /**
  * Each level sorted by the features its entries serve, so that lines going the same way lie side
- * by side and few of them cross; what serves none comes after, what serves all comes last. Files
- * and the folders of the repository's root keep the order the content gives them.
+ * by side and few of them cross; what serves none comes after, what serves all comes last.
  */
 export function arrange(
   trees: readonly Tree[],
@@ -82,51 +87,41 @@ export function arrange(
     ...(served.get(entry.id) ?? []),
     ...(entry.children ?? []).flatMap(below),
   ];
-  const middle = (entry: TreeEntry): number => {
+  /** `holder` is where the features of what holds the entry stand: it serves them as well. */
+  const middle = (entry: TreeEntry, holder: number | undefined): number => {
     const all = below(entry);
     if (all.length > 0) return all.reduce((sum, at) => sum + at, 0) / all.length;
-    return entry.base ? features.length + 1 : features.length;
+    if (entry.base) return features.length + 1;
+    return holder ?? features.length;
   };
-  const sorted = (entries: readonly TreeEntry[]): Row[] =>
-    entries
-      .map((entry) => ({ entry, at: middle(entry) }))
+  const rows = (entries: readonly TreeEntry[], id: string, holder?: number): Row[] => {
+    const sorted = entries
+      .map((entry) => ({ entry, at: middle(entry, holder) }))
       .sort((a, b) => a.at - b.at)
-      .map(({ entry }) =>
-        entry.children ? { ...entry, children: sorted(entry.children) } : { ...entry },
-      );
-  return trees.map((tree) => {
-    if (tree.id !== "data" && tree.id !== "repo") return { ...tree, entries: sorted(tree.entries) };
-    const entries =
-      tree.id === "data"
-        ? tree.entries
-        : tree.entries.map((entry) =>
-            entry.children ? { ...entry, children: sorted(entry.children) } : entry,
-          );
-    return { ...tree, entries: foldRoot(tree.id, entries, (entry) => below(entry).length > 0) };
-  });
+      .map(({ entry, at }): Row => {
+        const own = served.has(entry.id) ? middle({ ...entry, children: [] }, holder) : holder;
+        return entry.children ? { ...entry, children: rows(entry.children, entry.id, own) } : entry;
+      });
+    return gatherShared(sorted, id);
+  };
+  return trees.map((tree) => ({ ...tree, entries: rows(tree.entries, tree.id) }));
 }
 
 /**
- * Which entries stand open when nobody has touched the trees: enough to see the shape of the
- * product, not every command and file. In the data folder that is the way to an Agent's state.
+ * Which entries stand open when nobody has touched the trees: enough to see what each feature is
+ * made of, not every command and file. In the data folder that is the way to an Agent's state.
  */
 export function openAtFirst(branches: readonly Branch[]): Set<string> {
   const open = new Set<string>();
-  const visit = (tree: Branch, entries: readonly Row[], level: number) => {
+  const visit = (tree: TreeId, entries: readonly Row[], level: number) => {
     for (const entry of entries) {
-      if (!entry.children || entry.fold !== undefined) continue;
-      const stays =
-        tree.id === "skills"
-          ? level === 1
-          : tree.id === "repo"
-            ? level === 1 && entry.limit !== undefined
-            : tree.id === "data" && holdsState(entry);
-      if (!stays) continue;
+      if (!entry.children || entry.shared !== undefined) continue;
+      if (tree === "repo" ? level > 1 || entry.limit === undefined : !holdsState(entry)) continue;
       open.add(entry.id);
       visit(tree, entry.children, level + 1);
     }
   };
-  for (const branch of branches) visit(branch, branch.entries, 1);
+  for (const { id, entries } of branches) if (id === "repo" || id === "data") visit(id, entries, 1);
   return open;
 }
 
@@ -184,6 +179,26 @@ export class Wiring {
     return [...this.entries.keys()].filter((id) => this.own.get(id)?.has(feature));
   }
 
+  /**
+   * How much of a tree is made for a feature, as in the table of the features. Files and commands
+   * belong to the nearest wire above them, and of commands only those that can be typed count; of
+   * the other trees, the entries wired to the feature.
+   */
+  countOf(feature: string, tree: TreeId): number {
+    const wired = this.entriesOf(feature).filter((id) => this.treeOf.get(id) === tree);
+    if (tree !== "cli" && tree !== "data") return wired.length;
+    return wired
+      .flatMap((id) => [id, ...this.nearestTo(id)])
+      .filter((id) => tree === "data" || !this.entries.get(id)!.children?.length).length;
+  }
+
+  /** What hangs below an entry without a wire of its own on the way. */
+  private nearestTo(id: string): string[] {
+    return (this.entries.get(id)!.children ?? [])
+      .filter((child) => !this.own.get(child.id)?.size)
+      .flatMap((child) => [child.id, ...this.nearestTo(child.id)]);
+  }
+
   /** True when an entry, or what holds it, is marked as used by every feature. */
   isBase(id: string): boolean {
     return [id, ...this.above(id)].some((at) => this.entries.get(at)?.base === true);
@@ -208,16 +223,6 @@ export class Wiring {
       return [{ feature, entry: at }];
     });
   }
-}
-
-/** How many lines a tree has while `open` stand open, its head included. */
-export function linesOf({ entries }: Branch, open: ReadonlySet<string>): number {
-  const count = (rows: readonly Row[]): number =>
-    rows.reduce(
-      (sum, { id, children }) => sum + 1 + (children && open.has(id) ? count(children) : 0),
-      0,
-    );
-  return 1 + count(entries);
 }
 
 /** What the reader points at, or has chosen. */

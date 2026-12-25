@@ -1,20 +1,24 @@
 /**
- * The panel over the map's free side: everything about the chosen place, the short things first. Its own
- * texts load with its region (`loadRegion`); its name, its sentence and its thread are already here.
+ * The drawer's contents: the chosen place in plain words, and what only a developer needs folded at
+ * its end. Its own texts load with its region (`loadRegion`); its name, its sentence and its thread
+ * are already here.
  */
 import { lazy, Suspense, useEffect, useState } from "react";
 import type { ReactNode } from "react";
+import { Link } from "react-router";
 import { AppTileIcon, Fold } from "@prismshadow/penguin-ui/site";
 import type { SiteLocale } from "@prismshadow/penguin-ui/site";
 import { REGION_IDS } from "../../../../docs/map/src/types";
 import type {
   CodePlace,
   Fact,
+  MapLink,
   MapNode,
   NodeSummary,
   RegionId,
+  Text,
 } from "../../../../docs/map/src/types";
-import { siteHref } from "../../lib/map/address";
+import { siteHref, writeAddress } from "../../lib/map/address";
 import { loadRegion } from "../../lib/map/data";
 import type { NodeIndex } from "../../lib/map/data";
 import { wiring } from "../../lib/map/drawn";
@@ -105,12 +109,12 @@ function LongList<T>({
   );
 }
 
-/** The place's own text: its first paragraph, and the rest behind "Read more". */
-function About({ text }: { text: string }) {
+/** The place's own text: its first paragraph, and the rest behind "Read more" unless `whole`. */
+export function About({ text, whole }: { text: string; whole?: boolean }) {
   const [open, setOpen] = useState(false);
   const [first, ...rest] = text.split(/\n{2,}/);
   const folded = rest.join("\n\n");
-  const short = folded.length < 160 && !folded.includes("\n");
+  const short = whole || (folded.length < 160 && !folded.includes("\n"));
   return (
     <div className="map-about">
       <Suspense fallback={<p>{first}</p>}>
@@ -200,7 +204,7 @@ function threadLayers(thread: Iterable<string>, nodes: NodeIndex, locale: SiteLo
   return layers;
 }
 
-function CodeList({ code, locale }: { code: readonly CodePlace[]; locale: SiteLocale }) {
+export function CodeList({ code, locale }: { code: readonly CodePlace[]; locale: SiteLocale }) {
   return (
     <LongList
       items={code}
@@ -225,7 +229,8 @@ export function PanelHead({
   title,
   line,
 }: {
-  kind: string;
+  /** What it is, or the way back to what it is part of. */
+  kind: ReactNode;
   close: string;
   onClose: () => void;
   title: ReactNode;
@@ -303,7 +308,7 @@ function PlaceList({ places, locale }: { places: readonly NodeSummary[]; locale:
   );
 }
 
-/** What a capability has in each of the trees, or what an entry of a tree is made for. */
+/** What an entry of a tree is made for. */
 function Made({
   node,
   nodes,
@@ -314,39 +319,6 @@ function Made({
   locale: SiteLocale;
 }) {
   const words = S.map.panel;
-  if (node.kind === "capability") {
-    const made = wiring.entriesOf(node.id);
-    const trees = wiring.branches.flatMap(({ id }) => {
-      const entries = made.filter((entry) => wiring.treeOf.get(entry) === id);
-      return entries.length === 0 ? [] : [{ id, entries }];
-    });
-    if (trees.length === 0) return null;
-    return (
-      <Block title={words.made}>
-        <dl className="map-layers">
-          {trees.map(({ id, entries }) => (
-            <div key={id}>
-              <dt>{S.map.trees.names[id]}</dt>
-              <dd>
-                <LongList
-                  items={entries}
-                  first={10}
-                  className="map-names"
-                  render={(entry) => (
-                    <li key={entry}>
-                      <PlaceLink id={wiring.entries.get(entry)!.place ?? entry}>
-                        {wiring.entries.get(entry)!.name}
-                      </PlaceLink>
-                    </li>
-                  )}
-                />
-              </dd>
-            </div>
-          ))}
-        </dl>
-      </Block>
-    );
-  }
   if (!wiring.entries.has(node.id)) return null;
   const serves = [...wiring.featuresOf(node.id)].flatMap((id) => nodes.get(id) ?? []);
   return (
@@ -358,6 +330,84 @@ function Made({
       )}
     </Block>
   );
+}
+
+/** The first steps in their order, then the guides that go on from there. */
+function Begin({
+  title,
+  steps,
+  links,
+  locale,
+}: {
+  title: string;
+  steps: readonly Text[];
+  links: readonly MapLink[];
+  locale: SiteLocale;
+}) {
+  if (steps.length === 0) return <Links title={title} links={links} locale={locale} />;
+  return (
+    <Block title={title}>
+      <ol className="map-begin">
+        {steps.map((step, index) => (
+          <li key={step.en}>
+            <span className="map-number" aria-hidden="true">
+              {index + 1}
+            </span>
+            {step[locale]}
+          </li>
+        ))}
+      </ol>
+      <LinkList links={links} locale={locale} />
+    </Block>
+  );
+}
+
+function Links({
+  title,
+  links,
+  locale,
+}: {
+  title: string;
+  links: readonly MapLink[];
+  locale: SiteLocale;
+}) {
+  if (links.length === 0) return null;
+  return (
+    <Block title={title}>
+      <LinkList links={links} locale={locale} />
+    </Block>
+  );
+}
+
+function LinkList({ links, locale }: { links: readonly MapLink[]; locale: SiteLocale }) {
+  return (
+    <LongList
+      items={links}
+      first={5}
+      className="map-links"
+      render={({ href, label }) => {
+        const away = !href.startsWith("/");
+        return (
+          <li key={href}>
+            <a
+              href={away ? href : siteHref(href)}
+              {...(away ? { target: "_blank", rel: "noreferrer" } : {})}
+            >
+              {label[locale]}
+              <MapIcon name={away ? "arrowUpRight" : "chevronRight"} />
+            </a>
+          </li>
+        );
+      }}
+    />
+  );
+}
+
+/** The feature a place is, or is part of, as the table of the features is addressed. */
+function featureOf(node: NodeSummary, nodes: NodeIndex): string | null {
+  for (let at: NodeSummary | undefined = node; at; at = nodes.get(at.parent ?? ""))
+    if (at.kind === "capability") return at.id.slice(at.id.indexOf("/") + 1);
+  return null;
 }
 
 export function DetailPanel({
@@ -376,13 +426,13 @@ export function DetailPanel({
 }) {
   // Its numbers already say which libraries and packages a library or a package depends on, and
   // which way round.
-  const built = node.kind === "library" || node.kind === "package";
+  const compiled = node.kind === "library" || node.kind === "package";
   const drawn = wiring.entries.has(node.id);
   const layers = threadLayers(thread, nodes, locale).filter(({ key }) => {
     // The trees say what a capability has, and what an entry is made for.
     if (node.kind === "capability") return key === "scenarios" || key === "entrances";
     if (drawn && key === "capabilities") return false;
-    return !built || (key !== "libraries" && key !== "engine");
+    return !compiled || (key !== "libraries" && key !== "engine");
   });
   const withCommands = layers.some((layer) => layer.key === "commands");
   const regions = new Set<RegionId>([regionOf(node.id)]);
@@ -394,29 +444,20 @@ export function DetailPanel({
   const parent = node.parent === null ? undefined : nodes.get(node.parent);
   const art = artOf(node.id, node.source);
   const icon = art ? null : iconOf(node);
-  return (
-    <div className="map-detail">
-      <PanelHead
-        kind={S.map.kind[node.kind]}
-        close={S.map.panel.close}
-        onClose={onClose}
-        title={
-          <>
-            {art && <AppTileIcon art={art} size={32} />}
-            {icon && <MapIcon name={icon} />}
-            <span>{node.title[locale]}</span>
-            {node.status !== "shipped" && (
-              <span className="map-status">{S.map.status[node.status]}</span>
-            )}
-          </>
-        }
-        line={node.line[locale]}
-      />
-
-      {full?.more && <About key={node.id} text={full.more[locale]} />}
-
+  // Written for a person first; everything else on the map is a developer's already.
+  const plain = node.kind === "capability" || node.kind === "part";
+  const feature = plain ? featureOf(node, nodes) : null;
+  const inside = parts.length > 0 && (
+    <Block title={plain ? S.map.panel.can : S.map.panel.parts}>
+      <PlaceList places={parts} locale={locale} />
+    </Block>
+  );
+  const isGuide = ({ href }: MapLink) => !plain || !href.startsWith("/map/");
+  const guides = full?.links?.filter(isGuide) ?? [];
+  const reference = full?.links?.filter((link) => !isGuide(link)) ?? [];
+  const built = (
+    <>
       <Made node={node} nodes={nodes} locale={locale} />
-
       {facts.length > 0 && (
         <Block title={S.map.panel.facts}>
           <dl className="map-facts">
@@ -431,7 +472,6 @@ export function DetailPanel({
           </dl>
         </Block>
       )}
-
       {layers.length > 0 && (
         <Block title={S.map.panel.connected}>
           <dl className="map-layers">
@@ -462,41 +502,82 @@ export function DetailPanel({
           </dl>
         </Block>
       )}
-
       {full?.code && full.code.length > 0 && (
         <Block title={S.map.panel.code}>
           <CodeList code={full.code} locale={locale} />
         </Block>
       )}
-
-      {parts.length > 0 && (
-        <Block title={S.map.panel.parts}>
-          <PlaceList places={parts} locale={locale} />
-        </Block>
+    </>
+  );
+  return (
+    <div className="map-detail">
+      <PanelHead
+        kind={
+          parent && node.kind === "part" ? (
+            <PlaceLink id={parent.id}>
+              <MapIcon name="chevronLeft" />
+              {parent.title[locale]}
+            </PlaceLink>
+          ) : (
+            S.map.kind[node.kind]
+          )
+        }
+        close={S.map.panel.close}
+        onClose={onClose}
+        title={
+          <>
+            {art && <AppTileIcon art={art} size={32} />}
+            {icon && <MapIcon name={icon} />}
+            <span>{node.title[locale]}</span>
+            {node.status !== "shipped" && (
+              <span className="map-status">{S.map.status[node.status]}</span>
+            )}
+          </>
+        }
+        line={node.line[locale]}
+      />
+      {full?.more && <About key={node.id} text={full.more[locale]} whole={plain} />}
+      {full?.caution && (
+        <p className="map-caution">
+          <MapIcon name="info" />
+          <span>{full.caution[locale]}</span>
+        </p>
+      )}
+      {plain ? (
+        <>
+          {inside}
+          <Begin
+            title={
+              node.kind === "capability" || full?.begin ? S.map.panel.begin : S.map.panel.links
+            }
+            steps={full?.begin ?? []}
+            links={guides}
+            locale={locale}
+          />
+          {feature === null ? (
+            <details className="map-developers">
+              <summary>{S.map.panel.developers}</summary>
+              {built}
+              <Links title={S.map.panel.reference} links={reference} locale={locale} />
+            </details>
+          ) : (
+            <p className="map-developers">
+              <Link to={writeAddress({ tree: "features", mark: feature })}>
+                {S.map.panel.consists}
+                <MapIcon name="chevronRight" />
+              </Link>
+            </p>
+          )}
+        </>
+      ) : (
+        <>
+          {built}
+          {inside}
+          <Links title={S.map.panel.links} links={guides} locale={locale} />
+        </>
       )}
 
-      {full?.links && full.links.length > 0 && (
-        <Block title={S.map.panel.links}>
-          <ul className="map-links">
-            {full.links.map((link) => {
-              const away = !link.href.startsWith("/");
-              return (
-                <li key={link.href}>
-                  <a
-                    href={away ? link.href : siteHref(link.href)}
-                    {...(away ? { target: "_blank", rel: "noreferrer" } : {})}
-                  >
-                    {link.label[locale]}
-                    <MapIcon name={away ? "arrowUpRight" : "chevronRight"} />
-                  </a>
-                </li>
-              );
-            })}
-          </ul>
-        </Block>
-      )}
-
-      {parent && node.weight === 3 && (
+      {parent && !plain && node.weight === 3 && (
         <p className="map-within">
           {S.map.panel.within} <PlaceLink id={parent.id}>{parent.title[locale]}</PlaceLink>
         </p>

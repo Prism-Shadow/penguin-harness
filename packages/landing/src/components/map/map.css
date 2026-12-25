@@ -1,6 +1,6 @@
 /**
  * The Harness Map's page: a title, its parts below each other, and the details over them. The
- * trees' own look is in trees/trees.css, the folded parts' in know.css. Ink, lines and the accent
+ * look of each part is in the css file beside it, that of the folded parts in know.css. Ink, lines and the accent
  * are the site's; the four colours are those of the feature groups.
  */
 .map {
@@ -17,16 +17,14 @@
   --map-shadow: 0 1px 2px rgb(17 24 39 / 0.06), 0 4px 16px rgb(17 24 39 / 0.08);
   /* The app icons' corner, as at home-screen size. */
   --ui-radius-lg: 12px;
-  --map-bar: #a9b1bd;
-  --map-branch: #c3c9d2;
   --map-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
   --wt-g0: #2f6fde;
   --wt-g1: #b8671b;
   --wt-g2: #1d8f6a;
   --wt-g3: #8b4fd0;
-  max-width: 120rem;
+  max-width: 80rem;
   margin: 0 auto;
-  padding: 0 1.5rem 3rem;
+  padding: 0 1.5rem 6rem;
   color: var(--map-ink);
   font-size: 0.875rem;
   line-height: 1.45;
@@ -41,8 +39,6 @@
   --map-lit: var(--color-brand-300);
   --map-lit-ink: var(--color-brand-200);
   --map-raised: #1c1c1c;
-  --map-bar: #6a6a6a;
-  --map-branch: #4d4d4d;
   --wt-g0: #7aa7f7;
   --wt-g1: #dd9a55;
   --wt-g2: #57bf98;
@@ -55,150 +51,192 @@
 
 /* ---------- Title ---------- */
 .map-top {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
   align-items: center;
-  gap: 0.25rem 0.875rem;
-  padding: 0.5rem 0 0.625rem;
+  padding: 2.5rem 0;
+  gap: 0.75rem 2rem;
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.map-ground {
+  position: absolute;
+  z-index: -1;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: 36rem;
+  mask-image: linear-gradient(#000 35%, transparent);
+  pointer-events: none;
+}
+.map-ground .neon-bg {
+  position: absolute;
 }
 .map-top h1 {
-  font-size: 1.25rem;
-  font-weight: 700;
-  white-space: nowrap;
+  font-size: 2.25rem;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  line-height: 1.25;
 }
 .map-top p {
-  flex: 1;
   color: var(--map-muted);
+  font-size: 1.125rem;
+  grid-column: 1 / -1;
+  line-height: 1.6;
 }
-/* What the lines and greys mean, before one looks at them: a line of its own, or in the first. */
-.map-top .wt-legend {
-  flex: 1 0 100%;
-  order: 1;
-}
-@media (min-width: 1880px) {
-  .map-top p {
-    flex: none;
-  }
-  .map-top .wt-legend {
-    flex: 1;
-    order: 0;
-    margin-left: 1rem;
-  }
-}
-.map-search {
+.map-tools {
   display: flex;
-  width: 11rem;
-  height: 2rem;
+  gap: 0.75rem;
+}
+.map-tools .site-search-trigger {
+  width: 20rem;
+  margin: 0;
+  background: var(--map-raised);
+}
+@media (max-width: 1100px) {
+  .map-top {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .map-tools {
+    flex-wrap: wrap;
+    order: 1;
+  }
+  .map-tools .map-copy {
+    order: 1;
+  }
+}
+.map-copy,
+.map-download {
+  display: inline-flex;
+  height: 2.75rem;
   align-items: center;
   gap: 0.5rem;
-  padding: 0 0.5rem 0 0.625rem;
-  border: 1px solid var(--map-line-strong);
-  border-radius: 6px;
-  color: var(--map-muted);
-}
-.map-search:hover {
-  border-color: var(--map-muted);
-}
-.map-search span {
-  flex: 1;
-  text-align: left;
-}
-.map-search kbd {
-  font-size: 0.75rem;
-}
-.map-search svg {
-  width: 1rem;
-  height: 1rem;
-  flex-shrink: 0;
-}
-
-.map-copy {
-  display: grid;
-  height: 2rem;
-  flex-shrink: 0;
-  align-items: center;
-  padding: 0 0.875rem;
-  border-radius: 6px;
-  background: var(--map-ink);
-  color: var(--map-land);
+  padding: 0 1.25rem;
+  border-radius: 8px;
   font-weight: 500;
+  transition: background-color 150ms ease-out;
+}
+.map-copy {
+  padding: 0 0.75rem;
+  color: var(--map-muted);
 }
 .map-copy:hover {
-  opacity: 0.88;
+  background: var(--map-hover);
+  color: var(--map-ink);
+}
+.map-download {
+  background: var(--map-ink);
+  color: var(--map-land);
+}
+.map-download:hover {
+  background: color-mix(in srgb, var(--map-ink) 88%, var(--map-land));
+}
+.map-copy-text {
+  display: inline-grid;
+}
+.map-copy-text > span {
+  grid-area: 1 / 1;
+}
+.map-copy-text > span[aria-hidden="true"] {
+  visibility: hidden;
+}
+.map-copy svg {
+  width: 1rem;
+  height: 1rem;
 }
 
-/* ---------- The parts below the trees ---------- */
-.map-foot {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  padding-top: 0.875rem;
-  color: var(--map-muted);
-  font-size: 0.75rem;
-}
-.map-foot button {
-  margin-left: 0.875rem;
-  color: var(--map-ink);
-  text-decoration: underline;
-  text-decoration-color: var(--map-line-strong);
-  text-underline-offset: 3px;
-}
-.map-foot button:hover {
-  text-decoration-color: currentColor;
-}
+/* ---------- The parts ---------- */
 .map-part {
-  margin-top: 3.5rem;
   scroll-margin-top: 5rem;
 }
+.map-part + .map-part {
+  margin-top: 6rem;
+}
 .map-part > header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0 0.875rem;
-  margin-bottom: 0.875rem;
+  margin-bottom: 1rem;
 }
 .map-part > header h2 {
-  font-size: 1.125rem;
-  font-weight: 700;
+  font-size: 1.5rem;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  line-height: 2rem;
 }
 .map-part > header p {
+  margin-top: 0.25rem;
   color: var(--map-muted);
+  font-size: 1rem;
 }
 /* The number of an example's step, at the place it happens. */
 .map-mark {
-  margin-left: 0.5ch;
+  min-width: 1.25rem;
   padding: 0 0.375em;
   border-radius: 1em;
   background: var(--map-ink);
   color: var(--map-land);
   font-size: 0.75rem;
   font-weight: 600;
+  line-height: 1.25rem;
+  text-align: center;
 }
 
 /* ---------- The panel ---------- */
-/* It lies over the page, on the side the choice leaves free: nothing moves for it. */
-.map-side {
-  position: sticky;
-  z-index: 20;
-  top: 4.25rem;
-  height: 0;
-}
+/* An ordinary drawer at the right edge; the page beside it stays in use. */
 .map-panel {
-  position: absolute;
-  top: var(--panel-top, 0.5rem);
+  position: fixed;
+  z-index: var(--layer-dock);
+  top: 0;
   right: 0;
-  width: var(--panel-width, 22rem);
-  max-height: var(--panel-room, 70dvh);
+  bottom: 0;
+  width: min(28rem, 100%);
   overflow-y: auto;
-  border: 1px solid var(--map-line-strong);
-  border-radius: 6px;
+  outline: none;
+  border-left: 1px solid var(--map-line);
   background: var(--map-raised);
-  box-shadow: var(--map-shadow);
+  animation: map-drawer 180ms ease-out;
+  box-shadow: 0 0 2.5rem rgb(17 24 39 / 0.12);
   overscroll-behavior: contain;
 }
-.map[data-panel="left"] .map-panel {
-  right: auto;
-  left: 0;
+/* Something lies below the edge: its text fades out over an arrow that leads there. */
+.map-below {
+  position: sticky;
+  bottom: 0;
+  display: grid;
+  height: 6rem;
+  margin-top: -6rem;
+  padding-bottom: 0.75rem;
+  place-items: end center;
+  background: linear-gradient(transparent, var(--map-raised) 75%);
+  pointer-events: none;
+}
+.map-below[hidden] {
+  display: none;
+}
+.map-below button {
+  display: grid;
+  width: 2.25rem;
+  height: 2.25rem;
+  place-items: center;
+  border: 1px solid var(--map-line-strong);
+  border-radius: 50%;
+  background: var(--map-raised);
+  cursor: pointer;
+  pointer-events: auto;
+}
+.map-below button:hover {
+  background: var(--map-hover);
+}
+.map-below svg {
+  width: 1.125rem;
+  height: 1.125rem;
+}
+@keyframes map-drawer {
+  from {
+    transform: translateX(2rem);
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .map-panel {
+    animation: none;
+  }
 }
 .map-status {
   flex-shrink: 0;
@@ -211,22 +249,29 @@
   white-space: nowrap;
 }
 
-/* ---------- The panel ---------- */
 .map-detail {
-  padding: 0.875rem 1.125rem 1.5rem;
+  padding: 1rem 1.75rem 2.5rem;
 }
 .map-detail-top {
   display: flex;
+  min-height: 2.25rem;
   align-items: center;
   justify-content: space-between;
   color: var(--map-muted);
-  font-size: 0.8125rem;
+}
+.map-detail-top .map-place-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  margin-left: -0.25rem;
 }
 .map-detail-top button {
-  margin-right: -0.375rem;
-  padding: 0.375rem;
+  margin-right: -0.625rem;
+  padding: 0.625rem;
+  border-radius: 8px;
 }
 .map-detail-top button:hover {
+  background: var(--map-tile);
   color: var(--map-ink);
 }
 .map-detail-top svg {
@@ -237,25 +282,29 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.5rem;
-  margin-top: 0.25rem;
-  font-size: 1.25rem;
+  gap: 0.25rem 0.75rem;
+  margin-top: 0.75rem;
+  font-size: 1.5rem;
   font-weight: 600;
-  line-height: 1.3;
+  line-height: 2rem;
   overflow-wrap: anywhere;
 }
-.map-detail h2 svg {
-  width: 1.25rem;
-  height: 1.25rem;
+.map-detail h2 > svg {
+  width: 1.5rem;
+  height: 1.5rem;
   color: var(--map-muted);
 }
 .map-detail-line {
-  margin-top: 0.375rem;
-  color: var(--map-muted);
+  margin-top: 0.625rem;
+  font-size: 1.0625rem;
+  line-height: 1.6;
   text-wrap: pretty;
 }
 .map-about {
-  margin-top: 1rem;
+  margin-top: 0.75rem;
+  color: var(--map-muted);
+  font-size: 0.9375rem;
+  line-height: 1.7;
 }
 .map-about * + :is(p, ul, ol) {
   margin-top: 0.625rem;
@@ -272,14 +321,77 @@
   text-decoration: underline;
   text-underline-offset: 2px;
 }
+/* What one must know before relying on it: in ink between the grey paragraphs, not an alarm. */
+.map-caution {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 1rem;
+  font-size: 0.9375rem;
+  font-weight: 500;
+  line-height: 1.5rem;
+}
+.map-caution svg {
+  width: 1.125rem;
+  height: 1.5rem;
+  flex-shrink: 0;
+}
+.map-number {
+  display: inline-grid;
+  width: 1.375rem;
+  height: 1.375rem;
+  flex-shrink: 0;
+  place-items: center;
+  border: 1px solid var(--map-line-strong);
+  border-radius: 50%;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 1;
+}
+.map-begin li {
+  display: flex;
+  gap: 0.625rem;
+  font-size: 0.9375rem;
+  line-height: 1.5rem;
+}
+.map-begin li + li {
+  margin-top: 0.5rem;
+}
+.map-begin + * {
+  margin-top: 0.875rem;
+}
 .map-block {
-  margin-top: 1.25rem;
+  margin-top: 1.75rem;
+}
+.map-block h3 {
+  margin-bottom: 0.75rem;
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+/* What only a developer needs, closed until it is asked for. */
+.map-developers {
+  margin-top: 2rem;
   padding-top: 1rem;
   border-top: 1px solid var(--map-line);
 }
-.map-block h3 {
-  margin-bottom: 0.625rem;
-  font-weight: 600;
+.map-developers a {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+.map-developers a svg {
+  width: 0.875rem;
+  height: 0.875rem;
+}
+.map-developers :is(summary, a) {
+  color: var(--map-muted);
+  font-weight: 500;
+  cursor: pointer;
+}
+.map-developers :is(summary, a):hover {
+  color: var(--map-ink);
+}
+.map-developers .map-block {
+  margin-top: 1.25rem;
 }
 .map-facts > div {
   display: flex;
@@ -359,8 +471,9 @@
 }
 .map-parts li > span:last-child {
   display: block;
+  margin-top: 0.125rem;
   color: var(--map-muted);
-  font-size: 0.8125rem;
+  line-height: 1.6;
 }
 .map-parts .map-status {
   margin-left: 0.375rem;
@@ -471,8 +584,8 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin: 0 -1.25rem;
-  padding: 0.75rem 1.25rem;
+  margin: 0 -1.75rem;
+  padding: 0.75rem 1.75rem;
   border-top: 1px solid var(--map-line);
   background: var(--map-raised);
 }
@@ -503,36 +616,27 @@
 /* ---------- A phone ---------- */
 @media (max-width: 767px) {
   .map {
-    padding: 0 1rem 2rem;
+    padding: 0 1rem 4rem;
+  }
+  .map-top {
+    padding: 2rem 0;
+  }
+  .map-top h1 {
+    font-size: 1.875rem;
   }
   .map-top p {
-    order: 1;
-    flex-basis: 100%;
+    font-size: 1rem;
   }
-  .map-search {
-    width: auto;
-    margin-left: auto;
+  .map-tools .site-search-trigger {
+    width: 100%;
   }
-  .map-search kbd {
+  .map-tools kbd {
     display: none;
   }
-  /* A sheet from below, with room under the page to scroll the last line clear of it. */
-  .map:has(.map-panel) {
-    padding-bottom: 55dvh;
+  .map-part + .map-part {
+    margin-top: 4rem;
   }
-  .map [aria-pressed] {
-    scroll-margin-top: 7rem;
-  }
-  .map .map-panel {
-    position: fixed;
-    top: auto;
-    right: 0;
-    bottom: 0;
-    left: 0;
-    width: auto;
-    height: 52dvh;
-    max-height: none;
-    border-width: 1px 0 0;
-    border-radius: 12px 12px 0 0;
+  .map-detail {
+    padding: 0.75rem 1.25rem 2rem;
   }
 }

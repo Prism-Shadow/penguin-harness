@@ -6,6 +6,20 @@ export function sourceUrl(path: string, line?: number): string {
   return `https://github.com/Prism-Shadow/penguin-harness/blob/${world.commit || "main"}/${path}${at}`;
 }
 
+/** A long path breaks at its slashes, never inside a name. */
+export function BrokenPath({ path }: { path: string }) {
+  return path.split("/").map((part, index, parts) => (
+    <span key={index}>
+      {part}
+      {index < parts.length - 1 && (
+        <>
+          /<wbr />
+        </>
+      )}
+    </span>
+  ));
+}
+
 export function SourceLink({ path, line }: { path: string; line?: number }) {
   return (
     <a
@@ -15,17 +29,7 @@ export function SourceLink({ path, line }: { path: string; line?: number }) {
       rel="noreferrer"
       title={line === undefined ? path : `${path}:${line}`}
     >
-      {/* A long path breaks at its slashes, never inside a name. */}
-      {path.split("/").map((part, index, parts) => (
-        <span key={index}>
-          {part}
-          {index < parts.length - 1 && (
-            <>
-              /<wbr />
-            </>
-          )}
-        </span>
-      ))}
+      <BrokenPath path={path} />
     </a>
   );
 }

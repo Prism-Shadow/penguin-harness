@@ -99,20 +99,23 @@ export function SiteGitHubLink({
   apiUrl: string;
   label: string;
 }) {
-  const [stars, setStars] = useState<number | null>(null);
+  // undefined while the answer is out; null when there is none (offline, or GitHub's rate limit).
+  const [stars, setStars] = useState<number | null>();
   useEffect(() => {
     const controller = new AbortController();
-    setStars(null);
+    setStars(undefined);
     void fetch(apiUrl, {
       signal: controller.signal,
       headers: { Accept: "application/vnd.github+json" },
     })
       .then((response) => (response.ok ? response.json() : null))
       .then((data: { stargazers_count?: unknown } | null) => {
-        if (!controller.signal.aborted && typeof data?.stargazers_count === "number")
-          setStars(data.stargazers_count);
+        if (controller.signal.aborted) return;
+        setStars(typeof data?.stargazers_count === "number" ? data.stargazers_count : null);
       })
-      .catch(() => undefined);
+      .catch(() => {
+        if (!controller.signal.aborted) setStars(null);
+      });
     return () => controller.abort();
   }, [apiUrl]);
   const count = stars?.toLocaleString("en-US");
@@ -125,9 +128,10 @@ export function SiteGitHubLink({
       title={name}
       aria-label={name}
       className="site-ui-github-link"
+      data-pending={stars === undefined ? "" : undefined}
     >
       <GitHubIcon className="h-[18px] w-[18px]" />
-      <span className="hidden min-w-8 tabular-nums min-[360px]:inline">{count ?? "-"}</span>
+      {count && <span className="hidden min-w-8 tabular-nums min-[360px]:inline">{count}</span>}
     </a>
   );
 }

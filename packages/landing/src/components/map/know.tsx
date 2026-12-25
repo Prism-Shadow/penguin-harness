@@ -18,6 +18,7 @@ import {
 } from "../../lib/map/know";
 import { BY_HAND, RELEASE_RUNS } from "../../lib/map/release";
 import { S } from "../../lib/strings";
+import { MapIcon } from "./map-icon";
 import { useDetails } from "./panel";
 import { SourceLink, sourceUrl } from "./source-link";
 import { useMapState } from "./state";
@@ -76,7 +77,7 @@ function DocLinks({ links }: { links: readonly MapLink[] }) {
       {RULE_WORDS.see[locale]}
       {links.map(({ href, label }, index) => (
         <span key={href}>
-          {index > 0 && " · "}
+          {index > 0 && S.map.comma}
           <a href={siteHref(href)}>{label[locale]}</a>
         </span>
       ))}
@@ -256,11 +257,6 @@ export function Know() {
     if (holder) setOpen((before) => new Set([...before, holder]));
   }, [holder]);
   const words = S.map.know;
-  const counts = {
-    defaults: defaultGroups(nodes).reduce((all, { ids }) => all + ids.length, 0),
-    versions: VERSIONS.length,
-    docs: DOC_KINDS.length,
-  };
   return (
     <div className="know">
       {PARTS.map(({ id, Body }) => (
@@ -279,8 +275,8 @@ export function Know() {
           }}
         >
           <summary>
+            <MapIcon name="chevronRight" />
             <h3>{words[id].title}</h3>
-            <span>{counts[id]}</span>
             <p>{words[id].line}</p>
           </summary>
           {open.has(id) && <Body />}

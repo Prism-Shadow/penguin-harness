@@ -31,7 +31,7 @@ export const SITE_PAGES = [
 export type SitePage = (typeof SITE_PAGES)[number];
 
 /** The pages the bar gathers under one "More" entry, which ends its row. */
-const MORE_PAGES: readonly SitePage[] = ["rfcs", "amsp", "gallery"];
+const MORE_PAGES: readonly SitePage[] = ["map", "rfcs", "amsp", "gallery"];
 
 /** Pages served by the landing router itself. */
 const LANDING_ROUTER_PAGES: readonly SitePage[] = [

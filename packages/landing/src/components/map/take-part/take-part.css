@@ -1,0 +1,158 @@
+/** Taking part: three steps, and one list from a task to its Skill. */
+.take {
+  container-type: inline-size;
+  font-size: 0.9375rem;
+  line-height: 1.6;
+}
+.take p {
+  color: var(--map-muted);
+  text-wrap: pretty;
+}
+
+.take-steps {
+  display: grid;
+  gap: 1.5rem;
+}
+.take-steps li {
+  display: flex;
+  gap: 0.875rem;
+}
+.take-number {
+  display: grid;
+  width: 1.75rem;
+  height: 1.75rem;
+  flex-shrink: 0;
+  place-items: center;
+  border: 1px solid var(--map-line-strong);
+  border-radius: 50%;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+.take h3 {
+  font-size: 1.125rem;
+  font-weight: 600;
+  line-height: 1.75rem;
+}
+.take .take-copy {
+  margin-top: 1rem;
+  border-color: var(--map-ink);
+  background: var(--map-ink);
+  color: var(--map-land);
+}
+.take .take-copy:hover {
+  opacity: 0.88;
+}
+.take-preview {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  margin-top: 0.75rem;
+  color: var(--map-muted);
+  font-size: 0.875rem;
+}
+.take-preview:hover {
+  color: var(--map-ink);
+}
+.take :is(.take-preview, .take-more) svg {
+  width: 1rem;
+  height: 1rem;
+  transition: rotate 150ms;
+}
+.take [aria-expanded="true"] svg {
+  rotate: 180deg;
+}
+.take-prompt pre {
+  padding: 1.25rem 1.5rem;
+  border-radius: 12px;
+  background: var(--map-tile);
+  font-family: inherit;
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.take-skills {
+  margin-top: 3.5rem;
+}
+.take [role="tablist"] {
+  margin: 1.25rem 0 1rem;
+}
+.take-tasks {
+  margin-top: 0.75rem;
+}
+.take-task {
+  border-bottom: 1px solid var(--map-line);
+}
+.take-task > div:first-child {
+  display: flex;
+  min-height: 3rem;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 1rem;
+  padding: 0.375rem 2.25rem 0.375rem 0;
+  position: relative;
+}
+.take-task > div:first-child > span {
+  flex: 1 1 100%;
+}
+.take-skill {
+  color: var(--map-ink);
+  font-family: var(--map-mono);
+  font-size: 0.8125rem;
+  text-decoration: underline;
+  text-decoration-color: var(--map-line-strong);
+  text-underline-offset: 3px;
+}
+.take-skill:hover {
+  text-decoration-color: currentColor;
+}
+.take-skill[aria-pressed="true"] {
+  font-weight: 700;
+}
+.take-more {
+  position: absolute;
+  top: 0.5rem;
+  right: 0;
+  display: grid;
+  width: 2rem;
+  height: 2rem;
+  place-items: center;
+  border-radius: 6px;
+  color: var(--map-muted);
+}
+.take-more:hover {
+  background: var(--map-hover);
+  color: var(--map-ink);
+}
+.take-unlike > div {
+  padding: 0 2.25rem 0.875rem 0;
+  font-size: 0.875rem;
+}
+.take-unlike p:first-child {
+  font-size: 0.75rem;
+}
+.take-unlike code {
+  color: var(--map-ink);
+  font-family: var(--map-mono);
+  font-size: 0.8125rem;
+}
+
+@container (min-width: 800px) {
+  .take-steps {
+    grid-template-columns: repeat(3, 1fr);
+    gap: 2.5rem;
+  }
+  .take-steps .take-prompt {
+    grid-column: 1 / -1;
+    order: 1;
+  }
+  .take-tasks {
+    display: grid;
+    align-items: start;
+    column-gap: 3rem;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .take-task > div:first-child > span {
+    flex-basis: 0;
+  }
+}

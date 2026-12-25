@@ -1,0 +1,502 @@
+/**
+ * Part 3 of the map. White ground, thin lines, text; the four colours are those of the feature
+ * groups, on the lines, on a small mark and on what is chosen.
+ */
+.st {
+  --st-row: 24px;
+  --st-branch: 1.75rem;
+  --st-bar: #b9c0cb;
+  --g: var(--map-ink);
+  color: var(--map-ink);
+  font-size: 0.9375rem;
+  line-height: 1.6;
+  /* A link to a tree shows all of it: the switch under the site's bar, the tree below. */
+  scroll-margin-top: 4rem;
+}
+:root.dark .st {
+  --st-bar: #5c5c5c;
+}
+.st :focus-visible {
+  border-radius: 4px;
+  outline: 2px solid var(--color-brand-500);
+  outline-offset: 1px;
+}
+
+/* ---------- What the tree is, and how big ---------- */
+.st-about {
+  padding: 1rem 0 1.25rem;
+}
+.st-about p {
+  text-wrap: pretty;
+}
+.st-amount > * + * {
+  margin-left: 0.75rem;
+}
+.st-amount b {
+  color: var(--map-ink);
+  font-weight: 600;
+}
+.st-amount :is(a, button),
+.st-repos a {
+  color: var(--map-ink);
+  text-decoration: underline;
+  text-decoration-color: var(--map-line-strong);
+  text-underline-offset: 4px;
+}
+.st-amount :is(a, button):hover,
+.st-repos a:hover {
+  text-decoration-color: currentColor;
+}
+.st-amount [aria-pressed="true"] {
+  text-decoration-thickness: 2px;
+  text-decoration-color: currentColor;
+}
+
+/* ---------- Features beside a tree ---------- */
+.st-wired {
+  position: relative;
+  display: grid;
+  align-items: start;
+  justify-content: space-between;
+  /* What the features leave is the channel the lines run through. */
+  grid-template-columns: clamp(11rem, 19vw, 17rem) min(
+      calc(100% - clamp(17rem, 30vw, 27rem)),
+      39rem
+    );
+}
+.st-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  height: 2rem;
+  color: var(--map-muted);
+  font-size: 0.8125rem;
+  line-height: 1.5rem;
+}
+.st-features {
+  position: sticky;
+  top: 4.75rem;
+}
+@media (max-height: 799px) {
+  .st-features {
+    position: static;
+  }
+}
+.st-features .st-top {
+  padding: 0 0.625rem 0 1.375rem;
+}
+.st-features h4 {
+  display: flex;
+  align-items: center;
+  margin-top: 0.75rem;
+  color: var(--map-muted);
+  font-size: 0.8125rem;
+  line-height: 1.5rem;
+}
+.st-features .st-top + div h4 {
+  margin-top: 0;
+}
+.st-features h4::before {
+  width: 0.5rem;
+  height: 0.5rem;
+  margin-right: 0.875rem;
+  border-radius: 2px;
+  background: var(--g);
+  content: "";
+}
+.st-features button {
+  display: flex;
+  width: 100%;
+  height: 1.875rem;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0 0.625rem 0 1.375rem;
+  border-radius: 6px;
+  font-weight: 600;
+  text-align: left;
+}
+.st-features button:hover,
+.st-features [aria-pressed="true"] {
+  background: var(--map-tile);
+}
+.st-features button span:last-child {
+  color: var(--map-muted);
+  font-size: 0.8125rem;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+.st-features [data-none] button {
+  color: var(--map-muted);
+  font-weight: 400;
+}
+.st-pick {
+  display: none;
+}
+
+/* ---------- The tree ---------- */
+.st-tree {
+  font-size: 0.8125rem;
+  line-height: var(--st-row);
+}
+.st-tree h3,
+.st-name,
+.st-size,
+.st-folders p {
+  font-family: var(--map-mono);
+}
+.st-tree h3 {
+  color: var(--map-ink);
+  font-weight: 600;
+}
+.st-row {
+  display: flex;
+  min-height: var(--st-row);
+}
+/* The branches: ├──, │ and └──, drawn so that they join from line to line. */
+.st-branches {
+  display: flex;
+  flex-shrink: 0;
+}
+.st-branches i {
+  position: relative;
+  width: var(--st-branch);
+}
+.st-branches i::before,
+.st-branches i::after {
+  position: absolute;
+  left: 0.25rem;
+  background: var(--map-line-strong);
+  content: "";
+}
+.st-branches i::before {
+  top: 0;
+  width: 1px;
+  height: 100%;
+}
+.st-branches [data-branch="last"]::before {
+  height: calc(var(--st-row) / 2);
+}
+.st-branches i::after {
+  top: calc(var(--st-row) / 2);
+  width: 1.125rem;
+  height: 1px;
+}
+.st-branches [data-branch="past"]::after,
+.st-branches [data-branch="none"]::before,
+.st-branches [data-branch="none"]::after {
+  content: none;
+}
+.st-text {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+}
+/* The words behind the names stand in line, whatever the depth. */
+.st-name {
+  flex-shrink: 0;
+  min-width: calc(var(--names, 30ch) - var(--level, 1) * var(--st-branch));
+  margin-right: 1.5ch;
+  white-space: nowrap;
+}
+.st-name [data-name]:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.st-more {
+  height: 1.125rem;
+  margin-left: 0.5rem;
+  padding: 0 0.3125rem;
+  border: 1px solid var(--map-line);
+  border-radius: 4px;
+  color: var(--map-muted);
+  font-size: 0.75rem;
+  line-height: 1rem;
+}
+.st-more:hover {
+  border-color: var(--map-muted);
+  color: var(--map-ink);
+}
+.st-note,
+.st-row[data-base] .st-name,
+.st-size {
+  color: var(--map-muted);
+}
+.st-name[data-shared] {
+  font-family: inherit;
+}
+.st-size {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: flex-end;
+  width: calc(8ch + 80px);
+  height: var(--st-row);
+  padding-right: 80px;
+  position: relative;
+  font-variant-numeric: tabular-nums;
+}
+.st-size i {
+  position: absolute;
+  left: calc(100% - 72px);
+  height: 6px;
+  background: var(--st-bar);
+}
+
+/* ---------- The lines ---------- */
+.st-lines {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+.st-lines path {
+  fill: none;
+}
+.st-lines circle {
+  fill: var(--g);
+}
+.st-line {
+  stroke: var(--g);
+  stroke-width: 1;
+}
+.st-lines g {
+  opacity: 0.45;
+  transition: opacity 0.12s;
+}
+.st-lines [data-state="near"] {
+  opacity: 1;
+}
+.st-lines [data-state="near"] .st-line {
+  stroke-width: 1.75;
+}
+.st-lines [data-state="away"] {
+  opacity: 0.08;
+}
+.st-touch {
+  pointer-events: stroke;
+  stroke: transparent;
+  stroke-width: 7;
+}
+
+/* ---------- What is pointed at or chosen ---------- */
+.st-text,
+.st-size,
+.st-features li {
+  transition: opacity 0.12s;
+}
+.st-row[data-state="away"] :is(.st-text, .st-size),
+.st-features li[data-state="away"] {
+  opacity: 0.4;
+}
+.st-row:is([data-state="near"], [data-state="on"]) [data-name] {
+  color: var(--map-ink);
+  font-weight: 700;
+}
+.st-row:is([data-state="near"], [data-state="on"]) :is(.st-note, .st-size) {
+  color: var(--map-ink);
+}
+.st-row:is([data-state="near"], [data-state="on"]) .st-size i {
+  background: var(--g);
+}
+
+/* ---------- Repositories ---------- */
+.st-repos {
+  min-height: 30rem;
+}
+.st-repos > ul > li {
+  border-bottom: 1px solid var(--map-line);
+}
+.st-repo-line {
+  display: grid;
+  align-items: start;
+  gap: 0.25rem 2rem;
+  padding: 1rem 0;
+  font-size: 0.875rem;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr) minmax(0, 1.15fr) minmax(0, 0.95fr) 9rem;
+}
+.st-repo-line:lang(en) {
+  grid-template-columns:
+    minmax(0, 1.35fr) minmax(0, 1fr) minmax(0, 1.15fr) minmax(0, 0.95fr)
+    6.75rem;
+}
+.st-repo-line p {
+  text-wrap: pretty;
+}
+.st-repo-head {
+  padding: 0 0 0.5rem;
+  border-bottom: 1px solid var(--map-line);
+  color: var(--map-muted);
+  font-size: 0.8125rem;
+}
+.st-repo-head span:first-child {
+  padding-left: 1.25rem;
+}
+.st-repo-name {
+  display: flex;
+  align-items: baseline;
+  gap: 0.375rem;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  text-align: left;
+}
+.st-repo-name svg {
+  /* In the middle of the first line. */
+  align-self: flex-start;
+  margin-top: 0.3125rem;
+}
+.st-repo-name:hover span {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.st-repo-name svg,
+.st-others summary svg {
+  width: 0.875rem;
+  height: 0.875rem;
+  flex-shrink: 0;
+  color: var(--map-muted);
+  transition: transform 0.15s;
+}
+.st-repo-name[aria-expanded="true"] svg,
+.st-others[open] summary svg {
+  transform: rotate(90deg);
+}
+.st-repo-name + p {
+  padding-left: 1.25rem;
+  color: var(--map-muted);
+}
+.st-copy {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  color: var(--map-muted);
+  white-space: nowrap;
+}
+.st-copy:hover {
+  color: var(--map-ink);
+}
+.st-copy svg {
+  width: 0.875rem;
+  height: 0.875rem;
+}
+.st-label {
+  display: none;
+}
+.st-folders {
+  padding: 0 0 1.25rem 1.25rem;
+  font-size: 0.8125rem;
+  line-height: var(--st-row);
+}
+.st-folders p {
+  font-weight: 600;
+}
+.st-folders .st-note b {
+  font-weight: 600;
+}
+.st-others summary {
+  display: flex;
+  width: max-content;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 1rem 0;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  list-style: none;
+}
+.st-others summary::-webkit-details-marker {
+  display: none;
+}
+.st-others li {
+  display: grid;
+  gap: 0 2rem;
+  padding: 0.25rem 0 0.25rem 1.25rem;
+  font-size: 0.875rem;
+  grid-template-columns: 18rem minmax(0, 1fr);
+}
+.st-others li span {
+  color: var(--map-muted);
+}
+.st-others li[data-chosen] a {
+  font-weight: 600;
+}
+
+/* ---------- Narrow: no lines, a list to choose the feature from ---------- */
+@media (max-width: 899px) {
+  .st-wired {
+    display: block;
+  }
+  .st-features,
+  .st-lines {
+    display: none;
+  }
+  .st-pick {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    margin-bottom: 1.25rem;
+    color: var(--map-muted);
+    font-size: 0.875rem;
+  }
+  .st-pick select {
+    height: 2.5rem;
+    flex: 1;
+    padding: 0 0.625rem;
+    border: 1px solid var(--map-line-strong);
+    border-radius: 6px;
+    background: var(--site-canvas);
+    color: var(--map-ink);
+    font-size: 1rem;
+  }
+  .st-repo-line {
+    display: block;
+  }
+  /* Its name and what it is; the rest once it is opened. */
+  .st-repo-head,
+  .st-repos li:not([data-open]) .st-repo-line > :is(p, .st-copy) {
+    display: none;
+  }
+  .st-repo-line > :is(p, .st-copy) {
+    margin: 0.625rem 0 0 1.25rem;
+  }
+  .st-label {
+    display: block;
+    color: var(--map-muted);
+    font-size: 0.8125rem;
+  }
+}
+@media (max-width: 639px) {
+  .st {
+    --st-branch: 1.125rem;
+  }
+  .st-branches i::after {
+    width: 0.625rem;
+  }
+  .st-text {
+    flex-direction: column;
+    padding-bottom: 0.375rem;
+  }
+  .st-note {
+    line-height: 1.4;
+  }
+  .st-size {
+    width: auto;
+    padding-right: 0;
+    padding-left: 0.75rem;
+  }
+  .st-size i {
+    display: none;
+  }
+  .st-name {
+    min-width: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .st-others li {
+    display: block;
+  }
+  .st-others li span {
+    display: block;
+  }
+}

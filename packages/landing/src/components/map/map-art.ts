@@ -51,7 +51,7 @@ const SESSION_ART: AppArt = {
 const PROJECT_ART: AppArt = {
   tile: "white",
   hue: "orange",
-  glyph: ICONS.folder,
+  glyph: ICONS.users,
   layers: [
     { d: ring(24, 13.5, 8, 3.4), fill: deep("orange") },
     { d: rect(4.5, 13, 39, 28, 5.5), fill: lit("orange") },
@@ -94,6 +94,7 @@ const APPS: Record<string, string> = {
   "capabilities/workspace": "workspace",
   "capabilities/model": "models",
   "capabilities/plugins": "plugins",
+  "capabilities/app-center": "app-center",
   "capabilities/machines": "machines",
   "capabilities/cost": "usage",
   "capabilities/resources": "tasks",

@@ -816,50 +816,175 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
   /** The Harness Map (/map). Its name is the same in every language. */
   map: {
     title: "Harness Map",
-    description:
-      "一页看懂 PenguinHarness：命令、代码、数据和 Skill 各为哪些功能而做，它怎样运行，有哪些仓库。",
-    /** Beside the title. */
-    lead: "左右是产品的四棵树，中间是功能。沿着线看，每一项是为哪个功能做的。",
-    /** The heads of the page's parts. */
-    parts: {
-      runs: { title: "怎么运行", line: "从入口到循环，远程机器和聊天软件接在哪里。" },
-      repos: { title: "仓库", line: "代码放在哪里，每个仓库收什么，怎样到用户手里。" },
-      skills: { title: "什么事用哪个 Skill", line: "按读者和任务分，容易混淆的写明区别。" },
-      know: { title: "值得知道", line: "依赖它之前看一眼。" },
+    /** Between items on one line. */
+    comma: "，",
+    description: "一页看懂 PenguinHarness：它会做什么、怎样运行、由什么组成，以及怎样参与开发。",
+    /** Beneath the title. */
+    lead: "一页看懂 PenguinHarness",
+    /** Part 1: the features. */
+    features: { title: "核心功能" },
+    /** Part 2: the drawing of how it runs. Its routes and steps are in lib/map/runs.ts. */
+    runs: {
+      title: "怎么运行",
+      routes: "选一件事",
+      drawing: "经过哪里",
+      agent: "替你干活的 AI",
+      stations: { think: "想", act: "动手", check: "看结果" },
+      computer: { title: "运行 Agent 的电脑", note: "你的电脑，或一台远程机器" },
+      boxes: {
+        page: { title: "页面", note: "你在这里说话" },
+        clock: { title: "定时任务", note: "几点、做什么" },
+        chat: { title: "飞书", note: "或 Telegram、QQ、微信" },
+        model: { title: "AI 模型", note: "由你选" },
+      },
+      elsewhere: {
+        before: "换成",
+        name: "远程机器",
+        after: "也一样：页面经 SSH 连过去，交代完你的电脑可以关。",
+      },
     },
-    trees: {
+    /** Part 4: how to take part, and which Skill for what. */
+    takePart: {
+      title: "参与开发",
+      steps: {
+        copy: { title: "复制这段 Prompt", line: "它写明了怎样搭好开发环境。" },
+        paste: {
+          title: "粘贴给 AI 编程工具",
+          line: "在一个空文件夹里打开 Claude Code 或同类工具，粘贴，发送。",
+        },
+        say: {
+          title: "说说你想改什么",
+          line: "它会装好、跑起来，先试着改一处给你看，然后问你想做什么。",
+        },
+      },
+      copy: "复制开发安装 Prompt",
+      copied: "已复制",
+      preview: "看看里面写了什么",
+      tasks: "我想……",
+      tasksLine: "Skill 是写给 AI 的做事说明。",
+      readers: "谁来做",
+      similar: (name: string) => `${name} 容易和谁弄混`,
+      unlike: "容易弄混的",
+    },
+    /** Part 3: the features and what they are made of, one tree at a time, the repositories. */
+    structure: {
+      title: "内部结构",
+      trees: "选一种看法",
+      tabs: {
+        features: "按功能看",
+        code: "代码",
+        cli: "CLI 命令",
+        data: "数据文件夹",
+        skills: "Skill",
+        repositories: "仓库",
+      },
+      /** What the tree is, one sentence. */
+      about: {
+        code: "产品的源代码：library/ 是各项功能，一个领域一个库；packages/ 是程序和共用的部分。",
+        cli: "在终端里可以输入的命令，都以 penguin 开头。",
+        data: "产品存在你电脑上的全部文件：设置、对话记录、Agent 和应用。",
+        skills: "随产品安装的插件，以及它们教给 Agent 的 Skill。",
+        repositories: "想参与，先选仓库：它收什么，改动怎样到用户手里。",
+      },
+      /** How big the tree is, in words. */
+      amount: {
+        code: (n: number) => `${n} 个包和库`,
+        cli: (n: number) => `${n} 条命令`,
+        data: (n: number) => `${n} 项文件和文件夹`,
+        skills: (n: number) => `${n} 个 Skill`,
+      },
+      limit: (n: number) => `，上限 ${n}`,
+      full: (n: number) => `，已到上限 ${n}`,
+      lines: (n: string) => `，共 ${n} 行代码`,
+      unserved: {
+        code: (n: number) => `${n} 个还没有对应的功能`,
+        cli: (n: number) => `${n} 条还没有对应的功能`,
+        data: (n: number) => `${n} 项还没有对应的功能`,
+        skills: (n: number) => `${n} 个插件没有对应的功能`,
+      },
+      /** What is made for the chosen feature. */
+      made: {
+        code: (n: number, feature: string) => `${n} 个包和库为${feature}而做`,
+        cli: (n: number, feature: string) => `${n} 条命令为${feature}而做`,
+        data: (n: number, feature: string) => `${n} 项为${feature}而存`,
+        skills: (n: number, feature: string) => `${n} 个插件或 Skill 为${feature}而做`,
+      },
+      madeNone: (feature: string) => `这棵树里没有专为${feature}而做的部分`,
+      read: (feature: string) => `${feature}是什么`,
+      all: "显示全部",
+      /** The table of the features. */
+      byFeature: {
+        table: "每个功能由什么组成，怎么用，有没有文档",
+        feature: "功能",
+        made: "由什么组成",
+        use: "怎么用",
+        documents: "文档写给",
+        code: "代码",
+        cli: "CLI",
+        skills: "Skill",
+        data: "数据文件夹",
+        /** Under the head of a column. */
+        unit: { code: "行", cli: "条命令", skills: "上下文字符", data: "项" },
+        /** Behind a number that stands outside the table's columns. */
+        label: { cli: "条命令", skills: "字符的 Skill", data: "项数据" },
+        users: { person: "人", agent: "Agent" },
+        usedBy: { person: "人怎么用", agent: "Agent 怎么用" },
+        documentsShort: "文档：",
+        readers: { person: "人", agent: "Agent", developer: "开发 Agent" },
+        documentsFor: {
+          person: "给人看的文档",
+          agent: "给 Agent 使用时看的文档",
+          developer: "给开发 Agent 看的文档",
+        },
+        there: "有",
+        missing: "缺",
+        missingCount: (n: number) => `缺 ${n}`,
+        cannot: "不能用",
+        nothing: "没有",
+        lines: (n: string) => `${n} 行`,
+        characters: (n: string) => `${n} 字符`,
+        skill: (always: string, used: string, further: string | null) =>
+          `始终占 ${always}，用到时读 ${used}${further ? `，附加文件 ${further}` : ""} 字符`,
+        shared: "所有功能共用",
+        all: "全部代码",
+      },
       features: "功能",
-      names: { cli: "CLI 命令", repo: "代码仓库", data: "数据文件夹", skills: "插件与 Skill" },
-      unit: { cli: "子命令", repo: "代码行数", data: "", skills: "代码行数" },
-      count: (n: number) => `${n} 项`,
-      ofLimit: (n: number, limit: number) => `${n} / ${limit}`,
-      limit: "现有数量 / 上限。超过上限，CI 不通过。",
-      unservedCount: (n: number) => `${n} 项未对应功能`,
-      unserved: "未对应功能",
+      /** Over the numbers beside the features. */
+      parts: { code: "包和库", cli: "命令", data: "文件", skills: "插件" },
+      /** Over the sizes of the entries. */
+      unit: { code: "代码行数", cli: "子命令", data: "", skills: "代码行数" },
+      pick: "看哪个功能",
+      pickAll: "全部功能",
+      shared: (n: number) => `所有功能共用 ${n} 项`,
       base: "所有功能共用",
-      rest: (n: number) => `还有 ${n} 项`,
+      none: "没有对应的功能",
+      inside: (n: number) => `${n} 个`,
+      insideOf: (n: number, limit: number) => `${n} 个，上限 ${limit}`,
       open: (name: string, n: number) => `展开 ${name}，${n} 项`,
       shut: (name: string) => `收起 ${name}`,
-      legend: {
-        lines: "线：四组功能",
-        greyName: "灰色",
-        grey: "所有功能共用",
-        dashedName: "虚线",
-        dashed: "未对应功能",
-        bar: "大小",
-        limit: "24 / 24 现有 / 上限",
+      repositories: {
+        name: "仓库",
+        accepts: "收什么",
+        reaches: "怎样到用户手里",
+        skill: "开发用的 Skill",
+        more: (n: number) => `等 ${n} 个`,
+        copy: "复制贡献 Prompt",
+        github: "在 GitHub 上打开",
+        elsewhere: (repository: string) => `在 ${repository}`,
+        others: (n: number) => `其他 ${n} 个公开仓库`,
       },
     },
     know: {
+      title: "值得知道",
       byHand: "人来做",
       defaults: { title: "需要留意的默认情况", line: "会花钱的、放开权限的、会丢数据的。" },
       versions: { title: "版本号与发布", line: "一次改动怎样到用户手里，路上有哪些版本号。" },
       docs: { title: "三种文档", line: "分别写给使用者、贡献者和运行中的 Agent。" },
     },
-    setup: "复制开发安装 Prompt",
+    download: "下载",
+    setup: "开发者：复制安装 Prompt",
     copied: "已复制",
-    repos: { all: "全部公开仓库", copy: "复制贡献 Prompt" },
-    item: { runs: "运行中的一步", release: "发布中的一步" },
+    item: "发布中的一步",
     status: { shipped: "已发布", experimental: "实验性", planned: "规划中" },
     kind: {
       region: "区域",
@@ -881,6 +1006,27 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
       doc: "文档",
       repository: "仓库",
     },
+    /** Under the features: the first three steps of a new user. */
+    first: {
+      title: "第一次用",
+      steps: [
+        {
+          title: "下载并打开",
+          line: "桌面应用，不用注册",
+          href: "/download/",
+        },
+        {
+          title: "连接一个模型",
+          line: "登录，或填模型公司给的密钥",
+          href: "/map/capabilities/model/",
+        },
+        {
+          title: "说第一句话",
+          line: "比如「帮我写一份周末出行计划」",
+          href: "/map/capabilities/chat/",
+        },
+      ],
+    },
     example: {
       menu: "跟着例子走",
       kind: "例子",
@@ -894,6 +1040,12 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
     panel: {
       label: "详情",
       close: "关闭",
+      can: "你可以用它做",
+      begin: "怎样开始",
+      developers: "给开发者看",
+      /** Leads from a feature to its row in part 3. */
+      consists: "给开发者看：它由什么组成",
+      reference: "代码参考",
       facts: "数字",
       made: "为它做的",
       serves: "为哪些功能做的",
@@ -910,7 +1062,7 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
       less: "收起",
     },
     search: {
-      button: "查找",
+      button: "查找功能、命令、文件……",
       label: "在地图上查找",
       placeholder: "功能、库、命令、文件、Skill……",
       start: "输入名字，直接打开它",
