@@ -64,6 +64,7 @@ import type {
   PluginCliCommandRunResponse,
   PluginCliCommandsResponse,
 } from "./types.js";
+import { isLocalApiToken } from "@prismshadow/penguin-library-auth/middleware";
 import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import { badRequest, readJson, requireString } from "@prismshadow/penguin-library-http/validate";
@@ -450,7 +451,7 @@ export function pluginCliCommandRoutes(deps: PluginCliCommandRouteDeps): Hono<Ap
     // member's own Project, which the administrator cannot open, still reaches its Agents.
     const own = deps.commands.list().filter((cmd) => cmd.package === pkg);
     const target = cliCommandNamedBy(own, args);
-    const asDriver = target?.tokenCaller === "session-driver" && c.var.sessionVia === "token";
+    const asDriver = target?.tokenCaller === "session-driver" && isLocalApiToken(c);
     // The caller's context, checked here so a command can trust what it reads from ctx.caller.
     const caller: CliCommandCaller = { userId: user.userId, isAdmin: user.isAdmin };
     if (body.projectId !== undefined) {

@@ -35,11 +35,18 @@ import { streamSSE } from "hono/streaming";
 import type { ServerEvent } from "../api/types.js";
 import type { ChannelEvent } from "@prismshadow/penguin-library-session";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
-import type { Channel, ChannelListener } from "@prismshadow/penguin-library-session/runtime/channel";
+import type {
+  Channel,
+  ChannelListener,
+} from "@prismshadow/penguin-library-session/runtime/channel";
 import type { StreamImages } from "@prismshadow/penguin-library-session/runtime/stream-images";
 import type { LiveStreams } from "@prismshadow/penguin-library-auth/live-streams";
 import type { Auth } from "@prismshadow/penguin-library-auth";
-import { bearerToken, sessionCookies } from "@prismshadow/penguin-library-auth/middleware";
+import {
+  admittedCredentialIsLive,
+  bearerToken,
+  sessionCookies,
+} from "@prismshadow/penguin-library-auth/middleware";
 import { answerOf } from "@prismshadow/penguin-library-http/socket-stream-answer";
 import type { StreamAnswer } from "@prismshadow/penguin-library-http/socket-stream-answer";
 
@@ -128,14 +135,17 @@ export function streamRevocation(
   user: { userId: string },
   deps: { liveStreams: LiveStreams; auth: Auth },
 ): SseRevocation {
-  // Bearer first, cookie otherwise — the precedence authMiddleware authenticated this
-  // request with. A Bearer-authenticated stream (the CLI, an Agent's own tools) carries no
-  // session row at all: its credential is the boot's local API token, which lives as long
-  // as the process does. There is nothing for the heartbeat to re-check there, so it
-  // leaves that connection alone instead of ending it on a lookup that can only miss.
-  // A browser's cookie carries the port it reached this server on (sessionCookieName), and a
-  // plain one may ride beside it; the session this stream watches is the first one that is
-  // live, as authMiddleware picked it.
+  // Prefer the exact credential liveness check bound when authMiddleware admitted this request
+  // (exact cookie sessionId OR exact Bearer token + verifierId + principalId), so an SSE stream
+  // never reselects a different fallback cookie and revalidates contributed Bearers too.
+  const admittedCheck = admittedCredentialIsLive(c);
+  if (admittedCheck !== undefined) {
+    return {
+      userId: user.userId,
+      streams: deps.liveStreams,
+      sessionIsLive: admittedCheck,
+    };
+  }
   const cookies =
     bearerToken(c.req.header("authorization")) !== null
       ? []

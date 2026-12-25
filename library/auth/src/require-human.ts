@@ -25,7 +25,23 @@
 import type { SessionVia } from "./auth.js";
 import { isHumanAuthContext } from "./authenticator.js";
 import type { AuthContext } from "./authenticator.js";
+import { LOCAL_API_TOKEN_VERIFIER_ID } from "./factors/local-api-token.js";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
+
+/**
+ * Whether this request authenticated specifically with the boot's process-local API token
+ * (`<root>/api-token`). Unlike `sessionVia === "token"`, this refuses any other contributed
+ * Bearer `TokenVerifier` (such as a non-admin PAT or federated JWT) so non-local credentials
+ * never inherit local-agent delegation or Remote-session exchange authority.
+ */
+export function isLocalApiToken(c: {
+  var: { sessionVia?: SessionVia; authContext?: AuthContext };
+}): boolean {
+  if (c.var.authContext !== undefined) {
+    return c.var.authContext.verifierId === LOCAL_API_TOKEN_VERIFIER_ID;
+  }
+  return c.var.sessionVia === "token";
+}
 
 export function requireHuman(c: {
   var: { sessionVia?: SessionVia; authContext?: AuthContext };

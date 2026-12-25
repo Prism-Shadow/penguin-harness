@@ -105,6 +105,7 @@ export abstract class Authenticator {
   abstract readonly sessionTtlMs: number;
   abstract verifyRequest(credentials: RequestCredentials): VerifiedAuth | null;
   abstract sessionIsLive(token: string): boolean;
+  abstract sessionIdIsLive(sessionId: string, principalId: string): boolean;
   abstract onSessionRevoked(listener: (event: SessionRevokedEvent) => void): () => void;
   abstract authenticate(input: {
     readonly factor: string;
@@ -183,6 +184,9 @@ export class AuthenticatorService implements Authenticator {
       for (const [registeredId, verifier] of entries) {
         const verified = verifier.verifyBearer(credentials.bearer);
         if (verified !== null) {
+          if (!Array.isArray(verified.amr)) {
+            throw new Error(`TokenVerifier "${registeredId}" returned non-array AMR.`);
+          }
           const amr: string[] = [];
           for (const tag of verified.amr) {
             const valid = assertValidAmrTag(tag);
@@ -223,6 +227,13 @@ export class AuthenticatorService implements Authenticator {
   sessionIsLive(token: string): boolean {
     const session = this.authSessions.findByTokenHash(sessionTokenHash(token));
     if (!session) return false;
+    if (!(Date.parse(session.expiresAt) > this.clock.now().getTime())) return false;
+    return this.users.findById(session.userId) !== null;
+  }
+
+  sessionIdIsLive(sessionId: string, principalId: string): boolean {
+    const session = this.authSessions.findByTokenHash(sessionId);
+    if (!session || session.userId !== principalId) return false;
     if (!(Date.parse(session.expiresAt) > this.clock.now().getTime())) return false;
     return this.users.findById(session.userId) !== null;
   }
@@ -279,17 +290,20 @@ export class AuthenticatorService implements Authenticator {
   }
 
   resetThrottle(principalId: string): void {
+    const formatErr = (err: unknown): string => {
+      try {
+        return err instanceof Error ? err.message : String(err);
+      } catch {
+        return "unknown error";
+      }
+    };
     for (const [id, factor] of this.factors) {
       try {
         void Promise.resolve(factor.resetThrottle?.(principalId)).catch((err) => {
-          console.error(
-            `[auth] factor "${id}" resetThrottle failed: ${err instanceof Error ? err.message : String(err)}`,
-          );
+          console.error(`[auth] factor "${id}" resetThrottle failed: ${formatErr(err)}`);
         });
       } catch (err) {
-        console.error(
-          `[auth] factor "${id}" resetThrottle failed: ${err instanceof Error ? err.message : String(err)}`,
-        );
+        console.error(`[auth] factor "${id}" resetThrottle failed: ${formatErr(err)}`);
       }
     }
   }
@@ -300,10 +314,9 @@ export class AuthenticatorService implements Authenticator {
     if (!session) return null;
     const now = this.clock.now();
     const expiresAt = Date.parse(session.expiresAt);
-    if (!(expiresAt > now.getTime())) {
-      this.authSessions.deleteExpired(now.toISOString());
-      return null;
-    }
+    // Reject stale/malformed expiry without running a textual sweep that could drop an unrelated
+    // row with a non-Z timezone offset; expired rows are swept on boot and login.
+    if (!(expiresAt > now.getTime())) return null;
     // Check principal existence before accepting or renewing so an orphaned session on a legacy
     // database without the users FK does not shadow a valid fallback cookie or renew a deleted user.
     if (this.users.findById(session.userId) === null) return null;

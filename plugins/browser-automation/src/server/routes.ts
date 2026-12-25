@@ -88,6 +88,7 @@ import {
   type AppEnv,
   type SessionResourceAccess,
   publicOriginOf,
+  isLocalApiToken,
   requireHuman,
 } from "@prismshadow/penguin-server/plugin";
 import { isPenguinExtensionOrigin } from "./extension-origin.js";
@@ -270,7 +271,7 @@ export function builtinBrowserRoutes(
    */
   const actorOf = (c: Context<AppEnv>, sessionId: string | undefined): Actor => {
     const own = { userId: c.var.user.userId, isAdmin: c.var.user.isAdmin };
-    const agentCall = c.var.sessionVia === "token" && sessionId !== undefined;
+    const agentCall = isLocalApiToken(c) && sessionId !== undefined;
     const actor: Actor = agentCall ? { ...(deps.driverOf?.(sessionId) ?? own), agent: true } : own;
     if (sessionId !== undefined && deps.resourceAccess) {
       const project =

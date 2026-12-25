@@ -49,14 +49,17 @@ export function encodeSessionAmr(amr: readonly string[]): string {
   return unique.length > 0 ? unique.join(",") : "password";
 }
 
-/** Decodes the `via` column into an ordered AMR list; NULL (legacy pre-via rows) reads as `["password"]`. */
+/**
+ * Decodes the `via` column into an ordered AMR list.
+ * Legacy `NULL` rows read as `["password"]`; non-NULL rows must carry canonical comma-separated
+ * AMR tags (matching the exact case-sensitive SQLite `GLOB` predicate in `deleteByUserAndVia`).
+ */
 export function decodeSessionAmr(via: string | null): readonly string[] {
-  if (via === null || via.trim() === "") return ["password"];
-  const parts = via
-    .split(",")
-    .map((p) => p.trim())
-    .filter((p) => p !== "");
-  return parts.length > 0 ? parts : ["password"];
+  if (via === null) return ["password"];
+  if (via === "") return [];
+  const parts = via.split(",");
+  if (!parts.every((p) => AMR_TAG_PATTERN.test(p))) return [];
+  return parts;
 }
 
 function primaryViaOf(amr: readonly string[], rawVia: string | null): SessionViaValue | null {
@@ -81,6 +84,14 @@ export function sessionTokenHash(token: string): string {
   return createHash("sha256").update(token).digest("hex");
 }
 
+function safeErrorMessage(err: unknown): string {
+  try {
+    return err instanceof Error ? err.message : String(err);
+  } catch {
+    return "unknown error";
+  }
+}
+
 @Component()
 export class AuthSessionsRepo implements AuthSessions {
   @Use() private readonly db!: Db;
@@ -97,14 +108,10 @@ export class AuthSessionsRepo implements AuthSessions {
     for (const listener of [...this.revocationListeners]) {
       try {
         void Promise.resolve(listener(event)).catch((err) => {
-          console.error(
-            `[auth] session revocation listener failed: ${err instanceof Error ? err.message : String(err)}`,
-          );
+          console.error(`[auth] session revocation listener failed: ${safeErrorMessage(err)}`);
         });
       } catch (err) {
-        console.error(
-          `[auth] session revocation listener failed: ${err instanceof Error ? err.message : String(err)}`,
-        );
+        console.error(`[auth] session revocation listener failed: ${safeErrorMessage(err)}`);
       }
     }
   }
@@ -128,7 +135,10 @@ export class AuthSessionsRepo implements AuthSessions {
     const tokenHash = sessionTokenHash(token);
     const createdAt = opts.now.toISOString();
     const expiresAt = new Date(opts.now.getTime() + ttlMs).toISOString();
-    const amr = opts.amr && opts.amr.length > 0 ? opts.amr : [opts.via ?? "password"];
+    const amr = opts.amr && opts.amr.length > 0 ? opts.amr : opts.via ? [opts.via] : null;
+    if (amr === null) {
+      throw new Error("AuthSessions.issue requires explicit `via` or non-empty `amr`.");
+    }
     const encoded = encodeSessionAmr(amr);
     this.deleteExpired(createdAt);
     this.db

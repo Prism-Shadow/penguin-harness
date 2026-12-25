@@ -107,6 +107,16 @@ export function currentUser(c: { var: { user: UserRow } }): UserRow {
   return c.var.user;
 }
 
+const admittedLivenessChecks = new WeakMap<object, () => boolean>();
+
+/**
+ * Returns a private, non-renewing liveness check bound to the exact credential (cookie sessionId
+ * or Bearer token + verifierId) that {@link authMiddleware} admitted for `c`, if any.
+ */
+export function admittedCredentialIsLive(c: Context): (() => boolean) | undefined {
+  return admittedLivenessChecks.get(c);
+}
+
 /**
  * Inbound HTTP gate powered by {@link Authenticator}: verifies Bearer or session cookies,
  * slides renewable session cookies, populates `AppEnv` variables (`user`, `sessionVia`,
@@ -169,6 +179,20 @@ export function authMiddleware(
     c.set("user", user);
     c.set("sessionVia", verified.via);
     c.set("authContext", authContext);
+    if (verified.sessionId !== undefined) {
+      const sid = verified.sessionId;
+      const pid = verified.principalId;
+      admittedLivenessChecks.set(c, () => authenticator.sessionIdIsLive(sid, pid));
+    } else if (verified.verifierId !== undefined && bearer !== null) {
+      const vid = verified.verifierId;
+      const pid = verified.principalId;
+      const rawBearer = bearer;
+      admittedLivenessChecks.set(
+        c,
+        () =>
+          authenticator.verifyRequest({ bearer: rawBearer, verifierId: vid })?.principalId === pid,
+      );
+    }
     await next();
   };
 }
@@ -197,7 +221,7 @@ export function bearerToken(header: string | undefined): string | null {
 
 // The refusal of the local API token on a person's own writes lives in its own module (code
 // plugins reach it through the plugin face); re-exported for the routes that import it here.
-export { requireHuman } from "./require-human.js";
+export { isLocalApiToken, requireHuman } from "./require-human.js";
 
 const WRITE_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 

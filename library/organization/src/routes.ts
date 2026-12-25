@@ -118,12 +118,29 @@ function nullableString(
  * Dropped rather than rejected because the field is not always a claim: `tickets/:id/attach`
  * takes the Session to attach in the same field, and the Web App sends it over a cookie.
  */
+function isLocalTokenCall(c: {
+  var: {
+    sessionVia?: AppEnv["Variables"]["sessionVia"];
+    authContext?: AppEnv["Variables"]["authContext"];
+  };
+}): boolean {
+  if (c.var.authContext !== undefined) {
+    return c.var.authContext.verifierId === "local-api-token";
+  }
+  return c.var.sessionVia === "token";
+}
+
 function callerSessionId(
-  c: { var: { sessionVia: SessionVia } },
+  c: {
+    var: {
+      sessionVia: AppEnv["Variables"]["sessionVia"];
+      authContext?: AppEnv["Variables"]["authContext"];
+    };
+  },
   body: Record<string, unknown>,
 ): string | undefined {
   const sessionId = optionalString(body, "sessionId", { minLen: 1, maxLen: 200 });
-  return c.var.sessionVia === "token" ? sessionId : undefined;
+  return isLocalTokenCall(c) ? sessionId : undefined;
 }
 
 /**
@@ -138,13 +155,19 @@ function callerSessionId(
  * ownership check the wrong principal.
  */
 function actorOf(
-  c: { var: { user: { userId: string }; sessionVia: SessionVia } },
+  c: {
+    var: {
+      user: { userId: string };
+      sessionVia: AppEnv["Variables"]["sessionVia"];
+      authContext?: AppEnv["Variables"]["authContext"];
+    };
+  },
   body: Record<string, unknown>,
   opts: { identityAgentId?: boolean } = {},
 ): Actor {
   const sessionId = callerSessionId(c, body);
   const agentId =
-    opts.identityAgentId !== false && c.var.sessionVia === "token"
+    opts.identityAgentId !== false && isLocalTokenCall(c)
       ? optionalString(body, "agentId", { minLen: 2, maxLen: 64 })
       : undefined;
   return {
@@ -161,7 +184,7 @@ function actorOf(
  * so a cookie request's query parameters are dropped and the read is answered as that person.
  */
 function actorOfQuery(c: Context<AppEnv>): Actor {
-  const byToken = c.var.sessionVia === "token";
+  const byToken = isLocalTokenCall(c);
   const sessionId = c.req.query("sessionId");
   const agentId = c.req.query("agentId");
   return {

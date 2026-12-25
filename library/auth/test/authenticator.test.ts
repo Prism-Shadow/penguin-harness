@@ -21,7 +21,13 @@ import {
   LOCAL_API_TOKEN_VERIFIER_ID,
   LocalApiTokenVerifier,
 } from "../src/factors/local-api-token.js";
-import { authMiddleware, requireAuthz, requireHuman } from "../src/middleware.js";
+import {
+  admittedCredentialIsLive,
+  authMiddleware,
+  isLocalApiToken,
+  requireAuthz,
+  requireHuman,
+} from "../src/middleware.js";
 import { authRoutes } from "../src/auth-routes.js";
 
 const FAST_HASHER = { hash: (pw: string) => hashPassword(pw, 1024) };
@@ -61,10 +67,11 @@ describe("Authenticator, Authorizer, and AuthSessions", () => {
     });
     authenticator.registerFactor(wire(PasswordFactor, { users, hasher: FAST_HASHER, clock }));
     authenticator.registerTokenVerifier(wire(LocalApiTokenVerifier, { state, users, clock }));
+    let patRevoked = false;
     authenticator.registerTokenVerifier({
       id: "external-pat",
       verifyBearer: (token) =>
-        token === "alice-pat"
+        !patRevoked && token === "alice-pat"
           ? { principalId: "alice", amr: ["pat"], authTime: now.toISOString() }
           : null,
     });
@@ -86,7 +93,21 @@ describe("Authenticator, Authorizer, and AuthSessions", () => {
 
     const api = new Hono<AppEnv>();
     api.use("*", authMiddleware(authenticator, users, false));
-    api.get("/me", (c) => c.json({ userId: c.var.user.userId, authContext: c.var.authContext }));
+    api.get("/me", (c) =>
+      c.json({
+        userId: c.var.user.userId,
+        authContext: c.var.authContext,
+        localApiToken: isLocalApiToken(c),
+        admittedLiveBefore: admittedCredentialIsLive(c)?.() ?? null,
+      }),
+    );
+    api.get("/stream-check", (c) => {
+      const check = admittedCredentialIsLive(c);
+      const before = check?.() ?? false;
+      patRevoked = true;
+      const after = check?.() ?? false;
+      return c.json({ before, after });
+    });
     api.post("/admin-only", requireAuthz(authorizer, { kind: "admin" }), (c) =>
       c.json({ ok: true }),
     );
@@ -160,9 +181,22 @@ describe("Authenticator, Authorizer, and AuthSessions", () => {
     expect((await postJson("/api/admin-only", {}, localBearer)).status).toBe(200);
     expect((await postJson("/api/human-only", {}, localBearer)).status).toBe(403);
 
-    // Contributed non-local Bearer cannot pass local-only exchange or human-only routes.
+    // Contributed non-local Bearer cannot pass local-only exchange or human-only routes,
+    // does not satisfy isLocalApiToken, and its admitted stream check revalidates revocation.
     expect((await postJson("/api/local-only/exchange", {}, patBearer)).status).toBe(401);
     expect((await postJson("/api/human-only", {}, patBearer)).status).toBe(403);
+    const patMe = (await (
+      await app.request("http://localhost/api/me", { headers: patBearer })
+    ).json()) as { localApiToken: boolean };
+    expect(patMe.localApiToken).toBe(false);
+    const localMe = (await (
+      await app.request("http://localhost/api/me", { headers: localBearer })
+    ).json()) as { localApiToken: boolean };
+    expect(localMe.localApiToken).toBe(true);
+    const streamCheck = (await (
+      await app.request("http://localhost/api/stream-check", { headers: patBearer })
+    ).json()) as { before: boolean; after: boolean };
+    expect(streamCheck).toEqual({ before: true, after: false });
 
     // Explicit wrong or empty Bearer fails closed instead of falling back to an ambient cookie.
     const login = await postJson("/api/auth/login", {

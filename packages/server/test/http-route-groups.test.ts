@@ -84,6 +84,7 @@ function authenticatorStub(
       return null;
     },
     sessionIsLive: (token) => asks.cookies.includes(token),
+    sessionIdIsLive: () => false,
     onSessionRevoked: () => () => {},
     authenticate: () => Promise.reject(new Error("unused")),
     logout: () => {},

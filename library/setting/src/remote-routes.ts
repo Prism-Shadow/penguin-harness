@@ -1,5 +1,9 @@
 import { Hono } from "hono";
-import { bearerToken, SESSION_COOKIE } from "@prismshadow/penguin-library-auth/middleware";
+import {
+  bearerToken,
+  isLocalApiToken,
+  SESSION_COOKIE,
+} from "@prismshadow/penguin-library-auth/middleware";
 import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import { Bind, Component, Use } from "@prismshadow/penguin-core/kernel";
 import type { Auth } from "@prismshadow/penguin-library-auth";
@@ -18,7 +22,7 @@ export function remoteRoutes(deps: { authService: Auth }): Hono<AppEnv> {
   const app = new Hono<AppEnv>();
 
   app.post("/session", async (c) => {
-    if (c.var.sessionVia !== "token" || bearerToken(c.req.header("authorization")) === null) {
+    if (!isLocalApiToken(c) || bearerToken(c.req.header("authorization")) === null) {
       throw new HttpError(
         403,
         "local_api_token_required",

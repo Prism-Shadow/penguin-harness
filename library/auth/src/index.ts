@@ -26,6 +26,7 @@ export {
   projectSessionVia,
 } from "./authenticator.js";
 export { LOCAL_API_TOKEN_VERIFIER_ID } from "./factors/local-api-token.js";
+export { isLocalApiToken, requireHuman } from "./require-human.js";
 export type {
   AuthContext,
   VerifiedAuth,
