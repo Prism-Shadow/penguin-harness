@@ -19,13 +19,20 @@ import { ApiError } from "../api/client";
 import { requestDefaultModels } from "./default-models-request";
 import { requestModelSettings } from "./model-settings-request";
 import { unlessServerAway } from "./server-reach";
+import { closeWhenOver } from "./standing-errors";
 import { S } from "./strings";
 
 export function toastApiError(err: unknown, ctx?: FailureContext): void {
   const help = helpWith(err, ctx);
-  if (help !== null) return toastError(help.text, { action: help.action });
+  if (help !== null) {
+    toastError(help.text, { action: help.action });
+    return closeWhenOver(help.text, err);
+  }
   const failure = failureOf(err, ctx);
-  unlessServerAway(err, () => toastFailure(failure));
+  unlessServerAway(err, () => {
+    toastFailure(failure);
+    closeWhenOver(failure.text, err);
+  });
 }
 
 /** What sets the thing the refusal was for; null for every other failure. */
