@@ -117,7 +117,7 @@ import {
   socketPathIn,
   type WorkbenchPlace,
 } from "./data-dirs.js";
-import { migrateWorkbenches, serializeAgentWorkbenches } from "./migrate.js";
+import { migrateWorkbenches, realpathInTurn, serializeAgentWorkbenches } from "./migrate.js";
 import { WorkbenchSubscriptions } from "./subscribe.js";
 import { BUILD_DIR, pruneBuilds, readLoadStatus, writeLoadStatus } from "./compile.js";
 import { PAGE_CLASSES_FILE, PAGE_LINKS_FILE, type PageLinks } from "./compile-ui.js";
@@ -463,13 +463,8 @@ export class WorkbenchService implements Workbenches {
    * casing aliases on macOS/Windows while distinct IDs on case-sensitive volumes remain separate.
    */
   private async canonicalAgentId(projectId: string, agentId: string): Promise<string> {
-    const dir = agentDir(this.paths.root, projectId, agentId);
-    try {
-      const base = path.basename(await fs.promises.realpath(dir));
-      return base.toLowerCase() === agentId.toLowerCase() ? base : agentId;
-    } catch {
-      return agentId;
-    }
+    const base = path.basename(await realpathInTurn(agentDir(this.paths.root, projectId, agentId)));
+    return base.toLowerCase() === agentId.toLowerCase() ? base : agentId;
   }
 
   private async migrate(projectId: string, agentId: string): Promise<string[]> {

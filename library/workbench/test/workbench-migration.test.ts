@@ -5,8 +5,10 @@
  * Given a conflicting destination or corrupt history, refusal leaves the originals intact.
  * Given an Agent with nothing left to move, a reader passes while a write to its workbenches is
  * still under way; given an old folder, it waits for that write and then moves the folder.
+ * Given two writes, they run in the order they were asked for, however long each one's look at
+ * the disk takes.
  */
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -133,6 +135,35 @@ describe("one-time Workbench migration", () => {
     await expect(convertWorkflows(dir)).rejects.toThrow("Invalid workbench history");
     expect(await fs.stat(old)).toBeTruthy();
     await expect(fs.stat(path.join(dir, "workbenches"))).rejects.toMatchObject({ code: "ENOENT" });
+  });
+});
+
+describe("two writes to the Agent's workbenches, one asked for right after the other", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("run in that order when the first one's look at the disk comes back last", async () => {
+    const realpath = fs.realpath;
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    let reads = 0;
+    vi.spyOn(fs, "realpath").mockImplementation((async (asked: string) => {
+      const nth = ++reads;
+      if (nth === 1) await held;
+      const found = await realpath(asked);
+      if (nth === 2) setTimeout(release, 50);
+      return found;
+    }) as typeof fs.realpath);
+    const order: string[] = [];
+    await Promise.all(
+      ["first", "second"].map((name) =>
+        serializeAgentWorkbenches(dir, async () => {
+          order.push(name);
+        }),
+      ),
+    );
+    expect(order).toEqual(["first", "second"]);
   });
 });
 
