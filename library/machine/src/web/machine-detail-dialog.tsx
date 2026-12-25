@@ -37,7 +37,7 @@ import type {
   MachineJob,
   SshHostResponse,
 } from "@prismshadow/penguin-library-machine/contract";
-import type { ToldFailure } from "@prismshadow/penguin-ui";
+import type { ToldFailure } from "@prismshadow/penguin-web/internal";
 import {
   Alert,
   AlertAction,
@@ -303,17 +303,11 @@ export function JobSteps({ steps }: { steps: readonly JobStep[] }) {
  */
 function CheckList({ lines, alias }: { lines: readonly CheckLine[]; alias: string }) {
   return (
-    <ItemGroup data-diagnosis={alias}>
+    <ItemGroup flush data-diagnosis={alias}>
       {lines.map((line) => {
         const Icon = line.glyph ?? MinusIcon;
         return (
-          <Item
-            key={line.id}
-            size="xs"
-            className="px-0"
-            data-check={line.id}
-            data-state={line.state}
-          >
+          <Item key={line.id} size="xs" data-check={line.id} data-state={line.state}>
             <ItemMedia variant="icon" className={TONE_INK[line.tone]}>
               <Icon aria-hidden="true" />
             </ItemMedia>

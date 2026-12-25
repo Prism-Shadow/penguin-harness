@@ -64,6 +64,7 @@ import { COMPILE_WORKER_FILE, CompilerThread, ThreadUnavailable } from "./compil
 import { digest } from "./source-host.js";
 import type { SourceFile } from "./repo.js";
 import { isSafeRelPath, readFolder, UI_DIR, type WorkbenchFolder } from "./store.js";
+import { findHints, keepHints, keptHints, pagesOf } from "./page-hints.js";
 import {
   installUiTypes,
   requireUiRuntime,
@@ -130,6 +131,10 @@ export interface Build {
   commit(): Promise<void>;
   /** Lets go of what a failed load leaves aside. */
   discard(): void;
+  /** The hints about its pages, where they were found before. */
+  pageHints?: string[];
+  /** Finds them and keeps them with the build: for pages made of the kit that have none yet. */
+  hints?(): Promise<string[]>;
 }
 
 /** What the builds need to know of the server; a test gives its own. */
@@ -249,7 +254,7 @@ export class WorkbenchBuilds {
 
     if (!fresh) {
       const kept = await this.kept(agentDir, folder, keyFor(harnessIdentity(folder.dir)));
-      if (kept !== null) return kept;
+      if (kept !== null) return { ...kept, ...(await this.keptHints(folder, source, web)) };
     }
     const own = this.ownHarness();
     const packedKey = folder.unread.length === 0 ? keyFor(own) : null;
@@ -279,7 +284,11 @@ export class WorkbenchBuilds {
       const { revision } = folder;
       await this.pack(packedKey, { digest: packedDigest(files, pages), revision, files, pages });
     }
-    return this.made(agentDir, folder, output, whole ? keyFor(output.harness) : null, { code });
+    const key = whole ? keyFor(output.harness) : null;
+    const made = this.made(agentDir, folder, output, key, { code });
+    // The compile writes this file for pages that take the kit, and for no others.
+    if (!output.files.has(`${UI_DIR}/${PAGE_LINKS_FILE}`)) return made;
+    return { ...made, hints: () => this.hints(folder, source, web) };
   }
 
   /**
@@ -510,6 +519,38 @@ export class WorkbenchBuilds {
     }
     const ts = await loadTypeScript(this.host.assets());
     return buildWorkbench(ts, this.host.platform(), this.host.keys, job);
+  }
+
+  /** On the compiler's thread, which has just built these pages; without one, here. */
+  private async hints(
+    folder: WorkbenchFolder,
+    source: readonly SourceFile[],
+    web: WebFiles,
+  ): Promise<string[]> {
+    const parts = requireUiRuntime(web).manifest.kit?.parts ?? {};
+    const pages = pagesOf(source.map((file) => [file.rel, file.body] as const));
+    const job = { pages, components: Object.keys(parts) };
+    const thread = this.compiler();
+    const hints = thread === null ? findHints(job) : await thread.hints(job);
+    await keepHints(folder, await this.code, hints);
+    return hints;
+  }
+
+  /**
+   * Of a build that was kept: a server may have stopped before it looked, or its code is another. An
+   * app as it was packed gets none: nobody here wrote it, and opening it starts no compiler.
+   */
+  private async keptHints(
+    folder: WorkbenchFolder,
+    source: readonly SourceFile[],
+    web: WebFiles,
+  ): Promise<Pick<Build, "pageHints" | "hints">> {
+    const links = path.join(folder.dir, BUILD_DIR, folder.revision, UI_DIR, PAGE_LINKS_FILE);
+    if (this.cameWithTheApp(folder.revision) || !existsSync(links)) return {};
+    const pageHints = await keptHints(folder, await this.code);
+    return pageHints === undefined
+      ? { hints: () => this.hints(folder, source, web) }
+      : { pageHints };
   }
 
   private async kept(

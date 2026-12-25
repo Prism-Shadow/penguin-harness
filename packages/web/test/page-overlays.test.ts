@@ -9,19 +9,30 @@
  * - No shortcut, no Escape and no autofocus of the new page is held up by it.
  * - Who looks for "the dialog" finds the one on the page in front, never the one that waits.
  * - A page that goes on running unseen (a Workbench app) takes its dialog with it too.
+ * - A menu of the window, such as a sidebar row's, stays while a page is drawn that was not on screen
+ *   yet, and closes when the page on screen is left.
  * - A dialog a page asks the shell for goes with the page that asked, and closes when that page is
  *   closed.
  */
 import { createElement as h, use, useLayoutEffect, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { Dialog, DialogContent, DialogTitle, PageOverlaysProvider } from "@prismshadow/penguin-kit";
+import {
+  Dialog,
+  DialogContent,
+  DialogTitle,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+  PageOverlaysProvider,
+} from "@prismshadow/penguin-kit";
 import {
   focusFirstInvalid,
   inOpenDialog,
   kitLayerOpen,
   watchKitLayers,
 } from "../src/lib/kit-layers";
-import { useAskingPage } from "../src/lib/page-overlays";
+import { settleOverlays, useAskingPage } from "../src/lib/page-overlays";
 import { PageSlot } from "../src/lib/page-slot";
 import { usePageWorkspace } from "../src/lib/page-workspace-context";
 import { setActiveStrings, zh } from "../src/lib/strings";
@@ -35,6 +46,7 @@ let ready: () => void;
 let slow: Promise<void>;
 let askShell: () => void;
 let closePage: (id: string) => void;
+let openMenu: (open: boolean) => void;
 /** At each commit that changed the page on screen: which it is, and which dialogs are seen. */
 let commits: string[];
 
@@ -94,12 +106,27 @@ function ShellDialog() {
     asked && h(DialogOf, { title: "Default models", onClose: () => setAsked(false) }),
   );
 }
+/** As a row of the sidebar has it: of no page. */
+function WindowMenu() {
+  const [open, setOpen] = useState(false);
+  openMenu = setOpen;
+  return h(
+    DropdownMenu,
+    { open, onOpenChange: setOpen },
+    h(DropdownMenuTrigger, null, "Row"),
+    h(DropdownMenuContent, null, h(DropdownMenuItem, null, "Archive")),
+  );
+}
 const mountPages = async (at: string, running = false) => {
   const router = await mountAgentApp(h("p"), {
     route: "/apps",
     at,
     layers: [
-      h(ThemeProvider, null, h(WorkspaceWindows, null, h(PageArea, { running }), h(ShellDialog))),
+      h(
+        ThemeProvider,
+        null,
+        h(WorkspaceWindows, null, h(PageArea, { running }), h(ShellDialog), h(WindowMenu)),
+      ),
     ],
   });
   await waitFor(() => document.querySelector("[data-workspace-page]") !== null);
@@ -118,6 +145,27 @@ afterEach(async () => {
   delete (HTMLElement.prototype as Partial<HTMLElement>).getAnimations;
   setActiveStrings(zh);
   localStorage.clear();
+});
+
+describe("a menu of the window", () => {
+  const menu = () => document.querySelector('[role="menu"][data-open]');
+
+  it("stays while the page that was asked for is drawn", async () => {
+    const router = await mountPages("/chat/plain");
+    await run(() => router.navigate("/chat/slow"));
+    await run(() => openMenu(true));
+    expect(menu()).not.toBeNull();
+    // The new page is laid out unseen first (page-switch.ts in library/workspace).
+    document.querySelector("main")!.setAttribute("data-page-wait", "");
+    await run(() => ready());
+    await waitFor(() => document.querySelector('[data-workspace-page="chat:slow"]') !== null);
+    expect(menu()).not.toBeNull();
+    document.querySelector("main")!.removeAttribute("data-page-wait");
+    await run(settleOverlays);
+    expect(menu()).not.toBeNull();
+    await run(() => router.navigate("/chat/plain"));
+    expect(menu()).toBeNull();
+  });
 });
 
 describe("a dialog of a page", () => {

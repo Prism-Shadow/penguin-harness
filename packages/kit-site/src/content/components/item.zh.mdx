@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:6d730b628b98 */}
+{/* en: sha256:d82972aa257d */}
 
 <ComponentPreview name="item-demo" />
 
@@ -27,6 +27,7 @@ import {
   ItemContent,
   ItemDescription,
   ItemMedia,
+  ItemNext,
   ItemTitle,
   Button,
   ItemFooter,
@@ -64,6 +65,7 @@ ItemGroup
     │   ├── ItemTitle
     │   └── ItemDescription
     ├── ItemActions
+    ├── ItemNext
     └── ItemFooter
 ```
 
@@ -112,6 +114,10 @@ ItemGroup
   previewClassName="h-96"
 />
 
+标题或文字下面、没有外框的列表用 `flush`。这样每行的文字和图标与标题对齐，指针下的底色向两侧伸出。`outline` 和 `muted` 条目不用它，它们自己的边已经与标题对齐；带边框的分组也不用。
+
+<ComponentPreview name="item-group-flush" />
+
 ## 头部 \{#header\}
 
 用 `ItemHeader` 在条目内容上方加一个头部。
@@ -123,7 +129,7 @@ ItemGroup
 
 ## 链接 \{#link\}
 
-用 `render` 属性把条目渲染成链接，悬停和焦点状态会作用在链接元素上。
+用 `render` 属性把条目渲染成链接；在原处打开内容时渲染成 `<button>`。悬停、按下和焦点状态都是自带的，不用自己再加 `hover:bg-…`。
 
 <ComponentPreview name="item-link" />
 
@@ -138,6 +144,12 @@ ItemGroup
   </ItemContent>
 </Item>
 ```
+
+## 按钮 \{#button\}
+
+点一下就在当前页面上方或旁边打开内容的行，用 `ItemButton`。在列表里，把这些行放进 [`GlideHighlight`](/docs/components/glide-highlight)，悬停时就有底色。
+
+<ComponentPreview name="item-button" />
 
 ## 下拉菜单 \{#dropdown\}
 
@@ -156,6 +168,30 @@ ItemGroup
 | `interactive` | `boolean`                       | `false`     |
 | `render`  | `React.ReactElement`                |             |
 
+`data-disabled` 让这一行的文字变淡。链接或搜索结果把人带到某一行时，短暂设置 `data-highlight`，给它加一圈轮廓。
+
+### ItemButton
+
+整行就是一个按钮的 `Item`。它接受 `Item` 的 `variant` 和 `size`，以及 `button` 的所有属性。如果这一行通向另一个页面，请把 `Item` 渲染成链接。
+
+```tsx
+import {
+  ItemButton,
+  ItemContent,
+  ItemTitle,
+} from "@prismshadow/penguin-kit"
+
+export function TicketRow({ onOpen }: { onOpen: () => void }) {
+  return (
+    <ItemButton onClick={onOpen}>
+      <ItemContent>
+        <ItemTitle>Fix the sign-in page</ItemTitle>
+      </ItemContent>
+    </ItemButton>
+  )
+}
+```
+
 ### ItemGroup
 
 把相关条目归为一组、样式一致的容器。
@@ -166,6 +202,11 @@ ItemGroup
   <Item />
 </ItemGroup>
 ```
+
+| 属性 | 类型 | 默认值 |
+| ----------- | --------- | ------- |
+| `flush` | `boolean` | `false` |
+| `className` | `string` | - |
 
 ### ItemSeparator
 
@@ -234,10 +275,25 @@ ItemGroup
 
 放操作按钮或其他交互元素的容器。操作换行到文字下方时，仍然靠末端对齐。
 
+在较窄的 [Inset Group](/docs/components/inset-group) 里，控件会移到文字下方。按钮很短时设置 `beside`，让它留在行尾。
+
 ```tsx
 <ItemActions>
   <Button>Action</Button>
 </ItemActions>
+```
+
+### ItemNext
+
+只负责跳转的行的末端：一个箭头，箭头前可放数量或日期。整个 Item 就是链接，行里不再放按钮。
+
+```tsx
+<Item render={<a href="/memory" />}>
+  <ItemContent>
+    <ItemTitle>Memory</ItemTitle>
+  </ItemContent>
+  <ItemNext>4</ItemNext>
+</Item>
 ```
 
 ### ItemHeader

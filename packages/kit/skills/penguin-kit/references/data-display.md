@@ -59,7 +59,7 @@ Card
 
 A row with media, a title, a description and actions.
 
-- Exports: `Item`, `ItemMedia`, `ItemContent`, `ItemActions`, `ItemGroup`, `ItemSeparator`, `ItemTitle`, `ItemDescription`, `ItemHeader`, `ItemFooter`, `itemVariants`, `itemMediaVariants`
+- Exports: `Item`, `ItemButton`, `ItemMedia`, `ItemContent`, `ItemActions`, `ItemNext`, `ItemGroup`, `ItemSeparator`, `ItemTitle`, `ItemDescription`, `ItemHeader`, `ItemFooter`, `itemVariants`, `itemMediaVariants`
 - Full page, every example's source inline: `/docs/components/item.md` on the kit site
 
 ### Usage
@@ -73,6 +73,7 @@ import {
   ItemContent,
   ItemDescription,
   ItemMedia,
+  ItemNext,
   ItemTitle,
   Button,
   ItemFooter,
@@ -110,6 +111,7 @@ ItemGroup
     │   ├── ItemTitle
     │   └── ItemDescription
     ├── ItemActions
+    ├── ItemNext
     └── ItemFooter
 ```
 
@@ -377,6 +379,8 @@ import {
 #### Typography
 
 `Typography` gives the plain HTML inside it the styles on this page. A class on a child still wins, and kit components keep their own look. [Markdown](content.md#markdown) renders into it.
+
+Anything else that draws itself, such as a card in a reply, goes into an element with the class `not-prose`.
 
 ```tsx title="typography-prose.tsx"
 import { Typography } from "@prismshadow/penguin-kit"
@@ -655,9 +659,43 @@ StatGroup
 
 `StatGroup` fits as many columns as it can, each at least 12rem wide. Set `--stat-min` to change the width.
 
-With `columns`, the stats share the row instead: at most that many equal columns, and fewer once a column would be narrower than `--stat-min`, which is 9rem here. Four tiles then become a 2 by 2 grid on a phone.
+With `columns`, the stats share the row instead: at most that many equal columns, and fewer once a column would be narrower than `--stat-min`, which is 9rem here. Four tiles then become a 2 by 2 grid on a phone, and six stand in twos.
 
 The gap is `--stat-gap`, 16px by default. Set the variable rather than a `gap-*` class, so the column widths follow it.
+
+## Sparkline
+
+How one figure moved lately, as a line with no axis.
+
+- Exports: `Sparkline`, `sparklinePoints`
+- Full page, every example's source inline: `/docs/components/sparkline.md` on the kit site
+
+### Usage
+
+```tsx
+import { Sparkline } from "@prismshadow/penguin-kit"
+```
+
+```tsx
+<Sparkline values={[20, 24, 40, 38, 42]} label="Processor, the last 5 readings" />
+```
+
+## Clock Face
+
+A dial that shows a time of day.
+
+- Exports: `ClockFace`
+- Full page, every example's source inline: `/docs/components/clock-face.md` on the kit site
+
+### Usage
+
+```tsx
+import { ClockFace } from "@prismshadow/penguin-kit"
+```
+
+```tsx
+<ClockFace hour={10} minute={8} label="10:08" />
+```
 
 ## Animated Number
 
@@ -931,6 +969,67 @@ The title is cut at one line and the description at two; hover shows the full te
 
 The footer goes in one of two places. Inside `EntityCardContent` it sits under the text, indented by the media. As a direct child of `EntityCard` it is a line of its own across the whole card, under the media and the text, as in an org chart card with a fixed size.
 
+## Board
+
+Cards in columns, one column for each stage of a piece of work.
+
+- Exports: `Board`, `BoardColumn`, `BoardColumnHeader`, `BoardColumnTitle`, `BoardColumnCount`, `BoardColumnContent`, `BoardCard`, `BoardCardNotice`, `BoardCardTitle`, `BoardCardDescription`, `BoardCardFooter`, `BoardCardAsk`, `BoardCardMeta`, `BoardCardFact`
+- Full page, every example's source inline: `/docs/components/board.md` on the kit site
+
+### Usage
+
+```tsx
+import {
+  Board,
+  BoardCard,
+  BoardCardFooter,
+  BoardCardTitle,
+  BoardColumn,
+  BoardColumnContent,
+  BoardColumnCount,
+  BoardColumnHeader,
+  BoardColumnTitle,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx
+<Board>
+  <BoardColumn aria-label="In progress">
+    <BoardColumnHeader>
+      <BoardColumnTitle>In progress</BoardColumnTitle>
+      <BoardColumnCount>1</BoardColumnCount>
+    </BoardColumnHeader>
+    <BoardColumnContent>
+      <BoardCard>
+        <BoardCardTitle>Write the release notes</BoardCardTitle>
+        <BoardCardFooter>Mina</BoardCardFooter>
+      </BoardCard>
+    </BoardColumnContent>
+  </BoardColumn>
+</Board>
+```
+
+Give the board a height: each column scrolls by itself under its title. In a page, put it into a [PageFrameBleed](app-shell.md#page-header), which scrolls sideways where the columns do not all fit.
+
+### Composition
+
+```text
+Board
+└── BoardColumn
+    ├── BoardColumnHeader
+    │   ├── BoardColumnTitle
+    │   └── BoardColumnCount
+    └── BoardColumnContent
+        └── BoardCard
+            ├── BoardCardTitle
+            ├── BoardCardNotice
+            ├── BoardCardDescription
+            └── BoardCardFooter
+                ├── BoardCardAsk
+                └── BoardCardMeta
+                    └── BoardCardFact
+```
+
 ## Image
 
 An image with a loading placeholder, a failed state and a lightbox.
@@ -989,3 +1088,22 @@ import { Truncate } from "@prismshadow/penguin-kit"
 ```
 
 Give it a parent with a width: a flex row needs `min-w-0` on the item that holds it.
+
+## Keep Room
+
+Shows a value in the room of its widest version, so nothing beside it moves.
+
+- Exports: `KeepRoom`
+- Full page, every example's source inline: `/docs/components/keep-room.md` on the kit site
+
+### Usage
+
+```tsx
+import { KeepRoom } from "@prismshadow/penguin-kit"
+```
+
+```tsx
+<KeepRoom room={["Back up all", "Back up 2 parts"]}>Back up all</KeepRoom>
+```
+
+The room is as wide as the widest entry of `room` and as tall as the tallest. Place the value in it with `className`, such as `justify-items-center` in a button or `justify-items-end` for a number at a row’s end.

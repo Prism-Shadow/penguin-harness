@@ -1,13 +1,16 @@
 // @vitest-environment jsdom
 /**
- * A ticket's detail dialog (library/organization/src/web/company/ticket-dialog.tsx): its sections edit in place,
- * under the settings commit model, against a fake of the ticket routes.
+ * A ticket's detail dialog (library/organization/src/web/company/ticket-dialog.tsx): one Edit opens all its
+ * fields and texts in place, under the settings commit model, against a fake of the ticket routes.
  *
- * - A section's Save waits for an edit and writes it at once, with no second question.
- * - An emptied title is named under it when the summary's Save is pressed, and nothing is sent.
- * - Leaving a section with unsaved edits asks first — its Cancel, and the dialog's close —
- *   "keep editing" keeps the text; an untouched section closes without a question.
- * - Escape leaves the open section first, and the ticket only on the next press.
+ * - Save waits for an edit and writes it at once, with no second question.
+ * - What an employee writes while the form is open is not written over: only the edit is sent.
+ * - What is typed while the form saves stays in it, open and unsaved; so do words typed while the
+ *   ticket is being marked blocked.
+ * - An emptied title is named under it when Save is pressed, and nothing is sent.
+ * - Leaving with unsaved edits asks first — its Cancel, and the dialog's close —
+ *   "keep editing" keeps the text; an untouched form closes without a question.
+ * - Escape leaves the form first, and the ticket only on the next press.
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createElement as h, useEffect } from "react";
@@ -37,6 +40,8 @@ import {
   hasButton,
   mount,
   pressEscape,
+  run,
+  settle,
   type,
   unmountAll,
   waitFor,
@@ -65,15 +70,21 @@ const TICKET: OrgTicketDetail = {
 
 const ORG = "/api/projects/p1/organizations/acme";
 
+let ticket: OrgTicketDetail;
+
 /** The ticket's routes: GET reads it, PUT merges the update into it and answers it. */
 function ticketServer(): FakeFetch {
-  let ticket = { ...TICKET };
+  ticket = { ...TICKET };
   return stubFetch((req) => {
     if (req.path === "/api/me") return json(ADMIN_ME);
     if (req.path === "/api/projects") return json({ projects: [PROJECT] });
     if (req.path === "/api/projects/p1/agents") return json({ agents: [] });
     if (req.path === `${ORG}/tickets/T-1` && req.method === "PUT") {
       ticket = { ...ticket, ...(req.body as Partial<OrgTicketDetail>) };
+      return json(ticket);
+    }
+    if (req.path === `${ORG}/tickets/T-1/block`) {
+      ticket = { ...ticket, blocked: (req.body as { reason: string }).reason };
       return json(ticket);
     }
     if (req.path === `${ORG}/tickets/T-1`) return json(ticket);
@@ -103,9 +114,13 @@ function ticketServer(): FakeFetch {
   });
 }
 
+/** What the server says when a ticket was written elsewhere. */
+let writtenElsewhere: () => void;
+
 /** Opens the ticket the way every company surface does: by naming it in the shell state. */
 function OpenTicket() {
   const company = useCompany();
+  writtenElsewhere = company.ticketsChanged;
   useEffect(() => {
     company.openTicket("p1", "acme", "T-1");
     // Once, on mount.
@@ -139,14 +154,22 @@ async function openTicket() {
   return network;
 }
 
-/** The section's own Edit button: the summary's comes first, then the goal's. */
-const editGoal = () =>
-  click(
-    [...document.querySelectorAll("button")].filter((b) => b.textContent === en.common.edit)[1]!,
-  );
+const edit = () => click(button(en.common.edit));
 const promptOpen = () => hasButton(en.common.discard);
 
-describe("a ticket's sections", () => {
+/** Holds every write until the answer is let go. */
+function holdWrites(): () => void {
+  let answer = () => {};
+  const held = new Promise<void>((resolve) => (answer = resolve));
+  const send = globalThis.fetch;
+  vi.stubGlobal("fetch", async (input: string | URL, init?: RequestInit) => {
+    if (init?.method === "PUT" || init?.method === "POST") await held;
+    return send(input, init);
+  });
+  return answer;
+}
+
+describe("editing a ticket", () => {
   beforeAll(() => setActiveStrings(en));
   afterAll(() => setActiveStrings(zh));
   beforeEach(() => {
@@ -161,9 +184,9 @@ describe("a ticket's sections", () => {
     await unmountAll();
   });
 
-  it("writes an edited section at once on Save, and only once it changed", async () => {
+  it("writes what changed at once on Save, and nothing else", async () => {
     const network = await openTicket();
-    await editGoal();
+    await edit();
     expect(button(en.common.save).disabled).toBe(true);
     await type(field(en.company.tickets.goal), "Ship the guide and the FAQ");
     await click(button(en.common.save));
@@ -174,9 +197,84 @@ describe("a ticket's sections", () => {
     });
   });
 
-  it("names an emptied title on the summary's Save, and sends nothing", async () => {
+  it("stays open with what is typed while the form saves, unsaved", async () => {
     const network = await openTicket();
-    await click(button(en.common.edit));
+    const answer = holdWrites();
+    await edit();
+    await type(field(en.company.tickets.ticketTitle), "Write the guide");
+    await type(field(en.company.tickets.goal), "Ship the guide and the FAQ");
+    await click(button(en.common.save));
+    await type(field(en.company.tickets.goal), "Ship the guide, the FAQ and a video");
+    await run(answer);
+    await waitFor(() => !button(en.common.save).disabled);
+    expect(field(en.company.tickets.goal).value).toBe("Ship the guide, the FAQ and a video");
+
+    await click(button(en.common.save));
+    await waitFor(() => !hasButton(en.common.save));
+    expect(network.requests.filter((r) => r.method === "PUT").map((r) => r.body)).toEqual([
+      { title: "Write the guide", goal: "Ship the guide and the FAQ" },
+      { goal: "Ship the guide, the FAQ and a video" },
+    ]);
+  });
+
+  it("keeps what is typed while the ticket is being marked blocked", async () => {
+    const network = await openTicket();
+    const answer = holdWrites();
+    await click(button(en.company.tickets.block));
+    await type(field(en.company.tickets.blockedReason), "The paint is late");
+    await click(button(en.company.tickets.block));
+    await type(field(en.company.tickets.blockedReason), "The paint is late, Friday at best");
+    await run(answer);
+    await waitFor(() => !button(en.company.tickets.block).disabled);
+    expect(field(en.company.tickets.blockedReason).value).toBe("The paint is late, Friday at best");
+
+    await click(button(en.company.tickets.block));
+    await waitFor(() => hasButton(en.company.tickets.unblock));
+    const sent = network.requests.filter((r) => r.path === `${ORG}/tickets/T-1/block`);
+    expect(sent.map((r) => r.body)).toEqual([
+      { reason: "The paint is late" },
+      { reason: "The paint is late, Friday at best" },
+    ]);
+  });
+
+  it("sends a value typed back to what it was while the form saved", async () => {
+    const network = await openTicket();
+    const answer = holdWrites();
+    await edit();
+    await type(field(en.company.tickets.goal), "Ship the guide and the FAQ");
+    await click(button(en.common.save));
+    await type(field(en.company.tickets.goal), "Ship the guide");
+    await run(answer);
+    await waitFor(() => !button(en.common.save).disabled);
+    await click(button(en.common.save));
+    await waitFor(() => !hasButton(en.common.save));
+    expect(network.requests.filter((r) => r.method === "PUT").map((r) => r.body)).toEqual([
+      { goal: "Ship the guide and the FAQ" },
+      { goal: "Ship the guide" },
+    ]);
+  });
+
+  it("sends only the edit when an employee wrote the result meanwhile", async () => {
+    const network = await openTicket();
+    await edit();
+    await type(field(en.company.tickets.goal), "Ship the guide and the FAQ");
+    ticket = { ...ticket, result: "The guide is in docs/install.md" };
+    const reads = () => network.requests.filter((r) => r.path === `${ORG}/tickets/T-1`).length;
+    const before = reads();
+    await run(writtenElsewhere);
+    await waitFor(() => reads() > before);
+    await settle();
+    await click(button(en.common.save));
+    await waitFor(() => network.requests.some((r) => r.method === "PUT"));
+    expect(network.requests.find((r) => r.method === "PUT")!.body).toEqual({
+      goal: "Ship the guide and the FAQ",
+    });
+    expect(ticket.result).toBe("The guide is in docs/install.md");
+  });
+
+  it("names an emptied title on Save, and sends nothing", async () => {
+    const network = await openTicket();
+    await edit();
     await type(field(en.company.tickets.ticketTitle), " ");
     expect(document.body.textContent).not.toContain(en.company.tickets.titleMissing);
     await click(button(en.common.save));
@@ -185,9 +283,9 @@ describe("a ticket's sections", () => {
     expect(network.requests.filter((r) => r.method !== "GET")).toEqual([]);
   });
 
-  it("asks before Cancel or the dialog's close drop an edited section", async () => {
+  it("asks before Cancel or the dialog's close drop an edit", async () => {
     await openTicket();
-    await editGoal();
+    await edit();
     await type(field(en.company.tickets.goal), "Ship the guide and the FAQ");
     await click(button(en.common.cancel));
     expect(promptOpen()).toBe(true);
@@ -199,7 +297,7 @@ describe("a ticket's sections", () => {
     await waitFor(promptOpen);
     expect(promptOpen()).toBe(true);
     await click(button(en.common.discard));
-    // Escape left the section; the ticket is still there, as it was.
+    // Escape left the form; the ticket is still there, as it was.
     expect(dialogs()).toHaveLength(1);
     expect(hasButton(en.common.save)).toBe(false);
     expect(document.body.textContent).toContain("Ship the guide");
@@ -208,18 +306,18 @@ describe("a ticket's sections", () => {
     expect(dialogs()).toEqual([]);
   });
 
-  it("Escape in an untouched section closes the section alone", async () => {
+  it("Escape in an untouched form closes the form alone", async () => {
     await openTicket();
-    await editGoal();
+    await edit();
     await pressEscape();
     expect(promptOpen()).toBe(false);
     expect(hasButton(en.common.save)).toBe(false);
     expect(dialogs()).toHaveLength(1);
   });
 
-  it("closes an untouched section without a question", async () => {
+  it("closes an untouched form without a question", async () => {
     await openTicket();
-    await editGoal();
+    await edit();
     await click(button(en.common.cancel));
     expect(promptOpen()).toBe(false);
     expect(hasButton(en.common.save)).toBe(false);

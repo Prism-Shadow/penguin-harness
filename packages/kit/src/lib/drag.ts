@@ -25,8 +25,8 @@ import { prefersReducedMotion, timingOf } from "./presence"
 const SLOP = 6
 /** How long, in ms, a finger holds a thing still before it lifts. */
 const HOLD = 350
-/** How long, in ms, the click of a release is waited for. */
-const GUARD = 600
+/** How long, in ms, the click of a finger's release may take. A mouse's comes in the release's own task. */
+const TAP = 600
 /** The band along a scroller's edge that scrolls it, and the most it scrolls in a frame, in px. */
 const BAND = 48
 const STEP = 16
@@ -55,9 +55,13 @@ export interface DragOptions<T> {
   onStart?: (over: DragOver<T>) => void
   /** The pointer moved, or what lies under it did (a scroll). */
   onMove?: (over: DragOver<T>) => void
+  /** What it goes into if it is let go here; null for a place of its own, the one it shows. */
+  goesInto?: (over: DragOver<T>) => Element | null | undefined
   /**
-   * It was let go. State set here is on the page before this returns. The answer says where the
-   * picture goes; without one it goes to `element` where that stands now.
+   * It was let go. The picture is on its way already, to what `goesInto` names or to the place the
+   * thing shows, and this is told a frame later, so neither waits for the other; sooner where the
+   * next press, a key or the page's end would come first. State set here is on the page before this
+   * returns. The answer says where the thing stands then, when that is another place.
    */
   onDrop?: (over: DragOver<T>) => (() => DragSettle) | void
   /** The drag is over, dropped (after `onDrop`) or not: take the marks away. */
@@ -95,6 +99,11 @@ function scrollerOf(from: Element | null, axis: "x" | "y"): Element | null {
   return null
 }
 
+const shiftOf = (translate: string) => {
+  const [x, y] = translate.split(" ").map(parseFloat)
+  return { x: x || 0, y: y || 0 }
+}
+
 /** Where an element stands, and how large, once the motions running on it have ended. */
 export function restRect(el: Element): DOMRect {
   const box = el.getBoundingClientRect()
@@ -109,48 +118,65 @@ export function restRect(el: Element): DOMRect {
     x -= m.e
     y -= m.f
   }
-  if (translate && translate !== "none") {
-    const [dx, dy = 0] = translate.split(" ").map(parseFloat)
-    x -= dx!
-    y -= dy
-  }
-  return new DOMRect(x, y, width, height)
+  const shift = shiftOf(translate)
+  return new DOMRect(x - shift.x, y - shift.y, width, height)
+}
+
+/** Where a dragged thing's empty place is on its way to: a list that made room moved it there. */
+function placeOf({ element, picture }: DragSource<unknown>): DOMRect {
+  const own = !picture || picture === element
+  const { x, y, width, height } = restRect(picture ?? element)
+  const now = own ? { x: 0, y: 0 } : shiftOf(getComputedStyle(element).translate)
+  const then = shiftOf(element.style.translate)
+  return new DOMRect(x - now.x + then.x, y - now.y + then.y, width, height)
 }
 
 /** The picture: a copy of the thing, alone, on a layer over the page that takes every hover. */
 class Picture {
   readonly layer = document.createElement("div")
   private readonly box = document.createElement("div")
-  private readonly home: DOMRect
+  private home!: DOMRect
+  private held = { x: 0, y: 0 }
   private at = { x: 0, y: 0 }
+  private goal = { x: 0, y: 0 }
+  private run: Animation | null = null
 
+  /** Copied at the press where it can be, so the frame it lifts in has only to show it. */
   constructor(
-    source: HTMLElement,
-    private readonly held: { x: number; y: number },
+    private readonly source: HTMLElement,
     private readonly axis: "y" | undefined
   ) {
-    this.home = restRect(source)
     const style = getComputedStyle(source)
     this.layer.className = "pk-drag-layer"
     this.layer.setAttribute("aria-hidden", "true")
-    const { box, home } = this
+    const { box } = this
     box.className = "pk-drag-picture"
     box.inert = true
     Object.assign(box.style, {
-      width: `${home.width}px`,
-      height: `${home.height}px`,
-      transformOrigin: `${held.x - home.x}px ${held.y - home.y}px`,
       borderRadius: style.borderRadius,
       font: style.font,
       letterSpacing: style.letterSpacing,
       color: style.color,
     })
-    // What is see-through on its page is not on this layer, over other things.
-    if (/transparent|rgba|\//.test(style.backgroundColor)) box.dataset.ground = ""
     box.append(source.cloneNode(true))
     for (const name of ["id", "data-testid"]) box.querySelectorAll(`[${name}]`).forEach((el) => el.removeAttribute(name))
     this.layer.append(box)
+  }
+
+  /** Where the thing is now, and the point it is held by. */
+  hold(held: { x: number; y: number }) {
+    const home = restRect(this.source)
+    this.home = home
+    this.held = held
+    Object.assign(this.box.style, {
+      width: `${home.width}px`,
+      height: `${home.height}px`,
+      transformOrigin: `${held.x - home.x}px ${held.y - home.y}px`,
+    })
     this.follow(held.x, held.y)
+  }
+
+  show() {
     document.body.append(this.layer)
   }
 
@@ -162,37 +188,37 @@ class Picture {
     this.box.style.translate = `${this.at.x}px ${this.at.y}px`
   }
 
-  /** Lets go: the picture glides to `to` and is taken away as it arrives. */
-  settle(to: DragSettle, done: () => void) {
-    // It no longer covers the page: the next press is the page's.
-    this.layer.dataset.settling = ""
-    const into = to && "into" in to ? to.into : null
-    const goal = into ?? (to as HTMLElement | null)
-    const end = () => {
+  /**
+   * Lets go: the picture glides to a place, or into what stands there, and is taken away as it
+   * arrives. Called again on its way it turns to the new place.
+   */
+  settle(place: DOMRect, into: boolean, done: () => void) {
+    const { box, home, held, at, run } = this
+    const { x, y, width, height } = place
+    // Into something it shrinks round the point it is held by, to that thing's middle.
+    const to = into ? { x: x + width / 2 - (held.x - home.x), y: y + height / 2 - (held.y - home.y) } : { x, y }
+    if (run && Math.abs(to.x - this.goal.x) < 1 && Math.abs(to.y - this.goal.y) < 1) return
+    this.goal = to
+    this.arrive = () => {
+      this.arrive = () => {}
+      this.run?.cancel()
       this.layer.remove()
       done()
     }
-    if (!goal?.isConnected || prefersReducedMotion(this.box) || !this.box.animate) return end()
-    const { x, y, width, height } = restRect(goal)
-    if (!width || !height) return end()
-    const { home, held, at } = this
-    // Into something it shrinks round the point it is held by, to that thing's middle.
-    const place = into ? { x: x + width / 2 - (held.x - home.x), y: y + height / 2 - (held.y - home.y) } : { x, y }
-    const timing = timingOf(this.box, into ? "effects-default" : "spatial-default")
-    if (!timing.duration) return end()
-    const run = this.box.animate(
-      {
-        translate: [`${at.x}px ${at.y}px`, `${place.x}px ${place.y}px`],
-        scale: [getComputedStyle(this.box).scale, into ? "0.3" : "1"],
-        ...(into && { opacity: [1, 0] }),
-      },
-      { ...timing, fill: "forwards" }
-    )
-    this.arrive = () => {
-      run.cancel()
-      end()
+    const timing = timingOf(box, into ? "effects-default" : "spatial-default")
+    if (!width || !height || !timing.duration || prefersReducedMotion(box) || !box.animate) return this.arrive()
+    const from = getComputedStyle(box)
+    const start = run ? from.translate : `${at.x}px ${at.y}px`
+    const frames = {
+      translate: [start, `${to.x}px ${to.y}px`],
+      scale: [from.scale, into ? "0.3" : "1"],
+      ...(into && { opacity: [from.opacity, "0"] }),
     }
-    run.onfinish = end
+    // It no longer covers the page: the next press is the page's. Written once all is read.
+    this.layer.dataset.settling = ""
+    this.run = box.animate(frames, { ...timing, fill: "forwards" })
+    run?.cancel()
+    this.run.onfinish = this.arrive
   }
 
   /** Ends a glide that is still running. */
@@ -202,12 +228,17 @@ class Picture {
 /** The one press an area follows, and the drag it becomes. */
 class Drag<T> {
   private source: DragSource<T> | null = null
+  /** The copy made at the press, before anything is lifted. */
+  private copy: Picture | null = null
   private picture: Picture | null = null
+  /** What `onMove` was told last. */
+  private last: DragOver<T> | null = null
   private settling: Picture | null = null
   private lifted = false
   private start = { x: 0, y: 0 }
   private at = { x: 0, y: 0 }
   private pointer = -1
+  private mouse = true
   private hold: ReturnType<typeof setTimeout> | undefined
   private frame = 0
   private stop: (() => void) | null = null
@@ -230,16 +261,20 @@ class Drag<T> {
     if (!event.isPrimary || event.button !== 0 || event.ctrlKey || (touch && !options.touch)) return
     if (!(target instanceof Element) || target.closest("input, textarea, select, [contenteditable=true]")) return
     this.cancel()
+    this.store?.()
     this.settling?.arrive()
     const source = options.sourceAt(target)
     if (!source) return
     this.source = source
     this.pointer = event.pointerId
+    this.mouse = pointerType === "mouse"
     this.start = this.at = { x: event.clientX, y: event.clientY }
     if (touch) this.hold = setTimeout(this.lift, HOLD)
+    else this.copy = this.copyOf(source)
     const hear = new AbortController()
+    let over = false
     const on = (type: string, listener: (event: never) => void) =>
-      window.addEventListener(type, listener as EventListener, { capture: true, signal: hear.signal })
+      window.addEventListener(type, (event) => over || listener(event as never), { capture: true, signal: hear.signal })
     on("pointermove", (e: PointerEvent) => {
       if (e.pointerId !== this.pointer) return
       // The button was let go where this page could not hear it, such as over a system dialog.
@@ -250,7 +285,6 @@ class Drag<T> {
       // A finger that moves before it lifted a thing scrolls the page.
       if (touch) return this.end()
       this.lift()
-      this.move()
     })
     on("pointerup", (e: PointerEvent) => {
       if (e.pointerId !== this.pointer) return
@@ -269,26 +303,40 @@ class Drag<T> {
     // A link or a picture inside would start the browser's own drag, a long press its menu.
     on("dragstart", (e: Event) => e.preventDefault())
     on("contextmenu", (e: Event) => (this.lifted ? e.preventDefault() : this.end()))
-    this.stop = () => hear.abort()
+    // It hears nothing more from now on; taking the listeners away can wait for the next frame.
+    this.stop = () => {
+      over = true
+      setTimeout(() => hear.abort(), 50)
+    }
   }
+
+  private copyOf = ({ picture, element }: DragSource<T>) => new Picture(picture ?? element, this.options().axis)
 
   private lift = () => {
     clearTimeout(this.hold)
     const source = this.source!
-    // Text the press began to select on its way.
-    getSelection()?.removeAllRanges()
-    this.picture = new Picture(source.picture ?? source.element, this.start, this.options().axis)
+    const over = this.over()
+    this.picture = this.copy ?? this.copyOf(source)
+    this.picture.hold(this.start)
     this.picture.layer.addEventListener("wheel", this.wheel, { passive: true })
     this.lifted = true
+    this.options().onStart?.(over)
+    this.move(over)
+    // Called off by what heard the move.
+    if (!this.lifted) return
+    // On the page only now: whatever is asked of the page after it lays the picture out first.
+    this.picture!.show()
     source.element.dataset.lifted = ""
-    this.options().onStart?.(this.over())
+    // Text the press began to select on its way.
+    getSelection()?.removeAllRanges()
   }
 
-  private move() {
-    this.picture!.follow(this.at.x, this.at.y)
-    const over = this.over()
-    this.options().onMove?.(over)
+  /** Reads first and writes then, so the page is laid out once a frame. */
+  private move(over = this.over()) {
+    this.last = over
     this.scroll(over.target)
+    this.options().onMove?.(over)
+    this.picture?.follow(this.at.x, this.at.y)
   }
 
   private wheel = (event: WheelEvent) => {
@@ -328,17 +376,60 @@ class Drag<T> {
     }
   }
 
+  /** Tells a drop that is not told yet. */
+  private store: ((leaving?: boolean) => void) | null = null
+
   private drop() {
-    const over = this.over()
+    // Let go where it was held, it is over what the last move found: the page is not asked again.
+    const { last, at } = this
+    const over = last?.x === at.x && last.y === at.y ? last : this.over()
     const picture = this.picture!
-    // Over before the drop is told: it may take the area off the page, which would call the drag off.
+    const into = this.options().goesInto?.(over)
     this.end()
-    let settle: DragSettle | (() => DragSettle) = over.element
-    flushSync(() => {
-      settle = this.options().onDrop?.(over) ?? over.element
-    })
-    this.finish(over, picture, true, typeof settle === "function" ? (settle as () => DragSettle)() : settle)
     this.swallowClick(true)
+    const hear = new AbortController()
+    const arrived = () => {
+      this.store?.()
+      if (this.settling === picture) this.settling = null
+      delete over.element.dataset.lifted
+    }
+    this.store = (leaving) => {
+      this.store = null
+      hear.abort()
+      let settle: DragSettle | (() => DragSettle)
+      const tell = () => {
+        settle = this.options().onDrop?.(over)
+      }
+      try {
+        if (leaving) tell()
+        else flushSync(tell)
+      } finally {
+        this.options().onEnd?.(over, true)
+      }
+      // Asked a frame later, once the page is laid out by itself.
+      requestAnimationFrame(() => {
+        if (this.settling !== picture) return
+        const to = (typeof settle === "function" ? (settle as () => DragSettle)() : settle) ?? over.picture ?? over.element
+        const goal = "into" in to ? to.into : to
+        if (goal.isConnected) picture.settle(restRect(goal), goal !== to, arrived)
+      })
+    }
+    this.settling = picture
+    picture.settle(into ? restRect(into) : placeOf(over), !!into, arrived)
+    // Where nothing glides it has arrived already.
+    if (!this.store) return
+    // This frame is the picture's, the next one the page's. A window out of sight draws none.
+    const store = () => this.store?.()
+    requestAnimationFrame(() => requestAnimationFrame(store))
+    setTimeout(store, 100)
+    for (const type of ["pointerdown", "keydown", "pagehide"])
+      window.addEventListener(type, store, { capture: true, signal: hear.signal })
+  }
+
+  /** The area leaves the page: what was let go of is told all the same. */
+  leave = () => {
+    this.cancel()
+    this.store?.(true)
   }
 
   /** The press or the drag ends with nothing dropped; the picture goes home. */
@@ -349,24 +440,23 @@ class Drag<T> {
     const { source, picture } = this
     this.end()
     if (!source || !picture) return
-    this.finish(source, picture, false, source.element)
     this.swallowClick(released)
-  }
-
-  private finish(source: DragSource<T>, picture: Picture, dropped: boolean, to: DragSettle) {
-    this.options().onEnd?.(source, dropped)
+    this.options().onEnd?.(source, false)
     this.settling = picture
-    picture.settle(to, () => {
+    picture.settle(restRect(source.picture ?? source.element), false, () => {
       if (this.settling === picture) this.settling = null
       delete source.element.dataset.lifted
     })
   }
 
-  /** The click the browser makes of the release is no click on what lies there, however late that is. */
+  /**
+   * The click the browser makes of the release is no click on what lies there, however late the
+   * release is. Any later one is meant, also one that no press or key goes before: a screen reader's.
+   */
   private swallowClick(released: boolean) {
     const hear = new AbortController()
     const quiet = { capture: true, signal: hear.signal }
-    const release = () => setTimeout(() => hear.abort(), GUARD)
+    const release = () => setTimeout(() => hear.abort(), this.mouse ? 0 : TAP)
     window.addEventListener("click", (e) => (e.preventDefault(), e.stopPropagation(), hear.abort()), quiet)
     window.addEventListener("pointerdown", () => hear.abort(), quiet)
     // A key's click is meant, but Escape, held down, still belongs to the drag it ended.
@@ -381,7 +471,9 @@ class Drag<T> {
     this.stop?.()
     this.stop = null
     this.source = null
+    this.copy = null
     this.picture = null
+    this.last = null
     this.scrollers = null
     this.lifted = false
   }
@@ -407,7 +499,7 @@ export function useDrag<T>(options: DragOptions<T>): DragHandlers {
   latest.current = options
   const [drag] = React.useState(() => new Drag<T>(() => latest.current))
   // A picture on its way to its place is left to arrive, wherever the area has gone.
-  React.useEffect(() => drag.cancel, [drag])
+  React.useEffect(() => drag.leave, [drag])
   return React.useMemo(
     () => ({ props: { onPointerDown: drag.down }, areaRef: drag.area, cancel: drag.cancel }),
     [drag]

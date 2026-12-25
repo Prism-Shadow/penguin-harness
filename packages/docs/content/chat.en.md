@@ -66,7 +66,7 @@ An attachment can be any type. Selected images and files show as removable tiles
 
 A WAV or MP3 file up to 20MB becomes an audio clip only on a model with [audio input](/models); the model then hears it. Otherwise an audio file is an ordinary file attachment, and a line above the tiles says so.
 
-Images are compressed in the browser before they upload: at most 2000 pixels on the long edge and 1.5MB, and a photo taken upright is turned upright. To keep full size and quality, turn on **Upload original images** at the bottom of the + menu (kept with your account, for the images you pick from then on): photos then keep their full size and quality, and one over 3.75MB or 8000 pixels is still compressed so the model accepts it.
+Images are compressed in the browser before they upload: at most 2000 pixels on the long edge and 1.5MB, and a photo taken upright is turned upright. To keep full size and quality, turn on **Upload original images** under [Settings › Chat & notifications](/settings#chat-notifications) (kept with your account, for the images you pick from then on): photos then keep their full size and quality, and one over 3.75MB or 8000 pixels is still compressed so the model accepts it.
 
 Limits apply at two moments:
 
@@ -118,7 +118,7 @@ While a Task runs, the composer stays live and the toolbar keeps a single action
 
 ### Steer, queue or interrupt
 
-When you type while a Task runs, the button sends according to the **Mid-run send mode** at the bottom of the + menu. The choice is remembered in this browser.
+When you type while a Task runs, the button sends according to the **Mid-run send mode** under [Settings › Chat & notifications](/settings#chat-notifications). The choice is kept with your account.
 
 - **Steer** (the default): the button reads **Send to the running agent**. Your text, images and files reach the agent with its next turn. Until then the message waits in a tray on the top edge of the composer, one row each, marked "Queued"; once delivered, it appears as your bubble, like any message you send, where the agent received it.
 - **Queue**: the button reads **Queue as the next message**. The server holds the message and sends it as an ordinary new message when the run finishes. Until then, a line above the composer shows each queued message ("Follow-up queued — sent when this run finishes: …"). The queue survives a page reload.

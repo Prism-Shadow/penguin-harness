@@ -74,7 +74,7 @@
 :root[data-theme="geek"] .ui-frame > :where([data-slot="foot"]) {
   border-top: var(--ui-border-w) solid var(--ui-line);
 }
-:root[data-theme="geek"] .ui-frame :where([data-slot="pane"] + [data-slot="pane"]) {
+:root[data-theme="geek"] .ui-frame :where([data-slot="pane"]:not(:first-child)) {
   border-left: var(--ui-border-w) solid var(--ui-line);
 }
 
@@ -321,12 +321,16 @@
   display: inline;
 }
 /* After a list the cursor belongs at the end of its last item, not on a line of its own: the
-   item draws the block cell itself, and the host's caret slot steps aside. */
+   item draws the block cell itself, and the host's caret slot steps aside. The list hands it down:
+   looked for through the list, every item of a conversation was styled again for each block that
+   joined, in every theme. */
 :root[data-theme="geek"]
   .ui-stream[data-state="streaming"]
-  > :is(ul, ol):has(+ [data-slot="caret"])
-  > li:last-child::after {
-  content: "";
+  > :is(ul, ol):has(+ [data-slot="caret"]) {
+  --_list-caret: "";
+}
+:root[data-theme="geek"] .ui-stream[data-state="streaming"] > :is(ul, ol) > li:last-child::after {
+  content: var(--_list-caret, none);
   display: inline-block;
   inline-size: 1ch;
   block-size: 1.2em;

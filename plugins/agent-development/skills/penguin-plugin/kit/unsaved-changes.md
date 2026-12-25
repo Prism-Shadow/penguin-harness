@@ -26,7 +26,27 @@ export function AgentDialog({ agent }: { agent: { name: string } }) {
 
 Save and Reset take `unchanged={!dirty}`: they are off until there is an edit. A save under way goes beside it, `disabled={busy}`; the button is off while either holds.
 
-Give `close` to Cancel too. After a successful save call `adopt` with the server’s answer, then close the dialog directly. A form that stays open also passes the draft it sent, `adopt(answer, sent)`: the person may have typed on while the save ran, and that text is kept.
+Give `close` to Cancel too. After a successful save, close the dialog directly.
+
+`UnsavedChangesPrompt` asks the question. An app mounts it once at its root; a Workbench page has it already and mounts none.
+
+Send the draft inside `save`, and return what the server stored:
+
+```tsx
+import { Button, useFormDraft } from "@prismshadow/penguin-kit"
+
+function SaveName({ stored, put }: { stored: string; put: (name: string) => Promise<{ name: string }> }) {
+  const form = useFormDraft(stored)
+  const save = () => form.save(async (draft) => (await put(draft)).name)
+  return (
+    <Button unchanged={!form.dirty} onClick={save}>
+      Save
+    </Button>
+  )
+}
+```
+
+The stored value becomes the draft. What the person typed while the save ran stays, as an edit. If the request fails, nothing changes and `save` throws the error.
 
 ## A whole example
 

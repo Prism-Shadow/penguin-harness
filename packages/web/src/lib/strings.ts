@@ -2470,15 +2470,15 @@ export const zh = {
    * an Agent's, an organization's and a channel's.
    */
   semanticId: {
-    /**
-     * The id field's generate button — its label says who proposes the id, its tooltip says
-     * what the proposal is derived from — and the clause the hint appends for it. The clause
-     * carries its own leading separator: what joins two clauses is punctuation, and
-     * punctuation belongs to the language.
-     */
+    /** The fold a create dialog keeps the id in: left empty, the id is made from the name. */
+    details: "详细",
+    /** Said when the dialog was closed while the request ran, and the thing was created all the same. */
+    createdAnyway: (name: string): string => `「${name}」已创建`,
+    /** Said when it failed after the dialog was closed. */
+    notCreated: (name: string, reason: string): string => `「${name}」没有创建成功：${reason}`,
+    /** The button beside the box: who proposes the id; its tooltip says from what. */
     generateIdLabel: "用 AI 生成",
     generateId: "从名称生成 ID",
-    idGenerateHint: "；也可以从显示名生成",
     /** What the field says about the id a proposal just filled in (see id-suggest-notice.ts). */
     idSuggest: {
       /** Under an id transliterated from the name: quiet, because nothing went wrong. */
@@ -2615,10 +2615,8 @@ export const zh = {
     idHint: "2~64 位：小写字母开头，仅小写字母、数字与下划线；创建后不可修改",
     idPrefixHint: "id 固定以「用户名-」为前缀，后接小写字母、数字或下划线；创建后不可修改",
     displayName: "显示名",
-    /** Create dialog only: leaving the name empty falls back to the id. In Project settings the saved name cannot be blanked. */
-    displayNameHint: "留空则使用 Project id 作为名称",
-    /** Under an empty id, after Create. */
-    idRequired: "请填写 id，或根据显示名称生成。",
+    /** Under an empty name, after Create, while no id is typed either. */
+    nameRequired: "请填写 Project 名称。",
     settings: "Project 设置",
     settingsTitle: "Project 设置",
     members: "成员",
@@ -2651,10 +2649,10 @@ export const zh = {
     /** Security-policy page (Project settings): disclosed by the "?" beside the tab heading. */
     commandPolicyInfo:
       "命令文本经空白与引号归一化后逐条匹配已启用规则的正则表达式。命中「拒绝」规则即拒绝执行，命中「需确认」规则则等人同意后才执行，都不受审批模式影响；两种规则同时命中时以拒绝为准。这是防事故的护栏：运行期才拼出的命令不在覆盖范围内。",
-    commandPolicyEnable: "启用策略",
-    /** Off unless the Project's config turns it on: what on and off mean, behind the switch's "?". */
+    commandPolicyEnable: "先拦下危险命令",
+    /** Off unless the Project's config turns it on: what it does, under its name. */
     commandPolicyEnableInfo:
-      "开启后，命中下方规则的命令会被拒绝，或等人同意后才运行；关闭时只按审批模式处理。",
+      "删除文件夹、格式化磁盘、强制推送这类命令会先等你同意，或直接拒绝，不管用的是哪种审批模式。",
     /** Keys of the tab's block in the Project's config file that this version does not know. */
     configUnknownKeys: (keys: readonly string[]): string =>
       `Project 配置文件中有当前版本不认识的设置，不起作用：${keys.join("、")}。保存会去掉它们。`,
@@ -2665,17 +2663,35 @@ export const zh = {
       `Project 配置文件中的规则不是列表（${setting}），改用默认规则。`,
     commandPolicyRulesNoPattern: (names: readonly string[]): string =>
       `Project 配置文件中的这些规则没有正则表达式，不拦截任何命令：${names.join("、")}。`,
+    /** The rules' cards: the person's own, then the factory ones by subject. */
+    commandPolicyOwnRules: "自己的规则",
+    commandPolicyGroups: { files: "文件和磁盘", publish: "推送和发布", windows: "Windows" },
+    /** Each factory rule, by its name in the Project's config, as the commands it holds. */
+    commandPolicySentences: {
+      "rm-recursive-force": "强制删除文件夹",
+      mkfs: "格式化磁盘",
+      "dd-to-block-device": "用 dd 直接写入磁盘",
+      "overwrite-block-device": "把输出直接写进磁盘",
+      "fork-bomb": "不断复制自己、让系统卡死的命令",
+      "git-push-force": "强制推送，会改写共享的历史",
+      "git-push-default-branch": "推送到 main 或 master",
+      "gh-pr-merge-close": "合并或关闭 Pull Request",
+      "gh-release": "创建、修改或删除 GitHub Release",
+      "package-publish": "发布 npm 包",
+      "windows-recursive-delete": "强制删除文件夹",
+      "windows-format-volume": "格式化磁盘分区",
+      "windows-disk-overwrite": "覆盖或清空整块磁盘",
+      "windows-fork-bomb": "不断复制自己、让系统卡死的命令",
+    } as Readonly<Record<string, string>>,
+    commandPolicyDeleteRule: "删除规则",
     commandPolicyRules: "规则",
     commandPolicyRestore: "恢复默认",
     /** Buffered like every edit (Save writes it), but it replaces the whole list in one click. */
     commandPolicyRestoreConfirm:
       "恢复为默认规则？列表中的所有规则（包括自定义规则）都会被替换，保存后生效。",
     commandPolicyAddRule: "添加规则",
-    commandPolicyEditRule: "编辑",
     commandPolicyApplyRule: "确定",
     commandPolicyEmpty: "没有规则。",
-    commandPolicyOn: "已启用",
-    commandPolicyOff: "已停用",
     commandPolicyRuleName: "名称",
     commandPolicyRulePattern: "正则表达式",
     /** Under an empty rule field, after Apply. */
@@ -2685,25 +2701,17 @@ export const zh = {
     commandPolicyRuleAction: "命中时",
     commandPolicyActionDeny: "拒绝",
     commandPolicyActionAsk: "需确认",
-    commandPolicyAskPill: "需确认",
-    commandPolicyAskPillHint: "命中的命令要等人允许后才运行，不受审批模式影响。",
     commandPolicyInvalidPattern: "正则表达式无效",
-    /** The rule table's column titles where the editor's field labels would not fit. */
-    commandPolicyColPattern: "正则表达式",
-    commandPolicyColEnabled: "启用",
     commandPolicyRuleSwitch: (name: string) => `启用规则 ${name}`,
     commandPolicyEditRuleNamed: (name: string) => `编辑规则 ${name}`,
-    commandPolicyDeleteRuleNamed: (name: string) => `删除规则 ${name}`,
     /** Save refused because the server cannot compile one rule's pattern; `reason` is the engine's own words. */
     commandPolicyPatternRejected: (name: string, reason: string) =>
-      `规则「${name}」的正则表达式在服务器上无法编译（${reason}），已转到它所在的页。`,
+      `规则「${name}」的正则表达式在服务器上无法编译（${reason}）。`,
     commandPolicyPatternRejectedHint: (reason: string) =>
       `服务器无法编译这条规则的正则表达式：${reason}。编辑或删除它后再保存。`,
     /** A stored rule the server cannot compile: matching skips it. `reason` is the engine's own words. */
     commandPolicyRuleSkipped: (reason: string) =>
       `这台服务器编译不了这条规则的正则表达式（${reason}），匹配命令时会跳过它，它不拦截任何命令。请编辑或删除它。`,
-    /** The row mark beside such a rule's name, as read aloud. */
-    commandPolicyPatternMark: "正则表达式无法编译",
     deleteProject: "删除 Project",
     deleteConfirm: "确认删除该 Project？项目目录将被递归删除，不可恢复。",
     deleteDefaultForbidden: "default_project 与 CLI 共用，不允许在 Web 端删除",
@@ -2760,7 +2768,7 @@ export const zh = {
     } satisfies Record<AgentAuthor, string>,
     /** A group header's count. */
     agentCount: (n: number): string => `${n} 个 Agent`,
-    /** The Overview tab's author select: its label, its options and what the "?" beside it says. */
+    /** The author select under Advanced: its label, its options and what the "?" beside it says. */
     authorLabel: "作者",
     authors: { user: "用户", agent: "Agent", company: "公司模式" } satisfies Record<
       AgentAuthor,
@@ -2772,11 +2780,8 @@ export const zh = {
     createTitle: "创建 Agent",
     id: "Agent id",
     idHint: "2~64 位，小写字母开头，仅小写字母、数字和下划线；创建后不可改",
-    /** Under an empty id, after Create. */
-    idRequired: "请填写 id，或根据名称生成。",
-    /** The id field's generation clause: none, since the Generate button beside the box says it. */
-    idGenerateHint: "",
-    nameHint: "留空则使用 Agent id 作为名称",
+    /** Under an empty name, after Create, while no id is typed either. */
+    nameRequired: "请填写 Agent 名称。",
     description: "描述",
     /** Create dialog's skill picker: the library skills installed into the new Agent. */
     createPlugins: "插件",
@@ -2869,24 +2874,21 @@ export const zh = {
     notFoundTitle: "找不到这个 Agent",
     openFailedTitle: "无法打开这个 Agent",
     tabOverview: "概览",
-    tabPrompt: "系统提示词",
+    tabPrompt: "指令",
     tabMemory: "记忆",
     tabRuntime: "运行参数",
     tabTools: "工具",
     tabPlugins: "插件",
-    tabVault: "密钥保险柜",
+    tabVault: "密钥",
     tabSchedules: "定时任务",
     /** The Schedules tab's list: a task's on/off switch and row menu, named with the task, and its last run. */
     scheduleSwitch: (name: string): string => `按计划运行 ${name}`,
     scheduleRowActions: (name: string): string => `${name} 的更多操作`,
     scheduleLastFired: (when: string): string => `上次触发 ${when}`,
     tabApi: "API",
-    stateDir: "State 路径",
-    copyStateDir: "复制 State 路径",
     agentsMd: "AGENTS.md",
     systemPrompt: "系统提示词",
     placeholdersTitle: "可用占位符（点击插入）",
-    insertPlaceholder: "插入到系统提示词光标处",
     /** Order must match the default system prompt (core default-config.ts DEFAULT_SYSTEM_PROMPT). Inner tokens ({{VAULT_KEYS}} 等) live in each feature tab's promptPlaceholders instead. */
     placeholders: [
       ["{{AGENTS_MD}}", "注入 AGENTS.md 内容"],
@@ -2954,9 +2956,7 @@ export const zh = {
       `删除「${name}」后，此 Agent 将无法使用该工具。新会话立即采用，已有会话在下一次重建上下文后采用。其他未保存的设置不会一并提交。`,
     toolPermission: "权限",
     permissionReadLabel: "只读",
-    permissionReadDescription: "仅读取。审批模式为「只读」时自动放行，无需确认。",
     permissionReadWriteLabel: "可读写",
-    permissionReadWriteDescription: "可修改。审批模式为「只读」时需人工确认。",
     toolTimeout: "超时（毫秒）",
     toolMaxOutput: "最大输出（字符）",
     toolDefaultValue: (value: number): string => `默认 ${value}`,
@@ -2964,8 +2964,7 @@ export const zh = {
     toolCallDescriptionUnsupported: "这个工具不带说明参数",
     callDescriptionHint: "模型为每次工具调用写一句说明，在运行时显示。仅支持带说明参数的工具。",
     mcpServers: "MCP Server",
-    mcpDesc:
-      "连接外部 MCP Server：其工具以 mcp__<name>__<tool> 并入本 Agent 的工具列表。此区块的改动即时保存。",
+    mcpDesc: "它们的工具以 mcp__<name>__<tool> 加入这个 Agent 的工具列表。",
     mcpEmpty: "尚未配置 MCP Server",
     mcpAdd: "添加 MCP Server",
     mcpEditTitle: "编辑 MCP Server",
@@ -3104,9 +3103,84 @@ export const zh = {
     /** A removal that stopped short: the operating system's reason, and when the rest goes. */
     deleteRetryOnRestart: (error: string): string =>
       `${error}。其余文件会在服务端下次启动时再删除。`,
-    /** Agent State section: the State version with the export / replace actions, plus the copyable State path. */
-    stateTitle: "Agent State",
-    stateVersion: "Agent State 版本",
+    /** The Agent's own page: a row a part, each with how it stands. */
+    home: {
+      edit: "编辑资料",
+      updateTitle: "默认配置有新版本",
+      updateHint: (from: string | null, to: string): string =>
+        `${from ?? "很早的版本"} 更新到 ${to}；你改过的部分保持不变。`,
+      update: "更新",
+      updated: "默认配置已更新",
+      keptParts: (parts: string): string => `你改过的部分没有变：${parts}`,
+      /** The Instructions row: how much its AGENTS.md says. */
+      instructionsHint: (lines: number): string =>
+        lines === 0 ? "AGENTS.md 是空的" : `AGENTS.md，${lines} 行`,
+      toolsHint: (n: number, mcp: number): string =>
+        `${n} 个内置${mcp > 0 ? `，${mcp} 个 MCP` : ""}`,
+      pluginsHint: (p: number | undefined, s: number, h: number, w: number, u: number): string =>
+        [
+          !p ? "" : `${p} 个插件`,
+          s > 0 ? `${s} 个技能` : "",
+          h > 0 ? `${h} 个钩子包` : "",
+          w > 0 ? `${w} 个工作台` : "",
+          u > 0 ? `${u} 个更新` : "",
+        ]
+          .filter(Boolean)
+          .join("、") || (p === undefined ? "" : "还没有"),
+      appsHint: (n: number): string => `${n} 个系统应用`,
+      /** The three rows in a card too narrow for the whole of it. */
+      instructionsShort: (lines: number): string => (lines === 0 ? "空的" : `${lines} 行`),
+      pluginsShort: (p: number, u: number): string => `${p} 个插件${u > 0 ? `，${u} 个更新` : ""}`,
+      turnsShort: (turns: number | undefined): string =>
+        turns === undefined || turns < 0 ? "轮数不限" : `最多 ${turns} 轮`,
+      limitsHint: (thinking: string | undefined, turns: number | undefined): string =>
+        [
+          thinking ? `思考等级 ${thinking}` : "",
+          turns === undefined || turns < 0 ? "轮数不限" : `单次任务最多 ${turns} 轮`,
+        ]
+          .filter(Boolean)
+          .join("，"),
+      memoryHint: (n: number): string => (n === 0 ? "还没有" : `${n} 条`),
+      off: "已关闭",
+      keysHint: (n: number): string => (n === 0 ? "还没有" : `${n} 个`),
+      schedulesHint: (n: number): string => (n === 0 ? "还没有" : `${n} 个`),
+      on: "已开启",
+      allConversations: "全部对话",
+      moreConversations: "显示更多",
+      conversations: "对话",
+      noConversations: "还没有对话",
+      cost: "费用",
+      costHint: (days: number, n: number): string => `近 ${days} 天 ${n} 次请求`,
+      advancedHolds: "作者、导出、还原",
+      authorHint: "Agent 列表可以按作者分组",
+      exportTitle: (v: number): string => `导出这个 Agent（版本 ${v}）`,
+      exportHint: "存成一个 zip，可以导入到别处",
+      replaceTitle: "从文件替换",
+      replaceHint: "对话、密钥和 API 密钥保留；替换前先自动备份",
+      replace: "选择文件…",
+      folder: "文件夹",
+      copyFolder: "复制路径",
+      copyId: "复制 id",
+      toolsFootnote: "审批模式为「只读」时，只读的工具直接运行，可读写的先询问。",
+      builtinTools: "内置工具",
+      noTools: "没有内置工具",
+      toolLimits: (ms: number | undefined, max: number | undefined): string | undefined =>
+        [
+          ms === undefined ? "" : ms < 0 ? "不限时" : `最长 ${ms / 1000} 秒`,
+          max === undefined ? "" : max < 0 ? "输出不限" : `输出最多 ${max} 个字符`,
+        ]
+          .filter(Boolean)
+          .join("，") || undefined,
+      toolEdit: "限制与说明…",
+      task: "每次任务",
+      agentsMdLabel: "这个 Agent 该怎么做",
+      systemPromptLabel: "发给模型的模板，占位符在开始对话时填入",
+      systemPromptHolds: "模板和占位符",
+      placeholders: "占位符",
+      reset: "还原为默认配置",
+      resetHint: "提示词、工具、运行参数和 MCP Server 全部恢复默认，不能撤销",
+      resetAction: "还原…",
+    },
     transferDesc:
       "「导出…」把该 Agent 打成一个 zip；「从文件替换…」用导出的文件替换它的 Agent State，对话、保险柜与 API 密钥保留，替换前先写一份备份快照。",
     exportOpen: "导出…",
@@ -3178,23 +3252,15 @@ export const zh = {
     resetConfigConfirmBody:
       "此操作会用当前默认值覆盖该 Agent 的现有配置：自定义系统提示词、工具列表、模型/压缩参数与 MCP Server 全部被替换，仅保留名称、描述与作者。与 Skill 更新一样不可撤销，确认继续？",
     resetConfigDone: "配置已还原为当前默认值",
-    /** Kernel section: which defaults generation the config is based on (dates; unrelated to the optimization counter shown as stateVersion), with the update / restore actions. */
-    kernelTitle: "内核",
-    kernelLegacy: "早于内核版本机制",
     kernelOutdatedHint: "默认配置有新版本",
-    kernelUpToDate: "已是最新",
-    kernelUpdateTitle: "更新内核",
-    /** Inline labels around the outdated line's two generation values (the values themselves render dark and semibold). */
-    kernelCurrent: "当前",
-    kernelLatest: "最新",
-    kernelUpdateAction: "更新内核",
+    kernelUpdateTitle: "更新默认配置",
+    kernelUpdateAction: "更新",
     kernelUpdateConfirmBody:
-      "将把未自定义的设置页更新为当前内置默认值；改动过的设置页整页保持不变，并在结果中列出。名称、描述、作者、版本号与 MCP Server 不受影响。确认继续？",
+      "你没有改过的部分会更新到当前的默认值；改过的部分保持不变，并在结果中列出。名称、描述、作者、版本号与 MCP Server 不受影响。",
     kernelUpdateDone: (version: string, advanced: number): string =>
       advanced > 0
-        ? `内核已更新至 ${version}，${advanced} 个设置页跟进新默认`
-        : `内核已更新至 ${version}，设置页均已是当前默认或保持自定义`,
-    kernelUpdateKeptIntro: "以下设置页因自定义被整体保留：",
+        ? `默认配置已更新到 ${version}，${advanced} 个部分有变化`
+        : `默认配置已更新到 ${version}，各部分已是最新或保持你的改动`,
     kernelListSeparator: "、",
     /** The API tab: this server's switch for the Agent's public API, its approval mode, keys and examples. */
     apiEnable: "开启 API 访问",
@@ -3403,7 +3469,8 @@ export const zh = {
     deleteGroupConfirm: (label: string, n: number): string =>
       `确定删除 Provider「${label}」？其中 ${n} 个模型及其 API 密钥配置将一并移除。`,
     groupDeleted: (n: number): string => `已删除 Provider（${n} 个模型）`,
-    searchPlaceholder: "搜索模型或 Provider",
+    searchPlaceholder: "搜索模型",
+    searchLabel: "搜索模型或 Provider",
     noSearchResults: "没有匹配的模型",
     /** The header action that adds the catalog's presets the Project lacks — and nothing else. */
     syncNewPresets: "同步新增模型",
@@ -5000,7 +5067,7 @@ export const zh = {
     /** An MCP server's marks (the detail dialog, the install flow's Agent step): icons whose hover sentence says what stands between the server and its tools. */
     mcpNeedsSetup: (keys: string[]): string => cjk`待设置：${keys.join("、")}`,
     /** Appended to the needs-setup sentence: where the values go, and who may write them. */
-    mcpSetUpWhere: "在「密钥保险柜」中填写",
+    mcpSetUpWhere: "在「密钥」中填写",
     mcpSetUpByOwner: "由 Project owner 填写",
     mcpSignIn: "需要 OAuth 登录——当前版本尚不支持",
     mcpRunsCommand: (command: string): string => cjk`Agent 会话开始时在本服务器上运行 ${command}`,
@@ -5788,6 +5855,8 @@ export const zh = {
     loadEarlierFailed: (error: string) => `[加载失败]：未能加载更早的对话（${error}）`,
     /** Top-of-stream marker once the loaded history reaches the very beginning (shown only after a backfill happened). */
     historyBeginning: "已是对话开头",
+    replyShowEarlier: "显示这条回复前面的内容",
+    replyShowLater: "显示这条回复后面的内容",
     /** Top-of-stream action once the page holds as much history as it loads by itself: loads the previous window. */
     loadEarlier: "加载更早的内容",
     /** Conversation minimap (tick rail over the stream's left gutter): rail aria-label. */
@@ -5815,15 +5884,15 @@ export const zh = {
     steerQueued: "排队中",
     /** Accessible name of the queued tray: the steering messages waiting for the agent's next turn. */
     steerQueuedList: "排队中的引导",
-    /** Mid-run send-mode setting: steer (delivered mid-run), follow-up (queued until the run ends) or interrupt (stop, then send). */
+    /** Settings › Chat: where a message goes during a run, and what the chosen way does: steer (delivered mid-run), follow-up (queued until the run ends) or interrupt (stop, then send). */
     steerModeLabel: "运行中发送方式",
     steerModeSteer: "引导",
-    steerModeSteerHint: "立即引导：随下一轮对话送达运行中的 Agent",
+    steerModeSteerHint: "随下一轮对话送达运行中的 Agent。",
     steerModeFollowUp: "排队",
-    steerModeFollowUpHint: "排队跟进：本轮结束后自动作为新消息发送",
+    steerModeFollowUpHint: "等本轮运行结束后自动发送。",
     steerModeInterrupt: "打断",
-    steerModeInterruptHint: "打断本轮：停止运行，消息接在被打断的那一轮之后立即发送",
-    /** "Upload original images" switch in the "+" menu's settings rows, and what it changes, behind its "?". */
+    steerModeInterruptHint: "停止本轮运行，立即发送。",
+    /** Settings › Chat: whether pictures go as they were picked, and what that means. */
     uploadOriginal: "上传原图",
     uploadOriginalInfo:
       "照片保持原尺寸和画质，更耗流量；超过 3.75MB 或 8000 像素时仍会压缩，以便模型接收。",
@@ -6100,15 +6169,17 @@ export const zh = {
     /** The hint on a sent image that did not load (its file was removed, or its machine is out of reach). */
     imageUnavailable: "图片无法加载",
     toolImageAlt: "工具输出的图片",
+    /** At the end of "Upload image" in the "+" menu, on a model that can't see pictures. */
+    imagesAsFileNote: "模型看不了图，作为文件发送",
     imagesAsPathHint:
       "当前模型不支持直接查看图片：发送时图片将保存到会话临时目录，以文件路径转交（模型经 read_file 查看）",
     /** Shown while an audio file is attached on a model without audio input (PRFC-0041). */
     audioAsFileHint: "当前模型不支持音频输入。音频将作为文件交给 Agent。",
     /** The "+" menu's record entry (PRFC-0041), and why it is off when the model cannot hear audio. */
     recordAudio: "录音",
-    recordAudioUnsupported: "当前模型不支持音频",
-    /** Under "Upload file" in the "+" menu, on a model that hears audio. */
-    uploadFileAudioDesc: "WAV 和 MP3 会由模型直接听取",
+    recordAudioUnsupported: "当前模型不支持",
+    /** At the end of "Upload file" there, on a model that hears audio. */
+    uploadFileAudioNote: "能听 WAV、MP3",
     recordingFull: "录音满十分钟，已停止并附加到消息。",
     recordingSilent: "麦克风没有收到声音。",
     /** The cancel control of a running clip recording. */
@@ -6680,6 +6751,17 @@ export const zh = {
       composing: "正在生成组件…",
       /** Over a block that cannot be drawn; its source follows. */
       cannotShow: (reason: string) => `无法显示此组件：${reason}`,
+      /** The one line a card that can't be drawn leaves; it opens what the model wrote. */
+      notDrawn: "这张卡片画不出来，查看原文",
+      notDrawnWhy: "内容不符合卡片的格式。可以让智能体重写一次。",
+      /** A form's errors: a field that needs an answer, and a form with none at all. */
+      fillThis: "请填写这一项",
+      fillOne: "至少填写一项",
+      /** The button of a question with several answers, pressed with none ticked. */
+      pickOne: "至少选一项",
+      /** A form's name for a screen reader when the model gave it no title. */
+      form: "表单",
+      steps: "步骤",
       /** A rendered Mermaid diagram's accessible name. */
       diagram: "图表",
       /** The toggle that shows a diagram's source. */
@@ -6715,6 +6797,16 @@ export const zh = {
       precipitation: "降水",
       high: "最高",
       low: "最低",
+      highLow: "最高 / 最低",
+      /** The word beside a reading past one of its marks, by the side that is bad. */
+      ratherHigh: "偏高",
+      tooHigh: "过高",
+      ratherLow: "偏低",
+      tooLow: "过低",
+      /** What a reading is part of: "共 32 GB". */
+      ofWhole: (whole: string) => `共 ${whole}`,
+      /** A reading's small line, named for a screen reader. */
+      course: (label: string) => `${label}的近期走势`,
       hourly: "逐小时",
       daily: "未来几天",
       today: "今天",
@@ -7070,8 +7162,9 @@ export const zh = {
       "文字、图片和文件都能双向传输。语音消息按微信自带的语音转文字结果进入对话，微信没能转写的语音则无法处理。",
     /** Scan-to-connect: the button, and the states it moves through. */
     scanStart: "扫码连接",
-    /** The same control once a binding exists: scanning again replaces the stored credential. */
-    scanRescan: "重新扫码",
+    /** The same control once a binding exists: scanning again replaces the stored credential and
+     *  turns the bot on, unless another channel holds the connection. */
+    scanRescan: "重新扫码连接",
     scanStarting: "生成二维码…",
     scanQrLabel: "微信机器人授权二维码",
     scanWaiting: "等待在微信中扫码…",
@@ -7507,6 +7600,12 @@ export const zh = {
     range30d: "近 30 天",
     range90d: "近 90 天",
     rangeCustom: "自定义",
+    /** Over the page's one answer: how long the range is, in few words, as the chart's switches stand on the
+     * same line. The picker above has the range's name and its dates. */
+    spanHour: "最近一小时",
+    spanDay: "最近一天",
+    spanDays: (n: number): string => `近 ${n} 天`,
+    spanChosen: (n: number): string => `共 ${n} 天`,
     /** The page's one answer, under the range's name: its other figures. */
     successRate: "成功率",
     todayCost: "今日",
@@ -7530,9 +7629,10 @@ export const zh = {
     byAgent: "Agent",
     byModel: "模型",
     byKind: "种类",
-    chartName: (measure: string, split: string): string => `每段时间的${measure}，按${split}`,
-    /** The list under the chart, most first. */
-    rankTitle: (split: string): string => `按${split}排行`,
+    chartName: (measure: string, split: string): string =>
+      `每段时间的${measure}，按${/^\w/.test(split) ? ` ${split}` : split}`,
+    /** The list under the chart, most first. A Latin word stands spaced from the Chinese around it. */
+    rankTitle: (split: string): string => `按${/^\w/.test(split) ? ` ${split} ` : split}排行`,
     share: "占比",
     legendSuccessRate: "成功率（右轴）",
     legendOther: (n: number): string => `其他 ${n} 项`,
@@ -7684,7 +7784,6 @@ export const zh = {
   /** Company mode: the organization switcher and dialogs, and the six organization pages. */
   company: {
     /** Under an empty required field, after Create or Save: what to put there. */
-    orgIdRequired: "请填写组织 id，或从显示名称生成一个。",
     nameRequired: "请填写组织名称。",
     missionRequired: "请写下组织的使命：它要做成什么。",
     timezoneRequired: "请填写 IANA 时区名，例如 Asia/Shanghai。",
@@ -7725,9 +7824,8 @@ export const zh = {
     orgId: "组织 id",
     orgIdHint: "2~64 位：小写字母开头，仅小写字母、数字与下划线",
     /** Behind the org id's "?": what the id is beyond its format. */
-    orgIdInfo: "组织 id 也是组织的目录名，创建后不可修改；可以点「用 AI 生成」从显示名或使命生成。",
+    orgIdInfo: "组织 id 也是组织的目录名，创建后不可修改；默认从显示名生成。",
     displayName: "显示名",
-    displayNameHint: "留空则使用组织 id",
     mission: "使命",
     missionHint: "一句话说明这个组织存在的目的；CEO 的初始化会话从它开始",
     missionPlaceholder: "例如：为 PenguinHarness 维护文档站，并每周发布一期更新摘要",
@@ -7903,6 +8001,9 @@ export const zh = {
     sessionList: {
       desks: "工位",
       deskOf: (name: string): string => `${name} 的工位`,
+      /** An empty desk: the tickets its employee has open, and those past the first few. */
+      deskTickets: (name: string): string => `${name} 未完成的工单`,
+      moreTickets: (n: number): string => `还有 ${n} 张，打开工单看板`,
       running: "运行中",
       noEmployees: "这个组织还没有员工",
       untitledSession: "未命名会话",
@@ -7916,53 +8017,17 @@ export const zh = {
       agentMissing: "Agent 已删除，无法打开工位",
     },
     overview: {
-      title: "概览",
-      employees: "员工",
-      onDesk: "在岗",
-      running: "运行中",
-      paused: "预算已暂停",
-      board: "看板",
-      blocked: "被阻塞",
+      /** The figures under the mission, each of which opens its page. */
+      employeesCount: (n: number, running = 0): string =>
+        running === 0 ? `${n} 位员工` : `${n} 位员工，${running} 位运行中`,
+      ticketsCount: (n: number): string => (n === 0 ? "没有未完成的工单" : `${n} 张未完成工单`),
+      todayCount: (n: number): string => (n === 0 ? "今天没有日程" : `今天 ${n} 项日程`),
+      spent: (cost: string, budget?: string): string =>
+        budget === undefined ? `本周期支出 ${cost}` : `本周期支出 ${cost} / ${budget}`,
+      finished: "本周期已完成",
       today: "今日日程",
-      todayEmpty: "今天没有日程",
-      spend: "本周期支出",
-      reviewTickets: "审核中的工单",
-      alerts: "告警",
-      alertsEmpty: "本周期没有预算告警",
-      /** A fresh organization: point the user at the CEO. */
-      firstStep: "组织刚建立：先打开 CEO 的工位会话，确认使命、招募员工并安排日程。",
-      /** The hero: who made it, how big it is, which period the spend counts. */
-      createdBy: (user: string): string => `由 ${user} 创建`,
-      employeesCount: (n: number): string => `${n} 位员工`,
-      period: (period: string): string => `${period} 周期`,
       openCeoDesk: "打开 CEO 工位",
-      /** The hero's mission, clamped to one line until the toggle opens it. */
-      mission: "使命",
-      expand: "展开",
-      collapse: "收起",
-      /** A stat card's one line: quiet counts, or the warning that waits on the reader. */
-      employeesLine: (onDesk: number, running: number): string =>
-        `${onDesk} 位在岗，${running} 位运行中`,
-      pausedCount: (n: number): string => `${n} 位预算已暂停`,
-      blockedCount: (n: number): string => `${n} 张被阻塞`,
-      reviewCount: (n: number): string => (n === 0 ? "没有待审核的工单" : `${n} 张待审核`),
-      failedCount: (n: number): string => `${n} 项未按时`,
-      upcomingCount: (n: number): string => `${n} 项待触发`,
-      /** The KPI strip. */
-      openTickets: "未完结工单",
-      boardTotal: (n: number): string => `共 ${n} 张`,
-      todayCount: (n: number): string => `${n} 项`,
       upcoming: "待触发",
-      failed: "未按时",
-      budgetLeft: (amount: string): string => `剩余 ${amount}`,
-      overBudget: (amount: string): string => `超支 ${amount}`,
-      /** The corner button of a KPI cell and of the hero's spend block: where it jumps to. */
-      openChart: "打开组织图",
-      openBoard: "打开工单看板",
-      openCalendar: "打开日历",
-      openFinance: "打开财务",
-      /** The counts under the board bar: each opens the board filtered to the column it counts. */
-      openColumn: (column: string): string => `查看「${column}」的工单`,
       /** The three first steps of a new organization (replaces the empty sections). */
       firstStepsTitle: "三步上手",
       firstStepsInfo:
@@ -7973,19 +8038,18 @@ export const zh = {
       stepHireBody: "在组织图里为 CEO 招募下属：选已有 Agent 或新建一个，给头衔与预算。",
       stepScheduleTitle: "安排日程",
       stepScheduleBody: "在日历里为员工安排巡检：到点即向它的工位会话发送提示词。",
-      stepDone: "已完成",
       goToChart: "去组织图",
       goToCalendar: "去日历",
-      /** The inbox: what names the reader, what is stuck and what has landed, newest first. */
-      inbox: "收件箱",
-      inboxInfo: "提到你或所有人的消息、被阻塞的工单、本周期完成的工单。",
-      inboxEmpty: "收件箱是空的",
-      /** The filter chips over the rows, each with its own count. */
-      inboxFilters: { all: "全部", mention: "@我", blocked: "被阻塞", done: "已完成" },
+      /** What names the reader and what is stuck, newest first. */
+      inbox: "等你处理",
+      inboxInfo: "提到你或所有人的消息，以及被阻塞的工单。",
+      inboxEmpty: "没有等你处理的事",
       /** The chip that leads a row, naming what the row is. */
-      inboxCategories: { mention: "@我", blocked: "被阻塞", done: "已完成" },
+      inboxCategories: { mention: "@我", blocked: "被阻塞" },
       /** Today's timeline. */
       timelineMore: (n: number): string => `还有 ${n} 项，打开日历查看`,
+      /** The hint of a figure that leads to the page it counts. */
+      opens: (page: string): string => `打开${page}`,
     },
     calendarOutcomes: {
       fired: "已运行",
@@ -8181,14 +8245,26 @@ export const zh = {
         done: "已完成",
         rejected: "已拒绝",
       } as Record<string, string>,
-      blockedOnly: "只看被阻塞",
+      show: "显示哪些工单",
+      shows: { all: "全部", blocked: "被阻塞", overdue: "已逾期", mine: "等你处理" } as Record<
+        string,
+        string
+      >,
+      noneShown: {
+        all: "没有工单",
+        blocked: "没有被阻塞的工单",
+        overdue: "没有逾期的工单",
+        mine: "没有等你处理的工单",
+      } as Record<string, string>,
+      waitsOn: (name: string): string => `等 ${name}`,
+      waitsForYou: "等你处理",
+      daysLate: (n: number): string => `逾期 ${n} 天`,
       create: "新建工单",
       createTitle: "新建工单",
       empty: "还没有工单",
-      emptyHint: "点右上角「新建工单」建一张并指定负责人，负责人的工位会话会接手处理。",
-      /** The "×" that puts the empty-board note away for good (the same sentence stays in the page's "?"). */
-      dismissHint: "知道了",
-      columnEmpty: "空",
+      emptyHint: "把一件事交给一位员工，写明做成什么样才算完成。",
+      /** The end of a long closed column: shows the rest of it. */
+      allClosed: (n: number): string => `全部 ${n} 个`,
       /** The create form's check on Create. */
       errTitle: "请填写工单标题。",
       ticketTitle: "标题",
@@ -8219,7 +8295,6 @@ export const zh = {
       blocked: "被阻塞",
       blockedReason: "阻塞原因",
       blockedBy: "等谁",
-      blockedTooltip: (reason: string, by: string): string => `被阻塞：${reason}（等 ${by}）`,
       unblock: "解除阻塞",
       unblockConfirm: (title: string): string => `解除「${title}」的阻塞？`,
       block: "标记阻塞",
@@ -8233,16 +8308,22 @@ export const zh = {
       addProgress: "追加进度",
       progressPlaceholder: "一句话记下进展…",
       children: "子工单",
-      childrenEmpty: "没有子工单",
       cost: "本单成本",
       rolledUpCost: "总成本",
       /** The card's muted parent line; the drawer names the parent in a labelled field instead. */
       parentLine: (title: string): string => `父工单：${title}`,
-      moveTitle: "移动工单",
-      moveConfirm: (title: string, column: string): string => `将「${title}」移到「${column}」？`,
+      movedTo: (title: string, column: string): string => `「${title}」已移到「${column}」`,
+      /** After an undo that came too late for somebody. */
+      undoneRunning: (title: string): string => `已撤销，但「${title}」已经有会话在处理`,
+      undoneTold: (names: string[]): string =>
+        `已撤销，但${names.join("、")}已经在巡检中看到了这次移动`,
+      rejectTitle: (title: string): string => `拒绝「${title}」？`,
+      reject: "拒绝",
+      open: "打开",
+      /** The opened ticket's column, a choice that moves it. */
+      columnLabel: "所在的列",
       rejectReason: "拒绝理由",
       rejectReasonHint: "一句话说明为什么拒绝，记入工单的结果",
-      moved: "工单已移动",
       invalid: "该工单无效：状态与所在列不符，或 id 重复",
       invalidFiles: "无法解析的工单文件",
       edit: "编辑字段",
@@ -8251,15 +8332,11 @@ export const zh = {
       detail: "工单详情",
       /** Header control of the detail dialog: back to the ticket this one was opened from (a parent, a child). */
       back: "返回",
-      dragHint: "拖到另一列即可移动",
       searchPlaceholder: "搜索标题或 id",
       /** A search or the blocked filter matching nothing on the whole board, and the way back. */
       noMatchFor: (query: string): string => `没有与「${query}」匹配的工单`,
-      noBlocked: "没有被阻塞的工单",
       clearSearch: "清除搜索",
       showAll: "显示全部工单",
-      searchNoMatch: "没有匹配的工单",
-      dropHere: "拖到这里",
       /** The board's sideways scroller, a tab stop while it overflows. */
       boardLabel: "工单看板",
       overdue: "已逾期",
@@ -8289,8 +8366,7 @@ export const zh = {
       noGoal: "还没有写目标",
       noAcceptance: "还没有写验收标准",
       noResult: "还没有结果",
-      moveTo: "移到…",
-      move: "移动",
+      moveTo: "移到",
       copyId: "复制工单 id",
       invalidTickets: "无效的工单",
     },
@@ -8302,7 +8378,7 @@ export const zh = {
       thisPeriod: "本周期",
       prevPeriod: "上周期",
       total: "合计",
-      unpriced: "* 部分用量使用了未配置价格的模型，成本为下限",
+      unpriced: "部分模型没有配置价格，实际支出更高。",
       budget: "预算",
       editBudget: "编辑预算",
       budgetPlaceholder: "不限",
@@ -8310,36 +8386,25 @@ export const zh = {
       budgetSaved: "预算已更新",
       own: "本人支出",
       cumulative: "累计支出",
-      /** The spend tree reads cumulative against budget in one column; own spend rides in the row tooltip. */
-      cumulativeBudget: "累计成本 / 预算",
       ratio: "占比",
       warned: "已告警",
       paused: "预算已暂停",
       spendTree: "按员工",
       ticketsTable: "工单支出",
       ticketsInfo: "每张工单的贡献会话成本；总成本沿父工单累加。挂到多张工单的会话按份数分摊。",
-      ticketsEmpty: "本周期没有工单支出",
       rolledUp: "总成本",
       /** The ledger's fold: child tickets are hidden until the parent's chevron opens them. */
       expandChildren: "展开子工单",
       collapseChildren: "收起子工单",
       childCount: (n: number): string => `${n} 张子工单`,
       trend: "趋势",
-      alerts: "告警与暂停",
-      alertsEmpty: "本周期没有告警",
-      alertWarned: (name: string, at: string): string => `${name} 于 ${at} 达到预算预警比例`,
-      alertPaused: (name: string, at: string): string =>
-        `${name} 于 ${at} 达到预算上限，已暂停自动触发`,
       alertsHint: "解除方式：调高该员工的预算，或清空预算；下一次巡检自动恢复。",
-      /** The KPI row under the title. */
+      /** The page's one figure. */
       kpiTotal: "合计支出",
-      orgBudget: "组织预算（CEO）",
-      kpiEmployees: "员工",
-      budgetsSet: (n: number): string => `${n} 人设了预算`,
+      ofBudget: (budget: string, used?: string): string =>
+        used === undefined ? `预算 ${budget}` : `预算 ${budget} · 已用 ${used}`,
       thresholds: (warn: string, pause: string): string =>
-        cjk`达到 ${warn} 告警，达到 ${pause} 暂停`,
-      kpiAlerts: "告警与暂停",
-      alertsSummary: (warned: number, paused: number): string => `${warned} 告警 · ${paused} 暂停`,
+        cjk`员工及其下属的支出达到预算的 ${warn} 时告警，达到 ${pause} 时暂停他们的自动触发。`,
       /** Column header explanations, and the tree's root mark. */
       cumulativeInfo: "本人加全部下属的支出之和；预算与占比按这个口径。",
       rolledUpInfo: "本工单与子工单的成本之和。",
@@ -8351,14 +8416,10 @@ export const zh = {
       editBudgetOf: (name: string): string => `编辑 ${name} 的预算`,
       /** The trend section. */
       trendInfo: "组织全部会话每天的成本合计，按组织时区分日；只画有支出的日子。",
-      trendEmpty: "本周期还没有支出记录",
-      /** The alert list. */
-      alertsInfo:
-        "每次巡检核对累计支出与预算：达到组织的预警比例记一次告警，达到暂停比例暂停该员工及其下属的自动触发；解除后自动恢复。",
-      pausedGroup: "已暂停自动触发",
-      warnedGroup: "已告警",
-      warnedAt: (at: string): string => `${at} 达到预警比例`,
-      pausedAt: (at: string): string => `${at} 达到暂停比例`,
+      listOf: (names: readonly string[]): string => names.join("、"),
+      withReports: "含全部下属",
+      warnedAlert: (who: string, _n: number): string => `${who}的支出快到预算了`,
+      pausedAlert: (who: string, _n: number): string => `${who}的预算已用完，自动触发已暂停`,
       /** A refetch failed while the last good data is still on screen. */
     },
     /**
@@ -8425,9 +8486,8 @@ export const zh = {
       createTitle: "新建频道",
       creating: "创建中…",
       created: "频道已创建",
-      ownId: "自定频道 id",
       idField: "频道 id",
-      /** Save pressed with the channel's name emptied. */
+      /** Save pressed with the channel's name emptied, or Create with neither a name nor an id. */
       nameRequired: "请填写频道名称。",
       idHint: "2–64 位，小写字母开头，可含小写字母、数字和下划线",
       idReserved: "default_channel 留给全员频道",
@@ -8516,7 +8576,7 @@ export const zh = {
     },
   },
   /**
-   * The problem report (the UI package's `ReportStrings`): 「[报告问题]」 after a failure, the
+   * The problem report (lib/report): 「[报告问题]」 after a failure, the
    * report dialog it opens, and the notice a crashed part of the page shows.
    */
   report: {
@@ -8783,6 +8843,7 @@ export const zh = {
       agent_employed: "该 Agent 仍是组织的员工：先在公司模式让其离任，再删除。",
       agent_folder_busy:
         "其他程序正占用该 Agent 目录中的文件，目录无法移走，未删除任何内容。关闭该程序后重试。",
+      ticket_changed: "工单在移动之后又有改动，没有撤销。",
       ticket_not_found: "该工单已不存在。",
       ticket_invalid: "该工单文件需要修复，修好前不接受改动。",
       ticket_session_failed: "无法发起工单会话。",

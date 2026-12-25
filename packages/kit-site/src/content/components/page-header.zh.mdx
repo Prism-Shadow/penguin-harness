@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:6cdcb8bc7b1f */}
+{/* en: sha256:8f112d9474d3 */}
 
 <ComponentPreview name="page-header-demo" />
 
@@ -107,8 +107,11 @@ PageFrame
 | 属性 | 类型 | 默认值 |
 | ---------- | --------- | ------- |
 | `disabled` | `boolean` | `false` |
+| `windowDrag` | `boolean` | `false` |
 
 `disabled` 不画顶栏，页头留在页面里，用于手机。切换时页面不会重新挂载。
+
+当顶栏就是桌面窗口最上面的一行时，`windowDrag` 让它可以拖动窗口。上面的按钮、链接和输入框仍可点击。
 
 接受 `div` 的属性。
 

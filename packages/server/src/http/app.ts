@@ -26,11 +26,8 @@ import { jsonValidators } from "@prismshadow/penguin-library-http/json-validator
 import { bodyLimitBytes } from "@prismshadow/penguin-library-setting/attachment-limits";
 import { isAgentImport, MAX_PACKAGE_BYTES } from "@prismshadow/penguin-library-agent/agent-zip";
 import { FONT_MAX_BYTES, isFontUpload } from "@prismshadow/penguin-library-auth/font-facts";
-import { Channels } from "../hmr/capabilities.js";
 import { declined } from "../hmr/hono-seam.js";
-import { draftsOf } from "./drafts-of.js";
-import { messageDrafts } from "./message-drafts.js";
-import type { Auth, UserDraftsStore, Users } from "@prismshadow/penguin-library-auth";
+import type { Auth, Users } from "@prismshadow/penguin-library-auth";
 import type { Access } from "@prismshadow/penguin-library-project";
 import type { Errors } from "@prismshadow/penguin-library-observability";
 import type { Settings } from "@prismshadow/penguin-library-setting";
@@ -117,8 +114,6 @@ export class HttpModule {
   @Use() private readonly settings!: Settings;
   @Use() private readonly access!: Access;
   @Use() private readonly users!: Users;
-  @Use() private readonly drafts!: UserDraftsStore;
-  @Use() private readonly channels!: Channels;
   @Provide() http!: Http;
   setup({ contributions }: ClassCtx) {
     const routes = [...(contributions.routes ?? [])]
@@ -248,10 +243,6 @@ export class HttpModule {
       return capped.mw(c, next);
     });
     const origins = originRule(this.config);
-    const drafts = draftsOf(this.drafts, this.channels);
-    const leaves = messageDrafts(drafts.sent, (err) => errors.record({ source: "http", err }));
-    app.use("/api/*", leaves);
-    app.use("/server/*", leaves);
 
     // A group's own auth declaration applies to both HTTP and socket calls, independent of order.
     const authenticate = gate;

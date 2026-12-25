@@ -2,6 +2,7 @@
 
 import { Collapsible as CollapsiblePrimitive } from "@base-ui/react/collapsible"
 import { ChevronRightIcon } from "lucide-react"
+import { showOpened } from "../lib/show-opened"
 import { cn } from "../lib/utils"
 import { buttonVariants } from "./button"
 
@@ -16,11 +17,13 @@ function Fold({ ...props }: CollapsiblePrimitive.Root.Props) {
 
 /**
  * The toggle: a chevron and its label, aligned with the text above it (the ghost button's start
- * padding is pulled back). It carries `aria-expanded` and `aria-controls`.
+ * padding is pulled back). It carries `aria-expanded` and `aria-controls`. Pressed at the lower edge
+ * of a scroller, it brings what it opens into view.
  */
 function FoldTrigger({
   className,
   size = "sm",
+  onClick,
   children,
   ...props
 }: CollapsiblePrimitive.Trigger.Props & {
@@ -30,6 +33,10 @@ function FoldTrigger({
     <CollapsiblePrimitive.Trigger
       data-slot="fold-trigger"
       className={cn(buttonVariants({ variant: "ghost", size }), "pk-fold-trigger group/fold-trigger text-start", className)}
+      onClick={(event) => {
+        onClick?.(event)
+        showOpened(event.currentTarget)
+      }}
       {...props}
     >
       <ChevronRightIcon aria-hidden="true" className="pk-fold-chevron" />

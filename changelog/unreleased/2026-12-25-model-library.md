@@ -12,7 +12,7 @@ The Models page used to stack every provider's models as cards, and to repeat on
 - **Comparing:** a provider's models are one table with their abilities, context window, and input and output price. A discount, a model in use and a key of its own stand beside the name.
 - **Default models:** they are the first entry of the list. A job with no model says what doesn't work without one.
 - **Adding:** **Add provider** has three ways in one menu: by its address and key, models one by one, or by asking the AI. It replaces **Add group** and **Create with AI**.
-- **Searching** shows the matches of every provider, and the list narrows them to one.
+- **Searching** shows the matches of every provider, and the list narrows them to one. On a narrow window with the largest text, the hint in the field is no longer cut off.
 - **A model's settings** have the model's name as their title and start with its key and the test for it. The base URL, the name and the ID are under **Details**.
 
 The first-run dialog and the notice above the message box have one main button at most. The banner for TokenDance is gone; its page says the same.

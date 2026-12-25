@@ -494,6 +494,7 @@ describe("hiring, leaving and creating beside the Agents page", () => {
     const onCreated = vi.fn();
     await mountAgentApp(h(CreateBeside, { onCreated }), { route: "/list", at: "/list" });
     await waitFor(() => cardOf("Helper") !== undefined);
+    await click(buttonIn(topDialog(), en.semanticId.details));
     await type(field(en.company.orgId), "zeta");
     await type(field(en.company.mission), "Ship the site");
     await click(buttonIn(topDialog(), en.common.create));

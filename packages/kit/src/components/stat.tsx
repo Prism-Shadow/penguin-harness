@@ -57,7 +57,7 @@ function Stat({
 /**
  * A row of stats. By default it fits as many columns as it can, each at least `--stat-min` (12rem)
  * wide. With `columns` the stats share the row instead: that many equal columns while each is at
- * least `--stat-min` (9rem here), otherwise one column (four and six step through half first). The
+ * least `--stat-min` (9rem here), otherwise one column (four step through two, six through three to two). The
  * gap is `--stat-gap` (16px); set the variable, not a `gap-*` class.
  */
 function StatGroup({
@@ -139,7 +139,8 @@ const StatDescription = part("div", "pk-stat-description", "wrap-break-word")
 
 /**
  * A badge or a button at the top-right of a stat, beside its label: a trend (`+12.5%`) or a link to
- * the detail.
+ * the detail. In a `size="lg"` stat also the switches of what the page shows: they stand on the
+ * label's line, and under everything else where the stat is narrow.
  */
 function StatAction({ className, ref, ...props }: React.ComponentProps<"div">) {
   const localRef = React.useRef<HTMLDivElement>(null)

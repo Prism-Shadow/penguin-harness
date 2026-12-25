@@ -21,6 +21,9 @@ export const componentGroups: { id: string; title: { en: string; zh: string }; s
       "combobox",
       "checkbox",
       "radio-group",
+      "picture-choice",
+      "alignment-picker",
+      "option-list",
       "switch",
       "slider",
       "input-otp",
@@ -38,7 +41,7 @@ export const componentGroups: { id: string; title: { en: string; zh: string }; s
   {
     id: "data-display",
     title: { en: "Data display", zh: "数据展示" },
-    slugs: ["card", "item", "glide-highlight", "motion-list", "table", "data-table", "badge", "avatar", "typography", "empty", "skeleton", "chart", "description-list", "meta-line", "stat", "animated-number", "elapsed-time", "tree", "file-icon", "icon", "icon-text", "app-icon", "timeline", "entity-card", "image", "clamped-text", "truncate"],
+    slugs: ["card", "item", "glide-highlight", "motion-list", "table", "data-table", "badge", "avatar", "typography", "empty", "skeleton", "chart", "description-list", "meta-line", "stat", "sparkline", "clock-face", "animated-number", "elapsed-time", "tree", "file-icon", "icon", "icon-text", "app-icon", "timeline", "entity-card", "board", "image", "clamped-text", "truncate", "keep-room"],
   },
   { id: "feedback", title: { en: "Feedback", zh: "反馈" }, slugs: ["alert", "progress", "usage-bar", "spinner", "toast", "status", "staged-progress"] },
   {

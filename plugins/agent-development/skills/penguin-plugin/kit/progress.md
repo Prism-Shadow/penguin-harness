@@ -6,7 +6,7 @@ Import from `@prismshadow/penguin-kit`: `Progress`, `ProgressTrack`, `ProgressIn
 
 ## Props
 
-- **Progress** `aria-valuetext?: string`, `format?: NumberFormatOptions`, `getAriaValueText?: (formattedValue: string, value: number | null) => string`, `locale?: Locale | readonly (string | Locale)[] | string`, `max?: number`, `min?: number`, `value: number`
+- **Progress** `aria-valuetext?: string`, `format?: NumberFormatOptions`, `getAriaValueText?: (formattedValue: string, value: number | null) => string`, `locale?: Locale | readonly (string | Locale)[] | string`, `max?: number`, `min?: number`, `value: number`, `variant?: "default" | "destructive" | "success" | "warning"`
 
 ## Usage
 
@@ -48,24 +48,20 @@ Progress
 ## A whole example
 
 ```tsx
-import * as React from "react"
+import { Progress, ProgressLabel } from "@prismshadow/penguin-kit"
 
-import { Progress, Slider } from "@prismshadow/penguin-kit"
-
-export function ProgressControlled() {
-  const [value, setValue] = React.useState(50)
-
+export function ProgressVariant() {
   return (
-    <div className="flex w-full max-w-sm flex-col gap-4">
-      <Progress value={value} aria-label="Progress" className="w-full" />
-      <Slider
-        aria-label="Set progress"
-        value={value}
-        onValueChange={(value) => setValue(value as number)}
-        min={0}
-        max={100}
-        step={1}
-      />
+    <div className="flex w-full max-w-sm flex-col gap-5">
+      <Progress value={100} variant="success">
+        <ProgressLabel>Backup, finished</ProgressLabel>
+      </Progress>
+      <Progress value={86} variant="warning">
+        <ProgressLabel>Disk, nearly full</ProgressLabel>
+      </Progress>
+      <Progress value={98} variant="destructive">
+        <ProgressLabel>Queue, too full</ProgressLabel>
+      </Progress>
     </div>
   )
 }

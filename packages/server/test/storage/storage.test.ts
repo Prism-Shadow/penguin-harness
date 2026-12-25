@@ -216,7 +216,16 @@ describe("the Storage page", () => {
     const client = await admin();
     const first = await json<StorageUsage>(client.get("/api/me/storage"));
     expect(first.measuring).toBe(true);
-    const read = () => json<StorageUsage>(client.get("/api/me/storage?wait=1"));
+    // A waiting read answers after 1.5 s at the latest, with the measurement still under way when the
+    // machine is slow; one that answers earlier has seen its end. Asked again until then.
+    const read = async (): Promise<StorageUsage> => {
+      for (;;) {
+        const asked = performance.now();
+        const usage = await json<StorageUsage>(client.get("/api/me/storage?wait=1"));
+        if (!usage.measuring) return usage;
+        expect(performance.now() - asked).toBeGreaterThan(1_400);
+      }
+    };
     const [a, b] = await Promise.all([read(), read()]);
     expect(a.measuredAt).not.toBeNull();
     expect(b).toEqual(a);
@@ -231,7 +240,7 @@ describe("the Storage page", () => {
     await fs.unlink(sample);
     await client.post("/api/me/storage/refresh");
     expect((await read()).categories.traces).toBe(a.categories.traces);
-  });
+  }, 60_000);
 
   it("counts each byte in its category, per Project, per Agent and server-wide; a member sees their own Project only", async () => {
     const client = await admin();

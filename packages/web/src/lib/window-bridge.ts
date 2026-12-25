@@ -4,8 +4,9 @@
  * The shell's own windows (the main one, and each one New Window opens) carry a preload that hands
  * the page `window.penguinWindow`: minimize, maximize or restore and close, whether the window is
  * maximized and when that changes, the platform, where the traffic lights go, the page's zoom, the
- * macOS material behind the sidebar, and whether the window is in full screen. Nothing else crosses
- * it. The last four are newer than the rest, so an older shell may lack them. A browser has no such object, and neither has a
+ * macOS material behind the sidebar, whether the window is in full screen, and whether assistive
+ * technology is in use. Nothing else crosses it. The last five are newer than the rest, so an older
+ * shell may lack them. A browser has no such object, and neither has a
  * window of an older desktop shell, so every reader here answers "no bridge" and the page lays out
  * exactly as it does without one.
  */
@@ -44,6 +45,10 @@ export interface WindowBridge {
    * in it, and the page's `prefers-color-scheme` follows it too ("system" follows the system's).
    */
   setAppearance?(mode: "light" | "dark" | "system"): void;
+  /** Whether a screen reader or the like is reading the app. */
+  hasAssistiveTechnology?(): boolean;
+  /** Calls `listener` each time one starts or stops. */
+  onAssistiveTechnologyChange?(listener: (inUse: boolean) => void): () => void;
 }
 
 /** The bridge, when the page runs in one of the desktop shell's own windows; null anywhere else. */
@@ -92,6 +97,15 @@ export function useWindowVibrant(bridge: WindowBridge | null): boolean {
     [bridge],
   );
   return useSyncExternalStore(subscribe, () => bridge?.isVibrant?.() === true);
+}
+
+/** Whether assistive technology is known to read the app: never in a browser, which does not say. */
+export function useAssistiveTechnology(): boolean {
+  return useSyncExternalStore(
+    (onChange) => windowBridge()?.onAssistiveTechnologyChange?.(onChange) ?? (() => undefined),
+    () => windowBridge()?.hasAssistiveTechnology?.() === true,
+    () => false,
+  );
 }
 
 /** The part of the Navigation API the band reads. */

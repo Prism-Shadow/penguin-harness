@@ -17,6 +17,10 @@
  * A word being composed (Chinese, Japanese, Korean input) lives in the box it was begun in, and
  * moving the focus would cut it off: both changes wait until it is committed ({@link composed}).
  *
+ * A menu that is open has the keyboard, also in the moment before it takes the focus: a box that took
+ * the focus then would get the letter meant for an entry. The stand-in keeps its words until the menu
+ * closes, which gives the focus back to it ({@link free}). A message sent in it doesn't wait.
+ *
  * For a conversation that was asked for ({@link holdWords}) it holds the words typed on the way, and
  * the composer adds them at its caret, to the draft it may have.
  *
@@ -36,6 +40,8 @@ import {
   COARSE_POINTER_QUERY,
   isSessionLeft,
   kitLayerOpen,
+  kitMenuOpen,
+  menusClosed,
   paletteLeaving,
   readPaste,
   usePageArrival,
@@ -75,6 +81,17 @@ export async function composed(box: HTMLTextAreaElement | null): Promise<void> {
       box.addEventListener("compositionend", ended);
     });
   }
+}
+
+/**
+ * Resolves when `box` can hand over its words and the focus: no word is composed in it, no menu open.
+ * A message that was sent in it goes out all the same: an entry of the menu may lead elsewhere.
+ */
+async function free(box: HTMLTextAreaElement): Promise<void> {
+  await composed(box);
+  if (!kitMenuOpen() || alongWith.get(box)?.message !== undefined) return;
+  await menusClosed();
+  await free(box);
 }
 
 /** The stand-ins whose text no composer has taken yet, by Session. */
@@ -295,22 +312,17 @@ export function useTypeAhead(
     const from = sessionId === null ? undefined : held.get(sessionId);
     if (sessionId === null || from === undefined) return undefined;
     let onScreen = true;
-    void composed(from).then(() => {
+    void free(from).then(() => {
       const box = ref.current;
       if (!onScreen || box === null || held.get(sessionId) !== from) return;
       const typing = document.activeElement === from;
       const { message, files, save } = alongWith.get(from)!;
       held.delete(sessionId);
-      const hasWords = Boolean(message) || from.value !== "";
       // The words join the box's own draft at the caret. What was typed at home is that draft: it
-      // takes its place, in one step, for a box that is empty in between is a draft that was
-      // deleted. With no words the selection stays as it was left.
-      if (save && !hasWords) flushSync(() => putRef.current(""));
-      else if (hasWords)
-        box.setSelectionRange(
-          save ? 0 : box.selectionEnd,
-          save ? box.value.length : box.selectionEnd,
-        );
+      // takes its place. With no words the selection stays as it was left.
+      if (save) flushSync(() => putRef.current(""));
+      else if (message !== undefined || from.value !== "")
+        box.setSelectionRange(box.selectionEnd, box.selectionEnd);
       const add = (text: string, back = 0) => {
         if (text === "") return;
         const at = box.selectionStart + text.length;
