@@ -76,8 +76,8 @@ export function PathCapsule({ path, label }: { path: string; label?: string }) {
       <Tooltip>
         <TooltipTrigger
           render={
-            // ui-allow raw-control: a file named in a sentence, which opens it or copies its path; the kit has no part for that yet
-            // ui-allow hand-box: a file named in a sentence, which opens it or copies its path; the kit has no part for that yet
+            // ui-allow raw-control: the kit's Link in a sentence only leads to a page; this name opens a file or copies its path, on a ground of its own
+            // ui-allow hand-box: the kit's Link in a sentence only leads to a page; this name opens a file or copies its path, on a ground of its own
             <button
               type="button"
               aria-label={
