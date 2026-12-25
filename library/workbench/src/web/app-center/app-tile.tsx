@@ -123,10 +123,11 @@ export function TileIcon({
     shortcut.system === undefined
       ? null
       : systemGlyphOf(systemApps.find((entry) => entry.key === shortcut.workbenchId)?.icon);
-  // A third party's mark: its manifest's Lucide icon, else the registry glyph of a system page a
-  // server module contributes, else its monochrome SVG.
+  // A third party's mark: its manifest's Lucide icon, else its monochrome SVG, else (a system
+  // page a server module contributes) its registry glyph.
   const lucide = useLucideMark(shortcut.lucide?.name);
-  const mark = lucide ?? system ?? (shortcut.icon?.tint ? shortcut.icon.url : undefined);
+  const mark =
+    lucide ?? (shortcut.icon?.tint ? shortcut.icon.url : undefined) ?? system ?? undefined;
   const hue =
     shortcut.lucide?.hue !== undefined ? manifestHueOf(shortcut.lucide.hue) : markHueOf(app);
   // Only a system app, a session tool or a plugin's workbench can wear one of our drawings: a
