@@ -126,6 +126,7 @@ import {
 } from "./helpers/fetch";
 
 import { stubLocalStorage } from "./helpers/storage";
+import { getSession, patchSession } from "../src/api/endpoints";
 
 /** A server's answer for one Agent: its list, or an HTTP failure. */
 type Answer = SessionsResponse | { status: number; code: string };
@@ -938,6 +939,193 @@ describe("the list pages in activity order, under a cursor", () => {
   });
 });
 
+/** Holds the next sidebar fetch's answer — read from the server now, delivered on release. */
+function holdNextBatch(): { release: () => void } {
+  let release = () => {};
+  let held = false;
+  fetch.answer((request) => {
+    if (held || !request.path.endsWith("/sessions/batch")) return serve(request);
+    held = true;
+    const answer = serve(request);
+    return new Promise<Response>((resolve) => {
+      release = () => resolve(answer);
+    });
+  });
+  return { release: () => release() };
+}
+
+describe("news of a Session while an answer read before it is on its way", () => {
+  const NOW = "2026-09-30T08:00:00.000Z";
+  const news = (sessionId: string): ServerEvent[] => [
+    { type: "session_title", sessionId, title: "Renamed" },
+    sessionState(sessionId, NOW),
+    { type: "session_background", sessionId, processes: 1, subagents: 0 },
+    { type: "session_approvals", sessionId, count: 2 },
+  ];
+  const told = {
+    title: "Renamed",
+    status: "running",
+    lastActiveAt: NOW,
+    hasTrace: true,
+    backgroundTasks: { processes: 1, subagents: 0 },
+    pendingApprovalCount: 2,
+  };
+  const rowOf = (store: ReturnType<typeof boot>, id: string) =>
+    store.getState().sessions.find((s) => s.sessionId === id);
+  /** A list of `n`, its rows titled and at rest. */
+  async function listed(n: number) {
+    const rows = activeRun("r", n, { over: () => ({ title: "Before" }) });
+    served.set(key(null, "a1"), rows);
+    const store = boot();
+    await store.getState().reload();
+    return { store, rows };
+  }
+
+  it("stands against a reload, for a row held or not, until a later answer", async () => {
+    const { store, rows } = await listed(3);
+    rows.push(session("fresh", { lastActiveAt: "2026-09-29T00:00:00.000Z" }));
+    const hold = holdNextBatch();
+    const reload = store.getState().reload();
+    // The title alone: a run's start would have the row looked up by itself.
+    applyUserEvent(store, [], news("fresh")[0]!, () => undefined);
+    for (const event of news("r-01")) applyUserEvent(store, [], event, () => undefined);
+    hold.release();
+    await reload;
+    expect(rowOf(store, "r-01")).toMatchObject(told);
+    expect(rowOf(store, "fresh")?.title).toBe("Renamed");
+
+    await store.getState().reload();
+    expect(rowOf(store, "r-01")).toMatchObject({ title: "Before", status: "idle" });
+  });
+
+  it("stands against a next page", async () => {
+    const { store, rows } = await listed(15);
+    const below = rows[12]!.sessionId;
+    const hold = holdNextBatch();
+    const more = store.getState().loadMoreFor(["a1"]);
+    store.getState().setTitle(below, "Renamed");
+    hold.release();
+    await more;
+    expect(rowOf(store, below)?.title).toBe("Renamed");
+  });
+
+  it("stands against the lookup of a Session that joins the list", async () => {
+    const { store, rows } = await listed(15);
+    const below = rows[12]!;
+    below.lastActiveAt = NOW;
+    applyUserEvent(store, [], sessionState(below.sessionId, NOW), () => undefined);
+    applyUserEvent(
+      store,
+      [],
+      { type: "session_title", sessionId: below.sessionId, title: "Renamed" },
+      () => undefined,
+    );
+    await vi.waitFor(() => expect(rowOf(store, below.sessionId)).toBeDefined());
+    expect(rowOf(store, below.sessionId)?.title).toBe("Renamed");
+  });
+
+  it("stands when the change was made here", async () => {
+    const { store } = await listed(3);
+    const hold = holdNextBatch();
+    const reload = store.getState().reload();
+    const held = rowOf(store, "r-01")!;
+    store.getState().replace({ ...held, title: "Renamed", approvalMode: "read-only" });
+    hold.release();
+    await reload;
+    expect(rowOf(store, "r-01")).toMatchObject({ title: "Renamed", approvalMode: "read-only" });
+  });
+
+  /** The answers about one Session, each read now and delivered when it is let go. */
+  function heldAnswers() {
+    const waiting: (() => void)[] = [];
+    fetch.answer((request) => {
+      if (!request.path.startsWith("/api/sessions/")) return serve(request);
+      const id = request.path.slice("/api/sessions/".length);
+      const row = served.get(key(null, "a1"))!.find((s) => s.sessionId === id)!;
+      Object.assign(row, request.body);
+      const answer = json({ session: row });
+      return new Promise<Response>((resolve) => waiting.push(() => resolve(answer)));
+    });
+    return waiting;
+  }
+
+  it("stands against the answer to a saved change, whose old name is then no news", async () => {
+    const { store, rows } = await listed(3);
+    const answers = heldAnswers();
+    const saved = patchSession("r-01", { approvalMode: "read-only" });
+    // Renamed elsewhere after the server read that row; a reload that knows it is on its way.
+    rows[1]!.title = "Renamed";
+    const hold = holdNextBatch();
+    const reload = store.getState().reload();
+    store.getState().setTitle("r-01", "Renamed");
+    answers[0]!();
+    store.getState().replace((await saved).session);
+    const both = { title: "Renamed", approvalMode: "read-only" };
+    expect(rowOf(store, "r-01")).toMatchObject(both);
+    hold.release();
+    await reload;
+    expect(rowOf(store, "r-01")).toMatchObject(both);
+  });
+
+  it("keeps two changes saved at once, whichever answers last", async () => {
+    const { store } = await listed(3);
+    const answers = heldAnswers();
+    const mode = patchSession("r-01", { approvalMode: "read-only" });
+    const name = patchSession("r-01", { title: "Renamed" });
+    answers[1]!();
+    store.getState().replace((await name).session);
+    answers[0]!();
+    store.getState().replace((await mode).session);
+    expect(rowOf(store, "r-01")).toMatchObject({ title: "Renamed", approvalMode: "read-only" });
+  });
+
+  it("keeps the later of two changes to one setting", async () => {
+    const { store } = await listed(3);
+    const answers = heldAnswers();
+    const first = patchSession("r-01", { approvalMode: "read-only" });
+    const second = patchSession("r-01", { approvalMode: "always-ask" });
+    answers[0]!();
+    store.getState().replace((await first).session);
+    answers[1]!();
+    store.getState().replace((await second).session);
+    expect(rowOf(store, "r-01")).toMatchObject({ approvalMode: "always-ask" });
+  });
+
+  it("stands against the lookup of a chat opened by its address", async () => {
+    const { store, rows } = await listed(15);
+    const below = rows[12]!.sessionId;
+    const answers = heldAnswers();
+    const lookup = getSession(below);
+    store.getState().setTitle(below, "Renamed");
+    answers[0]!();
+    const { session } = await lookup;
+    // The page may keep the row until the list has loaded.
+    store.getState().setBackgroundTasks(below, { processes: 1, subagents: 0 });
+    store.getState().add(session);
+    expect(rowOf(store, below)).toMatchObject({
+      title: "Renamed",
+      backgroundTasks: { processes: 1, subagents: 0 },
+    });
+  });
+
+  it("asks again when a chat was archived or brought back here", async () => {
+    const { store, rows } = await listed(3);
+    for (const archived of [true, false]) {
+      const hold = holdNextBatch();
+      const reload = store.getState().reload();
+      rows[1]!.archived = archived;
+      store.getState().replace({ ...rowOf(store, "r-01")!, archived });
+      hold.release();
+      await reload;
+      const left = archived ? ["r-00", "r-02"] : ["r-00", "r-01", "r-02"];
+      await vi.waitFor(() =>
+        expect(store.getState().countsByAgent.get("a1")?.active).toBe(left.length),
+      );
+      expect(shown(store, ["a1"])).toEqual(left);
+    }
+  });
+});
+
 describe("a Session that becomes active", () => {
   const NOW = "2026-09-30T08:00:00.000Z";
   const LATER = "2026-09-30T08:05:00.000Z";
@@ -1289,20 +1477,6 @@ describe("archive, unarchive and delete", () => {
     expect(fetch.requests).toEqual([]);
   });
 
-  /** Holds the next sidebar fetch's answer — read from the server now, delivered on release. */
-  function holdNextBatch(): { release: () => void } {
-    let release = () => {};
-    let held = false;
-    fetch.answer((request) => {
-      if (held || !request.path.endsWith("/sessions/batch")) return serve(request);
-      held = true;
-      const answer = serve(request);
-      return new Promise<Response>((resolve) => {
-        release = () => resolve(answer);
-      });
-    });
-    return { release: () => release() };
-  }
   const withoutRow = (sessionId: string) =>
     served.set(
       key(null, "a1"),

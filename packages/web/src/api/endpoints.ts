@@ -284,6 +284,7 @@ import type { MCPServerConfig } from "@prismshadow/penguin-core/interfaces";
 import { iconsOn } from "./machine-icons";
 import { ApiError, apiFetch, apiFetchStream, apiFetchWithMeta, apiUpload } from "./client";
 import { machineForSession, rememberSessionMachine } from "../lib/session-machines";
+import { askedBy, question } from "../lib/session-news";
 import { apiUrl } from "../lib/server-context";
 import { randomHex } from "../lib/random-id";
 import { activityCursorParam, type ActivityKey } from "../lib/session-grouping";
@@ -1211,9 +1212,12 @@ export const forkSession = (sessionId: string, body: SessionForkRequest) =>
  * stream. Omitted, the id routes itself (lib/session-machines.ts).
  */
 export const getSession = (sessionId: string, machineId?: string | null) =>
-  apiFetch<SessionResponse>(
-    `/api/sessions/${encodeURIComponent(sessionId)}`,
-    machineId === undefined ? {} : { server: machineId },
+  askedBy(
+    question(),
+    apiFetch<SessionResponse>(
+      `/api/sessions/${encodeURIComponent(sessionId)}`,
+      machineId === undefined ? {} : { server: machineId },
+    ),
   );
 
 export const patchSession = (
@@ -1221,11 +1225,14 @@ export const patchSession = (
   body: SessionPatchRequest,
   machineId?: string | null,
 ) =>
-  apiFetch<SessionResponse>(`/api/sessions/${encodeURIComponent(sessionId)}`, {
-    method: "PATCH",
-    body,
-    ...(machineId !== undefined && { server: machineId }),
-  });
+  askedBy(
+    question(Object.keys(body)),
+    apiFetch<SessionResponse>(`/api/sessions/${encodeURIComponent(sessionId)}`, {
+      method: "PATCH",
+      body,
+      ...(machineId !== undefined && { server: machineId }),
+    }),
+  );
 
 /**
  * Deletes a Session and its subagent children. A 204 (read as undefined) left nothing behind; a
