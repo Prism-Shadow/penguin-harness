@@ -157,6 +157,61 @@ export interface WrittenNode extends NodeBase {
    * source (`command:config model`, `file:web.db`, `skill:goal/x`). See `Wire`.
    */
   wires?: string[];
+  /**
+   * A capability: the files and folders of the repository written for it, tests left out. The
+   * longest path wins, so a folder of one capability may hold a part of another. No path is written
+   * twice; what nobody owns counts as shared.
+   */
+  owns?: string[];
+  /** A capability: how each of the two uses it, a phrase each. `null`: an Agent cannot. */
+  usage?: { person: Text; agent: Text | null };
+  /** A capability: what is written about it, by who reads it. An empty list is shown as missing. */
+  documents?: Record<Reader, DocumentRef[]>;
+}
+
+/** `person` uses PenguinHarness, `agent` runs in it, `developer` is a coding agent changing it. */
+export type Reader = "person" | "agent" | "developer";
+
+/**
+ * A page of `packages/docs/content` (by its slug), a `SKILL.md` or another file of the repository.
+ * It counts only if the whole of it, or the section named after `#`, is about the capability; both
+ * are checked to exist.
+ */
+export type DocumentRef = string;
+
+export interface MapDocument {
+  title: Text;
+  href: string;
+  /** Characters of the page, the section or the file. */
+  size: number;
+}
+
+/** What a capability consists of, counted in the code. */
+export interface Footprint {
+  /** Lines of source without the empty ones, tests left out: the sum of `code`. */
+  lines: number;
+  /** The paths it owns, the largest first. */
+  code: { path: string; lines: number }[];
+  /** Commands that can be typed, without `penguin`: `session ls`. */
+  commands: string[];
+  skills: SkillSize[];
+  /** Entries of the data folder's tree, by id. */
+  data: string[];
+  usage: { person: Text; agent: Text | null };
+  documents: Record<Reader, MapDocument[]>;
+}
+
+/** In characters, as they go into the model's context. */
+export interface SkillSize {
+  /** Its place on the map. */
+  id: string;
+  name: string;
+  /** Name and description: in the context of every Agent that has the Skill. */
+  always: number;
+  /** SKILL.md without its head: read when the Skill is used. */
+  used: number;
+  /** The files beside it, read one by one as needed. */
+  further: number;
 }
 
 /**
@@ -317,6 +372,10 @@ export interface Atlas {
   budgets: (Budget & { value: number })[];
   trees: Tree[];
   wires: Wire[];
+  /** By a capability's id. */
+  footprints: Record<string, Footprint>;
+  /** Lines of source no capability owns, and all lines: the footprints and `shared` add up to it. */
+  lines: { shared: number; all: number };
   guide: SkillGuide[];
   /** Missing until the content has it. */
   repositories?: Repositories;
