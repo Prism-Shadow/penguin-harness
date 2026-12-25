@@ -64,7 +64,9 @@ function joinWords(was: Fields | undefined, theirs: Fields, mine: Fields): Joine
   if (was === undefined) return joinUnknown(textOf(theirs), textOf(mine));
   // Its message has gone since: what was typed right behind that is no part of its last word.
   const message = textOf(was.sending);
-  if (message !== "" && !textOf(theirs).includes(message)) {
+  // What is left has a name of its own, and can say the message's words again by chance.
+  const isOut = theirs.id !== was.id || !textOf(theirs).includes(message);
+  if (message !== "" && isOut) {
     const apart = (box: Fields) => ({ ...box, text: behindMessage(textOf(box), message) });
     const { text, place } = joinWords({ ...apart(was), sending: null }, theirs, apart(mine));
     const isMoved = textOf(mine).startsWith(message);

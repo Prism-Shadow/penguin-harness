@@ -189,8 +189,10 @@ describe("the drafts of a browser and the account's", () => {
     // The page goes to the conversation, with all that its box holds.
     syncedStorage.removeItem(CACHE);
     leaving.end();
+    // The answer that the message went, then the save without the rest.
     await flushAccountSync();
-    expect([cached(), held()[KEY]]).toEqual([null, undefined]);
+    await vi.advanceTimersByTimeAsync(DRAFT_FLUSH_MS);
+    expect([cached(), held()]).toEqual([null, {}]);
   });
 
   it.each([true, false])(
@@ -432,20 +434,26 @@ describe("a box and the draft stored for it", () => {
     expect(left!.id).not.toBe("a");
   });
 
-  it("keeps what was typed right behind a message once, when only that has gone", () => {
+  it.each([
+    ["fix the bug", "and th", "and the te", "sts"],
+    // A short one comes again in what follows it.
+    ["a", "and th", "and the te", "sts"],
+    ["ok", "okay th", "okay the", "n"],
+    ["好", "好的，就", "好的，就这", "样"],
+  ])("keeps what was typed right behind %j once, when only that has gone", (sent, left, to, on) => {
     box("");
-    const sending = { sentAt: "2026-12-24", text: "fix the bug" };
+    const sending = { sentAt: "2026-12-24", text: sent };
     const write = (draft: object) => void (stored = JSON.stringify(draft));
-    const was = { id: "a", text: "fix the bugand th", sending };
+    const was = { id: "a", text: sent + left, sending };
     const one = new BoxDraft<{ id?: string; text?: string }>({ read: () => stored, write }, was);
     let caret = 0;
     const place = (text: string, at: (caret: number) => number) => {
-      [shown, caret] = [text, at("fix the bugand the te".length)];
+      [shown, caret] = [text, at((sent + to).length)];
       return true;
     };
-    stored = '{"id":"b","text":"and th"}';
-    one.save({ ...was, text: "fix the bugand the tests" }, place);
-    expect([shown, text(), caret]).toEqual(["and the tests", "and the tests", "and the te".length]);
+    stored = JSON.stringify({ id: "b", text: left });
+    one.save({ ...was, text: sent + to + on }, place);
+    expect([shown, text(), caret]).toEqual([to + on, to + on, to.length]);
   });
 
   it("does not put the words back into the mark of a message once they are out", () => {

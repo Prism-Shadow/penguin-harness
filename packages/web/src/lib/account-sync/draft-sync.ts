@@ -321,10 +321,14 @@ export class DraftSync {
     const took = tries.find(({ name }) => name === mine?.try);
     const isNext = state !== undefined && seen?.at?.chain === state.chain;
     const before = took !== undefined ? took.draft : isNext ? seen!.was : undefined;
-    // Compared without the words the account has taken out, which nobody rewrote.
-    const was = gone
-      .filter(({ name }) => mine?.sent?.includes(name))
-      .reduce((box, message) => withoutMessage(key, box, message), before);
+    // Compared without the words the account has taken out, which nobody rewrote: what is left
+    // there has an id of its own.
+    const isIn = (box: unknown, { id, text }: Message): boolean =>
+      textOf(boxOf(key, box)).startsWith(text) && idIn(key, held) !== id;
+    const was = gone.reduce(
+      (box, message) => (isIn(box, message) ? withoutMessage(key, box, message) : box),
+      before,
+    );
     const cached = this.cached(key);
     // Written over by an earlier version, which knew nothing of what this browser had saved.
     const isBlind = held !== null && state?.over !== undefined && state.over === seen?.at?.chain;
@@ -556,7 +560,7 @@ const idIn = (key: string, draft: unknown): unknown => fieldsOf(boxOf(key, draft
 
 /** `draft` without the message, when it is the one that was written in. */
 function withoutMessage(key: string, draft: unknown, { id, text }: Message): unknown {
-  if (id === undefined || idIn(key, draft) !== id) return draft;
+  if (idIn(key, draft) !== id) return draft;
   const own = fieldsOf(boxOf(key, draft));
   const box = { ...own, text: behindMessage(textOf(own), text) };
   const [was, mine] = isParked(key)
