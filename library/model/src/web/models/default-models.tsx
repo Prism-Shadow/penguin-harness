@@ -385,11 +385,13 @@ export function useDefaultModelRows({
         if (!sameModelRef(model, binding.model)) void tools.bind(binding.key, model);
       },
       {
-        ...(binding.model || (follows && defaultChat) ? {} : { hint: without }),
+        ...(binding.model
+          ? {}
+          : { hint: follows && defaultChat ? S.defaultModels.followDefault : without }),
         ...(binding.model ? { onClear: () => void tools.bind(binding.key, null) } : {}),
         ...(follows && defaultChat
           ? {
-              emptyLabel: S.defaultModels.followsDefault(modelLabel(defaultChat)),
+              emptyLabel: modelLabel(defaultChat),
               emptyModel: defaultChat,
               clearLabel: S.defaultModels.followDefault,
               covered: true,
