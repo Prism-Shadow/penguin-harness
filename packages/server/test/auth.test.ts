@@ -31,6 +31,7 @@ import { attachTerminalWebSocket } from "@prismshadow/penguin-library-terminal/w
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { AgentApiKeyCreateResponse, MeResponse, ProjectsResponse } from "../src/api/types.js";
 import { bootAppDeps } from "../src/app.js";
+import { usePreinstallExclusions } from "@prismshadow/penguin-core";
 import { hashPassword, ScryptHasher } from "@prismshadow/penguin-library-auth/password";
 import {
   isOwnOrigin,
@@ -773,5 +774,63 @@ describe("auth", () => {
     expect(await prefs()).toEqual({ lastProjectId: "p-1", credentialGuideSeen: true });
     await api.put("/api/me/prefs", { lastProjectId: "p-2" });
     expect(await prefs()).toEqual({ lastProjectId: "p-2", credentialGuideSeen: true });
+  });
+
+  it("rolls the seed back and retries cleanly on the next boot when a first-admin step fails", async () => {
+    // Library-wide, so the boots below skip the slow preinstall of the workbench app
+    // (helpers.ts does the same for its own apps).
+    usePreinstallExclusions(["rsi-workbench"]);
+    // A durable database on the data root: the second boot must read the SAME rows back,
+    // which is what makes this a restart, not a fresh tree.
+    const root = await makeTempRoot();
+    const config = { ...testConfig(root), dbPath: path.join(root, "web.db") };
+    // The first-admin hook the Project domain contributes runs after provisionInitialProject:
+    // it sees the default_project row in place (proving the hook ordering) and then rejects —
+    // a stand-in for any first-admin step failing mid-seed.
+    let hookSawProjectRow = false;
+    const boot1 = await bootAppDeps(config, replacementsFor({ log: () => {} }));
+    const deps1 = flattenForTests(boot1);
+    try {
+      deps1.authService.firstAdminHooks.push({
+        onFirstAdminCreated: async () => {
+          hookSawProjectRow =
+            deps1.db
+              .prepare("SELECT COUNT(*) AS n FROM projects WHERE project_id = ?")
+              .get("default_project")?.n === 1;
+          throw new Error("hook rejected after the Project was provisioned");
+        },
+      });
+      await expect(deps1.authService.seedAdmin()).rejects.toThrow(
+        "hook rejected after the Project was provisioned",
+      );
+      // Rolled back: no half-seeded privileged account, and no orphaned Project row to turn
+      // the user delete into a foreign-key error.
+      expect(hookSawProjectRow).toBe(true);
+      expect(deps1.db.prepare("SELECT COUNT(*) AS n FROM users").get()?.n).toBe(0);
+      expect(deps1.db.prepare("SELECT COUNT(*) AS n FROM projects").get()?.n).toBe(0);
+    } finally {
+      deps1.hmr.dispose();
+      deps1.channels.dispose();
+      deps1.db.close();
+    }
+    // The next start seeds cleanly: same root, same database, no leftovers in the way.
+    const boot2 = await bootAppDeps(config, replacementsFor({ log: () => {} }));
+    const deps2 = flattenForTests(boot2);
+    try {
+      await deps2.authService.seedAdmin();
+      expect(deps2.db.prepare("SELECT COUNT(*) AS n FROM users").get()?.n).toBe(1);
+      expect(
+        deps2.db
+          .prepare("SELECT COUNT(*) AS n FROM projects WHERE project_id = ?")
+          .get("default_project")?.n,
+      ).toBe(1);
+      // And the account works: the admin signs in with the pinned password.
+      await expect(deps2.authService.login("admin", TEST_ADMIN_PASSWORD)).resolves.toBeDefined();
+    } finally {
+      deps2.hmr.dispose();
+      deps2.channels.dispose();
+      deps2.db.close();
+      await fs.rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    }
   });
 });

@@ -2,6 +2,7 @@
  * The auth mechanisms: what a node may require, declared apart from what implements it.
  */
 import { Interface } from "@prismshadow/penguin-core/kernel";
+import type { Opaque, Slot } from "@prismshadow/penguin-core/kernel";
 import type { UserRow } from "./repos/users.js";
 import type { AuthSessionRow, SessionViaValue } from "./repos/auth-sessions.js";
 
@@ -41,6 +42,70 @@ export abstract class AuthSessions {
 
 /** From packages/server: SessionVia (was auth/service.ts). The contract names it, so the type lives with the contract. */
 export type SessionVia = "password" | "desktop" | "setup" | "remote" | "token";
+
+/**
+ * UserFinder: the one question the HTTP core asks of the users store — who a session's user id
+ * names. The narrow face a route layer needs beside {@link AuthVerifier}, so it does not
+ * require the whole {@link Users} repo interface; {@link UsersRepo} implements both.
+ */
+@Interface()
+export abstract class UserFinder {
+  abstract findById(userId: string): UserRow | null;
+}
+
+/**
+ * AuthVerifier: the verification face the request gate actually asks of auth — validate the
+ * local API token, validate (and slide) a session cookie, say whether a session is still
+ * live, and report its lifetime. The narrow face the HTTP core and the hot-update routes
+ * gate with, so they do not require the whole {@link Auth} service; the auth service
+ * implements both.
+ */
+@Interface()
+export abstract class AuthVerifier {
+  /** Session lifetime, for the cookie that must expire WITH the session, not before it. */
+  abstract readonly sessionTtlMs: number;
+  abstract authenticateApiToken(token: string): { user: UserRow; via: SessionVia } | null;
+  abstract authenticateWithMeta(
+    token: string,
+  ): { user: UserRow; via: SessionVia; renewed: boolean } | null;
+  abstract sessionIsLive(token: string): boolean;
+}
+
+/**
+ * FirstAdminCreatedHook: what runs when the built-in admin is created at first seed — the
+ * moment the server first has a person at all. The initial Project's provisioning is one
+ * such step (the Project domain contributes it), declared here rather than as a direct
+ * dependency, so the auth domain does not reach upward into it.
+ */
+@Interface()
+export abstract class FirstAdminCreatedHook {
+  /**
+   * Called once per seeded admin, after the user row exists and before `seedAdmin` answers.
+   * A rejection fails the seed: the steps that completed before it undo themselves, the
+   * user row is rolled back, and the server retries on the next startup — the same contract
+   * the initial Project's provisioning always had.
+   *
+   * A completed step hands back what undoes it — a callback (or a promise of one) that
+   * removes whatever it left behind that references the seeded user, or nothing when there
+   * is nothing to undo. `seedAdmin` keeps the callbacks of the steps that completed and
+   * runs them newest-first when a later step fails, BEFORE removing the user row, so that
+   * delete cannot die on a foreign key a completed step created (the Project row naming its
+   * owner). A step's own failure undoes the step itself before it propagates.
+   */
+  abstract onFirstAdminCreated(
+    user: UserRow,
+    isAdmin: boolean,
+  ): void | (() => void | Promise<void>) | Promise<void | (() => void | Promise<void>)>;
+}
+
+/**
+ * The slots the auth service opens to the rest of the tree (`AuthService.firstAdminHooks`):
+ * what runs when the first admin is created.
+ */
+export interface AuthSlots {
+  /** One step of the first admin's creation, in contribution order. */
+  firstAdminHooks: Slot<{}, Opaque<"FirstAdminCreatedHook", FirstAdminCreatedHook>>;
+}
 
 /** Auth: the mechanism AuthService implements. */
 @Interface()

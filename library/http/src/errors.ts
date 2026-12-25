@@ -91,6 +91,15 @@ export function modelCredentialMissing(modelId: string): HttpError {
   );
 }
 
+/**
+ * The one question the HTTP core's error handling asks of the error store — where a failed
+ * request goes. A contribution to `HttpModule.errorSink` binds it so HTTP core does not
+ * require the observability group to record an error.
+ */
+export interface HttpErrorSink {
+  record(args: { source: "http"; err: unknown; ctx?: { projectId?: string } }): void;
+}
+
 /** app.onError handler: maps HttpError (any copy, see isHttpError) through as-is; everything else is logged and converged to 500. */
 export function handleError(err: Error, c: Context): Response {
   if (isHttpError(err)) {
