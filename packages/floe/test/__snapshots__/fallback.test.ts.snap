@@ -1,7 +1,7 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
 exports[`a reply where blocks cannot be drawn > gives a self-evolution run as a sentence and a table 1`] = `
-"**It scored higher this time: the total went 60 → 100 / 100 (+40). The Agent moved up from v4 to v5.**
+"**The new result did better: the total went 60 → 100 / 100 (+40). The Agent moved up from v4 to v5.**
 
 All points are the judges' opinion
 
