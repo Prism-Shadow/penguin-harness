@@ -59,7 +59,7 @@ test("a provider is connected by its key, and stays open after a reload", async 
   // They are the answer themselves: no message lies over their buttons.
   await expect(page.getByText("Connected DeepSeek")).toHaveCount(0);
   // Its rows arrive after it has opened: the first choice has the keyboard then, not the "?".
-  await expect(defaults.getByRole("button", { name: /model/i }).first()).toBeFocused();
+  await expect(defaults.locator("[data-slot=model-selector-trigger]").first()).toBeFocused();
   await defaults.getByRole("button", { name: "Done" }).click();
   await expect(defaults).toBeHidden();
   await expect(part(page, "Ready to use").locator('[data-group="deepseek"]')).toBeVisible();
