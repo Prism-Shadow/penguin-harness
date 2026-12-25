@@ -642,6 +642,14 @@ export function carry(before: Snapshot, edge: Edge): Carried {
     const charts = roots
       .flatMap((root) => [...root.querySelectorAll<HTMLElement>(SETTLES)])
       .map((el) => ({ el, width: `${el.getBoundingClientRect().width}px` }));
+    // Columns that come with the new width have no room in the old one: the table has its final
+    // width at once, and its box, which clips, opens over it.
+    let opening = [...tables].flatMap((el) => {
+      const [was, { width }] = [before.get(el as HTMLElement), el.getBoundingClientRect()];
+      return was !== undefined && width - was.width >= STILL
+        ? [{ el: el as HTMLElement, width: `${width}px` }]
+        : [];
+    });
     // Again after each round: a box inside may have a width of its own, which has changed too.
     for (let round = 0; found.resizes.length > 0 && round < ROUNDS; round++) {
       const ends = found.resizes.map(({ el }) => {
@@ -682,6 +690,12 @@ export function carry(before: Snapshot, edge: Edge): Carried {
         };
         go(el, at);
         resized.add(el);
+      });
+      opening = opening.filter(({ el, width }) => {
+        if (![...resized].some((box) => box.contains(el))) return true;
+        go(el, () => ({ minWidth: width, maxWidth: width }));
+        go(el.parentElement!, () => ({ overflow: "clip" }));
+        return false;
       });
       found = look();
     }
