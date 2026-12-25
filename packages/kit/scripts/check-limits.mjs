@@ -54,7 +54,7 @@ budget(
 );
 budget("Kit CSS (gzip)", size(css), 78_382);
 // No page loads the declarations: our own type check does, and an Agent that writes a page reads the
-// same declarations in one file (build-workbench.mjs). 331,471 in use since lean-types.mjs leaves out
+// same declarations in one file (build-workbench.mjs). 331,330 in use since lean-types.mjs leaves out
 // what says nothing to a reader (369,447 before), and 5 %.
 budget(
   "Kit declarations",

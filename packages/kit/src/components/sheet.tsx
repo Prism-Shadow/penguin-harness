@@ -63,7 +63,7 @@ function SheetContent(
   const modalStackRef = useModalStack(overlayRef)
   const composedRef = useComposedRefs(popupRef, ref, modalStackRef)
   const { initialFocus = () => initialFocusOutsideFooter(popupRef.current) } = props
-  const { render, finalFocus } = useReturnFocus(popupRef, initialFocus)
+  const { render, finalFocus } = useReturnFocus(popupRef, initialFocus, props.initialFocus === undefined)
   return (
     <SheetPortal>
       <SheetOverlay ref={overlayRef} />

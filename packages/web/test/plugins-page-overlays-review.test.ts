@@ -99,13 +99,11 @@ describe("Track C plugin review fixes", () => {
     };
 
     const props: PluginCardProps = {
-      marketCard: true,
       layout: "row",
       row,
       status: "available",
       usage: { usedBy: [], behind: [] },
       categoryTitle: "Office",
-      showCategory: true,
       targets: [],
       installed: new Map(),
       canQuickStart: false,
@@ -274,11 +272,13 @@ describe("Track C plugin review fixes", () => {
 
     // Wait for library, registry, and agent reads to settle completely while ONLY the deployment
     // read remains in flight (so no unrelated listDataVersion input changes when deployment fails).
-    await waitFor(() => document.querySelector('[data-plugin="sample-mod"]') !== null);
+    // Nobody can say yet whether it is installed, so the groups stand as placeholders.
+    const skeletons = () => document.querySelectorAll('[data-slot="item"] [data-slot="skeleton"]');
+    await waitFor(() => skeletons().length > 0);
     await settle();
     await run(() => new Promise((r) => setTimeout(r, 30)));
-    const cardEl = () => document.querySelector('[data-plugin="sample-mod"]')!;
-    expect(cardEl().querySelector('[data-slot="skeleton"]')).not.toBeNull();
+    const cardEl = () => document.querySelector('[data-plugin="sample-mod"]');
+    expect(cardEl()).toBeNull();
 
     // Release the held deployment read so it fails with 502: deployment stays null, only deploymentRead.error changes!
     await run(() => {
@@ -286,7 +286,8 @@ describe("Track C plugin review fixes", () => {
     });
     await settle();
 
-    // Card MUST exit its pending skeleton state (not stay stuck on a permanent placeholder!).
-    expect(cardEl().querySelector('[data-slot="skeleton"]')).toBeNull();
+    // The row stands in its place (not stuck on a permanent placeholder!).
+    expect(cardEl()).not.toBeNull();
+    expect(skeletons()).toHaveLength(0);
   });
 });

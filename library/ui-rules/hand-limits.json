@@ -25,15 +25,11 @@
     "resized": 1
   },
   "library/organization": {
-    "box": 6,
+    "box": 1,
     "excused-raw-control": 1,
     "excused-width": 1,
-    "forced": 1,
-    "repeat": 2,
-    "resized": 12,
-    "size": 2,
-    "twin": 1,
-    "width": 7
+    "resized": 10,
+    "twin": 1
   },
   "library/plugin": {
     "box": 8,

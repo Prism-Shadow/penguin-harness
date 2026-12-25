@@ -16,9 +16,7 @@ import {
   EmptyDescription,
   EmptyHeader,
   Skeleton,
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
+  Hinted,
   Tree,
   TreeGroup,
   TreeItem,
@@ -93,25 +91,6 @@ function Node({ name, table, path }: { name: string; table: Table; path: string 
         </TreeGroup>
       ) : null}
     </TreeItem>
-  );
-}
-
-/** An interface named short, with its whole key on hover and focus. */
-function Hinted({ hint, children }: { hint: string; children: ReactNode }) {
-  return (
-    <Tooltip>
-      <TooltipTrigger
-        render={
-          <span
-            tabIndex={0}
-            className="rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          />
-        }
-      >
-        {children}
-      </TooltipTrigger>
-      <TooltipContent>{hint}</TooltipContent>
-    </Tooltip>
   );
 }
 
