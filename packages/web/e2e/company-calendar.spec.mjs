@@ -36,6 +36,8 @@ test("an event on workdays stands on those days, and keeps them when it is renam
   await form.getByRole("combobox", { name: "什么时候" }).click();
   await page.getByRole("option", { name: "工作日", exact: true }).click();
   await form.getByRole("button", { name: "创建", exact: true }).click();
+  await page.waitForTimeout(4000);
+  console.log("LOOK", (await page.locator('[data-slot="toast"], [role="dialog"], [role="alert"]').allInnerTexts()).join(" || ").replaceAll("\n", " / "));
   await expect(form).toBeHidden();
   const [created, ...others] = await stored();
   expect(others).toEqual([]);
