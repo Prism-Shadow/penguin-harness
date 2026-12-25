@@ -447,19 +447,8 @@ async function survey(widths) {
     return looked.get(key) ?? [];
   };
   const wrong = {};
+  let whole = null;
   let cut = null;
-  // What must stay is what the header has on the widest page beside the sidebar and without it. The
-  // rest is a narrow page's own: Tasks is sorted there by a button, elsewhere by its table's heads.
-  const widest = [];
-  await at(widths[0]);
-  for (const folded of [false, true]) {
-    await turn(folded);
-    // The answer to a width that has lasted, as below.
-    await new Promise((done) => setTimeout(done, 200));
-    await drawn();
-    widest.push(header(false).names);
-  }
-  const whole = widest[0].filter((name) => widest[1].includes(name));
   for (const folded of [false, true]) {
     await at(widths[0]);
     await turn(folded);
@@ -475,6 +464,7 @@ async function survey(widths) {
         await drawn();
         now = header(phone);
       }
+      whole ??= now.names;
       const gone = await missing(whole, now.names);
       for (const fault of [...now.faults, ...gone.map((name) => `${name} is gone`)])
         (wrong[fault] ??= []).push(`${width}${folded ? " folded" : ""}`);
