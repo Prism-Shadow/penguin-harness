@@ -113,6 +113,9 @@ const SPACE_ROOM = 200;
 const NO_VALUE =
   /^(?:(?:true|false|null|undefined|none|nil|nan|string|number|boolean|unknown|any|object|function|invalid|missing|required|expired|incorrect|wrong|revoked|denied|empty|unset|mismatch|failed)$|\[(?:redacted|object$)|<|\$\{|\$[A-Z_]+$|process\.env\b|\uE000|[^\p{L}\p{N}]+$)/iu;
 
+/** `{ key: 'Enter' }`, `key: ArrowDown`: the keyboard's. */
+const KEYBOARD = /^(?:[A-Za-z][a-z]{0,11}|(?:[A-Z][a-z]{1,9}){2})$/;
+
 /** The first word of a value, when it is one of plain letters. */
 const PLAIN_WORD = /^[A-Za-z][a-z]*(?:_[a-z]+)*(?![\w-])/;
 
@@ -128,6 +131,8 @@ interface Span {
 interface Named {
   name: string;
   strength: Strength;
+  /** A `=` stands before the value. */
+  assigned: boolean;
   /** It may be a sentence: `Unrecognized key: temperature`. */
   prose: boolean;
   /** What the line says before the name. */
@@ -165,7 +170,8 @@ function bareSpan(text: string, start: number): Span {
   return { start, end: start + end };
 }
 
-const TO_LINE_END = /(?:[^\r\n"'`\\]|\\(?![nr"'`\\]))+/y;
+/** To the line's end, or to the quote that ends the string it is in; a part's own quotes are in it. */
+const TO_LINE_END = /(?:=\\{0,8}"[^"\r\n]{0,4000}"|[^\r\n"'`\\]|\\(?![nr"'`\\]))+/y;
 const SCHEME = /(?:Bearer|Basic|Token|ApiKey|Negotiate|NTLM|Key)\s{1,8}/iy;
 /** Schemes whose credential is a list of parts. */
 const LISTED_SCHEME = /(?:Digest|AWS4-HMAC-SHA256|OAuth|Signature|Hawk)\s/iy;
@@ -183,7 +189,7 @@ function headerSpan(text: string, start: number, name: string): Span {
 
 /** The secret that begins at `from`, after this name; null where there is none. */
 function valueAfter(text: string, from: number, named: Named): Span | null {
-  const { name, strength, prose, before } = named;
+  const { name, strength, assigned, prose, before } = named;
   let slashes = 0;
   while (slashes < 16 && text[from + slashes] === "\\") slashes++;
   const quoted = isQuote(text.charCodeAt(from + slashes));
@@ -196,11 +202,13 @@ function valueAfter(text: string, from: number, named: Named): Span | null {
   }
   const first = peek.split(/["'`\s,;)}]/, 1)[0]!;
   if (first === "" || NO_VALUE.test(first)) return null;
-  // `{ key: 'Enter' }`, the keyboard's.
-  if (/^key$/i.test(name) && /^[A-Za-z][a-z]{0,11}$/.test(first)) return null;
-  const isCount = /^\d+(?:[.,]\d+)*(?!\w)/.test(peek);
-  if (isCount && (/tokens$/i.test(name) || (strength === "weak" && !/^\d{7}/.test(peek))))
-    return null;
+  const isKey = /^key$/i.test(name) && !/[?&]$/.test(before);
+  if (isKey && KEYBOARD.test(first)) return null;
+  // A count: `tokens: 4096`, `token: 128`, a list's `key=3`. `token=482913` is a one-time code.
+  if (/^\d+(?:[.,]\d+)*(?!\w)/.test(peek)) {
+    if (/tokens$/i.test(name)) return null;
+    if (strength === "weak" && (isKey || !assigned) && !/^\d{6}/.test(peek)) return null;
+  }
   const word = prose ? PLAIN_WORD.exec(peek)?.[0] : undefined;
   if (word !== undefined && word.length <= 24) {
     const sentence = /[A-Za-z]$/.test(before) && !MEANS_SECRET.test(before);
@@ -251,10 +259,13 @@ function nameBefore(text: string, sep: number, floor: number): Named | null {
   return {
     name,
     strength,
+    assigned: isAssigned,
     prose: !quoted && !isAssigned && wordsOf(name).length === 1 && !NEVER_PROSE.test(name),
     before: text.slice(Math.max(0, start - 24), start).trimEnd(),
   };
 }
+
+const FULL_WIDTH_COLON = 0xff1a;
 
 /** `NAME=value`, `name: value`, `"name": "value"`, `name => "value"`, also in escaped JSON. */
 function redactNamed(text: string): string {
@@ -262,7 +273,7 @@ function redactNamed(text: string): string {
   let done = 0;
   for (let i = 0; i < text.length; i++) {
     const code = text.charCodeAt(i);
-    if (code !== 61 && code !== 58) continue;
+    if (code !== 61 && code !== 58 && code !== FULL_WIDTH_COLON) continue;
     // `std::x` assigns nothing; of `==` the last one stands before the value.
     if (text.charCodeAt(i + 1) === code || (code === 58 && text.charCodeAt(i - 1) === 58)) continue;
     let sep = i;
@@ -286,31 +297,47 @@ function redactNamed(text: string): string {
 }
 
 /** `--api-key value`, and the same as two entries of a list of arguments. */
-const FLAG = /(?<![\w-])(--?)([A-Za-z][\w-]{0,63})(?:["'`]?,\s{0,40}|\s{1,40})(?=["'`]?[^\s-])/g;
+const FLAG = /(?<![\w-])--?([A-Za-z][\w-]{0,63})(?:["'`]?,\s{0,40}|\s{1,40})(?=["'`]?[^\s-])/g;
 /** After a flag that is only spoken of: "--token is required". */
 const SAYS =
   /^(?:is|was|must|should|can|cannot|requires?|required|needs?|not|or|and|to|for|flag|option|argument|missing|with|has|from|in|instead)\b/;
 const USER_FLAG = /(?<![\w-])(-u|--user|--proxy-user)([\s=]{1,4}["']?)([^\s:"']{1,200}:[^\s"']+)/g;
 
-function redactFlags(text: string): string {
+/** `{"name":"API_KEY","value":"…"}`, and the same as two lines of YAML. */
+const NAME_AND_VALUE =
+  /\b(?:name|key)\\{0,8}["']?\s{0,4}[:=]\s{0,4}\\{0,8}["']?([\w.-]{1,64})\\{0,8}["']?,?\s{0,80}\\{0,8}["']?value\\{0,8}["']?\s{0,4}[:=]\s{0,4}/gi;
+/** `[ 'x-api-key', '…' ]`: headers as a list. A list of names has no digits and no spaces. */
+const LISTED_HEADER = /["']([A-Za-z][\w-]{1,63})["'],\s{0,40}(?=["'](?:[^"'\s]*\d|[A-Za-z]+ ))/g;
+
+/** Takes out the value that stands right after each hit whose first group names a secret. */
+function redactAfter(text: string, pattern: RegExp, skip?: (hit: RegExpExecArray) => boolean) {
   let out = "";
   let done = 0;
-  FLAG.lastIndex = 0;
-  for (let hit = FLAG.exec(text); hit !== null; hit = FLAG.exec(text)) {
-    const strength = readName(hit[2]!);
-    if (strength === null || (strength === "weak" && hit[1] === "-")) continue;
+  pattern.lastIndex = 0;
+  for (let hit = pattern.exec(text); hit !== null; hit = pattern.exec(text)) {
+    const strength = readName(hit[1]!);
+    if (strength === null || skip?.(hit) === true) continue;
     const from = hit.index + hit[0].length;
-    if (SAYS.test(text.slice(from, from + 16))) continue;
-    const value = valueAfter(text, from, { name: hit[2]!, strength, prose: false, before: "" });
+    const named = { name: hit[1]!, strength, assigned: true, prose: false, before: "" };
+    const value = valueAfter(text, from, named);
     if (value === null) continue;
     out += text.slice(done, value.start) + REDACTED;
     done = value.end;
-    FLAG.lastIndex = value.end;
+    pattern.lastIndex = value.end;
   }
-  return (out + text.slice(done)).replace(
-    USER_FLAG,
-    (whole, flag: string, gap: string, pair: string) =>
-      /^\d+:\d+$/.test(pair) || pair.startsWith(REDACTED) ? whole : `${flag}${gap}${REDACTED}`,
+  return out + text.slice(done);
+}
+
+function redactFlags(text: string): string {
+  return redactAfter(text, FLAG, (hit) => {
+    const from = hit.index + hit[0].length;
+    // `-key x` with one dash is a word of prose; `-token x` too.
+    return (
+      (!hit[0].startsWith("--") && readName(hit[1]!) === "weak") ||
+      SAYS.test(text.slice(from, from + 16))
+    );
+  }).replace(USER_FLAG, (whole, flag: string, gap: string, pair: string) =>
+    /^\d+:\d+$/.test(pair) || pair.startsWith(REDACTED) ? whole : `${flag}${gap}${REDACTED}`,
   );
 }
 
@@ -318,12 +345,21 @@ function redactFlags(text: string): string {
 const ENCODED =
   /(?<![\w.-])([\w.-]{1,64})((?:%(?:25)?2[27])?%(?:25)?3[AD](?:%20|\+)?(?:%(?:25)?2[27])?)((?:[^\s"'&%]|%(?!(?:25)?2[267C]))+)/gi;
 
+/** A quote as HTML or JavaScript writes it: `&quot;`, `\\u0022`. */
+const QUOTE_NAME = "(?:&quot;|&#3[49];|\\\\{1,8}u002[27])";
+const IN_NAMED_QUOTES = new RegExp(
+  `(?<![\\w.-])([\\w.-]{1,64})(${QUOTE_NAME}\\s{0,4}[:=]\\s{0,4}${QUOTE_NAME})((?:(?!${QUOTE_NAME})[^\\r\\n]){1,4000})`,
+  "gi",
+);
+
 /** `<password>…</password>`. */
 const ELEMENT = /<([\w.:-]{1,64})>([^<]{1,4000})(?=<\/)/g;
 
-/** "the token abc123def456 was refused": a name and a value with only a space between. */
+/** "the token abc123def456 was refused", "Invalid API-key provided: …": said, not assigned. */
 const SPOKEN =
-  /\b((?:api[ _-]?key|token|password|secret|credential)s?\s{1,3}(?:(?:is|was|of|value)\s{1,3})?["'`(]?)([A-Za-z0-9_-]{8,})/gi;
+  /\b((?:api[ _-]?key|token|password|secret|credential)s?\s{1,3}(?:(?:is|was|of|value|provided|given|supplied|used|sent)(?::\s{0,3}|\s{1,3}))?["'`(]?)([\w*-]{8,}(?:(?:\.{3}|…)\w+)?)/gi;
+/** "The key … is not valid". The word is also a table's or a list's, so only what mixes both. */
+const SPOKEN_KEY = /(\b[a-z]{1,20} key\s{1,3}["'`(]?)([A-Za-z0-9_]{10,})(?![\w-])/gi;
 
 /** 密码：… The value is one a keyboard's keys can type, so 密码：不正确 stays. */
 const CHINESE = /((?:密码|口令|密钥|令牌)[“”"']?\s{0,4}[:：=是为]\s{0,4}[“"']?)([!#-&(-~]{3,})/g;
@@ -471,8 +507,8 @@ function redactUrlCredentials(text: string): string {
     const authority = path === -1 ? rest : rest.slice(0, path);
     let end = authority.lastIndexOf("@");
     // A slash in the password: the host then follows a later `@`.
-    if (end === -1 && path !== -1 && authority.includes(":") && !HOST_AND_PORT.test(authority))
-      end = rest.lastIndexOf("@");
+    if (path !== -1 && authority.includes(":") && !HOST_AND_PORT.test(authority))
+      end = rest.split(/[?#]/, 1)[0]!.lastIndexOf("@");
     if (end > 0) {
       out += text.slice(done, start) + REDACTED;
       done = start + end;
@@ -500,11 +536,18 @@ function keeping(text: string, keep: readonly string[], mask: (text: string) => 
   return mask(held).replace(/\uE000(\d+)\uE001/g, (whole, i: string) => kept[Number(i)] ?? whole);
 }
 
+/** A terminal's colours: they can stand between a name and its value, and nobody reads them. */
+const COLOURS = new RegExp(`${String.fromCharCode(27)}\\[[\\d;]{0,20}m`, "g");
+
 export function redactSecrets(text: string, keep: readonly string[] = []): string {
-  return keeping(text, keep, (held) => {
-    const named = redactFlags(redactNamed(redactUrlCredentials(redactPrivateKeys(held))))
+  return keeping(text.replace(COLOURS, ""), keep, (held) => {
+    const paired = redactAfter(redactUrlCredentials(redactPrivateKeys(held)), NAME_AND_VALUE);
+    const named = redactFlags(redactAfter(redactNamed(paired), LISTED_HEADER))
       .replace(ENCODED, (whole, name: string, sep: string) =>
         readName(name) === null ? whole : `${name}${sep}${REDACTED}`,
+      )
+      .replace(IN_NAMED_QUOTES, (whole, name: string, sep: string) =>
+        readName(name.replace(/^u002[27]/i, "")) === null ? whole : `${name}${sep}${REDACTED}`,
       )
       .replace(ELEMENT, (whole, name: string, value: string) =>
         readName(name) !== "strong" || NO_VALUE.test(value.trim()) ? whole : `<${name}>${REDACTED}`,
@@ -515,6 +558,13 @@ export function redactSecrets(text: string, keep: readonly string[] = []): strin
       )
       .replace(SPOKEN, (whole, said: string, value: string) =>
         /\d/.test(value) && (/[A-Za-z]/.test(value) || /^password/i.test(said))
+          ? `${said}${REDACTED}`
+          : whole,
+      )
+      .replace(SPOKEN_KEY, (whole, said: string, value: string) =>
+        /\d/.test(value) &&
+        /[A-Za-z]/.test(value) &&
+        !HARMLESS_BEFORE.test(said.split(" ", 1)[0]!.toLowerCase())
           ? `${said}${REDACTED}`
           : whole,
       )
@@ -550,6 +600,11 @@ const SENTENCE =
   / (?:to|from|and|or|in|at|is|was|not|no|with|as|for|because|into|of|on|by|but|than|does|has|via|using|under|failed|vs)(?= |$)/;
 const SHARED_ACCOUNT = /^(?:Shared|Public|Default|linuxbrew|[*$%{].*)$/;
 
+const REQUEST = /\b(?:GET|POST|PUT|PATCH|DELETE|HEAD) $/;
+/** `USER=…`, `~…/app`, and a path whose slashes became dashes (`-Users-…-app`). */
+const ACCOUNT_ELSEWHERE =
+  /\b((?:USER|LOGNAME|USERNAME)=)[\w.-]{1,64}|(?<![\w~/.-])(~)[A-Za-z_][\w.-]{0,63}(?=\/)|(?<![A-Za-z0-9])(-Users-)\w{1,64}(?=-)/g;
+
 /** How much of the account's name follows its first word. */
 function restOfAccount(text: string, path: number, at: number, first: string): number {
   const patterns = [ACCOUNT_REST];
@@ -580,11 +635,13 @@ export function redactHomePaths(text: string): string {
     const account = (pattern.exec(text)?.[0] ?? "").replace(/[)\]},;.]{1,8}$/, "");
     if (account === "" || SHARED_ACCOUNT.test(account)) continue;
     const end = start + account.length;
+    // `GET /home/feed`: an address of some API.
+    if (REQUEST.test(drive) && !/[/\\]/.test(text[end] ?? "")) continue;
     out += `${text.slice(done, start)}<user>`;
     done = end + (pattern === ACCOUNT ? restOfAccount(text, hit.index, end, account) : 0);
     HOMES.lastIndex = done;
   }
-  return out + text.slice(done);
+  return (out + text.slice(done)).replace(ACCOUNT_ELSEWHERE, "$1$2$3<user>");
 }
 
 /* Everything a report masks ----------------------------------------------------------------- */
