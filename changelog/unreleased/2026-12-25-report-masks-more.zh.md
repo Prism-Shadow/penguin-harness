@@ -3,6 +3,7 @@
 - **Date:** 2026-12-25
 - **Type:** fix
 - **Scope:** `ui`
+- **PR:** [#2492](https://github.com/Prism-Shadow/penguin-harness/pull/2492)
 
 [English](2026-12-25-report-masks-more.md)
 
