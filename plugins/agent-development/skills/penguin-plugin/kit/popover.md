@@ -7,7 +7,7 @@ Import from `@prismshadow/penguin-kit`: `POPUP_COLLISION_PADDING`, `Popover`, `P
 ## Props
 
 - **Popover** `defaultOpen?: boolean`, `open?: boolean`, `onOpenChange?: (open: boolean) => void`, `onOpenChangeComplete?: (open: boolean) => void`, `modal?: "trap-focus" | boolean`, `triggerId?: string`, `defaultTriggerId?: string`
-- **PopoverContent** `initialFocus?`, `finalFocus?`, `align?: "center" | "end" | "start"`, `alignOffset?: OffsetFunction | number`, `side?: "bottom" | "inline-end" | "inline-start" | "left" | "right" | "top"`, `sideOffset?: OffsetFunction | number`, `collisionPadding?`, `collisionAvoidance?: SideFlipMode | SideShiftMode`, `anchor?`, `animateSize?: boolean`
+- **PopoverContent** `initialFocus?`, `finalFocus?`, `anchor?`, `align?: "center" | "end" | "start"`, `alignOffset?: OffsetFunction | number`, `side?: "bottom" | "inline-end" | "inline-start" | "left" | "right" | "top"`, `sideOffset?: OffsetFunction | number`, `collisionPadding?`, `collisionAvoidance?: SideFlipMode | SideShiftMode`, `animateSize?: boolean`
 - **PopoverTrigger** `id?: string`, `payload?: unknown`, `openOnHover?: boolean`, `delay?: number`, `closeDelay?: number`
 - **PopupAnchorProvider** `anchor: RefObject<HTMLElement | null>`
 

@@ -45,6 +45,7 @@
         { "meet": "one subject in a box", "parts": ["card", "entity-card"] },
         { "meet": "what happened, in order", "parts": ["timeline"] },
         { "meet": "folders, files, things inside things", "parts": ["tree", "file-icon"] },
+        { "meet": "who reports to whom: people or teams joined by lines", "parts": ["org-chart"] },
         { "meet": "a state such as running, done, failed", "parts": ["status", "badge"], "flow": "status" },
         { "meet": "a picture, several pictures, a film", "parts": ["image", "carousel", "video", "aspect-ratio"] },
         { "meet": "a person, an app, an icon", "parts": ["avatar", "app-icon", "icon"] },
