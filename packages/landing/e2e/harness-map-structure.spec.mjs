@@ -16,7 +16,11 @@ async function open(page, path, { locale = "en", width = 1440, height = 900 } = 
   await page.evaluate(() => document.fonts.ready);
   // The late chunk brings the repositories and moves what is below it.
   await expect(page.locator(".ft-examples li")).toHaveCount(3);
-  if (path.includes("tree=")) await expect(part(page).getByRole("tablist")).toBeInViewport();
+  // A link to a tree shows it from its switch on, under the site's bar.
+  if (path.includes("tree="))
+    await expect
+      .poll(async () => (await part(page).getByRole("tablist").boundingBox()).y)
+      .toBeLessThan(72);
 }
 
 /** The entries that are marked, by name. */
@@ -165,7 +169,7 @@ test("choosing a feature marks what is made for it, says how much, and moves not
   const before = await entry(page, "libraries/session").boundingBox();
   await feature(page, "Chat").click();
   await expect(page).toHaveURL(/tree=code&mark=chat$/);
-  expect((await marked(page)).sort()).toEqual(["platform/", "session/"]);
+  await expect.poll(async () => (await marked(page)).sort()).toEqual(["platform/", "session/"]);
   await expect(part(page)).toContainText("2 packages and libraries are made for Chat");
   await expect(entry(page, "libraries/terminal")).toHaveAttribute("data-state", "away");
   expect(await entry(page, "libraries/session").boundingBox()).toEqual(before);
@@ -174,7 +178,7 @@ test("choosing a feature marks what is made for it, says how much, and moves not
 
   await tab(page, "Skills").click();
   await expect(page).toHaveURL(/tree=skills&mark=chat$/);
-  expect((await marked(page)).sort()).toEqual(["goal/", "plan/"]);
+  await expect.poll(async () => (await marked(page)).sort()).toEqual(["goal/", "plan/"]);
 
   await part(page).getByRole("link", { name: "What Chat is" }).click();
   await expect(page).toHaveURL(/\/map\/capabilities\/chat\/$/);
@@ -204,7 +208,7 @@ test("the choice again, Escape, the empty ground or Show all lets go of it", asy
 test("pointing marks for a moment, on a feature, an entry or a line", async ({ page }) => {
   await open(page, "/map/?tree=code");
   await feature(page, "Terminal").hover();
-  expect(await marked(page)).toEqual(["terminal/"]);
+  await expect.poll(() => marked(page)).toEqual(["terminal/"]);
   await entry(page, "libraries/terminal").getByRole("button").first().hover();
   await expect(part(page).locator('[data-feature="capabilities/terminal"]')).toHaveAttribute(
     "data-state",
@@ -218,7 +222,7 @@ test("pointing marks for a moment, on a feature, an entry or a line", async ({ p
       return [left + x, top + y];
     });
   await page.mouse.move(...at);
-  expect(await marked(page)).toEqual(["terminal/"]);
+  await expect.poll(() => marked(page)).toEqual(["terminal/"]);
   await tab(page, "Code").hover();
   await expect(part(page).locator("[data-state]")).toHaveCount(0);
   await expect(page).toHaveURL(/\?tree=code$/);
@@ -285,7 +289,7 @@ test("works from the keyboard: tabs, features and tree are one stop each", async
   await expect(feature(page, "Chat")).toBeFocused();
   await page.keyboard.press("ArrowDown");
   await expect(feature(page, "Session")).toBeFocused();
-  expect(await marked(page)).toContain("session");
+  await expect.poll(() => marked(page)).toContain("session");
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/mark=session$/);
   await expect(feature(page, "Session")).toHaveAttribute("aria-pressed", "true");
@@ -339,5 +343,5 @@ test("on a phone the feature comes from a list, and nothing is cut or covered", 
   await page.goto("/map/?tree=cli");
   await part(page).getByRole("combobox", { name: "Feature" }).selectOption({ label: "Session" });
   await expect(page).toHaveURL(/tree=cli&mark=session$/);
-  expect(await marked(page)).toContain("session");
+  await expect.poll(() => marked(page)).toContain("session");
 });

@@ -360,6 +360,11 @@
   font-size: 0.875rem;
   grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr) minmax(0, 1.15fr) minmax(0, 0.95fr) 9rem;
 }
+.st-repo-line:lang(en) {
+  grid-template-columns:
+    minmax(0, 1.35fr) minmax(0, 1fr) minmax(0, 1.15fr) minmax(0, 0.95fr)
+    6.75rem;
+}
 .st-repo-line p {
   text-wrap: pretty;
 }
@@ -380,6 +385,11 @@
   font-weight: 600;
   text-align: left;
 }
+.st-repo-name svg {
+  /* In the middle of the first line. */
+  align-self: flex-start;
+  margin-top: 0.3125rem;
+}
 .st-repo-name:hover span {
   text-decoration: underline;
   text-underline-offset: 4px;
@@ -389,7 +399,6 @@
   width: 0.875rem;
   height: 0.875rem;
   flex-shrink: 0;
-  align-self: center;
   color: var(--st-muted);
   transition: transform 0.15s;
 }

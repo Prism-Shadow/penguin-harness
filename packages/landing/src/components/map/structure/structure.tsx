@@ -129,13 +129,13 @@ export function Structure({
 
   // A link from elsewhere brings the tree it names into sight, and keeps it there while the parts
   // above it are still loading, until the reader moves the page.
-  const first = useRef(true);
+  const start = useRef<string | null>(location.key);
   useEffect(() => {
     const here = own.current === location.pathname + location.search;
-    const arrived = first.current;
+    const arrived = start.current === location.key;
+    if (!arrived) start.current = null;
     const restored = arrival === NavigationType.Pop && !arrived;
     own.current = null;
-    first.current = false;
     if (asked === null || here || restored) return;
     // Smooth is the site's way within a page; on arrival there is nothing to come from.
     const show = (behavior: ScrollBehavior) =>
