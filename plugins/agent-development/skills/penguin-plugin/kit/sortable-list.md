@@ -2,11 +2,12 @@
 
 A list people put in order by dragging, or from the keyboard.
 
-Import from `@prismshadow/penguin-kit`: `SortableList`, `SortableItem`, `SortableItemLabel`, `SortableItemHandle`.
+Import from `@prismshadow/penguin-kit`: `SortableList`, `SortableItem`, `SortableItemLabel`, `SortableItemHandle`, `SortableDropLine`.
 
 ## Props
 
 - **SortableList** `value?: string[]`, `defaultValue?: string[]`, `onValueChange?: (value: string[]) => void`
+- **SortableDropLine** `edge: "above" | "below"`
 
 ## Usage
 

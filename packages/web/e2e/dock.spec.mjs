@@ -566,18 +566,20 @@ test("Files moves to the bottom and enters fullscreen after the first chat reply
   await page.goto(`${BASE}/chat/new`);
   const openModels = page.getByRole("button", { name: /^(Add an API key|Open Models)$/ });
   const fromWorkbenchGuide = (await openModels.innerText()).includes("Open Models");
-  // Models reads the fixture provider on arrival. The API-key flow then opens the
-  // defaults dialog itself; the workbench guide leaves the settings button available.
+  // Models reads the fixture provider on arrival. The API-key flow then opens the defaults
+  // dialog itself; after the workbench guide they are the page's first entry.
   await configureProjectModel(page.request, { setDefault: false });
   await openModels.click();
   await expect(page).toHaveURL(/\/models$/);
   if (fromWorkbenchGuide) {
-    await page.getByRole("button", { name: "Default model settings", exact: true }).click();
+    await page.getByRole("button", { name: "Used by default", exact: true }).click();
   }
-  const preferences = page.getByRole("dialog", { name: "Default model settings" });
+  const preferences = fromWorkbenchGuide
+    ? page.locator('[data-slot="list-detail-content"]')
+    : page.getByRole("dialog", { name: "Default model settings" });
   await preferences.locator('[data-default-row="chat"] button').click();
   await page.getByRole("option", { name: /claude-4-8/ }).click();
-  await preferences.getByRole("button", { name: "Done" }).click();
+  if (!fromWorkbenchGuide) await preferences.getByRole("button", { name: "Done" }).click();
   await page
     .getByRole("complementary")
     .getByRole("button", { name: "New chat", exact: true })
