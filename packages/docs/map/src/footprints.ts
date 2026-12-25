@@ -44,15 +44,6 @@ function* held(
   }
 }
 
-/** The files a plugin installs beside a SKILL.md: all but its icon. */
-function filesBeside(dir: string): string[] {
-  return fs
-    .readdirSync(dir, { recursive: true, withFileTypes: true })
-    .filter((entry) => entry.isFile())
-    .map((entry) => path.join(entry.parentPath, entry.name))
-    .filter((file) => !/^(?:SKILL\.md|icon\.\w+)$/i.test(path.relative(dir, file)));
-}
-
 /** Where a plugin's Skill is: a plugin from another repository is read where it is installed. */
 const skillFolder = (repo: string, plugin: string, name: string): string | undefined =>
   [`plugins/${plugin}`, `packages/server/node_modules/@penguinharness/${plugin}`]
@@ -62,7 +53,7 @@ const skillFolder = (repo: string, plugin: string, name: string): string | undef
 /**
  * Measured as the product shows a Skill to the model: its line in the list as
  * `skillMetadataSection` (packages/core/src/state/agent-state.ts) writes it, then what is read when
- * needed.
+ * needed. A script beside it is run, not read.
  */
 function measureSkill(repo: string, node: MapNode, errors: string[]): SkillSize[] {
   const [plugin, name] = (node.source ?? node.id).split(/[/:]/).slice(-2) as [string, string];
@@ -80,7 +71,10 @@ function measureSkill(repo: string, node: MapNode, errors: string[]): SkillSize[
       name,
       always: characters(`- \`${name}\` — ${data.description}\n`),
       used: characters(content),
-      further: filesBeside(dir).reduce((all, file) => all + characters(read(file)), 0),
+      further: fs
+        .globSync("**/*.md", { cwd: dir })
+        .filter((file) => file !== "SKILL.md")
+        .reduce((all, file) => all + characters(read(path.join(dir, file))), 0),
     },
   ];
 }

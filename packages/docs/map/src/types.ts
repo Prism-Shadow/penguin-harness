@@ -217,7 +217,7 @@ export interface SkillSize {
   always: number;
   /** SKILL.md without its head: read when the Skill is used. */
   used: number;
-  /** The files beside it, read one by one as needed. */
+  /** The texts beside it, read one by one as needed. A script is run, not read. */
   further: number;
 }
 
