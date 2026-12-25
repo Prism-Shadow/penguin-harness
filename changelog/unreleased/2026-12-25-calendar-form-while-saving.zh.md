@@ -3,6 +3,7 @@
 - **Date:** 2026-12-25
 - **Type:** fix
 - **Scope:** `web`, `organization`
+- **PR:** [#2495](https://github.com/Prism-Shadow/penguin-harness/pull/2495)
 
 [English](2026-12-25-calendar-form-while-saving.md)
 
