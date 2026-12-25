@@ -7016,8 +7016,9 @@ export const zh = {
       "文字、图片和文件都能双向传输。语音消息按微信自带的语音转文字结果进入对话，微信没能转写的语音则无法处理。",
     /** Scan-to-connect: the button, and the states it moves through. */
     scanStart: "扫码连接",
-    /** The same control once a binding exists: scanning again replaces the stored credential. */
-    scanRescan: "重新扫码",
+    /** The same control once a binding exists: scanning again replaces the stored credential and
+     *  turns the bot on. */
+    scanRescan: "重新扫码连接",
     scanStarting: "生成二维码…",
     scanQrLabel: "微信机器人授权二维码",
     scanWaiting: "等待在微信中扫码…",
