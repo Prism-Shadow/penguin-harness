@@ -1,12 +1,12 @@
 # Modalities
 
-What a model reads or makes, as small coloured tiles: text, images, video, audio, files.
+What a model reads or makes, as small coloured tiles: text, images, video, audio, files, embeddings.
 
 Import from `@prismshadow/penguin-kit`: `Modalities`, `useModalityNames`.
 
 ## Props
 
-- **Modalities** `kinds: readonly ("audio" | "video" | "image" | "text" | "file")[]`, `named?: boolean`
+- **Modalities** `kinds: readonly ("audio" | "video" | "image" | "text" | "file" | "embedding")[]`, `named?: boolean`
 
 ## Usage
 

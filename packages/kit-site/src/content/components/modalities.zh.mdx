@@ -1,12 +1,12 @@
 ---
 title: Modalities
-description: "What a model reads or makes, as small coloured tiles: text, images, video, audio, files."
-descriptionZh: "用彩色小方块表示模型能读取或生成的内容：文字、图片、视频、音频、文件。"
+description: "What a model reads or makes, as small coloured tiles: text, images, video, audio, files, embeddings."
+descriptionZh: "用彩色小方块表示模型能读取或生成的内容：文字、图片、视频、音频、文件、嵌入。"
 base: base
 component: true
 ---
 
-{/* en: sha256:9dad7755b74f */}
+{/* en: sha256:3fc74d02f9ce */}
 
 <ComponentPreview name="modalities-demo" />
 
@@ -42,7 +42,7 @@ import { Modalities } from "@prismshadow/penguin-kit"
 
 | 属性        | 类型                                                      | 默认值  | 说明                               |
 | ----------- | --------------------------------------------------------- | ------- | ---------------------------------- |
-| `kinds`     | `("text" \| "image" \| "video" \| "audio" \| "file")[]` | -       | 要显示的内容。为空时什么都不画。   |
+| `kinds`     | `("text" \| "image" \| "video" \| "audio" \| "file" \| "embedding")[]` | -       | 要显示的内容。为空时什么都不画。   |
 | `named`     | `boolean`                                                 | `false` | 名称已经写在方块旁边。             |
 | `className` | `string`                                                  | -       | 加在这排方块上的类名。             |
 

@@ -85,6 +85,7 @@ interface KitStrings {
   modalityVideo: string
   modalityAudio: string
   modalityFile: string
+  modalityEmbedding: string
   // A UsageBar's name with its parts read out; `{label}` and `{parts}` are replaced.
   usageBarSummary: string
   // actions & forms build-out
@@ -405,6 +406,7 @@ const en: KitStrings = {
   modalityVideo: "Video",
   modalityAudio: "Audio",
   modalityFile: "Files",
+  modalityEmbedding: "Embedding",
   usageBarSummary: "{label}: {parts}",
   // actions & forms build-out
   search: "Search",
@@ -634,6 +636,7 @@ const zh: KitStrings = {
   modalityVideo: "视频",
   modalityAudio: "音频",
   modalityFile: "文件",
+  modalityEmbedding: "嵌入",
   usageBarSummary: "{label}：{parts}",
   // actions & forms build-out
   search: "搜索",

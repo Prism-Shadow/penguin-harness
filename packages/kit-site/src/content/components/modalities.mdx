@@ -1,7 +1,7 @@
 ---
 title: Modalities
-description: "What a model reads or makes, as small coloured tiles: text, images, video, audio, files."
-descriptionZh: "用彩色小方块表示模型能读取或生成的内容：文字、图片、视频、音频、文件。"
+description: "What a model reads or makes, as small coloured tiles: text, images, video, audio, files, embeddings."
+descriptionZh: "用彩色小方块表示模型能读取或生成的内容：文字、图片、视频、音频、文件、嵌入。"
 base: base
 component: true
 ---
@@ -40,7 +40,7 @@ Where there is room, write the names beside the tiles. `useModalityNames` gives 
 
 | Prop        | Type                                                      | Default | Description                                     |
 | ----------- | --------------------------------------------------------- | ------- | ----------------------------------------------- |
-| `kinds`     | `("text" \| "image" \| "video" \| "audio" \| "file")[]` | -       | What to show. With none, nothing is drawn.      |
+| `kinds`     | `("text" \| "image" \| "video" \| "audio" \| "file" \| "embedding")[]` | -       | What to show. With none, nothing is drawn.      |
 | `named`     | `boolean`                                                 | `false` | The names stand beside the tiles in words.      |
 | `className` | `string`                                                  | -       | Additional classes to apply to the row of tiles. |
 

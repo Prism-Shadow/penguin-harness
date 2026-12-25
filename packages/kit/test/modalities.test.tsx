@@ -24,6 +24,7 @@ it("has one order of tiles, and says their names", () => {
   expect(kinds(host)).toEqual(["text", "image", "audio"])
   expect(host.textContent).toBe("Text, Images, Audio")
   expect(draw(<Modalities kinds={["audio", "image"]} />, "zh").textContent).toBe("图片、音频")
+  expect(draw(<Modalities kinds={["embedding"]} />, "zh").textContent).toBe("嵌入")
 })
 
 it("is silent beside its names, and draws nothing for none", () => {
