@@ -465,6 +465,8 @@ export interface RetryRowProps {
   reason?: string | null;
   retry?: RetryPress | null;
   secondary?: RetryPress | null;
+  /** In a centred column: the sentence with its mark in the middle, the presses under it. */
+  centered?: boolean;
   className?: string;
 }
 
@@ -482,6 +484,7 @@ export function RetryRow({
   retry = null,
   secondary = null,
   size = "xs",
+  centered = false,
   className,
 }: RetryRowProps) {
   const target = phase === "waiting" ? nextAt : null;
@@ -501,9 +504,16 @@ export function RetryRow({
   return (
     <div
       data-retry-phase={phase}
-      className={cn("flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1", className)}
+      className={cn(
+        "flex min-w-0 items-center",
+        centered ? "flex-col gap-2" : "flex-wrap gap-x-3 gap-y-1",
+        className,
+      )}
     >
-      <Marker role="status" className={cn("min-w-0", size === "sm" && "text-sm")}>
+      <Marker
+        role="status"
+        className={cn("min-w-0", size === "sm" && "text-sm", centered && "w-fit max-w-full")}
+      >
         <MarkerIcon>{mark}</MarkerIcon>
         <MarkerContent className="wrap-break-word">
           {counting ? (
@@ -515,7 +525,7 @@ export function RetryRow({
         </MarkerContent>
       </Marker>
       {(retry !== null || secondary !== null) && (
-        <div className="flex flex-wrap items-center gap-2">
+        <div className={cn("flex flex-wrap items-center gap-2", centered && "justify-center")}>
           <RetryPresses
             retry={retry}
             secondary={secondary}

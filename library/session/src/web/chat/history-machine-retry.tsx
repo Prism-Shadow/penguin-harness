@@ -14,13 +14,11 @@ export function HistoryMachineRetry({
   away,
   rest = null,
   reason = true,
-  className = "justify-center text-left",
 }: {
   projectId: string | null;
   away: MachineAway;
   rest?: RetryPress | null;
   reason?: boolean;
-  className?: string;
 }) {
   const machines = useMachines();
   if (!away.retry || !away.machine || !projectId) return null;
@@ -44,7 +42,7 @@ export function HistoryMachineRetry({
     <RetryRow
       {...row}
       secondary={row.secondary ?? (away.retry.offers.stop ? null : rest)}
-      className={className}
+      centered
     />
   );
 }

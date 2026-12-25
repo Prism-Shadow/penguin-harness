@@ -158,7 +158,6 @@ export function MachineCover({
             away={away}
             rest={open || null}
             reason={false}
-            className="justify-center"
           />
         }
         note={note}
