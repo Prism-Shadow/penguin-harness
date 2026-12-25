@@ -1,8 +1,8 @@
 # 侧边栏立即显示公司名称
 
-- **日期：** 2026-12-25
-- **类型：** fix
-- **范围：** `web`
+- **Date:** 2026-12-25
+- **Type:** fix
+- **Scope:** `web`
 
 [English](2026-12-25-company-name-at-once.md)
 
