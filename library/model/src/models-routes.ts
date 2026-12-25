@@ -3,7 +3,8 @@
  * GET|PUT /api/projects/:p/models, PUT /api/projects/:p/models/default,
  * PUT /api/projects/:p/models/providers/:provider, POST /api/projects/:p/models/sync-presets,
  * POST /api/projects/:p/models/test, POST /api/projects/:p/models/detect,
- * POST /api/projects/:p/models/list, POST /api/projects/:p/models/detect-vision (the model
+ * POST /api/projects/:p/models/list, POST /api/projects/:p/models/detect-vision,
+ * POST /api/projects/:p/models/detect-audio (the model
  * reference `(provider, modelId)` is sent as a pair in the request body, avoiding
  * URL-encoding issues), GET /api/projects/:p/models/balance. Any member can read (api_key is
  * masked) and read a group's balance; only the owner can modify, test, or detect.
@@ -21,7 +22,7 @@ import type {
   ProviderConnectionUpdate,
   ModelBalanceResponse,
 } from "./model.js";
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
 import { THINKING_LEVEL_NAMES } from "@prismshadow/penguin-core";
 import type { ThinkingLevelName } from "@prismshadow/penguin-core";
 import { providerInfo } from "./model-catalog/catalog.js";
@@ -248,6 +249,12 @@ function parseModelsUpdate(body: Record<string, unknown>): ModelsUpdateRequest {
       }
       entry.vision = m.vision;
     }
+    if (m.audioInput !== undefined) {
+      if (typeof m.audioInput !== "boolean") {
+        throw badRequest(`models[${i}].audioInput must be a boolean.`);
+      }
+      entry.audioInput = m.audioInput;
+    }
     if (m.maxTokens !== undefined) {
       if (typeof m.maxTokens !== "number" || !Number.isInteger(m.maxTokens) || m.maxTokens <= 0) {
         throw badRequest(`models[${i}].maxTokens must be a positive integer.`);
@@ -391,6 +398,8 @@ export interface DefaultModelResponse {
  * entry, exactly like the whole-table route's defaultModel validation.
  */
 export interface DefaultModelUpdateRequest {
+  /** Accept a connected group's offer and switch its supported tools in the same write. */
+  useConnectDefaults?: boolean;
   provider: string;
   modelId: string;
 }
@@ -441,8 +450,7 @@ export function modelsRoutes(deps: ModelsRouteDeps): Hono<AppEnv> {
   // `400 penguin_go_protocol_fixed`. An id that is neither a built-in group nor a
   // user-group name is `400 invalid_provider`; a base URL that is not an absolute http(s) URL
   // is a 400 too (parseProviderUpdate), the same check the whole-table PUT's `providers` gets.
-  // A group's first key offers its connect default as the default model (`defaultOffer`, the
-  // default itself untouched); the whole-table PUT carries its own default and offers nothing.
+  // A first key can seed a group's defaults. The whole-table PUT carries its own choices.
   app.put("/providers/:provider", async (c) => {
     const projectId = requireValidId(c, "projectId");
     deps.access.requireProjectOwner(c.var.user.userId, projectId);
@@ -504,7 +512,14 @@ export function modelsRoutes(deps: ModelsRouteDeps): Hono<AppEnv> {
       provider: requireString(body, "provider", { minLen: 1, maxLen: 64 }),
       modelId: requireString(body, "modelId", { minLen: 1, maxLen: 200 }),
     };
-    const defaultModel = await deps.projectConfigService.setDefaultModelRef(projectId, ref);
+    if (body.useConnectDefaults !== undefined && typeof body.useConnectDefaults !== "boolean") {
+      throw badRequest("useConnectDefaults must be a boolean.");
+    }
+    const defaultModel = await deps.projectConfigService.setDefaultModelRef(
+      projectId,
+      ref,
+      body.useConnectDefaults,
+    );
     void deps.machines.syncConfigEverywhere(projectId);
     return c.json({ defaultModel } satisfies DefaultModelResponse);
   });
@@ -622,12 +637,8 @@ export function modelsRoutes(deps: ModelsRouteDeps): Hono<AppEnv> {
     return c.json(await deps.projectConfigService.listEndpointModels(req));
   });
 
-  /**
-   * Vision capability probe (owner only). Body mirrors the connectivity test's, since the
-   * probe is one real completion on the same credential — see detectVision. Owner-only for
-   * the same reason as /test and /detect: it spends the Project's key.
-   */
-  app.post("/detect-vision", async (c) => {
+  // Each manual probe spends the Project's key on one completion. Only the owner may run it.
+  const detectInput = async (c: Context<AppEnv>, method: "detectVision" | "detectAudio") => {
     const projectId = requireValidId(c, "projectId");
     deps.access.requireProjectOwner(c.var.user.userId, projectId);
     const body = await readJson(c);
@@ -654,8 +665,10 @@ export function modelsRoutes(deps: ModelsRouteDeps): Hono<AppEnv> {
       if (typeof body.clientType !== "string") throw badRequest("clientType must be a string.");
       if (body.clientType) req.clientType = body.clientType;
     }
-    return c.json(await deps.projectConfigService.detectVision(projectId, req));
-  });
+    return c.json(await deps.projectConfigService[method](projectId, req));
+  };
+  app.post("/detect-vision", (c) => detectInput(c, "detectVision"));
+  app.post("/detect-audio", (c) => detectInput(c, "detectAudio"));
 
   return app;
 }

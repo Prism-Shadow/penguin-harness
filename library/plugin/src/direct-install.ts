@@ -62,6 +62,7 @@ import {
   fetchableAddress,
   fetchFirst,
   fetchStream,
+  TARBALL_PROGRESS_BYTES,
   TARBALL_STALL_MS,
   WalkError,
 } from "./registry-fetch.js";
@@ -155,6 +156,7 @@ async function downloadVerifiedTarball(
                 ? { maxBytes: io.limits.tarballMaxBytes }
                 : {}),
               onProgress: io.onProgress,
+              progressIntervalBytes: TARBALL_PROGRESS_BYTES,
             },
             async (chunk) => {
               hash.update(chunk);

@@ -14,7 +14,13 @@ import { bootAppDeps, createApp } from "../src/app.js";
 import type { ServerBoot } from "../src/app.js";
 import type { ModuleTree, ModuleClass } from "@prismshadow/penguin-core/kernel";
 import type { DatabaseSync } from "node:sqlite";
-import type { ServerHmrHost } from "../src/hmr/platform.js";
+import { HmrHost } from "@prismshadow/penguin-hmr";
+import {
+  packagedPlatform,
+  platformImpl,
+  type PlatformApi,
+  type ServerHmrHost,
+} from "../src/hmr/platform.js";
 import type { ChannelHub } from "@prismshadow/penguin-library-session/runtime/channel";
 import type { DesktopService } from "@prismshadow/penguin-library-setting/desktop-service";
 import type { AuthService } from "../src/auth/service.js";
@@ -65,7 +71,7 @@ import { wire } from "@prismshadow/penguin-core/kernel";
 import { AuthSessionsRepo } from "@prismshadow/penguin-library-auth/repos/auth-sessions";
 import { FakeLinkSocket } from "./helpers/fake-link-socket.js";
 import type { PluginHost } from "@prismshadow/penguin-library-plugin/host";
-import type { Replacements, ShellFrames } from "../src/hmr/capabilities.js";
+import type { ReassemblyChange, Replacements, ShellFrames } from "../src/hmr/capabilities.js";
 import { ConsoleLog, SystemClock } from "../src/hmr/capabilities.js";
 import { hashPassword, ScryptHasher } from "@prismshadow/penguin-library-auth/password";
 import {
@@ -90,6 +96,9 @@ import type { WeChatTransport } from "@prismshadow/penguin-library-messaging/wec
 import { WeChatScanTransportProvider } from "@prismshadow/penguin-library-messaging/wechat-scan";
 import type { WeChatScanTransport } from "@prismshadow/penguin-library-messaging/wechat-scan";
 import { MachinesModule, machinesServerProxyRoutes } from "../src/machines/service.js";
+import type { GitEngine } from "@prismshadow/penguin-core/plugin";
+import { gitclGitEngine, probeGit } from "@penguinharness/agent-state-gitcl";
+import { AgentStateHistoryModule } from "@prismshadow/penguin-library-workbench/engines";
 import { OrganizationModule } from "../src/runtime/organization/module.js";
 import { machinesRoutes } from "@prismshadow/penguin-library-machine/routes";
 import { MachineEventHub } from "@prismshadow/penguin-library-machine/event-hub";
@@ -100,6 +109,21 @@ import type { HistorySync } from "@prismshadow/penguin-library-machine/history-s
 import { TraceCache } from "@prismshadow/penguin-library-machine/trace-cache";
 import type { Access } from "@prismshadow/penguin-library-project";
 import { docsSyncSettled } from "../src/services/docs-sync.js";
+
+let testGitEngine: Promise<GitEngine | null> | undefined;
+
+/**
+ * A real `GitEngine` for server tests: the pure-plumbing Git CLI engine over this host's `git`
+ * program. Null when the host has no `git`, and suites that need an engine skip.
+ */
+export function gitEngineForTests(): Promise<GitEngine | null> {
+  testGitEngine ??= (async () => {
+    const found = await probeGit();
+    if (found === null) return null;
+    return gitclGitEngine(found.git, found.version);
+  })();
+  return testGitEngine;
+}
 
 /** The roots {@link makeTempRoot} handed out that nothing has removed yet. */
 const tempRoots = new Set<string>();
@@ -304,6 +328,7 @@ export function flattenForTests(boot: ServerBoot): TestDeps {
 }
 
 export interface TestApp {
+  reload(change?: ReassemblyChange): Promise<boolean>;
   app: Hono<AppEnv>;
   deps: TestDeps;
   /** The boot as the runtime holds it: `boot.tree` follows the App across swaps and re-assemblies, where `deps.tree` is the first generation's. */
@@ -376,6 +401,8 @@ export interface TestAppOptions {
   now?: () => Date;
   /** The plugins this app boots with (their modules and replacements), as the runtime would have loaded them. */
   plugins?: PluginHost;
+  /** Override the trusted `app-plugins/` directory (isolated, no ambient checkout fallback). */
+  appPluginsDir?: string;
   /**
    * Preinstall `rsi-workbench` on each new Project's default_agent, as production does. Off by
    * default: the host type-checks its workbench per Project (~1.1 s, ~415 MB RSS). TODO: a
@@ -566,26 +593,64 @@ async function bootTestApp(
   root: string,
   options: Omit<TestAppOptions, "beforeSeed" | "config" | "durableDatabase">,
 ): Promise<TestApp> {
-  const { plugins, assetsDir, preinstallRsiWorkbench, ...overrides } = options;
+  const { plugins, appPluginsDir, assetsDir, preinstallRsiWorkbench, ...overrides } = options;
   // Library-wide, so it also covers the Projects this app creates later.
   usePreinstallExclusions(preinstallRsiWorkbench === true ? [] : ["rsi-workbench"]);
+  let reload!: TestApp["reload"];
+  const impl: typeof platformImpl = {
+    create: (ctx, context, children) =>
+      platformImpl.create(ctx, context, children, (run) => {
+        reload = run;
+      }),
+  };
   let boot: ServerBoot | undefined;
+  const replacements: Array<readonly [ModuleClass, object]> = [
+    ...replacementsFor(
+      {
+        log: () => {},
+        passwordHashCost: TEST_PASSWORD_HASH_COST,
+        // The bridge's per-line pace is a real wait in production; every test but the one
+        // about the pacing itself collapses it to nothing.
+        messagingLineDelayMs: 0,
+        ...overrides,
+      },
+      config.root,
+    ),
+  ];
+  // Without a plugin host a test supplies, the app has no Agent State engine of its own —
+  // stand the real one in (this host's `git` program, the plugin's engine over it), as a
+  // production host's plugin would. A host a test brings provides its own engines.
+  if (plugins === undefined) {
+    const engine = await gitEngineForTests();
+    if (engine !== null) {
+      replacements.push([
+        AgentStateHistoryModule,
+        {
+          engines: {
+            current: () => engine,
+            setPreferred: () => {},
+            status: () => ({
+              preferred: null,
+              active: { name: engine.name, label: engine.name },
+              ready: [{ name: engine.name, label: engine.name }],
+              failed: [],
+              pending: [],
+            }),
+          },
+        },
+      ]);
+    }
+  }
+  const host = new HmrHost<PlatformApi>(config.root, { ...packagedPlatform, impl });
   try {
     boot = await bootAppDeps(
       config,
-      replacementsFor(
-        {
-          log: () => {},
-          passwordHashCost: TEST_PASSWORD_HASH_COST,
-          // The bridge's per-line pace is a real wait in production; every test but the one
-          // about the pacing itself collapses it to nothing.
-          messagingLineDelayMs: 0,
-          ...overrides,
-        },
-        config.root,
-      ),
+      replacements,
       undefined,
       plugins,
+      host,
+      undefined,
+      appPluginsDir,
     );
     if (assetsDir !== undefined) {
       (flattenForTests(boot).hmr as { assetsDir(): string | null }).assetsDir = () => assetsDir;
@@ -598,6 +663,7 @@ async function bootTestApp(
     // machines' look-over) reading a closed store, as unhandled rejections in whichever file
     // the worker runs next.
     if (boot !== undefined) disposeApp(flattenForTests(boot), config.root);
+    else host.dispose();
     throw error;
   }
   const deps = flattenForTests(boot);
@@ -617,6 +683,7 @@ async function bootTestApp(
     boot,
     root,
     adminPassword,
+    reload: (change) => reload(change),
     cleanup: async () => {
       disposeApp(deps, config.root);
       await removeTempRoot(root);

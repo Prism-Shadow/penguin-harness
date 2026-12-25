@@ -49,18 +49,8 @@ export interface HookItem {
   icon?: IconRef;
 }
 
-/**
- * An icon, as a listing sends one: where this server serves the image, and how to draw it. An
- * icon never travels as markup. `url` is a path on this server that carries the image's content
- * revision (`?rev=`), so it is cached for good; it serves SVG, PNG, JPEG, WebP, GIF or AVIF under
- * the type its bytes say, sandboxed (`Content-Security-Policy: …; sandbox`, `nosniff`). Draw it
- * with `<img>`, or — when `tint` is set — as a CSS mask filled with the text colour.
- */
-export interface IconRef {
-  url: string;
-  /** A monochrome SVG (every paint `currentColor` or `none`): drawn as a mask in the text colour. Otherwise drawn as itself. */
-  tint: boolean;
-}
+import type { IconRef } from "@prismshadow/penguin-library-http/icon-response";
+export type { IconRef };
 
 /**
  * How many times each plugin is installed, for the market's 热门 / 飙升 (popular / rising) panel:
@@ -862,6 +852,13 @@ export type TaskInputPart =
    * staged copy is gone (removed, or past its 24 hours).
    */
   | { type: "image_url"; uploadId: string }
+  /**
+   * An audio clip the model hears (PRFC-0041): a base64 `data:` URL of WAV or MP3, at most 20MB
+   * (413 `audio_too_large`), counted toward the per-message attachment total. Core writes it to
+   * the Session scratchpad with an `[attached file: <path>]` line; a model that accepts audio
+   * also gets the clip itself.
+   */
+  | { type: "audio"; dataUrl: string }
   /**
    * File attachment (the composer's "+" menu): `dataUrl` is a base64 `data:` URL of the
    * file's bytes, capped per file and per message by the admin-settable upload limits

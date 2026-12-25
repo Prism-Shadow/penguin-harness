@@ -213,7 +213,7 @@ The file is the only source of these values. The built-in catalog is a reference
 
 ### New chat defaults
 
-The `[default_chat]` block prefills new chats in the Web App. It is managed on the **Defaults** tab of **Project settings**. Every key is optional and independent, and an invalid value is dropped on load without affecting the other keys.
+The `[default_chat]` block prefills new chats in the Web App. It is managed on the **Defaults** tab of **Project settings**. Every key is optional and independent, and an invalid value is dropped on load without affecting the other keys. `approval_mode` is the exception: a value that is no mode, such as a misspelled one, reads as `always-ask`, never as no default. The **Defaults** tab then quotes the line as written, and the server log names the file and the value once.
 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
@@ -247,7 +247,7 @@ The Plugins page does not offer package-global Delete plugin, which would remove
 
 The `[command_policy]` block is the Project's guardrail for shell commands: a list of rules applied at the approval boundary itself. A rule either refuses a matching command (`deny`) or holds it until a person allows it (`ask`).
 
-The policy applies only while the block says `enabled = true`. A block without the key, or no block at all, is off. A new Project starts with the factory rules in place and the policy off.
+The policy applies only while the block says `enabled = true`. A block without the key, or no block at all, is off. What the file states in a way that cannot be read never loosens the policy: see [Values that cannot be read](#values-that-cannot-be-read). A new Project starts with the factory rules in place and the policy off.
 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
@@ -287,6 +287,19 @@ enabled = false
 ```
 
 Manage the policy on the **Security policy** tab of **Project settings** in the Web App, and turn on **Enable policy** there to put the rules into effect. Only the Project owner can edit it; members see the effective policy.
+
+### Values that cannot be read
+
+A value that is misspelled or of the wrong type takes the stricter reading. The **Security policy** tab says which one it is and what applies instead, the server log names the file and the value once, and the next save writes the policy shown on the tab.
+
+| In the file | What applies |
+| --- | --- |
+| An `enabled` that is neither `true` nor `false`, or a `command_policy` that is not a table | The policy is on |
+| A `rules` that is not a list | The factory set |
+| A rule without a `name` | The rule, named by its place in the list (`rule 2`) |
+| A rule's `enabled` that is not a boolean | The rule is on |
+| A rule's `action` other than `"deny"` or `"ask"` | `deny` |
+| A rule without a `pattern` | Nothing: there is no pattern to match, so the rule guards nothing |
 
 ### Enforcement
 
@@ -368,7 +381,7 @@ What the policy does buy, once switched on: a destructive one-liner does not run
 | `kernel_version` | The current kernel version | Which generation of the built-in defaults the config is based on (a date string) |
 | `system_prompt` | Built-in template | Required; the only template with placeholder substitution |
 | `max_turns` | `-1` | Maximum LLM turns per Task |
-| `model.max_tokens` | `128000` | Output Token ceiling per Request |
+| `model.max_tokens` | `32000` | Output Token ceiling per Request |
 | `model.thinking_level` | the Project's new-chat level | The thinking level a new Session starts at; the Session stores it |
 | `model.timeoutMs` | `600000` | **Idle** budget for a Request, in milliseconds |
 | `compaction.max_context_length` | `256000` | Context Token threshold that triggers compaction |
@@ -396,7 +409,7 @@ What the policy does buy, once switched on: a destructive one-liner does not run
 - `author`: `user` for an agent a person created in the Web App, `agent` for one an agent created (**Create with AI**, or `penguin agent create` run inside a conversation), `company` for one company mode created. A missing or unknown value reads as `user`. You can change it on the **Overview** tab, and the **Agents** page can group by it.
 - `kernel_version`: stamped at creation, when defaults are restored and at a kernel update. It is unrelated to `version` and never changed by your edits. A missing value means the config predates the mechanism, which counts as outdated.
 - `max_turns`: `-1` means unlimited; a positive integer caps the Task.
-- `model.max_tokens`: `-1` means no cap (the provider default). The value is a ceiling, not a reservation: nothing is billed unless generated. Each request clamps it to the model's own output limit (`max_output_tokens`) and to the model's `context_window` minus the estimated input, so no model is asked for more than it can return; an entry with no `context_window` assumes a 128000 window. An agent created before the default rose from 32000 keeps the value it was created with until you change it, restore the defaults or run a kernel update.
+- `model.max_tokens`: `-1` means no cap (the provider default). The value is a ceiling, not a reservation: nothing is billed unless generated. Each request clamps it to the model's own output limit (`max_output_tokens`) and to the model's `context_window` minus the estimated input, so no model is asked for more than it can return; an entry with no `context_window` assumes a 128000 window. Upgrading the app keeps the saved value. **Update kernel** applies the current default if the Runtime tab still matches an earlier default.
 - `model.thinking_level`: `none` / `low` / `medium` / `high` / `xhigh` / `max`. The level is fixed for a model context, so a change lands at the next compaction. Every agent is written with a level; without this field (a hand edit), the Project's `[default_chat]` `thinking_level` applies, then the model's own default level.
 - `model.timeoutMs`: the longest wait for the next upstream event, reset by every event. It is not a cap on the request's total duration. It bounds the wait to connect and receive the first event, and the gaps between events. A model that keeps its reasoning off the wire spends its whole thinking phase inside that first gap, and so does a model behind a relay that consumes the thinking stream upstream and sends nothing until the answer starts. The default leaves room for both.
 - `compaction.max_context_length`: the effective threshold is the smaller of this value and the model's `context_window` minus a reserve of an eighth of the window, at least 8192 and at most 32768 tokens, which leaves the compaction room for its own request and the summary. A small-window model therefore compacts inside its window (a 32k window at 24,576, a 200k one at 175,000), while a window of 288,768 or more fires at this number. An entry with no `context_window` assumes a 128000 window, i.e. 112,000. `0` or less turns this trigger off; a request the provider refuses as sent still hands the context off (see [When the provider refuses a request](#when-the-provider-refuses-a-request)).
@@ -430,7 +443,7 @@ system_prompt: |
 max_turns: -1
 
 model:
-  max_tokens: 128000
+  max_tokens: 32000
   thinking_level: medium
   timeoutMs: 600000
 

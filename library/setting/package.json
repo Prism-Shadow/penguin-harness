@@ -1,7 +1,7 @@
 {
   "name": "@prismshadow/penguin-library-setting",
   "version": "0.2.23",
-  "description": "The settings domain: the Settings and UiPrefsStore mechanisms, the attachment size arithmetic those settings govern, the languages plugins contribute and the CLI's language persistence, and the repos that store them. A library package — the server imports it; nothing here imports the server.",
+  "description": "The settings domain: the Settings and UiPrefsStore mechanisms, the attachment size arithmetic those settings govern, the languages plugins contribute and the CLI's language persistence, and the repos that store them. A library package \u2014 the server imports it; nothing here imports the server.",
   "license": "Apache-2.0",
   "author": {
     "name": "Prism-Shadow",
@@ -15,6 +15,7 @@
   "files": [
     "LICENSE",
     "dist",
+    "ifaces.json",
     "src/admin-settings-routes.ts",
     "src/app-data.ts",
     "src/cli",
@@ -97,6 +98,9 @@
       "import": "./dist/languages-service.js"
     },
     "./package.json": "./package.json",
+    "./plugin": {
+      "import": "./dist/plugin.js"
+    },
     "./plugin-module-preinstalls": {
       "types": "./dist/plugin-module-preinstalls.d.ts",
       "import": "./dist/plugin-module-preinstalls.js"
@@ -205,7 +209,7 @@
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run --passWithNoTests",
-    "build": "tsup"
+    "build": "tsup && node ../../scripts/lib/app-plugins.mjs ."
   },
   "dependencies": {
     "@prismshadow/amsp": "workspace:*",

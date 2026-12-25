@@ -49,6 +49,8 @@ export abstract class SnapshotPaths {
 @Interface()
 export abstract class AgentPluginLibrary {
   abstract list(): LibraryPlugin[];
+  /** `list` without holding the event loop for the whole of it (the server's `PluginLibrary.current`). */
+  abstract current(): Promise<LibraryPlugin[]>;
   abstract get(name: string): LibraryPlugin | undefined;
   abstract defaultInstalled(): LibraryPlugin[];
   /** Resolves plugin names to their entries, in the order given; 404 `unknown_plugin` on the first name the library does not carry (the server's `resolveLibraryPlugins`). */
@@ -108,7 +110,8 @@ export abstract class AgentPluginModules {
 /** The one-time steps an Agent's workbenches need before what they hold is counted, listed or installed (the server's workbenches migration; the assembly binds it). */
 @Interface()
 export abstract class AgentWorkbenches {
-  abstract migrate(agentDir: string): Promise<void>;
+  abstract migrate(agentDir: string): Promise<string[]>;
+  abstract serialize(agentDir: string, run: () => Promise<void>): Promise<void>;
 }
 
 /** The Skills a creator picked from a directory, resolved to what `installSkill` writes (the server's directory-skills resolver; the assembly binds it). */
@@ -139,6 +142,8 @@ export abstract class AgentTaskRunner {
     },
   ): Promise<{ sessionId: string; queued: boolean; steered?: boolean }>;
   abstract statusOf(sessionId: string): SessionStatus;
+  /** Idle with no background results still owed: the task's final answer is in (05 「一次性调用方等到静默」). */
+  abstract isQuiescent(sessionId: string): boolean;
   abstract pendingApprovalCount(sessionId: string): number;
 }
 

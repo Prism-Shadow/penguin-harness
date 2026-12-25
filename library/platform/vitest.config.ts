@@ -1,5 +1,6 @@
-import { libraryVitestConfig } from "../../vitest.shared.js";
+import { libraryAlias, libraryVitestConfig } from "../../vitest.shared.js";
 
-// All runtime dependencies are declared workspace:* edges in library/platform/package.json;
-// nothing here imports @prismshadow/penguin-server.
-export default libraryVitestConfig({ excludeWeb: false });
+export default libraryVitestConfig({
+  aliases: [libraryAlias("scope")],
+  excludeWeb: false,
+});

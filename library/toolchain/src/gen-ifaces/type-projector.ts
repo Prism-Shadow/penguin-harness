@@ -1,12 +1,9 @@
+import fs from "node:fs";
 import path from "node:path";
 import type ts from "typescript";
-import {
-  decoratorCall,
-  explicitKeyOf,
-  ifaceKeyOverrideOf,
-  isInterfaceClassDecl,
-  where,
-} from "./literals.js";
+import { decoratorCall, isInterfaceClassDecl, where } from "./literals.js";
+import { dtsKeyStampOf, namespaceForPackage } from "./namespace.js";
+import type { ExternalIfaceResolver } from "./external-ifaces.js";
 import type { GenState, PendingIface } from "./types.js";
 
 /** The lib's keyed and unkeyed collections, by the expression that carries them. */
@@ -22,7 +19,7 @@ const LIFECYCLE = new Set(["setup", "park", "migrations"]);
 const quote = (s: string) => `'${s.replace(/\\/g, "\\\\").replace(/'/g, "\\'")}'`;
 
 export interface TypeProjector {
-  keyOf(symbol: ts.Symbol, decl: ts.Declaration, exportingFile?: ts.SourceFile | null): string;
+  keyOf(symbol: ts.Symbol, decl: ts.Declaration): string;
   drainPending(): void;
   ifaceOf(symbol: ts.Symbol, decl: ts.Declaration): Record<string, unknown>;
   slotsOf(symbol: ts.Symbol, decl: ts.Declaration): Record<string, unknown>;
@@ -33,6 +30,7 @@ export function createTypeProjector(
   state: GenState,
   checker: ts.TypeChecker,
   componentKeyBySymbol: ReadonlyMap<ts.Symbol, string>,
+  externalIfaces: ExternalIfaceResolver,
 ): TypeProjector {
   const {
     ts: tsMod,
@@ -43,8 +41,8 @@ export function createTypeProjector(
     fatalErrors,
     table,
     types,
-    exportAliases,
     ownerByKey,
+    typeOwnerByKey,
   } = state;
 
   /** The last reason dataOf answered null, for the error that follows it. */
@@ -56,11 +54,26 @@ export function createTypeProjector(
   const keys = new Map<ts.Symbol, string>();
   const pending: PendingIface[] = [];
 
-  // An exported interface class is keyed by the EXPORTING module (a re-export from elsewhere in
-  // the package keeps that module's name); a type only reached through a signature is
-  // keyed by where it is declared.
+  const canonicalPathCache = new Map<string, string>();
+  const canonicalPath = (fileName: string): string => {
+    const cached = canonicalPathCache.get(fileName);
+    if (cached !== undefined) return cached;
+    let resolved: string;
+    try {
+      resolved = fs.realpathSync(fileName);
+    } catch {
+      resolved = path.resolve(fileName);
+    }
+    canonicalPathCache.set(fileName, resolved);
+    return resolved;
+  };
+
+  const declIdentity = (decl: ts.Declaration): string =>
+    `${canonicalPath(decl.getSourceFile().fileName)}:${decl.getStart()}`;
+
+  // Every symbol is keyed by its DECLARATION namespace — never by a barrel or re-exporter.
   const claimKey = (key: string, decl: ts.Declaration): boolean => {
-    const id = `${path.resolve(decl.getSourceFile().fileName)}:${decl.getStart()}`;
+    const id = declIdentity(decl);
     const prev = ownerByKey.get(key);
     if (prev && prev.id !== id) {
       fatalErrors.push(`${where(decl)}: interface key '${key}' is already claimed by ${prev.loc}`);
@@ -70,53 +83,20 @@ export function createTypeProjector(
     return true;
   };
 
-  const recordAlias = (
-    primary: string,
-    symbol: ts.Symbol,
-    decl: ts.Declaration,
-    exportingFile: ts.SourceFile | null,
-    externalHost: boolean,
-  ): void => {
-    if (
-      exportingFile === null ||
-      (exportingFile === decl.getSourceFile() &&
-        (ifaceKeyOverrideOf(tsMod, decl) !== null || explicitKeyOf(tsMod, symbol) !== null)) ||
-      componentKeyBySymbol.has(symbol) ||
-      externalHost
-    ) {
-      return;
-    }
-    const alias = `${names.moduleNameOf(exportingFile.fileName)}#${symbol.getName()}`;
-    if (alias !== primary && claimKey(alias, decl)) {
-      exportAliases.set(alias, primary);
-    }
-  };
-
-  const keyOf = (
-    symbol: ts.Symbol,
-    decl: ts.Declaration,
-    exportingFile: ts.SourceFile | null = null,
-  ): string => {
+  const keyOf = (symbol: ts.Symbol, decl: ts.Declaration): string => {
+    if (keys.has(symbol)) return keys.get(symbol)!;
     const declFile = decl.getSourceFile();
-    const externalHost = state.isExternalHostSource(declFile);
-    if (keys.has(symbol)) {
-      const primary = keys.get(symbol)!;
-      recordAlias(primary, symbol, decl, exportingFile, externalHost);
-      return primary;
-    }
-    const owner = exportingFile && !externalHost ? exportingFile : declFile;
+    const stamp = dtsKeyStampOf(tsMod, decl);
     const key =
       componentKeyBySymbol.get(symbol) ??
-      ifaceKeyOverrideOf(tsMod, decl) ??
-      explicitKeyOf(tsMod, symbol) ??
-      `${names.moduleNameOf(owner.fileName)}#${symbol.getName()}`;
+      stamp?.key ??
+      `${names.namespaceOf(declFile.fileName)}#${symbol.getName()}`;
     if (!claimKey(key, decl)) {
       keys.set(symbol, key);
       return key;
     }
     keys.set(symbol, key);
     pending.push({ symbol, decl, key });
-    recordAlias(key, symbol, decl, exportingFile, externalHost);
     return key;
   };
 
@@ -165,7 +145,8 @@ export function createTypeProjector(
   const isIfaceClass = (symbol: ts.Symbol | undefined): boolean =>
     symbol !== undefined &&
     (componentKeyBySymbol.has(symbol) ||
-      (symbol.declarations ?? []).some((d) => isInterfaceClassDecl(tsMod, d)));
+      (symbol.declarations ?? []).some((d) => isInterfaceClassDecl(tsMod, d)) ||
+      externalIfaces.resolve(symbol) !== null);
 
   const isHostDeclared = (symbol: ts.Symbol | undefined): boolean =>
     symbol !== undefined &&
@@ -180,39 +161,69 @@ export function createTypeProjector(
       return fileName.includes("/node_modules/") || /\/lib\.[\w.]+\.d\.ts$/.test(fileName);
     });
 
-  /** The `types` key for a named data type, or null for an anonymous one. */
-  function namedKeyOf(type: ts.Type): string | null {
+  /** The `types` key and canonical declaration for a named data type, or null for an anonymous one. */
+  function namedInfoOf(type: ts.Type): { key: string; decl: ts.Declaration } | null {
     const alias = type.aliasSymbol;
     const symbol = alias ?? type.getSymbol();
     if (!symbol) return null;
     const name = symbol.getName();
+    const decl = symbol.declarations?.[0];
+    if (!decl) return null;
+    if (!(symbol.flags & (tsMod.SymbolFlags.Interface | tsMod.SymbolFlags.TypeAlias))) return null;
     if (name === "__type" || name === "__object" || name.startsWith("__")) return null;
+    const declFile = decl.getSourceFile();
+    const rawStamp = dtsKeyStampOf(tsMod, decl);
+    const stamp =
+      rawStamp !== null && name.replace(/\$\d+$/, "") === rawStamp.name ? rawStamp : null;
     // Instantiated generics (AmspRecord<AmspPayload>) are named by their instantiation.
     const args = alias
       ? type.aliasTypeArguments
       : checker.getTypeArguments?.(type as ts.TypeReference);
-    const decl = symbol.declarations?.[0];
-    if (!decl) return null;
-    if (!(symbol.flags & (tsMod.SymbolFlags.Interface | tsMod.SymbolFlags.TypeAlias))) return null;
     const suffix =
       args && args.length > 0 ? `<${args.map((a) => checker.typeToString(a)).join(",")}>` : "";
-    return `${names.moduleNameOf(decl.getSourceFile().fileName)}#${name}${suffix}`;
+    const namespace = stamp ? stamp.namespace : names.namespaceOf(declFile.fileName);
+    const logicalName = stamp ? stamp.name : name;
+    return { key: `${namespace}#${logicalName}${suffix}`, decl };
   }
 
   const primitiveFlag = (tsMod.TypeFlags as unknown as { Primitive?: number }).Primitive ?? 0;
+  const activeCollisionProbes = new Set<string>();
 
   /** arktype definition for a DATA type, or null when the type is not data. */
   function dataOf(type: ts.Type, atNode: ts.Node, stack: readonly ts.Type[]): unknown {
     // A named data type is emitted once and referenced — so a recursive one refers to
     // itself and needs no cut. Anonymous shapes still guard on identity.
-    const key = namedKeyOf(type);
-    if (key !== null && !(type.getFlags() & (primitiveFlag | tsMod.TypeFlags.Literal))) {
-      if (key in types || stack.includes(type)) return { $ref: key };
+    // Never short-circuit on `stack.includes(type)` here: `ifaceOf` pushes method-bearing
+    // interfaces onto `stack`, which are NOT in `types` and must not emit dangling `$ref`s.
+    const named = namedInfoOf(type);
+    if (named !== null && !(type.getFlags() & (primitiveFlag | tsMod.TypeFlags.Literal))) {
+      const { key, decl } = named;
+      const id = declIdentity(decl);
+      const prev = typeOwnerByKey.get(key);
+      if (prev && prev.id === id) return { $ref: key };
+      if (prev && prev.id !== id) {
+        const probeId = `${id}\0${key}`;
+        if (activeCollisionProbes.has(probeId)) return { $ref: key };
+        activeCollisionProbes.add(probeId);
+        const probed = projectData(type, atNode, [type]);
+        activeCollisionProbes.delete(probeId);
+        if (probed === null) return null;
+        fatalErrors.push(
+          `${where(decl)}: data type key '${key}' is already claimed by ${prev.loc}`,
+        );
+        return { $ref: key };
+      }
+      if (decl.getSourceFile().isDeclarationFile && key in types) {
+        typeOwnerByKey.set(key, { id, loc: where(decl) });
+        return { $ref: key };
+      }
+      typeOwnerByKey.set(key, { id, loc: where(decl) });
       types[key] = null; // reserve: a self-reference met while projecting resolves to $ref
       // Projected from ITS OWN root so named types cut at the same depth regardless of reach path.
       const projected = projectData(type, atNode, [type]);
       if (projected === null) {
         delete types[key];
+        typeOwnerByKey.delete(key);
         return null;
       }
       types[key] = projected;
@@ -377,9 +388,9 @@ export function createTypeProjector(
     return null;
   }
 
-  /** `<package>#<name>`: an opaque identity, never a bare name. */
+  /** `<namespace>#<name>`: an opaque identity, never a bare name. */
   const opaqueId = (name: string, fileName: string): string =>
-    `${names.packageOf(fileName)}#${name}`;
+    `${namespaceForPackage(names.packageOf(fileName))}#${name}`;
 
   function opaqueName(type: ts.Type, atNode: ts.Node): string | null {
     const prop = type.getProperty("__opaque");
@@ -469,6 +480,10 @@ export function createTypeProjector(
       if (anonymous && type.aliasSymbol && hasMethods(type, atNode)) {
         const aliasDecl = type.aliasSymbol.declarations?.[0];
         if (aliasDecl) return { iface: keyOf(type.aliasSymbol, aliasDecl) };
+      }
+      const externalIface = symbol ? externalIfaces.resolve(symbol) : null;
+      if (externalIface !== null) {
+        return { iface: externalIfaces.importInto(externalIface) };
       }
       if (!anonymous && isHostDeclared(symbol)) {
         return { opaque: opaqueId(name!, symbol!.declarations![0]!.getSourceFile().fileName) };
@@ -624,8 +639,9 @@ export function createTypeProjector(
       if ("opaque" in sig) fields[prop.getName()] = sig;
       else methods[prop.getName()] = sig;
     }
+    const stamp = dtsKeyStampOf(tsMod, decl);
     const out: Record<string, unknown> = {
-      name: component ? key.slice(key.indexOf("#") + 1) : symbol.getName(),
+      name: component ? key.slice(key.indexOf("#") + 1) : (stamp?.name ?? symbol.getName()),
       methods,
     };
     if (Object.keys(fields).length > 0) out.fields = fields;

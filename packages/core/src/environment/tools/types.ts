@@ -28,7 +28,8 @@ export interface ToolExecutionContext {
    * meaning for `signal`: Environment classifies any `signal.aborted` as `aborted` and appends
    * the interruption note, and a detached call is not interrupted — it hands back a registry
    * handle and its work keeps running. A tool that ignores this field behaves exactly as it
-   * did before; only tools with a background form (exec_command, run_subagent) observe it.
+   * did before; only tools with a background form (exec_command and run_subagent, and the
+   * waits on their work, input_command and input_subagent) observe it.
    */
   detachSignal?: AbortSignal;
   /** The parent Agent's approval callback; run_subagent passes it through to the child Session so it inherits the parent's approval mode (unused by most tools). */

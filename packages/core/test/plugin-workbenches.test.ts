@@ -38,9 +38,7 @@ const SUPPORT_APP = {
     type: "module",
     penguin: {
       version: "2026.10.14.1",
-      modules: [
-        { name: "Workbench", provides: { main: "@prismshadow/penguin-server#WorkbenchMain" } },
-      ],
+      modules: [{ name: "Workbench", provides: { main: "penguin#WorkbenchMain" } }],
     },
   }),
   "ui/index.html": '<!doctype html><script type="module" src="./app.js"></script>\n',

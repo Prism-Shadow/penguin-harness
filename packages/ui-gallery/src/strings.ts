@@ -1025,6 +1025,8 @@ export const zh = {
     tabs: {
       basic: "标签切换",
       badged: "带更新标记",
+      scrolling: "标签栏横向滚动",
+      scrollLabels: { previous: "向左查看更多标签", next: "向右查看更多标签" },
       items: ["概览", "轨迹", "文件", "设置"] as readonly string[],
       badgeText: "有 3 个技能可更新",
       body: (tab: string) => `「${tab}」的内容。`,
@@ -1134,6 +1136,7 @@ export const zh = {
       progressLabel: "下载进度",
       progressOver: "超出上限",
       progressIndeterminate: "不定进度",
+      iconProgress: "图标进度",
       staged: "分段进度条",
       stagedHint: "每个阶段一段；只有当前阶段在动",
       stagedLabel: "安装进度",
@@ -1203,6 +1206,12 @@ export const zh = {
       unset: "按即时处理",
       rate: (perSecond: number) => `每秒约 ${Math.round(perSecond)} 字`,
       reduced: "已开启减少动态效果，回答到达即显示",
+      narrow: "窄栏里的工具行",
+      narrowAside: "右端的操作或标记保持完整，说明先让位，名称随后截断",
+      sendToBackground: "转入后台执行",
+      backgroundMarker: "[后台任务]",
+      waitSubagent: "等待子 Agent 的回复",
+      buildCommand: "pnpm -r build && pnpm test",
     },
     charts: {
       usageBar: {
@@ -2645,6 +2654,8 @@ export const zh = {
       imageAlt: "用户上传的图片",
       removeImage: "移除图片",
       removeFile: "移除文件",
+      play: "播放",
+      pause: "暂停",
       unavailable: "图片无法加载",
       prompt: "这是昨天那次构建的截图和日志，帮我看看为什么失败了？",
       steerText: "顺便看看这两个",
@@ -2677,9 +2688,8 @@ export const zh = {
       listView: "列表视图",
       cards: "封面卡片",
       cardsHint:
-        "短文字、带来源机器的超长文字、带标签与信息行和两个操作的卡片、什么都不带的卡片、Web App 市场的卡片（版本标签与两个单行文字操作的操作条，第二个不可用，悬停说明原因），以及列表读取中的占位。右上角的图标把本板的各个网格在卡片与列表之间切换。",
-      marketCaption:
-        "Web App 市场的卡片视图：每张卡片只有一个操作——未安装时「安装」，已装到 Agent 时「打开」。",
+        "对比长短标题、标签、文字操作和加载占位。插件市场的卡片将版本号和操作按钮并排放在简介下方。用上方的图标切换视图。",
+      marketCaption: "带版本角标和底部通栏操作的封面卡片。",
       storeList: "商店列表",
       storeListHint:
         "Web App 插件市场的默认视图：每行是应用图标、名称、一行描述、可选的浅色信息行，行末恰好一个操作（安装 / 打开 / 已安装）；点行的其余部分打开详情。放得下时并排两列。下方是安装导引的步骤条：已完成、当前与未到三种状态。",

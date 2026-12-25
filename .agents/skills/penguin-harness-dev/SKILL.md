@@ -1,6 +1,6 @@
 ---
 name: penguin-harness-dev
-description: Use when developing PenguinHarness itself — changing any package under packages/ or library/ (core, server, web, cli, desktop, the sites, the shared UI, the domain libraries), the built-in model catalog, the installers or the release workflow; writing or auditing changelog entries; writing a blog post or capturing release screenshots; running the test suite here or, when asked, on another machine; reading a prompt-cache regression out of the core suites; deciding what to do about data already on disk; auditing prose that reads like a leaked authoring session; or changing anything a user sees or reads — a component, a style, UI strings, docs, landing copy — which must not read as AI slop. Covers the two-repo symlink layout, the CI-parity verification chain, the record-and-ship contract, where blog media is hosted, and the seams that are intentional.
+description: Use when developing PenguinHarness itself — changing any package under packages/ or library/ (core, server, web, cli, desktop, the sites, the shared UI, the domain libraries), the built-in model catalog, the installers or the release workflow; writing or auditing changelog entries; drafting PR descriptions, documentation or blog posts, or capturing release screenshots; running the test suite here or, when asked, on another machine; reading a prompt-cache regression out of the core suites; deciding what to do about data already on disk; auditing prose that reads like a leaked authoring session; or changing anything a user sees or reads — a component, a style, UI strings, docs, landing copy — which must not read as AI slop. Covers the two-repo symlink layout, the CI-parity verification chain, the record-and-ship contract, where blog media is hosted, and the seams that are intentional.
 ---
 
 # Developing PenguinHarness
@@ -29,7 +29,7 @@ them when the task reaches them:
 | `reference/verification.md` | A test fails oddly, CI reads green when it should not, or the user asks you to run the suite on another machine |
 | `reference/model-catalog.md` | Touching the server's model catalog, pricing, provider groups, which environment variable a keyless row reads, or glyphs |
 | `reference/authoring.md` | Writing a blog post, auditing prose, or proposing a simplification |
-| The `penguin-harness-writing` skill | Writing or revising a blog post, a docs page or landing copy: a gateway model writes every word, through its prompts and checks |
+| [`penguin-harness-writing`](../penguin-harness-writing/SKILL.md) | **Every time** you draft, revise, translate or review a PR title or description, documentation, a blog post or landing copy. Write and check it yourself. |
 | `reference/release.md` | Preparing a release: the branch order, what changes, the announcement, the blog post and its screenshots |
 | `reference/testing.md` | **Writing or changing any test**: scenarios first, behaviour only, one fake per boundary, branch coverage, speed, CI time as a cost |
 | `reference/ai-slop.md` | **Every** change a user sees or reads: UI, styles, UI strings, docs, landing, blog, changelog — the rules, the scanner, the catalogue of tells |
@@ -135,7 +135,7 @@ pnpm --filter @prismshadow/penguin-web test                                     
 | `rfcs/**` | Follow the `artspec-rfcs` skill, run `pnpm --filter @prismshadow/penguin-landing exec artspec check-rfcs --base origin/main`, and check the `artspec-rfcs` attestation box in the PR description |
 | `changelog/**` | Follow the `artspec-changelog` skill (+ `reference/changelog.md`) and run `pnpm --filter @prismshadow/penguin-landing exec artspec check-changelog --base origin/main` |
 | Markdown only — `.github/CONTRIBUTING.md`, `.agents/`, README | `git diff --check`, then read it: prettier ignores `*.md` repo-wide, so `format:check` proves nothing here |
-| `packages/docs/content/**`, blog posts under `packages/landing/content/**` | the `docs` and `landing` package tests (search index, blog fixtures) + the writing skill's `check` for prose; prettier does not see the Markdown |
+| `packages/docs/content/**`, blog posts under `packages/landing/content/**` | the `docs` and `landing` package tests (search index, blog fixtures) + the [site publishing checks](../penguin-harness-writing/reference/publishing.md) for the page type; prettier does not see the Markdown |
 | `plugins/**` (repo root) | that plugin's `build` (a change to `src/index.ts` reaches the library only through the `ifaces.json` it writes) and its own `test` where it has one, the server's `plugin-library.test.ts` (every shipped package reads clean), core's `goal-hooks.test.ts` / `hook-packages.test.ts` / `plugin-porting.test.ts` when those scripts changed, and `node scripts/check-plugin-versions.mjs origin/main` |
 | The model catalog | server `model-catalog.test.ts` and `models.test.ts`, web `model-grouping.test.ts` and `protocol-path.test.ts` |
 | The credential rule or a row's effective connection | core `model-connection.test.ts`, server `models.test.ts` and `models-balance.test.ts` |
@@ -195,6 +195,10 @@ repo produces: nothing is slower, nothing is wrong on screen, and CI goes green 
 numbers are edited. If you do not raise it, it ships.
 
 ## Record and ship
+
+Before creating a PR or editing its title or body, apply
+[`penguin-harness-writing`](../penguin-harness-writing/SKILL.md) even if the diff is code only.
+Check the English description against the full diff and update `## Verification` with actual results.
 
 Every change ships a changelog entry, in both languages, in `changelog/unreleased/`: a
 `YYYY-MM-DD-<slug>.md` and `YYYY-MM-DD-<slug>.zh.md` pair mirroring section for section, inside the

@@ -11,7 +11,6 @@
  */
 import { afterEach, describe, expect, it } from "vitest";
 import type { WebSocket } from "ws";
-import type { Reassembly } from "../src/hmr/capabilities.js";
 import type { ApiSocketRef } from "@prismshadow/penguin-library-terminal/socket-ref";
 import { createTestApp, waitFor } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
@@ -93,7 +92,7 @@ describe("the API socket across a swap", () => {
     expect(ws.sent.find((f) => f.id === 1)?.status).toBe(200);
 
     const before = platform.api.business();
-    const ok = await t.deps.tree.api<Reassembly>("RuntimeModule", "Reassembly").reassemble();
+    const ok = await t.reload();
     expect(ok).toBe(true);
     expect(platform.api.business()).not.toBe(before);
     expect(ws.closed).toBeNull();

@@ -65,6 +65,7 @@ export function PrefRow({
   label,
   hint,
   info,
+  wrapControl,
   children,
 }: {
   label: string;
@@ -77,15 +78,20 @@ export function PrefRow({
   hint?: ReactNode;
   /** Semantic explanation, disclosed by a "?" beside the label. */
   info?: ReactNode;
+  /** Move a control with unbreakable labels to its own line when it cannot fit beside the title. */
+  wrapControl?: boolean;
   children: ReactNode;
 }) {
+  const layout = wrapControl
+    ? "flex flex-wrap gap-y-2"
+    : "grid grid-cols-[minmax(min-content,1fr)_minmax(0,max-content)]";
   return (
     // ui-field: a theme may lay the slots out its own way (a band, a table row). The host's grid:
     // the title's column keeps the title on one line and takes the room the control leaves; the
     // control's column is the control's width and gives first when both do not fit (a group of
     // controls wraps, a segmented control narrows). The control spans the hint's row, so the
     // hint follows the title directly, never pushed down by a control taller than the title.
-    <div className="ui-field grid grid-cols-[minmax(min-content,1fr)_minmax(0,max-content)] items-start gap-x-4 py-3.5 first:pt-0 last:pb-0">
+    <div className={`ui-field ${layout} items-start gap-x-4 py-3.5 first:pt-0 last:pb-0`}>
       <div
         data-slot="label"
         className={`col-start-1 row-start-1 whitespace-nowrap ${FIELD_LINE_TITLE}`}
@@ -97,12 +103,15 @@ export function PrefRow({
       </div>
       <div
         data-slot="control"
-        className={`col-start-2 row-span-2 row-start-1 flex min-w-0 items-center justify-end ${FIELD_LINE}`}
+        className={`col-start-2 row-span-2 row-start-1 flex min-w-0 grow items-center justify-end ${FIELD_LINE}`}
       >
         {children}
       </div>
       {hint !== undefined && (
-        <p data-slot="hint" className="col-start-1 row-start-2 mt-0.5 text-xs text-fg-muted">
+        <p
+          data-slot="hint"
+          className="col-start-1 row-start-2 mt-0.5 basis-full text-xs text-fg-muted"
+        >
           {hint}
         </p>
       )}

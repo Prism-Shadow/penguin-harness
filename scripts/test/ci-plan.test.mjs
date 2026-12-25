@@ -35,7 +35,8 @@
  *   a file both of a plugin's halves reach runs both sides through the plain graph; the `./cli`
  *   inputs check the CLI's command graph alone; the server suites importing a plugin's
  *   test/server helpers run the server app-side; the goal hooks' scripts run under core;
- *   agent-state-git is checked by the desktop and its packed check runs in the runtime job;
+ *   agent-state-gix is checked by the desktop and its packed check runs in the runtime job;
+ *   agent-state-gitcl sources also select the workbench and agent-state-gix suites;
  *   a catalog-metadata change checks the landing hub and the server registry without the
  *   browser smoke.
  * - Given the web-plugin SDK's sources change, when planning CI, then the web side runs without
@@ -346,7 +347,8 @@ describe("affected CI", { concurrency: false }, () => {
         },
       }),
       addPackage("goal", [], "plugins"),
-      addPackage("agent-state-git", [], "plugins"),
+      addPackage("agent-state-gitcl", [], "plugins"),
+      addPackage("agent-state-gix", [], "plugins"),
     ]);
     // library/session carries the two halves the split is about: the web half under src/web,
     // the server half behind the root barrel and a non-web subpath export, and shared modules
@@ -1166,30 +1168,41 @@ describe("affected CI", { concurrency: false }, () => {
     assert.equal(plan.plugins, true);
   });
 
-  it("the desktop checks the agent-state-git plugin it packs and runs its packed check", () => {
-    const plan = changed("plugins/agent-state-git/test/packed.js");
+  it("the desktop checks the agent-state-gix plugin it packs and runs its packed check", () => {
+    const plan = changed("plugins/agent-state-gix/test/packed.mjs");
     assert.ok(plan.packages.includes(name("desktop")));
     assert.equal(plan.runtime, true, "the runtime job executes the packed-CLI check");
   });
 
-  it("the agent-state-git sources check the desktop, the server, and the packed check", () => {
-    const plan = changed("plugins/agent-state-git/src/native.js");
+  it("the agent-state-gix sources check the desktop, the server, and the packed check", () => {
+    const plan = changed("plugins/agent-state-gix/src/git-engine.ts");
     assert.ok(plan.packages.includes(name("desktop")));
     assert.ok(plan.packages.includes(name("server")));
     assert.equal(plan.runtime, true, "the runtime job verifies the packed plugin's sources");
+    assert.equal(plan.os_sensitive, true, "agent-state-gix is OS-coupled");
   });
 
-  it("the agent-state-git manifest checks the desktop, the server, and the packed check", () => {
+  it("the agent-state-gix manifest checks the desktop, the server, and the packed check", () => {
     git("reset", "--hard", "--quiet", base);
-    const pkg = JSON.parse(readFileSync(join(cwd, "plugins/agent-state-git/package.json"), "utf8"));
+    const pkg = JSON.parse(readFileSync(join(cwd, "plugins/agent-state-gix/package.json"), "utf8"));
     pkg.files = ["dist", "hooks"];
-    write("plugins/agent-state-git/package.json", JSON.stringify(pkg));
+    write("plugins/agent-state-gix/package.json", JSON.stringify(pkg));
     commit();
     const plan = planCI({ cwd, base, event: "pull_request" });
     assert.equal(plan.full, false);
     assert.ok(plan.packages.includes(name("desktop")));
     assert.ok(plan.packages.includes(name("server")));
     assert.equal(plan.runtime, true, "the runtime job verifies what the manifest packs");
+  });
+
+  it("the agent-state-gitcl sources check workbench, agent-state-gix, and server", () => {
+    const plan = changed("plugins/agent-state-gitcl/src/git-cli.ts");
+    assert.equal(plan.full, false);
+    assert.ok(plan.packages.includes("@penguinharness/agent-state-gitcl"));
+    assert.ok(plan.packages.includes("@penguinharness/agent-state-gix"));
+    assert.ok(plan.packages.includes(name("workbench")));
+    assert.ok(plan.packages.includes(name("server")));
+    assert.equal(plan.os_sensitive, true, "agent-state-gitcl is OS-coupled");
   });
 
   it("a library web-half change checks the web side without the server", () => {
@@ -1257,7 +1270,7 @@ describe("affected CI", { concurrency: false }, () => {
       "the changed library package runs in its own shard",
     );
     const rest = plan.linux.include.find((entry) => entry.shard === "rest");
-    assert.equal(rest.must_run, "sandbox-bwrap,sandbox-dsh,agent-state-git");
+    assert.equal(rest.must_run, "sandbox-bwrap,sandbox-dsh");
     assert.deepEqual(rest.packages, [name("desktop")]);
     assert.ok(!rest.packages.includes(name("session")), "the library does not ride the rest shard");
   });
@@ -1322,6 +1335,10 @@ describe("affected CI", { concurrency: false }, () => {
     assert.equal(script.installer, true);
     assert.equal(script.full, false);
     assert.deepEqual(new Set(script.packages), names("landing"));
+    git("reset", "--hard", "--quiet", base);
+    const version = changed("packages/core/src/internal/version.ts");
+    assert.equal(version.packaging, true);
+    assert.equal(version.installer, true);
   });
 
   it("a server edit runs the browser smoke without the installer jobs", () => {
@@ -1756,11 +1773,11 @@ describe("affected CI", { concurrency: false }, () => {
       );
     });
 
-    it("a workbench shared test-helper edit selects agent-state-git via its test devDependency", () => {
+    it("a workbench shared test-helper edit selects agent-state-gix via its test devDependency", () => {
       write(
-        "plugins/agent-state-git/package.json",
+        "plugins/agent-state-gix/package.json",
         JSON.stringify({
-          name: "@penguinharness/agent-state-git",
+          name: "@penguinharness/agent-state-gix",
           version: "0.1.0",
           devDependencies: { [name("workbench")]: "workspace:*" },
           scripts: { test: "vitest run" },
@@ -1780,8 +1797,8 @@ describe("affected CI", { concurrency: false }, () => {
       const plan = planCI({ cwd, base: withHelperBase, event: "pull_request" });
       assert.equal(plan.full, false);
       assert.ok(
-        plan.packages.includes("@penguinharness/agent-state-git"),
-        "editing workbench shared test helper must select plugins/agent-state-git",
+        plan.packages.includes("@penguinharness/agent-state-gix"),
+        "editing workbench shared test helper must select plugins/agent-state-gix",
       );
     });
 

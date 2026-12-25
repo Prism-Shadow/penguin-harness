@@ -8,8 +8,8 @@ import type { DatabaseSync } from "node:sqlite";
 import { Hono } from "hono";
 import { Bind, Component, Use } from "@prismshadow/penguin-core/kernel";
 import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
-import type { Config, Db, Hmr, Reassembly } from "../../hmr/capabilities.js";
-import { pluginBases } from "../../plugin/loader.js";
+import type { Config, Db, Hmr, ReassemblyChange } from "../../hmr/capabilities.js";
+import { pluginBases } from "@prismshadow/penguin-library-plugin/loader";
 import type { Machines } from "../../machines/service.js";
 import { MachinesRepo } from "@prismshadow/penguin-library-machine/machine";
 import type { PluginModules, PluginPackages } from "@prismshadow/penguin-library-plugin/mechanisms";
@@ -52,10 +52,15 @@ export type {
   },
 })
 export class InstalledPluginRoutes {
+  readonly #apply: (change: ReassemblyChange) => Promise<boolean>;
+
+  constructor(apply: (change: ReassemblyChange) => Promise<boolean>) {
+    this.#apply = apply;
+  }
+
   @Use() private readonly config!: Config;
   @Use() private readonly hmr!: Hmr;
   @Use() private readonly sources!: IndexSources;
-  @Use() private readonly reassembly!: Reassembly;
   @Use() private readonly projectConfig!: ProjectConfigStore;
   @Use() private readonly access!: Access;
   @Use() private readonly machines!: Machines;
@@ -82,7 +87,7 @@ export class InstalledPluginRoutes {
       },
       projectConfig: this.projectConfig,
       access: this.access,
-      apply: (change) => this.reassembly.reassemble(change),
+      apply: this.#apply,
       packages: this.packages,
       // The configured index sources' github channels, for a name npm has no answer for; looked
       // up only then, cached at the listing's cadence (indexChannelLookup). The sources are

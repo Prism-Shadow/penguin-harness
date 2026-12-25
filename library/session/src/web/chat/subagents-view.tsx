@@ -102,7 +102,7 @@ export function SubagentsView({
   focusRequest: Selection | null;
   /** Displayed Task scope (the chat page's subagentTaskScope): null = latest; an anchor pins the historical Task containing that child. */
   taskScope: { anchorSessionId: string } | null;
-  /** Live subagent children from the server's task_state (structural liveness): overrides the topology's text heuristics; empty for dead runtimes. */
+  /** Live subagent children from the server's task_state: the only source of a child's running mark (empty when no runtime of the Session is loaded, e.g. after a restart). */
   subagents: SubagentRuntimeInfo[];
   connection?: number;
   /** Project model list (the child composer's locked-model badge and context-window lookup). */
@@ -138,24 +138,33 @@ export function SubagentsView({
     }
   }, [focusRequest]);
 
-  // Structural child liveness from the server (session id → running): the topology consults
-  // it before its text heuristics, so revived and panel-started rounds read correctly.
+  // The children this parent's runtime holds now (task_state.subagents): which children belong
+  // to this Session before its durable index lists them. Never a running mark: those come from
+  // each child's own records (agent-topology.ts childRunning).
   const liveStates = useMemo(
     () => new Map(subagents.map((s) => [s.sessionId, s.running])),
     [subagents],
   );
+  // The server's listing reads each child's running state from its Trace by the same rule; it
+  // answers for a child whose records this page does not hold.
+  const [listed, setListed] = useState<ReadonlyMap<string, boolean>>(() => new Map());
 
   const latest = useMemo(
-    () => extractTopology(model, session.sessionId, taskRunning, liveStates),
-    [model, version, session.sessionId, taskRunning, liveStates],
+    () => extractTopology(model, session.sessionId, taskRunning, listed),
+    [model, version, session.sessionId, taskRunning, listed],
   );
   const change = JSON.stringify([
-    ...latest.filter((node) => node.depth === 1).map((node) => node.sessionId),
+    ...latest.filter((node) => node.depth === 1).map((node) => `${node.sessionId}:${node.running}`),
     ...subagents.map((s) => `${s.sessionId}:${s.running}`),
     taskRunning,
   ]);
   const machine = machineForSession(session.sessionId);
   const history = useChildSessions(session.sessionId, machine, change, connection, anchor);
+  const listedKey = JSON.stringify(history.turns.flat().map((c) => [c.sessionId, c.running]));
+  useEffect(() => {
+    setListed(new Map(history.turns.flat().map((c) => [c.sessionId, c.running === true])));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on the listed states
+  }, [listedKey]);
   const index = anchor
     ? history.turns.findIndex((turn) => turn.some((child) => child.sessionId === anchor))
     : 0;
@@ -169,7 +178,7 @@ export function SubagentsView({
   const nodes = useMemo(() => {
     const lookup = anchor ?? (pendingLive ? liveAnchor : turn?.[0]?.sessionId);
     const graph = lookup
-      ? extractTopologyForChild(model, session.sessionId, taskRunning, lookup, liveStates)
+      ? extractTopologyForChild(model, session.sessionId, taskRunning, lookup, listed)
       : null;
     if (!turn || (!anchor && pendingLive)) {
       // A fork retains the source conversation's transcript, including its delegation chips.
@@ -191,7 +200,7 @@ export function SubagentsView({
                 session.sessionId,
                 taskRunning,
                 child.sessionId,
-                liveStates,
+                listed,
               )
             : null,
         )
@@ -212,7 +221,8 @@ export function SubagentsView({
           parentId: session.sessionId,
           spawnThinkingLevel: null,
           depth: 1,
-          running: liveStates.get(child.sessionId) ?? false,
+          // No records on this page: the listing's reading of the child's Trace.
+          running: child.running === true,
           startedMs: Date.parse(child.spawnedAt),
         });
     }
@@ -228,6 +238,7 @@ export function SubagentsView({
     session.sessionId,
     taskRunning,
     liveStates,
+    listed,
   ]);
   const chooseTurn = (i: number) => {
     const target = history.turns[i]?.[0];

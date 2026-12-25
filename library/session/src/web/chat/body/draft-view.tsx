@@ -123,7 +123,12 @@ import {
   type ChatDefaultsChangedDetail,
 } from "../chat-defaults-event";
 import { newChatAgentId } from "../new-chat";
-import { requestedApproval, shownApproval, useTargetDefaults } from "../draft-permission";
+import {
+  readChatDefaults,
+  requestedApproval,
+  shownApproval,
+  useTargetDefaults,
+} from "../draft-permission";
 import { useAgentSkills } from "../use-agent-skills";
 
 import { FilesPanelToggle } from "../dock-toggles";
@@ -303,11 +308,15 @@ export function DraftView({
   const skillsRef = useRef<string[]>(cached.skills ?? []);
 
   // —— Project new-chat defaults ([default_chat]) ——
-  // Fetched once per Project mount (fail-soft: an error reads as "no defaults", so the
-  // draft keeps working). They prefill the seams below with the precedence
+  // Fetched once per Project mount. They prefill the seams below with the precedence
   // route location.state > mount-time draft cache > project default > built-in fallback;
-  // null = still loading (the thinking picker below stays disabled until resolved).
+  // null = not known: still loading, or the read failed (`defaultsFailed`), which is not "no
+  // defaults". The first message waits for them (beforeSend below) and the thinking picker stays
+  // disabled until they are in.
   const [chatDefaults, setChatDefaults] = useState<ChatDefaultsDto | null>(null);
+  const [defaultsFailed, setDefaultsFailed] = useState(false);
+  /** Bumped to read them once more after a failure. */
+  const [defaultsRound, setDefaultsRound] = useState(0);
   /**
    * Set once the chat-defaults-changed event delivered a fresh block (see the reseed
    * handler below): from then on the mount-time fetch must not apply — it was started
@@ -319,18 +328,17 @@ export function DraftView({
     // This server's defaults, the block every machine is synced from; a draft on a machine
     // takes its models, its Agent's thinking level and its permission defaults from that machine
     // (`models`, getAgentConfig, useTargetDefaults below).
-    api
-      .getChatDefaults(projectId, null)
+    readChatDefaults(projectId, null, () => !cancelled)
       .then((res) => {
         if (!cancelled && !defaultsFromEventRef.current) setChatDefaults(res);
       })
       .catch(() => {
-        if (!cancelled && !defaultsFromEventRef.current) setChatDefaults({});
+        if (!cancelled) setDefaultsFailed(true);
       });
     return () => {
       cancelled = true;
     };
-  }, [projectId]);
+  }, [projectId, defaultsRound]);
   // The permission defaults come from the server the Session will run on, this one included:
   // its Sandbox switch, presets and default preset are its own (draft-permission.ts).
   const { defaults: target, reload: reloadTarget } = useTargetDefaults(
@@ -448,19 +456,16 @@ export function DraftView({
   // Model is deliberately not here (models.defaultModel already flows through its own fallback
   // effect below — the single-sourced default), nor is the approval mode, which is never seeded
   // (approvalPick).
-  const appliedProjectDefaults = useRef(false);
+  const [defaultsApplied, setDefaultsApplied] = useState(false);
+  const workspaceNamed = stateWorkspace !== undefined || cached.workspace !== undefined;
   useEffect(() => {
-    if (chatDefaults === null || appliedProjectDefaults.current) return;
-    appliedProjectDefaults.current = true;
-    if (
-      chatDefaults.workspace !== undefined &&
-      stateWorkspace === undefined &&
-      cached.workspace === undefined &&
-      !touchedRef.current.workspace
-    ) {
+    if (chatDefaults === null || defaultsApplied) return;
+    // In the same update as the Workspace, so a message waiting for this one goes out in it.
+    setDefaultsApplied(true);
+    if (chatDefaults.workspace !== undefined && !workspaceNamed && !touchedRef.current.workspace) {
       setWorkspace(chatDefaults.workspace);
     }
-  }, [chatDefaults, stateWorkspace, cached.workspace]);
+  }, [chatDefaults, defaultsApplied, workspaceNamed]);
   // What the permission button shows, and the approval mode the create request names.
   const localPin = chatDefaults?.approvalMode;
   const shownMode = shownApproval(approvalPick, target, localPin);
@@ -619,14 +624,10 @@ export function DraftView({
     appliedWorkspaceKey.current !== location.key &&
     loadAppliedRouteKey("workspace") !== location.key &&
     (workspace !== stateWorkspace || workspaceMachine !== (stateMachineId ?? null));
+  // After a failed read the Agent's own Skills are still offered: nothing is about to replace the
+  // Workspace until the defaults are read once more.
   const defaultWorkspacePending =
-    stateWorkspace === undefined &&
-    cached.workspace === undefined &&
-    !touchedRef.current.workspace &&
-    (chatDefaults === null ||
-      (!appliedProjectDefaults.current &&
-        chatDefaults.workspace !== undefined &&
-        workspace !== chatDefaults.workspace));
+    !workspaceNamed && !touchedRef.current.workspace && !defaultsApplied && !defaultsFailed;
   const skillsAgentId = routeWorkspacePending || defaultWorkspacePending ? null : resolvedAgentId;
 
   // Skills offered by the selected Agent (plus any discovered in the picked Workspace), on the
@@ -654,7 +655,11 @@ export function DraftView({
   const persistNow = useCallback(() => {
     cancelPendingSave();
     if (!userId) return;
-    const data: DraftCache = { text: textRef.current, workspace };
+    const data: DraftCache = { text: textRef.current };
+    // The temporary Workspace standing in until the Project's default is known is nobody's choice:
+    // written here, it would win over that default on the next visit.
+    if (defaultsApplied || workspaceNamed || touchedRef.current.workspace)
+      data.workspace = workspace;
     // Only a pick is kept: a default written here would come back as a choice next visit.
     if (approvalPick !== null) data.approvalMode = approvalPick;
     if (Object.keys(sandboxPick).length > 0) data.sandbox = sandboxPick;
@@ -679,6 +684,8 @@ export function DraftView({
     agentId,
     workspace,
     workspaceMachine,
+    defaultsApplied,
+    workspaceNamed,
     approvalPick,
     sandboxPick,
     modelRef,
@@ -693,9 +700,17 @@ export function DraftView({
     persistNow();
   }, [persistNow]);
 
+  /**
+   * A message was sent before the Project's defaults were known: it stays in the box and goes out
+   * once they are (beforeSend below). Editing it, or going to choose another Agent or folder, takes
+   * that back.
+   */
+  const [sendWaiting, setSendWaiting] = useState(false);
+
   const onTextChange = useCallback(
     (text: string) => {
       textRef.current = text;
+      setSendWaiting(false);
       const acceptedExample = text === requestedExample.current;
       setExampleText((previous) => (acceptedExample || text === previous ? text : null));
       // Editing an AI-composed prefill makes it the user's own text — an ordinary draft, kept
@@ -959,6 +974,20 @@ export function DraftView({
     ],
   );
 
+  // The approval mode and the Workspace of the first message come from the Project's defaults, so
+  // it never goes out without them. Sending after a failed read reads them once more.
+  const readDefaultsAgain = useCallback(() => {
+    setDefaultsFailed(false);
+    setDefaultsRound((n) => n + 1);
+    reloadTarget();
+  }, [reloadTarget]);
+  const beforeSend = useCallback(() => {
+    if (defaultsApplied) return true;
+    setSendWaiting(true);
+    if (defaultsFailed) readDefaultsAgain();
+    return false;
+  }, [defaultsApplied, defaultsFailed, readDefaultsAgain]);
+
   /**
    * The start dashboard's examples and shortcuts: a click FILLS the composer —
    * the prompt into the text body, the Skills it pins into the skills dropdown — and sends
@@ -978,6 +1007,13 @@ export function DraftView({
     composerRef.current?.fillPrompt(prompt, skills);
   }, []);
   const readComposerText = useCallback(() => textRef.current, []);
+  useEffect(() => {
+    if (!sendWaiting) return;
+    // The Agent may come from the defaults as well, one render after them.
+    if (defaultsApplied ? agentId === null : !defaultsFailed) return;
+    setSendWaiting(false);
+    if (defaultsApplied) composerRef.current?.send();
+  }, [sendWaiting, defaultsFailed, defaultsApplied, agentId, composerRef]);
 
   useEffect(() => {
     onAgentChange?.(resolvedAgentId, workspaceMachine);
@@ -992,6 +1028,7 @@ export function DraftView({
   );
   const contextWindow = modelInfo?.contextWindow;
   const vision = modelInfo?.vision !== false;
+  const audio = modelInfo?.audio === true;
 
   // No default model, and none chosen for this chat: Send waits for one (ChatInput's canSend),
   // and the composer's top band says so, with the way to the Default model settings dialog for
@@ -1010,6 +1047,18 @@ export function DraftView({
           : S.defaultModels.composerNoneMember}
       </ComposerBanner>
     );
+
+  const defaultsBanner = sendWaiting ? (
+    <ComposerBanner tone="info">{S.chat.newChatDefaultsWaiting}</ComposerBanner>
+  ) : (
+    defaultsFailed &&
+    !defaultsApplied && (
+      <ComposerBanner action={{ label: S.common.retry, onClick: readDefaultsAgain }}>
+        {S.chat.newChatDefaultsFailed}
+      </ComposerBanner>
+    )
+  );
+  const banner = noDefaultBanner || defaultsBanner;
 
   // The composer and the ownership pills under it, which the dashboard sets between its brand
   // and its examples.
@@ -1030,6 +1079,7 @@ export function DraftView({
         status="idle"
         controlRef={composerRef}
         onSend={onSend}
+        beforeSend={beforeSend}
         onStop={async () => undefined}
         modelRef={modelRef}
         models={chatModels}
@@ -1040,6 +1090,7 @@ export function DraftView({
         {...(contextWindow !== undefined ? { contextWindow } : {})}
         contextNow={0}
         vision={vision}
+        audio={audio}
         approvalMode={shownMode}
         // A draft becomes an ordinary conversation, never an organization's: every mode.
         approvalModes={APPROVAL_MODES}
@@ -1056,14 +1107,17 @@ export function DraftView({
         {...(cached.goal === true ? { initialGoal: true } : {})}
         goalPlugin={goalPlugin}
         switches={switches}
-        {...(noDefaultBanner ? { banner: noDefaultBanner } : {})}
+        {...(banner ? { banner } : {})}
         onSkillsChange={onSkillsChange}
         initialText={cached.text ?? ""}
         onTextChange={onTextChange}
       />
 
       {/* Agent and Workspace selection below the composer. */}
-      <div className="mt-2 flex flex-wrap items-center gap-2">
+      <div
+        className="mt-2 flex flex-wrap items-center gap-2"
+        onClickCapture={() => setSendWaiting(false)}
+      >
         <AgentSelect
           agents={agents}
           selected={selectedAgent}

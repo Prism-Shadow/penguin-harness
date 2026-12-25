@@ -18,7 +18,7 @@ import {
 
 /**
  * The compiler's pushed-assets base reads the assets dir through the ports; the server's
- * plugin import paths bind them at boot, and a test binds its own: the assets dir stands
+ * startup and platform entry points bind them, and a test binds its own: the assets dir stands
  * in as is. These suites hand `compilerFile` and `nodeTypesFrom` their bases directly, so
  * the binding only keeps the module's own resolution safe to touch.
  */

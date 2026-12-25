@@ -8,8 +8,6 @@ import type {
   PluginTables,
   ProjectConfig,
   ProjectModelRequest,
-  AmspRecord,
-  ToolCallPayload,
   ThinkingLevelName,
 } from "@prismshadow/penguin-core";
 import { Interface } from "@prismshadow/penguin-core/kernel";
@@ -62,29 +60,14 @@ export interface CommandPolicyRuleDto {
   patternError?: string;
 }
 
-/** The roles a Project membership carries (was api/types.ts's Project authorization section). */
-export type ProjectRole = "owner" | "member";
+import type { ProjectRole } from "@prismshadow/penguin-library-session/ports";
+export type { ProjectRole };
 
-import type { OrgChannelMessage, OrgTriggerKind } from "@prismshadow/penguin-library-organization";
-import type { BuiltinBrowserServerEvent } from "@prismshadow/penguin-library-machine";
-import type { WorkbenchInfo } from "@prismshadow/penguin-library-workbench";
 import type { ModelRefDto } from "@prismshadow/penguin-library-agent-api";
 import type { TraceFileInfo } from "@prismshadow/penguin-library-trace";
 import type {
   SessionSandbox,
-  SessionStatus,
-  PendingSteeringInfo,
-  PendingFollowUpInfo,
-  SubagentRuntimeInfo,
-  ApprovalReason,
   ApprovalMode,
-  SessionCreatedEvent,
-  SessionArchivedEvent,
-  SessionDeletedEvent,
-  SessionTitleEvent,
-  SessionStateEvent,
-  SessionBackgroundEvent,
-  SessionApprovalsEvent,
   ProjectSummary,
 } from "@prismshadow/penguin-library-session";
 
@@ -105,6 +88,8 @@ import type {
   ModelTestResponse,
   ModelVisionDetectRequest,
   ModelVisionDetectResponse,
+  ModelAudioDetectRequest,
+  ModelAudioDetectResponse,
   ModelsResponse,
   ModelsUpdateRequest,
   PresetSyncMode,
@@ -145,12 +130,18 @@ export type UtilityCompletion =
  * 0-based place in the list (`index`) and the engine's reason (`reason`).
  */
 export interface CommandPolicyDto {
-  /** Effective master switch: on only for a stored `enabled = true`; anything else reads as off. */
+  /** Effective master switch: a stored `false` and an absent key are off, a value that is no boolean is on. */
   enabled: boolean;
   /** The effective rule list — the factory set when the project predates seeding and has none stored. */
   rules: CommandPolicyRuleDto[];
   /** The factory set, served for the settings UI's "restore defaults". */
   defaultRules: CommandPolicyRuleDto[];
+  /**
+   * What the file holds that could not be read, absent when all of it could: the switch as
+   * written (the policy is on), a `rules` that is no list (the factory set applies), and the
+   * rules without a pattern (they guard nothing). The next PUT writes the block anew.
+   */
+  unread?: { enabled?: string; rules?: string; noPattern?: string[] };
 }
 
 /** Per-Project new-chat defaults: prefill for the chat draft page. Every key is optional —
@@ -166,6 +157,12 @@ export interface ChatDefaultsDto {
   workspace?: string;
   /** Prefilled approval mode; absent = the built-in "allow-all". */
   approvalMode?: ApprovalMode;
+  /**
+   * Read-only: the file's approval mode as written (`approval_mode = "alway-ask"`), when it could
+   * not be read and `approvalMode` is `always-ask` in its place. PUT ignores it, and writes the
+   * block anew.
+   */
+  approvalModeUnread?: string;
   /**
    * Fallback thinking level for Agents whose config has no explicit `model.thinking_level`
    * (resolution chain: Agent explicit > this project default > built-in "medium"). Any of the
@@ -184,169 +181,6 @@ export interface MemberInfo {
   role: ProjectRole;
   createdAt: string;
 }
-
-export type ServerEvent =
-  /**
-   * Approval request escalated to a human: every call under always-ask, plus rw/unknown-permission
-   * calls under read-only, plus — under every mode but deny-all — a call a command-policy `ask`
-   * rule matched, which carries `reason` (see runtime/approvals.ts); pending approvals are
-   * resent on reconnect.
-   */
-  | {
-      type: "approval_request";
-      toolCall: AmspRecord<ToolCallPayload>;
-      origin?: string[];
-      reason?: ApprovalReason;
-    }
-  /** Session run status flip (for toggling the input area and list); `queued` = queued follow-up count (see TaskCreateRequest.queueIfBusy). */
-  | {
-      type: "task_state";
-      state: SessionStatus;
-      /** The active context's configured model window when known to this runtime. */
-      contextWindow?: number | string;
-      queued?: number;
-      /** Steering messages queued but not yet delivered (absent = none): lets the composer's hint and its content survive reloads. */
-      pendingSteering?: PendingSteeringInfo[];
-      /**
-       * Steering the run ended without delivering (absent = none) — an interrupt while a tool
-       * was running is the ordinary way to produce one. Handed back rather than discarded: the
-       * composer recalls each by the same handle and restores it into the draft, so the typed
-       * message returns to the input box instead of being lost.
-       */
-      returnedSteering?: PendingSteeringInfo[];
-      /** Queued follow-up tasks awaiting auto-start (absent = none): per-entry content + recall handle, alongside the `queued` count. */
-      pendingFollowUps?: PendingFollowUpInfo[];
-      /**
-       * Live subagent children of this session's runtime (absent = none): the panel renders
-       * child running marks from this structural liveness instead of parsing tool-output
-       * text. Refreshed on every child run start/settle.
-       */
-      subagents?: SubagentRuntimeInfo[];
-    }
-  /** The Session lifecycle events — declared with the session domain, which owns them (see SessionServiceEvent). */
-  | SessionCreatedEvent
-  | SessionArchivedEvent
-  | SessionDeletedEvent
-  | SessionTitleEvent
-  | SessionStateEvent
-  | SessionBackgroundEvent
-  | SessionApprovalsEvent
-  /** Last-Event-ID has been evicted from the buffer: the frontend should re-fetch the history endpoint before continuing to consume this connection. */
-  | { type: "resync_required" }
-  /**
-   * The Project's model credentials changed (PUT /models): cached runtimes have been
-   * invalidated server-side, so an auth-dead Session can continue — the frontend clears
-   * its auth-dead composer state immediately. Published to every existing Session channel
-   * of the Project; tabs without a live channel learn the same fact from the models
-   * response's `updatedAt` on their next load.
-   */
-  | { type: "credentials_updated" }
-  /** Placeholder handshake on the user channel (reserved for automated task notifications). */
-  | { type: "hello" }
-  /**
-   * The stream's own beat, written by the endpoint's SSE writer every 20 seconds (http/sse.ts)
-   * on `/api/events`, and by the hub on a machine's aggregate stream. The socket's ping and the
-   * `: ping` comment line are invisible to a stream's consumer, so without this a stream that
-   * stopped while its socket stayed healthy would look alive forever: the hub
-   * (machines/event-hub.ts) and the browser (web api/socket.ts) each end a stream that misses
-   * two beats and re-issue it with its last event id.
-   */
-  | { type: "heartbeat" }
-  /** The served web assets were hot-swapped by a platform upgrade: clients reload to pick them up. */
-  | { type: "web_updated"; rev: string }
-  /**
-   * The server's imported theme packs changed (one was imported, replaced or removed): every
-   * signed-in tab re-reads `GET /api/themes`. No payload; on the user channel of everyone online.
-   */
-  | { type: "themes_changed" }
-  /**
-   * A Project's tool-model bindings changed (`PATCH …/models/tool-bindings`): tabs that show
-   * them, or offer a tool that needs one, read `GET …/models/tool-bindings` again. On the user
-   * channel of everyone who can see the Project.
-   */
-  | { type: "tool_bindings_changed"; projectId: string }
-  /**
-   * A library plugin's server module changed on this server, through an Agent install or the
-   * administrator's decision (PRFC-0031): it was enabled, asked for, declined or stopped. No
-   * payload: a page re-reads what it shows (an Agent's plugins, the Plugins page, the
-   * administrator's request list). To the administrator, and to the users of the Project the
-   * row belongs to; never a toast.
-   */
-  | { type: "plugin_modules_changed" }
-  /**
-   * The App re-assembled itself (a plugin was installed, removed, enabled or disabled), so what
-   * `GET /api/contributions` answers may have changed — the plugin server modules it lists in
-   * `modules` among it, which decide whether a plugin's web half is drawn. Every signed-in tab
-   * re-reads it. Published once the new App answers. No payload; on the user channel of
-   * everyone online.
-   */
-  | { type: "contributions_changed" }
-  | ScheduleServerEvent
-  | GoalServerEvent
-  | CompanyServerEvent
-  | BuiltinBrowserServerEvent
-  | MachineServerEvent;
-
-/**
- * The machines' events on the user channel, published to admins only — the Machines page,
- * and the `/server/<id>` proxy everything else about a machine goes through, are admin-only.
- */
-export type MachineServerEvent =
-  /**
-   * Something the machines list reports changed — a job queued, started, moved to its next
-   * step, logged a line or ended; a connection was held or dropped; a reconnect began, failed
-   * or succeeded; a machine joined or left a Project; a checkout's install image started or
-   * finished building. No payload: a page re-reads `GET …/machines`, which is its one account
-   * of every machine. Coalesced, so a burst of log lines costs a few reads, not one per line.
-   */
-  | { type: "machines_changed" }
-  /**
-   * One of a connected machine's own user-channel events, tagged with the machine it came
-   * from. They ride the machines aggregate (event-hub.ts, `GET …/machines/events`) — ONE
-   * stream for every connected machine, whose per-machine frames have this same shape; the
-   * page that re-publishes them on its own channel wraps them this way too. One stream, not
-   * a stream per machine: five of those once took the browser's whole HTTP/1.1 allowance of
-   * six connections to one origin, and every other request of the page then waited behind
-   * them for good.
-   */
-  | { type: "machine_event"; machineId: string; event: ServerEvent };
-
-/** Goal-mode progress on the session channel (the chat page drives its goal banner from these). */
-export type GoalServerEvent =
-  /** A goal run began (published before the first round). */
-  | { type: "goal_started"; sessionId: string; objective: string; budget: number }
-  /** A round is starting; `used` is the runner's accounting up to this point. */
-  | { type: "goal_round"; sessionId: string; round: number; used: number; budget: number }
-  /** The goal reached a terminal state. */
-  | {
-      type: "goal_finished";
-      sessionId: string;
-      outcome: "complete" | "blocked" | "budget_limited" | "aborted";
-      rounds: number;
-      used: number;
-    };
-
-/** Schedule notification (user-level event stream; firing and delivery are notified via /api/events). */
-export type ScheduleServerEvent =
-  /** Fired and sent (sessionId is the session that received the Prompt; a new session under new-Session mode). */
-  | { type: "schedule_fired"; projectId: string; agentId: string; name: string; sessionId: string }
-  /** Target Session is running; this firing is queued and will be sent once it's idle. */
-  | {
-      type: "schedule_queued";
-      projectId: string;
-      agentId: string;
-      name: string;
-      sessionId: string;
-    }
-  /**
-   * A workbench of the Agent was (re)loaded — its folder changed, a reload was requested, or a
-   * version was restored — or switched on or off, by its own switch or the Agent's.
-   */
-  | { type: "workbench_updated"; projectId: string; agentId: string; workbench: WorkbenchInfo }
-  /** A load of a workbench's files has started (the watcher saw an edit, or a list or reload asked for it). */
-  | { type: "workbench_building"; projectId: string; agentId: string; workbenchId: string }
-  /** A workbench's folder is gone — removed from the Web App or deleted on disk. */
-  | { type: "workbench_removed"; projectId: string; agentId: string; workbenchId: string };
 
 // ---------------------------------------------------------------------------
 // Trace browsing and performance analysis
@@ -424,6 +258,12 @@ export abstract class ProjectLifecycle {
   abstract removeMember(userId: string, projectId: string, targetUserId: string): void;
 }
 
+/** Live declarations and the same notification as a manual tool binding change. */
+export interface ConnectToolBindings {
+  declared(): import("@prismshadow/penguin-library-model/tool-model-bindings").DeclaredBinding[];
+  changed(projectId: string): void;
+}
+
 /** ProjectConfigStore: the mechanism ProjectConfigService implements. */
 @Interface()
 export abstract class ProjectConfigStore {
@@ -438,7 +278,12 @@ export abstract class ProjectConfigStore {
   abstract getName(projectId: string): Promise<string | undefined>;
   abstract setName(projectId: string, name: string): Promise<void>;
   abstract getDefaultModelRef(projectId: string): Promise<ModelRef | undefined>;
-  abstract setDefaultModelRef(projectId: string, ref: ModelRefDto): Promise<ModelRefDto>;
+  abstract setConnectToolBindings(bindings: ConnectToolBindings): void;
+  abstract setDefaultModelRef(
+    projectId: string,
+    ref: ModelRefDto,
+    useConnectDefaults?: boolean,
+  ): Promise<ModelRefDto>;
   abstract getChatDefaults(projectId: string): Promise<ChatDefaultsDto>;
   abstract setChatDefaults(projectId: string, req: ChatDefaultsDto): Promise<ChatDefaultsDto>;
   /** The `[plugins]` key: the shared table and each machine's own, package name → requirement, in the file's order. */
@@ -468,6 +313,10 @@ export abstract class ProjectConfigStore {
     projectId: string,
     req: ModelVisionDetectRequest,
   ): Promise<ModelVisionDetectResponse>;
+  abstract detectAudio(
+    projectId: string,
+    req: ModelAudioDetectRequest,
+  ): Promise<ModelAudioDetectResponse>;
   /** The connection test; `testRequestFor` names a tool model's own request (ModelTestRequestSource). */
   abstract testModel(
     projectId: string,
@@ -487,7 +336,7 @@ export abstract class ProjectConfigStore {
   abstract updateModels(projectId: string, req: ModelsUpdateRequest): Promise<ModelsResponse>;
   /**
    * One group's `[providers.<id>]` connection, merged per field; rows are never touched. The
-   * group's first key reports its connect default as `defaultOffer`; the default is untouched.
+   * group's first key may set missing defaults and reports its suggestion as `defaultOffer`.
    */
   abstract setProviderConnection(
     projectId: string,
@@ -564,35 +413,5 @@ export abstract class ProjectConfigStore {
  */
 @Interface()
 export abstract class ProjectEvents {
-  abstract notifyProjectUsers(projectId: string, event: ServerEvent): void;
+  abstract notifyProjectUsers<E extends { type: string }>(projectId: string, event: E): void;
 }
-
-export type CompanyServerEvent =
-  /** A work run (desk session) or ticket session was started by the organization scheduler or a ticket start. */
-  | {
-      type: "org_run";
-      projectId: string;
-      orgId: string;
-      agentId: string;
-      sessionId: string;
-      kind: OrgTriggerKind;
-    }
-  /** A new channel message (mentions included, so the client can tell whether it is addressed). */
-  | {
-      type: "org_channel";
-      projectId: string;
-      orgId: string;
-      channelId: string;
-      message: OrgChannelMessage;
-    }
-  /** A ticket's status, owner, blocked state or contributing sessions changed. */
-  | { type: "org_ticket"; projectId: string; orgId: string; ticketId: string; change: string }
-  /** Budget warning, pause or resume for an employee. */
-  | {
-      type: "org_budget";
-      projectId: string;
-      orgId: string;
-      agentId: string;
-      state: "warned" | "paused" | "resumed";
-      ratio: number;
-    };

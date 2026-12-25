@@ -258,11 +258,22 @@ export function registerRunCommand(run: Command, t: Messages): void {
       const renderer = json ? undefined : new StreamRenderer(out, t);
       const texts: string[] = [];
       let interrupted = false;
+      /** The run's Task completed and it waits for owed background reports (see watchTask). */
+      let awaitingReports = false;
       const onSigint = () => {
         // Ctrl-C during approval collapses to "deny this tool" (see approval.ts); at all
         // other times it aborts the server-side task — the stream then winds down on its
         // own (abort event + idle flip).
         if (denyActivePrompt()) return;
+        if (awaitingReports) {
+          // While the run waits for owed background reports no Task runs: Ctrl-C ends the
+          // wait with the answer at hand and stops nothing. The work runs on, and its report
+          // starts a Task of the Session's later.
+          awaitingReports = false;
+          if (!json) out.write(`\n${dim(t.waitEnded())}\n`);
+          stream.close();
+          return;
+        }
         if (interrupted) return;
         interrupted = true;
         if (!json) out.write(`\n${t.taskInterrupted()}\n`);
@@ -286,6 +297,16 @@ export function registerRunCommand(run: Command, t: Messages): void {
           ...(goalBudget !== null && json ? { goal: { out: new NullSink() } } : {}),
           onAssistantText: (text) => {
             texts.push(text);
+          },
+          // The run returns its final answer: the watch waits out owed background reports, and
+          // `--json`'s text is the last Task's.
+          untilQuiescent: {
+            onWaiting: (waiting) => {
+              awaitingReports = waiting;
+            },
+            onFollowUpTask: () => {
+              texts.length = 0;
+            },
           },
           ...(timeoutMs !== undefined ? { deadlineMs: Date.now() + timeoutMs } : {}),
         });

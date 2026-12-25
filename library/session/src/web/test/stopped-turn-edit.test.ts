@@ -259,6 +259,18 @@ describe("Edit on a stopped run — pressing it", () => {
 });
 
 describe("Edit on a stopped run — reading the message back", () => {
+  it("restores a recording as a playable clip only for a model with audio input", async () => {
+    stubFetch(() => new Response("RIFF", { headers: { "content-type": "audio/wav" } }));
+    const message = { text: "", images: [], files: [`${DIR}/upload-1234abcd.wav`], skills: [] };
+    const dataUrl = "data:audio/wav;base64,UklGRg==";
+    const enabled = await readStoppedMessage(message, true);
+    expect(enabled.audio).toEqual([dataUrl]);
+    expect(enabled.files).toEqual([]);
+    const disabled = await readStoppedMessage(message, false);
+    expect(disabled.audio).toBeUndefined();
+    expect(disabled.files).toEqual([{ fileName: "upload-1234abcd.wav", dataUrl }]);
+  });
+
   it("reads referenced images and scratchpad files into data URLs, leaving out what is gone", async () => {
     const fetch = stubFetch((req) => {
       if (req.path === "/api/sessions/s1/trace-image") {

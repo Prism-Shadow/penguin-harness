@@ -290,6 +290,11 @@ export class ManagedSession {
     this.exitWatchers.push(cb);
   }
 
+  /** Whether a completion report is armed for the foreground process's exit (see onceExited). */
+  get hasExitReport(): boolean {
+    return this.exitWatchers.length > 0;
+  }
+
   /** Clears armed exit watchers (a deliberate kill already reports its outcome synchronously, so the completion report is disarmed first). */
   clearExitWatchers(): void {
     this.exitWatchers = [];

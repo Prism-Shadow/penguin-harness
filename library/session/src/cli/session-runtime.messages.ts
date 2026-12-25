@@ -60,6 +60,9 @@ export interface SessionRuntimeText {
 
   taskInterrupted(): string;
 
+  /** Ctrl-C while a one-shot run waits for owed background reports: the wait ended, the work runs on. */
+  waitEnded(): string;
+
   /** Invalid token-budget value (chat `/goal:<budget>` or run `--goal <budget>`). */
   goalBudgetInvalid(value: string): string;
 
@@ -107,6 +110,9 @@ export const sessionruntimeEn: SessionRuntimeText = {
 
   taskInterrupted: () => "[current conversation interrupted]",
 
+  waitEnded: () =>
+    "[stopped waiting]: background work keeps running, and its result will arrive in this session as a new message",
+
   goalBudgetInvalid: (value) =>
     `Invalid token budget "${value}". Use a positive number with an optional k/m suffix (500k, 2m).`,
 
@@ -152,6 +158,8 @@ export const sessionruntimeZh: SessionRuntimeText = {
   header: headerZh,
 
   taskInterrupted: () => "[已中断当前对话]",
+
+  waitEnded: () => "[已停止等待]：后台工作仍在运行，结果会作为新消息回到此会话",
 
   goalBudgetInvalid: (value) =>
     `无效的 token 预算 "${value}"：应为正数，可带 k/m 后缀（500k、2m）。`,

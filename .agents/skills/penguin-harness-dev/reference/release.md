@@ -270,40 +270,15 @@ release's filenames are in "The blog post" above.
 
 ## Polishing the prose
 
-Release prose goes through a model on the TokenDance gateway before it ships —
-`https://tokendance.space/gateway/v1/chat/completions`, OpenAI Chat Completions protocol, model
-`glm-5.3-flash` (it was `deepseek-v3.2` until 0.2.14, when the user's key lost access to it). The
-key is the user's TokenDance key; take it from `TOKENDANCE_API_KEY` or a file named by
-`TOKENDANCE_KEY_FILE`, never from an argument, and never commit it. Not every model in the catalog
-is enabled on a given key: a 403 `model_access_denied`, or a 401 `invalid_model` for a model that
-`GET /gateway/v1/models` does list, means that key lacks the model, not that the key is bad. Ask the
-user which model to use rather than picking one. `glm-5.3-flash` reasons before it answers, so its
-reasoning counts against `max_tokens`: a small cap returns `finish_reason: length` with no text.
+Apply [`penguin-harness-writing`](../../penguin-harness-writing/SKILL.md) to the announcement
+and the release post. Revise them yourself. Lead each section with what changed and follow
+with what a developer needs to do. Keep flags, paths, limits, defaults and versions exact.
 
-`scripts/polish-release-prose.mjs` carries the instruction and does the call:
+When polishing, preserve the language, heading levels and order, lists, code fences, links,
+image paths and alt text. Check each factual clause against the source. Dropping “only” from
+“produces only the CEO” changes the promise even though all the names survived.
 
-```sh
-TOKENDANCE_KEY_FILE=~/.config/tokendance-key \
-  node .agents/skills/penguin-harness-dev/scripts/polish-release-prose.mjs changelog/<version>/RELEASE.md
-```
-
-It prints to stdout; `--write` rewrites the file, `--model <id>` overrides the default.
-
-The register to ask for is **VS Code's release notes**: a developer writing for developers, plain
-and unhyped, each section leading with what changed in one sentence, concrete nouns and numbers
-carrying the weight. The full instruction is the `INSTRUCTION` constant in
-`.agents/skills/penguin-harness-dev/scripts/polish-release-prose.mjs`; read it there rather than
-copying it here, because it also carries the hard rules a shorter version misses — spaced em
-dashes, "a clause is a fact too", "a list stays a list", no heading the document did not have, and
-the full banned-word list.
-
-**Read the result against the source before taking it**, and check it mechanically first. Over one
-release the model, told plainly not to, still: added an `# H1` title the document did not have,
-turned all thirteen bullets of a section into paragraphs, unspaced every em dash, and dropped
-fact-bearing clauses that carried no number — `produces only the CEO` became `produces a CEO`, and
-`one standing desk session per employee` vanished entirely.
-
-So diff the facts before you read for voice:
+Compare identifiers and link targets before reading for voice.
 
 ```sh
 comm -23 <(grep -oP '`[^`]+`' before.md | sort -u) <(grep -oP '`[^`]+`' after.md | sort -u)

@@ -17,7 +17,10 @@ export interface MmspRequest {
   headers: IncomingHttpHeaders;
   model: string;
   config: Record<string, unknown>;
-  messages: { role: string; content_items: { type: string; text?: string }[] }[];
+  messages: {
+    role: string;
+    content_items: { type: string; text?: string; mime_type?: string; data?: string }[];
+  }[];
 }
 
 /** How the server answers one request. */

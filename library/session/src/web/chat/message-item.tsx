@@ -16,6 +16,7 @@ import { Link } from "react-router";
 import type { ReactNode } from "react";
 import {
   AssistantText,
+  AttachmentAudio,
   AttachmentFile,
   AttachmentImage,
   AttachmentList,
@@ -32,6 +33,7 @@ import {
 import {
   S,
   attachmentFileName,
+  attachedFileUrl,
   formatMessageTime,
   parseSkillsMessage,
   routedUrl,
@@ -39,6 +41,7 @@ import {
   useLocale,
 } from "@prismshadow/penguin-web/internal";
 import type { ChatItem, ReconnectItem } from "@prismshadow/penguin-web/internal";
+import { isAudioFileName } from "./audio-clips";
 
 import { MessageFilesCard } from "./message-files-card";
 import { MemoryChangesCard } from "./memory-changes-card";
@@ -46,6 +49,7 @@ import { fatalFailure, ladderFailure, llmErrorNotice, requestNotice } from "./re
 import { SessionThinking } from "./thinking-block";
 import { SessionToolCall } from "./tool-call-card";
 import { SessionSubagentChip } from "./subagent-chip";
+import { childRunning } from "./agent-topology";
 import { CompactionBanner } from "./compaction-banner";
 import { McpConnectBanner } from "./mcp-connect-banner";
 import { HandoffBanner, ModelSwitchBanner } from "./handoff-banner";
@@ -110,9 +114,21 @@ function SentAttachments({
       unavailableLabel={S.chat.imageUnavailable}
     />
   ));
-  const fileTiles = files.map((path, i) => (
-    <AttachmentFile key={`file-${i}`} name={attachmentFileName(path)} />
-  ));
+  const fileTiles = files.map((path, i) => {
+    const name = attachmentFileName(path);
+    const src = isAudioFileName(name) ? attachedFileUrl(path) : null;
+    return src !== null ? (
+      <AttachmentAudio
+        key={`file-${i}`}
+        name={name}
+        src={src}
+        playLabel={S.chat.playAudio}
+        pauseLabel={S.chat.pauseAudio}
+      />
+    ) : (
+      <AttachmentFile key={`file-${i}`} name={name} />
+    );
+  });
   return (
     <MessageAttachments>
       {imageTiles.length > 0 && <AttachmentList align="end">{imageTiles}</AttachmentList>}
@@ -510,7 +526,7 @@ export function MessageItem({
           <SessionSubagentChip
             sessionId={item.sessionId}
             model={item.model}
-            running={false}
+            running={childRunning(item.sessionId, item.model, ctx.listedSubagents)}
             ctx={ctx}
           />
         </div>
