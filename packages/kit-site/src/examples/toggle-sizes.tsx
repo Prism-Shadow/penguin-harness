@@ -1,3 +1,5 @@
+import { PinIcon, StarIcon } from "lucide-react"
+
 import { Toggle } from "@prismshadow/penguin-kit"
 
 export function ToggleSizes() {
@@ -11,6 +13,12 @@ export function ToggleSizes() {
       </Toggle>
       <Toggle variant="outline" aria-label="Toggle large" size="lg">
         Large
+      </Toggle>
+      <Toggle aria-label="Pin" size="icon-sm" filled>
+        <PinIcon />
+      </Toggle>
+      <Toggle aria-label="Star" size="icon" filled>
+        <StarIcon />
       </Toggle>
     </div>
   )

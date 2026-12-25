@@ -15,7 +15,7 @@
  *   app's window.
  */
 import { test, expect } from "@playwright/test";
-import { WHITE, contrastRatio, parseColor } from "../../ui/src/testing/color.ts";
+import { WHITE, contrastRatio, parseColor } from "../../theme-pack/src/testing/color.ts";
 import { ADMIN_ID, ADMIN_PASSWORD, login } from "./auth.mjs";
 import { setAccountPrefs } from "./account-prefs.mjs";
 

@@ -14,11 +14,12 @@ import {
   NumberInputGroup,
   NumberInputIncrement,
   NumberInputInput,
+  toast,
+  useFormDraft,
+  useSaving,
 } from "@prismshadow/penguin-kit";
 import { TriangleAlertIcon } from "lucide-react";
 import { AppWindowIcon, SquareTerminalIcon } from "kubai-icons-react/line";
-// The app's toasts still render through the UI package's toaster (p4.md).
-import { toastSuccess, useFormDraft, useSaving } from "@prismshadow/penguin-ui";
 import {
   SettingsCard,
   SettingsFormFooter,
@@ -118,7 +119,7 @@ export function ResourceLimitsSection() {
       const { settings } = await adminPutSettings(changes);
       adopt(settings);
       setSubmitted(false);
-      toastSuccess(S.common.saved);
+      toast.success(S.common.saved);
     } catch (err) {
       toastApiError(err);
     } finally {

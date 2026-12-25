@@ -54,9 +54,9 @@ import {
   TooltipContent,
   TooltipTrigger,
   type RunStatus,
+  toast,
 } from "@prismshadow/penguin-kit";
 import { InboxIcon, TriangleAlertIcon } from "lucide-react";
-import { toastAttention, toastSuccess } from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
 import {
   formatRelativeLong,
@@ -200,10 +200,10 @@ export function PluginModuleRequests({
     const title = titleOf(row);
     const still = res.stillListedBy ?? [];
     if (still.length > 0) {
-      toastAttention(words.stillListed(title, still.map((p) => p.projectName).join(words.sep)));
-    } else if (decision === "enable") toastSuccess(words.enabledToast(title));
-    else if (row.decision === "enabled") toastSuccess(words.stoppedToast(title));
-    else toastSuccess(words.declinedToast(title));
+      toast.warning(words.stillListed(title, still.map((p) => p.projectName).join(words.sep)));
+    } else if (decision === "enable") toast.success(words.enabledToast(title));
+    else if (row.decision === "enabled") toast.success(words.stoppedToast(title));
+    else toast.success(words.declinedToast(title));
   };
 
   const actionsOf = (row: PluginModuleRequest) => {

@@ -22,7 +22,6 @@
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createElement as h } from "react";
-import { toastStore } from "@prismshadow/penguin-ui";
 import type {
   MessagingAccountHoldersResponse,
   MessagingChannelState,
@@ -40,6 +39,7 @@ import { AGENT_ID, PROJECT_ID, agentConfig, agentServer, mountAgentApp } from ".
 import type { AgentServer } from "./helpers/agent-app";
 import { button, hasButton, click, run, unmountAll, waitFor } from "./helpers/dom";
 import { stubLocalStorage } from "./helpers/storage";
+import { hearToasts } from "./helpers/toasts";
 
 const MACHINE = "QS7J4YVgSovi-Z2c";
 const ALIAS = "mdi-b";
@@ -122,7 +122,7 @@ const statusRow = () =>
 /** The notice over the editor, read as a status by assistive technology. */
 const noticeText = () => document.querySelector('[role="status"]')?.textContent ?? "";
 
-const toasts = () => toastStore.getState().items;
+let toasts: ReturnType<typeof hearToasts>;
 
 /**
  * Opens the conversation's messaging panel the way the app does: the sidebar lists the
@@ -173,7 +173,7 @@ describe("the messaging editor of a conversation on a machine", () => {
   afterAll(() => setActiveStrings(zh));
   beforeEach(() => {
     stubLocalStorage();
-    toastStore.setState({ items: [] });
+    toasts = hearToasts();
   });
   afterEach(async () => {
     await unmountAll();
@@ -260,9 +260,9 @@ describe("the messaging editor of a conversation on a machine", () => {
     expect(check.machine).toBeNull();
     expect(check.path).toBe(`/api/projects/${PROJECT_ID}/messaging/account-holders`);
     expect(Object.fromEntries(check.query)).toEqual({ channel: "telegram", accountId: "123456" });
-    await waitFor(() => toasts().length > 0);
-    expect(toasts().map((t) => t.kind)).toEqual(["error"]);
-    expect(toasts()[0]!.text).toContain("mdi-c");
+    await waitFor(() => toasts.length > 0);
+    expect(toasts.map(([kind]) => kind)).toEqual(["error"]);
+    expect(toasts[0]![1]).toContain("mdi-c");
     expect(switches(server)).toEqual([]);
     expect(connectionSwitch().getAttribute("aria-checked")).toBe("false");
   });
@@ -287,7 +287,7 @@ describe("the messaging editor of this server's own conversation", () => {
   afterAll(() => setActiveStrings(zh));
   beforeEach(() => {
     stubLocalStorage();
-    toastStore.setState({ items: [] });
+    toasts = hearToasts();
   });
   afterEach(async () => {
     await unmountAll();

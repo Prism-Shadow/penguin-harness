@@ -7,7 +7,7 @@
  * Every key and every value list comes from the shared UI package, which also owns the boot
  * script: the first frame and the running app then cannot disagree about a stored value.
  */
-import { ACCENT_PRESET_IDS, INITIAL_THEME_ID, isThemeId } from "@prismshadow/penguin-ui";
+import { ACCENT_PRESET_IDS, INITIAL_THEME_ID, isThemeId } from "@prismshadow/penguin-kit/themes";
 
 import {
   FONT_CJK_OPTIONS,
@@ -23,7 +23,7 @@ import {
   type FontMono,
   type TextSize,
   type ThemeAttributes,
-} from "@prismshadow/penguin-ui/boot";
+} from "@prismshadow/penguin-kit/boot";
 import type { ThemeEntry } from "./theme-entries";
 
 export type { FontCjk, FontLatin, TextSize };

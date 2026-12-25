@@ -170,7 +170,7 @@ before any request. The helpers decide, so a call site never does:
 - **Nothing blurs what is behind it** (owner, 2026-12-22): a menu or a bar is solid, and the page behind a
   dialog is dimmed. `packages/web/test/no-backdrop-blur.test.ts` holds it.
 - A z-index is a layer with a name, never a number: `z-sticky`, `z-raised`, `z-handle`.
-  `packages/ui/src/layers.css` lists them with what each is for. Pick by what the element is for, not by
+  `packages/kit/src/themes/layers.css` lists them with what each is for. Pick by what the element is for, not by
   what it should beat. The kit's own dialogs, sheets, menus and popovers stand at 50, outside that list:
   what you fix over the whole app and a dialog must cover takes `z-handle` or a lower layer, never
   `z-menu`.
@@ -217,7 +217,7 @@ before any request. The helpers decide, so a call site never does:
 ```sh
 node scripts/check-ui-rules.mjs          # 22 rules; each problem says what to write instead
 node scripts/check-ui-rules.mjs --fix    # px font sizes to rem, the one change it makes itself
-pnpm exec oxlint --config packages/kit/oxlint.consumers.json <the folders you changed>  # the kit's public entry only
+pnpm exec oxlint --config packages/kit/oxlint.consumers.json <the folders you changed>  # the kit's public entry only; boot, themes and credits are the themes' code
 pnpm --filter @prismshadow/penguin-web typecheck
 pnpm --filter @prismshadow/penguin-web exec vitest run <the test files for what you changed>
 ```

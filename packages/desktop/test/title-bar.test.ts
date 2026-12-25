@@ -49,7 +49,7 @@ describe("titleBarWindowOptions", () => {
       fs.readFileSync(new URL(`../../${file}`, import.meta.url), "utf8");
     const unit =
       16 *
-      Number(/--ui-space-unit: ([\d.]+)rem;/.exec(css("ui/src/themes/modern/tokens.css"))?.[1]);
+      Number(/--ui-space-unit: ([\d.]+)rem;/.exec(css("kit/src/themes/modern/tokens.css"))?.[1]);
     const row = Number(
       /--shell-row: max\(var\(--spacing\) \* (\d+), var\(--window-lights-room/.exec(
         css("web/src/window-chrome.css"),

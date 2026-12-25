@@ -10,7 +10,7 @@ import {
   fontFormat,
   sfntTables,
 } from "@prismshadow/penguin-library-auth/font-facts";
-import type { OwnFont } from "@prismshadow/penguin-ui/boot";
+import type { OwnFont } from "@prismshadow/penguin-kit/boot";
 
 export const FONT_FILE_TYPES = ".ttf,.otf,.woff2";
 

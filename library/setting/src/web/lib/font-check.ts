@@ -3,7 +3,7 @@
  * high and how wide they stand beside the theme's, whether its columns line up. The font is loaded
  * under a name of its own, measured on a canvas, and let go again.
  */
-import type { OwnFontKind } from "@prismshadow/penguin-ui/boot";
+import type { OwnFontKind } from "@prismshadow/penguin-kit/boot";
 
 /** Characters any Chinese text uses. A font that has them all is taken to have the rest. */
 export const COMMON_HAN =

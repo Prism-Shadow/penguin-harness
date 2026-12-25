@@ -22,8 +22,8 @@ import {
   Spinner,
   useFormDraft,
   useSaving,
+  toast,
 } from "@prismshadow/penguin-kit";
-import { toastSuccess } from "@prismshadow/penguin-ui";
 import {
   ChoiceSelect,
   SettingsSection,
@@ -206,7 +206,7 @@ export function ChatDefaultsSection({
       // a toast says so — the dialog stays open, so without one a successful save is silent.
       // `changed` is non-null whenever anything was actually written (the early-return above
       // guards the no-op case). A write that failed leaves the draft as typed.
-      if (changed) toastSuccess(S.common.saved);
+      if (changed) toast.success(S.common.saved);
     } catch (e) {
       toastApiError(e);
     } finally {

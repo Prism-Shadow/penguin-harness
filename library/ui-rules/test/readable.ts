@@ -4,8 +4,15 @@
  */
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { composite, contrastRatio, parseColor } from "../../../packages/ui/src/testing/color.js";
-import { analyzePack, resolveThemeValue } from "../../../packages/ui/src/testing/theme-tokens.js";
+import {
+  composite,
+  contrastRatio,
+  parseColor,
+} from "../../../packages/theme-pack/src/testing/color.js";
+import {
+  analyzePack,
+  resolveThemeValue,
+} from "../../../packages/theme-pack/src/testing/theme-tokens.js";
 import { INITIAL_THEME_ID, THEME_IDS, THEME_MODES } from "../../../packages/ui/src/tokens.js";
 import { readCss, splitTop } from "../src/read/css.js";
 import { scan, type Finding, type ScanFile, type Surface } from "../src/index.js";

@@ -1,0 +1,31 @@
+/**
+ * What Doodle says beside its values: the paper edge of a floating dock, the current place as a
+ * sticker, and its penguin riding a pencil on the start page.
+ */
+@media (forced-colors: none) {
+  :root[data-theme="doodle"] .ui-start [data-slot="brand"] [data-slot="brand-mark"] {
+    background: url("./art/pencil-penguin.webp") center / contain no-repeat;
+  }
+  :root[data-theme="doodle"] .ui-start [data-slot="brand"] [data-slot="brand-mark"] > * {
+    opacity: 0;
+  }
+}
+:root[data-theme="doodle"] .ui-shell > [data-slot="dock"] {
+  border-top: 2px solid var(--ui-line);
+  border-inline-start: 2px solid var(--ui-line);
+}
+:root[data-theme="doodle"] .ui-shell :is(a, button)[aria-current="page"]:not([data-session-id]) {
+  color: var(--ui-fg-emphasis);
+  font-weight: 700;
+}
+/* A row of the kit's sidebar takes no sticker: its current row has one fill everywhere. */
+:root[data-theme="doodle"]
+  .ui-shell:not([data-wallpaper])
+  :is(a, button)[aria-current="page"]:not([data-session-id], .pk-sidebar-menu-button) {
+  background-color: #ffffff;
+}
+:root[data-theme="doodle"].dark
+  .ui-shell:not([data-wallpaper])
+  :is(a, button)[aria-current="page"]:not([data-session-id], .pk-sidebar-menu-button) {
+  background-color: color-mix(in srgb, var(--ui-accent) 16%, #3e3546);
+}
