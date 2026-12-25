@@ -51,6 +51,7 @@ export * from "./lib/card-open";
 export * from "./lib/chat-session";
 export * from "./lib/context";
 export * from "./lib/default-models-request";
+export * from "./lib/model-settings-request";
 export * from "./lib/desktop-renderer";
 export * from "./lib/dock-panel-empty";
 export * from "./lib/failure";
@@ -71,6 +72,7 @@ export * from "./lib/project-scope";
 export * from "./lib/project-settings-location";
 export * from "./lib/project-create-location";
 export { NoProjectState } from "./components/ui/no-project-state";
+export { ListFailedLine, ListFailedState } from "./components/ui/list-failed";
 export * from "./lib/protocol-client-types";
 export * from "./lib/read-store";
 export * from "./lib/running-apps";
@@ -210,6 +212,7 @@ export type { DockPanelBodyProps, DockPanelDefinition, PanelId } from "./lib/doc
 export {
   draftUploads,
   forgetDraftUploads,
+  adoptDraftUploads,
   hasDraftUploads,
   parkDraftUploads,
 } from "./lib/draft-uploads";

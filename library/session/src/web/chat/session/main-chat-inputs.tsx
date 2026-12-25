@@ -34,6 +34,7 @@ export function useMainChatInputs() {
   const {
     sessions,
     loading: sessionsLoading,
+    listFailure,
     machineLabels,
     machinesUnreachable,
     offlineMachineIds,
@@ -94,6 +95,8 @@ export function useMainChatInputs() {
   const [modelSwitchAsk, setModelSwitchAsk] = useState<{
     to: ModelRefDto;
     shape: SwitchContextShape;
+    /** Chosen on the card of a failed request: its message goes to the model at once. */
+    resend?: boolean;
   } | null>(null);
   // The dialog stays open (its buttons busy) until the switch request answers, so a double
   // click cannot post the switch twice.
@@ -114,6 +117,7 @@ export function useMainChatInputs() {
     agentId,
     sessions,
     sessionsLoading,
+    listFailure,
     machineLabels,
     machinesUnreachable,
     offlineMachineIds,

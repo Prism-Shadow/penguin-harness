@@ -122,11 +122,14 @@ import {
   scopedValue,
   type Scoped,
 } from "../lib/project-scope";
-import { useProject } from "./project";
+import { LIST_GRACE_MS } from "../lib/read-until-listed";
+import { useProject, type ListFailure } from "./project";
 
 /** A reload this server answered nothing to is tried again after this, doubling up to the ceiling. */
 const RELOAD_RETRY_MIN_MS = 2_000;
 const RELOAD_RETRY_MAX_MS = 30_000;
+/** The same while there is no list at all: the page says so, and waits for nothing else. */
+const RELOAD_MISSING_MAX_MS = 10_000;
 /**
  * A machine that answered none of a reload's questions rests this long, doubling up to the
  * ceiling (the reload retry's shape); then ONE question probes it (see `resting`).
@@ -134,7 +137,22 @@ const RELOAD_RETRY_MAX_MS = 30_000;
 export const MACHINE_REST_MIN_MS = 2_000;
 export const MACHINE_REST_MAX_MS = 30_000;
 
+/**
+ * The conversations of this Project aren't known, because `of` could not be read: the Projects, this
+ * one's Agents, or the conversations themselves. It goes by itself once the list is there.
+ */
+export interface SessionListFailure extends ListFailure {
+  of: "projects" | "agents" | "chats";
+  /** Reads it again now; settles once that read has. */
+  retry: () => Promise<void>;
+}
+
 interface SessionsContextValue {
+  /**
+   * Why there is no list, while `loading` stays raised: the list is still missing, and nothing may
+   * call it empty. Null while it is read for the first time, and once it is there.
+   */
+  listFailure: SessionListFailure | null;
   /**
    * Loaded rows, most recently active first: the sidebar's pages (paged per Agent and Workspace
    * group) plus the rows the chat page handed in for the conversation it shows, whichever list
@@ -428,6 +446,8 @@ interface SessionsStoreState {
    */
   liveStatuses: ReadonlyMap<string, SessionStatus>;
   loading: boolean;
+  /** This server answered about none of the Agents, and there is no list yet. */
+  failure: ListFailure | null;
 
   reload: () => Promise<void>;
   loadMoreFor: (agentIds: string[], workspaceGroup?: string) => Promise<void>;
@@ -547,6 +567,8 @@ type PageAnswer = {
     hasMore: boolean;
   }>;
   answered: boolean;
+  /** What the request threw, when the whole source did not answer. */
+  cause?: unknown;
 };
 
 /**
@@ -621,6 +643,10 @@ export function createSessionsStore() {
   let reloadsInFlight = 0;
   /** Consecutive reloads this server answered nothing to (the retry backs off on it). */
   let retries = 0;
+  /** The reload booked for after one that this server answered nothing to. */
+  let retryTimer: ReturnType<typeof setTimeout> | undefined;
+  /** Since when the list of this context is missing: the start of its first reload. */
+  let missing: { context: string; since: number } | null = null;
   /**
    * Machines that answered none of a reload's questions. A reload asks a machine about EVERY
    * Agent at once, so asking a silent one again on each reload multiplies one outage by the
@@ -826,6 +852,7 @@ export function createSessionsStore() {
       workspaceLatestActiveByAgent: new Map(),
       liveStatuses: new Map(),
       loading: true,
+      failure: null,
 
       reload: async () => {
         const { projectId, agentIds, machineIds, offlineMachineIds, agentIdsByMachine } = get();
@@ -834,6 +861,10 @@ export function createSessionsStore() {
         // empty state renders. The Provider's reset step raised it and a later reload,
         // once an Agent set exists, is what clears it.
         if (!projectId || agentIds.length === 0) return;
+        clearTimeout(retryTimer);
+        const context = JSON.stringify([projectId, agentIds]);
+        if (get().loading && missing?.context !== context)
+          missing = { context, since: performance.now() };
         const g = ++gen;
         const adoptMark = adoptSeq;
         // `loading` is not raised here. It means "no list of this context yet": it starts
@@ -913,12 +944,18 @@ export function createSessionsStore() {
               source,
             );
             return wanted.map((w, i) => oneAnswer(w, source, res.results[i]));
-          } catch {
+          } catch (cause) {
             // The whole SOURCE failed to answer — this server mid-swap, a connection held to
             // a server that is not serving, the network. Nothing is applied for it below,
             // which is the point: an empty result standing in for a failure replaces rows
             // that are perfectly alive (see oneAnswer).
-            return wanted.map((w) => ({ agentId: w.agentId, source, pages: [], answered: false }));
+            return wanted.map((w) => ({
+              agentId: w.agentId,
+              source,
+              pages: [],
+              answered: false,
+              cause,
+            }));
           }
         };
         // Superseded, or asked for a Project the list has since left: the Provider's context
@@ -1188,15 +1225,19 @@ export function createSessionsStore() {
             // Said out loud, and asked again on a timer: a page that opened during a swap or
             // a hiccup used to sit on the skeleton until some event happened to fire.
             const reasons = [...unanswered].map((agentId) => `${agentId}: no answer`);
-            const delay = Math.min(RELOAD_RETRY_MAX_MS, RELOAD_RETRY_MIN_MS * 2 ** retries);
+            const most = get().loading ? RELOAD_MISSING_MAX_MS : RELOAD_RETRY_MAX_MS;
+            const delay = Math.min(most, RELOAD_RETRY_MIN_MS * 2 ** retries);
             retries += 1;
             console.warn(
               `[sessions] this server answered for none of the Agents (${reasons.join("; ")}); ` +
                 `the list on screen is kept and asked again in ${delay} ms`,
             );
-            setTimeout(() => {
-              if (g === gen) void get().reload();
-            }, delay);
+            // Booked whatever else moves the list meanwhile (a conversation just made adds its
+            // row): the next reload, whoever asks for it, takes this one's place.
+            retryTimer = setTimeout(() => void get().reload(), delay);
+            // With no list to keep, the wait is said once it has outlasted a hiccup.
+            if (missing?.context === context && performance.now() - missing.since >= LIST_GRACE_MS)
+              set({ failure: { cause: here.find((r) => r.cause !== undefined)?.cause } });
             return;
           }
           retries = 0;
@@ -1206,7 +1247,8 @@ export function createSessionsStore() {
             set({ listRound: get().listRound + 1 });
             return;
           }
-          set({ loading: false });
+          missing = null;
+          set({ loading: false, failure: null });
           const there = (
             await Promise.all(machineSources.map(([source, wanted]) => ask(source, wanted)))
           ).flat();
@@ -1228,7 +1270,10 @@ export function createSessionsStore() {
           // flag exactly as it was — false with rows on screen, which is still true of them;
           // true with none, because none were fetched and saying otherwise is what paints an
           // empty state over a list that was merely unreadable this round.
-          if (g === gen && applied) set({ loading: false });
+          if (g === gen && applied) {
+            missing = null;
+            set({ loading: false, failure: null });
+          }
         }
       },
 
@@ -1823,6 +1868,7 @@ type ListedState = Pick<
   | "workspaceLatestByAgent"
   | "workspaceLatestActiveByAgent"
   | "loading"
+  | "failure"
 >;
 
 /** What the list holds for a Project it has not been read for yet: nothing, and still loading. */
@@ -1834,6 +1880,7 @@ const NOTHING_LISTED: ListedState = {
   workspaceLatestByAgent: new Map(),
   workspaceLatestActiveByAgent: new Map(),
   loading: true,
+  failure: null,
 };
 
 /**
@@ -1856,7 +1903,16 @@ export function SessionsProvider({
   userEvents: readonly UserEventHandler[];
   children: ReactNode;
 }) {
-  const { currentProject, agents, projectsLoading, agentsLoading } = useProject();
+  const {
+    currentProject,
+    agents,
+    projectsLoading,
+    projectsFailure,
+    reloadProjects,
+    agentsLoading,
+    agentsFailure,
+    reloadAgents,
+  } = useProject();
   const projectId = currentProject?.projectId ?? null;
   /** Whether this window's own content is on screen: what the machines' reads below wait for. */
   const shown = useLocalShown();
@@ -2007,6 +2063,7 @@ export function SessionsProvider({
             // an unrelated reloadAgents() — same agent set, fired after every completed turn
             // — from flapping the app-wide flag.
             loading: true,
+            failure: null,
           }
         : {}),
     });
@@ -2080,17 +2137,36 @@ export function SessionsProvider({
   // loading, never the previous Project's rows (their Agents paired with the new Project).
   const listed = sessionsListFor(state, projectId);
   const { pageState, countsByAgent } = listed;
+  // Read and found empty: the Agent list settled with no Agent in it — a Project that has none,
+  // or no Project at all (whose Agent list settles empty too, state/project.tsx). A list of
+  // Projects or Agents that could not be read is not this: nobody knows what is in it.
+  const unread = projectsFailure !== null || agentsFailure !== null;
+  const listedEmpty = !agentsLoading && !unread && agents.length === 0;
+  const { failure } = listed;
+  const listFailure = useMemo<SessionListFailure | null>(() => {
+    const of = (
+      what: SessionListFailure["of"],
+      { cause }: ListFailure,
+      read: () => Promise<void>,
+    ) => ({
+      of: what,
+      cause,
+      retry: () => read().catch(() => undefined),
+    });
+    if (projectsFailure !== null) return of("projects", projectsFailure, reloadProjects);
+    if (agentsFailure !== null) return of("agents", agentsFailure, reloadAgents);
+    return failure === null ? null : of("chats", failure, store.getState().reload);
+  }, [projectsFailure, reloadProjects, agentsFailure, reloadAgents, failure, store]);
   // This window's own content is on screen once this list is — or once there is no list to
-  // wait for (no Project, or one with no Agents) — and the remote reads may start.
+  // wait for (no Project, or one with no Agents, or a list that could not be read) — and the
+  // remote reads may start.
   const nothingToList =
-    (!projectsLoading && projectId === null) || (!agentsLoading && agents.length === 0);
+    listFailure !== null ||
+    (!projectsLoading && projectId === null) ||
+    (!agentsLoading && agents.length === 0);
   useEffect(() => {
     if (!listed.loading || nothingToList) noteLocalShown();
   }, [listed.loading, nothingToList]);
-  // Read and found empty: the Agent list settled with no Agent in it — a Project that has none,
-  // or no Project at all (whose Agent list settles empty too, state/project.tsx). A Project list
-  // that could not be read is not this: its Agent list never settles, and it stays loading.
-  const listedEmpty = !agentsLoading && agents.length === 0;
   const { machineIds } = state;
 
   const sources = useMemo<(string | null)[]>(() => [null, ...machineIds], [machineIds]);
@@ -2191,6 +2267,7 @@ export function SessionsProvider({
       // Agents, no read is ever made, so the store's flag would otherwise stay up for good and
       // every surface waiting on it would show its skeleton forever.
       loading: listed.loading && !listedEmpty,
+      listFailure,
       machinesUnreachable: unreachable.length > 0,
       offlineMachineIds: unreachable,
       disconnectedMachineIds: state.offlineMachineIds,
@@ -2210,6 +2287,7 @@ export function SessionsProvider({
     state,
     listed,
     listedEmpty,
+    listFailure,
     byAgent,
     machineLabels,
     isLoadedFor,

@@ -25,6 +25,7 @@ import { createStore } from "zustand/vanilla";
 import {
   DRAFT_SESSION_ID,
   forgetDraftUploads,
+  hasDraftUploads,
   parkDraftUploads,
   randomHex,
   subscribeAccountApplied,
@@ -157,7 +158,8 @@ export function useDraftSessions(
 const randomDraftId = (): string => `draft-${randomHex(8)}`;
 
 /**
- * Moves the ACTIVE new-chat draft into the parked list when it holds typed text;
+ * Moves the ACTIVE new-chat draft into the parked list when it holds typed text (with `files`,
+ * also when it holds files alone: something else is about to fill the slot);
  * returns the new entry's id, or null when there was nothing worth parking. The active
  * slot keeps only the model carry-over (mirroring discardDraft on a successful send).
  * Dispatches DRAFT_FLUSH_EVENT first so a mounted draft page's debounce-pending
@@ -173,6 +175,7 @@ export function parkActiveDraft(
   userId: string,
   projectId: string,
   storage?: DraftStorage,
+  { files = false }: { files?: boolean } = {},
 ): string | null {
   if (!storage && typeof window !== "undefined") {
     window.dispatchEvent(new Event(DRAFT_FLUSH_EVENT));
@@ -181,7 +184,8 @@ export function parkActiveDraft(
   // A defaulted parameter only evaluates `localStorage` when the argument is undefined,
   // which never happens outside a browser (tests always inject a storage).
   const draft = loadDraft(activeKey, storage);
-  if (!draft.text || draft.text.trim() === "") return null;
+  const written = draft.text !== undefined && draft.text.trim() !== "";
+  if (!written && !(files && hasDraftUploads(userId, projectId))) return null;
   if (draft.aiPrefill) {
     if (draft.modelRef) saveDraft(activeKey, { modelRef: draft.modelRef }, storage);
     else clearDraft(activeKey, storage);

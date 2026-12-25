@@ -2297,6 +2297,27 @@ describe("approvals and events", () => {
     expect(gaveUp.gaveUp).toBe(true); // not waiting -> no countdown, no controls
   });
 
+  it("a page opened in the middle of a wait for the next attempt counts what is left of it", () => {
+    const failedAt = Date.parse("2026-07-05T00:00:10.000Z");
+    const wait = requestEnd("retryable", { errorMessage: "quota", retryInMs: 90_000 });
+    const opened = (after: number) => {
+      const m = createStreamModel();
+      // The page's clock is an hour behind the server's.
+      const here = failedAt + after - 3_600_000;
+      pushMessages(
+        m,
+        [userText("go"), at(wait, "2026-07-05T00:00:10.000Z")],
+        here,
+        failedAt + after,
+      );
+      const item = items(m).find((i) => i.kind === "reconnect") as ReconnectItem;
+      return item.arrivedAtMs! + item.plannedDelayMs! - here;
+    };
+    expect(opened(74_000)).toBe(16_000);
+    expect(opened(0)).toBe(90_000);
+    expect(opened(200_000)).toBe(0);
+  });
+
   it("a new Task closes the previous Task's dangling retry notice (server died in the backoff window, no abort in the Trace)", () => {
     const m = createStreamModel();
     pushMessage(m, userText("go"));
@@ -2723,6 +2744,7 @@ describe("Task segmentation and stats triggering", () => {
           "assistant_text",
           "task_stats",
         ]);
+        expect(items(m)[1]).toMatchObject({ sentAgainAtMs: Date.parse(retry[0]!.timestamp) });
         const [first, second] = items(m).filter((i) => i.kind === "task_stats") as TaskStatsItem[];
         expect(first!.stats!.tokensDelta).toBe(300);
         expect(first!.stats!.elapsedDeltaMs).toBe(4_000);

@@ -16,6 +16,7 @@ import type { StagedThinkingSwitch } from "@prismshadow/penguin-web/internal-hub
 import { sessionModelPickerDisabled, sessionRowStale, switchContextShape } from "../model-switch";
 
 import type { useMainChatComposer } from "./main-chat-composer";
+import { useResendOnSwitch } from "./use-resend-on-switch";
 
 /** Exact consecutive main ChatPage statements 148..158; called once, in original order. */
 export function useMainChatControls(scope: ReturnType<typeof useMainChatComposer>) {
@@ -35,6 +36,8 @@ export function useMainChatControls(scope: ReturnType<typeof useMainChatComposer
     syncHealedSessionId,
     applySessionRow,
     applyTurnThinkingLevel,
+    onRetry,
+    refusedForFolder,
   } = scope;
 
   // The Sandbox card was saved: the open Session's view (switch, presets) is read again, so the
@@ -56,7 +59,7 @@ export function useMainChatControls(scope: ReturnType<typeof useMainChatComposer
   // the compaction itself runs asynchronously, so a true here means "started", not
   // "finished" — the outcome only shows up on the stream (see the staged-switch watcher).
   // false means the server refused it (409 while a task runs / nothing to compact / …) and
-  // the reason has already been surfaced as a toast.
+  // the reason has already been said: in a toast, or by the line for a folder that is gone.
   const runCompaction = useCallback(async (): Promise<boolean> => {
     if (!selected) return false;
     try {
@@ -65,10 +68,12 @@ export function useMainChatControls(scope: ReturnType<typeof useMainChatComposer
       await syncHealedSessionId(selected.sessionId, res.sessionId);
       return true;
     } catch (e) {
-      toastApiError(e, { modelId: selected.modelId });
+      if (!refusedForFolder(e)) {
+        toastApiError(e, { provider: selected.provider, modelId: selected.modelId });
+      }
       return false;
     }
-  }, [selected, syncHealedSessionId]);
+  }, [selected, syncHealedSessionId, refusedForFolder]);
 
   // The composer's /compact command: unchanged behavior (fire it, errors land as a toast).
   const onCompact = useCallback(async () => {
@@ -175,7 +180,7 @@ export function useMainChatControls(scope: ReturnType<typeof useMainChatComposer
   // context on the current model before moving on, or — right after a compaction or a switch,
   // when there is nothing to compact — continue on the picked model from what is already held.
   const onPickSessionModel = useCallback(
-    (ref: ModelRefDto) => {
+    (ref: ModelRefDto, resend = false) => {
       if (!selected || sameModelRef(ref, selected)) return;
       if (sessionModelPickerDisabled(stream.taskState)) return;
       // Read at pick time: the model's items mutate in place. The live tail decides, behind
@@ -185,10 +190,12 @@ export function useMainChatControls(scope: ReturnType<typeof useMainChatComposer
         selected,
         models,
       );
-      setModelSwitchAsk({ to: ref, shape });
+      setModelSwitchAsk({ to: ref, shape, resend });
     },
     [selected, stream.taskState, stream.prefixItems, stream.model, models],
   );
+
+  const resendOn = useResendOnSwitch(selected?.sessionId ?? null, stream, onRetry);
 
   // The dialog's confirm. 202 = the switch is streaming: the compaction row (or, right after a
   // compaction, the model-change marker alone) carries it from here, and the effect below moves
@@ -208,6 +215,7 @@ export function useMainChatControls(scope: ReturnType<typeof useMainChatComposer
         provider: ask.to.provider,
         modelId: ask.to.modelId,
       });
+      if (ask.resend) resendOn(ask.to);
       if ("session" in res) {
         applySessionRow(res.session);
         toastSuccess(S.chat.modelSwitchInSessionApplied(to));
@@ -224,7 +232,9 @@ export function useMainChatControls(scope: ReturnType<typeof useMainChatComposer
     } catch (e) {
       // The codes that take a model name are about the model the Session is on (its loader's
       // missing credential); a refusal of the target names it in its own message.
-      toastApiError(e, { modelId: selected.modelId });
+      if (!refusedForFolder(e)) {
+        toastApiError(e, { provider: selected.provider, modelId: selected.modelId });
+      }
     } finally {
       setModelSwitchPosting(false);
       setModelSwitchAsk(null);
@@ -236,6 +246,8 @@ export function useMainChatControls(scope: ReturnType<typeof useMainChatComposer
     modelDisplay,
     applySessionRow,
     syncHealedSessionId,
+    resendOn,
+    refusedForFolder,
   ]);
 
   // The Session row (model badge, context window, window notice, header price) follows the

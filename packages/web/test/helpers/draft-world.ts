@@ -129,7 +129,8 @@ let projectModels: ModelsResponse = MODELS;
  * the test settles); `models` its model table ({@link MODELS} by default); `role` the signed-in
  * user's role in it (owner by default). `plugins` is the plugin library and the hook packages the
  * Agent starts with; without it the plugin routes are not there. `account` is the signed-in
- * user's preferences as GET /api/me/prefs answers them (none by default). `extra` answers what
+ * user's preferences as GET /api/me/prefs answers them (none by default). `agents` answers the list
+ * of Agents in this world's place, or passes with undefined. `extra` answers what
  * this world does not (another surface's routes, on any server), or passes with undefined.
  */
 export function draftWorld(
@@ -141,6 +142,7 @@ export function draftWorld(
     role?: ProjectRole;
     plugins?: { library: PluginItem[]; hooks: string[] };
     account?: UiPrefs;
+    agents?: () => Response | undefined;
     extra?: (request: FetchRequest) => Response | Promise<Response> | undefined;
   } = {},
 ): DraftWorld {
@@ -225,6 +227,8 @@ export function draftWorld(
     }
     if (path === `${project}/models`) return json(projectModels);
     if (path === `${project}/agents` && method === "GET") {
+      const answered = options.agents?.();
+      if (answered !== undefined) return answered;
       return json({
         agents: [
           {
@@ -401,11 +405,11 @@ export async function mountDraft() {
  * Mounts `element` inside the same frame — the Project, machines and Session-list providers, under
  * the sign-in gate — for a surface that reads the Project's connected machines.
  */
-export async function mountInWorld(element: ReturnType<typeof h>) {
+export async function mountInWorld(element: ReturnType<typeof h>, path = "/") {
   const router = createMemoryRouter(
     [
       {
-        path: "/",
+        path: "*",
         element: h(
           SignedIn,
           null,
@@ -413,7 +417,7 @@ export async function mountInWorld(element: ReturnType<typeof h>) {
         ),
       },
     ],
-    { initialEntries: ["/"] },
+    { initialEntries: [path] },
   );
   vi.stubGlobal("matchMedia", unmatchedQuery);
   await mount(h(LocaleProvider, null, h(AuthProvider, null, h(RouterProvider, { router }))));

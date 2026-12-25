@@ -21,8 +21,14 @@ import {
 } from "@prismshadow/penguin-web/internal";
 import { CreateProjectDialog } from "./project-dialogs/create-project-dialog";
 export function ProjectSwitcher() {
-  const { projects, noProjects, currentProject, setCurrentProjectId, reloadProjects } =
-    useProject();
+  const {
+    projects,
+    projectsFailure,
+    noProjects,
+    currentProject,
+    setCurrentProjectId,
+    reloadProjects,
+  } = useProject();
   const [projectOpen, setProjectOpen] = useState(false);
   const [createProjectOpen, setCreateProjectOpen] = useState(false);
   const openSettings = useOpenProjectSettings();
@@ -40,7 +46,9 @@ export function ProjectSwitcher() {
                 ? projectDisplayName(currentProject)
                 : noProjects
                   ? S.project.none
-                  : S.common.loading
+                  : projectsFailure !== null
+                    ? S.project.switcher
+                    : S.common.loading
             }
             onClick={() => setProjectOpen(!projectOpen)}
           />
