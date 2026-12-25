@@ -154,6 +154,8 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
       const sending = startSend(sent, at);
       try {
         const res = await request(key);
+        // A word being composed belongs to the box as it is: the message leaves it after that.
+        await composed(sent.box);
         lastTaken.current = { id, mark: sendingMark(sent, at) };
         discardSessionDraft(sent);
         sending.end({ sessionId: id, attachments: sent.attachments });

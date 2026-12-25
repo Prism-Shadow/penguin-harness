@@ -11,6 +11,8 @@
  * - Given a subagent's box, and "google it" typed or pasted over "go" before "go" has gone, it stays.
  * - Given the run ends as "go" is steered into it, so that it goes out again as a message, the same.
  * - Given the same words pasted over themselves, they stay; given a key that changes nothing, they go.
+ * - Given a word is composed as the message is taken, or as one is taken back, the box changes once
+ *   that word is confirmed.
  * - Given a queued message is taken back and another conversation opened before it comes, it is in
  *   the box of its own conversation, once: opened again before or after that, or loaded again.
  * - Given two messages with a clip each are taken back and both come while another conversation is
@@ -35,6 +37,7 @@ import { S } from "@prismshadow/penguin-web/internal";
 import { ADMIN_ME } from "@prismshadow/penguin-web/test-helpers/admin-settings";
 import {
   click,
+  compose,
   pasteOver,
   run,
   type,
@@ -191,6 +194,49 @@ it.each<[string, string, Answer, string]>([
   await later(400);
   expect(box().value).toBe(left);
   expect(loadDraft(keyOf("a")).text ?? "").toBe(left);
+});
+
+it("a message taken while a word is composed behind it leaves once the word is confirmed", async () => {
+  draftWorld();
+  steered = [];
+  saveDraft(keyOf("a"), { text: "看日志" });
+  await mountInWorld(h(Page));
+  await waitFor(() => document.querySelector("textarea")?.value === "看日志", 40);
+  await enter();
+  await waitFor(() => steered.length === 1, 40);
+  const seen: string[] = [];
+  const after = async () => {
+    if (seen.length === 0) await run(() => answer("queued"));
+    await later(300);
+    seen.push(box().value);
+  };
+  box().focus();
+  await compose(box(), 3, ["z", "zai", "再看"], { after });
+  // Anything written into the box now would break the composition off.
+  expect(seen).toEqual(["看日志z", "看日志zai", "看日志再看"]);
+  await later(400);
+  expect(box().value).toBe("再看");
+  await unmountAll();
+  expect(loadDraft(keyOf("a")).text).toBe("再看");
+});
+
+it("a message taken back while a word is composed comes once that word is confirmed", async () => {
+  draftWorld();
+  saveDraft(keyOf("a"), { text: "看" });
+  await mountInWorld(h(Page));
+  await waitFor(() => document.querySelector("textarea")?.value === "看", 40);
+  await click(document.querySelector(`button[aria-label="${S.chat.recallQueued}"]`)!);
+  const seen: string[] = [];
+  const after = async () => {
+    if (seen.length === 0) await run(() => takenBack({ text: QUEUED.text, images: [], files: [] }));
+    await later(300);
+    seen.push(box().value);
+  };
+  box().focus();
+  await compose(box(), 1, ["c", "chao", "潮汐"], { after });
+  expect(seen).toEqual(["看c", "看chao", "看潮汐"]);
+  await later(400);
+  expect(box().value).toBe("the queued one\n看潮汐");
 });
 
 it.each(["opened again after", "opened again before", "loaded again"])(
