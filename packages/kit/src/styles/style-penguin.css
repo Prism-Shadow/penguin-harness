@@ -995,12 +995,16 @@
 
   /* MARK: Command */
   .pk-command {
-    @apply bg-popover text-popover-foreground rounded-xl! p-1;
+    @apply bg-popover text-popover-foreground p-1;
+  }
+
+  .pk-command:not(.pk-command-variant-plain) {
+    @apply rounded-xl!;
   }
 
   /* Inside a panel that has its own surface: no ground, corner or padding, as tall as what it holds. */
   .pk-command-variant-plain {
-    @apply h-auto rounded-none! bg-transparent p-0;
+    @apply h-auto bg-transparent p-0;
   }
 
   /* The command palette (and the model selector dialog) is opened many times a day: it and its
