@@ -24,8 +24,9 @@ import {
   FieldLabel,
   Input,
   Spinner,
+  useFormDraft,
+  useGuardedClose,
 } from "@prismshadow/penguin-kit";
-import { useFormDraft, useGuardedClose } from "@prismshadow/penguin-ui";
 import * as api from "./api";
 import { apiErrorText, toastApiError } from "@prismshadow/penguin-web-plugin";
 import { S } from "./strings";
