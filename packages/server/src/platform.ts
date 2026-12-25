@@ -99,6 +99,7 @@ import { MessagingBindingsRepo } from "@prismshadow/penguin-library-messaging/re
 import { MessagingConversationsRepo } from "@prismshadow/penguin-library-messaging/repos/messaging-conversations";
 import { OrgCacheRepo } from "@prismshadow/penguin-library-organization/organizations";
 import { ErrorsRepo } from "@prismshadow/penguin-library-observability/repos/errors";
+import { HarnessStatusRoutes } from "./http/routes/harness-status.js";
 import { BrowserErrorRoutes } from "./http/routes/browser-errors.js";
 import { AgentStateStore } from "@prismshadow/penguin-library-session/runtime/agent-state";
 import { SessionSources } from "@prismshadow/penguin-library-session/runtime/session-sources";
@@ -116,6 +117,7 @@ import { WorkspaceFilesService } from "@prismshadow/penguin-library-workspace/wo
 import { RevealService } from "./services/reveal-path.js";
 import { ProjectAccess } from "@prismshadow/penguin-library-project/access";
 import { ProjectNotifierProvider } from "./services/project-events.js";
+import { SystemStatusService } from "./services/system-status.js";
 import { ProjectRuns, ProjectServiceProvider } from "./services/project-service.js";
 import { AuthServiceProvider, InitialProjectProvisioner } from "./auth/service.js";
 import { AdminService } from "@prismshadow/penguin-library-auth/admin-service";
