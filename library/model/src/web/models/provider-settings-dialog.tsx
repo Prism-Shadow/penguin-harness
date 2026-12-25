@@ -78,7 +78,7 @@ import {
   focusFirstInvalid,
 } from "@prismshadow/penguin-web/internal";
 import { protocolPathForModel } from "./protocol-path";
-import { ProtocolSuffixMenu } from "./protocol-suffix";
+import { ProtocolSuffixMenu, useSuffixAlign } from "./protocol-suffix";
 import {
   DEFAULT_CUSTOM_CLIENT_TYPE,
   detectableBaseUrl,
@@ -347,6 +347,7 @@ export function ProviderSettingsDialog({
   const [detecting, setDetecting] = useState(false);
   /** Tints the protocol suffix amber after a probe that found nothing (its words go in a toast). */
   const [detectFailed, setDetectFailed] = useState(false);
+  const suffixAlign = useSuffixAlign();
   const [saving, setSaving] = useState(false);
   /** Run counter: a manual pick or an edited URL supersedes a probe still in flight. */
   const detectSeq = useRef(0);
@@ -613,7 +614,7 @@ export function ProviderSettingsDialog({
                     // A required field cannot be saved blank: empty, it asks for a URL instead.
                     placeholder={required ? S.models.baseUrlExample : S.models.baseUrlDefault}
                   />
-                  <InputGroupAddon align="inline-end">
+                  <InputGroupAddon align={suffixAlign}>
                     {fixed === undefined ? (
                       <ProtocolSuffixMenu
                         value={choice}

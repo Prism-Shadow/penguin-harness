@@ -223,7 +223,7 @@ import {
 
 import { canonicalClientType, groupKeyReaches } from "@prismshadow/penguin-core/model-connection";
 import { protocolPathForModel } from "./protocol-path";
-import { ProtocolSuffixMenu } from "./protocol-suffix";
+import { ProtocolSuffixMenu, useSuffixAlign } from "./protocol-suffix";
 import { thinkingLevelName } from "../model-picker/index";
 import {
   DEFAULT_CUSTOM_CLIENT_TYPE,
@@ -2404,6 +2404,7 @@ function AddGroupDialog({
   const { name, apiKey, baseUrl, clientType, typedIds } = form.draft;
   const [detecting, setDetecting] = useState(false);
   const [detectFailed, setDetectFailed] = useState(false);
+  const suffixAlign = useSuffixAlign();
   /** The manual path: opened by the first listing that came to nothing, then kept. */
   const [manualOpen, setManualOpen] = useState(false);
   const [testing, setTesting] = useState(false);
@@ -2773,7 +2774,7 @@ function AddGroupDialog({
                   {/* The base URL with the protocol as the field's end and Detect after it — the model dialog's idiom, so the two flows read as one. */}
                   <Field data-invalid={baseUrlError !== null || undefined}>
                     <FieldLabel htmlFor={urlId}>{S.models.baseUrl}</FieldLabel>
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-2 max-md:items-end">
                       <InputGroup>
                         <InputGroupInput
                           id={urlId}
@@ -2794,7 +2795,7 @@ function AddGroupDialog({
                           className="font-mono"
                           placeholder={S.models.baseUrlExample}
                         />
-                        <InputGroupAddon align="inline-end">
+                        <InputGroupAddon align={suffixAlign}>
                           <ProtocolSuffixMenu
                             value={clientType}
                             path={suffixLabel}
@@ -3126,6 +3127,7 @@ function ModelDialog({
    * a hit needs none, because the suffix then shows the protocol it applied.
    */
   const [detectFailed, setDetectFailed] = useState(false);
+  const suffixAlign = useSuffixAlign();
   /**
    * Monotonic run counter: each detection captures it and only the newest run may apply
    * its result — a manual protocol pick or a re-run supersedes anything still in flight.
@@ -4116,7 +4118,7 @@ function ModelDialog({
         <FieldLabel htmlFor={idFor("url")} info={S.models.baseUrlSuffixTitle}>
           {S.models.baseUrl}
         </FieldLabel>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 max-md:items-end">
           <InputGroup>
             <InputGroupInput
               id={idFor("url")}
@@ -4134,7 +4136,7 @@ function ModelDialog({
               className="font-mono"
               placeholder={baseUrlHint}
             />
-            <InputGroupAddon align="inline-end">
+            <InputGroupAddon align={suffixAlign}>
               {showProtocolPicker ? (
                 <ProtocolSuffixMenu
                   value={protocolChoice}
