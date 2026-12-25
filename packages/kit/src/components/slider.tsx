@@ -1,5 +1,6 @@
 import type * as React from "react"
 import { Slider as SliderPrimitive } from "@base-ui/react/slider"
+import { useFollowed } from "../lib/controlled"
 import { cn } from "../lib/utils"
 
 /**
@@ -26,18 +27,7 @@ const pressHandlers = {
   },
 }
 
-function Slider({
-  className,
-  defaultValue,
-  value,
-  min = 0,
-  max = 100,
-  getAriaLabel,
-  getAriaValueText,
-  "aria-valuetext": ariaValueText,
-  scrollsPage = false,
-  ...props
-}: SliderPrimitive.Root.Props & {
+function Slider(given: SliderPrimitive.Root.Props & {
   /** Names each thumb by index; defaults to the slider's own `aria-label`, numbered when there are several thumbs. */
   getAriaLabel?: (index: number) => string
   /** Each thumb's value as read aloud ("0:42 / 3:10"); `aria-valuetext` on the slider is handed to its thumb too. */
@@ -49,6 +39,18 @@ function Slider({
    */
   scrollsPage?: boolean
 }) {
+  const {
+    className,
+    defaultValue,
+    value,
+    min = 0,
+    max = 100,
+    getAriaLabel,
+    getAriaValueText,
+    "aria-valuetext": ariaValueText,
+    scrollsPage = false,
+    ...props
+  } = useFollowed(given, "value", given.min ?? 0)
   const _values = Array.isArray(value)
     ? value
     : Array.isArray(defaultValue)

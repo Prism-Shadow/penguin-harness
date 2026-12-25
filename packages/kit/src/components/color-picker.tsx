@@ -4,6 +4,7 @@ import * as React from "react"
 import { Radio as RadioPrimitive } from "@base-ui/react/radio"
 import { RadioGroup as RadioGroupPrimitive } from "@base-ui/react/radio-group"
 import { Slider as SliderPrimitive } from "@base-ui/react/slider"
+import { useShown } from "../lib/controlled"
 import { cn } from "../lib/utils"
 
 import { useKitStrings } from "./kit-provider"
@@ -103,7 +104,7 @@ function ColorPicker({
   children?: React.ReactNode
 }) {
   const [inner, setInner] = React.useState(() => normalizeHex(defaultValue) ?? "#000000")
-  const current = value !== undefined ? (normalizeHex(value) ?? inner) : inner
+  const current = normalizeHex(useShown(value, inner, defaultValue)) ?? inner
   // The HSV the person is moving through. Kept apart from the hex so hue survives black, white and
   // greys (where the hex alone has no hue), and resynced when the value changes from outside.
   const [hsv, setHsvState] = React.useState<Hsv>(() => hexToHsv(current) ?? { h: 0, s: 0, v: 0 })
@@ -375,7 +376,8 @@ function ColorSwatches({
 }) {
   const picker = React.useContext(ColorPickerContext)
   const [inner, setInner] = React.useState(defaultValue ?? null)
-  const current = value !== undefined ? value : picker ? picker.value : inner
+  const own = useShown(value, inner, defaultValue ?? null)
+  const current = value === undefined && picker ? picker.value : own
   return (
     <RadioGroupPrimitive
       data-slot="color-swatches"

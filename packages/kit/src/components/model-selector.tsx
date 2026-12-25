@@ -2,6 +2,7 @@
 
 import * as React from "react"
 import { BoxIcon, ChevronDownIcon } from "lucide-react"
+import { useShown } from "../lib/controlled"
 import { useComposedRefs, useOverflowTitle } from "../lib/text"
 import { cn } from "../lib/utils"
 
@@ -47,7 +48,7 @@ function useModelSelectorState({
 }: ModelSelectorStateProps) {
   const [innerValue, setInnerValue] = React.useState(defaultValue)
   const [innerOpen, setInnerOpen] = React.useState(defaultOpen)
-  const value = valueProp ?? innerValue
+  const value = useShown(valueProp ?? undefined, innerValue, defaultValue)
   const open = openProp ?? innerOpen
   const setOpen = React.useCallback(
     (next: boolean) => {
@@ -58,7 +59,7 @@ function useModelSelectorState({
   )
   const select = React.useCallback(
     (next: string) => {
-      if (valueProp === undefined) setInnerValue(next)
+      if (valueProp == null) setInnerValue(next)
       onValueChange?.(next)
       setOpen(false)
     },

@@ -2,6 +2,7 @@
 
 import * as React from "react"
 import { XIcon } from "lucide-react"
+import { useShown } from "../lib/controlled"
 import { useSwapAnimation } from "../lib/presence"
 import { formatHotkey, isApplePlatform } from "../lib/hotkey"
 import { useComposedRefs } from "../lib/text"
@@ -61,7 +62,7 @@ function HotkeyInput({
 }) {
   const t = useKitStrings()
   const [inner, setInner] = React.useState(defaultValue ?? "")
-  const current = value !== undefined ? value : inner
+  const current = useShown(value, inner, defaultValue ?? "")
   const [recording, setRecording] = React.useState(false)
   const [held, setHeld] = React.useState<string[]>([])
   const [apple, setApple] = React.useState(false)

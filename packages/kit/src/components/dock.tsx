@@ -92,6 +92,8 @@ function Dock({
   return (
     <DockContext.Provider value={context}>
       <TabsPrimitive.Root
+        // As in Tabs: a root that began without a value never follows one.
+        key={props.value === undefined ? "own" : "given"}
         ref={composedRef}
         data-slot="dock"
         data-side={side}
