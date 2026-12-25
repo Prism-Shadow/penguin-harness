@@ -91,7 +91,7 @@ import {
   type ScheduleFilter,
 } from "./schedule-panel-state";
 
-import { refreshSchedules, useProjectSchedules } from "./schedule-store";
+import { noteSavedSchedule, refreshSchedules, useProjectSchedules } from "./schedule-store";
 import { ScheduleRow } from "./schedule-row";
 import { ScheduleSuggestions } from "./schedule-suggestions";
 import { taskTitle, toggleBody } from "./schedule-upsert";
@@ -184,13 +184,14 @@ export function SchedulePanel({
     if (!projectId) return;
     setBusy(true);
     try {
-      await api.updateSchedule(
+      const saved = await api.updateSchedule(
         projectId,
         item.agentId,
         item.name,
         toggleBody(item, !item.enabled),
         machineId,
       );
+      noteSavedSchedule(projectId, { ...saved, agentId: item.agentId }, machineId);
       toast.success(item.enabled ? S.schedule.toastDisabled : S.schedule.toastEnabled);
       await refreshSchedules(projectId, machineId);
     } catch (e) {
@@ -246,7 +247,7 @@ export function SchedulePanel({
         <ScheduleRow
           key={`${item.agentId}/${item.name}`}
           item={item}
-          here={areHere}
+          group={areHere ? "here" : "others"}
           owner={isOwner}
           busy={busy}
           onToggle={() => void toggle(item)}
@@ -383,7 +384,11 @@ export function SchedulePanel({
             ? { lockedSessionId: session.sessionId }
             : {})}
           onClose={() => setForm(null)}
-          onSaved={changed}
+          onSaved={(saved) => {
+            const agentId = form?.editing?.agentId ?? session.agentId;
+            if (projectId) noteSavedSchedule(projectId, { ...saved, agentId }, machineId);
+            changed();
+          }}
         />
       </AgentLocationContext.Provider>
 
