@@ -1,5 +1,6 @@
 /** Making a replay from a run's Trace: it leaves things out and changes nothing. */
 import { describe, expect, it } from "vitest";
+import zhSample from "./fixtures/replay/refund-bot.zh.json";
 import { missingCheck, toRecording } from "../scripts/record-evolution";
 import type { EvolveRun } from "../scripts/record-evolution";
 
@@ -193,15 +194,44 @@ describe("recording a run", () => {
     expect(() => record(trace(), { ...run, status: "running" })).toThrow("running");
   });
 
+  it("lets a program's answer come with sentences left out, and with none added", () => {
+    const said = {
+      base: "It is bot.py.\nIt copes with all.",
+      "round-2": "Better: bot.py. It is quick.\nNo dates.",
+    };
+    const bot = (top: string) => {
+      const records = trace(better().replace("Better:\n60,000.", top), version);
+      const first = records.find((r) => JSON.stringify(r).includes("Nobody has checked"))!;
+      Object.assign(first.payload, { text: "It is bot.py.\n\nNobody has checked it yet." });
+      return toRecording(run, records, "refund-bot", said);
+    };
+    expect(answers(bot("Better: bot.py.\nNo dates."))).toEqual([
+      "It is bot.py.",
+      "Better: bot.py.\nNo dates.",
+    ]);
+    for (const top of ["Better: bot.py. Really.\nNo dates.", "Fine. Better: bot.py.\nNo dates."])
+      expect(() => bot(top)).toThrow('"round-2"');
+  });
+
   it("goes onto the page only checked, and a program only with a real gain", () => {
-    expect(missingCheck("fare", undefined, undefined)).toContain("--checked");
-    expect(missingCheck("fare", "by hand", undefined)).toBeUndefined();
-    expect(missingCheck("refund-bot", "by script", undefined)).toContain("--outputs");
+    const asked = { language: "zh" as const, request: zhSample.messages[0]!.text };
+    const missing = (checked?: string, gain?: Parameters<typeof missingCheck>[2]) =>
+      missingCheck("refund-bot", checked, gain, asked);
+    expect(missing()).toContain("--checked");
+    expect(missing("by script")).toContain("--outputs");
     const gain = (...refused: string[]) => ({
       ...{ case: "refund-bot", trials: 100, left_out: 0, first: 60, final: 70, mode_off: [65] },
       ...{ hidden: { first: 8, final: 9, total: 12 }, refused },
     });
-    expect(missingCheck("refund-bot", "by script", gain())).toBeUndefined();
-    expect(missingCheck("refund-bot", "by script", gain("too few trials"))).toContain("too few");
+    expect(missing("by script", gain())).toBeUndefined();
+    expect(missing("by script", gain("too few trials"))).toContain("too few");
+  });
+
+  it("goes onto the page only when it was made with the case's present text", () => {
+    const old = {
+      language: "zh" as const,
+      request: "用 Python 写一个退票客服机器人 bot.py：100 行以内。",
+    };
+    expect(missingCheck("refund-bot", "by script", undefined, old)).toContain("present text");
   });
 });

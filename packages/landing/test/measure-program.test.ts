@@ -1,6 +1,6 @@
 /** When a program counts as really better: worked out from what the programs print. */
 import { describe, expect, it } from "vitest";
-import { hashOf, judge, runJob } from "../scripts/measure-program";
+import { hashOf, judge, runJob, sameRequest } from "../scripts/measure-program";
 import type { Outputs, Pool, Program, Trial } from "../scripts/measure-program";
 
 const program = (name: string): Program => ({ "bot.py": name });
@@ -85,6 +85,11 @@ describe("a program counts as really better", () => {
     expect(() => judge(pool(), { first, final }, outputs, [])).toThrow("not run");
     expect(() => judge(pool({ mode_off: [] }), { first, final }, outputs, [])).toThrow("mode off");
     expect(() => judge(pool(), { first, final }, outputs, pool().trials)).toThrow("no trial");
+  });
+
+  it("is not held against programs that were asked for something else", () => {
+    expect(() => sameRequest(pool(), "Write a bot.")).toThrow("another request");
+    expect(() => sameRequest(pool({ mode_off: [] }), "Write a bot.")).not.toThrow();
   });
 });
 

@@ -13,14 +13,17 @@
  * not be published as it is (a path of the machine it ran on), or its figures are not the run's,
  * the script stops; it never repairs a recording. A run that did not improve is recorded like any
  * other. It also marks where in a message an answer stands (the first one, and the better one), found
- * by comparing with the answer that was scored.
+ * by comparing with the answer that was scored. Of an answer that comes with a program the mode may
+ * have left sentences out, never added one.
  *
  * A file under `src/recordings/` is on the page, so writing one there needs `--checked`: someone
- * has compared the final answer with the case's known answer. The refund bot has no single right
+ * has compared the final answer with the case's known answer. The run also has to have been given the
+ * case's present text. The refund bot has no single right
  * answer; its recording says instead how many of the hidden conversations the delivered bot passed.
  * That count comes from `--pool` and `--outputs` (see `measure-program.ts`), and so does the reason
  * to turn a program down that is not really better than the first one.
  */
+import { createHash } from "node:crypto";
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, join, resolve, sep } from "node:path";
 import { parseArgs } from "node:util";
@@ -80,6 +83,18 @@ export interface EvolveRun {
 
 /** Cases whose result is a program: it is run on fixed trials instead of compared with one answer. */
 const PROGRAM_CASES: readonly string[] = ["refund-bot"];
+
+/** SHA-256 of the text of each case, which the page's runs have to be made with. */
+const REQUESTS: Readonly<Record<string, string>> = {
+  "refund-bot.zh": "671cf39dd77531dfe7342c764fe759736c982746fc9ddfe5c76b6caabf602b63",
+  "refund-bot.en": "2404496ad6520892758d0acc9ba4a77b4fcc8fb3dec7e49b370fc24ec233238e",
+  "settlement.zh": "e145fe9ab7bbe41e990203251c30cdcabdc84f972aa2cc2f18024889d5517923",
+  "settlement.en": "6a5afc8b6bcd95aa204acd780a5ca0393f7eaafcc6d988605bbd73f9af018d27",
+  "fare.zh": "d3b6dd7af812fb1180609d990a94795e9c68637ee2fad9d1a993121291d5581d",
+  "fare.en": "ab1a01a32e5e1902e6467fdfd3817a90944b4f728618c3a93e834b8f77d22875",
+  "day-trip.zh": "f723891b4ca7edf499a03d83d877b85d7633646de8626e7694c7bb972d73be45",
+  "day-trip.en": "02d9b67a8f458ddbdf30e6c907dc13c8771369878285ba4378341468abd8acc2",
+};
 
 /** What a public page must not carry: a home folder, an address, a key. */
 const PRIVATE = [
@@ -148,14 +163,28 @@ function totalsOf({ cases, outcome, at = 0 }: EvolveRun): number[] {
   return Object.values(totals) as number[];
 }
 
-/** Where `answer` stands in `text`, blanks aside: the agent copies it from the run's files. */
-export function placeOf(answer: string, text: string): [number, number] | undefined {
+const SENTENCE = /.+?(?:[。！？；]+|[.!?]+(?=\s|$)|$)/gu;
+const squeezed = (value: string) => value.replace(/\s+/g, "");
+
+/**
+ * Where `answer` stands in `text`, blanks aside: the agent copies it from the run's files. With
+ * `cut` it may also stand at the beginning of `text` with some of its sentences left out.
+ */
+export function placeOf(answer: string, text: string, cut = false): [number, number] | undefined {
   const places = [...text.matchAll(/\S/g)].map((m) => m.index);
-  const words = answer.replace(/\s+/g, "");
-  const from = text.replace(/\s+/g, "").indexOf(words);
-  return words === "" || from < 0
-    ? undefined
-    : [places[from]!, places[from + words.length - 1]! + 1];
+  const all = squeezed(text);
+  const words = squeezed(answer);
+  const place = (from: number, length: number): [number, number] | undefined =>
+    length > 0 && from >= 0 ? [places[from]!, places[from + length - 1]! + 1] : undefined;
+  const whole = place(all.indexOf(words), words.length);
+  if (whole || !cut) return whole;
+  let end = 0;
+  for (const sentence of answer.split("\n").flatMap((line) => line.match(SENTENCE) ?? [])) {
+    // Before a sentence that was left out a semicolon has become a full stop.
+    const said = [squeezed(sentence), squeezed(sentence).replace(/；$/, "。")];
+    if (said.some((s) => all.startsWith(s, end))) end += said[0]!.length;
+  }
+  return place(0, end);
 }
 
 /** Whether a text names this number, and not only a longer one that contains it. */
@@ -209,6 +238,7 @@ export function toRecording(
 
   // One report, or two: the better result with its scores, and later what became of the version.
   const report = messages.at(-1)!;
+  const cut = PROGRAM_CASES.includes(id);
   const scored = messages.findLast((m) => m.from === "agent" && shownTotals(m.text)) ?? report;
   for (const [what, says, is] of [
     ["scores", shownTotals(scored.text), totalsOf(run)],
@@ -225,10 +255,13 @@ export function toRecording(
     // The better answer is the one above the scores, not a copy that may stand somewhere else.
     const message =
       step === "base"
-        ? messages.find((m) => m.from === "agent" && placeOf(answers[step]!, m.text))
+        ? messages.find((m) => m.from === "agent" && placeOf(answers[step]!, m.text, cut))
         : scored;
-    const place = message && placeOf(answers[step]!, message.text);
-    if (!place) throw new Error(`the conversation does not show the answer "${step}" as it was`);
+    const place = message && placeOf(answers[step]!, message.text, cut);
+    // Below the better answer the mode's own words begin, in bold or with the card.
+    const rest = place && message !== undefined ? message.text.slice(place[1]).trim() : "";
+    if (!place || (cut && step !== "base" && !/^(\*\*|<Evolution)/.test(rest)))
+      throw new Error(`the conversation does not show the answer "${step}" as it was`);
     message.answer = place;
   }
   markStanding(run, messages, scored);
@@ -263,7 +296,11 @@ export function missingCheck(
   id: string,
   checked: string | undefined,
   gain: Gain | undefined,
+  { language, request }: Pick<EvolveRun, "language" | "request">,
 ): string | undefined {
+  const asked = createHash("sha256").update(request.trim()).digest("hex");
+  if (asked !== REQUESTS[`${id}.${language}`])
+    return `a recording on the page has to be made with the present text of "${id}"`;
   if (!checked) return "a recording on the page needs --checked: compare its final answer first";
   if (!PROGRAM_CASES.includes(id)) return undefined;
   if (!gain)
@@ -289,11 +326,11 @@ function main(): void {
   }
   const gain = pool && outputs ? measure({ pool, run: runFile, outputs }) : undefined;
   if (gain && gain.case !== id) throw new Error(`the pool is for "${gain.case}", not for "${id}"`);
+  const run = JSON.parse(readFileSync(runFile, "utf8")) as EvolveRun;
   if (resolve(out).includes(`${sep}src${sep}recordings${sep}`)) {
-    const missing = missingCheck(id, checked, gain);
+    const missing = missingCheck(id, checked, gain, run);
     if (missing) throw new Error(missing);
   }
-  const run = JSON.parse(readFileSync(runFile, "utf8")) as EvolveRun;
   const frozen = join(runFolder(runFile, run.run), "frozen");
   const answers = Object.fromEntries(
     ["base", run.best ?? "base"].map((step) => [

@@ -32,6 +32,15 @@ const FROZEN: Readonly<Record<string, string>> = {
   "refund-bot.en": "ba6df5052a98b5c4b58c4ed9c32aab0ba9d5dc454654e59c09bc105198d3edd3",
 };
 
+/**
+ * SHA-256 of the request that a pool's programs with the mode off were made for. They say nothing
+ * about a run that was asked for something else.
+ */
+const MODE_OFF_MADE_FOR: Readonly<Record<string, string>> = {
+  // The text in use until 2026-12-24, which set a limit of 100 lines.
+  "refund-bot.zh": "cf81737e8f1a85b151c7b13cb40cd880338bfcfcf541e08d8bb9554eb3a40216",
+};
+
 interface Input {
   id: string;
   command: string;
@@ -60,6 +69,7 @@ export interface Pool {
 export interface ProgramRun {
   run: string;
   language: "zh" | "en";
+  request: string;
   /** The step whose answer the person has in the end; the first answer is "base". */
   best?: string;
 }
@@ -175,6 +185,15 @@ export function judge(
   };
 }
 
+/** Refuses to hold a run against programs that were made for another request. */
+export function sameRequest(
+  { case: id, lang, mode_off }: Pick<Pool, "case" | "lang" | "mode_off">,
+  request: string,
+): void {
+  if (mode_off.length > 0 && sha256(request.trim()) !== MODE_OFF_MADE_FOR[`${id}.${lang}`])
+    throw new Error("the pool's programs made with the mode off had another request than this run");
+}
+
 /** Where a run left what it froze: its folder lies beside its EVOLVE.json. */
 export const runFolder = (runFile: string, run: string) => join(dirname(runFile), "evolve", run);
 
@@ -197,12 +216,13 @@ function readRun(runFile: string) {
   return { run, own, programs: { first: program("base"), final: program(run.best ?? "base") } };
 }
 
-function readPool(file: string, lang: string): Pool {
+function readPool(file: string, { language: lang, request }: ProgramRun): Pool {
   const data = readFileSync(file);
   const pool = JSON.parse(data.toString("utf8")) as Pool;
   if (sha256(data) !== FROZEN[`${pool.case}.${pool.lang}`])
     throw new Error("the pool is not the one that was frozen");
   if (pool.lang !== lang) throw new Error(`the pool is "${pool.lang}", the run is "${lang}"`);
+  sameRequest(pool, request);
   return pool;
 }
 
@@ -210,7 +230,7 @@ function readPool(file: string, lang: string): Pool {
 export function measure(files: { pool: string; run: string; outputs: string }): Gain {
   const { run, own, programs } = readRun(files.run);
   const outputs = JSON.parse(readFileSync(files.outputs, "utf8")) as Outputs;
-  return judge(readPool(files.pool, run.language), programs, outputs, own);
+  return judge(readPool(files.pool, run), programs, outputs, own);
 }
 
 // ---------------------------------------------------------------- running the programs
@@ -290,7 +310,7 @@ async function main(): Promise<void> {
   if (!values.pool || !values.run) throw new Error("--pool and --run are required");
   if (what === "job") {
     const { run, programs } = readRun(values.run);
-    const pool = readPool(values.pool, run.language);
+    const pool = readPool(values.pool, run);
     const inputs = [...pool.trials, ...pool.hidden].map(({ id, command, stdin }) => ({
       id,
       command,
