@@ -3,6 +3,7 @@
 - **Date:** 2026-12-25
 - **Type:** feature
 - **Scope:** `library/log`, `core`, `library/toolchain`, `library/plugin`, `server`
+- **PR:** [#2507](https://github.com/Prism-Shadow/penguin-harness/pull/2507)
 - **Breaking:** yes — `Log.line(text)` 替换为 `Log.debug(text)`、`Log.info(text)`、`Log.warn(text)` 与 `Log.error(text)`。
 
 [English](2026-12-25-library-log.md)
