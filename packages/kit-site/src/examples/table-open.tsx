@@ -10,7 +10,7 @@ import {
   TableRowButton,
 } from "@prismshadow/penguin-kit"
 
-import { machines } from "../blocks/demo-data"
+import { machineName, machines } from "../blocks/demo-data"
 
 export default function TableOpen() {
   return (
@@ -25,9 +25,9 @@ export default function TableOpen() {
           </TableHeader>
           <TableBody>
             {Object.values(machines).map((machine) => (
-              <TableRow key={machine.name}>
+              <TableRow key={machine.address}>
                 <TableCell>
-                  <TableRowButton>{machine.name}</TableRowButton>
+                  <TableRowButton>{machineName(machine, "en")}</TableRowButton>
                 </TableCell>
                 <TableCell className="text-right tabular-nums">{machine.sessions}</TableCell>
               </TableRow>
