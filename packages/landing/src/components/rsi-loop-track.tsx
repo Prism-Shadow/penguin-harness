@@ -58,7 +58,7 @@ export function RsiLoopTrack({ lines, versions, reached }: LoopView) {
   const done = reached >= last;
   // A run marks the way it took. Without one, both ways count the same.
   const exit = (way: "up" | "stay") =>
-    done && (versions.took ?? way) === way ? WALKED : versions.took ? WAITS : AHEAD;
+    !done ? AHEAD : (versions.took ?? way) === way ? WALKED : WAITS;
   return (
     <div className="grid grid-cols-3 text-center">
       <div aria-hidden="true" className="relative col-span-full row-start-2 my-5 h-[300px]">
@@ -147,6 +147,8 @@ export function RsiLoopTrack({ lines, versions, reached }: LoopView) {
                 ))}
               </div>
             )}
+            {/* The way a run took is drawn, so it is said here. */}
+            {lines && i === last - 1 && <p className="sr-only">{lines[i]!.join(" ")}</p>}
           </li>
         ))}
       </ol>
@@ -171,7 +173,13 @@ export function RsiLoopTrack({ lines, versions, reached }: LoopView) {
         ).map(({ x, words, version, taken }) => (
           <p key={x} style={{ left: x }} className="absolute top-[68px] w-60 -translate-x-1/2">
             <span
-              className={`block text-3xl leading-10 font-semibold tracking-tight tabular-nums transition-colors duration-300 ${done && taken ? "text-brand-600 dark:text-brand-300" : ""}`}
+              className={`block text-3xl leading-10 font-semibold tracking-tight tabular-nums transition-colors duration-300 ${
+                !done || !versions.took
+                  ? ""
+                  : taken
+                    ? "text-brand-600 dark:text-brand-300"
+                    : "text-gray-500 dark:text-gray-400"
+              }`}
             >
               {version}
             </span>

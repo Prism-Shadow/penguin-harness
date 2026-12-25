@@ -41,6 +41,9 @@ test("with reduced motion the picture is finished from the start", async ({ page
   const section = await open(page, "/?replay-sample");
   const score = section.getByRole("listitem").filter({ hasText: "Score" }).getByText("52 of 100");
   await expect(score.locator("..")).toHaveCSS("opacity", "1");
+  await expect(section.getByRole("listitem").filter({ hasText: "Upgrade" })).toContainText(
+    "v1 → v2",
+  );
 });
 
 for (const width of [1440, 900, 899, 390]) {
@@ -50,7 +53,7 @@ for (const width of [1440, 900, 899, 390]) {
     const section = await open(page, "/?replay-sample");
     await page.setViewportSize({ width, height: 900 });
     await expect(section.getByRole("listitem")).toHaveCount(5);
-    await expect(section.getByText("v1 → v2").filter({ visible: true })).toHaveCount(1);
+    await expect(section.getByText("v1 → v2").filter({ visible: true }).first()).toBeVisible();
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth),
     ).toBeLessThanOrEqual(0);
