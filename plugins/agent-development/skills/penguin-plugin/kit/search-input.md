@@ -37,7 +37,7 @@ export default function SearchInputPlain() {
   const [query, setQuery] = React.useState("")
   const shown = pages.filter((page) => page.toLowerCase().includes(query.toLowerCase()))
   return (
-    <div className="w-full max-w-xs overflow-hidden rounded-xl border bg-popover">
+    <div className="w-full max-w-xs">
       <div className="border-b">
         <SearchInput variant="plain" size="lg" value={query} onValueChange={setQuery} placeholder="Search settings…" aria-label="Search settings" />
       </div>
