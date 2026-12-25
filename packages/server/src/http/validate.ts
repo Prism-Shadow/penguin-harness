@@ -17,8 +17,8 @@ import type {
   SessionListOrder,
   SessionListPaging,
 } from "../services/session-service.js";
-import { ADOPTED_AT_HEADER, listingViewOf } from "../runtime/session-sources.js";
-import type { ListingView } from "../runtime/session-sources.js";
+import { ADOPTED_AT_HEADER, listingViewOf } from "@prismshadow/penguin-library-session/runtime/session-sources";
+import type { ListingView } from "@prismshadow/penguin-library-session/listing";
 
 export {
   badRequest,

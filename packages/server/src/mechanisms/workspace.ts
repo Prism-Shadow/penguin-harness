@@ -14,3 +14,9 @@ export { WorkspaceFiles } from "@prismshadow/penguin-library-workspace/contract"
 export abstract class FileReveal {
   abstract reveal(filePath: string): Promise<void>;
 }
+
+/** PullRequests: the mechanism PullRequestService implements. */
+@Interface("@prismshadow/penguin-server#PullRequests")
+export abstract class PullRequests {
+  abstract forWorkspace(workspace: string): Promise<WorkspacePullRequest | null>;
+}
