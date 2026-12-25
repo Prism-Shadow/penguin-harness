@@ -65,6 +65,7 @@
  *   node scripts/build-plugins.mjs --out <dir>         stage the prefix into <dir>
  *   node scripts/build-plugins.mjs --tarballs <dir>    copy the packed tarballs into <dir>
  */
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import fsp from "node:fs/promises";
