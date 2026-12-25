@@ -263,7 +263,7 @@ HtmlPreview
 
 Find text on a page, with a match counter and previous and next.
 
-- Exports: `FindBar`, `FindBarInput`, `FindBarControls`, `FindBarCount`, `FindBarPrevious`, `FindBarNext`, `FindBarMatchCase`, `FindBarClose`, `useFind`
+- Exports: `paintFind`, `FindBar`, `FindBarInput`, `FindBarControls`, `FindBarCount`, `FindBarPrevious`, `FindBarNext`, `FindBarMatchCase`, `FindBarClose`, `useFind`
 - Full page, every example's source inline: `/docs/components/find-bar.md` on the kit site
 
 ### Usage

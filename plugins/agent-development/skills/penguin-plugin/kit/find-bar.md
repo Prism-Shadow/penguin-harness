@@ -2,7 +2,7 @@
 
 Find text on a page, with a match counter and previous and next.
 
-Import from `@prismshadow/penguin-kit`: `FindBar`, `FindBarInput`, `FindBarControls`, `FindBarCount`, `FindBarPrevious`, `FindBarNext`, `FindBarMatchCase`, `FindBarClose`, `useFind`.
+Import from `@prismshadow/penguin-kit`: `paintFind`, `FindBar`, `FindBarInput`, `FindBarControls`, `FindBarCount`, `FindBarPrevious`, `FindBarNext`, `FindBarMatchCase`, `FindBarClose`, `useFind`.
 
 ## Props
 
