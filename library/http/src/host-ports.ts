@@ -279,12 +279,6 @@ export abstract class Paths {
   abstract root: string;
 }
 
-/** The process log; a test replaces it with a sink. */
-@Interface()
-export abstract class Log {
-  abstract line(text: string): void;
-}
-
 export type StreamControlEvent =
   /** Last-Event-ID has been evicted from the buffer: the frontend should re-fetch the history endpoint before continuing to consume this connection. */
   | { type: "resync_required" }

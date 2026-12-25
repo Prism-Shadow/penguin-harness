@@ -60,9 +60,9 @@ import type {
   Channels,
   Clock,
   Config,
-  Log,
   Paths,
 } from "@prismshadow/penguin-library-http/host-ports";
+import type { Log } from "@prismshadow/penguin-library-log";
 import type { AgentConfig } from "@prismshadow/penguin-library-agent/contract";
 import type { Traces } from "@prismshadow/penguin-library-trace";
 import type { SessionIndex } from "@prismshadow/penguin-library-session";

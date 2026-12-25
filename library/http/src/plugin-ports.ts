@@ -46,12 +46,6 @@ export abstract class PluginChannels {
   abstract peekUser(userId: string): PluginChannel | undefined;
 }
 
-/** The plugin domain's log surface: one line at a time (the server's `Log` satisfies it). */
-@Interface()
-export abstract class PluginLog {
-  abstract line(text: string): void;
-}
-
 /** The plugin domain's clock (the server's `Clock` satisfies it). */
 @Interface()
 export abstract class PluginClock {

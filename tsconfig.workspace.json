@@ -19,6 +19,7 @@
       "@prismshadow/penguin-library-db/*": ["${configDir}/../../library/db/src/*"],
       "@prismshadow/penguin-library-http": ["${configDir}/../../library/http/src/index.ts"],
       "@prismshadow/penguin-library-http/*": ["${configDir}/../../library/http/src/*"],
+      "@prismshadow/penguin-library-log": ["${configDir}/../../library/log/src/index.ts"],
       "@prismshadow/penguin-library-machine": ["${configDir}/../../library/machine/src/index.ts"],
       "@prismshadow/penguin-library-machine/*": ["${configDir}/../../library/machine/src/*"],
       "@prismshadow/penguin-library-messaging": [

@@ -31,6 +31,7 @@
   },
   "dependencies": {
     "@prismshadow/penguin-core": "workspace:*",
+    "@prismshadow/penguin-library-log": "workspace:*",
     "@prismshadow/penguin-library-plugin": "workspace:*"
   },
   "devDependencies": {

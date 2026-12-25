@@ -67,6 +67,7 @@
       "@prismshadow/penguin-web/internal-hub": ["../web/src/internal-hub.ts"],
       "@prismshadow/penguin-library-auth/web": ["../../library/auth/src/web/index.ts"],
       "@prismshadow/penguin-library-auth/web/*": ["../../library/auth/src/web/*"],
+      "@prismshadow/penguin-library-log": ["../../library/log/src/index.ts"],
       "@prismshadow/penguin-library-session/contract": ["../../library/session/dist/contract.d.ts"]
     }
   },

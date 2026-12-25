@@ -38,7 +38,8 @@ import { STATE_FILE, isGitEntry, isLeftOut, VAULT_BASENAME } from "./agent-vocab
 import { AppDataImport } from "./agent-app-data.js";
 import { isZip, unpackAgentZip } from "./agent-zip.js";
 import type { AgentPackage, Snapshots } from "./contract.js";
-import type { SnapshotClock, SnapshotLog, SnapshotPaths } from "./ports.js";
+import type { Log } from "@prismshadow/penguin-library-log";
+import type { SnapshotClock, SnapshotPaths } from "./ports.js";
 import { overTemplate } from "./partial-config.js";
 
 /** The State folders an export may leave out (see the agent domain library's agent-export). */
@@ -119,7 +120,7 @@ async function assertLinksStayInside(stateDir: string): Promise<void> {
 @Component()
 export class SnapshotService implements Snapshots {
   @Use() private readonly paths!: SnapshotPaths;
-  @Use() private readonly log!: SnapshotLog;
+  @Use() private readonly log!: Log;
   @Use() private readonly clock!: SnapshotClock;
   private get root(): string {
     return this.paths.root;

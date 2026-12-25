@@ -14,7 +14,7 @@
  */
 import { Interface, Module, Provide, Use } from "@prismshadow/penguin-core/kernel";
 import type { ClassCtx, Opaque, Slot } from "@prismshadow/penguin-core/kernel";
-import type { IdSuggestLog } from "./ports.js";
+import type { Log } from "@prismshadow/penguin-library-log";
 
 /** The data half of a kind: its name as a create dialog sends it, and who may ask. */
 export interface SemanticIdKindData {
@@ -57,7 +57,7 @@ const KIND_NAME = /^[a-z][a-z0-9_]{0,31}$/;
 
 @Module()
 export class SemanticIdModule {
-  @Use() private readonly log!: IdSuggestLog;
+  @Use() private readonly log!: Log;
   @Provide() semanticIdKinds!: SemanticIdKinds;
   setup({ contributions }: ClassCtx) {
     const byName = new Map<string, ContributedIdKind>();

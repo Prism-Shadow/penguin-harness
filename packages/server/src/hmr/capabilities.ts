@@ -31,11 +31,11 @@ import {
   Config,
   Db,
   HmrControl,
-  Log,
   Paths,
   Proxy,
   ResourceGroups,
 } from "@prismshadow/penguin-library-http/host-ports";
+import { ConsoleLog, Log } from "@prismshadow/penguin-library-log";
 import type { ChannelHub, Channel } from "@prismshadow/penguin-library-session/runtime/channel";
 import type { ProxySettings } from "../net/proxy.js";
 import type { HmrHost, Hmr as HmrControlOf } from "@prismshadow/penguin-hmr";
@@ -422,7 +422,7 @@ export function claimHmrCapabilities(resources: Resources): HmrClaim {
  * Runtime* providers below are the compile-time proof that the claimed objects still
  * satisfy the published classes.
  */
-export { Channels, Clock, Config, Db, HmrControl, Log, Paths, Proxy, ResourceGroups };
+export { Channels, Clock, Config, ConsoleLog, Db, HmrControl, Log, Paths, Proxy, ResourceGroups };
 
 /** One SSE channel (the class in runtime/channel.ts satisfies this). */
 export type ChannelApi = Pick<
@@ -589,14 +589,6 @@ export class RuntimeResourceGroups {
   constructor(private readonly adoptable: (group: string) => boolean) {}
   setup() {
     this.resourceGroups = { adoptable: this.adoptable };
-  }
-}
-
-/** The process log; a test replaces it with a sink. */
-@Component()
-export class ConsoleLog implements Log {
-  line(text: string): void {
-    console.log(text);
   }
 }
 
