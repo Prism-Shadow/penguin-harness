@@ -2689,24 +2689,21 @@ export const en: Strings = {
     notFoundTitle: "Agent not found",
     openFailedTitle: "Couldn’t open this Agent",
     tabOverview: "Overview",
-    tabPrompt: "System Prompt",
+    tabPrompt: "Instructions",
     tabMemory: "Memory",
     tabRuntime: "Runtime",
     tabTools: "Tools",
     tabPlugins: "Plugins",
-    tabVault: "Vault",
+    tabVault: "Keys",
     tabSchedules: "Schedules",
     /** The Schedules tab's list: a task's on/off switch and row menu, named with the task, and its last run. */
     scheduleSwitch: (name: string): string => `Run ${name} on schedule`,
     scheduleRowActions: (name: string): string => `More actions for ${name}`,
     scheduleLastFired: (when: string): string => `Last fired ${when}`,
     tabApi: "API",
-    stateDir: "State path",
-    copyStateDir: "Copy State path",
     agentsMd: "AGENTS.md",
     systemPrompt: "System prompt",
     placeholdersTitle: "Available placeholders (click to insert)",
-    insertPlaceholder: "Insert at the system prompt cursor",
     /** Order must match the default system prompt (core default-config.ts DEFAULT_SYSTEM_PROMPT). Inner tokens ({{VAULT_KEYS}} etc.) live in each feature tab's promptPlaceholders instead. */
     placeholders: [
       ["{{AGENTS_MD}}", "Injects the AGENTS.md content"],
@@ -2791,10 +2788,7 @@ export const en: Strings = {
       `After deleting ${name}, this Agent can no longer use it. New conversations apply the change immediately; existing conversations apply it when their context is next rebuilt. Other unsaved settings are not submitted.`,
     toolPermission: "Permission",
     permissionReadLabel: "Read-only",
-    permissionReadDescription: "Only reads. Auto-approved when the approval mode is read-only.",
     permissionReadWriteLabel: "Read & write",
-    permissionReadWriteDescription:
-      "Can modify things. Needs manual confirmation when the approval mode is read-only.",
     toolTimeout: "Timeout (ms)",
     toolMaxOutput: "Max output (chars)",
     toolDefaultValue: (value: number): string => `Default ${value}`,
@@ -2803,8 +2797,7 @@ export const en: Strings = {
     callDescriptionHint:
       "The model writes a one-line description of each tool call, shown while it runs. Only tools that accept a description get one.",
     mcpServers: "MCP Servers",
-    mcpDesc:
-      "Connect external MCP Servers: their tools join this Agent's toolset as mcp__<name>__<tool>. Changes in this block save immediately.",
+    mcpDesc: "Their tools join this Agent's as mcp__<name>__<tool>.",
     mcpEmpty: "No MCP Servers configured yet",
     mcpAdd: "Add MCP Server",
     mcpEditTitle: "Edit MCP Server",
@@ -2887,6 +2880,89 @@ export const en: Strings = {
     deleteConfirmOnMachine: (name: string, machine: string): string =>
       `Delete Agent "${name}" on ${machine}? Its directory there (including all Traces) will be removed recursively and cannot be recovered.`,
     deleteAgent: "Delete Agent",
+    /** The Agent's own page: a row a part, each with how it stands. */
+    home: {
+      edit: "Edit profile",
+      updateTitle: "New default configuration",
+      updateHint: (from: string | null, to: string): string =>
+        `From ${from ?? "a very early version"} to ${to}. What you changed stays as it is.`,
+      update: "Update",
+      updated: "Default configuration updated",
+      keptParts: (parts: string): string => `Left as you changed them: ${parts}`,
+      /** The Instructions row: how much its AGENTS.md says. */
+      instructionsHint: (lines: number): string =>
+        lines === 0
+          ? "AGENTS.md is empty"
+          : `AGENTS.md, ${lines} ${lines === 1 ? "line" : "lines"}`,
+      toolsHint: (n: number, mcp: number): string =>
+        `${n} built-in${mcp > 0 ? `, ${mcp} MCP` : ""}`,
+      pluginsHint: (p: number | undefined, s: number, h: number, w: number, u: number): string =>
+        [
+          !p ? "" : `${p} ${p === 1 ? "plugin" : "plugins"}`,
+          s > 0 ? `${s} ${s === 1 ? "Skill" : "Skills"}` : "",
+          h > 0 ? `${h} ${h === 1 ? "hook package" : "hook packages"}` : "",
+          w > 0 ? `${w} ${w === 1 ? "workbench" : "workbenches"}` : "",
+          u > 0 ? `${u} ${u === 1 ? "update" : "updates"}` : "",
+        ]
+          .filter(Boolean)
+          .join(", ") || (p === undefined ? "" : "None"),
+      appsHint: (n: number): string => `${n} ${n === 1 ? "system app" : "system apps"}`,
+      /** The two rows in a card too narrow for the whole of it. */
+      pluginsShort: (p: number, u: number): string =>
+        `${p} ${p === 1 ? "plugin" : "plugins"}${u > 0 ? `, ${u} ${u === 1 ? "update" : "updates"}` : ""}`,
+      turnsShort: (turns: number | undefined): string =>
+        turns === undefined || turns < 0 ? "No turn limit" : `Up to ${turns} turns`,
+      limitsHint: (thinking: string | undefined, turns: number | undefined): string =>
+        [
+          thinking ? `Thinking level ${thinking}` : "",
+          turns === undefined || turns < 0 ? "no turn limit" : `up to ${turns} turns a task`,
+        ]
+          .filter(Boolean)
+          .join(", "),
+      memoryHint: (n: number): string => (n === 0 ? "None" : `${n}`),
+      off: "Off",
+      keysHint: (n: number): string => (n === 0 ? "None" : `${n}`),
+      schedulesHint: (n: number): string => (n === 0 ? "None" : `${n}`),
+      on: "On",
+      allConversations: "All conversations",
+      moreConversations: "Show more",
+      conversations: "Conversations",
+      noConversations: "No conversations yet",
+      cost: "Cost",
+      costHint: (days: number, n: number): string => `${n} requests in the last ${days} days`,
+      advancedHolds: "Author, export, restore",
+      authorHint: "The Agent list can group by author",
+      exportTitle: (v: number): string => `Export this Agent (version ${v})`,
+      exportHint: "One zip that can be imported elsewhere",
+      replaceTitle: "Replace from a file",
+      replaceHint: "Conversations, keys and API keys stay; a backup is made first",
+      replace: "Choose file…",
+      folder: "Folder",
+      copyFolder: "Copy path",
+      copyId: "Copy id",
+      toolsFootnote:
+        "With the approval mode “Read-only”, a read-only tool runs at once and a read-write one asks first.",
+      builtinTools: "Built-in tools",
+      noTools: "No built-in tools",
+      toolLimits: (ms: number | undefined, max: number | undefined): string | undefined =>
+        [
+          ms === undefined ? "" : ms < 0 ? "No time limit" : `Up to ${ms / 1000} s`,
+          max === undefined ? "" : max < 0 ? "any output" : `up to ${max} characters of output`,
+        ]
+          .filter(Boolean)
+          .join(", ") || undefined,
+      toolEdit: "Limits and description…",
+      task: "Each task",
+      agentsMdLabel: "How this Agent should work",
+      systemPromptLabel:
+        "The template the model gets; placeholders are filled when a conversation starts",
+      systemPromptHolds: "The template and its placeholders",
+      placeholders: "Placeholders",
+      reset: "Restore the default configuration",
+      resetHint:
+        "Prompts, tools, runtime and MCP servers go back to the defaults. This can’t be undone",
+      resetAction: "Restore…",
+    },
     /** A list row's menu of its other actions (settings, usage, export, delete). */
     actionsFor: (name: string) => `More actions for ${name}`,
     newAgent: "New Agent",
@@ -2928,8 +3004,6 @@ export const en: Strings = {
       `${total.toLocaleString("en-US")} ${total === 1 ? "item" : "items"} removed`,
     deleteRetryOnRestart: (error: string): string =>
       `${error}. The rest is removed when the server next starts.`,
-    stateTitle: "Agent State",
-    stateVersion: "Agent State version",
     transferDesc:
       "Export… packs the Agent into a zip. Replace from file… replaces its Agent State from an exported file; its conversations, vault and API keys stay, and a backup snapshot is written first.",
     exportOpen: "Export…",
@@ -2997,21 +3071,15 @@ export const en: Strings = {
     resetConfigConfirmBody:
       "This overwrites the Agent's existing configuration with the current defaults: the custom system prompt, tool list, model/compaction settings and MCP servers are all replaced, keeping only name, description and author. Like a skill update this cannot be undone. Continue?",
     resetConfigDone: "Configuration restored to the current defaults",
-    kernelTitle: "Kernel",
-    kernelLegacy: "predates kernel versioning",
     kernelOutdatedHint: "New default configuration",
-    kernelUpToDate: "Up to date",
-    kernelUpdateTitle: "Update kernel",
-    kernelCurrent: "current",
-    kernelLatest: "latest",
-    kernelUpdateAction: "Update kernel",
+    kernelUpdateTitle: "Update the default configuration",
+    kernelUpdateAction: "Update",
     kernelUpdateConfirmBody:
-      "Settings tabs you have not customized will be updated to the current built-in defaults; a tab you have edited stays unchanged in full and is listed in the result. Name, description, author, the State version and MCP servers are unaffected. Continue?",
+      "The parts you haven’t changed move to the current defaults. The parts you changed stay as they are and are listed in the result. Name, description, author, version and MCP servers are not affected.",
     kernelUpdateDone: (version: string, advanced: number): string =>
       advanced > 0
-        ? `Kernel updated to ${version}; ${advanced} tab(s) now follow the new defaults`
-        : `Kernel updated to ${version}; every tab was already current or kept as customized`,
-    kernelUpdateKeptIntro: "Kept whole because customized:",
+        ? `Default configuration updated to ${version}; ${advanced} part(s) changed`
+        : `Default configuration updated to ${version}; every part was current or kept as you changed it`,
     kernelListSeparator: ", ",
     apiEnable: "Enable API access",
     apiEnableHint:
@@ -4771,7 +4839,7 @@ export const en: Strings = {
     uninstallConfirmBody: (plugin: string, agent: string, withMcp: boolean): string =>
       `Remove ${plugin} from ${agent}? Its installed skill and hook files (local edits included)${withMcp ? " and its MCP servers" : ""} will be deleted.`,
     mcpNeedsSetup: (keys: string[]): string => `Needs setup: ${keys.join(", ")}`,
-    mcpSetUpWhere: "set it in the Vault tab",
+    mcpSetUpWhere: "set it under Keys",
     mcpSetUpByOwner: "the Project owner sets it",
     mcpSignIn: "Sign-in (OAuth) required — not available in this version",
     mcpRunsCommand: (command: string): string =>

@@ -2770,7 +2770,7 @@ export const zh = {
     } satisfies Record<AgentAuthor, string>,
     /** A group header's count. */
     agentCount: (n: number): string => `${n} 个 Agent`,
-    /** The Overview tab's author select: its label, its options and what the "?" beside it says. */
+    /** The author select under Advanced: its label, its options and what the "?" beside it says. */
     authorLabel: "作者",
     authors: { user: "用户", agent: "Agent", company: "公司模式" } satisfies Record<
       AgentAuthor,
@@ -2879,24 +2879,21 @@ export const zh = {
     notFoundTitle: "找不到这个 Agent",
     openFailedTitle: "无法打开这个 Agent",
     tabOverview: "概览",
-    tabPrompt: "系统提示词",
+    tabPrompt: "指令",
     tabMemory: "记忆",
     tabRuntime: "运行参数",
     tabTools: "工具",
     tabPlugins: "插件",
-    tabVault: "密钥保险柜",
+    tabVault: "密钥",
     tabSchedules: "定时任务",
     /** The Schedules tab's list: a task's on/off switch and row menu, named with the task, and its last run. */
     scheduleSwitch: (name: string): string => `按计划运行 ${name}`,
     scheduleRowActions: (name: string): string => `${name} 的更多操作`,
     scheduleLastFired: (when: string): string => `上次触发 ${when}`,
     tabApi: "API",
-    stateDir: "State 路径",
-    copyStateDir: "复制 State 路径",
     agentsMd: "AGENTS.md",
     systemPrompt: "系统提示词",
     placeholdersTitle: "可用占位符（点击插入）",
-    insertPlaceholder: "插入到系统提示词光标处",
     /** Order must match the default system prompt (core default-config.ts DEFAULT_SYSTEM_PROMPT). Inner tokens ({{VAULT_KEYS}} 等) live in each feature tab's promptPlaceholders instead. */
     placeholders: [
       ["{{AGENTS_MD}}", "注入 AGENTS.md 内容"],
@@ -2964,9 +2961,7 @@ export const zh = {
       `删除「${name}」后，此 Agent 将无法使用该工具。新会话立即采用，已有会话在下一次重建上下文后采用。其他未保存的设置不会一并提交。`,
     toolPermission: "权限",
     permissionReadLabel: "只读",
-    permissionReadDescription: "仅读取。审批模式为「只读」时自动放行，无需确认。",
     permissionReadWriteLabel: "可读写",
-    permissionReadWriteDescription: "可修改。审批模式为「只读」时需人工确认。",
     toolTimeout: "超时（毫秒）",
     toolMaxOutput: "最大输出（字符）",
     toolDefaultValue: (value: number): string => `默认 ${value}`,
@@ -2974,8 +2969,7 @@ export const zh = {
     toolCallDescriptionUnsupported: "这个工具不带说明参数",
     callDescriptionHint: "模型为每次工具调用写一句说明，在运行时显示。仅支持带说明参数的工具。",
     mcpServers: "MCP Server",
-    mcpDesc:
-      "连接外部 MCP Server：其工具以 mcp__<name>__<tool> 并入本 Agent 的工具列表。此区块的改动即时保存。",
+    mcpDesc: "它们的工具以 mcp__<name>__<tool> 加入这个 Agent 的工具列表。",
     mcpEmpty: "尚未配置 MCP Server",
     mcpAdd: "添加 MCP Server",
     mcpEditTitle: "编辑 MCP Server",
@@ -3114,9 +3108,83 @@ export const zh = {
     /** A removal that stopped short: the operating system's reason, and when the rest goes. */
     deleteRetryOnRestart: (error: string): string =>
       `${error}。其余文件会在服务端下次启动时再删除。`,
-    /** Agent State section: the State version with the export / replace actions, plus the copyable State path. */
-    stateTitle: "Agent State",
-    stateVersion: "Agent State 版本",
+    /** The Agent's own page: a row a part, each with how it stands. */
+    home: {
+      edit: "编辑资料",
+      updateTitle: "默认配置有新版本",
+      updateHint: (from: string | null, to: string): string =>
+        `${from ?? "很早的版本"} 更新到 ${to}；你改过的部分保持不变。`,
+      update: "更新",
+      updated: "默认配置已更新",
+      keptParts: (parts: string): string => `你改过的部分没有变：${parts}`,
+      /** The Instructions row: how much its AGENTS.md says. */
+      instructionsHint: (lines: number): string =>
+        lines === 0 ? "AGENTS.md 是空的" : `AGENTS.md，${lines} 行`,
+      toolsHint: (n: number, mcp: number): string =>
+        `${n} 个内置${mcp > 0 ? `，${mcp} 个 MCP` : ""}`,
+      pluginsHint: (p: number | undefined, s: number, h: number, w: number, u: number): string =>
+        [
+          !p ? "" : `${p} 个插件`,
+          s > 0 ? `${s} 个技能` : "",
+          h > 0 ? `${h} 个钩子包` : "",
+          w > 0 ? `${w} 个工作台` : "",
+          u > 0 ? `${u} 个更新` : "",
+        ]
+          .filter(Boolean)
+          .join("、") || (p === undefined ? "" : "还没有"),
+      appsHint: (n: number): string => `${n} 个系统应用`,
+      /** The two rows in a card too narrow for the whole of it. */
+      pluginsShort: (p: number, u: number): string => `${p} 个插件${u > 0 ? `，${u} 个更新` : ""}`,
+      turnsShort: (turns: number | undefined): string =>
+        turns === undefined || turns < 0 ? "轮数不限" : `最多 ${turns} 轮`,
+      limitsHint: (thinking: string | undefined, turns: number | undefined): string =>
+        [
+          thinking ? `思考等级 ${thinking}` : "",
+          turns === undefined || turns < 0 ? "轮数不限" : `单次任务最多 ${turns} 轮`,
+        ]
+          .filter(Boolean)
+          .join("，"),
+      memoryHint: (n: number): string => (n === 0 ? "还没有" : `${n} 条`),
+      off: "已关闭",
+      keysHint: (n: number): string => (n === 0 ? "还没有" : `${n} 个`),
+      schedulesHint: (n: number): string => (n === 0 ? "还没有" : `${n} 个`),
+      on: "已开启",
+      allConversations: "全部对话",
+      moreConversations: "显示更多",
+      conversations: "对话",
+      noConversations: "还没有对话",
+      cost: "费用",
+      costHint: (days: number, n: number): string => `近 ${days} 天 ${n} 次请求`,
+      advancedHolds: "作者、导出、还原",
+      authorHint: "Agent 列表可以按作者分组",
+      exportTitle: (v: number): string => `导出这个 Agent（版本 ${v}）`,
+      exportHint: "存成一个 zip，可以导入到别处",
+      replaceTitle: "从文件替换",
+      replaceHint: "对话、密钥和 API 密钥保留；替换前先自动备份",
+      replace: "选择文件…",
+      folder: "文件夹",
+      copyFolder: "复制路径",
+      copyId: "复制 id",
+      toolsFootnote: "审批模式为「只读」时，只读的工具直接运行，可读写的先询问。",
+      builtinTools: "内置工具",
+      noTools: "没有内置工具",
+      toolLimits: (ms: number | undefined, max: number | undefined): string | undefined =>
+        [
+          ms === undefined ? "" : ms < 0 ? "不限时" : `最长 ${ms / 1000} 秒`,
+          max === undefined ? "" : max < 0 ? "输出不限" : `输出最多 ${max} 个字符`,
+        ]
+          .filter(Boolean)
+          .join("，") || undefined,
+      toolEdit: "限制与说明…",
+      task: "每次任务",
+      agentsMdLabel: "这个 Agent 该怎么做",
+      systemPromptLabel: "发给模型的模板，占位符在开始对话时填入",
+      systemPromptHolds: "模板和占位符",
+      placeholders: "占位符",
+      reset: "还原为默认配置",
+      resetHint: "提示词、工具、运行参数和 MCP Server 全部恢复默认，不能撤销",
+      resetAction: "还原…",
+    },
     transferDesc:
       "「导出…」把该 Agent 打成一个 zip；「从文件替换…」用导出的文件替换它的 Agent State，对话、保险柜与 API 密钥保留，替换前先写一份备份快照。",
     exportOpen: "导出…",
@@ -3188,23 +3256,15 @@ export const zh = {
     resetConfigConfirmBody:
       "此操作会用当前默认值覆盖该 Agent 的现有配置：自定义系统提示词、工具列表、模型/压缩参数与 MCP Server 全部被替换，仅保留名称、描述与作者。与 Skill 更新一样不可撤销，确认继续？",
     resetConfigDone: "配置已还原为当前默认值",
-    /** Kernel section: which defaults generation the config is based on (dates; unrelated to the optimization counter shown as stateVersion), with the update / restore actions. */
-    kernelTitle: "内核",
-    kernelLegacy: "早于内核版本机制",
     kernelOutdatedHint: "默认配置有新版本",
-    kernelUpToDate: "已是最新",
-    kernelUpdateTitle: "更新内核",
-    /** Inline labels around the outdated line's two generation values (the values themselves render dark and semibold). */
-    kernelCurrent: "当前",
-    kernelLatest: "最新",
-    kernelUpdateAction: "更新内核",
+    kernelUpdateTitle: "更新默认配置",
+    kernelUpdateAction: "更新",
     kernelUpdateConfirmBody:
-      "将把未自定义的设置页更新为当前内置默认值；改动过的设置页整页保持不变，并在结果中列出。名称、描述、作者、版本号与 MCP Server 不受影响。确认继续？",
+      "你没有改过的部分会更新到当前的默认值；改过的部分保持不变，并在结果中列出。名称、描述、作者、版本号与 MCP Server 不受影响。",
     kernelUpdateDone: (version: string, advanced: number): string =>
       advanced > 0
-        ? `内核已更新至 ${version}，${advanced} 个设置页跟进新默认`
-        : `内核已更新至 ${version}，设置页均已是当前默认或保持自定义`,
-    kernelUpdateKeptIntro: "以下设置页因自定义被整体保留：",
+        ? `默认配置已更新到 ${version}，${advanced} 个部分有变化`
+        : `默认配置已更新到 ${version}，各部分已是最新或保持你的改动`,
     kernelListSeparator: "、",
     /** The API tab: this server's switch for the Agent's public API, its approval mode, keys and examples. */
     apiEnable: "开启 API 访问",
@@ -5010,7 +5070,7 @@ export const zh = {
     /** An MCP server's marks (the detail dialog, the install flow's Agent step): icons whose hover sentence says what stands between the server and its tools. */
     mcpNeedsSetup: (keys: string[]): string => cjk`待设置：${keys.join("、")}`,
     /** Appended to the needs-setup sentence: where the values go, and who may write them. */
-    mcpSetUpWhere: "在「密钥保险柜」中填写",
+    mcpSetUpWhere: "在「密钥」中填写",
     mcpSetUpByOwner: "由 Project owner 填写",
     mcpSignIn: "需要 OAuth 登录——当前版本尚不支持",
     mcpRunsCommand: (command: string): string => cjk`Agent 会话开始时在本服务器上运行 ${command}`,

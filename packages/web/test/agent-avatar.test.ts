@@ -1,18 +1,18 @@
 // @vitest-environment jsdom
 /**
- * An Agent's own avatar in the Web App: changed in the Overview tab of its settings page, in a
- * field above the name, with the profile row's controls (the agents feature's agent-avatar-field.tsx
+ * An Agent's own avatar in the Web App: changed in the profile dialog of its page, in a field above
+ * the name, with the profile row's controls (the agents feature's agent-avatar-field.tsx
  * over the shared components/ui/avatar-picker.tsx), and drawn wherever the Agent is, looked up
  * once (lib/agent-avatar.ts) — with an organization's own picture of its employee first on
  * company surfaces (features/company/employee-avatar.tsx).
  *
- * - The page's header and the Overview's avatar field draw the Agent's default until it has a
+ * - The page's top and the dialog's avatar field draw the Agent's default until it has a
  *   picture. Change avatar decodes the picked file and opens the crop dialog; nothing is written
  *   until the crop is confirmed, and then the encoded picture is written once and the header and
  *   the field both show what was stored.
- * - The header only shows the avatar: on another tab it is still drawn, and nothing changes it.
- * - The picture saves outside the Overview's draft: a typed name stays typed and unsaved, Save and
- *   Reset answer for the name alone, and a clean form stays clean.
+ * - A part of the Agent's page neither draws the avatar nor changes it.
+ * - The picture saves outside the dialog's draft: a typed name stays typed and unsaved, Save answers
+ *   for the name alone, and a clean form stays clean and closes without a question.
  * - A machine's Agent is written through that machine, and its header shows the picture the
  *   machine serves.
  * - Cancelling the crop writes nothing.
@@ -73,7 +73,7 @@ const drawnBy = (el: Element | null): string => {
   return url.pathname + url.search;
 };
 
-/** The Overview's avatar field: the group its legend names "Avatar". */
+/** The profile dialog's avatar field: the group its legend names "Avatar". */
 const avatarField = (): HTMLFieldSetElement | null =>
   [...document.querySelectorAll("fieldset")].find(
     (set) => set.querySelector("legend")?.textContent === en.profile.avatar,
@@ -82,7 +82,7 @@ const avatarField = (): HTMLFieldSetElement | null =>
 /** What the field's preview draws. */
 const fieldAvatar = () => drawnBy(avatarField()?.querySelector("[data-agent-avatar]") ?? null);
 
-/** What the page's header draws: the one avatar outside the field, at the head of the page. */
+/** What the page's top draws: the one avatar outside the field. */
 const headerAvatar = () =>
   drawnBy(
     [...document.querySelectorAll("[data-agent-avatar]")].find((el) => !el.closest("fieldset")) ??
@@ -109,7 +109,7 @@ const AGENT_PICTURE = (rev: string, machine = "") =>
 beforeAll(() => setActiveStrings(en));
 afterAll(() => setActiveStrings(zh));
 
-describe("the Agent settings page's avatar", () => {
+describe("the avatar on an Agent's page", () => {
   beforeEach(() => {
     fakeBrowserImage({ encoded: ENCODED });
     toastStore.setState({ items: [] });
@@ -127,15 +127,19 @@ describe("the Agent settings page's avatar", () => {
     const query = new URLSearchParams({ tab });
     if (machineId !== null) query.set("machine", machineId);
     await mountAgentApp(h(AgentSettingsPage), { at: `/agents/${AGENT_ID}?${query}` });
-    await waitFor(() => document.querySelector("h1") !== null && headerAvatar() !== "none");
+    await waitFor(() => document.querySelector("h1") !== null);
+    if (tab !== "overview") return server;
+    await waitFor(() => headerAvatar() !== "none" && hasButton(en.agent.home.edit));
+    await click(button(en.agent.home.edit));
+    await waitFor(() => avatarField() !== null);
     return server;
   }
 
   /** Picks a file and confirms the crop dialog it opens. */
   async function changeAvatar() {
     await pickFile(fileInput(), new File(["x"], "me.jpg", { type: "image/jpeg" }));
-    await waitFor(() => dialogs().length === 1);
-    expect(dialogs()[0]!.textContent).toContain(en.profile.cropAvatar);
+    await waitFor(() => dialogs().length === 2);
+    expect(dialogs().at(-1)!.textContent).toContain(en.profile.cropAvatar);
     await click(inDialog(en.profile.useAvatar));
   }
 
@@ -144,36 +148,30 @@ describe("the Agent settings page's avatar", () => {
     expect(headerAvatar()).toBe("default");
     expect(fieldAvatar()).toBe("default");
     await pickFile(fileInput(), new File(["x"], "me.jpg", { type: "image/jpeg" }));
-    await waitFor(() => dialogs().length === 1);
+    await waitFor(() => dialogs().length === 2);
     expect(server.writes("/avatar")).toEqual([]);
 
     await click(inDialog(en.profile.useAvatar));
     await waitFor(() => fieldAvatar() === AGENT_PICTURE("rev1"));
     expect(headerAvatar()).toBe(AGENT_PICTURE("rev1"));
     expect(server.writes("/avatar").map((w) => w.body)).toEqual([{ avatar: ENCODED }]);
-    expect(dialogs()).toEqual([]);
+    expect(dialogs()).toHaveLength(1);
     expect(toasts()).toContain(en.common.saved);
   });
 
-  it("shows the avatar in the header on every tab, and changes it only in the Overview", async () => {
+  it("neither draws nor changes the avatar on a part", async () => {
     await openPage(null, "prompt");
-    expect(headerAvatar()).toBe("default");
+    await waitFor(() => document.querySelector("textarea") !== null);
+    expect(headerAvatar()).toBe("none");
     expect(avatarField()).toBeNull();
     expect(document.body.textContent).not.toContain(en.profile.changeAvatar);
-    expect(hasButton(en.profile.restoreDefaultOf(en.profile.avatar))).toBe(false);
-
-    await click(button(en.agent.tabOverview));
-    await waitFor(() => avatarField() !== null);
-    expect(avatarField()!.textContent).toContain(en.profile.changeAvatar);
-    expect(avatarField()!.contains(restoreButton())).toBe(true);
   });
 
-  it("saves outside the Overview's draft: a typed name stays typed, a clean form stays clean", async () => {
+  it("saves outside the dialog's draft: a typed name stays typed, a clean form stays clean", async () => {
     const server = await openPage();
     await changeAvatar();
     await waitFor(() => fieldAvatar() === AGENT_PICTURE("rev1"));
     expect(button(en.common.save).disabled).toBe(true);
-    expect(button(en.common.reset).disabled).toBe(true);
     expect(hasUnsaved()).toBe(false);
 
     await type(nameField(), "Archivist");
@@ -184,9 +182,11 @@ describe("the Agent settings page's avatar", () => {
     expect(hasUnsaved()).toBe(true);
     expect(server.writes("/config")).toEqual([]);
 
-    await click(button(en.common.reset));
-    expect(nameField().value).toBe("Helper");
-    expect(fieldAvatar()).toBe(AGENT_PICTURE("rev2"));
+    await click(inDialog(en.common.save));
+    await waitFor(() => server.writes("/config").length === 1);
+    expect(server.writes("/config")[0]!.body).toEqual({ config: { name: "Archivist" } });
+    await waitFor(() => dialogs().length === 0);
+    expect(headerAvatar()).toBe(AGENT_PICTURE("rev2"));
     expect(server.writes("/avatar")).toHaveLength(2);
   });
 
@@ -202,10 +202,10 @@ describe("the Agent settings page's avatar", () => {
   it("writes nothing when the crop is cancelled", async () => {
     const server = await openPage();
     await pickFile(fileInput(), new File(["x"], "me.jpg", { type: "image/jpeg" }));
-    await waitFor(() => dialogs().length === 1);
+    await waitFor(() => dialogs().length === 2);
     await click(inDialog(en.common.cancel));
     await settle();
-    expect(dialogs()).toEqual([]);
+    expect(dialogs()).toHaveLength(1);
     expect(server.writes("/avatar")).toEqual([]);
     expect(headerAvatar()).toBe("default");
   });
@@ -217,8 +217,8 @@ describe("the Agent settings page's avatar", () => {
     await waitFor(() => !restoreButton().disabled);
 
     await click(restoreButton());
-    expect(dialogs()).toHaveLength(1);
-    expect(dialogs()[0]!.textContent).toContain(en.profile.avatarResetConfirm);
+    expect(dialogs()).toHaveLength(2);
+    expect(dialogs().at(-1)!.textContent).toContain(en.profile.avatarResetConfirm);
     await click(inDialog(en.common.cancel));
     expect(server.writes("/avatar")).toHaveLength(1);
     expect(headerAvatar()).toBe(AGENT_PICTURE("rev1"));
@@ -249,7 +249,7 @@ describe("the Agent settings page's avatar", () => {
     await pickFile(fileInput(), new File(["x"], "notes.txt", { type: "image/png" }));
     await waitFor(() => toasts().length > 0);
     expect(toasts()).toContain(en.profile.avatarUnreadable);
-    expect(dialogs()).toEqual([]);
+    expect(dialogs()).toHaveLength(1);
     expect(server.writes("/avatar")).toEqual([]);
   });
 });

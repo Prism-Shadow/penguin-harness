@@ -1,5 +1,5 @@
 /**
- * The Runtime tab's form (agent-settings-page.tsx) as pure functions: the draft a loaded config
+ * The Runtime part's form (agent-runtime.tsx) as pure functions: the draft a loaded config
  * opens with, the value a Save would send (what dirtiness compares), the errors a draft carries,
  * and the update a Save sends.
  *
@@ -36,7 +36,7 @@ export const RUNTIME_NUMBER_FIELDS = [
 
 export type RuntimeNumberField = (typeof RUNTIME_NUMBER_FIELDS)[number];
 
-/** The Runtime tab's draft: the numbers as typed, the two menus' picks ("" = not set), the three texts. */
+/** The Runtime part's draft: the numbers as typed, the two menus' picks ("" = not set), the three texts. */
 export type RuntimeDraft = Record<RuntimeNumberField, string> & {
   thinkingLevel: string;
   mode: string;
