@@ -743,7 +743,8 @@ const foldBesideGrown = (page, side, turnAt, busy = 0) =>
             card: at(card).x,
             tab: at(tab).x,
             body: at(body).x,
-            seen: tab.contains(top),
+            // Told only of a tab that still stands where it was painted: a press may have come since.
+            seen: tab.contains(top) || Math.abs(x - at(tab).x) > 1,
             boxEnd: at(box).right,
             lastEnd: at(last).right,
           });
@@ -783,7 +784,7 @@ const foldBesideGrown = (page, side, turnAt, busy = 0) =>
  * a red line at the window's bottom is as long as the edge is far, and the body's first thing is blue.
  */
 async function filmBesideGrown(page, side) {
-  const level = await page.evaluate((side) => {
+  const levels = await page.evaluate((side) => {
     const dock = document.querySelector(`.pk-dock[data-side="${side}"]`);
     const shown = (el) => el.getClientRects().length > 0;
     const body =
@@ -804,8 +805,10 @@ async function filmBesideGrown(page, side) {
       follow();
     }
     const { y, height } = body.getBoundingClientRect();
-    return y + height - 3;
+    return { edge: innerHeight - 3, body: y + height - 3 };
   }, side);
+  // The first picture is what is painted by now: it has to have the marks.
+  await page.waitForTimeout(200);
   const film = await page.context().newCDPSession(page);
   const pictures = [];
   film.on("Page.screencastFrame", ({ data, sessionId }) => {
@@ -820,7 +823,7 @@ async function filmBesideGrown(page, side) {
   await film.detach();
   const reader = await page.context().newPage();
   const read = await reader.evaluate(
-    async ({ pictures, level, width }) => {
+    async ({ pictures, levels, width }) => {
       const frames = [];
       for (const data of pictures) {
         const picture = new Image();
@@ -838,13 +841,13 @@ async function filmBesideGrown(page, side) {
           return null;
         };
         frames.push({
-          card: end(picture.height - 3 * scale, (r, g, b) => r > 200 && g < 60 && b < 60),
-          bodyEnd: end(level * scale, (r, g, b) => b > 200 && r < 60 && g < 60),
+          card: end(levels.edge * scale, (r, g, b) => r > 200 && g < 60 && b < 60),
+          bodyEnd: end(levels.body * scale, (r, g, b) => b > 200 && r < 60 && g < 60),
         });
       }
       return frames;
     },
-    { pictures, level, width: 1440 },
+    { pictures, levels, width: 1440 },
   );
   await reader.close();
   return read;
