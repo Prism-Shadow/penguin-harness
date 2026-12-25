@@ -2,24 +2,22 @@
  * A tool call of the session's stream, as the kit's Tool (a Trace line: status mark, the tool's
  * name as a word, what the call acts on — its description, its path, its command — and its
  * duration at the row's end; opening to the parameters the row does not already say and the
- * output) with the kit's Confirmation under it while the call waits on the reader: this binds
- * the stream item, the pending-approval map and the session's callbacks to them, and holds the
+ * output): this binds the stream item and the session's callbacks to it, and holds the
  * tool-specific reading of the call's arguments for the row (its description, its target), which
- * is the app's knowledge of its tools, not the card's. What a person approves is never such a
- * label: `shownRequest` gives the Confirmation every argument whole.
+ * is the app's knowledge of its tools, not the card's. The question whether a call may run is no
+ * part of its row: it stands under the group (tool-approval.tsx).
  *
  * Duration accounting = **argument-generation segment + execution segment** (excludes time
  * spent waiting on human approval): the model streaming out arguments token by token is often
  * slower than the tool call itself, so reporting only the execution segment would badly
  * understate this step's cost. While waiting on approval, the already-settled generation
- * segment is shown; the wait itself is marked by the hourglass icon alone, since the approval
- * block below the row is always on screen and names the tool and its arguments.
+ * segment is shown; the wait itself is marked by the row's icon alone, since the question under the
+ * group is always on screen and names the tool and its arguments.
  *
  * A call from a history window may carry its output, a long argument or a child's inline image
  * folded: the card shows the preview (head, an ellipsis line, tail — inside the argument's own
  * string when an argument was folded) and fetches the whole when it is opened (elided-body.tsx),
- * then shows that instead. An approval never shows a folded value: its block reads the call the
- * pending approval carries, which the server always sends whole.
+ * then shows that instead.
  */
 import { useEffect, useMemo, useRef, type ReactElement, type ReactNode } from "react";
 import { Link } from "react-router";
@@ -27,11 +25,6 @@ import {
   Button,
   CodeBlock,
   CodeBlockContent,
-  Confirmation,
-  ConfirmationAction,
-  ConfirmationActions,
-  ConfirmationDescription,
-  ConfirmationTitle,
   cn,
   Diff,
   DiffContent,
@@ -54,8 +47,7 @@ import {
   TooltipTrigger,
   type ToolState,
 } from "@prismshadow/penguin-kit";
-import { ArrowUpRightIcon, SendToBackIcon, ShieldAlertIcon } from "lucide-react";
-import { ANSWERS, ApprovalRequest, HEAD, RequestStart } from "./approval-request";
+import { ArrowUpRightIcon, SendToBackIcon } from "lucide-react";
 import { LinkedText, findPlainWebUrls } from "./linked-text";
 import {
   DETACHED_TOOL_NOTE_PREFIX,
@@ -64,7 +56,6 @@ import {
 } from "@prismshadow/penguin-core/interfaces";
 
 import {
-  EARLY_RING,
   S,
   approvalKey,
   elidedArgumentsPreview,
@@ -73,15 +64,13 @@ import {
   routedUrl,
   stripAnsi,
   toolDisplayName,
-  useStood,
   useTheme,
 } from "@prismshadow/penguin-web/internal";
-import type { PendingApproval, ToolCallItem } from "@prismshadow/penguin-web/internal";
+import type { ToolCallItem } from "@prismshadow/penguin-web/internal";
 
 import { agentIdFromRunSubagentArgs, childRunning } from "./agent-topology";
-import { refreshApprovalKeys, useApprovalKey, useApprovalKeys } from "./approval-keys";
 import { ElidedBodyNote, hasElidedNote } from "./elided-body";
-import { Presence, usePresence } from "./presence";
+import { usePresence } from "./presence";
 import { decisionText, exitText, toolActivity, toolAwaitsReader } from "./tool-activity";
 import {
   DurationText,
@@ -412,7 +401,7 @@ function toolState(item: ToolCallItem, state: RunState): ToolState {
     if (item.outputStatus === "aborted") return "output-cancelled";
     return "output-error";
   }
-  return "output-available";
+  return state === "exited" ? "output-exited" : "output-available";
 }
 
 /** Text that may be cut, with its whole form one hover away when it differs. */
@@ -543,71 +532,20 @@ function ToolArguments({
   );
 }
 
-/** The block that asks, with the two answers and the keys that give them (approval-keys.ts). */
-function WaitingApproval({
-  asked,
-  onDecide,
-  children,
-}: {
-  /** The question itself, by its id where it has one: the same call asked again is another one. */
-  asked: string | PendingApproval;
-  onDecide: (decision: "allow" | "deny") => Promise<void>;
-  children: ReactNode;
-}) {
-  const ref = useRef<HTMLDivElement>(null);
-  const counts = useStood(ref, asked, HEAD);
-  const live = useApprovalKeys(ref);
-  const keys = { allow: useApprovalKey("allow", live), deny: useApprovalKey("deny", live) };
-  return (
-    <Confirmation
-      ref={ref}
-      state="approval-requested"
-      shortcutsLive={live}
-      className={cn("ms-6", EARLY_RING)}
-    >
-      {children}
-      <ConfirmationActions className={ANSWERS}>
-        <RequestStart card={ref} />
-        <ConfirmationAction
-          decision="deny"
-          aria-label={S.chat.deny}
-          {...keys.deny}
-          onClick={() => counts() && onDecide("deny")}
-        >
-          {S.chat.deny}
-        </ConfirmationAction>
-        <ConfirmationAction
-          decision="allow"
-          aria-label={S.chat.approve}
-          {...keys.allow}
-          onClick={() => counts() && onDecide("allow")}
-        >
-          {S.chat.approve}
-        </ConfirmationAction>
-      </ConfirmationActions>
-    </Confirmation>
-  );
-}
-
 export function SessionToolCall({ item, ctx }: { item: ToolCallItem; ctx: StreamRenderContext }) {
   const { toolAliases } = useTheme();
   // Matched by the current origin chain + toolCallId: prevents parent/child session tool_call_id collisions from lighting each other up.
   const pending = ctx.pendingApprovals.get(approvalKey(ctx.origin, item.toolCallId));
-  // Answered: the block is on its way out, and the keys go on to the next one.
-  const waits = pending !== undefined;
-  useEffect(() => {
-    if (!waits) refreshApprovalKeys();
-  }, [waits]);
 
   // Display-only, and confined to the name props below: every name-keyed decision on this card
   // (DESCRIBED_TOOLS, FILE_TOOLS, the argument previews, the subagent chip) and everywhere else in
   // the app (the tools config table, permission rules, the Trace viewer) keeps reading
   // `item.name`, so an alias can never change what a call means.
   const displayName = toolDisplayName(item.name, toolAliases);
-  const { shown } = toolRowDetails(item.name, item.argumentsText, !item.callStreaming);
-  // What is approved is what the approval itself carries: the whole call, never a history
-  // window's folded copy of it.
-  const approvalArguments = pending?.toolCall.payload.arguments ?? item.argumentsText;
+  const { shown, description } = toolRowDetails(item.name, item.argumentsText, !item.callStreaming);
+  // The subagent's own row, under this one, is named by its task: this one does not say it as well.
+  const child = item.subagent ? (item.subagentSessionId ?? "") : item.subagentPointer;
+  const line: Partial<typeof shown> = child === undefined ? shown : {};
   // Escape sequences are stripped at render time only (the stored stream/trace data keeps its
   // raw bytes): hardened child envs should no longer produce any, but historical traces and
   // force-color programs still can (#102). Memoized — the aggregated output can be large and
@@ -664,7 +602,7 @@ export function SessionToolCall({ item, ctx }: { item: ToolCallItem; ctx: Stream
   const metaRef = useRef<HTMLSpanElement>(null);
   const denied = state === "denied" ? stateLabel : undefined;
   // The mark names the state to a screen reader; who approved the call it can't say.
-  const approved = state === "done" ? decisionText(item) : undefined;
+  const approved = state === "done" || state === "exited" ? decisionText(item) : undefined;
   const note = denied ?? exitText(item) ?? (background ? S.chat.backgroundCall : undefined);
   const metaMounted = usePresence(metaRef, duration !== undefined || note !== undefined, false);
 
@@ -681,19 +619,19 @@ export function SessionToolCall({ item, ctx }: { item: ToolCallItem; ctx: Stream
           {approved !== undefined && <span className="sr-only">{approved}</span>}
           {/* What the call acts on, the part of the row that gives way: the model's line about
               it, then the path (cut in the middle, so the file name stays), whole on hover. */}
-          {shown.description !== undefined && (
+          {line.description !== undefined && (
             <ToolTarget
               data-detail="description"
               // Beside a path the description takes its own width at most, and the path the rest.
-              className={shown.target !== undefined ? "max-w-1/2 flex-initial" : undefined}
+              className={line.target !== undefined ? "max-w-1/2 flex-initial" : undefined}
             >
-              {textLabel(shown.description)}
+              {textLabel(line.description)}
             </ToolTarget>
           )}
-          {shown.target !== undefined && (
-            <ToolTarget data-detail={shown.target.key} code={shown.target.code}>
+          {line.target !== undefined && (
+            <ToolTarget data-detail={line.target.key} code={line.target.code}>
               {/* No mark in the text turns the row around, or hides in a path. */}
-              {(PATH_KEYS.has(shown.target.key) ? visibleText : textLabel)(shown.target.text)}
+              {(PATH_KEYS.has(line.target.key) ? visibleText : textLabel)(line.target.text)}
             </ToolTarget>
           )}
           {metaMounted && (
@@ -735,8 +673,8 @@ export function SessionToolCall({ item, ctx }: { item: ToolCallItem; ctx: Stream
         </ToolHeader>
         <ToolContent>
           <RequestedScope requested={row.requested}>
-            {/* While the call waits on the reader the approval block under the row shows what
-                is asked, whole: the parameters are not said twice. */}
+            {/* While the call waits on the reader its question shows what is asked, whole: the
+                parameters are not said twice. */}
             {argumentsShown && !pending && (
               <ToolArguments name={item.name} text={argumentsShown} said={said} />
             )}
@@ -770,62 +708,20 @@ export function SessionToolCall({ item, ctx }: { item: ToolCallItem; ctx: Stream
           </RequestedScope>
         </ToolContent>
       </Tool>
-      {/* Once answered, the block closes up under the row (fading on effects.fast, its height on
-          spatial.fast) instead of vanishing: the box takes the column's gap inside it, so the gap
-          closes with it. It takes no clicks while it leaves. */}
-      <Presence show={pending !== undefined} className="-mt-2" inert={pending === undefined}>
-        <div className="pt-2">
-          {pending && (
-            // What is approved is what the approval itself carries: the whole call.
-            <WaitingApproval
-              asked={pending.id ?? pending}
-              onDecide={(d) => ctx.onApprove(item.toolCallId, d, ctx.origin, pending.id)}
-            >
-              <ConfirmationTitle>{shownName}</ConfirmationTitle>
-              <ApprovalRequest
-                tool={item.name}
-                argsJson={approvalArguments}
-                outside={pending.outside}
-              />
-              {/* A command-policy rule asked, not the approval mode: the block says which one,
-                  or a person who allowed everything would not know why this call stopped. */}
-              {pending.reason?.kind === "policy" && (
-                <Tooltip>
-                  <TooltipTrigger
-                    render={
-                      <ConfirmationDescription className="flex items-center gap-1.5 [&_svg]:size-3.5 [&_svg]:shrink-0" />
-                    }
-                  >
-                    <ShieldAlertIcon aria-hidden />
-                    <span className="min-w-0">
-                      {S.chat.approvalPolicyReason[0]}
-                      <code className="font-mono">{pending.reason.rule}</code>
-                      {S.chat.approvalPolicyReason[1]}
-                    </span>
-                  </TooltipTrigger>
-                  <TooltipContent className="max-w-xs">
-                    {S.chat.approvalPolicyReasonHint}
-                  </TooltipContent>
-                </Tooltip>
-              )}
-            </WaitingApproval>
-          )}
-        </div>
-      </Presence>
       {/* A bound subagent: a shortcut row into the subagents panel, whatever the row's state. A
           child the history page named only by its pointer gets the same row; the panel reads
           its history. */}
-      {item.subagent || item.subagentPointer !== undefined ? (
+      {child !== undefined ? (
         <SessionSubagentChip
-          sessionId={item.subagent ? (item.subagentSessionId ?? "") : item.subagentPointer!}
+          sessionId={child}
           model={item.subagent ?? null}
           // Spinning while the child's own last Task is open (agent-topology.ts childRunning).
-          running={childRunning(
-            item.subagent ? (item.subagentSessionId ?? "") : item.subagentPointer!,
-            item.subagent,
-            ctx.listedSubagents,
-          )}
+          running={childRunning(child, item.subagent, ctx.listedSubagents)}
           agentId={agentIdFromRunSubagentArgs(item.argumentsText)}
+          task={
+            description ??
+            extractStringField(item.argumentsText, "prompt")?.value.trim().split("\n")[0]
+          }
           ctx={ctx}
         />
       ) : outputSessionIds.length > 0 ? (

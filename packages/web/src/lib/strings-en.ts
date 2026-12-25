@@ -5681,8 +5681,62 @@ Example: Optimize the current app's interface so complete beginners with no tech
     approvalPolicyReason: ["Confirmation required by command-policy rule ", ""] as [string, string],
     approvalPolicyReasonHint:
       "This rule of the Project's command policy asks a person every time, whatever the approval mode. Change it on the security page of the Project settings.",
-    /** Over the buttons of the approval card: a path leads out of the Session's workspace, and where to. */
+    /**
+     * The question over the approval card. `file`: before and after the file's name; `ends`: a call that
+     * stops the work it names; `other`: a plugin's or an MCP server's tool, by its name.
+     */
+    approvalAsk: {
+      tool: {
+        read_file: "Read this file?",
+        write_file: "Write this file?",
+        edit_file: "Edit this file?",
+        exec_command: "Run this command?",
+        input_command: "Follow up on this running command?",
+        run_subagent: "Start a subagent?",
+        input_subagent: "Send this subagent a message?",
+      } as Record<string, string>,
+      file: {
+        read_file: ["Read ", "?"],
+        write_file: ["Write ", "?"],
+        edit_file: ["Edit ", "?"],
+      } as Record<string, [string, string]>,
+      ends: {
+        input_command: "End this running command?",
+        input_subagent: "Stop this subagent?",
+      } as Record<string, string>,
+      other: (name: string) => `Use “${name}”?`,
+    },
+    /** The built-in tools' arguments on the approval card, by their own names. */
+    approvalArguments: {
+      file_path: "Path",
+      content: "Content",
+      old_string: "Text",
+      new_string: "Becomes",
+      replace_all: "Replace every match",
+      offset: "From line",
+      limit: "Lines to read",
+      cmd: "Command",
+      command: "Command",
+      workdir: "Runs in",
+      yield_time_ms: "Waits at most (ms)",
+      run_in_background: "In the background",
+      process_id: "Process",
+      chars: "Input",
+      kill: "End the process",
+      prompt: "Task",
+      agent_id: "Agent",
+      model_id: "Model",
+      provider: "Provider",
+      thinking_level: "Thinking level",
+      subagent_id: "Subagent",
+      abort: "Stop it",
+    } as Record<string, string>,
+    /** What such an argument says where it is yes or no. */
+    approvalAnswers: { true: "Yes", false: "No" } as Record<string, string>,
+    /** Under the question: a path leads out of the Session's workspace, and where to. */
     approvalOutside: (path: string) => `Outside the workspace: ${path}`,
+    /** The same where that is the path the card shows already. */
+    approvalOutsideNamed: "This path is outside the workspace",
     /** The same for a path that has come to lead there since the person allowed the call. */
     approvalMoved: (path: string) =>
       `Asked again: this path now leads outside the workspace, to ${path}`,
@@ -5690,13 +5744,15 @@ Example: Optimize the current app's interface so complete beginners with no tech
     approvalRepeated: (names: string) =>
       `Unusual: given more than once, only the last counts: ${names}`,
     /** Before the model's own description of a waiting call: its word, not what runs. */
-    approvalSaid: "The agent says:",
-    /** The line over the buttons when characters of the call are drawn as marks. */
+    approvalSaid: "The agent says: ",
+    /** Under the question, when characters of the call are drawn as marks. */
     approvalHidden: (count: number) =>
       count === 1
         ? "1 character here would not be seen. It is shown as a mark."
         : `${count} characters here would not be seen. They are shown as marks.`,
     approvalStart: "Starts above",
+    /** The same where the card warns of something there. */
+    approvalStartWarns: "Warning above",
     approvalNoArguments: "Called without arguments",
     /** The name of the arguments when they are no JSON object, shown as they were sent. */
     approvalRaw: "arguments, as sent",
@@ -5724,13 +5780,13 @@ Example: Optimize the current app's interface so complete beginners with no tech
       if (item?.errorCode === "max_turns") return "Stopped: reached the maximum turns per task";
       const cause =
         item?.errorCode === "user_abort"
-          ? "you stopped this run"
+          ? "You stopped this run"
           : item?.errorCode === "backoff_interrupted"
-            ? "stopped while waiting to retry"
+            ? "You stopped this run while it waited to retry"
             : item?.errorCode === "compaction_interrupted"
-              ? "stopped during compaction"
+              ? "This run stopped during compaction"
               : item?.errorCode === "server_shutdown"
-                ? "PenguinHarness was closed or restarted"
+                ? "This run stopped: PenguinHarness was closed or restarted"
                 : item?.errorCode === undefined
                   ? (item?.reason ?? "")
                   : "";
@@ -5738,15 +5794,13 @@ Example: Optimize the current app's interface so complete beginners with no tech
       const text = cause
         ? `${cause}${item?.errorMessage ? `: ${item.errorMessage}` : ""}`
         : (item?.errorMessage ?? "");
-      return `Interrupted${text ? `: ${text}` : ""}`;
+      return cause && item?.errorCode !== undefined ? text : `Stopped${text ? `: ${text}` : ""}`;
     },
     requestRetry: {
       waiting: (what, seconds, n, asks) =>
-        `${what}. ${asks}Attempt ${n} starts in ${waitOf(seconds)}.`,
-      trying: (what, n) => `${what}. Attempt ${n} is running.`,
-      retried: (what, n) => `${what}. It was sent again, as attempt ${n}.`,
-      titleRetrying: "Retrying",
-      titleRetried: "Retried",
+        `${what}. ${asks}Trying again in ${waitOf(seconds)} (attempt ${n})`,
+      trying: (what, n) => `${what}. Trying again (attempt ${n})`,
+      retried: (what, n) => `${what}. Sent again (attempt ${n})`,
       why: (cause: string, status: number | null) =>
         status === null ? cause : `${cause} (HTTP ${status})`,
       cause: (kind: string | undefined): string | null =>

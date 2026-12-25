@@ -2,6 +2,7 @@
 
 import * as React from "react"
 import {
+  CircleAlertIcon,
   CircleCheckIcon,
   CircleSlashIcon,
   CircleStopIcon,
@@ -38,7 +39,8 @@ import {
 
 /**
  * The AI SDK's tool-part states, so `state={part.state}` passes straight through, plus
- * `output-cancelled`: the person stopped this one call while it ran, and the run went on.
+ * `output-cancelled`: the person stopped this one call while it ran, and the run went on; and
+ * `output-exited`: the call did its work, but the command it ran ended with a code other than 0.
  */
 type ToolState =
   | "input-streaming"
@@ -49,6 +51,7 @@ type ToolState =
   | "output-error"
   | "output-denied"
   | "output-cancelled"
+  | "output-exited"
 
 const ToolContext = React.createContext<{
   state: ToolState
@@ -121,6 +124,8 @@ function ToolStatusIcon({ className, ref, ...props }: React.ComponentProps<"span
         return [<CircleSlashIcon key="i" />, t.toolDenied]
       case "output-cancelled":
         return [<CircleStopIcon key="i" />, t.toolCancelled]
+      case "output-exited":
+        return [<CircleAlertIcon key="i" />, t.toolExited]
       default:
         return [<CircleCheckIcon key="i" />, t.toolCompleted]
     }

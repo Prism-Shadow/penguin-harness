@@ -5027,7 +5027,7 @@
   /* The keys inside a decision button: lower than elsewhere, for a small button's height, in the
      button's own ink on every button, and dimmed like a disabled control while they answer nothing. */
   .pk-confirmation-action-key {
-    @apply -me-1 transition-opacity data-idle:opacity-40 pointer-coarse:hidden;
+    @apply -me-1 pointer-coarse:hidden;
 
     & > .pk-kbd {
       @apply h-4.5 min-w-4.5 bg-current/12 text-current;
