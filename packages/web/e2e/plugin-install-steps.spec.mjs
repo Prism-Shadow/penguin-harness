@@ -213,6 +213,23 @@ test("a batch download goes on when the market is left", async ({ page }) => {
   await login(page.request, ADMIN_ID, ADMIN_PASSWORD);
   await setAccountPrefs(page.request, { lang: "en" });
   const installed = await (await page.request.get(api + "/plugins/installed")).json();
+  // Two to pick on every system and without a network.
+  const wire = await watchSocket(page);
+  const registry = "/api/plugins/registry";
+  const real = await (await page.request.get(registry)).json();
+  const offers = ["one-letter", "two-letters"].map((name) => ({
+    name: "@example/" + name,
+    title: name,
+    version: "1.0.0",
+    description: "Sorts letters by hand.",
+    authors: [],
+    license: "MIT",
+    offline: { version: "1.0.0", library: false, modules: true },
+  }));
+  wire.answer("GET", /^\/api\/plugins\/registry(\?retry=1)?$/, {
+    status: 200,
+    body: { ...real, plugins: [...real.plugins, ...offers] },
+  });
   await page.addInitScript(() => {
     localStorage.setItem("penguin.lastProjectId", "default_project");
     const { fetch } = window;
@@ -240,9 +257,8 @@ test("a batch download goes on when the market is left", async ({ page }) => {
   await page.locator('li[data-app="system_agent/plugins"] > button').first().click();
   await page.getByRole("button", { name: /^More/ }).last().click();
   await page.getByText("Batch download", { exact: true }).click();
-  const pick = page.getByRole("button", { name: /^Batch download ./ });
-  await pick.first().click();
-  await pick.first().click();
+  for (const { title } of offers)
+    await page.getByRole("button", { name: `Batch download · ${title}`, exact: true }).click();
   await page.getByTestId("batch-download-open").click();
   await page.getByTestId("batch-install-confirm").click();
   const dock = page.getByTestId("batch-plugin-install-modal");
