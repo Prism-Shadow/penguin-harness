@@ -33,9 +33,9 @@ A goal is started as persistent by an option on the goal, beside its token budge
 
 ### Resting
 
-Background work is a command or a subagent that keeps running after the tool call that started it returned. Some background work **reports**: when it ends, its outcome arrives in the conversation by itself. Other background work is only polled: the model learns its state when it asks.
+Background work is a command or a subagent that keeps running after the tool call that started it returned. Some background work **reports**: when it ends, its outcome arrives in the conversation by itself. Other background work is only polled: the model learns its state when it asks. While a persistent goal is live, all of it reports, since the goal goes on with nobody there to tell it.
 
-A persistent goal is **resting** when the goal is live, no Task is running on its Session, and the goal is waiting for background work. The model asks for the rest: it sets the goal's status to `resting` and ends its turn. The harness then checks the request against what it knows about the Session's background work. If a command is still running, or a subagent that reports, the run ends and the goal rests; a command that would only have been polled reports from then on. If there is neither, the request is refused and the next round says why. A goal that keeps ending its turns without acting while such work is running comes to rest as well.
+A persistent goal is **resting** when the goal is live, no Task is running on its Session, and the goal is waiting for background work. The model asks for the rest: it sets the goal's status to `resting` and ends its turn. The harness then checks the request against what it knows about the Session's background work. If a command is still running, or a subagent that reports, the run ends and the goal rests. If there is neither, the request is refused and the next round says why. A goal that keeps ending its turns without acting while such work is running comes to rest as well.
 
 While a goal rests, the chat page shows that it is resting and what it is waiting for. Reloading the page shows the same.
 
@@ -43,8 +43,8 @@ While a goal rests, the chat page shows that it is resting and what it is waitin
 
 Four things wake a resting goal:
 
-- **Awaited work reports.** The report starts a Task, followed by a message from the goal that restates where things stand and names the work still running. This is a new round.
-- **Awaited work is lost.** It ended without a report, because the user stopped the subagent, for example. A new round starts, and the goal is told that the outcome is unknown.
+- **Awaited work reports.** The report starts a Task, followed by a message from the goal that restates where things stand and names the work still running. This is a new round. Work that the user stopped reports as well, as stopped.
+- **Awaited work is lost.** It is gone without a report, with the environment it ran in, for example. A new round starts, and the goal is told that the outcome is unknown.
 - **The user writes.** The message starts a Task, and the model answers it. If the awaited work is all still running when the Task ends, and the model has not withdrawn the rest or ended the goal, the goal returns to rest, and no round is counted. If some of it has ended meanwhile, the next round starts. Any other message to the Session, such as a scheduled prompt, is answered the same way without becoming an update.
 - **The deadline arrives.** One wrap-up round runs and the goal ends.
 
@@ -112,9 +112,9 @@ The host writes an ending into the record itself in two cases: when the plugin c
 
 A stop hook is told the Session's live background work: for each command or subagent, what identifies it, a label a person can read, and whether it reports. The host supplies this from its registry of running work, which is the authority on what is alive. The Trace is not: it shows that work was started, but not that it has since been lost.
 
-Work that the model started in the background, or that the user detached, reports, and so does a subagent that was still running when its foreground call stopped waiting. A command that was merely still running then is polled only, and its exit produces no report.
+Work that the model started in the background, or that the user detached, reports, and so does a subagent that was still running when its foreground call stopped waiting. Two ends are silent otherwise: that of a command that was merely still running then, which the model has to poll, and that of a subagent's round the user stops, who knows of it. While a persistent goal is live the host has both reported. The goal goes on with nobody there, and an end nobody mentions, just before the model asks to rest, would leave it resting on whatever else happens to run.
 
-**Awaited work** is the work a persistent goal rests on: every command still running on the Session, and every subagent whose round reports. A round the user started in a subagent's own conversation is the user's and does not count. The host makes awaited commands that would have ended in silence report their end. The record holds the awaited work.
+**Awaited work** is the work a persistent goal rests on: every command still running on the Session, and every subagent whose round reports. A round the user started in a subagent's own conversation is the user's and does not count. The record holds the awaited work.
 
 ### The status protocol
 
@@ -161,7 +161,7 @@ Before a Task starts on a Session whose persistent goal is resting, the host con
 | The user wrote | The user's message, then the goal's message: what the goal is waiting for, the objective, and all updates including this one | Still `resting`; no round counted |
 | The deadline arrived | The wrap-up message | Wrapping up; the last round |
 
-The message is composed when the wake happens, from the record as it is then. If the deadline has passed by the time a report or a user message arrives, the plugin answers with the wrap-up message instead.
+The message is composed when the wake happens, from the record as it is then, and a report that comes meanwhile follows it. If the deadline has passed by the time a report or a user message arrives, the plugin answers with the wrap-up message instead.
 
 A Task that answers the user during a rest ends at the stop hook like any other. With the status still `resting` and all the awaited work still running, the goal rests again. If some of it ended during the Task, with its report delivered there or without one, the next round starts, as it would have without the message.
 
@@ -193,7 +193,7 @@ Limits are checked at every step: between the requests of a running Task, at the
 
 The user's stop is an action on the goal. While a Task is running it interrupts the Task, and the stop hook ends the goal as `cancelled`. Between two Tasks of a run, as the goal comes to rest, or while it rests, there is no Task to interrupt: the goal plugin ends the goal as `cancelled` through the host-triggered flow, and no model request is made. The existing stop of a running Task has the same result on a persistent goal. Starting another goal on the Session is a stop of the goal that is live there; a start that is refused leaves that goal as it was.
 
-Ending a persistent goal, in any of the six ways, does not stop background work. It stops the goal's **own work** from reporting: commands and subagent rounds started since the goal began, and commands that report only because the goal rested on them, become polled-only work, and reports already queued from them are discarded. The work stays in the Session's background work list, where the user can read its output or stop it.
+Ending a persistent goal, in any of the six ways, does not stop background work. It stops the goal's **own work** from reporting: commands and subagent rounds started since the goal began, and commands that report only because the goal was live, become polled-only work, and reports already queued from them are discarded. The work stays in the Session's background work list, where the user can read its output or stop it.
 
 Work that was to report before the goal began is not the goal's, and neither is work started by a Task that answered somebody else's message meanwhile, such as a schedule's prompt. Once a report reaches that Task, or the user writes into it, it acts for the goal as well, and what it starts from then on is the goal's. While the goal is live, such a report wakes a rest like any other. Once the goal has ended, the report still arrives, and starts an ordinary Task.
 
@@ -221,7 +221,7 @@ A change of the Project's models or of the Agent's plugins otherwise moves an id
 - Background work from before a goal. Once the goal has ended, it reports, or waits to be polled, as it would have without the goal.
 - Goals that are not persistent: their statuses, their endings and the meaning of the user's stop.
 - Approvals and the sandbox ([PRFC-0009](./PRFC-0009-sandbox.md#summary)). Every Task of a persistent goal runs under the Session's existing policy. An approval nobody is present to answer waits as it does today, but does not hold up a Task past the goal's deadline.
-- The core's ignorance of goals. The two additions to the core are general: stop hooks learn about the Session's background work; and a host can have a named command report its end, or take back reports by since when they have been owed. The goal's state machine, messages and record stay in the goal plugin.
+- The core's ignorance of goals. The two additions to the core are general: stop hooks learn about the Session's background work; and a host can have every end of background work reported, or take back reports by since when they have been owed. The goal's state machine, messages and record stay in the goal plugin.
 
 ## Invariants
 [invariants]: #invariants
