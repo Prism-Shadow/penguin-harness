@@ -3116,6 +3116,19 @@
     height: var(--bar-field, calc(var(--spacing) * 9));
   }
 
+  /* Square, as Button's icon sizes; the icon keeps the size it has beside text. */
+  .pk-toggle-size-icon {
+    @apply shrink-0;
+    width: var(--bar-icon, calc(var(--spacing) * 8));
+    height: var(--bar-icon, calc(var(--spacing) * 8));
+  }
+
+  .pk-toggle-size-icon-sm {
+    @apply shrink-0 rounded-[min(var(--radius-md),10px)] [&_svg:not([class*='size-'])]:size-3.5;
+    width: var(--bar-icon, calc(var(--spacing) * 7));
+    height: var(--bar-icon, calc(var(--spacing) * 7));
+  }
+
   /* MARK: Toggle Group */
   .pk-toggle-group {
     @apply rounded-lg data-[size=sm]:rounded-[min(var(--radius-md),10px)];
