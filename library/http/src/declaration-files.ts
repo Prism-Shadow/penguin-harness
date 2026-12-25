@@ -45,7 +45,7 @@ const SETTLE_MS = 2000;
  * clock ticks in milliseconds or coarser, so a file written a moment ago may be written again in
  * the same tick with the same size and times; only a settled file's tree is kept.
  */
-function stampOf(fileName: string): { stamp: string; settled: boolean } | null {
+export function stampOf(fileName: string): { stamp: string; settled: boolean } | null {
   try {
     const s = statSync(fileName, { bigint: true });
     return {

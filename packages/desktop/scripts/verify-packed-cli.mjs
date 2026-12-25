@@ -28,6 +28,11 @@
  * (every `*.d.ts` among them) apply to the plugin prefix it packs, and a workbench missing a file
  * it reads at run time — a data archive, a bundled library, a declaration it compiles against —
  * fails to load or loads without it, with nothing in the build failing.
+ *
+ * An app that was packed with its workbenches compiled (scripts/prebuild-workbenches.mjs) opens each
+ * of them from that output. It has to be asked here: electron-builder changes files on their way into
+ * the app, every package.json under a node_modules among them, and an output that no longer fits is
+ * no error to a server, which then compiles while somebody waits.
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -395,6 +400,21 @@ for (const app of dirs) {
   }
   ran += 1;
   console.log(`[verify-packed-cli] ${app}: penguin --version -> ${printed}`);
+  if (fs.existsSync(path.join(app, "dist", "workbench-builds"))) {
+    const opened = spawnSync(
+      process.execPath,
+      [
+        path.resolve(pkgDir, "../../scripts/prebuild-workbenches.mjs"),
+        path.join(app, "dist", "server.js"),
+        path.join(app, "web-dist"),
+        "--check",
+      ],
+      { stdio: "inherit" },
+    );
+    if (opened.status !== 0) {
+      problems.push(`${app}: a workbench does not open from the output it was packed with.`);
+    }
+  }
   if (!gixRunnable) continue;
   const gixSmoke = spawnSync(
     process.execPath,

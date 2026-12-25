@@ -9,7 +9,7 @@
  * - Given a command policy whose switch, rule list or rule cannot be read, the Security page names
  *   each, and Save writes the policy shown in its place.
  * - Given keys this version does not know, both pages name them, and Save still waits for an edit.
- * - Given a file that reads whole, neither page has such a line and Save waits for an edit.
+ * - Given a file that reads whole, neither page has such a line, and there is nothing to save.
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { createElement as h, type ReactNode } from "react";
@@ -116,7 +116,7 @@ describe("a permission the Project's config file misspells", () => {
     await waitFor(() => server.policyPuts().length === 1);
     expect(server.policyPuts()[0]).toEqual({ enabled: true, rules: [FACTORY_RULE] });
     await waitFor(() => !notices.some(shows));
-    expect(button(en.common.save).disabled).toBe(true);
+    expect(hasButton(en.common.save)).toBe(false);
   });
 
   it("names the keys this version does not know, and leaves Save waiting", async () => {
@@ -130,7 +130,7 @@ describe("a permission the Project's config file misspells", () => {
     await unmountAll();
     await openSecurity();
     expect(shows(en.project.configUnknownKeys(["enabeld", "strictness"]))).toBe(true);
-    expect(button(en.common.save).disabled).toBe(true);
+    expect(hasButton(en.common.save)).toBe(false);
   });
 
   it("has no line, and leaves Save waiting, when the file reads whole", async () => {
@@ -143,6 +143,6 @@ describe("a permission the Project's config file misspells", () => {
     await unmountAll();
     await openSecurity();
     expect(shows("config file")).toBe(false);
-    expect(button(en.common.save).disabled).toBe(true);
+    expect(hasButton(en.common.save)).toBe(false);
   });
 });

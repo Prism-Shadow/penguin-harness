@@ -12,6 +12,9 @@
  * - Given output the desktop app was packed with, then the same app loads it, pages and all, and
  *   compiles nothing; given another source, page, page runtime, compiler or server, a reload asked
  *   for, or a damaged file (which the log names), then it is compiled.
+ * - Given the page runtime as the installed app has it, where electron-builder has shortened every
+ *   package.json, or as a push leaves it, in memory, then what the app was packed with still fits;
+ *   given a package that names other declarations, then it is compiled.
  * - Given a packed app whose page draws with the component kit, then the page's own sheet and links
  *   come along, and the kit's declarations are written for whoever edits it, on the compile thread as
  *   without one; given another kit, then it is compiled.
@@ -134,6 +137,8 @@ describe("the kept output of a Workbench", { timeout: 180_000 }, () => {
     const dir = path.join(home, "workbench-builds");
     const web = { kind: "dir" as const, dir: await webDistWithUiRuntime(home) };
     const log: string[] = [];
+    /** For each build, whether hints about its page are still to be looked for. */
+    const asks: boolean[] = [];
     async function opens(
       at: { root: string; dir: string },
       over: Partial<BuildsHost> = {},
@@ -154,6 +159,7 @@ describe("the kept output of a Workbench", { timeout: 180_000 }, () => {
       ).mock;
       const read = (await readFolderSource(at.dir, "desk"))!;
       const build = await builds.build(at.root, read.folder, read.source, [], fresh);
+      asks.push(build.hints !== undefined);
       const { said } = (await build.load()) as { said: string };
       await build.commit();
       return { said, compiled: calls.length > 0, revision: read.folder.revision };
@@ -162,6 +168,7 @@ describe("the kept output of a Workbench", { timeout: 180_000 }, () => {
       dir,
       web,
       log,
+      asks,
       codeFile,
       opens,
       packed: (at: { root: string; dir: string }) => opens(at, { packing: { into: dir } }),
@@ -237,6 +244,11 @@ export const card = <Card title="Orders" className="w-1/2 sm:w-full" />;
     expect(first).toEqual({ said: "kit", compiled: false });
     expect(await written(here, revision)).toEqual(await written(packing, revision));
     expect(await has(here, kit)).toBe(true);
+
+    // Hints are for who writes the page: an app as it was packed has none looked for, now or later.
+    await app.opens(here);
+    await app.opens(packing);
+    expect(app.asks).toEqual([true, false, false, false, true]);
 
     const thread = () => path.join(shipped, COMPILE_WORKER_FILE);
     const from = path.join(app.dir, "../by-thread");
@@ -327,6 +339,36 @@ export const card = <Card title="Orders" className="w-1/2 sm:w-full" />;
     const updated = path.join(path.dirname(app.codeFile), "updated.js");
     await fs.writeFile(updated, "v2");
     expect(await app.opens(apps[4]!, { codeFile: updated })).toMatchObject({ compiled: true });
+  });
+
+  it("fits the page runtime of the installed app, and one that was pushed into memory", async () => {
+    const apps = await Promise.all([1, 2, 3, 4].map(() => withPage("installed")));
+    const app = await desktop();
+    const types = path.join(app.web.dir, "workbench-runtime", "types", "node_modules");
+    const file = path.join(types, "@types", "react", "package.json");
+    const said = JSON.parse(await fs.readFile(file, "utf8")) as object;
+    const more = { scripts: { build: "tsc" }, keywords: ["react"], ...said };
+    await fs.writeFile(file, JSON.stringify(more, null, 2) + "\n");
+    expect(await app.packed(apps[0]!)).toMatchObject({ compiled: true });
+
+    await fs.writeFile(file, JSON.stringify(said, null, 2));
+    expect(await app.opens(apps[1]!)).toMatchObject({ said: "installed", compiled: false });
+
+    const files = new Map<string, Buffer>();
+    for (const entry of await fs.readdir(app.web.dir, { recursive: true, withFileTypes: true })) {
+      if (!entry.isFile()) continue;
+      const at = path.join(entry.parentPath, entry.name);
+      files.set(path.relative(app.web.dir, at).split(path.sep).join("/"), await fs.readFile(at));
+    }
+    const pushed = { web: () => ({ kind: "mem" as const, files }) };
+    expect(await app.opens(apps[2]!, pushed)).toMatchObject({ compiled: false });
+
+    await fs.writeFile(file, JSON.stringify({ ...said, types: "./other.d.ts" }));
+    await fs.writeFile(
+      path.join(path.dirname(file), "other.d.ts"),
+      'export * from "./index.js";\n',
+    );
+    expect(await app.opens(apps[3]!)).toMatchObject({ compiled: true });
   });
 
   it("is compiled when the packed file is damaged, and the log says so", async () => {

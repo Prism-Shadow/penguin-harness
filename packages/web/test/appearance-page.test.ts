@@ -62,7 +62,7 @@ async function open() {
   stubFetch((req) => {
     if (req.path === "/api/me") return json(ADMIN_ME);
     if (req.path === "/api/me/prefs") return json({ prefs: {} });
-    if (req.path === "/api/me/drafts") return json({ drafts: {}, states: {} });
+    if (req.path === "/api/me/drafts") return json({ drafts: {} });
     if (req.path === "/api/themes") return json({ themes: [] });
     return apiError(404, "not_found");
   });

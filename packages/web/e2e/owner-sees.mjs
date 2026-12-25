@@ -95,6 +95,11 @@ export const OWNER_SEES = [
     minutes: 0.2,
     breaks: "Dragging an edge costs more work in every frame than it should",
   },
+  {
+    spec: "scroll-cost",
+    minutes: 0.6,
+    breaks: "Scrolling a long conversation costs more work in every frame than it should",
+  },
   // What lies over what.
   {
     spec: "sticky-heads",
@@ -156,6 +161,11 @@ export const OWNER_SEES = [
     spec: "page-classes",
     minutes: 0.2,
     breaks: "An app's page keeps the layout of a narrow window in a wide one",
+  },
+  {
+    spec: "page-sheet",
+    minutes: 0.3,
+    breaks: "Headings in an app's page look printed twice; on paper a message lies over its text",
   },
   // Edges, the phone, and when something goes wrong.
   {

@@ -6,6 +6,8 @@
  *   press took the focus from nobody; a press in a field of the thing itself is the field's.
  * - A key pressed before the open menu has the focus is the menu's, and no letter in the field; a
  *   shortcut and a word being composed are left alone.
+ * - An entry that deletes runs by no key that was pressed before the menu was drawn, also when the
+ *   menu has the focus by the time the key arrives; by the next press it runs.
  * - When the menu closes (an entry's key, Escape), then the field has the focus with that press,
  *   before the menu has faded out.
  * - An entry that puts the focus somewhere itself keeps it there.
@@ -250,11 +252,17 @@ describe.each(Object.entries(KINDS))("focus around a %s", (_name, kit) => {
 
 describe.each(Object.entries(KINDS))("a %s that has no focus yet", (_name, kit) => {
   const copy = vi.fn()
+  const remove = vi.fn()
   let resized: () => void
+  /** The frames that are late; the first of them draws the menu. */
+  let frames: FrameRequestCallback[]
+  const draw = (at: number) => React.act(async () => frames.splice(0).forEach((run) => run(at)))
   beforeEach(async () => {
     copy.mockClear()
+    remove.mockClear()
     // The focus comes with a frame, and that frame is late.
-    vi.stubGlobal("requestAnimationFrame", () => 0)
+    frames = []
+    vi.stubGlobal("requestAnimationFrame", (run: FrameRequestCallback) => frames.push(run))
     const watched = new Map<Element, () => void>()
     resized = () => watched.get(menu()!)!()
     vi.stubGlobal(
@@ -283,6 +291,9 @@ describe.each(Object.entries(KINDS))("a %s that has no focus yet", (_name, kit) 
               <kit.Item hotkey="c" onClick={copy}>
                 Copy
               </kit.Item>
+              <kit.Item hotkey="backspace" variant="destructive" onClick={remove}>
+                Delete
+              </kit.Item>
             </kit.Content>
           </kit.Root>
         </>
@@ -300,6 +311,23 @@ describe.each(Object.entries(KINDS))("a %s that has no focus yet", (_name, kit) 
     expect(press.defaultPrevented).toBe(true)
     expect(copy).toHaveBeenCalledOnce()
     expect(document.activeElement).toBe(by("message"))
+  })
+
+  it("deletes nothing by a key from before it was drawn", async () => {
+    /** Pressed at `at`, on the clock of the frames. */
+    const backspace = (at: number) =>
+      Object.defineProperty(key({ key: "Backspace", code: "Backspace" }), "timeStamp", { value: at })
+    const early = backspace(10)
+    await fire(by("message"), early)
+    expect(early.defaultPrevented).toBe(true)
+    // On a busy machine the key arrives after the frame, and was pressed before it all the same.
+    await draw(30)
+    await React.act(async () => menu()!.focus())
+    await fire(menu()!, backspace(20))
+    expect(remove).not.toHaveBeenCalled()
+    expect(menu()!.hasAttribute("data-open")).toBe(true)
+    await fire(menu()!, backspace(40))
+    expect(remove).toHaveBeenCalledOnce()
   })
 
   it("runs nothing for the rest of a held key", async () => {

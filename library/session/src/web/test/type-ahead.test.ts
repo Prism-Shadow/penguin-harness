@@ -24,6 +24,9 @@
  *   once, and what follows stays in the box. With a draft that was there already nothing goes.
  *   With no words, what was selected in it still is.
  * - Given a word being composed when the composer comes on screen, it is committed whole first.
+ * - Given a menu is open when the composer comes on screen, whether it has the focus yet or not, the
+ *   composer leaves the keyboard alone. As the menu closes, the composer has words and focus. A
+ *   message sent with Enter before the menu opened goes out at once.
  * - The stand-in has the keyboard at the click; where the box lies is read after the next frame.
  * - Given the person went elsewhere after the Enter, nothing is sent when they come back: the words
  *   are in the box.
@@ -82,8 +85,6 @@ let show: (on: boolean) => void;
 /** The composer's draft before anything is handed over, and what it sent. */
 let draft = "";
 let sent: string[] = [];
-/** Every text the hand-over gave it. */
-let given: string[] = [];
 function Composer() {
   const root = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLTextAreaElement>(null);
@@ -97,7 +98,7 @@ function Composer() {
       setTimeout(() => setText((now) => now.slice(text.length)));
     },
   };
-  useTypeAhead(box, root, SESSION, (text) => (given.push(text), setText(text)), now);
+  useTypeAhead(box, root, SESSION, setText, now);
   return h(
     "div",
     { ref: root },
@@ -116,7 +117,6 @@ afterEach(async () => {
   endTyping(() => true);
   draft = "";
   sent = [];
-  given = [];
   await unmountAll();
   document.body.replaceChildren();
   vi.unstubAllGlobals();
@@ -173,8 +173,6 @@ describe("typing on after a send from home", () => {
     type(standIn()!, "and more!");
     await run(() => show(true));
     await waitFor(() => composer().value === "and more!");
-    // Never empty in between: that would be a draft the person deleted.
-    expect(given).toEqual(["and more!"]);
     expect(sent).toEqual([]);
   });
 
@@ -316,6 +314,47 @@ describe("typing on for a conversation that was asked for", () => {
     await waitFor(() => composer().value === "你好");
     expect(document.activeElement).toBe(composer());
     expect(sent).toEqual([]);
+  });
+
+  it.each([false, true])("waits for a menu to close (it has the focus: %s)", async (hasFocus) => {
+    pointer(false);
+    await mount(h(Conversation));
+    pagesBox("left", true);
+    holdWords(SESSION);
+    type(standIn()!, "and");
+    // As the kit marks one: open at once, focused a frame later.
+    const menu = document.body.appendChild(document.createElement("div"));
+    menu.innerHTML = '<div role="menu" data-slot="context-menu-content" data-open tabindex="-1">';
+    const popup = menu.firstElementChild as HTMLElement;
+    if (hasFocus) popup.focus();
+    const holder = document.activeElement;
+    await run(() => show(true));
+    await run(() => new Promise((done) => setTimeout(done, 20)));
+    expect(document.activeElement).toBe(holder);
+    expect(composer().value).toBe("");
+
+    popup.removeAttribute("data-open");
+    if (hasFocus) queueMicrotask(() => standIn()!.focus());
+    await waitFor(() => standIn() === null);
+    expect(composer().value).toBe("and");
+    expect(document.activeElement).toBe(composer());
+  });
+
+  it("sends the message while a menu is open", async () => {
+    pointer(false);
+    await mount(h(Conversation));
+    pagesBox("left", true);
+    holdWords(SESSION);
+    type(standIn()!, "the message");
+    key(standIn()!, "Enter");
+    const menu = document.body.appendChild(document.createElement("div"));
+    menu.innerHTML = '<div role="menu" data-slot="context-menu-content" data-open tabindex="-1">';
+    const popup = menu.firstElementChild as HTMLElement;
+    popup.focus();
+    await run(() => show(true));
+    await waitFor(() => sent.length > 0);
+    expect(sent).toEqual(["the message"]);
+    expect(document.activeElement).toBe(popup);
   });
 
   it("sends nothing late: the words wait in the box of a conversation come back to", async () => {

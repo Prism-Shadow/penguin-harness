@@ -9,6 +9,7 @@ import { cva, type VariantProps } from "class-variance-authority"
 import { hasChildElement, incrementFlag, useAncestorFlag } from "../lib/dom-flag"
 import { useResizeHandle } from "../lib/resize-handle"
 import { useScrollFade } from "../lib/scroll"
+import { SidebarContext, type SidebarContextProps } from "../lib/sidebar-context"
 import { truncateText, useComposedRefs, useOverflowTitle } from "../lib/text"
 import { cn } from "../lib/utils"
 import { useIndicator } from "../lib/indicator"
@@ -39,19 +40,6 @@ const SIDEBAR_WIDTH = "16rem"
 const SIDEBAR_WIDTH_MOBILE = "18rem"
 const SIDEBAR_WIDTH_ICON = "3rem"
 const SIDEBAR_KEYBOARD_SHORTCUT = "b"
-
-type SidebarContextProps = {
-  state: "expanded" | "collapsed"
-  open: boolean
-  setOpen: (open: boolean) => void
-  openMobile: boolean
-  setOpenMobile: (open: boolean) => void
-  isMobile: boolean
-  toggleSidebar: () => void
-}
-
-/** For the kit's own parts; an app reads `useSidebar`. */
-export const SidebarContext = React.createContext<SidebarContextProps | null>(null)
 
 /** Whether the sidebar is collapsed on screen, for what asks at an event: it stays the same object,
  * so reading it renders nothing as the sidebar collapses. */
@@ -1029,7 +1017,7 @@ function SidebarMenuBadge(allProps: React.ComponentProps<"div">) {
       data-slot="sidebar-menu-badge"
       data-sidebar="menu-badge"
       className={cn(
-        "pk-sidebar-menu-badge flex items-center justify-center select-none sidebar-icon:hidden",
+        "pk-sidebar-menu-badge flex items-center justify-end select-none sidebar-icon:hidden",
         className
       )}
       {...props}

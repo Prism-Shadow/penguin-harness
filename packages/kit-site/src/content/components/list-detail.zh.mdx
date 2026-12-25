@@ -1,0 +1,84 @@
+---
+title: List Detail
+description: A list of places and the chosen one beside it, or one of the two on a narrow page.
+descriptionZh: "左边是列表，右边是选中的一项；页面窄时一次只显示其中一个。"
+base: base
+component: true
+---
+
+{/* en: sha256:43e0eaf5ca2b */}
+
+<ComponentPreview name="list-detail-demo" previewClassName="h-80" />
+
+用于一个页面管理几个同类的东西，例如各个 Provider 和它们的模型。应用里的页面放在[侧边栏](/docs/components/sidebar)。
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含它。安装组件库见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx showLineNumbers
+import * as React from "react"
+import {
+  ListDetail,
+  ListDetailBack,
+  ListDetailContent,
+  ListDetailList,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+export function Providers() {
+  const [open, setOpen] = React.useState(false)
+
+  return (
+    <ListDetail open={open} onOpenChange={setOpen}>
+      <ListDetailList aria-label="Providers">
+        {/* 选中一行时，同时调用 setOpen(true)。 */}
+      </ListDetailList>
+      <ListDetailContent>
+        <ListDetailBack>Providers</ListDetailBack>
+        …
+      </ListDetailContent>
+    </ListDetail>
+  )
+}
+```
+
+## 结构 \{#composition\}
+
+```text
+ListDetail
+├── ListDetailList
+│   └── SidebarMenu
+└── ListDetailContent
+    └── ListDetailBack
+```
+
+是否分成两栏取决于组件自己的宽度，而不是窗口宽度。达到 32rem 时两栏并排，页面滚动时列表一直可见。
+
+更窄时，选中一行会用它的内容替换列表，`ListDetailBack` 返回列表。焦点也跟着走：先到返回按钮，返回后回到原来那一行。
+
+## API 参考 \{#api-reference\}
+
+### ListDetail
+
+| 属性 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `open` | `boolean` | `false` | 页面窄时，显示详情而不是列表。 |
+| `onOpenChange` | `(open: boolean) => void` | | 按下 `ListDetailBack` 时以 `false` 调用。 |
+
+用户选中一行时就设置 `open`，页面宽时也一样；如果页面记住了上次的选择，一开始就设置。页面变窄后，打开的内容仍留在屏幕上；只有没选过时才显示列表。
+
+### ListDetailList
+
+一个 `nav`，与详情并排时宽 13rem，组件不足 40rem 时宽 10rem。用 `aria-label` 给它命名。里面的行是 [SidebarMenu](/docs/components/sidebar)。
+
+### ListDetailContent
+
+选中的一项，占满剩下的宽度。
+
+### ListDetailBack
+
+带箭头的 ghost [按钮](/docs/components/button)，只在页面窄时出现。文字写列表的名字。

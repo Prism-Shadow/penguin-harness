@@ -1,13 +1,13 @@
 /**
- * A group's one action menu, the "⋯" at the end of its header (a kit `DropdownMenu`):
+ * A provider's action menu, the "⋯" at the end of its header (a kit `DropdownMenu`):
  *
- * - the owner's actions on the group: **Add model** (groups that take hand-added models) and the
- *   **Speed test**, which reads **Stop speed test** while this group's run is going;
+ * - the owner's actions: **Add model** (providers that take hand-added models) and **Check
+ *   balance**, where one can be read;
  * - **Sort**, three radio rows — price low to high (the default), price high to low, name — the
  *   current one checked (model-sort.ts orders the rows). A view preference that writes nothing
  *   to the Project, so it is there for members too, and a page busy writing never blocks it;
- * - a rule, then **Group settings…**, which opens the group settings dialog
- *   (provider-settings-dialog.tsx), and **Delete group** for a user-defined group, last and
+ * - a rule, then **Provider settings…**, which opens its dialog
+ *   (provider-settings-dialog.tsx), and **Delete provider** for one a person added, last and
  *   destructive. Owner only, and they wait while the page is writing.
  *
  * The header shows no sort label: the checked row is the indication. The menu hands focus back
@@ -46,8 +46,8 @@ export interface GroupMenuAction {
 /** The owner's actions beyond the settings, each present only where the group offers it. */
 export interface GroupMenuActions {
   addModel?: GroupMenuAction | undefined;
-  /** `running`: this group's run is going, so the row stops it. */
-  speedTest?: (GroupMenuAction & { running: boolean }) | undefined;
+  /** Asks for the balance, while there is none beside the menu. */
+  balance?: GroupMenuAction | undefined;
   deleteGroup?: GroupMenuAction | undefined;
 }
 
@@ -56,11 +56,8 @@ export function GroupSettingsMenu({
   sort,
   onSort,
   settings,
-  pin,
   actions = {},
 }: {
-  /** The group's favourite state and its toggle: the header's star, for a row too narrow for it. */
-  pin?: { pinned: boolean; onToggle: () => void } | undefined;
   /** The group's current sort: its row is the checked one. */
   sort: ModelGroupSort;
   onSort: (sort: ModelGroupSort) => void;
@@ -69,7 +66,7 @@ export function GroupSettingsMenu({
   /** The owner's actions on the group; none for a member. */
   actions?: GroupMenuActions;
 }) {
-  const { addModel, speedTest, deleteGroup } = actions;
+  const { addModel, balance, deleteGroup } = actions;
   const item = (action: GroupMenuAction, hotkey: string, label: string, slot: string) => (
     <DropdownMenuItem
       data-action={slot}
@@ -82,26 +79,12 @@ export function GroupSettingsMenu({
   );
   return (
     <DropdownMenuContent align="end" className="w-52">
-      {pin !== undefined && (
-        <>
-          <DropdownMenuItem data-action="pin" hotkey={MENU_KEY.pin} onClick={pin.onToggle}>
-            {pin.pinned ? S.models.unpinGroup : S.models.pinGroup}
-          </DropdownMenuItem>
-          <DropdownMenuSeparator />
-        </>
-      )}
-      {(addModel !== undefined || speedTest !== undefined) && (
+      {(addModel !== undefined || balance !== undefined) && (
         <>
           <DropdownMenuGroup>
             {addModel !== undefined &&
               item(addModel, MENU_KEY.new, S.models.addToGroup, "add-model")}
-            {speedTest !== undefined &&
-              item(
-                speedTest,
-                MENU_KEY.test,
-                speedTest.running ? S.models.speedTestStop : S.models.speedTest,
-                "speed-test",
-              )}
+            {balance !== undefined && item(balance, MENU_KEY.usage, S.models.balanceAsk, "balance")}
           </DropdownMenuGroup>
           <DropdownMenuSeparator />
         </>
@@ -154,12 +137,9 @@ export function GroupSettingsControl({
   sort,
   onSort,
   onSettings,
-  pin,
   actions,
   busy,
 }: {
-  /** The favourite toggle (GroupSettingsMenu). */
-  pin?: { pinned: boolean; onToggle: () => void } | undefined;
   provider: ModelProviderInfo;
   sort: ModelGroupSort;
   onSort: (sort: ModelGroupSort) => void;
@@ -188,7 +168,6 @@ export function GroupSettingsControl({
         sort={sort}
         onSort={onSort}
         settings={onSettings === undefined ? undefined : { disabled: busy, onOpen: onSettings }}
-        pin={pin}
         {...(actions !== undefined ? { actions } : {})}
       />
     </DropdownMenu>

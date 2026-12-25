@@ -167,7 +167,7 @@ export function PageSlot({
   const focused = shown && layout.focus === id;
   const slotRef = useRef<HTMLDivElement>(null);
   // Still drawn, but left: the page that was pressed is on its way.
-  const left = usePageLeft(page, shown);
+  const left = usePageLeft(page, shown, place?.host ?? null);
   useLayoutEffect(() => {
     const holder = document.activeElement;
     if (left && holder instanceof HTMLElement && slotRef.current?.contains(holder)) holder.blur();
@@ -277,6 +277,7 @@ export function PageSlot({
       id={slotDomId(id)}
       data-workspace-page={id}
       data-pane={shown ? (docked ? "right" : pair ? "left" : "full") : undefined}
+      data-in-dock={shown && docked && bounds?.inRight ? "right" : undefined}
       ref={slotRef}
       className={`absolute inset-0 min-w-0 outline-none ${shown ? SLOT_ENTER : SLOT_LEAVE} ${SLOT_AT_ONCE} ${hidden ? "invisible" : ""}`}
       inert={!shown}

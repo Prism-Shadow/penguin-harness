@@ -18,8 +18,9 @@ import {
   FieldTitle,
   Input,
   Spinner,
+  useFormDraft,
+  useSaving,
 } from "@prismshadow/penguin-kit";
-import { useFormDraft, useSaving } from "@prismshadow/penguin-ui";
 import {
   ConfirmDialog,
   SettingsSection,
@@ -67,8 +68,10 @@ export function GeneralSection({
     setNameBusy(true);
     setNameError(undefined);
     try {
-      await api.updateProject(projectId, { name: next });
-      form.adopt(next);
+      await form.save(async () => {
+        await api.updateProject(projectId, { name: next });
+        return next;
+      });
       await reloadProjects();
     } catch (e) {
       setNameError(failureNode(e, { what: "a Project could not be renamed" }));

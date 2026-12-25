@@ -10,11 +10,13 @@
  * - Save and Reset are held while the address is clean; Reset puts the stored address back
  *   without asking.
  * - Save sends the address alone and shows it in the form the server stored; the page is clean.
+ * - What is typed while the save runs stays, unsaved, once the server has answered.
  * - A rejected address stays on screen, unsaved, with the reason under the box.
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createElement as h } from "react";
-import { hasUnsaved, toastStore } from "@prismshadow/penguin-ui";
+import { hasUnsaved } from "@prismshadow/penguin-kit";
+import { toastStore } from "@prismshadow/penguin-ui";
 import { setActiveStrings, zh, en } from "@prismshadow/penguin-web/internal";
 import { ServerProxy } from "../pages/server/proxy";
 import { adminSettingsServer } from "@prismshadow/penguin-web/test-helpers/admin-settings";
@@ -23,6 +25,7 @@ import {
   click,
   field,
   mount,
+  run,
   switchNamed,
   type,
   unmountAll,
@@ -100,6 +103,19 @@ describe("the Server page's proxy", () => {
     expect(field(ADDRESS).value).toBe("http://other:3128");
     expect(button("Save").disabled).toBe(true);
     expect(hasUnsaved()).toBe(false);
+  });
+
+  it("keeps what is typed while the save runs, unsaved", async () => {
+    const server = await openPage();
+    await type(field(ADDRESS), "http://other:3128");
+    server.hold();
+    await click(button("Save"));
+    await type(field(ADDRESS), "http://other:3129");
+    await run(server.release);
+    await waitFor(() => !button("Save").disabled);
+    expect(server.stored().proxyUrl).toBe("http://other:3128");
+    expect(field(ADDRESS).value).toBe("http://other:3129");
+    expect(hasUnsaved()).toBe(true);
   });
 
   it("keeps a rejected address on screen, unsaved, with the reason under the box", async () => {

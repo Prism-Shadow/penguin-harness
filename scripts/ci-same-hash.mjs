@@ -25,6 +25,7 @@ export const JOBS = [
   "Web 2",
   "What the owner sees 1",
   "What the owner sees 2",
+  "What the owner sees 3",
   "Gallery and pictures",
 ];
 /** How the name of a step begins that runs in place of what a job has left out. */

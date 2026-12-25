@@ -43,8 +43,7 @@ import {
   Spinner,
 } from "@prismshadow/penguin-kit";
 import { CircleAlertIcon, LanguagesIcon, SunMoonIcon } from "lucide-react";
-import { PenguinLogo } from "@prismshadow/penguin-ui";
-import { PENGUIN_LOGO_URL } from "../lib/brand-logo";
+import { PenguinLogo } from "../lib/brand-logo-image";
 import { isElectronRenderer } from "../lib/desktop-renderer";
 import { S } from "../lib/strings";
 import { useDocumentTitle } from "../lib/use-document-title";
@@ -175,7 +174,7 @@ export function LoginPage() {
     <main className="flex min-h-full flex-col items-center gap-6 bg-background p-6 pt-[max(calc(var(--window-band-height,0px)_+_1.5rem),calc(50svh_-_var(--spacing)_*_55))] md:px-10 md:pb-10">
       <div className="flex w-full max-w-sm flex-col gap-6">
         <div className="flex items-center gap-2 self-center font-medium">
-          <PenguinLogo src={PENGUIN_LOGO_URL} className="size-6 rounded-md" />
+          <PenguinLogo className="size-6 rounded-md" />
           {S.appName}
         </div>
         <Card>

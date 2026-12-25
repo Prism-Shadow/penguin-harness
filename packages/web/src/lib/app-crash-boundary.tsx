@@ -1,11 +1,12 @@
 import { CrashBoundary, type CrashBoundaryProps } from "@prismshadow/penguin-kit";
-import { exceptionReport, openReport, useUiStrings } from "@prismshadow/penguin-ui";
+import { exceptionReport, openReport } from "./report";
+import { S } from "./strings";
 
 /** Keep report creation lazy and inside the host's redaction and route policy. */
 export function AppCrashBoundary(
   props: Pick<CrashBoundaryProps, "className" | "children" | "resetKey">,
 ) {
-  const t = useUiStrings().report;
+  const t = S.report;
   return (
     <CrashBoundary
       {...props}

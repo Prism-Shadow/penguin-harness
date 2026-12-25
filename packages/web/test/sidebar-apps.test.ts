@@ -31,6 +31,8 @@ import { setActiveStrings, zh } from "../src/lib/strings";
 import { en } from "../src/lib/strings-en";
 import { WORKBENCH_UPDATED_EVENT } from "../src/lib/workbench-tabs";
 import { AUDIO_MUTE_MESSAGE, AUDIO_REPORT_MESSAGE } from "../src/lib/frame-audio";
+import { UNSAVED_MESSAGE } from "../src/lib/frame-unsaved";
+import { UnsavedPrompt } from "../src/lib/unsaved/unsaved-prompt";
 import { useProject } from "../src/state/project";
 import { SYSTEM_APP_PAGES } from "./helpers/system-app-pages";
 import { ThemeProvider } from "../src/state/theme";
@@ -51,6 +53,7 @@ import {
   click,
   entryWords,
   menuItem,
+  mount,
   pressEscape,
   run,
   unmountAll,
@@ -634,6 +637,43 @@ it("switches subpages in a multi-page workbench", async () => {
   await click(tab("Solid"));
   expect(windowOf("Clear")!.querySelector("iframe")!.getAttribute("title")).toBe("Solid");
   expect(tab("Solid").getAttribute("aria-selected")).toBe("true");
+});
+
+it("asks before another page of an app ends the one with unsaved edits", async () => {
+  await open([
+    workbench("board", {
+      tabs: [page("board", "clear", "Clear"), page("board", "solid", "Solid")],
+    }),
+  ]);
+  await mount(h(UnsavedPrompt));
+  await launch(key("board"));
+  await until(() => frameOf("Clear") !== null);
+  const bar = windowOf("Clear")!;
+  const shown = () => bar.querySelector("iframe")!;
+  const toSolid = () =>
+    click(
+      [...bar.querySelectorAll<HTMLElement>('[role="tab"]')].find(
+        (t) => t.textContent === "Solid",
+      )!,
+    );
+  await run(() =>
+    window.dispatchEvent(
+      new MessageEvent("message", {
+        data: { type: UNSAVED_MESSAGE, unsaved: true },
+        source: shown().contentWindow,
+        origin: window.location.origin,
+      }),
+    ),
+  );
+  await toSolid();
+  await click(button("Keep editing"));
+  expect(shown().title).toBe("Clear");
+  await toSolid();
+  await click(button("Discard changes"));
+  await until(() => shown().title === "Solid");
+  // The new page holds nothing: the way back asks nothing.
+  await click(bar.querySelector<HTMLElement>('[role="tab"]')!);
+  await until(() => shown().title === "Clear");
 });
 
 it("lists each opened native app once in Apps and restores its last address", async () => {

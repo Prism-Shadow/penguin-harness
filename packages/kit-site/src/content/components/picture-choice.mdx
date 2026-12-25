@@ -1,0 +1,78 @@
+---
+title: Picture Choice
+description: A choice made by its picture, such as a theme, a typeface or a background.
+descriptionZh: "用图片来选择：主题、字体或背景。"
+base: base
+component: true
+---
+
+<ComponentPreview name="picture-choice-demo" />
+
+Use it when people choose by how something looks. For options told apart by words, use a [`RadioGroup`](/docs/components/radio-group) or [`Segmented`](/docs/components/segmented).
+
+## Installation
+
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
+
+## Usage
+
+```tsx
+import {
+  PictureChoice,
+  PictureChoiceAdd,
+  PictureChoiceLabel,
+  PictureChoiceMedia,
+  PictureChoiceNote,
+  PictureChoices,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx
+<PictureChoices aria-label="Typeface" defaultValue="sans" className="grid-cols-3">
+  <PictureChoice value="sans">
+    <PictureChoiceMedia className="h-14">Aa</PictureChoiceMedia>
+    <PictureChoiceLabel>Sans</PictureChoiceLabel>
+  </PictureChoice>
+</PictureChoices>
+```
+
+Set the columns on `PictureChoices` and the picture's height on `PictureChoiceMedia`. To put a `PictureChoiceAdd` into the same grid, give `PictureChoices` the class `contents`.
+
+## Composition
+
+```text
+PictureChoices
+└── PictureChoice
+    ├── PictureChoiceMedia
+    └── PictureChoiceLabel
+        └── PictureChoiceNote
+
+PictureChoiceAdd
+└── PictureChoiceMedia
+```
+
+## API Reference
+
+### PictureChoices
+
+Accepts the props of a `RadioGroup`: `value`, `defaultValue`, `onValueChange`, `disabled`. Name it with `aria-label` or `aria-labelledby`.
+
+### PictureChoice
+
+One option. It takes `value` and `disabled`, and the props of a `<label>`.
+
+### PictureChoiceMedia
+
+The picture. Screen readers skip it, so the label has to say all that matters. In a `PictureChoiceAdd` it draws a dashed frame with a plus.
+
+### PictureChoiceLabel, PictureChoiceNote
+
+The option's name, and a quieter line under it.
+
+### PictureChoiceAdd
+
+A button after the last option, for one that isn't in the list. It accepts the props of a `Button`.
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `busy` | `boolean` | `false` | Shows a spinner in place of the plus. |

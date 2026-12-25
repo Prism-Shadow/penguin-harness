@@ -45,6 +45,10 @@ A page with places of its own — a list, one item, a filter — can keep where 
 The host takes either message only from its own frame and origin; take one only when `event.source === window.parent` and `event.origin === location.origin`. A page that posts neither is shown as before. The page's root element also carries `lang` (`zh-CN` or `en`) and `data-project-id`, kept current when the user switches language or Project, beside the theme the host writes into it.
 
 
+## Words that aren't saved
+
+The app asks before it ends a page with unsaved edits: on ×, on a reload, on a change of Project, when the window closes and on quitting. A form that uses `useFormDraft` or `useUnsavedChanges` ([their page](../kit/unsaved-changes.md)) needs nothing more: the page says it by itself. A page without the kit posts `{ type: "penguin:unsaved", unsaved: true }` to `window.parent` when the first edit is made and `unsaved: false` once all is saved or taken back, and before it goes to another document. The question is in the app's words, and "Discard changes" always ends the page. Going to another place in the app asks nothing: the page keeps running with what was typed. Never ask yourself with `confirm()` or `beforeunload`.
+
 ## Filling the app
 
 A page can be shown as the whole app — no sidebar, no chat, no tab strip — at `/app/<project>/<agent>/<workbench>[/<tab key>]` (the workbench's first tab when no key is given): the tab's *Fill the app* button goes there, `penguin web --app <project>/<agent>/<workbench>[/<tab key>]` opens the browser straight onto it, and the page itself can ask with `parent.postMessage({ type: "penguin:fill-app" }, "*")`. The floating *Exit full screen* button returns to the same Agent and workbench tab. The command palette also offers *Exit full page*. Its chord is Ctrl+Alt+P (⌥⌘P on macOS) unless the user rebound it under Settings › Keyboard. A key pressed inside the page reaches the app only when the page has not handled it, so a page must not intercept that chord.

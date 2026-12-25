@@ -40,13 +40,15 @@
  *   --all               one line per finding, advice included
  *   --allow             lists the exceptions the sources now claim, for a reviewer to agree to
  *   --update-baseline   takes out of the baseline and the limits what is no longer found; nothing comes in
+ *   --tight             fails on a limit higher than what is there, which --update-baseline lowers. For the
+ *                       closing check of a package: a branch in between may have room
  */
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join, relative, resolve, sep } from "node:path";
 import { tsImport } from "tsx/esm/api";
 import { areaOf, counted, countHands, HAND_KINDS, readScreens, readSome } from "./lib/kit-use.mjs";
-import { raised, whereItBegan } from "./lib/ui-limits.mjs";
+import { loose, raised, whereItBegan } from "./lib/ui-limits.mjs";
 
 const root = resolve(import.meta.dirname, "..");
 const baselineFile = join(root, "library/ui-rules/baseline.json");
@@ -59,7 +61,7 @@ const { countOld, lowerOld, moreOld, newHome } = await load("old-library.ts");
 const flags = new Set(process.argv.slice(2).filter((a) => a.startsWith("--")));
 const asked = process.argv.slice(2).filter((a) => !a.startsWith("--"));
 for (const flag of flags)
-  if (!["--fix", "--all", "--allow", "--update-baseline"].includes(flag)) {
+  if (!["--fix", "--all", "--allow", "--tight", "--update-baseline"].includes(flag)) {
     console.error(`Unknown option: ${flag}`);
     process.exit(2);
   }
@@ -411,6 +413,22 @@ if (flags.has("--update-baseline")) {
     }
   writeFileSync(limitsFile, `${JSON.stringify(lower, null, 2)}\n`);
 }
+const room = [];
+if (flags.has("--tight")) {
+  // As they are now: with --update-baseline they were lowered just above.
+  for (const [file, counts] of [
+    [limitsFile, areas],
+    [oldLimitsFile, old],
+  ])
+    room.push(...loose(JSON.parse(readFileSync(file, "utf8")), counts));
+  if (room.length > 0) {
+    const places = room.reduce((all, { limit, n }) => all + limit - n, 0);
+    console.log(
+      `Limits higher than what is there, with room for ${places} new places nobody would see. Lower them with ${COMMAND} --update-baseline and commit library/ui-rules:`,
+    );
+    for (const { name, limit, n } of room) console.log(`  ${name}: at most ${limit}, found ${n}`);
+  }
+}
 let unseen = 0;
 for (const file of [limitsFile, oldLimitsFile, baselineFile]) {
   const name = relative(root, file).split(sep).join("/");
@@ -455,6 +473,7 @@ process.exitCode =
     more.length +
     moreOfOld.length +
     idle.length +
+    room.length +
     unseen +
     screens.unknown.length >
   0

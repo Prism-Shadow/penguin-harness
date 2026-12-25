@@ -4,7 +4,15 @@
 
    The window is two surfaces side by side (owner, 2026-12-24), which the kit draws (`AppShell`'s
    `panes`): here is what stands on them. Nothing goes up or down as the sidebar hides, and what
-   stands in the bar stays, but for a title, which follows the edge as far as the buttons before it. */
+   stands in the bar stays, but for a title, which follows the edge as far as the buttons before it.
+
+   Kept in the app, and why:
+   - the row's own buttons, its room for the traffic lights and for the panels' switches: they are
+     this window's, laid out against the column of icons below them;
+   - the page's way as the sidebar hides and a dock's full screen: both run on the fold's clock, which
+     app code reads and drives frame by frame, so the rules stay beside it;
+   - the conversation's toolbar, the find bar, the start page, notices and the picture behind the
+     app: pages of this app, which the kit knows nothing of. */
 
 /* The page's surface carries the fold as one number, `--fold` (1 open, 0 hidden), on a transition, and
    that is the fold's clock. The rules here say where every other part rests, open and hidden; the
@@ -291,7 +299,7 @@ body {
   .ui-shell .pk-dock[data-side="right"] [data-fullscreen="full"] > [data-dock-content] {
     background: none;
   }
-  .ui-shell [data-dock-row]:has(> .pk-dock[data-fullscreen="full"]) > [data-session-column] {
+  .ui-shell [data-dock-row][data-right-dock="full"] > [data-session-column] {
     visibility: hidden;
   }
   .ui-shell
@@ -304,16 +312,14 @@ body {
       background: var(--background);
     }
   }
-  .ui-shell [data-dock-row]:has(> .pk-dock[data-fullscreen]) [data-top-row] {
+  .ui-shell [data-dock-row][data-right-dock]:not([data-right-dock="open"]) [data-top-row] {
     visibility: hidden;
   }
   .ui-shell[data-page-folding] [data-fullscreen="full"] > [data-dock-content] {
     overflow: visible;
   }
   /* An app's page in the right dock is laid over it, and is cut to its box. */
-  .ui-shell:not([data-page-folding])
-    [data-page-viewport]:has(.pk-dock[data-side="right"] [aria-owns])
-    > [data-pane="right"] {
+  .ui-shell:not([data-page-folding]) [data-in-dock="right"] {
     overflow: clip;
   }
   /* A bottom dock opens and closes by its height; its width is the page's, and takes the fold's
@@ -742,9 +748,7 @@ body {
     transition: --switches-share var(--duration-spring-spatial-fast) var(--ease-spring-spatial-fast);
   }
 }
-.ui-shell
-  [data-dock-row]:has(> .pk-dock[data-side="right"][data-state="open"])
-  [data-session-toolbar]::after {
+.ui-shell [data-dock-row][data-right-dock] [data-session-toolbar]::after {
   --switches-share: 0;
   transition-duration: var(--duration-spring-spatial-default);
   transition-timing-function: var(--ease-spring-spatial-default);
