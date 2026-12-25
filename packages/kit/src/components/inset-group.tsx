@@ -1,4 +1,5 @@
 import * as React from "react"
+import { ItemListContext } from "../lib/item-list"
 import { part } from "../lib/part"
 import { cn } from "../lib/utils"
 
@@ -20,8 +21,14 @@ const InsetGroupLabel = part("h2", "pk-inset-group-label")
 /** One line under the heading: what the section holds, or who it applies to. */
 const InsetGroupDescription = part("p", "pk-inset-group-description")
 
-/** The card. Each child is a row (an Item); a hairline runs between them. */
-const InsetGroupContent = part("div", "pk-inset-group-content")
+/**
+ * The card. Each child is a row (an Item); a hairline runs between them. For rows that are things of
+ * one kind, not settings, give it `role="list"` and an `aria-label`: its Items are list items then.
+ */
+function InsetGroupContent({ className, ...props }: React.ComponentProps<"div">) {
+  const card = <div data-slot="inset-group-content" className={cn("pk-inset-group-content", className)} {...props} />
+  return props.role === "list" ? <ItemListContext.Provider value={true}>{card}</ItemListContext.Provider> : card
+}
 
 /** A note on the card as a whole, under it; what one row means is that row's description. */
 const InsetGroupFootnote = part("p", "pk-inset-group-footnote")

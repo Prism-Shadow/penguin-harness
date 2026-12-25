@@ -4,18 +4,16 @@ import { useRender } from "@base-ui/react/use-render"
 import { cva, type VariantProps } from "class-variance-authority"
 import { ChevronRightIcon } from "lucide-react"
 import { hasChildElement, useAncestorFlag } from "../lib/dom-flag"
+import { ItemListContext } from "../lib/item-list"
 import { textOf, truncateText, useComposedRefs } from "../lib/text"
 import { cn } from "../lib/utils"
 
 import { Separator } from "./separator"
 import { part } from "../lib/part"
 
-/** True inside an ItemGroup, whose role="list" needs its Items to be list items. */
-const ItemGroupContext = React.createContext(false)
-
 function ItemGroup({ className, ...props }: React.ComponentProps<"div">) {
   return (
-    <ItemGroupContext.Provider value={true}>
+    <ItemListContext.Provider value={true}>
       <div
         role="list"
         data-slot="item-group"
@@ -25,7 +23,7 @@ function ItemGroup({ className, ...props }: React.ComponentProps<"div">) {
         )}
         {...props}
       />
-    </ItemGroupContext.Provider>
+    </ItemListContext.Provider>
   )
 }
 
@@ -33,7 +31,7 @@ function ItemSeparator({
   className,
   ...props
 }: React.ComponentProps<typeof Separator>) {
-  const inGroup = React.useContext(ItemGroupContext)
+  const inGroup = React.useContext(ItemListContext)
   if (inGroup) return <GroupedItemSeparator className={className} {...props} />
   return (
     <Separator
@@ -116,7 +114,7 @@ function Item({
   ...props
 }: useRender.ComponentProps<"div"> &
   VariantProps<typeof itemVariants> & { interactive?: boolean }) {
-  const inGroup = React.useContext(ItemGroupContext)
+  const inGroup = React.useContext(ItemListContext)
   // In a group, a plain Item is the list item. A link or button Item cannot take that role,
   // so it is wrapped in one instead.
   const wrap = inGroup && render !== undefined
@@ -141,13 +139,13 @@ function Item({
   })
   // An Item's own children (an Item in a popover opened from ItemActions, say) are not in the
   // group's list.
-  if (!wrap) return <ItemGroupContext.Provider value={false}>{element}</ItemGroupContext.Provider>
+  if (!wrap) return <ItemListContext.Provider value={false}>{element}</ItemListContext.Provider>
   return (
-    <ItemGroupContext.Provider value={false}>
+    <ItemListContext.Provider value={false}>
       <div role="listitem" data-slot="item-listitem" className="flex">
         {element}
       </div>
-    </ItemGroupContext.Provider>
+    </ItemListContext.Provider>
   )
 }
 
