@@ -193,7 +193,7 @@ test("a place opened from the drawing leaves the route as it was", async ({ page
   await expect(route(page, "Write in Feishu")).toHaveAttribute("aria-selected", "true");
 });
 
-for (const width of [1440, 1024, 768, 390])
+for (const width of [1440, 1024, 768])
   for (const locale of ["zh", "en"])
     test(`the page below stays where it is from route to route, ${width} ${locale}`, async ({
       page,
@@ -208,6 +208,19 @@ for (const width of [1440, 1024, 768, 390])
         expect(Math.abs((await top()) - first)).toBeLessThan(1);
       }
     });
+
+test("on a phone the next part follows each route closely", async ({ page }) => {
+  await open(page, { locale: "zh", width: 390 });
+  for (const tab of await runs(page).getByRole("tab").all()) {
+    await tab.click();
+    await expect(tab).toHaveAttribute("aria-selected", "true");
+    const gap = await page.evaluate(() => {
+      const end = document.querySelector(".runs-gist").getBoundingClientRect().bottom;
+      return document.querySelector("#structure").getBoundingClientRect().top - end;
+    });
+    expect(gap).toBeLessThan(120);
+  }
+});
 
 test("the setup prompt is copied whole, as it can be read below", async ({ page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);

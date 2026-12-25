@@ -17,7 +17,6 @@
 }
 
 /* ---------- Drawing and steps ---------- */
-/* Every route takes the room of the longest. */
 .runs-views {
   display: grid;
   margin-top: 2rem;
@@ -26,8 +25,14 @@
   min-width: 0;
   grid-area: 1 / 1;
 }
+/* Every route takes the room of the longest; not on a phone, where the empty rest is too much. */
 .runs-room {
   visibility: hidden;
+}
+@media (max-width: 767px) {
+  .runs-body.runs-room {
+    display: none;
+  }
 }
 .runs-body {
   display: grid;
