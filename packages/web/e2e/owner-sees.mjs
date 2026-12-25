@@ -159,8 +159,8 @@ export const OWNER_SEES = [
   },
   {
     spec: "page-sheet",
-    minutes: 0.2,
-    breaks: "Headings in an app's page look printed twice",
+    minutes: 0.3,
+    breaks: "Headings in an app's page look printed twice; on paper a message lies over its text",
   },
   // Edges, the phone, and when something goes wrong.
   {
