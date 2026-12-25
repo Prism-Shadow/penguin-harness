@@ -2,6 +2,7 @@
 
 import { Button, Input } from "@prismshadow/penguin-kit"
 
+// ui-allow hand-box: the levels this picture shows
 const levels = [
   { className: "bg-card ring-1 ring-foreground/10", spec: "ring", use: "Card" },
   { className: "bg-card shadow-2", spec: "shadow-2", use: "Tab pill, thumb" },

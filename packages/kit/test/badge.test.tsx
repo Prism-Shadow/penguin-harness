@@ -83,3 +83,9 @@ describe("Badge", () => {
     expect(nested.body).toMatch(emptyVariant)
   })
 })
+
+it("a large badge rounds the button at its end, and leaves one before it alone", () => {
+  const classes = badgeVariants({ size: "lg" }).split(" ")
+  expect(classes).toContain("[&>button:last-child]:rounded-full")
+  expect(classes.filter((c) => /\[&?>button\]/.test(c))).toEqual([])
+})

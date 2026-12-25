@@ -101,8 +101,11 @@ function PackTile({ entry, inDark }: { entry: ThemeEntry; inDark: boolean }) {
       className="flex-col items-start gap-1 border px-1.5"
       style={{ backgroundColor: canvas }}
     >
+      {/* ui-allow hand-box: a line in the pack's own ink */}
       <span className="h-0.5 w-full rounded-full" style={{ backgroundColor: ink }} />
+      {/* ui-allow hand-box: a line in the pack's own ink */}
       <span className="h-0.5 w-3/5 rounded-full" style={{ backgroundColor: ink }} />
+      {/* ui-allow hand-box: a mark in the pack's own accent */}
       <span className="h-1.5 w-1/2 rounded-full" style={{ backgroundColor: accent }} />
     </ItemMedia>
   );

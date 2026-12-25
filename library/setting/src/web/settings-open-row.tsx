@@ -5,7 +5,13 @@
  * the browser's own find does too. Left open, it is open again when the reader comes back.
  */
 import type { ReactNode } from "react";
-import { Fold, FoldContent, FoldTrigger, InsetGroupContent } from "@prismshadow/penguin-kit";
+import {
+  Fold,
+  FoldContent,
+  FoldTrigger,
+  InsetGroupContent,
+  Separator,
+} from "@prismshadow/penguin-kit";
 import { useKeptFold } from "./lib/kept-fold";
 import { SettingsRow, type RowIcon } from "./settings-kit";
 
@@ -56,12 +62,9 @@ export function SettingsOpenRow({
         )}
         <FoldTrigger aria-label={openLabel}>{open}</FoldTrigger>
       </SettingsRow>
-      {/* ui-allow hand-frame: the line the card draws between its rows, over the ones that open */}
-      <FoldContent
-        hiddenUntilFound
-        keepMounted
-        className="relative before:absolute before:inset-x-4 before:top-0 before:h-px before:bg-border"
-      >
+      <FoldContent hiddenUntilFound keepMounted className="relative">
+        {/* The card draws lines between its own children, and a fold with its row is one child. */}
+        <Separator aria-hidden className="absolute inset-x-4 top-0 data-horizontal:w-auto" />
         {/* The card goes on in it: its rows' measures and the lines between them, no second card. */}
         <InsetGroupContent className="rounded-none bg-transparent shadow-none">
           {children}

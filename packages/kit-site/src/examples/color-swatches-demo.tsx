@@ -4,6 +4,7 @@ import * as React from "react"
 
 import { ColorSwatch, ColorSwatches, Field, FieldLabel } from "@prismshadow/penguin-kit"
 
+// ui-allow fixed-color: the colours a person chooses from
 const accents = [
   { value: "glacier", color: "oklch(0.62 0.14 248)", name: "Glacier" },
   { value: "teal", color: "oklch(0.64 0.11 195)", name: "Teal" },

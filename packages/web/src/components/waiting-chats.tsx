@@ -3,16 +3,16 @@
  * and open a list of them. The start page has it just above the composer, and Settings › Archived
  * chats above its list, for those that were archived while they worked.
  */
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { useNavigate } from "react-router";
 import {
   AgentAvatar,
-  Button,
   cn,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
+  Item,
 } from "@prismshadow/penguin-kit";
 import { ChevronDownIcon, ChevronRightIcon, HourglassIcon } from "lucide-react";
 import type { SessionInfo } from "@prismshadow/penguin-server/api";
@@ -43,6 +43,7 @@ export function WaitingChats({
   className?: string;
 }) {
   const navigate = useNavigate();
+  const [listed, setListed] = useState(false);
   const avatarSrc = useAgentAvatarSrc();
   const first = chats[0];
   if (first === undefined) return null;
@@ -57,17 +58,14 @@ export function WaitingChats({
   );
   const label = chats.length === 1 ? S.chat.start.waiting : S.chat.start.waitingCount(chats.length);
   const row = {
-    type: "button",
-    variant: "ghost",
-    className: cn(
-      "h-10 w-full min-w-0 justify-start gap-3 px-3 font-normal ring-1 ring-edge-soft",
-      className,
-    ),
+    variant: "outline",
+    size: "sm",
+    className: cn("flex-nowrap", className),
     "aria-label": `${label}: ${title(first)}`,
   } as const;
   const body = (menu: boolean) => (
     <>
-      <HourglassIcon className="text-warning-mark" />
+      <HourglassIcon className="size-4 shrink-0 text-warning-mark" />
       <span className="shrink-0 font-medium">{label}</span>
       <span aria-hidden className="flex shrink-0">
         {avatar(first)}
@@ -75,22 +73,26 @@ export function WaitingChats({
       <span className="min-w-0 flex-1 truncate text-start">{title(first)}</span>
       <span className="shrink-0 text-muted-foreground max-sm:hidden">{S.chat.start.review}</span>
       {menu ? (
-        <ChevronDownIcon className="text-muted-foreground" />
+        <ChevronDownIcon className="size-4 shrink-0 text-muted-foreground" />
       ) : (
-        <ChevronRightIcon className="text-muted-foreground rtl:rotate-180" />
+        <ChevronRightIcon className="size-4 shrink-0 text-muted-foreground rtl:rotate-180" />
       )}
     </>
   );
   if (chats.length === 1) {
     return (
-      <Button {...row} onClick={() => open(first.sessionId)}>
+      <Item {...row} render={<button type="button" onClick={() => open(first.sessionId)} />}>
         {body(false)}
-      </Button>
+      </Item>
     );
   }
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger render={<Button {...row} />}>{body(true)}</DropdownMenuTrigger>
+    <DropdownMenu open={listed} onOpenChange={setListed}>
+      <DropdownMenuTrigger
+        render={<Item {...row} selected={listed} render={<button type="button" />} />}
+      >
+        {body(true)}
+      </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-72">
         {chats.map((s) => (
           <DropdownMenuItem key={s.sessionId} onClick={() => open(s.sessionId)}>

@@ -114,7 +114,9 @@ export const WindowPicture = memo(function WindowPicture({
             <span>永</span>
           </span>
         )}
+        {/* ui-allow hand-box: a line of text, in the theme's own ink */}
         <span className={cn(small ? "h-0.5" : "h-0.75", "block w-5/6 bg-(--ui-fg)/25")} />
+        {/* ui-allow hand-box: a line of text, in the theme's own ink */}
         <span className={cn(small ? "h-0.5" : "h-0.75", "block w-3/5 bg-(--ui-fg)/25")} />
         {/* ui-allow hand-box: the message box, in the theme's own values */}
         <span
@@ -171,8 +173,10 @@ export const TerminalPicture = memo(function TerminalPicture({
       className={cn("block size-full", root.className)}
     >
       <span className="flex size-full flex-col gap-px bg-background p-2 text-start font-mono text-foreground">
+        {/* ui-allow hand-box: words of a terminal, drawn small */}
         <TerminalLine words={["w-2 bg-success", "w-8 bg-foreground/70"]} />
         <TerminalLine words={["w-12 bg-muted-foreground/60"]} />
+        {/* ui-allow hand-box: words of a terminal, drawn small */}
         <TerminalLine words={["w-2 bg-success", "w-1.5 bg-foreground/70"]} />
       </span>
     </span>

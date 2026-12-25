@@ -679,6 +679,7 @@ function RankedItem({
   onHover: (key: string | null) => void;
 }) {
   const item = (
+    // ui-allow hand-box: a line of figures lit while it is read; it takes no click, so it is no row of a list
     <li
       onMouseEnter={() => onHover(row.key)}
       onMouseLeave={() => onHover(null)}

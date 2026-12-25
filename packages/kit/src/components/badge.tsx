@@ -19,11 +19,11 @@ const badgeVariants = cva(
         ghost: "pk-badge-variant-ghost",
         link: "pk-badge-variant-link",
       },
-      /** `lg` holds an `icon-xs` button at its end, which it makes round: a chip that can be taken away. */
+      /** `lg` holds an `icon-xs` button at its end, which it makes round: a chip that can be taken away. A button before it keeps its own size. */
       size: {
         default: "",
         sm: "h-4 px-1.5",
-        lg: "h-6 has-[>button]:pe-0.5 [&>button]:size-5 [&>button]:rounded-full",
+        lg: "h-6 has-[>button:last-child]:pe-0.5 [&>button:last-child]:size-5 [&>button:last-child]:rounded-full",
       },
       /** `circle` is for one or two digits, such as a day. */
       shape: {

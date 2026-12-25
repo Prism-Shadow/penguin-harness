@@ -142,6 +142,7 @@ function TranscriptOutline() {
         aria-label="Open transcript outline"
       >
         {prompts.map((message) => (
+          // ui-allow hand-box: a mark for each question, lit where the reader is
           <span
             key={message.id}
             data-current={message.id === currentAnchorId}

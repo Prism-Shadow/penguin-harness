@@ -214,6 +214,7 @@ export function AgentCard({
     "data-dimmed": dimmed || undefined,
     className: cn(
       "flex-wrap rounded-none border-0",
+      // ui-allow hand-box: a click on its body opens it while its words can be selected; the kit's stretched link lies over them
       onOpen !== null && "cursor-pointer hover:bg-muted/50",
       dimmed && "opacity-60",
     ),

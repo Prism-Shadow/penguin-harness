@@ -2,11 +2,13 @@
   "findings": {},
   "allowed": {
     "library/model/src/web/model-picker/model-picker-panel.tsx raw-control": {
-      "see the tablist it is in.": ["role=\"tab\""],
-      "the kit's Tabs own their panels; these choose what one list shows.": ["role=\"tablist\""]
+      "the kit's Tabs have a pill or a line for the chosen one and keep a name on one line; here the row is lit and a long name wraps": [
+        "role=\"tablist\""
+      ],
+      "the kit's tab keeps its name on one line and can't be lit as a row": ["role=\"tab\""]
     },
     "library/organization/src/web/company/path-capsule.tsx raw-control": {
-      "a capsule inside running text, at the sentence's size and on its baseline; no kit control sits inline in prose": [
+      "the kit's Link in a sentence only leads to a page; this name opens a file or copies its path, on a ground of its own": [
         "<button"
       ]
     },
@@ -14,7 +16,9 @@
       "a shortcut for the mouse; the legend's row below is the button": ["<span"]
     },
     "library/session/src/web/chat/conversation-outline.tsx raw-control": {
-      "a rail tick is a hit target around a 2px bar, not a kit Button": ["<button"]
+      "as high as the pitch that the number of turns gives, down to a few pixels; every kit control has a least height": [
+        "<button"
+      ]
     },
     "library/setting/src/web/settings-kit.tsx fixed-color": {
       "each page's own accent, which tells it from its neighbours in any theme": [

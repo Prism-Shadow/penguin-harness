@@ -49,6 +49,7 @@ export function TryApproval({
 /** The caret after text that is still arriving. Decorative: the run's state is said elsewhere. */
 export function TryCaret() {
   return (
+    // ui-allow hand-box: a caret, as tall as the letters beside it
     <span
       aria-hidden
       data-slot="caret"

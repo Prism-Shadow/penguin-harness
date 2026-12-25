@@ -242,7 +242,7 @@ function RadiusRow({
           }}
         />
         {/* The corner itself, as round as the app draws it: the preview is out of view by here. */}
-        {/* ui-allow hand-size: shows a radius in px, so its box is in px */}
+        {/* ui-allow hand-size, hand-box: shows a radius in px, so its box is in px */}
         <span
           aria-hidden
           data-slot="corner-sample"
