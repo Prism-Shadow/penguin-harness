@@ -158,7 +158,7 @@ export const backupEn: BackupText = {
     failureLine: (name, message) => `  ${name}: ${message}`,
     stopped: "Stopped. What was restored stays; running the restore again skips it.",
     humanRequired: () =>
-      "Backing up and restoring takes a person's sign-in: run `penguin auth login` first, or use Settings › Backup & move.",
+      "Backing up and restoring takes a person's sign-in: run `penguin auth login` first, or use Settings › Storage & backup.",
     unavailable: () =>
       "Backup is not available on this server: no Project lists the backup plugin, or an admin stopped it.",
     errorLine: (code, message) => `error: ${code}: ${message}`,
@@ -258,9 +258,8 @@ export const backupZh: BackupText = {
     failureLine: (name, message) => `  ${name}：${message}`,
     stopped: "已停止。已恢复的内容保留；再次恢复会跳过它们。",
     humanRequired: () =>
-      "备份与恢复需要本人登录：先运行 `penguin auth login`，或使用 设置 › 备份与迁移。",
-    unavailable: () =>
-      "本服务器未启用备份与迁移：没有 Project 列出 backup 插件，或管理员已将其停用。",
+      "备份与恢复需要本人登录：先运行 `penguin auth login`，或使用 设置 › 存储与备份。",
+    unavailable: () => "本服务器未启用备份：没有 Project 列出 backup 插件，或管理员已将其停用。",
     errorLine: (code, message) => `error: ${code}: ${message}`,
   },
 };

@@ -7,12 +7,14 @@
  *   memory on, also after a reload, and off again; `/tasks#collect` opens that menu.
  * - Given the plugin market with a search, its More menu opens the plugin sources; Back returns to
  *   the search as it was.
- * - Given a plugin with options of its own, its card's menu opens them, and the page's trail leads
- *   back to the market.
+ * - Given the Task Manager's card in the market, its menu opens the one option it has, on the Task
+ *   Manager's page, and Back returns to the market. A sandbox backend's options open on their page
+ *   under Agent access, whose trail leads there.
  */
 import { test, expect } from "@playwright/test";
 import { ADMIN_ID, ADMIN_PASSWORD, login } from "./auth.mjs";
 import { setAccountPrefs } from "./account-prefs.mjs";
+import { BACKEND, withSandboxBackend } from "./sandbox-backend.mjs";
 
 test.use({ viewport: { width: 1280, height: 800 } });
 
@@ -74,12 +76,18 @@ test("the plugin sources open from the market and lead back to it as it was", as
 });
 
 test("a plugin's options open from its card and lead back to the market", async ({ page }) => {
+  await withSandboxBackend(page);
   await page.goto("/plugins");
   const card = page.locator('[data-plugin="task-manager"]').first();
   await card.click({ button: "right" });
   await page.getByRole("menuitem", { name: "选项" }).click();
-  await expect(page).toHaveURL(/\/settings\/plugins\/@penguinharness\/task-manager$/);
-  await page.getByRole("navigation", { name: "面包屑" }).getByRole("link").first().click();
+  // The Task Manager's one option stands on its own page.
+  await expect(page).toHaveURL(/\/tasks#collect$/);
+  await page.goBack();
   await expect(page).toHaveURL(/\/plugins$/);
   await expect(card).toBeVisible();
+  await page.goto(`/settings/plugins/${BACKEND}`);
+  await expect(page).toHaveURL(/\/settings\/access\/@penguinharness\/sandbox-seatbelt$/);
+  await page.getByRole("navigation", { name: "面包屑" }).getByRole("link").first().click();
+  await expect(page).toHaveURL(/\/settings\/access$/);
 });

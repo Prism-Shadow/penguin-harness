@@ -2,6 +2,7 @@
 
 import * as React from "react"
 import {
+  Progress,
   Questionnaire,
   QuestionnaireActions,
   QuestionnaireChoice,
@@ -43,18 +44,7 @@ export function QuestionnaireProgressExample() {
         className="w-full"
         render={(props, state) => (
           <div {...props}>
-            <div className="mb-2 flex gap-1.5" aria-hidden="true">
-              {Array.from({ length: state.total }, (_, index) => (
-                <span
-                  key={index}
-                  className={
-                    index < state.current
-                      ? "h-1.5 flex-1 rounded-full bg-primary"
-                      : "h-1.5 flex-1 rounded-full bg-muted"
-                  }
-                />
-              ))}
-            </div>
+            <Progress value={(state.current / state.total) * 100} aria-hidden className="mb-2" />
             <span>{`Question ${state.current} of ${state.total}`}</span>
           </div>
         )}

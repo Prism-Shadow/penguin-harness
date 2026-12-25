@@ -110,7 +110,7 @@ test("archived chats live on the Settings page, and an archived URL shows its st
 
   // Settings › 已归档对话, from the archive button at the sidebar's foot.
   await sidebar.getByRole("button", { name: "已归档对话", exact: true }).click();
-  await expect(page).toHaveURL(/\/settings\/conversations\/archived/);
+  await expect(page).toHaveURL(/\/settings\/storage\/archived/);
   const dialog = page.locator('[data-slot="sidebar-inset"]');
   for (const title of [
     "Quarterly report",

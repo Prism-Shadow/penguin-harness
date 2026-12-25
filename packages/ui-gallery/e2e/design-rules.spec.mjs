@@ -6,9 +6,8 @@
  * design-rules.json holds what is there today, by surface, and only gets shorter: what isn't in it
  * fails here, with the element and what to do, and so does an entry nothing matches any more. A
  * surface that can't be judged says so and fails too, unless "not-judged" stands in its list. Now in
- * it: Save buttons that lack the kit's `unchanged` until their forms move to it, and the Benchmark
- * page, whose source is another repository's. `DESIGN_RULES=write` writes the file anew; a reviewer
- * reads what came in.
+ * it: the Benchmark page, whose source is another repository's. `DESIGN_RULES=write` writes the file
+ * anew; a reviewer reads what came in.
  */
 import { test as base, expect } from "@playwright/test";
 import { readFile, writeFile } from "node:fs/promises";
