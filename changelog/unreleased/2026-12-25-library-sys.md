@@ -3,6 +3,7 @@
 - **Date:** 2026-12-25
 - **Type:** refactor
 - **Scope:** `library/sys`, `library`, `server`, `plugins/browser-automation`
+- **PR:** [#2503](https://github.com/Prism-Shadow/penguin-harness/pull/2503)
 
 [中文版](2026-12-25-library-sys.zh.md)
 
