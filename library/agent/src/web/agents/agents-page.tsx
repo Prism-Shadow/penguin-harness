@@ -667,9 +667,10 @@ export function AgentsPage() {
       return items.filter((item) => item !== false);
     };
 
-    const actions = (compact: boolean) => (
-      <ItemActions className="ms-auto">
-        {!system && (
+    // The built-in Agent has none: an empty box would wrap to a line of its own on a phone.
+    const actions = (compact: boolean) =>
+      system ? null : (
+        <ItemActions className="ms-auto">
           <Tip
             label={offReason ?? (compact ? S.chat.newSessionMenu : null)}
             wrap={offReason !== null}
@@ -699,8 +700,6 @@ export function AgentsPage() {
               </Button>
             )}
           </Tip>
-        )}
-        {!system && (
           <Tip label={offReason} wrap>
             <ThingMenuButton
               label={S.agent.actionsFor(agentDisplayName(a))}
@@ -708,9 +707,8 @@ export function AgentsPage() {
               {...offProps}
             />
           </Tip>
-        )}
-      </ItemActions>
-    );
+        </ItemActions>
+      );
 
     if (nested && on !== null) {
       // A machine's copy of the Agent above: one line named by its machine, the name kept for
