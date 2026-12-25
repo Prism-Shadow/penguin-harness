@@ -270,6 +270,14 @@ describe("a popover", () => {
     expect(document.activeElement).toBe(by("opens"))
   })
 
+  it("closed by a press lets the next Escape through", async () => {
+    await open("popover", mouse, "message")
+    await mouse(by("opens"))
+    expect(popup(), "it still fades").not.toBeNull()
+    await key("Escape")
+    expect(escapes).toBe(1)
+  })
+
   it("keeps no key when the mouse opened it out of no field", async () => {
     await open("popover", mouse, "older")
     await key("Escape")

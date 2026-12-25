@@ -27,6 +27,7 @@ interface Stand {
 let mouse = false
 // What was used last, in the words Base UI has for a `finalFocus`: "keyboard", "mouse", "touch", "pen".
 let used = ""
+let isEscape = false
 
 // What had the focus before each window, menu and popover.
 const origins = new WeakMap<Element, () => Stand | null>()
@@ -59,6 +60,7 @@ if (typeof document !== "undefined") {
       isMouse = pointerType === "mouse"
       isDown = mouse = true
       used = pointerType || "mouse"
+      isEscape = false
     },
     true
   )
@@ -73,6 +75,7 @@ if (typeof document !== "undefined") {
     "keydown",
     (event) => {
       used = "keyboard"
+      isEscape = event.key === "Escape"
       if (WORKS.test(event.key)) byKey(event)
     },
     true
@@ -180,12 +183,12 @@ function dropHeldKey() {
   for (const type of KEY_EVENTS) window.addEventListener(type, heard, true)
 }
 
-// What has closed and is still fading out, and when it began. Escape pressed again meanwhile is meant for
-// it: what stands behind it, a page of settings or a running answer, takes no Escape until it is gone.
+// What Escape has closed and is still fading out, and when it began. Escape pressed again meanwhile is meant
+// for it: what stands behind it, a page of settings or a running answer, takes no Escape until it is gone.
 const fading = new Map<Element, number>()
 const FADES_AT_MOST = 1000
 function fadesOut(popup: Element | null | undefined) {
-  if (popup) fading.set(popup, performance.now())
+  if (popup && isEscape) fading.set(popup, performance.now())
 }
 if (typeof window !== "undefined")
   window.addEventListener(
