@@ -3,7 +3,7 @@
 - **Date:** 2026-12-25
 - **Type:** feature
 - **Scope:** `packages/floe`, `packages/ui`, `packages/ui-gallery`
-- **PR:** PR_URL
+- **PR:** [#2538](https://github.com/Prism-Shadow/penguin-harness/pull/2538)
 
 [中文版](2026-12-25-rsi-card-situations.zh.md)
 
