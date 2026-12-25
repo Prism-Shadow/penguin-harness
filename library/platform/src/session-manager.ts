@@ -1813,11 +1813,8 @@ export class SessionManager {
       this.assertIdle(entry);
       const taskInput =
         hooks.length > 0 ? await withPromptHooks(entry.session, input, hooks) : input;
-      this.launchTask(
-        entry,
-        await this.goals.reenter(entry, "user", taskInput),
-        opts?.driver ?? null,
-      );
+      const { messages } = await this.goals.reenter(entry, "user", taskInput);
+      this.launchTask(entry, [...taskInput, ...messages], opts?.driver ?? null);
       return { sessionId: entry.sessionId, queued: false };
     });
   }
@@ -2174,7 +2171,8 @@ export class SessionManager {
         }
         const next = entry.followUps.shift();
         if (next) {
-          const input = await this.goals.reenter(entry, "user", next.input);
+          const { messages } = await this.goals.reenter(entry, "user", next.input);
+          const input = [...next.input, ...messages];
           this.launchTask(entry, input, next.driver ?? null);
         } else void this.state.current?.startBackgroundNoticeTask(sessionId);
       });
@@ -3458,10 +3456,9 @@ export class SessionManager {
         const cause = reported ? "report" : this.goals.due(entry);
         if (cause === null) return;
         assertNotStranded(entry);
-        // The goal plugin decides while the report is still queued, so that until the Task that
-        // carries it starts the Session reads as owed a result; the goal's message rides behind.
-        const goalMessage = await this.goals.reenter(entry, cause, []);
-        const input = [...(entry.session.takeBackgroundNotices?.() ?? []), ...goalMessage];
+        const { messages, reports } = await this.goals.reenter(entry, cause);
+        // Taken in the tick in which the Task starts: until then the Session reads as owed a result.
+        const input = [...(entry.session.takeBackgroundNotices?.(reports) ?? []), ...messages];
         if (input.length === 0) return;
         this.launchTask(entry, input);
       });

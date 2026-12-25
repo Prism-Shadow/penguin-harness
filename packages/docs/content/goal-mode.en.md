@@ -160,14 +160,14 @@ Persistent goals need version `2026.12.24.1` or later of the goal plugin's hook 
 
 ### Resting
 
-When all that is left is to wait for background work, the model sets the goal file's `status` to `resting` and ends its turn. The goal rests if a command of the Session is still running, or a subagent whose round reports its end. A command that merely outlived its foreground window counts too: it would normally end in silence, so the harness makes it report once a goal rests on it. If there is neither, the rest is refused and the next round says why. If there is such work and the model did not ask to rest, the next round lists it, and after three rounds in a row without a tool call the goal rests by itself.
+When all that is left is to wait for background work, the model sets the goal file's `status` to `resting` and ends its turn. The goal rests if a command of the Session is still running, or a subagent whose round reports its end. A command that merely outlived its foreground window counts too: it would normally end in silence, but while a persistent goal is live it [reports](/tools#background-completion-reports) like any other. If there is neither, the rest is refused and the next round says why. If there is such work and the model did not ask to rest, the next round lists it, and after three rounds in a row without a tool call the goal rests by itself.
 
 While the goal rests, the goal line above the composer reads **resting**, names the work it is waiting for, and shows the time used against the limit. A page reload shows the same.
 
 Four things wake a resting goal:
 
-- **Some of the work reports its end.** The report starts a new round, with a message that restates the objective, your updates, the time and the Tokens used, and names the work that is still running, which is what another rest would wait for.
-- **The work ends without a report,** for example because you stopped the subagent. A new round starts, and the goal is told that the outcome is unknown.
+- **Some of the work ends.** Its report starts a new round. If you stopped it, the report says so. With it comes a message that restates the objective, your updates, the time and the Tokens used, and names the work that is still running, which is what another rest would wait for.
+- **Some of the work is lost** without a report, for example with the environment it ran in. A new round starts, and the goal is told that the outcome is unknown.
 - **You write.** A Task answers your message. If the work is still running when it ends, the goal rests again unless the model decides otherwise, and no round is counted. If some of the work has ended by then, the next round starts. A scheduled prompt is answered the same way, but is not kept as an [update](#your-messages).
 - **The deadline arrives.** One wrap-up round runs.
 

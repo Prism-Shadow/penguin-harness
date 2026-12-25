@@ -11,11 +11,14 @@
  *   end wakes the goal.
  * - Given a goal that rests twice on the same subagent (the second time after sending it a
  *   follow-up), each of its reports wakes a new round.
- * - Given a goal that rests on a subagent the user stops, the goal goes on, told that the
- *   outcome is unknown.
+ * - Given a goal that rests on a subagent the user stops, the goal goes on, told that the user
+ *   stopped it.
  * - Given a goal that rests on a subagent and a server, and answers a message, the next round
  *   starts when the subagent reports into that answer, and when the user stops it meanwhile: the
  *   goal does not rest on with the server alone.
+ * - Given a server beside the work the model is about to wait for, that work can end while the
+ *   model still replies that it waits: a command a foreground call left running, or a subagent the
+ *   user stops. The goal is told all the same, and does not rest on with the server alone.
  * - Given a resting goal the user stops, it ends as `cancelled` without a model request, and the
  *   evaluation finishing later starts nothing, also when the user had just stopped the
  *   evaluation as well.
@@ -131,13 +134,14 @@ describe("persistent goals between runs", { timeout: 30_000 }, () => {
     await waitFor(() => goal.manager.abortTask(child!.sessionId), 20_000);
     await goal.ended();
     expect(goal.requests).toHaveLength(3);
-    expect(goal.requests[2]).toContain("ended without a report");
+    expect(goal.requests[2]).toContain("review candidate A` (subagent_id");
+    expect(goal.requests[2]).toContain("stopped by the user");
     expect(goal.states.at(-1)).toMatchObject({ status: "complete", rounds: 2 });
   });
 
   it.each([
     ["reports into the answer", "The candidate holds up."],
-    ["is stopped during the answer", "check what it left behind"],
+    ["is stopped during the answer", "stopped by the user"],
   ])("goes on when the subagent %s, though a server still runs", async (how, told) => {
     goal.script.push({ reply: command("sleep 600", { run_in_background: true }) });
     await goal.rest(review);
@@ -157,6 +161,42 @@ describe("persistent goals between runs", { timeout: 30_000 }, () => {
     expect(goal.requests).toHaveLength(6);
     expect(goal.requests[5]).toContain(told);
     expect(goal.states.at(-1)).toMatchObject({ status: "complete", rounds: 2 });
+  });
+
+  it.each([
+    ["a command left running ends", "accuracy 85%"],
+    ["the user stops the subagent", "stopped by the user"],
+  ])("goes on when %s as the model says it waits, though a server runs", async (what, told) => {
+    const left = what.startsWith("a command");
+    const stop = () => {
+      const [child] = goal.manager.subagentsOf(goal.row.sessionId);
+      return waitFor(() => goal.manager.abortTask(child!.sessionId), 20_000);
+    };
+    const over = () =>
+      waitFor(
+        () =>
+          !processes().some((p) => p.running && p.cmd.includes("release")) &&
+          !goal.manager.subagentsOf(goal.row.sessionId).some((s) => s.running),
+        20_000,
+      );
+    goal.script.push(
+      { reply: command("sleep 600", { run_in_background: true }) },
+      { reply: left ? command(EVALUATION, { yield_time_ms: 250 }) : review },
+      {
+        reply: "Waiting.",
+        status: "resting",
+        meanwhile: async () => {
+          await (left ? goal.release() : stop());
+          await over();
+        },
+      },
+      { reply: "Noted; done.", status: "complete" },
+    );
+    await goal.start({ timeLimit: 3600 });
+    await goal.ended();
+    expect(goal.requests).toHaveLength(4);
+    expect(goal.requests[3]).toContain(told);
+    expect(goal.states.at(-1)).toMatchObject({ status: "complete" });
   });
 
   it("a stop during the rest cancels without a model request, and the late result starts nothing", async () => {

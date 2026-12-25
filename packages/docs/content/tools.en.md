@@ -320,6 +320,8 @@ No report is sent for:
 - work that a [persistent goal](/goal-mode#how-a-persistent-goal-ends) started, once the goal has ended;
 - a round the user starts from the subagents panel, which is the user's own conversation with the child. Its answer text stays in the model-facing buffer for the next poll. Reports cover **model-initiated rounds only**: the `run_subagent` round (launched in the background or moved there when its window ended) and the rounds `input_subagent` messages start or steer.
 
+A [persistent goal](/goal-mode#persistent-goals) goes on with nobody there, so while one is live two more ends are reported. A command that outlasted its foreground window reports like one launched in the background, and the call that left it running says so. A subagent round that the user stops is reported as `stopped`.
+
 **Stopped is not failed.** A command ended on purpose reports `status: stopped`, and its marker block says plainly that nobody should restart it unasked. Deliberate stops are:
 
 - the user's **Stop** button in the Web App's process list;

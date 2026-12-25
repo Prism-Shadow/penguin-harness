@@ -51,6 +51,14 @@ const ENDINGS = [
 /** Why a Task is about to start on a resting goal: a report arrived, the awaited work is gone without one, the user wrote, the deadline passed. */
 export type WakeCause = "report" | "lost" | "user" | "deadline";
 
+/** What a re-entry adds to the Task that is about to start. */
+export interface Reentry {
+  /** Rides behind the Task's input: the goal's message, or the word that the goal is over. */
+  messages: AmspRecord[];
+  /** How many of the reports queued on the Session go before it, all when absent. One that came while the plugin was asked is not in what its message says, and follows it into the running Task. */
+  reports?: number;
+}
+
 /** What persistent goals need of the session manager. */
 export interface GoalHost {
   /** The Session's scratchpad directory; null when there is none to look in. */
@@ -264,10 +272,20 @@ export class PersistentGoals {
     const dir = this.host.scratchpadOf(entry.sessionId);
     let goal = dir === null ? null : await readPersistentGoal(dir);
     if (goal === null && known) goal = { ...known, status: "blocked", ended: true, endedAt: now() };
-    entry.goal = goal === null || goal.ended ? null : goal;
+    this.hold(entry, goal === null || goal.ended ? null : goal);
     entry.goalUnheard = goal?.unheard ?? false;
-    this.arm(entry);
     return goal;
+  }
+
+  /**
+   * What the entry holds of its live goal, null for none, and what goes with it: the deadline's
+   * timer, and that nothing in the background ends without a word, for there is nobody else to
+   * tell the goal.
+   */
+  private hold(entry: RuntimeEntry, goal: PersistentGoalState | null): void {
+    entry.goal = goal;
+    entry.session.reportAllBackgroundWork?.(goal !== null);
+    this.arm(entry);
   }
 
   /** The live goal by its record, read again; null when there is none. One this process knew that turns out to be over is let go of here. */
@@ -282,13 +300,17 @@ export class PersistentGoals {
   /**
    * Before a Task starts on an idle Session: when a persistent goal rests there, the plugin is
    * told why and answers with the goal's message, which rides behind the input that caused the
-   * wake. Returns the Task's input, unchanged when there is no goal to speak of. A goal that cannot
-   * go on ends here, and the input runs as an ordinary Task: a rest nothing can end any more (the
+   * wake: `input`, or the reports queued on the Session when there is none. A goal that cannot
+   * go on ends here, and the Task runs as an ordinary one: a rest nothing can end any more (the
    * server restarted), or a round whose run is gone (it crashed). So does one whose deadline or lost
    * work should have woken it when the plugin cannot be asked: nothing else would. Caller holds the
    * Session's lock.
    */
-  async reenter(entry: RuntimeEntry, cause: WakeCause, input: AmspRecord[]): Promise<AmspRecord[]> {
+  async reenter(
+    entry: RuntimeEntry,
+    cause: WakeCause,
+    input: readonly AmspRecord[] = [],
+  ): Promise<Reentry> {
     const known = Boolean(entry.goal);
     const goal = await this.current(entry);
     if (goal === null) return this.withEnding(entry, input);
@@ -296,6 +318,7 @@ export class PersistentGoals {
       await this.end(entry, "abandon");
       return this.withEnding(entry, input);
     }
+    const reports = entry.session.pendingBackgroundNotices?.();
     const message = await this.ask(
       entry,
       "wake",
@@ -312,7 +335,11 @@ export class PersistentGoals {
     else if (message === null && (cause === "deadline" || cause === "lost")) {
       await this.finish(entry, cause === "deadline" ? "time_limited" : "aborted");
     }
-    return message ? [...input, userText(message, "harness")] : this.withEnding(entry, input);
+    if (!message) return this.withEnding(entry, input);
+    return {
+      messages: [userText(message, "harness")],
+      ...(reports === undefined ? {} : { reports }),
+    };
   }
 
   /**
@@ -326,15 +353,15 @@ export class PersistentGoals {
   }
 
   /**
-   * The input of an ordinary Task, and behind it, once, that the goal has ended when the model
-   * does not know: the Task may be a report from before the goal, with nobody there to say so.
+   * What rides behind the input of an ordinary Task: once, that the goal has ended, when the model
+   * does not know. The Task may be a report from before the goal, with nobody there to say so.
    */
-  private async withEnding(entry: RuntimeEntry, input: AmspRecord[]): Promise<AmspRecord[]> {
+  private async withEnding(entry: RuntimeEntry, input: readonly AmspRecord[]): Promise<Reentry> {
     const starts = input.length > 0 || (entry.session.hasPendingBackgroundNotices?.() ?? false);
-    if (!entry.goalUnheard || !starts) return input;
+    if (!entry.goalUnheard || !starts) return { messages: [] };
     const message = await this.ask(entry, "ended");
     entry.goalUnheard = false;
-    return message ? [...input, userText(message, "harness")] : input;
+    return { messages: message ? [userText(message, "harness")] : [] };
   }
 
   /**
@@ -374,8 +401,7 @@ export class PersistentGoals {
    */
   replaced(entry: RuntimeEntry, goal: PersistentGoalState): void {
     const status = goal.status === "resting" ? "cancelled" : "aborted";
-    entry.goal = null;
-    this.arm(entry);
+    this.hold(entry, null);
     this.settle(entry, { ...goal, status, ended: true, endedAt: now() });
   }
 
@@ -560,17 +586,15 @@ export class PersistentGoals {
     else delete entry.goalRun;
     if (goal === null) return;
     if (goal.ended) return this.settle(entry, goal);
-    // A command that outlived its foreground window ends in silence unless it is asked to report.
-    if (goal.status === "resting") entry.session.reportBackgroundWork?.(goal.awaiting);
     this.publish(entry);
   }
 
   /**
    * A goal that has ended leaves nothing of its own behind that could start a Task: the work
-   * started since it began, and the commands it only made report, keep running but no longer
-   * report, and reports already queued from them are dropped. What was to report before the goal
-   * began, or was started for somebody else's message meanwhile, is not the goal's and still
-   * does. (A record without a start silences everything.)
+   * started since it began, and the commands that only reported because of it, keep running but
+   * no longer report, and reports already queued from them are dropped. What was to report before
+   * the goal began, or was started for somebody else's message meanwhile, is not the goal's and
+   * still does. (A record without a start silences everything.)
    */
   private settle(entry: RuntimeEntry, goal: PersistentGoalState): void {
     entry.session.silenceBackgroundWork?.(owedIn(goal.own));
@@ -595,9 +619,8 @@ export class PersistentGoals {
     const goal = { ...entry.goal, status, tokensUsed, ended: true, endedAt: now() };
     const dir = this.host.scratchpadOf(entry.sessionId);
     if (dir !== null) await writeEnding(dir, goal).catch((err) => this.failed(status, err));
-    entry.goal = null;
+    this.hold(entry, null);
     delete entry.goalRun;
-    this.arm(entry);
     this.settle(entry, goal);
   }
 

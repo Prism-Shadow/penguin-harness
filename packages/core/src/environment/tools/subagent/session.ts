@@ -75,6 +75,8 @@ export class SubagentRound {
   answer: string | null = null;
   /** Its text deltas that no call has read yet, including the drop marker. */
   readonly unread = new CappedTextBuffer(OUTPUT_BUFFER_CAP, "earlier subagent output");
+  /** Whether the host stopped it and the parent is to be told (see abortRun). */
+  stopped = false;
   /** The completion report sent for it, if one was (see armSubagentDoneReport): a call that returns the round's end itself withdraws it. */
   report: BackgroundTaskDoneEvent | null = null;
   /** Callers waiting on the round itself (see hold). */
@@ -284,12 +286,14 @@ export class ManagedSubagentSession {
    * the pump (status failed with an aborted note), so callers observe settlement via
    * waitWake/running like any other run end.
    */
-  abortRun(): boolean {
+  abortRun(tellParent = false): boolean {
     if (this.killed || !this.round?.running) return false;
     // An abort is always an explicit actor's gesture whose outcome that actor sees directly
     // (the input_subagent call's own result, or the panel the user pressed stop on): the
-    // settling round must not additionally fire a completion report at the parent.
-    this.round.reports = false;
+    // settling round must not additionally fire a completion report at the parent. Unless the
+    // parent goes on with nobody there to tell it (see EnvironmentInterface.reportAllBackgroundWork).
+    if (tellParent) this.round.stopped = true;
+    else this.round.reports = false;
     for (const req of [...this.approvals]) this.settle(req, "deny");
     this.runCtrl?.abort();
     return true;

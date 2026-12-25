@@ -130,12 +130,7 @@ export function createExecCommandTool(
       if (background) {
         const id = manager.register(session);
         armCommandDoneReport(session, id, services);
-        return {
-          status: "completed",
-          note:
-            `[command running in background with process_id ${id}; its completion will arrive ` +
-            `as a user message — no need to poll. Use input_command to interact (kill: true stops it)]`,
-        };
+        return { status: "completed", note: backgroundNote(id) };
       }
 
       // On interruption, kill the whole process group (background children included) to
@@ -173,6 +168,10 @@ export function createExecCommandTool(
                 `nothing else is pending; input_command with kill: true still stops it if the user asks]`,
             };
           }
+          if (services?.reportsAllSince !== undefined) {
+            armCommandDoneReport(session, id, services, services.reportsAllSince);
+            return { status: "completed", note: backgroundNote(id) };
+          }
           return {
             status: "completed",
             note: `[process running with process_id ${id}; use input_command to send input or poll for output]`,
@@ -191,6 +190,11 @@ export function createExecCommandTool(
     },
   };
 }
+
+/** What the launch says of a command that reports its end by itself. */
+const backgroundNote = (id: string): string =>
+  `[command running in background with process_id ${id}; its completion will arrive as a user ` +
+  `message — no need to poll. Use input_command to interact (kill: true stops it)]`;
 
 /**
  * Arms the completion report of a background-launched command: when the foreground process
@@ -214,10 +218,10 @@ export function armCommandDoneReport(
   session: ManagedSession,
   processId: string,
   services?: EnvironmentServices,
+  owedSince = Date.now(),
 ): void {
   const notify = services?.backgroundDone;
   if (!notify) return;
-  const owedSince = Date.now();
   session.owedSince = owedSince;
   session.onceExited(() => {
     session.report = {

@@ -314,7 +314,8 @@ export function leaveSubagentUnattended(
  * conversation with the child, not dispatched work awaiting a result (see
  * ManagedSubagentSession.startRun's suppressDoneReport), and so does a round ended by an
  * explicit abort (input_subagent's `abort` / the panel's stop — the aborter sees the outcome
- * directly; see abortRun), unless a call has left it unattended since. A disposed session never
+ * directly; see abortRun), unless a call has left it unattended since, or the panel's stop falls
+ * on a Session whose host wants every end reported. A disposed session never
  * fires (see ManagedSubagentSession.onSettled).
  */
 export function armSubagentDoneReport(
@@ -328,12 +329,13 @@ export function armSubagentDoneReport(
     // Drain the delta buffer regardless (bounded memory); the report itself carries the
     // round's latest complete utterance, and nothing when the round had none.
     round.unread.drain();
+    const stopped = round.stopped && round.exit?.status === "failed";
     round.report = {
       kind: "subagent",
       id: subagentId,
       label: subagentLabel(round.prompt),
-      status: round.exit?.status ?? "completed",
-      detail: round.exit?.note ?? "",
+      status: stopped ? "stopped" : (round.exit?.status ?? "completed"),
+      detail: stopped ? "stopped by the user" : (round.exit?.note ?? ""),
       output: tailForReport(round.answer ?? ""),
       owedSince: round.owedSince,
     };

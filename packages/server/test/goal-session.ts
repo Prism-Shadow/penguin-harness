@@ -42,10 +42,11 @@ export const REVIEW = "REVIEW-CANDIDATE";
 /** How a compaction asks for its summary: core's own words, in no other request. */
 const COMPACTION = "Compact the transcript above into a hand-off";
 
-/** One answer of the goal's Session: the reply, and the `status` the model writes meanwhile. */
+/** One answer of the goal's Session: the reply, the `status` the model writes meanwhile, and what else happens before the reply comes. */
 export interface Step {
   reply: MockReply | (() => MockReply);
   status?: string;
+  meanwhile?: () => Promise<void>;
 }
 
 /** A tool call as a reply. */
@@ -184,10 +185,11 @@ export class GoalSession {
     const step = this.script[this.requests.length];
     this.requests.push(text);
     const reply = typeof step?.reply === "function" ? step.reply() : step?.reply;
-    return {
-      reply: reply ?? `reply ${this.requests.length}`,
-      ...(step?.status ? { hold: this.writeStatus(step.status) } : {}),
+    const before = async (): Promise<void> => {
+      if (step?.status) await this.writeStatus(step.status);
+      await step?.meanwhile?.();
     };
+    return { reply: reply ?? `reply ${this.requests.length}`, hold: before() };
   }
 
   private asked = 0;

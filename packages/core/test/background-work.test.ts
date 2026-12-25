@@ -7,9 +7,10 @@
  * - Given a background subagent round, it is listed as reporting, and later reports, under the
  *   first line of what it was asked: not the caller's id that its prompt begins with.
  * - Given a Task that ends while background work runs, the stop hook is told that work.
- * - Given a command that outlived its window, once a host asks for its report its end is
- *   reported, once, also when it ended before the host asked; one that reports already, or has
- *   reported, is not reported twice.
+ * - Given a host that wants every end reported, a command that outlived its window reports, once,
+ *   whether it ran already or is left running later, which the call then says; turned off again,
+ *   a command left running is polled only. A subagent's round the host stops reports as well, as
+ *   stopped, and only then; one the model stops does not.
  * - Given a reporting command somebody stops, it stays listed and its report stays owed until its
  *   process is gone, and it can still be silenced; one the model stops itself reports nothing
  *   and leaves the list at once.
@@ -39,6 +40,7 @@ import type {
   GenerativeModelParameters,
   LLMInterface,
   LLMOutcome,
+  RunCutoff,
   SubagentRunner,
   ToolConfig,
 } from "../src/interfaces/index.js";
@@ -70,9 +72,13 @@ function gatedRunner(gates: Map<string, () => void>): SubagentRunner {
       const hop = CHILD;
       return {
         sessionId: hop,
-        async *run({ messages }): AsyncGenerator<AmspRecord, null> {
+        async *run({ messages, signal }): AsyncGenerator<AmspRecord, RunCutoff | null> {
           const prompt = messages.map((m) => (m.payload as { text?: string }).text ?? "").join("");
-          await new Promise<void>((resolve) => gates.set(prompt, resolve));
+          await new Promise<void>((resolve) => {
+            gates.set(prompt, resolve);
+            signal?.addEventListener("abort", () => resolve(), { once: true });
+          });
+          if (signal?.aborted) return { kind: "abort", errorCode: "user_abort" };
           yield { ...assistantText(`answer to: ${prompt}`), origin: [hop] };
           return null;
         },
@@ -170,62 +176,65 @@ describe("listing background work", () => {
   });
 });
 
-describe("asking for a command's report", () => {
-  it("a command that outlived its window reports its end once asked, one that reports already only once", async () => {
+describe("reporting every end of background work", () => {
+  const cmd = "until [ -e go ]; do sleep 0.02; done; echo slow";
+
+  it("takes in the commands that run already, and those a foreground call leaves running after that", async () => {
     const env = await makeEnv();
     const events: BackgroundTaskDoneEvent[] = [];
     env.setBackgroundTaskListener((e) => events.push(e));
-    const polled = idOf(
-      await runTool(env, "exec_command", { cmd: "sleep 0.5; echo slow", yield_time_ms: 250 }),
-      "process_id",
-    );
-    const launched = idOf(
-      await runTool(env, "exec_command", { cmd: "sleep 0.2", run_in_background: true }),
-      "process_id",
-    );
-    env.reportBackgroundWork([
-      { kind: "command", id: polled },
-      { kind: "command", id: launched },
-      { kind: "command", id: "proc-unknown" },
-    ]);
-    expect(env.listBackgroundWork().every((w) => w.reports)).toBe(true);
-    await waitFor(() => env.listBackgroundWork().length === 0);
-    await waitFor(() => events.length === 2);
+    const leave = () => runTool(env, "exec_command", { cmd, yield_time_ms: 250 });
+    const before = await leave();
+    expect(before).toContain("poll for output");
+    const launched = await runTool(env, "exec_command", { cmd, run_in_background: true });
+    env.reportAllBackgroundWork(true);
+    const after = await leave();
+    expect(after).toContain("its completion will arrive");
+    env.reportAllBackgroundWork(true);
+    expect(env.listBackgroundWork().map((w) => w.reports)).toEqual([true, true, true]);
+
+    await runTool(env, "exec_command", { cmd: "touch go" });
+    await waitFor(() => events.length === 3);
     await new Promise((r) => setTimeout(r, 50));
-    expect(events.map((e) => e.id).sort()).toEqual([polled, launched].sort());
-    expect(events.find((e) => e.id === polled)).toMatchObject({
-      status: "completed",
-      output: expect.stringContaining("slow"),
-    });
+    const ids = [before, launched, after].map((text) => idOf(text, "process_id"));
+    expect(events.map((e) => e.id).sort()).toEqual(ids.sort());
+    expect(events.every((e) => e.status === "completed" && e.output.includes("slow"))).toBe(true);
   });
 
-  it("a command that ended before the host asked is reported at once", async () => {
+  it("turned off, a command left running is polled only again, and one that ended before it was on stays silent", async () => {
     const env = await makeEnv();
     const events: BackgroundTaskDoneEvent[] = [];
     env.setBackgroundTaskListener((e) => events.push(e));
-    const id = idOf(
-      await runTool(env, "exec_command", { cmd: "sleep 0.4", yield_time_ms: 250 }),
-      "process_id",
-    );
+    await runTool(env, "exec_command", { cmd: "sleep 0.4", yield_time_ms: 250 });
     await waitFor(() => env.listBackgroundWork().length === 0);
+    env.reportAllBackgroundWork(true);
+    env.reportAllBackgroundWork(false);
+    const left = await runTool(env, "exec_command", { cmd: "sleep 0.4", yield_time_ms: 250 });
+    expect(left).toContain("poll for output");
+    await waitFor(() => env.listBackgroundWork().length === 0);
+    await new Promise((r) => setTimeout(r, 50));
     expect(events).toEqual([]);
-    env.reportBackgroundWork([{ kind: "command", id }]);
-    await waitFor(() => events.length === 1);
-    expect(events[0]).toMatchObject({ kind: "command", id, status: "completed" });
   });
 
-  it("a command that ended before the host asked, and has reported it, is not reported again", async () => {
+  it.each([
+    ["the host stops it", true, [{ status: "stopped", detail: "stopped by the user" }]],
+    ["the host stops it, with nobody asking for every end", false, []],
+    ["the model stops it", true, []],
+  ])("a subagent's round when %s", async (who, on, reported) => {
     const env = await makeEnv();
     const events: BackgroundTaskDoneEvent[] = [];
     env.setBackgroundTaskListener((e) => events.push(e));
+    env.reportAllBackgroundWork(on);
     const id = idOf(
-      await runTool(env, "exec_command", { cmd: "echo done", run_in_background: true }),
-      "process_id",
+      await runTool(env, "run_subagent", { prompt: "evaluate", run_in_background: true }),
+      "subagent_id",
     );
-    await waitFor(() => events.length === 1);
-    env.reportBackgroundWork([{ kind: "command", id }]);
+    if (who.startsWith("the host")) expect(env.abortBackgroundSubagentRun(CHILD)).toBe(true);
+    else await runTool(env, "input_subagent", { subagent_id: id, abort: true });
+    await waitFor(() => env.listBackgroundWork().length === 0);
     await new Promise((r) => setTimeout(r, 50));
-    expect(events).toHaveLength(1);
+    expect(events).toMatchObject(reported);
+    expect(events).toHaveLength(reported.length);
   });
 });
 
@@ -302,7 +311,7 @@ describe("silencing background work", () => {
     await new Promise((r) => setTimeout(r, 5));
     const since = Date.now();
     const later = await launch();
-    env.reportBackgroundWork([{ kind: "command", id: polled }]);
+    env.reportAllBackgroundWork(true);
     const subagent = idOf(
       await runTool(env, "run_subagent", { prompt: "evaluate", run_in_background: true }),
       "subagent_id",

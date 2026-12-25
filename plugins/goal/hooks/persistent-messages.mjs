@@ -96,11 +96,10 @@ const REST_LINES = [
   "Resting: when all that is left is to wait for background work — a command or a subagent",
   "that is still running — set `status` to `resting` and end your turn. The goal then makes no",
   "model request until some of that work ends, the user writes, or the deadline arrives, and",
-  "the result arrives as a message on its own, also from a command that a foreground call left",
-  "running and that you would otherwise have to poll. Start work you will wait for with",
-  "`run_in_background: true`, and do not poll it. To wait for something outside this Session,",
-  "start a `sleep` of a sensible length in the background, rest on it, and check when it ends.",
-  "Do not rest on a service you started on purpose and are not waiting for.",
+  "the result arrives as a message on its own, whichever call started the work. Start work you",
+  "will wait for with `run_in_background: true`, and do not poll it. To wait for something",
+  "outside this Session, start a `sleep` of a sensible length in the background, rest on it, and",
+  "check when it ends. Do not rest on a service you started on purpose and are not waiting for.",
 ];
 
 const WORK_LINES = [
@@ -153,7 +152,7 @@ export function roundMessage(goal, goalFile, now, { firstRound = false, note = [
   ].join("\n");
 }
 
-/** What a message to a Task that is no round is about: the user's message it answers, somebody else's (a schedule's prompt), or a compaction in the middle of the answer. */
+/** What a Task that is no round has to answer: the user's message, or somebody else's (a schedule's prompt). */
 const ABOUT = {
   update: [
     "The message above arrived meanwhile: answer it. What the user writes is also recorded as an",
@@ -163,15 +162,16 @@ const ABOUT = {
     "The message above arrived meanwhile. It is not from the user and changes nothing about the goal:",
     "answer it on its own.",
   ],
-  compacted: ["The context was just compacted: finish answering the message this turn began with."],
 };
 
 /** The message behind one that arrived while the goal rests, or said again to the Task that answers it: answer it, then rest again if the awaited work is still among what is `running`. */
-export function interjectionMessage(goal, goalFile, now, { running, about }) {
+export function interjectionMessage(goal, goalFile, now, { running, about, compacted = false }) {
   const ended = endedOf(goal.awaiting, running);
   return [
     "This message was sent automatically by goal mode. The persistent goal is resting.",
-    ...ABOUT[about],
+    ...(compacted
+      ? ["The context was just compacted: finish answering the message this turn began with."]
+      : ABOUT[about]),
     "",
     "Waiting for:",
     ...workLines(
@@ -297,12 +297,11 @@ export function wakeNote({ cause, awaited, running, idle, answer }) {
   const opening =
     cause === "lost"
       ? [
-          "Background work the goal was waiting for has ended without a report. Someone may have",
-          "stopped it. Its outcome is unknown, and no report of it will come:",
+          "Background work the goal was waiting for is gone, and no report of it will come, so its",
+          "outcome is unknown:",
           ...workLines(ended),
           "",
-          "Check what it left behind, then decide the next step. A process it had started may still",
-          "be running, but will not report to you either.",
+          "Check what it left behind, then decide the next step.",
         ]
       : [
           "Background work the goal was waiting for has reported; its outcome is in the message",
@@ -310,7 +309,7 @@ export function wakeNote({ cause, awaited, running, idle, answer }) {
           ...(ended.length > 1
             ? [
                 "",
-                "No longer running (one without a report above was stopped before it had a result):",
+                "No longer running (of one without a report above, the outcome is unknown):",
                 ...workLines(ended),
               ]
             : []),

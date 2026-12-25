@@ -316,15 +316,19 @@ export function wake(goal, goalFile, now, { cause, text, work, reportsPending })
   return interjectionMessage(goal, goalFile, now, { running, about: text ? "update" : "other" });
 }
 
-/** What a running Task is told. `used` is what the goal has used by now: the record counts a Task's Tokens when it ends. `work` is the live background work. */
-function taskMessage(goal, goalFile, now, used, work = []) {
+/** What a running Task is told. `used` is what the goal has used by now: the record counts a Task's Tokens when it ends. */
+function taskMessage(goal, goalFile, now, used, { work = [], asked } = {}) {
   const current = { ...goal, tokens_used: used };
   if (goal.wrap_up) return wrapUpMessage(current, goalFile, now, { duringTask: true });
   const running = awaitable(work);
-  // At rest the Task answers a message, and is no round.
-  return goal.status === "resting"
-    ? interjectionMessage(current, goalFile, now, { running, about: "compacted" })
-    : roundMessage(current, goalFile, now, { note: NOTES.compacted(running) });
+  // At rest the Task answers a message, and is no round, unless the model has withdrawn the rest
+  // to act on what it was told.
+  if (goal.status === "resting" && asked !== "active") {
+    const about = goal.own.at(-1).to === null ? "update" : "other";
+    return interjectionMessage(current, goalFile, now, { running, about, compacted: true });
+  }
+  current.status = "active";
+  return roundMessage(current, goalFile, now, { note: NOTES.compacted(running) });
 }
 
 /** A limit was reached while a Task runs: the rest of that Task is the wrap-up. Returns what to tell it. */
@@ -334,8 +338,8 @@ export function limitDuringTask(goal, goalFile, now, used, limit) {
   return taskMessage(goal, goalFile, now, used);
 }
 
-/** A compaction inside a Task took the goal's message, and the user's, out of the context: what to tell the Task again. */
-export function restate(goal, goalFile, now, used, { taskRecords, work }) {
+/** A compaction inside a Task took the goal's message, and the user's, out of the context: what to tell the Task again, by its records, the live background work and the `status` in the model's file. */
+export function restate(goal, goalFile, now, used, { taskRecords, work, asked }) {
   recordUpdates(goal, taskRecords);
-  return taskMessage(goal, goalFile, now, used, work);
+  return taskMessage(goal, goalFile, now, used, { work, asked });
 }

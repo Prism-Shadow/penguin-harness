@@ -12,7 +12,6 @@ import type {
   BackgroundSubagentInfo,
   BackgroundTaskDoneEvent,
   BackgroundWorkInfo,
-  BackgroundWorkRef,
   CompactAvailability,
   SessionTitleResult,
   StopReason,
@@ -338,7 +337,7 @@ export interface PersistentGoalState {
   /** The limit it reached, once it is wrapping up for one. */
   wrapUp: "time" | "budget" | null;
   /** The background work a rest waits for. */
-  awaiting: Array<BackgroundWorkRef & { label: string }>;
+  awaiting: Array<Omit<BackgroundWorkInfo, "reports">>;
   /** When the background work that is its own was started (epoch ms; `to` Infinity while it goes on): since it began, but not by a Task that answered somebody else's message, such as a schedule's prompt. */
   own: Array<{ from: number; to: number }>;
   /** It ended without the model's doing (the user stopped it, or it broke off), and no Task has been told. */
@@ -589,7 +588,9 @@ export interface RuntimeSession {
    */
   onBackgroundNotice?(listener: () => void): void;
   /** Takes the queued background completion notices as task input (core `Session.takeBackgroundNotices`). Optional, like onBackgroundNotice. */
-  takeBackgroundNotices?(): AmspRecord[];
+  takeBackgroundNotices?(count?: number): AmspRecord[];
+  /** How many completion notices are queued (core `Session.pendingBackgroundNotices`). Optional, like onBackgroundNotice. */
+  pendingBackgroundNotices?(): number;
   /** Whether completion notices are still queued (core `Session.hasPendingBackgroundNotices`); pins the entry against idle eviction. Optional, like onBackgroundNotice. */
   hasPendingBackgroundNotices?(): boolean;
   /** Queues completion reports rebuilt from Traces after the runtime that owed them is gone (core `Session.recoverBackgroundNotices`). Optional, like onBackgroundNotice. */
@@ -606,8 +607,8 @@ export interface RuntimeSession {
   killBackgroundCommand?(processId: string): boolean;
   /** The background work still running and whether each piece reports its end (core `Session.listBackgroundWork`). Optional, like listBackgroundCommands. */
   listBackgroundWork?(): BackgroundWorkInfo[];
-  /** Makes the named commands report their end (core `Session.reportBackgroundWork`). Optional, like listBackgroundCommands. */
-  reportBackgroundWork?(refs: readonly BackgroundWorkRef[]): void;
+  /** Whether every end of background work is reported (core `Session.reportAllBackgroundWork`). Optional, like listBackgroundCommands. */
+  reportAllBackgroundWork?(on: boolean): void;
   /** Takes back the background reports `which` picks by since when they have been owed (epoch ms), queued ones included (core `Session.silenceBackgroundWork`). Optional, like listBackgroundCommands. */
   silenceBackgroundWork?(which: (owedSince: number) => boolean): void;
   /** Hands one EXECUTING tool call back as a background task (core `Session.detachToolCall`). Optional: test fakes may omit it, reading as "not_running". */

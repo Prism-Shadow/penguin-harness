@@ -151,7 +151,8 @@ describe("persistent goals in the session manager", () => {
   let notices: AmspRecord[];
   let onNotice: () => void;
   let onState: () => void;
-  let reportsAskedOf: string[];
+  /** Whether every end of background work is reported, as the host asked last. */
+  let everyEnd: boolean;
   /** What each silencing picked: whether a report owed since then is taken back. */
   let silenced: Array<(owedSince: number) => boolean>;
 
@@ -255,17 +256,9 @@ describe("persistent goals in the session manager", () => {
     sessions.insert(row);
     channels = new ChannelHub();
     state = new AgentStateStore();
-    [runs, inputs, steered, asked, written, notices, reportsAskedOf, silenced] = [
-      [],
-      [],
-      [],
-      [],
-      [],
-      [],
-      [],
-      [],
-    ];
+    [runs, inputs, steered, asked, written, notices, silenced] = [[], [], [], [], [], [], []];
     [taskOpen, working, deciding, failing, loads] = [false, true, null, new Set(), 0];
+    everyEnd = false;
     [others, unfinished] = [[], false];
     const session = fakeSession(sessionId, {
       runUserPromptHook: async (_name, prompt, extras) => plugin(prompt, extras ?? {}),
@@ -287,14 +280,15 @@ describe("persistent goals in the session manager", () => {
         [...(working ? [EVAL] : []), ...others].map((w) => ({ ...w, reports: true })),
       hasPendingInput: () => unfinished,
       hasOutstandingBackgroundWork: () => working || others.length > 0 || notices.length > 0,
-      reportBackgroundWork: (refs) => void reportsAskedOf.push(...refs.map((ref) => ref.id)),
+      reportAllBackgroundWork: (on) => void (everyEnd = on),
       silenceBackgroundWork: (which) => {
         silenced.push(which);
         notices = notices.filter((notice) => !which(Date.parse(notice.timestamp)));
       },
       onBackgroundNotice: (listener) => void (onNotice = listener),
       onBackgroundState: (listener) => void (onState = listener),
-      takeBackgroundNotices: () => notices.splice(0),
+      takeBackgroundNotices: (count = Infinity) => notices.splice(0, count),
+      pendingBackgroundNotices: () => notices.length,
       hasPendingBackgroundNotices: () => notices.length > 0,
     });
     newGeneration = () =>
@@ -344,6 +338,7 @@ describe("persistent goals in the session manager", () => {
   /** One silencing happened, of what is owed since a time from the goal's start to its end, and nothing before. */
   function expectOwnWorkSilenced(start: number): void {
     const end = Date.parse(states().at(-1)!.persistent!.endedAt!);
+    expect(everyEnd).toBe(false);
     expect(silenced).toHaveLength(1);
     expect([start - 1, start, end].map(silenced[0]!)).toEqual([false, true, true]);
   }
@@ -396,9 +391,9 @@ describe("persistent goals in the session manager", () => {
   }
 
   describe("at rest", () => {
-    it("the commands it waits for are asked to report, and the channel and GET /goal agree", async () => {
+    it("nothing ends without a report, and the channel and GET /goal agree", async () => {
       await restingGoal();
-      expect(reportsAskedOf).toEqual(["proc-a"]);
+      expect(everyEnd).toBe(true);
       expect(states().map((s) => s.status)).toEqual(["active", "resting"]);
       expect(states().at(-1)).toMatchObject({ rounds: 1, persistent: { awaiting: [EVAL.label] } });
       expect(await manager.persistentGoal(sessionId)).toEqual(states().at(-1));
@@ -472,6 +467,23 @@ describe("persistent goals in the session manager", () => {
       await manager.startTask(sessionId, [userText("use the other dataset")]);
       await idle();
       expect(inputs[1]).toEqual(["use the other dataset", "woken: lost"]);
+    });
+
+    it("a report that comes while the plugin writes its message follows it into the Task", async () => {
+      await restingGoal();
+      const asking = gate();
+      deciding = asking.opened;
+      const first = report();
+      notices.push(first);
+      onNotice();
+      await until(() => asked.some(({ cause }) => cause === "report"));
+      notices.push(report());
+      asking.open();
+      await until(() => inputs.length === 2);
+      expect(inputs[1]).toEqual([textOf(first), "woken: report"]);
+      expect(notices).toHaveLength(1);
+      notices.splice(0);
+      await quiet();
     });
 
     it("a message quicker than a report that is queued finds no work lost", async () => {

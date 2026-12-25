@@ -277,6 +277,8 @@ export interface EnvironmentServices {
    * internally by Environment.
    */
   withdrawReport?: (event: BackgroundTaskDoneEvent) => boolean;
+  /** Since when the host wants every end of background work reported (epoch milliseconds; see EnvironmentInterface.reportAllBackgroundWork); absent = it does not. Set internally by Environment. */
+  reportsAllSince?: number;
   /**
    * Live forwarding sink for background-launched subagents: the child's origin-tagged
    * messages flow here the moment its pump produces them, so hosts can stream them to the
@@ -301,7 +303,8 @@ export interface BackgroundTaskDoneEvent {
   label: string;
   /**
    * Terminal status of the run. `stopped` is a command somebody ended on purpose (a stop
-   * signal from outside, a capacity eviction) — settled, but not a failure to react to;
+   * signal from outside, a capacity eviction), or a subagent round the host stopped while it
+   * wants every end reported — settled, but not a failure to react to;
    * `failed` stays for outcomes nobody asked for (a spawn error, a non-zero exit, a fault
    * signal).
    */
@@ -311,8 +314,10 @@ export interface BackgroundTaskDoneEvent {
   /** Tail of the yet-undelivered output at settle time (capped by the producer); empty when nothing was pending. */
   output: string;
   /**
-   * Since when the parent has been owed this report (epoch milliseconds): the launch, or the later
-   * moment the work was first made to report. What a host silences reports by; absent = not known.
+   * Since when the parent has been owed this report (epoch milliseconds): the launch, a later
+   * moment the work was first made to report, or, for a command that reports only because the
+   * host wants every end reported, since when it does. What a host silences reports by;
+   * absent = not known.
    */
   owedSince?: number;
 }
@@ -529,9 +534,6 @@ export interface BackgroundWorkInfo {
   reports: boolean;
 }
 
-/** Names one piece of background work (see EnvironmentInterface.reportBackgroundWork). */
-export type BackgroundWorkRef = Pick<BackgroundWorkInfo, "kind" | "id">;
-
 /**
  * One live subagent child session owned by the environment: the child Session id (the origin
  * hop the frontend already correlates by), the registry handle when the session was promoted
@@ -612,13 +614,14 @@ export interface EnvironmentInterface {
    */
   listBackgroundWork?(): BackgroundWorkInfo[];
   /**
-   * Makes the named commands report their end, as a `run_in_background` launch does. A command
-   * that merely outlived its foreground window otherwise ends in silence, which a host that
-   * waits for it would never hear. One that has ended since it was listed reports at once.
-   * Commands that report already, or have done so, are left alone, and so are subagents, which
-   * report on their own. Unknown names are ignored. Optional, like listBackgroundCommands.
+   * Whether every end of background work is reported, for a host whose Session goes on with
+   * nobody there. Two kinds otherwise end in silence: a command that merely outlived its
+   * foreground window, which the model has to poll, and a subagent's round the host stops,
+   * which is known to whoever stopped it. Turned on, it takes in the commands that run already.
+   * Turned off, it changes nothing for those that report by then: silenceBackgroundWork takes
+   * their reports back. Optional, like listBackgroundCommands.
    */
-  reportBackgroundWork?(refs: readonly BackgroundWorkRef[]): void;
+  reportAllBackgroundWork?(on: boolean): void;
   /**
    * Takes back the completion reports that `which` picks by since when they have been owed
    * (BackgroundTaskDoneEvent.owedSince): the end of that work produces none, as a kill through
@@ -689,7 +692,8 @@ export interface EnvironmentInterface {
   /**
    * Host-initiated abort of one child session's CURRENT run (the child-session equivalent of
    * the user's stop button): the session survives for follow-ups — a subagent session is
-   * never destroyed. False when the child is unknown or idle. Optional.
+   * never destroyed. The parent is not told, unless the host wants every end reported (see
+   * reportAllBackgroundWork). False when the child is unknown or idle. Optional.
    */
   abortBackgroundSubagentRun?(childSessionId: string): boolean;
   /**

@@ -155,6 +155,7 @@ function tell(goal) {
       const message = restate(goal, goalFile, now, used, {
         taskRecords: trace ? readTaskRecords(trace, sessionId, readTrace(trace)) : [],
         work: backgroundWorkOf(input.background_work),
+        asked: readAskedStatus(scratchpadDir),
       });
       saveRecord(scratchpadDir, goal);
       return message;

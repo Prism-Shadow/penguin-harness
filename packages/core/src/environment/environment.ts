@@ -36,7 +36,6 @@ import type {
   BackgroundSubagentInfo,
   BackgroundTaskDoneEvent,
   BackgroundWorkInfo,
-  BackgroundWorkRef,
   EnvironmentConfig,
   EnvironmentInterface,
   EnvironmentServices,
@@ -472,13 +471,16 @@ export class Environment implements EnvironmentInterface {
     return work;
   }
 
-  /** Arms the completion reports of the named commands that have none and have sent none (see EnvironmentInterface.reportBackgroundWork). */
-  reportBackgroundWork(refs: readonly BackgroundWorkRef[]): void {
-    for (const ref of refs) {
-      if (ref.kind !== "command") continue;
-      const session = this.commandSessions.find(ref.id);
-      if (session && !session.hasExitReport && session.report === null)
-        armCommandDoneReport(session, ref.id, this.services);
+  /** Has every end of background work reported from now on, the running commands' included, or only what reports by itself (see EnvironmentInterface.reportAllBackgroundWork). */
+  reportAllBackgroundWork(on: boolean): void {
+    if (!on) {
+      delete this.services.reportsAllSince;
+      return;
+    }
+    this.services.reportsAllSince ??= Date.now();
+    for (const { processId, session } of this.commandSessions.listAlive()) {
+      if (!session.hasExitReport)
+        armCommandDoneReport(session, processId, this.services, this.services.reportsAllSince);
     }
   }
 
@@ -591,7 +593,7 @@ export class Environment implements EnvironmentInterface {
     const session = this.subagentSessions.bySessionId(childSessionId);
     if (!session) return this.subagentSessions.abortNestedRun(childSessionId);
     this.attachHostTap(session);
-    return session.abortRun();
+    return session.abortRun(this.services.reportsAllSince !== undefined);
   }
 
   /** Executing tool calls of one live subagent child session. */

@@ -58,7 +58,6 @@ import type {
   RunCutoff,
   BackgroundCommandInfo,
   BackgroundWorkInfo,
-  BackgroundWorkRef,
   BackgroundSubagentInfo,
   SubagentMessageOptions,
   SubagentMessageOutcome,
@@ -1588,9 +1587,9 @@ export class Session {
     return this.environment.listBackgroundWork?.() ?? [];
   }
 
-  /** Makes the named commands report their end, where they would have ended in silence (see EnvironmentInterface.reportBackgroundWork). */
-  reportBackgroundWork(refs: readonly BackgroundWorkRef[]): void {
-    this.environment.reportBackgroundWork?.(refs);
+  /** Whether every end of background work is reported, also where it would be silent (see EnvironmentInterface.reportAllBackgroundWork). */
+  reportAllBackgroundWork(on: boolean): void {
+    this.environment.reportAllBackgroundWork?.(on);
   }
 
   /**
@@ -1760,10 +1759,16 @@ export class Session {
    * a task's input — the notices become that task's starting input, so they carry no
    * `delivery` stamp and keep their independent turn in every render layer. Empties the
    * queue — the caller owns delivery of what it took; anything queued after this call is
-   * signaled/drained separately.
+   * signaled/drained separately. With `count` it takes the oldest so many, and the task that
+   * runs then drains the others.
    */
-  takeBackgroundNotices(): AmspRecord[] {
-    return this.pendingNotices.splice(0).map((e) => backgroundDoneNotice(e));
+  takeBackgroundNotices(count = Infinity): AmspRecord[] {
+    return this.pendingNotices.splice(0, count).map((e) => backgroundDoneNotice(e));
+  }
+
+  /** How many completion notices are queued. */
+  pendingBackgroundNotices(): number {
+    return this.pendingNotices.length;
   }
 
   /** Whether completion notices are still queued (hosts use it to keep a Session's runtime entry alive until they are delivered). */
