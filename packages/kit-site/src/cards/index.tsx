@@ -154,7 +154,7 @@ function Approval() {
     <Card data-card="approval">
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
-          <TerminalIcon className="text-warning size-4" />
+          <TerminalIcon className="text-warning-mark size-4" />
           {c.approval.title}
         </CardTitle>
         <CardDescription>{c.approval.description}</CardDescription>
