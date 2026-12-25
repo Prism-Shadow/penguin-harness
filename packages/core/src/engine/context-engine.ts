@@ -1282,12 +1282,14 @@ export class ContextEngine {
    * Runs one complete tool call through optional `sessionEvents` (`PreToolUse`, rewrite
    * validation, `PermissionRequest`), optional legacy `preToolUse`, the single approval boundary,
    * and concurrent execution. Without `sessionEvents`, skips all event/input parsing and invokes
-   * `approve` with the call alone.
+   * `approve` with the call alone. `refuse` is a check the call itself already passed (a
+   * compaction's tool gate): arguments a hook rewrote have to pass it too.
    */
   private async processToolCall(
     call: AmspRecord<ToolCallPayload>,
     calls: CallContext,
     legacyPreToolUse?: PreToolUseFn,
+    refuse?: (call: AmspRecord<ToolCallPayload>) => string | null,
   ): Promise<void> {
     if (calls.signal?.aborted) return;
     const id = call.payload.tool_call_id;
@@ -1347,11 +1349,12 @@ export class ContextEngine {
             preRes.updatedInput,
           );
           const validationError = validateUpdatedInput(nativeToolName, effectiveInput, schema);
-          if (validationError !== null) {
-            const invalid = toolErrorOutput(
-              id,
-              `PreToolUse updatedInput failed validation: ${validationError}`,
-            ) as AmspRecord<ToolCallOutputPayload>;
+          const refusal =
+            validationError !== null
+              ? `PreToolUse updatedInput failed validation: ${validationError}`
+              : (refuse?.(withUpdatedToolInput(call, effectiveInput)) ?? null);
+          if (refusal !== null) {
+            const invalid = toolErrorOutput(id, refusal) as AmspRecord<ToolCallOutputPayload>;
             await this.publish(calls.out, invalid);
             calls.outputs.push(invalid);
             this.recordBatch(calls, {
@@ -2061,7 +2064,7 @@ export class ContextEngine {
         if (signal?.aborted) break;
         const refusal = gateRefusal(call, gate);
         if (refusal === null) {
-          await this.processToolCall(call, calls);
+          await this.processToolCall(call, calls, undefined, (c) => gateRefusal(c, gate));
           continue;
         }
         const refused = toolErrorOutput(id, refusal);

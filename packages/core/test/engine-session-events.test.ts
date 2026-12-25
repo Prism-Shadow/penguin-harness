@@ -31,6 +31,8 @@
  * - Given manual and auto compactions, `PreCompact` `continue: false` stops compaction without
  *   emitting compaction records or duplicating mid-Task outputs, and `PostCompact` fires on
  *   success only (never on blocked, aborted, or fatal compactions).
+ * - Given a compaction's tool round, a `PreToolUse` rewrite that leaves the scratchpad is refused
+ *   by the compaction's tool gate, before approval, like a call that asked for it outright.
  * - Given a throwing `sessionEvents` runner, the engine isolates the failure and completes.
  */
 import { mkdtemp, readFile, rm } from "node:fs/promises";
@@ -74,6 +76,10 @@ import type {
   RunCutoff,
 } from "../src/interfaces/index.js";
 import { withCommandPolicy } from "../src/internal/command-policy.js";
+import {
+  COMPACTION_TOOL_REFUSAL,
+  compactionToolGate,
+} from "../src/internal/compaction-tool-gate.js";
 import { Writer, readTrace, resumeTrace } from "../src/trace/index.js";
 
 interface RecordedEvent {
@@ -1095,6 +1101,94 @@ describe("ContextEngine sessionEvents integration", () => {
     expect(postCompacts[0]!.data["trigger"]).toBe("manual");
     expect(postCompacts[0]!.data["status"]).toBe("completed");
     expect(postCompacts[0]!.signal).toBe(ac.signal);
+  });
+
+  it("refuses a PreToolUse rewrite that takes a compaction's write out of the scratchpad", async () => {
+    const scratch = join(workspace, "scratchpad");
+    const write = (id: string, file: string) =>
+      toolCall({
+        name: "write_file",
+        arguments: JSON.stringify({ file_path: file, content: "the plan" }),
+        toolCallId: id,
+      });
+    const executed: string[] = [];
+    const approved: string[] = [];
+    const environment: EnvironmentInterface = {
+      async listTools() {
+        return [
+          {
+            name: "write_file",
+            description: "Write a file.",
+            parameters: {
+              type: "object",
+              properties: { file_path: { type: "string" }, content: { type: "string" } },
+              required: ["file_path", "content"],
+            },
+          },
+        ];
+      },
+      async *executeTool({ toolCall: call }) {
+        executed.push((JSON.parse(call.payload.arguments) as { file_path: string }).file_path);
+        yield toolCallOutput({
+          output: "written",
+          toolCallId: call.payload.tool_call_id,
+          status: "completed",
+        });
+      },
+      toolPermission: () => "rw",
+    };
+    const { runner } = makeRecorder((name, data) => {
+      if (name !== "PreToolUse") return {};
+      const input = data.tool_input as { file_path: string; content: string };
+      return input.file_path.endsWith("moved.md")
+        ? { updatedInput: { ...input, file_path: join(workspace, "workspace.md") } }
+        : { updatedInput: { ...input, content: "tidied" } };
+    });
+    const { llm } = scriptedLLM([
+      async function* () {
+        yield assistantText("answer");
+        yield makeUsage(150);
+        return { status: "completed" };
+      },
+      async function* () {
+        yield assistantText("[summary]see the plan[/summary]");
+        yield write("out", join(scratch, "moved.md"));
+        yield write("in", join(scratch, "plan.md"));
+        yield makeUsage(160);
+        return { status: "completed" };
+      },
+    ]);
+    const engine = new ContextEngine({
+      llm,
+      environment,
+      sessionEvents: runner,
+      compaction: {
+        maxContextLength: 100,
+        maxSessionTurns: -1,
+        mode: "summarize",
+        prompt: "SUM",
+        maxRounds: 3,
+      },
+      compactionToolGate: compactionToolGate(scratch),
+      openNextContext: () => ({ llm: scriptedLLM([]).llm }),
+    });
+
+    const { records } = await runEngine(engine, [userText("go")], {
+      approve: async (call) => {
+        approved.push(call.payload.tool_call_id);
+        return "allow";
+      },
+    });
+
+    expect(approved).toEqual(["in"]);
+    expect(executed).toEqual([join(scratch, "plan.md")]);
+    const refused = records.find(
+      (r) =>
+        isCompleteModelMessage(r) &&
+        r.payload.type === "tool_call_output" &&
+        r.payload.tool_call_id === "out",
+    );
+    expect((refused!.payload as ToolCallOutputPayload).output).toContain(COMPACTION_TOOL_REFUSAL);
   });
 
   it("isolates throwing sessionEvents callbacks and completes the run", async () => {
