@@ -71,7 +71,42 @@ function takesAnySibling(selector: string): boolean {
   return !/\.[a-z]/i.test(subject) && parts.some((part, i) => /^[+~]$/.test(part) && !named(parts[i - 1]!))
 }
 
+/** `[data-slot="a"] + [data-slot="b"]`: the later sibling told only by its slot, whatever comes before. */
+const SLOT_BESIDE_SLOT = /\[data-slot[^\]]*\](?::[\w-]+(?:\([^)]*\))?)*[\s_]*[~+][\s_]*\[data-slot[^\]]*\](?![.[])/
+function takesEverySlot(selector: string): boolean {
+  return SLOT_BESIDE_SLOT.test(selector.replace(/:has\((?:[^()]|\([^()]*\))*\)/g, ""))
+}
+
+/** `ul:has(+ .a) > li`: what is inside an element told by the sibling after it, by its tag alone. */
+function takesEveryTag(selector: string): boolean {
+  const parts = compounds(selector.replace(/::?(before|after)\b/g, ""))
+  const subject = parts.pop() ?? ""
+  return parts.some((part) => /:has\([+~]/.test(part)) && !/[.[]/.test(subject)
+}
+
 describe("rules that look at a sibling", () => {
+  // The browser finds the later sibling through the attribute's name. Each table or code block that
+  // joined a long reply, itself a slot, had every slot in the reply styled again: 160,000 elements
+  // for one pull of the scrollbar through it, 13,000 without these rules.
+  it("give the later one more than its slot", () => {
+    expect(takesEverySlot('.a > [data-slot="b"] + [data-slot="c"]')).toBe(true)
+    expect(takesEverySlot('.a :where([data-slot="b"] + [data-slot="b"])')).toBe(true)
+    expect(takesEverySlot('.a > [data-slot="b"]:is([data-x="1"], [data-x="2"]) ~ [data-slot="c"]')).toBe(true)
+    expect(takesEverySlot("[&>[data-slot]~[data-slot]]:border-0")).toBe(true)
+    expect(takesEverySlot('.a > [data-slot="b"] ~ .c')).toBe(false)
+    expect(takesEverySlot('.a > [data-slot="b"]:has(+ [data-slot="c"])')).toBe(false)
+    expect(inAnySheet(takesEverySlot)).toEqual([])
+    const written = globSync("kit/src/{components/*.tsx,styles/layout.css}", { cwd: packages })
+    expect(written.length).toBeGreaterThan(50)
+    expect(written.filter((file) => takesEverySlot(readFileSync(packages + file, "utf8")))).toEqual([])
+  })
+
+  it("name what they style inside the earlier one", () => {
+    expect(takesEveryTag(".a > ul:has(+ .b) > li:last-child::after")).toBe(true)
+    expect(takesEveryTag(".a > p:has(+ .b)")).toBe(false)
+    expect(inAnySheet(takesEveryTag)).toEqual([])
+  })
+
   // The browser keeps one list for all rules whose first sibling has no class, id or attribute, and
   // goes through it for whatever is added anywhere: one element put first into the body had 700
   // others styled again, one message put first into a conversation 350.

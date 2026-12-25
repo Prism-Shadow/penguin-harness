@@ -30,7 +30,7 @@ import {
   Spinner,
   Status,
 } from "@prismshadow/penguin-kit";
-import { ReportIssueAction } from "@prismshadow/penguin-ui";
+import { failureWords } from "@prismshadow/penguin-web-plugin";
 import { S } from "./strings";
 import { browserState, subscribeBrowser } from "./browser-store";
 import {
@@ -124,13 +124,10 @@ function CodeValue({ state, now }: { state: PairingCodeState; now: number }) {
       <div className="flex flex-wrap items-center gap-1 text-xs">
         {state.status === "failed" ? (
           <span className="text-destructive">
-            {S.builtinBrowser.pairCodeFailed(state.failure.text)}
-            {state.failure.report !== null && (
-              <>
-                {" "}
-                <ReportIssueAction report={state.failure.report} />
-              </>
-            )}
+            {failureWords({
+              ...state.failure,
+              text: S.builtinBrowser.pairCodeFailed(state.failure.text),
+            })}
           </span>
         ) : state.status === "ready" ? (
           <span className="text-muted-foreground">{S.builtinBrowser.pairCodeExpired}</span>

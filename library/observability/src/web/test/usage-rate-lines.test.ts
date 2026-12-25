@@ -128,7 +128,9 @@ function rates(root: Element) {
 }
 
 /** The bars' paths, bottom-up, one for each series. */
-const bars = (root: Element) => [...root.querySelectorAll<SVGPathElement>(".usage-bars path")];
+const bars = (root: Element) => [
+  ...root.querySelectorAll<SVGPathElement>('[data-slot="chart-bar"]'),
+];
 
 /** The right-hand axis tick whose label sits closest to `y`. */
 function nearestRightTick(root: Element, y: number): string | undefined {

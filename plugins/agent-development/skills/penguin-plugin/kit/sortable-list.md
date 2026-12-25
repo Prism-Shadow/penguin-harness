@@ -42,24 +42,3 @@ export function FallbackOrder() {
 `value` is the item ids in order. Render the items from it, and set it again from `onValueChange`. Name the list with `aria-label`.
 
 Screen readers name the handle from `SortableItemLabel`, such as “Drag to reorder: Claude Opus 5.5”, and announce each move.
-
-## A whole example
-
-```tsx
-import { SortableDropLine } from "@prismshadow/penguin-kit"
-
-const chats = ["Fix the flaky upload test", "Bump Vite and fix the build", "Draft release notes"]
-
-export function SortableListDropLine() {
-  return (
-    <ul className="flex w-full max-w-xs flex-col text-sm">
-      {chats.map((title, i) => (
-        <li key={title} className={i === 0 ? "text-muted-foreground px-3 py-2" : "relative px-3 py-2"}>
-          {i === 1 && <SortableDropLine edge="below" />}
-          <span className="block truncate">{title}</span>
-        </li>
-      ))}
-    </ul>
-  )
-}
-```

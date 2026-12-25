@@ -62,7 +62,7 @@ const INSTALL_STATE: Record<string, string> = {
   "penguin.lastProjectId": "default_project",
   "penguin.lastAgentId.default_project": "default_agent",
   "penguin.memoryCollapsed.admin.default_project.default_agent": '["project"]',
-  "penguin.modelsExpandedGroups.default_project": '["anthropic"]',
+  "penguin.modelsProvider.default_project": "anthropic",
   "penguin.modelsGroupOrder.default_project": '["anthropic"]',
   "penguin.modelsRecent.default_project": '["anthropic:claude-sonnet-5"]',
   "penguin.dock.layout": '{"scopes":{"session-1":{}},"bottomRatio":0.4}',

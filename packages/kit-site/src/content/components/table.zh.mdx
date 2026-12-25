@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:cb5c86c22fa7 */}
+{/* en: sha256:699180867576 */}
 
 
 <ComponentPreview
@@ -96,6 +96,16 @@ Table
 把每行的操作放进最后一列的 `DropdownMenu`。
 
 <ComponentPreview name="table-actions" />
+
+## 可打开的行 \{#rows-that-open\}
+
+把这一行的名称放进 `TableRowButton`。它盖住整行，按哪里都能打开，焦点环也围着整行。
+
+链接用 `render={<a href="…" />}`。行内其他能按或能悬停的东西加上 `relative`，让它在按钮上面。
+
+放在 [InsetGroup](/docs/components/inset-group) 里时，首列和末列会保持分组的内边距。
+
+<ComponentPreview name="table-open" />
 
 ## 数据表格 \{#data-table\}
 

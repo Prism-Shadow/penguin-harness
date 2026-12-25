@@ -50,13 +50,12 @@ import {
   Truncate,
   cn,
 } from "@prismshadow/penguin-kit";
-import type { PaletteAction } from "@prismshadow/penguin-ui";
 import { downloads, downloadsStore, useDownloads } from "../../lib/downloads";
 import type { DownloadItem } from "../../lib/downloads";
 import { FINISHED } from "../../lib/downloads/download-store";
 import { amountWords, phaseOf, statusWords } from "../../lib/downloads/download-words";
 import type { DownloadPhase } from "../../lib/downloads/download-words";
-import { usePaletteActions } from "../../lib/palette-actions";
+import { usePaletteActions, type PaletteAction } from "../../lib/palette-actions";
 import { S } from "../../lib/strings";
 import { useAuth } from "../../state/auth";
 

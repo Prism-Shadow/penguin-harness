@@ -589,34 +589,31 @@ Style by state with these selectors. The first hides a group when the sidebar co
 
 ### Folding without reflow
 
-The kit's own parts take their icon layout from the `sidebar-icon` variant: inside a sidebar collapsed to icons, or inside a box marked `data-sidebar-layout="icon"`. A box marked `data-sidebar-layout="expanded"` keeps the expanded layout inside a collapsed sidebar.
+Inside a sidebar collapsed to icons, the kit's own parts take their icon layout from the `sidebar-icon` variant. A box marked `data-sidebar-layout="icon"` has it anywhere.
 
-Keep one column in both states, with its icons on the icon width's middle, and let the page's edge pass over the labels. Every icon then stays where it is while the sidebar folds. Do not lay out a second column of icons that fades in: its icons land beside the first ones.
-
-Give each row a tooltip for the folded state, and hide from the keyboard what the edge covers.
-
-With `layout="expanded"` on the `Sidebar`, the sidebar's own marks (`data-state`, `data-collapsible`) keep saying expanded as well, so folding restyles nothing inside it and starts on the next frame, however much it holds. Draw the fold from `useSidebar().state`, on elements of your own.
+To keep every icon where it is while the sidebar folds, use one column in both states: `SidebarColumn`, in a `Sidebar` with `layout="expanded"`. It is laid out once, at the open width, and cut as the sidebar gets narrower. Folding then restyles nothing in the lists, however much they hold.
 
 ```tsx
 <Sidebar collapsible="icon" layout="expanded">
-  <div data-sidebar-layout="expanded">
-    <SidebarMenu compact>
-      <SidebarMenuItem>
-        <SidebarMenuButton size="compact" icon={<InboxIcon />} tooltip="Inbox">
-          <span>Inbox</span>
-        </SidebarMenuButton>
-      </SidebarMenuItem>
-    </SidebarMenu>
-  </div>
+  <SidebarColumn>
+    <SidebarContent keepRows>
+      <SidebarMenu compact>
+        <SidebarMenuItem>
+          <SidebarMenuButton size="compact" icon={<InboxIcon />} tooltip="Inbox">
+            <span>Inbox</span>
+          </SidebarMenuButton>
+        </SidebarMenuItem>
+      </SidebarMenu>
+      <SidebarOpenOnly>{/* what the icons have no room for */}</SidebarOpenOnly>
+    </SidebarContent>
+  </SidebarColumn>
 </Sidebar>
 ```
 
-Pass a row's icon as `icon`, not as a child: it then stands in the same place in both states, and the label is cut at the row's end. For a row that is no button, such as a search field, use `SidebarMenuIcon`.
+- **`SidebarContent keepRows`:** its rows with an `icon` stay in the folded sidebar.
+- **`SidebarOpenOnly`:** shown while the sidebar is open, and out of the keyboard's reach while it is folded. Set `list` for a list of thousands of rows.
+- **`SidebarRailOnly`:** shown while it is folded, such as a count that moves to the icon's corner.
 
-Labels shouldn't wrap anew as the sidebar folds. Give the column the length its rows have when it is open:
+Pass a row's icon as `icon`, not as a child, and give the row a tooltip for the folded state. For a row that is no button, such as a search field, use `SidebarMenuIcon`.
 
-```css
-[data-sidebar-layout="expanded"] {
-  --sidebar-row-width: calc(var(--sidebar-width) - var(--spacing) * 4);
-}
-```
+If you animate the fold yourself, set `data-folding` on the column while it moves: both kinds of parts are then drawn, and you can fade them.

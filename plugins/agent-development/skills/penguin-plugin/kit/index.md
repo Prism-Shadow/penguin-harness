@@ -77,7 +77,7 @@ and copy `../starts/<start>/` for a whole page.
 - parts of one page: section, separator, toc
 - two or more views of one thing: tabs, tab-bar
 - details that open on demand: fold, collapsible, accordion
-- a list beside the page, panes to drag: sidebar, resizable
+- a list beside the page, panes to drag: list-detail, sidebar, resizable
 - a way back, places to go: breadcrumb, navigation-menu, destination-grid
 - a frame for a whole app of ours: app-shell, title-bar, dock, floating-panel, floating-ball, direction
 

@@ -39,15 +39,13 @@ import {
   ItemTitle,
   Spinner,
 } from "@prismshadow/penguin-kit";
-// The rows `actions()` hands to the command palette keep the UI package's row shape (a path glyph).
-import { ICONS, type PaletteAction, type RowActionItem } from "@prismshadow/penguin-ui";
 import * as api from "../api/endpoints";
 import { ThingMenuButton, deleteEntry } from "../components/ui/thing-menu";
 import { type RowActionItem as MenuEntry } from "../components/ui/session-row-menu";
 import { downloadArchive } from "./archive-download";
 import { formatDateTime } from "./format";
 import { MENU_KEY } from "./menu-keys";
-import { usePaletteActions } from "./palette-actions";
+import { usePaletteActions, type PaletteAction } from "./palette-actions";
 import { S } from "./strings";
 import { toastApiError } from "./toast-api-error";
 
@@ -196,8 +194,14 @@ export function useWorkbenchActions(
     );
   }
 
-  /** Reload is absent while the workbench does not run: there is nothing to reload. */
-  function actions(workbench: WorkbenchRef, running: boolean): RowActionItem[] {
+  /**
+   * What the command palette offers. Reload is absent while the workbench does not run, and removal
+   * stays with the Agent's settings: the palette lists no destructive command.
+   */
+  function actions(
+    workbench: WorkbenchRef,
+    running: boolean,
+  ): { id: string; label: string; onSelect: () => void }[] {
     if (projectId === null) return [];
     return [
       ...(running
@@ -205,7 +209,6 @@ export function useWorkbenchActions(
             {
               id: "reload",
               label: S.workbenches.reload,
-              glyph: ICONS.refresh,
               onSelect: () => reload(workbench),
             },
           ]
@@ -213,21 +216,12 @@ export function useWorkbenchActions(
       {
         id: "history",
         label: S.workbenches.historyAction,
-        glyph: ICONS.history,
         onSelect: () => showHistory(workbench),
       },
       {
         id: "export",
         label: S.workbenches.exportWorkbench,
-        glyph: ICONS.download,
         onSelect: () => void exportWorkbench(workbench),
-      },
-      {
-        id: "remove",
-        label: S.workbenches.removeWorkbench,
-        glyph: ICONS.trash,
-        danger: true,
-        onSelect: () => setConfirm({ workbench }),
       },
     ];
   }
@@ -354,10 +348,7 @@ export function useWorkbenchPaletteActions(
   running: boolean,
 ) {
   const { actions, modals } = useWorkbenchActions(scope);
-  // Removal stays with the Agent's settings: the palette lists no destructive command.
-  const rows = (workbench === null ? [] : actions(workbench, running)).filter(
-    (action) => action.danger !== true,
-  );
+  const rows = workbench === null ? [] : actions(workbench, running);
   /** The handlers close over this render's state, so the palette runs the newest ones. */
   const latest = useRef(rows);
   latest.current = rows;

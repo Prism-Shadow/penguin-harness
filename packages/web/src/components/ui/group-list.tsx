@@ -5,9 +5,8 @@
  * themselves are the kit's Sidebar menu parts.
  *
  * The sidebar's icons are Kubai line (`LineIcon`), as the kit site's session-list block draws
- * them. A contribution names its icon by the app's registry name (`RegistryIcon` maps the names
- * the list's contributions use) or hands over a registry drawing's path data (`GlyphPath`, for
- * surfaces outside the sidebar), which keeps the registry's 24-unit grid.
+ * them. A contribution names its icon (`RegistryIcon`): the names the list's own contributions use
+ * are Kubai too, the others Lucide (lib/named-icons.ts).
  */
 import type { ComponentProps, ComponentType, ReactNode, SVGProps } from "react";
 import type { KubaiIconComponent, KubaiIconProps } from "kubai-icons-react";
@@ -43,49 +42,12 @@ import {
 } from "kubai-icons-react/line";
 import { Button, Tooltip, TooltipContent, TooltipTrigger, cn } from "@prismshadow/penguin-kit";
 import { S } from "../../lib/strings";
-import { glyphOf } from "../../lib/nav-icons";
+import { NAMED_ICONS } from "../../lib/named-icons";
 import { KUBAI_STROKE, kubaiSize } from "../../lib/kubai-size";
 import type { SessionSortMode } from "../../lib/session-order";
 
 /** A Lucide-shaped icon component. */
 export type IconComponent = ComponentType<SVGProps<SVGSVGElement>>;
-
-/**
- * A registry drawing by its path data, at the size the kit gives an icon in its slot (or
- * `size`): 24-unit grid, stroked in the current ink, like Lucide. For a glyph a contribution
- * hands over as path data, such as a Session tool's mark.
- */
-export function GlyphPath({
-  d,
-  size,
-  className,
-}: {
-  d: string;
-  size?: number;
-  className?: string;
-}) {
-  return (
-    // ui-allow hand-svg: the drawing is data, a path that a contribution hands over
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={2}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden
-      {...(size !== undefined ? { width: size, height: size } : {})}
-      className={cn("shrink-0", className)}
-    >
-      <path d={d} />
-    </svg>
-  );
-}
-
-/** A registry drawing at a pixel size: the grouped lists' older spelling of `GlyphPath`. */
-export function Icon({ d, size = 16 }: { d: string; size?: number }) {
-  return <GlyphPath d={d} size={size} />;
-}
 
 /**
  * A Kubai line icon in the sidebar's lists, sized to sit beside Lucide at `box` (kubai-size.ts).
@@ -145,10 +107,11 @@ const REGISTRY_LINE: Readonly<Record<string, KubaiIconComponent>> = {
   chevronDown: ChevronDownIcon,
 };
 
-/**
- * An icon a contribution names by the registry's name: its Lucide drawing where the list knows
- * one (Kubai line), else the registry's own drawing (nothing for a name the registry lacks either).
- */
+/** Whether a page or a plugin that asks for this icon gets one. */
+export const isIconName = (name: string | undefined): boolean =>
+  name !== undefined && (Object.hasOwn(REGISTRY_LINE, name) || Object.hasOwn(NAMED_ICONS, name));
+
+/** The icon a page or a plugin asks for by name: the sidebar's own set, else Lucide, else nothing. */
 export function RegistryIcon({
   name,
   className,
@@ -156,11 +119,12 @@ export function RegistryIcon({
   name: string | undefined;
   className?: string;
 }) {
-  const Line = name !== undefined ? REGISTRY_LINE[name] : undefined;
-  if (Line !== undefined)
-    return <LineIcon icon={Line} {...(className !== undefined ? { className } : {})} />;
-  const d = glyphOf(name);
-  return d === "" ? null : <GlyphPath d={d} {...(className !== undefined ? { className } : {})} />;
+  if (name === undefined || !isIconName(name)) return null;
+  const look = className !== undefined ? { className } : {};
+  const Line = REGISTRY_LINE[name];
+  if (Line !== undefined) return <LineIcon icon={Line} {...look} />;
+  const Named = NAMED_ICONS[name]!;
+  return <Named aria-hidden {...look} />;
 }
 
 /** Grouping mode of a Session list (persisted; Workspace is the default). */

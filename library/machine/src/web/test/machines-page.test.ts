@@ -69,7 +69,6 @@ import type {
   MachinesResponse,
   SshHostResponse,
 } from "@prismshadow/penguin-library-machine/contract";
-import { ReportIssueAction } from "@prismshadow/penguin-ui";
 import * as kit from "@prismshadow/penguin-kit";
 import { Button, LogFold } from "@prismshadow/penguin-kit";
 import {
@@ -91,6 +90,7 @@ import {
 import { machineChip } from "@prismshadow/penguin-library-machine/web/machine-detail-view";
 import { readMachine, updateNotice } from "@prismshadow/penguin-library-machine/web/machines-view";
 import {
+  ReportIssueAction,
   formatShortDateTime,
   S,
   ThingMenu,
