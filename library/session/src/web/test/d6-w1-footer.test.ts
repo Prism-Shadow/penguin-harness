@@ -4,8 +4,8 @@
  * - W1-01: the composer footer takes the transcript's box (MessageStream's frame pads
  *   `px-4 md:px-6`; the kit's dock reserves the scroller's thin scrollbar), so goal bar,
  *   notices and composer share the transcript's centred `max-w-3xl` column.
- * - W1-02: a subagent chip shows the whole child session id, cut in the middle (tail kept) only
- *   when it does not fit; the tooltip carries the full id, the aria-label does not.
+ * - W1-02: a subagent chip is named by its task and has no session id in its row; the tooltip
+ *   carries the full id, the aria-label does not.
  * - W1-03: the session list head is a compact row plus the focus ring's room (`h-8 pt-1`) and the group
  *   heads stick right under it (`top-8`); both keep the `sticky` class, which keeps the sidebar's
  *   top edge solid (d6 K1-01, d5 K1-06).
@@ -45,9 +45,8 @@ describe("composer footer on the transcript's column (W1-01)", () => {
 
 describe("subagent chip id (W1-02)", () => {
   const chip = source("../chat/subagent-chip.tsx");
-  it("shows the whole id with a middle cut, never a fixed slice", () => {
-    expect(chip).toContain('<SubagentChipTag className="min-w-0 shrink">');
-    expect(chip).toContain('<Truncate position="middle">{sessionId}</Truncate>');
+  it("has no id in its row, whole or cut", () => {
+    expect(chip).not.toContain("<SubagentChipTag");
     expect(chip).not.toContain("shortSessionId(");
   });
   it("puts the full id in the tooltip only", () => {
