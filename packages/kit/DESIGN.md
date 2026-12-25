@@ -113,7 +113,7 @@ Rules:
 | Drawer from the bottom or the top | `radius-xl` on the two corners that face the page |
 | Docs demo stage (a hero, a preview) | `radius-2xl` |
 | Do/don’t frame on a docs page | `radius-xl` |
-| Code well (CodeBlock; the docs site's code) | `radius-2xl` (18px); `radius-xl` nested in a tool or an approval |
+| Code well (CodeBlock; the docs site's code) | `radius-2xl` (18px); `radius-xl` nested in a card, a tool or an approval |
 | Badge, a person's avatar, switch, slider thumb | full (pill) |
 | Agent avatar, a third party’s app icon (`AppIcon`), provider logo tile | a rounded square, never a disc where it stands for the thing: the shape tells an Agent or an app from a person. An app tile's corner is a fixed 22% in every pack, an identity like an avatar; our own apps’ drawings have no tile |
 | Chips and actions inside a conversation: suggestion, approval, replay, a question's Skip and Continue; the composer toolbar's controls | full (pill), 14px/500, padded 0 12px |
