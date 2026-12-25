@@ -100,11 +100,11 @@ function Fact({
 export function ModelFacts({
   row,
   currency,
-  usedTokens = 0,
+  usedTokens,
 }: {
   row: RowState;
   currency: Currency;
-  /** Lifetime Tokens spent on it. */
+  /** Lifetime Tokens spent on it, 0 where it never ran; undefined until they are read. */
   usedTokens?: number | undefined;
 }) {
   const facts = S.models.facts;
@@ -118,7 +118,7 @@ export function ModelFacts({
     row.maxOutputTokens ??
     catalogEntryFor(row.provider, row.modelId)?.maxOutputTokens ??
     (row.maxTokens === "" ? undefined : Number(row.maxTokens));
-  const used = formatTokenCount(usedTokens);
+  const used = usedTokens === undefined ? undefined : formatTokenCount(usedTokens);
   return (
     <StatGroup columns={2} className="[--stat-gap:--spacing(2.5)]">
       <Fact
@@ -149,12 +149,19 @@ export function ModelFacts({
       </Fact>
       <Fact
         label={facts.context}
-        under={longest !== undefined && usedTokens > 0 && facts.used(used)}
+        under={longest !== undefined && used !== undefined && usedTokens !== 0 && facts.used(used)}
       >
         {row.contextWindow ? formatTokenCount(Number(row.contextWindow)) : undefined}
       </Fact>
       {longest === undefined ? (
-        <Fact label={facts.usedAlone}>{used}</Fact>
+        <Fact label={facts.usedAlone}>
+          {used ?? (
+            <>
+              <span aria-hidden>–</span>
+              <span className="sr-only">{facts.unknown}</span>
+            </>
+          )}
+        </Fact>
       ) : (
         <Fact
           label={facts.maxOutput}
