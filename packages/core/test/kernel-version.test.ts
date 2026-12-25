@@ -292,6 +292,27 @@ describe("applyKernelUpdate", () => {
     expect(written.compaction?.max_context_length).toBeUndefined();
   });
 
+  it("advances a schedules tab still on the default from before `days`", async () => {
+    const config = mutableConfig(defaultSystemConfig());
+    const schedules = config.schedules as { prompt: string };
+    const current = schedules.prompt;
+    schedules.prompt = current.replace(/ `days` \(optional.*?(?= `end_at` \(optional\))/, "");
+    expect(schedules.prompt).not.toContain("`days`");
+    config.kernel_version = "2026-12-18";
+    // The record knows this tab as a default the user never edited…
+    expect(KERNEL_SUPERSEDED_TAB_HASHES.schedules).toContain(kernelTabHash(config, "schedules"));
+    await seedConfig(config);
+
+    // …so an Agent created before the change is offered the update, and takes the new prompt.
+    expect(isKernelOutdated("2026-12-18")).toBe(true);
+    expect(await update()).toEqual({
+      advanced: ["schedules"],
+      kept: [],
+      kernelVersion: KERNEL_VERSION,
+    });
+    expect((await readConfig()).schedules?.prompt).toBe(current);
+  });
+
   it("advances a runtime tab still on the compaction defaults before hand-off files", async () => {
     const config = mutableConfig(defaultSystemConfig());
     Object.assign(config, structuredClone(PRE_HANDOFF_RUNTIME_TAB), {
