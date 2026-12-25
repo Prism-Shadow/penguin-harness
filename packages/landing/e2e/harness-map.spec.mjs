@@ -27,8 +27,9 @@ const untidy = (page) =>
     while (walk.nextNode()) {
       const node = walk.currentNode;
       const parent = node.parentElement;
-      if (!node.data.trim() || parent.closest(".sr-only, svg, .runs, aside, [aria-hidden=true]"))
-        continue;
+      // The heads of the table stay in sight and cover the rows that pass below them.
+      const other = ".sr-only, svg, .runs, aside, [aria-hidden=true], .sf thead";
+      if (!node.data.trim() || parent.closest(other)) continue;
       if (!parent.checkVisibility({ visibilityProperty: true })) continue;
       const range = document.createRange();
       range.selectNodeContents(node);

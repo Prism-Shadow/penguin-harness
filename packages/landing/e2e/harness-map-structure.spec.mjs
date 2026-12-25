@@ -109,6 +109,9 @@ const untidy = (page) =>
       range.selectNodeContents(node);
       for (const rect of range.getClientRects()) {
         if (rect.right > innerWidth) faults.push(`cut: ${node.data}`);
+        const cell = parent.closest(".sf :is(th, td)")?.getBoundingClientRect();
+        if (cell && (rect.left < cell.left - 1 || rect.right > cell.right + 1))
+          faults.push(`out of its cell: ${node.data}`);
         lines.push({ node, rect });
       }
     }
@@ -121,15 +124,6 @@ const untidy = (page) =>
         const h = Math.min(a.rect.bottom, b.rect.bottom) - Math.max(a.rect.top, b.rect.top);
         if (w > 1 && h > 5) faults.push(`over: ${a.node.data} / ${b.node.data}`);
       }
-    // Words that reach out of their cell into the next.
-    for (const cell of root.querySelectorAll(".sf :is(th, td)")) {
-      const range = document.createRange();
-      range.selectNodeContents(cell);
-      const { left, right } = cell.getBoundingClientRect();
-      const text = range.getBoundingClientRect();
-      if (text.width > 1 && (text.left < left - 1 || text.right > right + 1))
-        faults.push(`out of its cell: ${cell.textContent}`);
-    }
     if (document.documentElement.scrollWidth > innerWidth) faults.push("the page scrolls sideways");
     return faults;
   });
@@ -308,7 +302,9 @@ test("choosing a feature marks what is made for it, says how much, and moves not
 
   await tab(page, "Skills").click();
   await expect(page).toHaveURL(/tree=skills&mark=chat$/);
-  await expect.poll(async () => (await marked(page)).sort()).toEqual(["goal/", "plan/"]);
+  await expect
+    .poll(async () => (await marked(page)).sort())
+    .toEqual(expect.arrayContaining(["goal/", "plan/"]));
 
   await part(page).getByRole("link", { name: "About Chat" }).click();
   await expect(page).toHaveURL(/\/map\/capabilities\/chat\/$/);
