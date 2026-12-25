@@ -1,7 +1,8 @@
 /**
  * A row's focus ring is drawn inside the row, and the card cuts what reaches into its corners: the
  * first and the last row have the card's radius there, set after the rule that squares all rows. A
- * footer that is not shown is not the last.
+ * footer that is not shown is not the last. The hairline over the row would lie on the ring, so it is
+ * away while the row has the focus.
  */
 import { readFileSync } from "node:fs"
 import { fileURLToPath } from "node:url"
@@ -21,4 +22,11 @@ it.each([
   const body = css.slice(at, css.indexOf("}", at))
   expect(card).toBeTruthy()
   for (const end of ["start", "end"]) expect(body).toContain(`border-${side}-${end}-radius: ${card};`)
+})
+
+it("a focused row has no hairline over its ring", () => {
+  const line = css.indexOf(".pk-inset-group-content > :not(:first-child)::before {")
+  const away = css.search(/\.pk-inset-group-content > :is\(:focus-visible, [^{]*::before \{\s*content: none;/)
+  expect(line).toBeGreaterThan(0)
+  expect(away).toBeGreaterThan(line)
 })

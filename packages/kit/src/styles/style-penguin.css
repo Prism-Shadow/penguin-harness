@@ -1909,6 +1909,11 @@
     @apply min-h-11 gap-3 rounded-none border-0 px-4 py-3 focus-visible:ring-inset focus-visible:ring-offset-0;
   }
 
+  /* The hairline over a row lies on its ring's upper edge: it is away while the ring is there. */
+  .pk-inset-group-content > :is(:focus-visible, :has(> .pk-item:focus-visible, .pk-item-link:focus-visible))::before {
+    content: none;
+  }
+
   /* The first and the last row shown take the card's corners, so a focus ring runs round them
      instead of being cut there. */
   .pk-inset-group-content > .pk-item:first-child, .pk-inset-group-content > :first-child > .pk-item {
