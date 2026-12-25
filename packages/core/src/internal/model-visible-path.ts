@@ -6,9 +6,17 @@
  * goes through this helper, because the model re-emits those spellings into JSON tool arguments
  * and shell commands. On Windows that spelling uses forward slashes: Node's fs APIs accept them,
  * `exec_command` runs through (Git) Bash, and the form has no JSON backslash-escaping ambiguity.
- * Harness-composed paths are ordinary absolute paths (never `\\?\`-prefixed), so the swap is
- * lossless. POSIX paths pass through untouched — a backslash is a valid filename character there.
+ * Win32 extended-length prefixes (`\\?\C:\…`, `\\?\UNC\server\share\…`) returned by native
+ * realpath APIs are stripped first so they never turn into invalid `//?/...` paths. POSIX paths
+ * pass through untouched — a backslash is a valid filename character there.
  */
+export function stripWindowsExtendedPrefix(filePath: string): string {
+  if (/^\\\\\?\\UNC\\/i.test(filePath)) return `\\\\${filePath.slice(8)}`;
+  if (/^\\\\\?\\[A-Za-z]:\\/.test(filePath)) return filePath.slice(4);
+  return filePath;
+}
+
 export function modelVisiblePath(filePath: string): string {
-  return process.platform === "win32" ? filePath.replaceAll("\\", "/") : filePath;
+  if (process.platform !== "win32") return filePath;
+  return stripWindowsExtendedPrefix(filePath).replaceAll("\\", "/");
 }
