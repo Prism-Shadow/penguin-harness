@@ -1002,6 +1002,20 @@ test("a folded channel shows that messages wait beside its icon, which stays who
   expect(seen.dot).toBeGreaterThan(4);
   expect(seen.over).toBeLessThan(0.3);
   expect(seen.cut).toBeLessThan(0);
+  // A finger's row is taller: the dot stays with the drawing, which is in its middle.
+  const gaps = await row.evaluate((el) => {
+    const gap = () => {
+      const icon = el.querySelector('[data-slot="sidebar-menu-icon"]');
+      const dot = icon.querySelector("[data-corner-dot]").getBoundingClientRect();
+      return icon.querySelector("svg").getBoundingClientRect().top - dot.top;
+    };
+    const usual = gap();
+    el.style.height = "44px";
+    const tall = gap();
+    el.style.height = "";
+    return { usual, tall };
+  });
+  expect(Math.abs(gaps.tall - gaps.usual)).toBeLessThanOrEqual(0.5);
   await expect(row).toHaveAccessibleName(/3/);
   // Said where it is, so the sidebar's button does not say it again.
   await expect(page.locator("[data-sidebar-toggle] [data-corner-dot]")).toHaveCount(0);

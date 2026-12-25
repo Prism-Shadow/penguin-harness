@@ -5417,6 +5417,11 @@
       width: auto;
     }
 
+    /* A row's own rows end inside the row: its width less the list's margins. */
+    & [data-only="open"].pk-sidebar-menu-sub {
+      width: calc(max(100%, var(--sidebar-row-width)) - var(--spacing) * 7);
+    }
+
     /* A long list has no such rows, and there can be thousands of elements: the length stops here,
        or the start and the end of a drag of the edge would restyle them all. */
     & [data-list] {
