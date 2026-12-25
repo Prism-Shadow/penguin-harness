@@ -281,6 +281,66 @@ describe("optimize-web-css", () => {
     ).toThrow(/cascade order inversion/);
   });
 
+  describe("verifyKitExtraCascade finds the element's name inside a list", () => {
+    /** The two sheets that the build makes of these rules; the app draws pk-live and pk-row only. */
+    const proof = (...rules: string[]) => {
+      const unprunedCss = `@layer components.recipes{${rules.map((r) => `.style-penguin ${r}`).join("")}}`;
+      const jsChunks = ['const x = "pk-live pk-row";'];
+      const { code, kitExtraCss } = optimizeWebCss(unprunedCss, "", {
+        jsChunks,
+        emitKitExtra: true,
+      });
+      expect(code).toContain("pk-live");
+      expect(kitExtraCss).toContain("pk-only");
+      return () => verifyKitExtraCascade(code, kitExtraCss, { jsChunks, unprunedCss });
+    };
+    const inverted = /cascade order inversion/;
+    const extra = ".pk-only[data-y]{gap:1rem}";
+
+    it(":is(…), also with a selector or a list inside", () => {
+      expect(proof(extra, ":is(.pk-live,.pk-only)[data-x]{gap:2rem}")).toThrow(inverted);
+      expect(proof(extra, ":is(.pk-live,:is(.pk-other,.pk-only))[data-x]{gap:2rem}")).toThrow(
+        inverted,
+      );
+      expect(
+        proof(
+          ".pk-only[data-y][data-z]{gap:1rem}",
+          ":is(.pk-live,.pk-row>.pk-only)[data-x]{gap:2rem}",
+        ),
+      ).toThrow(inverted);
+      // The source has them the other way round already, as the two sheets do.
+      expect(proof(":is(.pk-live,.pk-only)[data-x]{gap:2rem}", extra)).not.toThrow();
+      // The list names what stands around the element.
+      expect(
+        proof(".pk-only[data-y]{gap:1rem}", ":is(.pk-live,.pk-only) [data-x]{gap:2rem}"),
+      ).not.toThrow();
+    });
+
+    it(":where(…)", () => {
+      expect(proof(extra, ".pk-row>:where(.pk-live,.pk-only)[data-x]{gap:2rem}")).toThrow(inverted);
+    });
+
+    it(":not(…) names what the rule leaves out, and hides no name beside it", () => {
+      const heavier = ".pk-only[data-y][data-z]{gap:1rem}";
+      expect(proof(heavier, ":is(.pk-live,.pk-only:not(.pk-other))[data-x]{gap:2rem}")).toThrow(
+        inverted,
+      );
+      expect(proof(heavier, ":is(.pk-live,.pk-row:not(.pk-only))[data-x]{gap:2rem}")).not.toThrow();
+      expect(proof(extra, ".pk-row>:not(.pk-only){gap:2rem}", ".pk-live{gap:3rem}")).not.toThrow();
+    });
+
+    it("tells the parts of a transition from each other", () => {
+      const list = (body: string) => `:is(.pk-live,.pk-only)[data-x]{${body}}`;
+      const lasts = ".pk-only[data-y]{transition-duration:1s}";
+      expect(proof(lasts, list("transition-property:none"))).not.toThrow();
+      expect(proof(lasts, list("transition-duration:2s"))).toThrow(inverted);
+      expect(proof(lasts, list("transition:none"))).toThrow(inverted);
+      expect(proof(".pk-only[data-y]{transition:none}", list("transition-duration:2s"))).toThrow(
+        inverted,
+      );
+    });
+  });
+
   it("never merges selectors with experimental/non-baseline pseudos or nested :has() into selector lists", () => {
     expect(isMergeSafeSelector(".pk-a:hover")).toBe(true);
     expect(isMergeSafeSelector(".pk-a:has(>.pk-b):focus-visible")).toBe(true);

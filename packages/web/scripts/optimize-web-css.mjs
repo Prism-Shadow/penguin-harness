@@ -2281,6 +2281,38 @@ function subjectCompound(sel) {
   return s.slice(lastCombEnd).trim();
 }
 
+/**
+ * The names (classes, slots) by which a rule can reach its own element. A name in `:is(…)` or
+ * `:where(…)` counts like one written outside; one in `:not(…)` is of an element the rule leaves out.
+ */
+function subjectNames(sel) {
+  const subject = subjectCompound(sel);
+  const subjClasses = new Set(extractTopLevelClassTokens(subject));
+  const subjSlots = new Set(extractTopLevelSlotNames(subject));
+  let quote = "";
+  for (let i = 0; i < subject.length; i++) {
+    const ch = subject[i];
+    if (quote) {
+      if (ch === "\\") i++;
+      else if (ch === quote) quote = "";
+    } else if (ch === "\\") i++;
+    else if (ch === '"' || ch === "'") quote = ch;
+    else if (ch === "[" || ch === "(") {
+      const close = findMatchingDelim(subject, i, ch, ch === "[" ? "]" : ")");
+      if (close < 0) break;
+      if (ch === "(" && /:(?:is|where)$/i.test(subject.slice(0, i))) {
+        for (const branch of splitTopLevel(subject.slice(i + 1, close), ",")) {
+          const inner = subjectNames(branch);
+          for (const name of inner.subjClasses) subjClasses.add(name);
+          for (const name of inner.subjSlots) subjSlots.add(name);
+        }
+      }
+      i = close;
+    }
+  }
+  return { subjClasses, subjSlots };
+}
+
 const GLOBAL_MODIFIER_CLASSES = new Set(["style-penguin", "dark", "light"]);
 
 /**
@@ -2486,8 +2518,6 @@ export function parseStyleBranches(css) {
         const parts = splitTopLevel(prelude, ",");
         rules.push({ layer, selectorList: parts, body });
         for (const sel of parts) {
-          // A name in a `:where()` of its own is still the element's name.
-          const subj = subjectCompound(sel).replace(/:where\(([^\s(),>+~]+)\)/g, "$1");
           branches.push({
             seq: seq++,
             layer,
@@ -2495,8 +2525,7 @@ export function parseStyleBranches(css) {
             selector: sel,
             body,
             tokens: extractPositiveTokenSet(sel),
-            subjClasses: new Set(extractTopLevelClassTokens(subj)),
-            subjSlots: new Set(extractTopLevelSlotNames(subj)),
+            ...subjectNames(sel),
             fams: bodyFamilies(body),
             spec: selectorSpecificity(sel),
           });
@@ -2506,6 +2535,31 @@ export function parseStyleBranches(css) {
   };
   walk(css, 0, css.length, "", []);
   return { branches, rules, layers };
+}
+
+/** The parts of a transition that a body sets, or null where it sets all of them at once. */
+function transitionParts(body) {
+  const parts = new Set();
+  for (const decl of splitTopLevel(body, ";")) {
+    const prop = decl.slice(0, decl.indexOf(":")).trim().toLowerCase();
+    if (propertyFamily(prop) !== "transition") continue;
+    const part = prop.replace(/^-[a-z]+-(?=transition)/, "");
+    if (part === "transition") return null;
+    parts.add(part);
+  }
+  return parts;
+}
+
+/**
+ * Whether one of the two rules can override the other. As `familiesConflict`, but
+ * `transition-duration` never overrides `transition-property`.
+ */
+function branchesConflict(a, b) {
+  if (!familiesConflict(a.fams, b.fams)) return false;
+  if (a.fams.has("*") || b.fams.has("*")) return true;
+  if ([...a.fams].some((f) => f !== "transition" && b.fams.has(f))) return true;
+  const [ofA, ofB] = [transitionParts(a.body), transitionParts(b.body)];
+  return ofA === null || ofB === null || [...ofA].some((part) => ofB.has(part));
 }
 
 function isSubset(sub, sup) {
@@ -2524,8 +2578,9 @@ function isSubset(sub, sup) {
  *     for the host app bundle (cannot match any element the host app renders).
  *  3. No selector in `kitExtraCss` has an empty class/attribute token set or shares a token set
  *     (equal or subset) with any `mainCss` rule in the same cascade layer.
- *  4. No `kitExtraCss` selector that shares a subject class/slot with a `mainCss` rule in the same
- *     layer can invert cascade order relative to `unprunedCss` (when provided).
+ *  4. No `kitExtraCss` selector that shares a subject class/slot (also one inside `:is()` or
+ *     `:where()`) with a `mainCss` rule in the same layer can invert cascade order relative to
+ *     `unprunedCss` (when provided).
  *  5. Neither sheet merges any vendor-prefixed pseudo into a comma-separated selector list.
  */
 export function verifyKitExtraCascade(mainCss, kitExtraCss, options = {}) {
@@ -2628,7 +2683,7 @@ export function verifyKitExtraCascade(mainCss, kitExtraCss, options = {}) {
           }
         }
         if (!sharesSubject) continue;
-        if (!familiesConflict(e.fams, m.fams)) continue;
+        if (!branchesConflict(e, m)) continue;
         if (e.body === m.body) continue;
         if (e.spec !== null && m.spec !== null && !equalSpecificity(e.spec, m.spec)) continue;
         const mKey = `${m.layer}\0${m.atContext}\0${m.selector}\0${m.body}`;
