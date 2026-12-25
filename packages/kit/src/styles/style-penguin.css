@@ -1845,9 +1845,10 @@
     @apply flex min-w-0 flex-col gap-2;
   }
 
-  /* The control's end stands on the line the rows' controls end on. */
+  /* The control's end stands on the line the rows' controls end on. The line is as tall as a small
+     button also without one, so a control that goes moves nothing under it. */
   .pk-inset-group-header {
-    @apply flex flex-wrap items-center gap-2 pe-4 *:first:me-auto;
+    @apply flex min-h-7 flex-wrap items-center gap-2 pe-4 *:first:me-auto;
   }
 
   :is(.pk-inset-group-label, .pk-inset-group-description, .pk-inset-group-footnote) {
@@ -1906,6 +1907,18 @@
      The icon sits in a soft tile centred on the name and its line, and the line is never cut. */
   .pk-inset-group-content > * > .pk-item, .pk-inset-group-content > .pk-item {
     @apply min-h-11 gap-3 rounded-none border-0 px-4 py-3 focus-visible:ring-inset focus-visible:ring-offset-0;
+  }
+
+  /* The first and the last row shown take the card's corners, so a focus ring runs round them
+     instead of being cut there. */
+  .pk-inset-group-content > .pk-item:first-child, .pk-inset-group-content > :first-child > .pk-item {
+    border-start-start-radius: var(--radius-xl);
+    border-start-end-radius: var(--radius-xl);
+  }
+
+  .pk-inset-group-content > .pk-item:nth-last-child(1 of :not([hidden])), .pk-inset-group-content > :nth-last-child(1 of :not([hidden])) > .pk-item {
+    border-end-start-radius: var(--radius-xl);
+    border-end-end-radius: var(--radius-xl);
   }
 
   .pk-inset-group-content .pk-item-media {
