@@ -4,6 +4,7 @@
  *
  * - Every row says there is no model; what to do about it, and the way to the Models page, is said
  *   once over all of them. The dialog of the Models page itself says it without the way there.
+ * - A tool of another plugin has that plugin's own icon.
  * - A row a model can serve has its picker instead, and with every row served the notice is gone.
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -29,6 +30,15 @@ import { hasButton, mount, unmountAll, waitFor } from "@prismshadow/penguin-web/
 const PLUGIN = "@penguinharness/multimodal-tools";
 const PAINTER = { provider: "studio", modelId: "painter" };
 
+/** A tool another plugin declares, and that plugin as the library lists it. */
+const READER = {
+  key: "ocr",
+  title: { en: "Row ocr", zh: "行 ocr" },
+  package: "@acme/reader",
+  candidates: [],
+};
+const READER_ICON = "/api/plugins/reader/icon.png";
+
 /** The six bindings the plugin declares; those named can be served by the one model there is. */
 const bindings = (served: string[]) =>
   ["t2t", "search", "fetch", "t2i", "t2v", "t2s"].map((key) => ({
@@ -50,7 +60,10 @@ const dialog = (onModelsPage: boolean) =>
     onModelsPage,
   });
 
-async function open(served: string[], shown = section()) {
+async function open(
+  served: string[],
+  { shown = section(), more = [] }: { shown?: ReturnType<typeof h>; more?: (typeof READER)[] } = {},
+) {
   stubFetch(({ path }) => {
     if (path === "/api/me") return json(ADMIN_ME);
     if (path === "/api/projects") return json({ projects: [PROJECT] });
@@ -58,7 +71,13 @@ async function open(served: string[], shown = section()) {
       const models = served.length === 0 ? [] : [{ ...PAINTER, name: "Painter", vision: true }];
       return json({ providers: {}, models });
     }
-    if (path.includes("tool-bindings")) return json({ bindings: bindings(served) });
+    if (path.includes("tool-bindings")) return json({ bindings: [...bindings(served), ...more] });
+    if (path === "/api/plugins")
+      return json({
+        groups: [
+          { plugins: [{ name: "reader", package: READER.package, icon: { url: READER_ICON } }] },
+        ],
+      });
     return apiError(404, "not_found");
   });
   const page = h(MemoryRouter, null, shown);
@@ -105,9 +124,17 @@ describe("the Multimodal models page", () => {
     ["with the way to the Models page", false],
     ["without it over that page itself", true],
   ])("says it in the default models dialog too, %s", async (_, onModelsPage) => {
-    await open(["t2i"], dialog(onModelsPage));
+    await open(["t2i"], { shown: dialog(onModelsPage) });
     expect(times(en.defaultModels.missing)).toBe(1);
     expect(hasButton(en.defaultModels.missingAction)).toBe(!onModelsPage);
+  });
+
+  it("marks another plugin's tool with that plugin's own icon", async () => {
+    await open([], { more: [READER] });
+    const row = [...document.querySelectorAll('[data-slot="item"]')].find((item) =>
+      item.textContent!.includes("Row ocr"),
+    )!;
+    await waitFor(() => row.innerHTML.includes(READER_ICON));
   });
 
   it("drops the notice once every row can be served", async () => {
