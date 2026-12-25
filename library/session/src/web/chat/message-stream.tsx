@@ -34,9 +34,10 @@ import {
   TooltipTrigger,
 } from "@prismshadow/penguin-kit";
 import { ArrowDownIcon, MessageSquareDashedIcon } from "lucide-react";
-import { exceptionReport, isReportable } from "@prismshadow/penguin-ui";
 import { useNavigate } from "react-router";
 import {
+  exceptionReport,
+  isReportable,
   FIND_LOAD_OLDER_EVENT,
   FIND_MORE_ATTR,
   FindRevealContext,
@@ -82,6 +83,7 @@ import {
   fillUpToPixel,
   followToBottom,
   holdPlace,
+  metricsOf,
   placeOf,
   scrollToFraction,
   scrolledPlace,
@@ -109,7 +111,7 @@ import { createFlag, useFlag, type Flag } from "./flag-store";
 import { useOlderArriving } from "./arrival";
 import { TranscriptRows, noteTranscriptViewport, type TranscriptRow } from "./transcript-rows";
 import { usePresence } from "./presence";
-import { TranscriptPaintedContext } from "./reply-markdown";
+import { TranscriptFollowingContext, TranscriptPaintedContext } from "./reply-markdown";
 import { ReplyTableRule } from "./reply-table-box";
 import {
   ensureSessionUiSnapshot,
@@ -963,6 +965,16 @@ export const MessageStream = memo(function MessageStream({
   const isFollowing = useCallback(
     () => followRef.current?.snaps === true && !returningRef.current,
     [],
+  );
+  const following = useMemo(
+    () => ({
+      isFollowing,
+      isHeld: () => followRef.current?.held === true,
+      placed: () => {
+        if (scrollRef.current) followRef.current?.placed(metricsOf(scrollRef.current));
+      },
+    }),
+    [isFollowing],
   );
   const wayToEnd = useCallback(() => {
     const el = scrollRef.current;
@@ -2056,17 +2068,19 @@ export const MessageStream = memo(function MessageStream({
             <FindRevealContext.Provider value={revealedForFind}>
               <ElidedBodiesContext.Provider value={ctx.bodies ?? null}>
                 <TranscriptPaintedContext.Provider value={paintedRef}>
-                  <EnterRefContext.Provider value={enterContextValue}>
-                    <VirtualScrollContext.Provider value={virtualScrollValue}>
-                      <ReplyTableRule>
-                        <WayToEndContext.Provider value={wayToEnd}>
-                          <MessageItems items={items} ctx={ctx} />
-                        </WayToEndContext.Provider>
-                      </ReplyTableRule>
-                      {awaited !== null && <WaitingRow key={awaited.id} awaited={awaited} />}
-                      <AnswerRoom viewport={scrollRef} waiting={awaited !== null} />
-                    </VirtualScrollContext.Provider>
-                  </EnterRefContext.Provider>
+                  <TranscriptFollowingContext.Provider value={following}>
+                    <EnterRefContext.Provider value={enterContextValue}>
+                      <VirtualScrollContext.Provider value={virtualScrollValue}>
+                        <ReplyTableRule>
+                          <WayToEndContext.Provider value={wayToEnd}>
+                            <MessageItems items={items} ctx={ctx} />
+                          </WayToEndContext.Provider>
+                        </ReplyTableRule>
+                        {awaited !== null && <WaitingRow key={awaited.id} awaited={awaited} />}
+                        <AnswerRoom viewport={scrollRef} waiting={awaited !== null} />
+                      </VirtualScrollContext.Provider>
+                    </EnterRefContext.Provider>
+                  </TranscriptFollowingContext.Provider>
                 </TranscriptPaintedContext.Provider>
               </ElidedBodiesContext.Provider>
             </FindRevealContext.Provider>

@@ -13,6 +13,8 @@
 @source inline("*:data-[slot=select-value]:truncate");
 @source inline("*:data-slot:rounded-b-none");
 @source inline("*:data-slot:rounded-r-none");
+@source inline("*:first:flex-1");
+@source inline("*:first:min-w-40");
 @source inline("*:flex-1");
 @source inline("*:focus-visible:relative");
 @source inline("*:focus-visible:z-10");
@@ -20,8 +22,10 @@
 @source inline("*:min-w-0");
 @source inline("*:w-full");
 @source inline("-bottom-12");
+@source inline("-bottom-px");
 @source inline("-left-12");
 @source inline("-ml-4");
+@source inline("-ms-2");
 @source inline("-mt-1");
 @source inline("-mt-4");
 @source inline("-mx-1");
@@ -30,16 +34,28 @@
 @source inline("-space-x-1.5");
 @source inline("-top-1");
 @source inline("-top-12");
+@source inline("-top-px");
 @source inline("-translate-x-1/2");
 @source inline("-translate-x-full");
 @source inline("-translate-x-px");
 @source inline("-translate-y-1/2");
+@source inline("@3xl/list-detail:-m-0.5");
+@source inline("@3xl/list-detail:block");
+@source inline("@3xl/list-detail:hidden");
+@source inline("@3xl/list-detail:overflow-y-auto");
+@source inline("@3xl/list-detail:p-0.5");
+@source inline("@3xl/list-detail:scroll-fade-y");
+@source inline("@3xl/list-detail:sticky");
+@source inline("@3xl/list-detail:top-0");
+@source inline("@3xl/list-detail:w-53");
 @source inline("@container-[size]");
 @source inline("@container/card-header");
 @source inline("@container/entity-card");
 @source inline("@container/field-group");
+@source inline("@container/list-detail");
 @source inline("@container/stat");
 @source inline("@container/toast");
+@source inline("@max-3xl/list-detail:group-data-open/list-detail:hidden");
 @source inline("@max-[20rem]/toast:basis-[calc(100%-5rem)]");
 @source inline("@max-[20rem]/toast:max-w-full");
 @source inline("@max-[20rem]/toast:order-last");
@@ -64,10 +80,10 @@
 @source inline("[&>[data-has-trace-line]]:w-full");
 @source inline("[&>[data-slot=avatar]:not([data-size=lg])_[data-slot=avatar-fallback]]:text-xs");
 @source inline("[&>[data-slot=select-trigger]:not([class*='w-'])]:w-fit");
-@source inline("[&>[data-slot]~[data-slot]]:border-l-0");
-@source inline("[&>[data-slot]~[data-slot]]:border-t-0");
-@source inline("[&>[data-slot]~[data-slot]]:rounded-l-none");
-@source inline("[&>[data-slot]~[data-slot]]:rounded-t-none");
+@source inline("[&>[data-slot]:not(:first-child)]:border-l-0");
+@source inline("[&>[data-slot]:not(:first-child)]:border-t-0");
+@source inline("[&>[data-slot]:not(:first-child)]:rounded-l-none");
+@source inline("[&>[data-slot]:not(:first-child)]:rounded-t-none");
 @source inline("[&>a:hover]:text-primary");
 @source inline("[&>a]:underline");
 @source inline("[&>a]:underline-offset-4");
@@ -106,6 +122,7 @@
 @source inline("[&_a]:underline");
 @source inline("[&_a]:underline-offset-3");
 @source inline("[&_p:not(:last-child)]:mb-4");
+@source inline("[&_svg:not([class*='size-'])]:size-3.5");
 @source inline("[&_svg:not([class*='size-'])]:size-4");
 @source inline("[&_svg:not([class*='size-'])]:size-5");
 @source inline("[&_svg]:align-middle");
@@ -114,6 +131,10 @@
 @source inline("[&_svg]:shrink-0");
 @source inline("[&_svg]:size-4");
 @source inline("[:root[data-title-row]_&]:hidden");
+@source inline("[[data-fold=folded]_[data-keep-rows]_&]:w-[calc(var(--sidebar-width-icon)-(--spacing(4)))]");
+@source inline("[[data-keep-rows]_&]:duration-(--duration-spring-effects-fast)");
+@source inline("[[data-keep-rows]_&]:ease-(--ease-spring-effects-fast)");
+@source inline("[[data-keep-rows]_&]:transition-[color,background-color]");
 @source inline("[[data-side=left][data-collapsible=offcanvas]_&]:-right-2");
 @source inline("[[data-side=left][data-state=collapsed]_&]:cursor-e-resize");
 @source inline("[[data-side=right][data-collapsible=offcanvas]_&]:-left-2");
@@ -127,6 +148,7 @@
 @source inline("[[data-slot=code-block]>&]:z-10");
 @source inline("[button,a]:transition-colors");
 @source inline("[button]:text-left");
+@source inline("[clip-path:inset(0_1px)]");
 @source inline("[contain-intrinsic-size:auto_10rem]");
 @source inline("[content-visibility:auto]");
 @source inline("[grid-area:1/1]");
@@ -194,6 +216,7 @@
 @source inline("bg-foreground/10");
 @source inline("bg-muted");
 @source inline("bg-popover");
+@source inline("bg-primary");
 @source inline("bg-primary/20");
 @source inline("bg-sidebar");
 @source inline("bg-sidebar-border");
@@ -203,11 +226,13 @@
 @source inline("border");
 @source inline("border-(--color-border)");
 @source inline("border-0");
+@source inline("border-2");
 @source inline("border-[1.5px]");
 @source inline("border-b");
 @source inline("border-border");
 @source inline("border-collapse");
 @source inline("border-dashed");
+@source inline("border-foreground/20");
 @source inline("border-l");
 @source inline("border-primary");
 @source inline("border-transparent");
@@ -421,6 +446,7 @@
 @source inline("gap-2");
 @source inline("gap-3");
 @source inline("gap-4");
+@source inline("gap-6");
 @source inline("gap-[--spacing(var(--gap))]");
 @source inline("gap-[inherit]");
 @source inline("gap-x-2");
@@ -499,6 +525,9 @@
 @source inline("group-data-horizontal/toggle-group:data-[spacing=0]:data-[variant=outline]:first:border-l");
 @source inline("group-data-nested-drawer-open/drawer-popup:opacity-0");
 @source inline("group-data-nested-drawer-swiping/drawer-popup:opacity-100");
+@source inline("group-data-open/list-detail:block");
+@source inline("group-data-over/dock-drop:bg-ring/15");
+@source inline("group-data-over/dock-drop:border-ring");
 @source inline("group-data-swiping/drawer-popup:select-none");
 @source inline("group-data-vertical/toggle-group:data-[spacing=0]:data-[variant=outline]:border-t-0");
 @source inline("group-data-vertical/toggle-group:data-[spacing=0]:data-[variant=outline]:first:border-t");
@@ -562,6 +591,7 @@
 @source inline("inline-grid");
 @source inline("inset-0");
 @source inline("inset-x-0");
+@source inline("inset-x-2");
 @source inline("inset-x-4");
 @source inline("inset-y-0");
 @source inline("invisible");
@@ -613,6 +643,7 @@
 @source inline("max-w-max");
 @source inline("max-w-sm");
 @source inline("max-w-xs");
+@source inline("mb-2");
 @source inline("md:after:inset-[calc(50%-12px)]");
 @source inline("md:block");
 @source inline("md:flex");
@@ -649,6 +680,8 @@
 @source inline("motion-fit");
 @source inline("motion-reduce:hidden");
 @source inline("motion-reduce:inline");
+@source inline("motion-safe:animate-in");
+@source inline("motion-safe:fade-in-0");
 @source inline("ms-auto");
 @source inline("mt-0.5");
 @source inline("mt-1.5");
@@ -689,6 +722,7 @@
 @source inline("p-2");
 @source inline("p-3");
 @source inline("p-4");
+@source inline("p-6");
 @source inline("p-px");
 @source inline("pb-1");
 @source inline("pb-1.5");
@@ -716,6 +750,7 @@
 @source inline("px-3");
 @source inline("py-0.5");
 @source inline("py-1");
+@source inline("py-1.5");
 @source inline("py-2");
 @source inline("py-3");
 @source inline("relative");
@@ -735,10 +770,12 @@
 @source inline("rounded-[inherit]");
 @source inline("rounded-full");
 @source inline("rounded-l-(--cell-radius)");
+@source inline("rounded-lg");
 @source inline("rounded-md");
 @source inline("rounded-none");
 @source inline("rounded-r-(--cell-radius)");
 @source inline("rounded-sm");
+@source inline("rounded-xl");
 @source inline("row-start-1");
 @source inline("rtl:**:[.rdp-button\_next>svg]:rotate-180");
 @source inline("rtl:**:[.rdp-button\_previous>svg]:rotate-180");
@@ -766,6 +803,7 @@
 @source inline("self-end");
 @source inline("self-start");
 @source inline("self-stretch");
+@source inline("shadow-16");
 @source inline("shadow-8");
 @source inline("shadow-none");
 @source inline("shrink");
@@ -894,3 +932,4 @@
 @source inline("z-50");
 @source inline("z-60");
 @source inline("z-[calc(1000-var(--toast-index))]");
+@source inline("z-[calc(var(--layer-drag-preview,140)-1)]");

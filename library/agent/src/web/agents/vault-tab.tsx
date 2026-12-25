@@ -41,7 +41,8 @@ import {
   SectionTitle,
 } from "@prismshadow/penguin-kit";
 import { KeyRoundIcon, TriangleAlertIcon } from "lucide-react";
-import { toastSuccess, type Failure } from "@prismshadow/penguin-ui";
+import type { Failure } from "@prismshadow/penguin-web/internal";
+import { toastSuccess } from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
 import {
   S,

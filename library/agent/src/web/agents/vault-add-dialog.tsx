@@ -22,7 +22,7 @@ import {
   Input,
   PasswordInput,
 } from "@prismshadow/penguin-kit";
-import type { Failure } from "@prismshadow/penguin-ui";
+import type { Failure } from "@prismshadow/penguin-web/internal";
 import { S, failureWords, focusFirstInvalid } from "@prismshadow/penguin-web/internal";
 import { FormDialog, useDialogForm } from "./agent-forms";
 import { ConfirmDialog } from "./kit-parts";

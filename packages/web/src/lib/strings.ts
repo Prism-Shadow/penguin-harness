@@ -90,14 +90,29 @@ export const zh = {
     /** Said once over the rows while any of them has none, with the way to the Models page. */
     missing: "标着「暂无可用模型」的功能，要先连接提供它的 Provider。",
     missingAction: "前往模型库",
+    /** In place of all rows, when nothing can serve any of them. */
+    nothing: "连接一个 Provider 后可以在这里选择",
+    choose: "选择模型",
+    /** Under a default nothing is chosen for: what doesn't work until it is. By binding key. */
+    without: {
+      t2t: "工具还不能调用模型写文字",
+      t2i: "还不能生成图片",
+      vision: "不支持图片的模型还读不了图片",
+      t2v: "还不能生成视频",
+      s2t: "还不能把语音转成文字",
+      t2s: "还不能朗读文字",
+      search: "还不能搜索网页",
+      fetch: "还不能读取网页",
+    } as Record<string, string | undefined>,
+    withoutTool: (tool: string): string => `「${tool}」还不能使用`,
+    paneHintMember: "只有 Project 所有者可以更改",
     done: "完成",
     /** Text generation with nothing bound: it runs on the default chat model. */
     followsDefault: (model: string) => `跟随默认对话模型（${model}）`,
     followDefault: "跟随默认对话模型",
     /** The first-run guide, before any chat model has a key. */
     guideTitle: "先连接一个模型 Provider",
-    guideBody:
-      "这个 Project 还没有可用的模型：没有任何对话模型配置了 API 密钥。连接一个 Provider，或在模型库填写密钥，之后再选择默认模型。",
+    guideBody: "这个 Project 还没有可用的模型，连接一个就能开始对话。",
     tokendance: "一个钱包使用多家模型，无需逐个填写密钥",
     penguinGo: "PenguinHarness 自带的模型服务",
     connect: "连接",
@@ -2636,10 +2651,10 @@ export const zh = {
     /** Security-policy page (Project settings): disclosed by the "?" beside the tab heading. */
     commandPolicyInfo:
       "命令文本经空白与引号归一化后逐条匹配已启用规则的正则表达式。命中「拒绝」规则即拒绝执行，命中「需确认」规则则等人同意后才执行，都不受审批模式影响；两种规则同时命中时以拒绝为准。这是防事故的护栏：运行期才拼出的命令不在覆盖范围内。",
-    commandPolicyEnable: "启用策略",
-    /** Off unless the Project's config turns it on: what on and off mean, behind the switch's "?". */
+    commandPolicyEnable: "先拦下危险命令",
+    /** Off unless the Project's config turns it on: what it does, under its name. */
     commandPolicyEnableInfo:
-      "开启后，命中下方规则的命令会被拒绝，或等人同意后才运行；关闭时只按审批模式处理。",
+      "删除文件夹、格式化磁盘、强制推送这类命令会先等你同意，或直接拒绝，不管用的是哪种审批模式。",
     /** Keys of the tab's block in the Project's config file that this version does not know. */
     configUnknownKeys: (keys: readonly string[]): string =>
       `Project 配置文件中有当前版本不认识的设置，不起作用：${keys.join("、")}。保存会去掉它们。`,
@@ -2650,17 +2665,35 @@ export const zh = {
       `Project 配置文件中的规则不是列表（${setting}），改用默认规则。`,
     commandPolicyRulesNoPattern: (names: readonly string[]): string =>
       `Project 配置文件中的这些规则没有正则表达式，不拦截任何命令：${names.join("、")}。`,
+    /** The rules' cards: the person's own, then the factory ones by subject. */
+    commandPolicyOwnRules: "自己的规则",
+    commandPolicyGroups: { files: "文件和磁盘", publish: "推送和发布", windows: "Windows" },
+    /** Each factory rule, by its name in the Project's config, as the commands it holds. */
+    commandPolicySentences: {
+      "rm-recursive-force": "强制删除文件夹",
+      mkfs: "格式化磁盘",
+      "dd-to-block-device": "用 dd 直接写入磁盘",
+      "overwrite-block-device": "把输出直接写进磁盘",
+      "fork-bomb": "不断复制自己、让系统卡死的命令",
+      "git-push-force": "强制推送，会改写共享的历史",
+      "git-push-default-branch": "推送到 main 或 master",
+      "gh-pr-merge-close": "合并或关闭 Pull Request",
+      "gh-release": "创建、修改或删除 GitHub Release",
+      "package-publish": "发布 npm 包",
+      "windows-recursive-delete": "强制删除文件夹",
+      "windows-format-volume": "格式化磁盘分区",
+      "windows-disk-overwrite": "覆盖或清空整块磁盘",
+      "windows-fork-bomb": "不断复制自己、让系统卡死的命令",
+    } as Readonly<Record<string, string>>,
+    commandPolicyDeleteRule: "删除规则",
     commandPolicyRules: "规则",
     commandPolicyRestore: "恢复默认",
     /** Buffered like every edit (Save writes it), but it replaces the whole list in one click. */
     commandPolicyRestoreConfirm:
       "恢复为默认规则？列表中的所有规则（包括自定义规则）都会被替换，保存后生效。",
     commandPolicyAddRule: "添加规则",
-    commandPolicyEditRule: "编辑",
     commandPolicyApplyRule: "确定",
     commandPolicyEmpty: "没有规则。",
-    commandPolicyOn: "已启用",
-    commandPolicyOff: "已停用",
     commandPolicyRuleName: "名称",
     commandPolicyRulePattern: "正则表达式",
     /** Under an empty rule field, after Apply. */
@@ -2670,25 +2703,17 @@ export const zh = {
     commandPolicyRuleAction: "命中时",
     commandPolicyActionDeny: "拒绝",
     commandPolicyActionAsk: "需确认",
-    commandPolicyAskPill: "需确认",
-    commandPolicyAskPillHint: "命中的命令要等人允许后才运行，不受审批模式影响。",
     commandPolicyInvalidPattern: "正则表达式无效",
-    /** The rule table's column titles where the editor's field labels would not fit. */
-    commandPolicyColPattern: "正则表达式",
-    commandPolicyColEnabled: "启用",
     commandPolicyRuleSwitch: (name: string) => `启用规则 ${name}`,
     commandPolicyEditRuleNamed: (name: string) => `编辑规则 ${name}`,
-    commandPolicyDeleteRuleNamed: (name: string) => `删除规则 ${name}`,
     /** Save refused because the server cannot compile one rule's pattern; `reason` is the engine's own words. */
     commandPolicyPatternRejected: (name: string, reason: string) =>
-      `规则「${name}」的正则表达式在服务器上无法编译（${reason}），已转到它所在的页。`,
+      `规则「${name}」的正则表达式在服务器上无法编译（${reason}）。`,
     commandPolicyPatternRejectedHint: (reason: string) =>
       `服务器无法编译这条规则的正则表达式：${reason}。编辑或删除它后再保存。`,
     /** A stored rule the server cannot compile: matching skips it. `reason` is the engine's own words. */
     commandPolicyRuleSkipped: (reason: string) =>
       `这台服务器编译不了这条规则的正则表达式（${reason}），匹配命令时会跳过它，它不拦截任何命令。请编辑或删除它。`,
-    /** The row mark beside such a rule's name, as read aloud. */
-    commandPolicyPatternMark: "正则表达式无法编译",
     deleteProject: "删除 Project",
     deleteConfirm: "确认删除该 Project？项目目录将被递归删除，不可恢复。",
     deleteDefaultForbidden: "default_project 与 CLI 共用，不允许在 Web 端删除",
@@ -3327,33 +3352,71 @@ export const zh = {
   models: {
     title: "模型库",
     addCustom: "添加自定义模型",
+    /** The list's first entry: which models are used where none is named. */
+    defaultsEntry: "默认使用",
+    usableNow: "可以使用",
+    notConnectedYet: "还没有连接",
+    /** The way back to the list, on a narrow page. */
+    allProviders: "全部 Provider",
+    allMatches: "全部结果",
+    /** The table's columns. */
+    columns: {
+      model: "模型",
+      abilities: "能力",
+      context: "上下文",
+      used: "已用 Token",
+      speed: "测速",
+      input: "输入",
+    },
+    /** Under Input and Output in the table's head: what a price is for. */
+    perMillion: "每百万 Token",
+    priceUnknown: "价格未知",
+    /** The provider's key by its mask, under its name. */
+    keyLine: (mask: string, from?: string): string =>
+      `API 密钥 ${mask}${from === undefined ? "" : `，${from}`}`,
+    noKeyNeeded: "不需要密钥",
+    keysPerModel: "密钥设在各个模型上",
+    /** A row whose key is its own, not its provider's. */
+    ownKey: "单独密钥",
+    account: (label: string): string => `${label} 账户`,
+    signInAction: "登录",
+    signInHint: "登录后自动取得密钥",
+    apiKeyRequired: "请填写 API 密钥。",
+    connectedNow: (label: string): string => `已连接 ${label}`,
+    ownAddress: "接口地址",
+    ownAddressHint: "填写你自己的服务地址；需要密钥时一并填写",
+    ownAddressAction: "填写地址",
+    addProvider: "添加 Provider",
+    addProviderForm: "填写地址和密钥",
+    addProviderFormHint: "从接口读出模型列表，选好后导入",
+    addProviderNames: "逐个添加模型",
+    addProviderNamesHint: "先起名称，再填写每个模型",
+    addProviderAi: "让 AI 添加",
+    addProviderAiHint: "给一个网页链接，或用一句话说明",
+    addPresets: "补入内置模型",
+    balanceAsk: "查余额",
     addToGroup: "添加模型",
-    editTitle: "模型配置",
     addTitle: "新增模型",
     /** Add-dialog note for a group that pins one protocol on every entry (fed the client type): the protocol is not a choice here, and the endpoint is the user's own. */
     addProtocolHintPinned: (protocol: string): string =>
-      `本分组的模型固定使用 ${protocol} 协议，base URL 填你自己的服务地址`,
+      `这个 Provider 的模型固定使用 ${protocol} 协议，base URL 填你自己的服务地址`,
     /** The same note where the group also supplies the endpoint (a gateway, or a group whose settings name one): blank fields follow the group. */
     addProtocolHintInherit: (protocol: string): string =>
-      `本分组的模型使用 ${protocol} 协议；base URL、API 密钥与协议留空即继承分组`,
+      `这个 Provider 的模型使用 ${protocol} 协议；base URL、API 密钥与协议留空则沿用 Provider 的设置`,
     autoRouteNone:
-      "厂商分组按模型 ID 开头的厂商前缀（gpt-、claude-、gemini-、glm-、kimi-、deepseek-、minimax-）路由，该模型 ID 无法路由；若使用 OpenAI 兼容接口，可转为自定义模型。",
+      "模型厂商的 Provider 按模型 ID 开头的厂商前缀（gpt-、claude-、gemini-、glm-、kimi-、deepseek-、minimax-）路由，该模型 ID 无法路由；若使用 OpenAI 兼容接口，可转为自定义模型。",
     useCustomGroup: "转为自定义模型",
     /** Warning on a hand-added vendor-group row whose model id MMSP cannot route — it begins with no known vendor prefix (such a row can no longer be created, only inherited). */
     vendorRowUnroutable:
-      "该模型 ID 无法路由，运行时会失败：厂商分组只能路由以已知厂商前缀开头的模型 ID。",
+      "该模型 ID 无法路由，运行时会失败：模型厂商的 Provider 只能路由以已知厂商前缀开头的模型 ID。",
     /** The way out offered beside that warning: opens the config dialog with the row already in the custom group. */
-    moveToCustomGroup: "移到自定义分组",
+    moveToCustomGroup: "移到「自定义」",
     /** Connectivity test on a hand-added row: replaces MMSP's "No client for model" sentence, which names client types the user has no way to act on. */
     testNotRoutable:
-      "连通失败：该模型 ID 无法路由。厂商分组只能路由以已知厂商前缀开头的模型 ID；把它移到自定义分组，并选择或检测其接口协议。",
-    addGroup: "新增分组",
-    addGroupTitle: "新增分组",
-    addGroupDesc:
-      "「导入模型」检测或手选端点协议，导入你勾选的模型；端点列不出模型时可直接填写模型 ID。这些模型都跟随分组的 base URL、API key 与协议。「仅新增分组」只建组，模型逐个添加。分组在保存首个模型后出现。",
-    groupModeCreate: "仅新增分组",
-    groupModeImport: "导入模型",
-    groupModeLabel: "添加方式",
+      "连通失败：该模型 ID 无法路由。模型厂商的 Provider 只能路由以已知厂商前缀开头的模型 ID；把它移到「自定义」，并选择或检测其接口协议。",
+    addGroup: "添加 Provider",
+    addGroupTitle: "添加 Provider",
+    addGroupDesc: "保存第一个模型后，它就会出现在列表里。",
     /** The import's first action: list the endpoint's models into the pick list. */
     groupImportFetch: "获取模型列表",
     /** The import's second action, once the list is on screen: import the ticked models. */
@@ -3369,10 +3432,11 @@ export const zh = {
     groupImportFilter: "按模型 id 筛选",
     groupImportNeedUrl: "请先填写有效的 base URL（http/https）",
     /** Under the import's base URL until Fetch is pressed: what goes there and what follows. */
-    groupImportUrlHint: "端点的 base URL。填好后点「检测协议」，或在字段末尾手选协议。",
     /** Fetch pressed with a base URL but no protocol detected or picked yet. */
     groupImportProtocolRequired: "请点「检测协议」，或在字段末尾选择接口协议。",
-    groupImportKeyHint: "该端点的 API 密钥（URL 不是厂商官方地址时必填）",
+    /** From the name to the first model. */
+    groupNext: "下一步",
+    groupImportKeyHint: "使用厂商官方地址时可以留空",
     groupImportListing: "正在获取模型列表…",
     groupImportSaving: (n: number): string => `正在导入 ${n} 个模型…`,
     /** The three ways a listing comes to nothing; each points at the model-ID box it opens below. */
@@ -3386,7 +3450,7 @@ export const zh = {
       skipped > 0 ? `已导入 ${added} 个模型，跳过 ${skipped} 个条目` : `已导入 ${added} 个模型`,
     /** The model-ID box a failed listing opens: its label, and the rule under it. */
     groupManualIds: "模型 ID",
-    groupManualHint: "每行一个；都使用该分组的 base URL、API key 与协议",
+    groupManualHint: "每行一个；都使用这个 Provider 的 base URL、API key 与协议",
     /** The box's save action: add the typed models. */
     groupManualAdd: (n: number): string => `添加 ${n} 个模型`,
     groupManualSaving: (n: number): string => `正在添加 ${n} 个模型…`,
@@ -3395,27 +3459,27 @@ export const zh = {
     /** The box's connection test runs on its first ID and names it. */
     groupManualTestOk: (modelId: string, ms: number): string => `${modelId}：连通正常（${ms} ms）`,
     groupManualTestFailed: (modelId: string, msg: string): string => `${modelId}：连通失败：${msg}`,
-    groupNameLabel: "分组名",
+    groupNameLabel: "名称",
     groupNameHint: "小写字母 / 数字开头，可含 - 与 _",
-    groupNameInvalid: "分组名只能用小写字母、数字、- 与 _（首字符为字母或数字），长度不超过 32",
-    groupNameExists: "该分组名已被内置分组或既有条目占用",
+    groupNameInvalid: "名称只能用小写字母、数字、- 与 _（首字符为字母或数字），长度不超过 32",
+    groupNameExists: "这个名称已被占用",
     /** Under an empty group name, after Confirm or Fetch: what to put there. */
-    groupNameRequired: "请填写分组名称，例如 my-gateway。",
+    groupNameRequired: "请填写名称，例如 my-gateway。",
     /** Import pressed with no model ticked. */
     groupImportPickNone: "请至少勾选一个要导入的模型。",
-    groupEmptyHint: "该分组暂无模型，点「添加模型」创建",
-    deleteGroup: "删除分组",
-    deleteGroupTitle: "删除分组",
+    groupEmptyHint: "这个 Provider 还没有模型",
+    deleteGroup: "删除 Provider",
+    deleteGroupTitle: "删除 Provider",
     deleteGroupConfirm: (label: string, n: number): string =>
-      `确定删除分组「${label}」？组内 ${n} 个模型及其 API 密钥配置将一并移除。`,
-    groupDeleted: (n: number): string => `已删除分组（${n} 个模型）`,
-    searchPlaceholder: "ID、名称、Provider",
+      `确定删除 Provider「${label}」？其中 ${n} 个模型及其 API 密钥配置将一并移除。`,
+    groupDeleted: (n: number): string => `已删除 Provider（${n} 个模型）`,
+    searchPlaceholder: "搜索模型或 Provider",
     noSearchResults: "没有匹配的模型",
     /** The header action that adds the catalog's presets the Project lacks — and nothing else. */
     syncNewPresets: "同步新增模型",
     /** What it does, as its tooltip and as the body of the notice's confirmation. */
     syncNewPresetsHint:
-      "只补入内置目录里缺失的预置模型；已有的模型、你自己添加的模型、分组设置与 API 密钥一概不动",
+      "只补入内置目录里缺失的预置模型；已有的模型、你自己添加的模型、Provider 设置与 API 密钥一概不动",
     presetsAdded: (n: number): string => `已新增 ${n} 个预置模型`,
     presetsNone: "没有新的预置模型",
     /** The header action that resets the model configuration to a new Project's, keeping only API keys, behind a danger confirmation. */
@@ -3427,7 +3491,7 @@ export const zh = {
     restoreDefaultsTitle: "恢复默认模型设置",
     /** The confirmation's body: what is kept, what is reset and deleted, and that it is final. */
     restoreDefaultsBody:
-      "只保留 API 密钥，其他模型设置全部恢复为内置默认，你添加的模型和分组都会被删除。此操作不可撤销。",
+      "只保留 API 密钥，其他模型设置全部恢复为内置默认，你添加的模型和 Provider 都会被删除。此操作不可撤销。",
     restoredDefaults: "已恢复默认模型设置",
     /**
      * The header's "Create with AI" entry: the dialog's title and lead, the prompt box's
@@ -3438,43 +3502,43 @@ export const zh = {
      * take from its own defaults (the harness strips `PENGUIN_HOME` from a command's
      * environment, so the CLI's default root is not the one the server runs on).
      */
-    aiAddTitle: "用 AI 创建模型分组",
+    aiAddTitle: "让 AI 添加 Provider",
     aiAddIntro:
-      "把模型列表页的链接或服务信息交给Agent，它会把这些模型加为一个分组。OpenAI 兼容端点用「新增分组 → 导入模型」更快。",
+      "把模型列表页的链接或服务信息交给Agent，它会把这些模型加为一个 Provider。OpenAI 兼容端点用「添加 Provider → 填写地址和密钥」更快。",
     aiAddPlaceholder: "粘贴模型列表页的 URL，或描述要接入的服务（网关地址、鉴权方式、模型 id）…",
     aiAddExamples: [
       {
         key: "openrouter",
         label: "OpenRouter 热门模型",
-        description: "读取模型列表页，加为一个自建分组",
+        description: "读取模型列表页，加为一个自建 Provider",
         prompt:
-          "把 https://openrouter.ai/models 上的热门模型加为一个自建分组（先问我要 API 密钥）。",
+          "把 https://openrouter.ai/models 上的热门模型加为一个自建 Provider（先问我要 API 密钥）。",
       },
       {
         key: "vllm",
         label: "自建 vLLM 服务",
         description: "OpenAI 兼容端点加指定的模型 id",
         prompt:
-          "接入我自建的 vLLM 服务 http://10.0.0.5:8000/v1，模型 id 为 qwen3-32b，加为一个 vllm 分组。",
+          "接入我自建的 vLLM 服务 http://10.0.0.5:8000/v1，模型 id 为 qwen3-32b，加为一个 vllm Provider。",
       },
       {
         key: "ollama",
         label: "本机 Ollama",
         description: "把本机已有的模型加为一组",
-        prompt: "把本机 Ollama（http://localhost:11434）上已有的模型加为一个 ollama 分组。",
+        prompt: "把本机 Ollama（http://localhost:11434）上已有的模型加为一个 ollama Provider。",
       },
       {
         key: "deepseek",
         label: "DeepSeek 官方模型",
-        description: "加进 deepseek 分组并设为默认",
-        prompt: "把 DeepSeek 官方的 deepseek-v4-pro 加进 deepseek 分组并设为默认模型。",
+        description: "加进 deepseek Provider 并设为默认",
+        prompt: "把 DeepSeek 官方的 deepseek-v4-pro 加进 deepseek Provider 并设为默认模型。",
       },
     ],
     aiAddTail: (projectId: string): string =>
       [
         "请使用 penguin-config 技能完成上面的配置：",
         "- 下面每条命令都要带 `--root <数据根目录>`：环境信息中的 App Data Dir 为 `<数据根目录>/projects/<project id>`，数据根目录即它往上两级的目录。命令的环境里没有这个值，不带 `--root` 会配置到另一个数据根目录，本 Project 什么也拿不到。",
-        `- 每个模型执行一次 \`penguin config model add --provider <分组名> --model-id <上游模型 id> --project-id ${projectId} --root <数据根目录> [--base-url <端点>] [--client-type openai] [--api-key <key>] [--context-window <n>] [--price-cache-read <n> --price-cache-write <n> --price-output <n>]\`：\`--provider\` 必填，\`--model-id\` 用网关自己的模型 id；OpenAI 兼容端点加 \`--client-type openai --base-url <端点>\`。`,
+        `- 每个模型执行一次 \`penguin config model add --provider <名称> --model-id <上游模型 id> --project-id ${projectId} --root <数据根目录> [--base-url <端点>] [--client-type openai] [--api-key <key>] [--context-window <n>] [--price-cache-read <n> --price-cache-write <n> --price-output <n>]\`：\`--provider\` 必填，\`--model-id\` 用网关自己的模型 id；OpenAI 兼容端点加 \`--client-type openai --base-url <端点>\`。`,
         "- 来源是网页时先抓取页面：优先加我点名的模型，没有点名就选最常用的，最多 10 个左右。",
         "- 需要 API 密钥而我没给时只问我一次；我不提供就把密钥留空，并告诉我到模型库页补填。",
         "- 不要读取或改动 .project_config.toml，配置只经 penguin 命令。",
@@ -3496,9 +3560,9 @@ export const zh = {
     speedTestStop: "停止测速",
     /** A group header's word while that group's speed test runs. */
     speedTesting: "测速中…",
-    speedTestTitle: "分组测速",
+    speedTestTitle: "测速",
     speedTestConfirm: (n: number): string =>
-      `将对该分组的 ${n} 个模型逐个发起一次真实请求，测量首 Token 延迟（TTFT）与输出速率（TPS），会消耗少量 API 额度。`,
+      `将对这个 Provider 的 ${n} 个模型逐个发起一次真实请求，测量首 Token 延迟（TTFT）与输出速率（TPS），会消耗少量 API 额度。`,
     speedTestStart: "开始测速",
     speedPending: "测速中…",
     speedFailed: "测速失败",
@@ -3515,7 +3579,7 @@ export const zh = {
     modelIdHint: "上游 API 使用的模型 id，如 gpt-5.5",
     displayName: "模型名称",
     displayNameHint: "留空则展示模型 ID",
-    providerGroup: "分组",
+    providerGroup: "Provider",
     contextWindow: "上下文窗口",
     /** Unit suffix shown inside the right edge of the context-window / max-output-length inputs. */
     tokenUnit: "Token",
@@ -3616,7 +3680,7 @@ export const zh = {
     pinGroup: "收藏",
     unpinGroup: "取消收藏",
     /** The bar that folds the groups that are not favourites, naming how many it holds. */
-    foldedGroups: (n: number): string => `其余 ${n} 个分组`,
+    foldedGroups: (n: number): string => `其余 ${n} 个 Provider`,
     /** Badge on a row the seller is currently discounting: the rate off its list price. */
     discountBadge: (pct: number): string => `省 ${pct}%`,
     discountTitle: (pct: number): string => `促销价：已在牌价基础上打 ${pct}% 折扣`,
@@ -3647,7 +3711,7 @@ export const zh = {
       `每百万 Token：缓存命中 ${hit}，缓存未命中 ${miss}，输出 ${output}`,
     visionModelHint: "设为视觉模型：不支持图片的模型读图时由它代读，penguin tools i2t 也用它",
     priceUnitShort: "/M tok",
-    testConnection: "测试连通性",
+    testConnection: "测试",
     testing: "测试中…",
     testOk: (ms: number): string => `连通正常（${ms} ms）`,
     testFailed: (msg: string): string => `连通失败：${msg}`,
@@ -3718,11 +3782,11 @@ export const zh = {
       name: "名称（A→Z）",
     } satisfies Record<ModelGroupSort, string>,
     /** The gear menu's last row, under the sort (owner only): opens the group settings dialog. */
-    groupSettingsEntry: "分组设置…",
+    groupSettingsEntry: "Provider 设置…",
     copyModelId: "复制模型 ID",
-    groupSettingsTitle: (label: string): string => `${label} 分组设置`,
+    groupSettingsTitle: (label: string): string => `${label} 设置`,
     /** The clear box under a stored group key. */
-    clearGroupKey: "清除分组密钥",
+    clearGroupKey: "清除 Provider 密钥",
     /** The base URL placeholder where no group setting fills a blank field and none is required; it names no URL. */
     baseUrlDefault: "留空使用默认 base URL",
     /** The base URL placeholder where the field is required and empty: an example of the form, since a blank one cannot be saved. */
@@ -3736,29 +3800,28 @@ export const zh = {
     /** Its second line on custom and user-defined groups, where each model keeps its own. */
     protocolEachModel: "由各模型自行设置",
     /** The model dialog's protocol menu row that drops a model's own protocol and follows its group. */
-    protocolFollowGroup: "跟随分组",
+    protocolFollowGroup: "跟随 Provider",
     /** Under the group settings' base URL where the group's protocol is fixed (Penguin Go), in place of the protocol menu. */
     protocolFixedHint: (group: string, protocol: string): string => `${group} 固定使用 ${protocol}`,
     /** A model dialog's API key or base URL placeholder where the group's setting covers a blank field (no value after it). */
-    inheritFromGroup: "留空继承分组设置",
+    inheritFromGroup: "留空则沿用 Provider 的设置",
     /** The API key placeholder where the group holds a key but the model's own base URL is on another origin, so the key is not sent there. */
-    keyNotReachedNote: "分组密钥不适用：该模型的 base URL 不在分组端点上",
+    keyNotReachedNote: "Provider 密钥不适用：该模型的 base URL 不在 Provider 的端点上",
     /** The model dialogs' fold holding the fields a model rarely changes. */
     details: "详细配置",
     /** The card's hover note on a key that is the group's rather than the model's own. */
-    keyFromGroup: "继承分组密钥",
+    keyFromGroup: "沿用 Provider 的密钥",
     // Authorizing a key with the provider (a group header action): the whole PKCE flow runs on
     // the server, and the page only ever holds an opaque flow id and its status.
     oauthKey: "连接",
     /** The group's connection: whether it holds a stored key, however that key got there. Connected is a menu for the owner. */
     connectedStatus: "已连接",
-    notConnectedStatus: "未连接",
     /** The Connected menu's rows: Penguin Go's platform catalog sync, the connect flow again, and clearing the group key. */
     syncModels: "同步模型",
     reconnect: "重新连接",
     disconnect: "断开连接",
     disconnectConfirm: (label: string): string =>
-      `断开 ${label}？将删除分组密钥；使用分组密钥的模型将无法调用，单独设置了密钥的模型不受影响。`,
+      `断开 ${label}？将删除 Provider 密钥；使用 Provider 密钥的模型将无法调用，单独设置了密钥的模型不受影响。`,
     disconnected: (label: string): string => `已断开 ${label}`,
     /** A connection offer names the current and proposed defaults with their groups. */
     connectDefaultSwitchTitle: "更换默认模型",
@@ -3793,11 +3856,11 @@ export const zh = {
     balanceErrors: {
       no_key: "没有可用的 API 密钥",
       upstream_failed: "Provider 没有返回余额",
-      unsupported: "该分组不支持查询余额",
+      unsupported: "这个 Provider 不支持查询余额",
     } as Record<string, string | undefined>,
     /** In place of balanceFailed: nothing was asked and nothing failed (`custom_base_url`). */
     balanceOwnAddress: (label: string): string =>
-      `不查询余额：该分组的请求发往其他地址，而非 ${label}`,
+      `不查询余额：这个 Provider 的请求发往其他地址，而非 ${label}`,
     /** Appended when the vendor answered with an HTTP error. */
     balanceStatus: (status: number): string => `（HTTP ${status}）`,
     /** The balance menu's pin: keeps it beside the user name at the sidebar's bottom-left, one at a time. */
@@ -3807,7 +3870,7 @@ export const zh = {
     tokenDanceBanner: "连接 TokenDance 钱包，无需手动配置模型密钥",
     oauthTitle: (label: string): string => `从「${label}」授权新建 API 密钥`,
     oauthIntro: (label: string, n: number): string =>
-      `将在你的 ${label} 账户下新建一个 API 密钥，设为该分组的分组密钥，${n} 个模型使用它；单独设置了密钥的模型不受影响。`,
+      `将在你的 ${label} 账户下新建一个 API 密钥，设为这个 Provider 的密钥，${n} 个模型使用它；单独设置了密钥的模型不受影响。`,
     oauthAuthorize: "打开授权页",
     oauthWaiting: "等待在新标签页中完成授权…",
     /**
@@ -3816,7 +3879,7 @@ export const zh = {
      * which authorization they just finished.
      */
     oauthAppliedBody: (provider: string, n: number): string =>
-      `已完成授权：已为「${provider}」配置分组密钥（${n} 个模型使用），可以直接使用了。`,
+      `已完成授权：已为「${provider}」配置密钥（${n} 个模型使用），可以直接使用了。`,
     oauthManualSwitch: "授权页跳不回来？改为手动填写授权码",
     oauthCallbackSwitch: "改回自动跳转",
     oauthManualHint: "先打开授权页，再把页面上显示的一次性授权码粘贴到这里。",
@@ -3836,9 +3899,9 @@ export const zh = {
       apply_failed: "密钥已创建但未能保存。请重新授权，并到 Provider 控制台删掉那个没用上的密钥。",
     },
     platformKeyIntro: (n: number): string =>
-      `授权后会自动获取一个 Penguin Go API 密钥，设为该分组的分组密钥，${n} 个模型使用它；单独设置了密钥的模型不受影响。`,
+      `授权后会自动获取一个 Penguin Go API 密钥，设为这个 Provider 的密钥，${n} 个模型使用它；单独设置了密钥的模型不受影响。`,
     platformKeyAppliedBody: (n: number): string =>
-      `已完成授权：已为「Penguin Go」配置分组密钥（${n} 个模型使用），可以直接使用了。`,
+      `已完成授权：已为「Penguin Go」配置密钥（${n} 个模型使用），可以直接使用了。`,
     platformKeyStarting: "正在创建授权请求…",
     platformKeyApplying: "授权已完成，正在写入模型组…",
     platformKeyErrors: {
@@ -3854,9 +3917,9 @@ export const zh = {
     // directly; the bridge exchanges its client secret for an api-inference token. The access
     // token is written as the group key; the refresh token stays in the server's DB.
     modelScopeKeyIntro: (n: number): string =>
-      `授权后会自动获取一个魔搭 API token，设为该分组的分组密钥，${n} 个模型使用它；单独设置了密钥的模型不受影响。后续请求会在服务端静默续期，连续续期失败时会提示你重新授权。`,
+      `授权后会自动获取一个魔搭 API token，设为这个 Provider 的密钥，${n} 个模型使用它；单独设置了密钥的模型不受影响。后续请求会在服务端静默续期，连续续期失败时会提示你重新授权。`,
     modelScopeKeyAppliedBody: (n: number): string =>
-      `已完成授权：已为「魔搭」配置分组密钥（${n} 个模型使用），可以直接使用了。`,
+      `已完成授权：已为「魔搭」配置密钥（${n} 个模型使用），可以直接使用了。`,
     modelScopeKeyErrors: {
       unreachable: "无法连接授权中转层，请检查网络后重新开始。",
       upstream_failed: "中转层未能完成授权，请重新开始。",
@@ -3896,8 +3959,9 @@ export const zh = {
     inUse: "使用中",
     usedFor: (jobs: readonly string[]) => `用于：${jobs.join("、")}`,
     /** A model that cannot chat: chosen for every job it can do, asked first. */
+    useLabel: "用途",
+    useJobs: (jobs: readonly string[]) => jobs.join("、"),
     useModel: "使用模型",
-    useHint: (jobs: readonly string[]) => `在本项目用于：${jobs.join("、")}`,
     confirmUse: (name: string, jobs: readonly string[]) =>
       `确定让「${name}」用于以下各项？${jobs.join("、")}。`,
     used: (jobs: readonly string[]) => `已用于：${jobs.join("、")}`,
@@ -5794,6 +5858,8 @@ export const zh = {
     loadEarlierFailed: (error: string) => `[加载失败]：未能加载更早的对话（${error}）`,
     /** Top-of-stream marker once the loaded history reaches the very beginning (shown only after a backfill happened). */
     historyBeginning: "已是对话开头",
+    replyShowEarlier: "显示这条回复前面的内容",
+    replyShowLater: "显示这条回复后面的内容",
     /** Top-of-stream action once the page holds as much history as it loads by itself: loads the previous window. */
     loadEarlier: "加载更早的内容",
     /** Conversation minimap (tick rail over the stream's left gutter): rail aria-label. */
@@ -7536,9 +7602,10 @@ export const zh = {
     byAgent: "Agent",
     byModel: "模型",
     byKind: "种类",
-    chartName: (measure: string, split: string): string => `每段时间的${measure}，按${split}`,
-    /** The list under the chart, most first. */
-    rankTitle: (split: string): string => `按${split}排行`,
+    chartName: (measure: string, split: string): string =>
+      `每段时间的${measure}，按${/^\w/.test(split) ? ` ${split}` : split}`,
+    /** The list under the chart, most first. A Latin word stands spaced from the Chinese around it. */
+    rankTitle: (split: string): string => `按${/^\w/.test(split) ? ` ${split} ` : split}排行`,
     share: "占比",
     legendSuccessRate: "成功率（右轴）",
     legendOther: (n: number): string => `其他 ${n} 项`,
@@ -8522,7 +8589,7 @@ export const zh = {
     },
   },
   /**
-   * The problem report (the UI package's `ReportStrings`): 「[报告问题]」 after a failure, the
+   * The problem report (lib/report): 「[报告问题]」 after a failure, the
    * report dialog it opens, and the notice a crashed part of the page shows.
    */
   report: {

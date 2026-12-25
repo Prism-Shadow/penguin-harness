@@ -57,6 +57,8 @@ export interface StreamFollow {
   readonly stick: boolean;
   /** Whether a streaming update may snap the view to the bottom right now: following, and not held. */
   readonly snaps: boolean;
+  /** Whether the view is held where it is. */
+  readonly held: boolean;
   /** Hold the view where it is (true) or release it (false); see the header for what a hold leaves alone. */
   hold(held: boolean): void;
   /** wheel: deltaY < 0 is scroll-up intent, exits follow immediately. */
@@ -134,6 +136,9 @@ export function createStreamFollow(
   return {
     get stick() {
       return stick;
+    },
+    get held() {
+      return held;
     },
     get snaps() {
       return stick && !held;
@@ -337,7 +342,7 @@ export function holdPlace(
   };
 }
 
-function metricsOf(el: ScrollContainer): ScrollMetrics {
+export function metricsOf(el: ScrollContainer): ScrollMetrics {
   return {
     scrollTop: el.scrollTop,
     scrollHeight: el.scrollHeight,

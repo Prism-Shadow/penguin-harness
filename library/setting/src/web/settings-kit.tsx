@@ -1523,7 +1523,7 @@ export function SettingsRow({
           <p
             id={ids.error}
             role="alert"
-            className="text-xs text-balance text-destructive break-keep"
+            className="scroll-my-6 text-xs text-balance text-destructive break-keep"
           >
             {error}
           </p>

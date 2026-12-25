@@ -354,18 +354,16 @@ test("a page's search and buttons share one line in a panel with room for them, 
   expect(heights.filter((height, i) => i > 0 && height !== heights[i - 1])).toHaveLength(1);
   await page.setViewportSize({ width: 1440, height: 900 });
 
-  // Models has the most buttons of all headers with a search.
+  // Models has a search beside its buttons.
   await catalog.locator('li[data-app="system_agent/models"] > button').first().click();
   const models = page.locator('[data-workspace-page="app:system_agent/models"]');
   await expect(models.locator('[data-slot="page-header"] input')).toBeVisible();
   await expect.poll(async () => new Set(await lines(models))).toEqual(new Set([0]));
 
-  // With less room the search has one line and the buttons the next: none leaves the header.
+  // With less room they stay in the header.
   await page.setViewportSize({ width: 1024, height: 900 });
-  await expect.poll(async () => new Set(await lines(models)).size).toBe(2);
-  for (const name of ["Default model settings", "Add group", "Create with AI"]) {
-    await expect(models.getByRole("button", { name, exact: true })).toBeVisible();
-  }
+  await expect(models.locator('[data-slot="page-header"] input')).toBeVisible();
+  await expect(models.getByRole("button", { name: "Add provider", exact: true })).toBeVisible();
 });
 
 // Two Sessions can keep their own Browser Dock. Opening and revisiting the resource
