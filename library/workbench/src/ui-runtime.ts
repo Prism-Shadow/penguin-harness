@@ -168,9 +168,33 @@ export function requireUiRuntime(source: WebFiles): UiRuntime {
   );
 }
 
+/** What the compiler reads of a package.json. */
+const PACKAGE_FIELDS = [
+  "name",
+  "version",
+  "type",
+  "main",
+  "types",
+  "typings",
+  "typesVersions",
+  "exports",
+  "imports",
+];
+
+/**
+ * A file of the declarations as {@link uiRuntimeIdentity} counts it. Of a package.json only what the
+ * compiler reads: electron-builder takes `scripts`, `keywords` and more out of every one it packs.
+ */
+function countedText(rel: string, body: Uint8Array): Uint8Array {
+  if (path.posix.basename(rel) !== "package.json") return body;
+  const said = JSON.parse(Buffer.from(body).toString("utf8")) as Record<string, unknown>;
+  return Buffer.from(JSON.stringify(PACKAGE_FIELDS.map((name) => said[name] ?? null)));
+}
+
 /**
  * The runtime as pages are compiled against it, its manifest and its declarations, as a text that
- * differs when either does; null when `source` carries none that can be read.
+ * differs when either does; null when `source` carries none that can be read. The same runtime has
+ * one identity: on disk where an app is packed, in the installed app, and pushed into memory.
  */
 export async function uiRuntimeIdentity(source: WebFiles): Promise<string | null> {
   try {
@@ -179,7 +203,9 @@ export async function uiRuntimeIdentity(source: WebFiles): Promise<string | null
     const files: [string, Uint8Array][] = [];
     if (source.kind === "mem") {
       const prefix = `${UI_RUNTIME_DIR}/${manifest.types}/`;
-      for (const [key, body] of source.files) if (key.startsWith(prefix)) files.push([key, body]);
+      for (const [key, body] of source.files) {
+        if (key.startsWith(prefix)) files.push([key.slice(prefix.length), body]);
+      }
     } else {
       const dir = path.join(source.dir, UI_RUNTIME_DIR, ...manifest.types.split("/"));
       for (const entry of await fs.promises.readdir(dir, {
@@ -188,11 +214,13 @@ export async function uiRuntimeIdentity(source: WebFiles): Promise<string | null
       })) {
         if (!entry.isFile()) continue;
         const abs = path.join(entry.parentPath, entry.name);
-        files.push([path.relative(dir, abs), await fs.promises.readFile(abs)]);
+        const rel = path.relative(dir, abs).split(path.sep).join("/");
+        files.push([rel, await fs.promises.readFile(abs)]);
       }
     }
     const hash = createHash("sha256").update(JSON.stringify(manifest));
-    for (const [rel, body] of files.sort(([a], [b]) => (a < b ? -1 : 1))) {
+    for (const [rel, file] of files.sort(([a], [b]) => (a < b ? -1 : 1))) {
+      const body = countedText(rel, file);
       hash.update(`\0${rel}\0${body.byteLength}\0`).update(body);
     }
     return hash.digest("hex");

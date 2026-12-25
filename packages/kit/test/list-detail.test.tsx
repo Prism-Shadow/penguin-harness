@@ -50,6 +50,7 @@ function Page() {
       </ListDetailList>
       <ListDetailContent>
         <ListDetailBack>Places</ListDetailBack>
+        <input />
       </ListDetailContent>
     </ListDetail>
   )
@@ -79,6 +80,24 @@ it("moves the focus to the way back, and from there to the row it was left from"
   act(() => back().click())
   expect(host.querySelector("[data-slot=list-detail]")!.hasAttribute("data-open")).toBe(false)
   expect(document.activeElement).toBe(row())
+})
+
+it("keeps what was opened side by side when the page gets narrow, until the way back is pressed", () => {
+  narrow = false
+  const page = host.querySelector("[data-slot=list-detail]")!
+  const field = host.querySelector("input")!
+  expect(page.hasAttribute("data-open")).toBe(false)
+  act(() => row().click())
+  field.value = "typed"
+  narrow = true
+  expect(page.hasAttribute("data-open")).toBe(true)
+  // One of the two is hidden by its class alone: nothing is drawn anew, and no word is lost.
+  expect(host.querySelector("[data-slot=list-detail-list]")!.className).toContain("group-data-open/list-detail:hidden")
+  expect(host.querySelector("[data-slot=list-detail-content]")!.className).toContain("group-not-data-open/list-detail:hidden")
+  act(() => back().click())
+  expect(page.hasAttribute("data-open")).toBe(false)
+  expect(host.querySelector("input")).toBe(field)
+  expect(field.value).toBe("typed")
 })
 
 it("leaves the focus on the row where both stand side by side", () => {

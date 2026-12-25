@@ -2284,7 +2284,7 @@
   }
 
   /* MARK: List Detail */
-  @container list-detail (width >= 48rem) {
+  @container list-detail (width >= 32rem) {
     .pk-list-detail-list {
       /* The window less a page's header and its edges. */
       max-height: calc(100dvh - --spacing(24));
