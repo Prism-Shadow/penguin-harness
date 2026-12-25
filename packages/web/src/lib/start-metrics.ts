@@ -13,7 +13,7 @@ export interface StartMetric {
   id: string;
   title: string;
   titleZh?: string;
-  /** Its glyph's name in the UI package's icon registry (`ICONS`). */
+  /** Its icon's name (`RegistryIcon`). */
   icon?: string;
   order: number;
   value: number;

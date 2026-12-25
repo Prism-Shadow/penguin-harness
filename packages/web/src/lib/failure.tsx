@@ -1,6 +1,6 @@
 /**
  * A failure as the Web App says it: the words, and the report 「[报告问题]」 opens when it offers
- * one (the UI package's `Failure`).
+ * one.
  *
  * - `failureOf(err)` is a caught error: its words are `apiErrorText`'s (or the surface's own, in
  *   `text`), and its report is offered for every failure and never for a refusal (`isReportable`).
@@ -14,8 +14,8 @@
  * it is drawn.
  */
 import type { ReactNode } from "react";
-import { ReportIssueAction, reportFor, toldReport } from "@prismshadow/penguin-ui";
-import type { Failure, ReportMask, ToldFailure } from "@prismshadow/penguin-ui";
+import { ReportIssueAction, reportFor, toldReport } from "./report";
+import type { Failure, ReportMask, ToldFailure } from "./report";
 import { apiErrorText } from "./api-error";
 
 export interface FailureContext {

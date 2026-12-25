@@ -29,7 +29,8 @@ import {
   PasswordInput,
   Spinner,
 } from "@prismshadow/penguin-kit";
-import { useFormDraft, useGuardedClose, type Failure } from "@prismshadow/penguin-ui";
+import type { Failure } from "@prismshadow/penguin-web/internal";
+import { useFormDraft, useGuardedClose } from "@prismshadow/penguin-ui";
 import { S, failureWords, focusFirstInvalid } from "@prismshadow/penguin-web/internal";
 import { ConfirmDialog } from "./kit-parts";
 

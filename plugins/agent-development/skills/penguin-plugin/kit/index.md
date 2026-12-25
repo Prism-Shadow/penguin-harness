@@ -36,7 +36,7 @@ and copy `../starts/<start>/` for a whole page.
 - rows with a title and a line under it: item, motion-list, glide-highlight
 - columns of data, wider than a phone too: table; flow `long-content`
 - many rows to sort, filter and page through: data-table, pagination; flow `search-and-filter`
-- label and value pairs, short facts: description-list, meta-line
+- label and value pairs, short facts: description-list, meta-line, icon-text
 - one figure with its change: stat, sparkline, animated-number
 - figures over time or parts of a whole: chart, usage-bar
 - one subject in a box: card, entity-card
@@ -76,7 +76,7 @@ and copy `../starts/<start>/` for a whole page.
 - parts of one page: section, separator, toc
 - two or more views of one thing: tabs, tab-bar
 - details that open on demand: fold, collapsible, accordion
-- a list beside the page, panes to drag: sidebar, resizable
+- a list beside the page, panes to drag: list-detail, sidebar, resizable
 - a way back, places to go: breadcrumb, navigation-menu, destination-grid
 - a frame for a whole app of ours: app-shell, title-bar, dock, floating-panel, floating-ball, direction
 

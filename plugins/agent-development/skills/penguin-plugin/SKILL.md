@@ -1,7 +1,7 @@
 ---
 name: penguin-plugin
 description: Use whenever the user wants an app, tool, page or other UI inside PenguinHarness, the web-design Skill's Workbench answer included — by default built as a plugin package with a workbench (the tabs and pages beside the chat, with server code behind them), installed on an Agent and shown on the App Center — and to change it, show it as the whole app, restore an earlier version, or remove it when the user wants it gone. Also covers what a plugin package is and how to build, test, share and submit one, and a bare workbench kept in one Agent's State when the user asks for only that.
-version: 2026.12.25.6
+version: 2026.12.25.7
 ---
 
 # Penguin Plugins
@@ -115,7 +115,7 @@ The server sets up stylesheet, fonts, theme, language, tooltips and the place fo
 - rows with a title and a line under it: item, motion-list, glide-highlight
 - columns of data, wider than a phone too: table; flow `long-content`
 - many rows to sort, filter and page through: data-table, pagination; flow `search-and-filter`
-- label and value pairs, short facts: description-list, meta-line
+- label and value pairs, short facts: description-list, meta-line, icon-text
 - one figure with its change: stat, sparkline, animated-number
 - figures over time or parts of a whole: chart, usage-bar
 - one subject in a box: card, entity-card
@@ -155,7 +155,7 @@ The server sets up stylesheet, fonts, theme, language, tooltips and the place fo
 - parts of one page: section, separator, toc
 - two or more views of one thing: tabs, tab-bar
 - details that open on demand: fold, collapsible, accordion
-- a list beside the page, panes to drag: sidebar, resizable
+- a list beside the page, panes to drag: list-detail, sidebar, resizable
 - a way back, places to go: breadcrumb, navigation-menu, destination-grid
 - a frame for a whole app of ours: app-shell, title-bar, dock, floating-panel, floating-ball, direction
 
