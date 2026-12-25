@@ -102,7 +102,7 @@ function partsOfPage(STILL) {
             return borderTopWidth !== "0px" || boxShadow !== "none";
           });
           const box = (seen ?? el).getBoundingClientRect();
-          const foot = seen === el ? Math.max(0, cutOf(el)) : 0;
+          const foot = seen === el ? Math.max(0, cutOf(el)) : seen === undefined ? heldBack(el) : 0;
           return { el, ...windowOf(el), box, top: box.top, bottom: box.bottom - foot };
         })
         .map(({ box, left, right, ...card }) => ({
@@ -152,6 +152,16 @@ function partsOfPage(STILL) {
   /** How much of an element is cut off at its foot, in px. */
   const cutOf = (el) =>
     Number(/^inset\(\S+ \S+ ([\d.]+)px/.exec(getComputedStyle(el).clipPath)?.[1] ?? 0);
+  /** How much of an element at its foot is only room for lines that aren't shown yet: a title that
+   * wraps now shows each line once what is under it has made way. */
+  const heldBack = (el) => {
+    const parts = [...el.children].filter((part) =>
+      part.checkVisibility({ visibilityProperty: true, opacityProperty: true }),
+    );
+    if (!parts.some((part) => cutOf(part) > 0)) return 0;
+    const ends = parts.map((part) => part.getBoundingClientRect().bottom - cutOf(part));
+    return Math.max(0, el.getBoundingClientRect().bottom - Math.max(...ends));
+  };
   /** From where to where one sees what `el` draws, by what cuts it. */
   const windowOf = (el) => {
     let [left, right] = [0, innerWidth];

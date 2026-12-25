@@ -26,12 +26,13 @@ import {
   htmlWithDeck,
   isEmpty,
   parseDeck,
-  rebase,
+  replay,
 } from "./sync.js";
 import type { DeckDoc, DeckRow } from "./types.js";
 
 const RUNTIME = "vendor/bento-slides-1.2.13.runtime.txt";
 const SAVE_AFTER_MS = 700;
+const RETRY_AFTER_MS = 5_000;
 const LOAD_TIMEOUT_MS = 30_000;
 const TAG = "__slides";
 /** What the editor's frame may load: itself, inline, and nothing over the network. */
@@ -64,6 +65,8 @@ export interface OpenDeck {
   mine: DeckDoc;
   /** Edits already in the editor that no save has put in the file. */
   carry: Edits[];
+  /** Some of them went over what somebody else had saved: the file keeps that version. */
+  clashed: boolean;
   ready: boolean;
   /** The file was removed under the editor: nothing is saved until it is back. */
   gone: boolean;
@@ -244,18 +247,28 @@ interface Loaded {
   doc: DeckDoc;
 }
 let loads = 0;
-const waiting = new Map<number, (message: Loaded) => void>();
+const waiting = new Map<number, { done: (message: Loaded) => void; wait: () => void }>();
 
 function frameRequest(o: OpenDeck, request: { type: string; json?: string }): Promise<Loaded> {
   const id = ++loads;
   return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => {
-      waiting.delete(id);
-      reject(new Error(S.transferFailed));
-    }, LOAD_TIMEOUT_MS);
-    waiting.set(id, (message) => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    // From the last sign of life: the editor takes no document while somebody writes in a box.
+    const wait = () => {
       clearTimeout(timer);
-      resolve(message);
+      timer = setTimeout(() => {
+        waiting.delete(id);
+        reject(new Error(S.transferFailed));
+      }, LOAD_TIMEOUT_MS);
+    };
+    wait();
+    waiting.set(id, {
+      wait,
+      done: (message) => {
+        clearTimeout(timer);
+        waiting.delete(id);
+        resolve(message);
+      },
     });
     frame?.contentWindow?.postMessage({ [TAG]: 1, token: o.token, id, ...request }, "*");
   });
@@ -314,8 +327,9 @@ function hearEditor(event: MessageEvent) {
     countSlides(o);
     scheduleSave(o);
   } else if (message.type === "loaded" || message.type === "read") {
-    waiting.get(message.id)?.(message);
-    waiting.delete(message.id);
+    waiting.get(message.id)?.done(message);
+  } else if (message.type === "waits") {
+    waiting.get(message.id)?.wait();
   } else if (message.type === "cursor") {
     page.set({
       slide: { ...page.get().slide, index: message.index, id: message.slideId },
@@ -360,9 +374,15 @@ async function save(o: OpenDeck, explicit = false): Promise<void> {
   const mine = o.mine;
   let res: Response;
   try {
-    res = await send(`/decks/${o.id}`, "PUT", { text: formatDeck(mine), base: o.rev });
+    res = await send(`/decks/${o.id}`, "PUT", {
+      text: formatDeck(mine),
+      base: o.rev,
+      clashed: o.clashed,
+    });
   } catch (error) {
     setSync("offline");
+    clearTimeout(o.timer);
+    o.timer = setTimeout(() => void saveNow(o), RETRY_AFTER_MS);
     if (explicit) throw error;
     return;
   }
@@ -388,13 +408,14 @@ async function save(o: OpenDeck, explicit = false): Promise<void> {
   o.base = parseDeck(formatDeck(mine));
   o.shown = mine;
   o.carry = [];
+  o.clashed = false;
   if (o.mine !== mine) scheduleSave(o);
   else setSync("synced");
   void refreshDecks();
 }
 
 /**
- * The file moved on under the editor (the Agent wrote it): put its document in the editor with
+ * The file moved on under the editor (the Agent wrote it, or another window): put its document in the editor with
  * the person's unsaved edits replayed on it, then save the result when there were any.
  */
 async function takeTheirs(o: OpenDeck, rev: string, text: string, explicit = false): Promise<void> {
@@ -407,17 +428,19 @@ async function takeTheirs(o: OpenDeck, rev: string, text: string, explicit = fal
     toast.warning(S.badFile(reason(error)));
     return;
   }
-  const clashes: Clash[] = [];
+  let clashes: Clash[] = [];
+  /** The document each set of edits was made on, which says what they went over. */
+  const madeOn = new Map<Edits, DeckDoc>();
   for (let round = 0; round < 4; round++) {
-    const used = o.mine;
+    const { base, mine: used } = o;
     const pending = unsaved(o);
-    let doc = theirs;
-    for (const edits of pending) {
-      const merged = rebase(doc, edits, o.base);
-      doc = merged.doc;
-      clashes.push(...merged.clashes);
-    }
-    const loaded = await loadIntoEditor(o, doc);
+    for (const edits of pending) if (!madeOn.has(edits)) madeOn.set(edits, base);
+    const merged = replay(
+      theirs,
+      pending.map((edits) => ({ edits, base: madeOn.get(edits) })),
+    );
+    clashes = merged.clashes;
+    const loaded = await loadIntoEditor(o, merged.doc);
     if (current() !== o) return;
     // What the person did between our reading of the editor and the editor taking the document.
     const late = diff(used, loaded.before);
@@ -427,9 +450,13 @@ async function takeTheirs(o: OpenDeck, rev: string, text: string, explicit = fal
     o.base = theirs;
     o.rev = rev;
     if (isEmpty(late)) break;
+    madeOn.set(late, base);
     o.carry = [...pending, late];
   }
-  if (clashes.length > 0) toast.info(S.clashes(clashes.length));
+  if (clashes.length > 0) {
+    o.clashed = true;
+    toast.info(S.clashes(clashes.length));
+  }
   if (o.carry.length > 0) {
     setSync("merged");
     await save(o, explicit);
@@ -441,19 +468,22 @@ async function takeTheirs(o: OpenDeck, rev: string, text: string, explicit = fal
   void refreshDecks();
 }
 
-async function fileChanged(o: OpenDeck): Promise<void> {
-  const res = await api(`/decks/${o.id}`).catch(() => null);
-  if (res === null || current() !== o) return;
-  if (res.status === 404) return deckGone(o);
-  if (!res.ok) return;
-  const now = await res.json();
-  if (o.gone) {
-    // The file is back: the deck is in step with it again from here.
-    o.gone = false;
-    page.set({ gone: false });
-  }
-  await inTurn(o, () => takeTheirs(o, now.rev, now.text));
-}
+/** Read in turn: an answer from before this page's own newer save would put old words back. */
+const fileChanged = (o: OpenDeck, rev?: string): Promise<void> =>
+  inTurn(o, async () => {
+    if (rev !== undefined && rev === o.rev) return;
+    const res = await api(`/decks/${o.id}`).catch(() => null);
+    if (res === null || current() !== o) return;
+    if (res.status === 404) return deckGone(o);
+    if (!res.ok) return;
+    const now = await res.json();
+    if (o.gone) {
+      // The file is back: the deck is in step with it again from here.
+      o.gone = false;
+      page.set({ gone: false });
+    }
+    await takeTheirs(o, now.rev, now.text);
+  });
 
 /**
  * The open deck's file was removed (the Agent deleted it, or another page did). The editor keeps
@@ -538,6 +568,7 @@ export async function openDeck(id: string): Promise<void> {
       shown: doc,
       mine: doc,
       carry: [],
+      clashed: false,
       ready: false,
       gone: false,
       timer: undefined,
@@ -651,15 +682,19 @@ function listen() {
     // What changed while the stream was down was never announced: look again.
     void refreshDecks();
     const o = current();
-    if (o) void fileChanged(o);
+    if (o) void fileChanged(o).then(() => (unsaved(o).length > 0 ? saveNow(o) : undefined));
   };
   events.addEventListener("decks", (event) => {
-    const { changed, removed } = JSON.parse(event.data) as { changed: string[]; removed: string[] };
+    const { changed, removed, rev } = JSON.parse(event.data) as {
+      changed: string[];
+      removed: string[];
+      rev?: string;
+    };
     void refreshDecks();
     const o = current();
     if (o === null) return;
     if (removed.includes(o.id)) deckGone(o);
-    else if (changed.includes(o.id)) void fileChanged(o);
+    else if (changed.includes(o.id)) void fileChanged(o, rev);
   });
 }
 

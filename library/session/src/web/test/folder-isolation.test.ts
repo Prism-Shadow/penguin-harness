@@ -91,11 +91,9 @@ const STEADY = {
   activeSessionStore: createSidebarActiveSessionStore(null),
   sessionSeen: { seededAt: 0, seen: new Map() },
   pinnedSessions: new Set(),
-  dragSession: null,
-  setDragSession: nothing,
-  dropHint: null,
-  setDropHint: nothing,
   commitManualDrop: nothing,
+  commitGroupDrop: nothing,
+  canDragGroups: true,
   gone: new Set(),
   agentNameById: new Map(),
   openSession: nothing,
@@ -146,7 +144,6 @@ function List({ mode = "workspace", rows, over = {} }: World) {
     countsByAgent: new Map(
       agents.map((a, i) => [a.agentId, { active: groups[i]!.sessions.length }]),
     ),
-    groupDragProps: () => ({ header: { draggable: true }, dropEdge: null }),
     ...over,
   };
   const list = useMainSidebarFolderActs(
@@ -254,7 +251,6 @@ describe.each([
     for (const over of [
       { pinnedSessions: new Set(["a1"]) },
       { sessionSeen: { seededAt: 0, seen: new Map([["a1", Date.now()]]) } },
-      { dragSession: { scope: keyOf("a"), id: "a1" } },
     ]) {
       await view.rerender(page({ mode, rows: ROWS(), over }));
       expect(drawnNow()).toEqual(NAMES.map(keyOf));

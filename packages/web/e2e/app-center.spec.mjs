@@ -226,7 +226,7 @@ test.beforeAll(async ({ browser }) => {
 test("an installed Files app takes its old folder’s slot when the retired built-in tile was its other member", async ({
   page,
 }) => {
-  await provisionAndLogin(page.request, "filescatalog", P);
+  await provisionAndLogin(page.request, userFor("filescatalog"), P);
   await setAccountPrefs(page.request, { lang: "en" });
   const { projects } = await (await page.request.get("/api/projects")).json();
   const base = "/api/projects/" + projects[0].projectId;
@@ -271,7 +271,7 @@ test("an installed game's canvas captures the mouse on click only when its tab o
   const browser = await playwright.chromium.launch({ headless: false });
   try {
     const page = await browser.newPage();
-    await provisionAndLogin(page.request, "pointergame", P);
+    await provisionAndLogin(page.request, userFor("pointergame"), P);
     await setAccountPrefs(page.request, { lang: "en" });
     const projectId = (await (await page.request.get(`${BASE}/api/projects`)).json()).projects[0]
       .projectId;
@@ -636,7 +636,7 @@ for (const [by, lang, name] of [
 }
 
 test("disabling an app keeps its folder until the app is uninstalled", async ({ page }) => {
-  await provisionAndLogin(page.request, "folderavailability", P);
+  await provisionAndLogin(page.request, userFor("folderavailability"), P);
   await setAccountPrefs(page.request, { lang: "en" });
   const { projects } = await (await page.request.get("/api/projects")).json();
   const base = "/api/projects/" + projects[0].projectId;
@@ -745,7 +745,6 @@ test("searching, sorting and folding the sidebar's apps keeps the open page and 
   const palette = page.getByRole("dialog").getByRole("combobox");
   await palette.fill("gamma");
   await expect(page.getByRole("option", { name: /^Gamma/ })).toBeVisible();
-  await palette.press("Escape");
   await palette.press("Escape");
   await expect(palette).toHaveCount(0);
   // As they were opened, so that the choice of Name has something to change.
@@ -964,7 +963,7 @@ test("Apps and Workspaces share the desktop and phone sidebar scroll area", asyn
 test("a multi-page workbench keeps its own selector above the active document", async ({
   page,
 }) => {
-  await provisionAndLogin(page.request, "atlasreader", P);
+  await provisionAndLogin(page.request, userFor("atlasreader"), P);
   await setAccountPrefs(page.request, { lang: "en" });
   const { projects } = await (await page.request.get("/api/projects")).json();
   const definition = manifest("Atlas");
@@ -1011,7 +1010,7 @@ test("only open workbenches appear across the App Center, Session directory and 
   page,
 }) => {
   test.setTimeout(120_000);
-  await provisionAndLogin(page.request, "directoryreader", P);
+  await provisionAndLogin(page.request, userFor("directoryreader"), P);
   await setAccountPrefs(page.request, { lang: "en" });
   const { projects } = await (await page.request.get("/api/projects")).json();
   const current = projects[0];
@@ -1019,7 +1018,7 @@ test("only open workbenches appear across the App Center, Session directory and 
   const projectName = "Cabinet collection";
   await expect(await page.request.patch(base, { data: { name: projectName } })).toBeOK();
   const alternate = "other_reader";
-  const otherProject = "directoryreader-empty";
+  const otherProject = `${userFor("directoryreader")}-empty`;
   await expect(
     await page.request.post(`${base}/agents`, {
       data: { agentId: alternate, name: "Second reader" },

@@ -4,8 +4,8 @@ import { inEditable, writesText } from "@prismshadow/penguin-web/internal";
 const LETS_GO_MS = 500;
 /** A pointer that has not moved for this long, while the reader types, is only parked. */
 const PARKED_MS = 1000;
-/** What a menu of the list leaves on the row or the button it belongs to. */
-const OPEN_MENU = '[data-popup-open], [aria-haspopup][aria-expanded="true"]';
+/** What an open menu of the list leaves on its row or button, and a drag on the row in the hand. */
+const HELD = '[data-lifted], [data-popup-open], [aria-haspopup][aria-expanded="true"]';
 
 export interface ListHand {
   /** Whether the reader has a hand on the list. */
@@ -28,7 +28,6 @@ export function watchHand(root: HTMLElement, onGone: () => void): ListHand {
   let on = false;
   let over = false;
   let touching = false;
-  let dragging = false;
   let keys = false;
   let movedAt = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -39,9 +38,8 @@ export function watchHand(root: HTMLElement, onGone: () => void): ListHand {
     const at = doc.activeElement;
     return at !== null && root.contains(at) && at.matches(":focus-visible") && !inEditable(at);
   };
-  const holds = () =>
-    over || touching || dragging || (keys && focused()) || root.querySelector(OPEN_MENU) !== null;
-  // Asked again while a menu is open or the focus is inside: neither says so when it ends.
+  const holds = () => over || touching || (keys && focused()) || root.querySelector(HELD) !== null;
+  // Asked again while a row is dragged, a menu is open or the focus is inside: none says when it ends.
   const look = () => {
     timer = undefined;
     if (!on || over) return;
@@ -63,23 +61,12 @@ export function watchHand(root: HTMLElement, onGone: () => void): ListHand {
     on = over = true;
     movedAt = performance.now();
   };
-  // A drag takes the pointer's own events away, and a finger that scrolls does too.
-  const drag = () => {
-    on = dragging = true;
-  };
-  const drop = () => {
-    if (!dragging) return;
-    dragging = false;
-    letGo();
-  };
   const touch = (e: TouchEvent) => {
     touching = e.touches.length > 0;
     if (touching) on = true;
     else letGo();
   };
   const moved = (e: Event) => {
-    // The pointer moves again: the drag is over, whatever became of the row that would say so.
-    drop();
     if (!inRoot(e)) keys = false;
   };
   const focus = () => {
@@ -110,9 +97,7 @@ export function watchHand(root: HTMLElement, onGone: () => void): ListHand {
   root.addEventListener("touchstart", touch, heard);
   root.addEventListener("touchend", touch, heard);
   root.addEventListener("touchcancel", touch, heard);
-  root.addEventListener("dragstart", drag, heard);
   root.addEventListener("focusin", focus, heard);
-  doc.addEventListener("dragend", drop, { ...heard, capture: true });
   doc.addEventListener("pointermove", moved, { ...heard, capture: true });
   doc.addEventListener("keydown", key, { ...heard, capture: true });
   win.addEventListener("blur", away, heard);

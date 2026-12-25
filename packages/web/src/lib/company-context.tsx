@@ -25,6 +25,12 @@ export interface CompanyVersions {
   budget: number;
 }
 
+/** What names an organization, and the state beside its name. */
+export type NamedOrganization = Pick<
+  OrganizationSummary,
+  "projectId" | "orgId" | "name" | "status" | "invalid"
+>;
+
 export interface CompanyContextValue {
   /** The server's master switch. */
   serverEnabled: boolean;
@@ -44,6 +50,11 @@ export interface CompanyContextValue {
   currentOrgKey: string | null;
   /** The summary of the open organization (or, outside its routes, of the one last opened), when the list holds it. */
   currentOrg: OrganizationSummary | null;
+  /**
+   * What the shell calls that organization: the summary, or until the list has it the name and state
+   * this account last saw. Null for one that is not known by name.
+   */
+  currentOrgNamed: NamedOrganization | null;
   lastOrgKey: string | null;
   setCurrentOrg: (key: string | null) => void;
   /** The open organization's channels; null until the first listing arrives. */

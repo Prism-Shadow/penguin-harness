@@ -93,7 +93,7 @@ export function OrgSwitcher({
   const [createOpen, setCreateOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
 
-  const current = company.currentOrg;
+  const current = company.currentOrgNamed;
   const currentKey = company.currentOrgKey ?? company.lastOrgKey;
   const projectName = (projectId: string) => {
     const p = projects.find((x) => x.projectId === projectId);
