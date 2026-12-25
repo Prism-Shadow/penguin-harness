@@ -232,7 +232,10 @@ export function bridge(token: string) {
     const box = document.querySelector<HTMLElement>(".bento-editing");
     const words = box?.querySelector<HTMLElement>("[contenteditable=true]");
     if (!box || !words) return null;
-    const html = words.innerHTML.replace(/\u200B/g, "");
+    // Without a picture dropped into the words: Bento takes it out when the box is left.
+    const own = words.cloneNode(true) as HTMLElement;
+    for (const picture of own.querySelectorAll("img")) picture.remove();
+    const html = own.innerHTML.replace(/\u200B/g, "");
     const copy = JSON.parse(JSON.stringify({ ...doc, assets: null })) as DeckDoc;
     if (doc.assets) copy.assets = doc.assets;
     else delete copy.assets;
