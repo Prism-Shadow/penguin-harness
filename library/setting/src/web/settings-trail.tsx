@@ -28,7 +28,7 @@ import { settingsVisit } from "./settings-visit";
  * On a phone the page's actions take the room of its name, which its top says anyway; the mark
  * before the name goes with it.
  */
-const UNDER_ACTIONS = "group-has-[[data-page-actions]:not(:empty)]/bar:@max-[28rem]/bar:hidden";
+const UNDER_ACTIONS = "@max-[28rem]/bar:[display:var(--beside-actions,flex)]";
 
 /** The history state of a plugin's options opened from the plugin market. */
 export const FROM_MARKET = { fromMarket: true } as const;
@@ -51,7 +51,7 @@ export function SettingsTrail({ title }: { title: ReactNode }) {
   if (at === undefined || at.slot === null) return null;
   return createPortal(
     // Beside actions in the narrowest bar nothing of it fits whole: the arrows lead back.
-    <Breadcrumb className="group-has-[[data-page-actions]:not(:empty)]/bar:@max-[17rem]/bar:hidden">
+    <Breadcrumb className="@max-[17rem]/bar:[display:var(--beside-actions,block)]">
       <BreadcrumbList>
         <BreadcrumbItem>
           <BreadcrumbLink render={<Link to={market ?? settingsPath({ category: at.category })} />}>
