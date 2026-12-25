@@ -111,6 +111,10 @@ class Fold {
     // A panel in full screen begins right at the edge: a page that follows a frame or two later would
     // leave a gap beside it, or lie over the sidebar. There all of it begins with the page.
     this.grown = [...this.shell.querySelectorAll(GROWN)].some((el) => el.checkVisibility());
+    // Its row of tabs is one of the edge's parts, and stands by the page's place: it stays at the end
+    // of its way until the page has turned, also where a short way back is over before that.
+    if (this.grown)
+      for (const part of this.parts) part.effect!.updateTiming({ fill: "forwards" });
     this.waits = edge !== null && this.carried === null && this.grown;
     // Held at the start: a pause alone takes hold a frame later, with the edge on its way by then.
     if (this.waits)
