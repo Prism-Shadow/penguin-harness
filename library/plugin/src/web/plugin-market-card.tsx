@@ -213,7 +213,8 @@ export function MarketPluginCard({
     <ThingMenu getItems={items} render={<Item data-plugin={name} aria-label={title} />}>
       <ItemMedia>{icon}</ItemMedia>
       <ItemContent>
-        <ItemTitle render={<button type="button" data-store-open="" onClick={onOpen} />}>
+        {/* In a narrow row a long name takes a second line instead of being cut. */}
+        <ItemTitle lines={2} render={<button type="button" data-store-open="" onClick={onOpen} />}>
           {title}
         </ItemTitle>
         <ItemDescription>{description}</ItemDescription>

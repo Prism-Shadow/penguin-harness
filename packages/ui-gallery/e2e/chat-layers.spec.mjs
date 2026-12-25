@@ -330,12 +330,16 @@ for (const platform of ["win32", "linux", "darwin"]) {
     const covered = () =>
       page.evaluate(() => {
         const box = (el) => el.getBoundingClientRect();
+        const header = document.querySelector('main [data-slot="page-header"]');
+        // The page's bar drags the window too: what stands on it is the page's own, no control.
         const controls = [
           ...document.querySelectorAll(
             '[data-slot="title-bar-controls"] button, [data-window-drag] button',
           ),
-        ].map(box);
-        const header = document.querySelector('main [data-slot="page-header"]');
+        ]
+          .filter((el) => !header.contains(el))
+          .map(box);
+        if (!controls.some((b) => b.width > 0)) return ["no window control on the page"];
         const parts = [...header.querySelectorAll("button, a, input")].map((el) => [el, box(el)]);
         const text = document.createRange();
         text.selectNodeContents(header.querySelector('[data-slot="page-header-title"]'));
@@ -433,12 +437,15 @@ function readRisingRow() {
     seen.landed = Math.min(...others.map((row) => shownAt(title(row))));
     globalThis.seen = seen;
   };
-  globalThis.holdNextGlide = () => {
+  globalThis.holdNextGlide = (rising) => {
     Element.prototype.animate = function (keyframes, timing) {
       const animation = animate.call(this, keyframes, timing);
       // The rows' glides and what makes way for them, not a mark that comes or goes in a row.
       const moves = this.tagName === "LI" || keyframes?.[0]?.offset !== undefined;
-      if (moves && this.closest('li[data-sidebar="menu-item"]')) {
+      // Not before the row stands first: right after the page has come the list still settles.
+      const risen = () =>
+        document.querySelector('[data-testid="session-row"]')?.dataset.sessionId === rising;
+      if (moves && this.closest('li[data-sidebar="menu-item"]') && risen()) {
         animation.pause();
         // Once all of them have started, and before anything else in the list moves.
         if (held.push(animation) === 1) queueMicrotask(read);
@@ -469,7 +476,7 @@ for (const ground of ["its own colour", "a wallpaper", "the window's material"])
       const rows = [...document.querySelectorAll('[data-testid="session-row"]')];
       const rising = rows.findIndex((row) => row.dataset.sessionId === "s-mcp-setup");
       rows[rising - 2].setAttribute("data-active", "");
-      globalThis.holdNextGlide();
+      globalThis.holdNextGlide("s-mcp-setup");
     }, ground === "the window's material");
     await composer.press("Enter");
     // It rises when its answer has ended, which streams for about ten seconds.

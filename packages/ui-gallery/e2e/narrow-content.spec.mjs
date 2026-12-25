@@ -317,12 +317,14 @@ test("the text stands still as the find bar opens and closes over a panel at its
 
 test("an employee's card holds its last line at the largest text size", async ({ page }) => {
   await open(page, "/org/demo/docs-team/chart&company=1", 1280, "xl");
-  const cards = page.locator("article", { has: page.locator('[data-slot="meta-line"]') });
+  const cards = page.locator("[data-org-person]");
   await expect(cards.first()).toBeVisible();
+  // One of them has a ticket under its name and title.
+  await expect(cards.locator('[data-slot="meta-line"]').first()).toBeVisible();
   const below = await cards.evaluateAll((els) =>
     els.map((el) => {
-      const line = el.querySelector('[data-slot="meta-line"]').getBoundingClientRect();
-      return Math.round(line.bottom - el.getBoundingClientRect().bottom);
+      const line = el.querySelector('[data-slot="item-content"]').lastElementChild;
+      return Math.round(line.getBoundingClientRect().bottom - el.getBoundingClientRect().bottom);
     }),
   );
   expect(below).toHaveLength(3);

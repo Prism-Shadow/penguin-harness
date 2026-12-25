@@ -99,11 +99,12 @@ export function ensureKitExtraStyles(doc?: Document): Promise<void> {
     link.addEventListener("error", onError, { once: true });
 
     if (isNew) {
-      // Insert immediately after the main bundled stylesheet (`index-*.css`) so kit-extra rules
-      // stay beside the main sheet and ahead of any runtime-appended theme-pack links.
-      const mainSheet = head.querySelector<HTMLLinkElement>(
-        'link[rel="stylesheet"][href*="/assets/index-"]',
-      );
+      // Insert immediately after the main bundled stylesheet so kit-extra rules stay beside it and
+      // ahead of any runtime-appended theme-pack links. The build may link several `index-*.css`;
+      // the app's own, which names the cascade layers in their order, is the last of them.
+      const mainSheet = [
+        ...head.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"][href*="/assets/index-"]'),
+      ].at(-1);
       if (mainSheet) {
         mainSheet.after(link);
       } else {
