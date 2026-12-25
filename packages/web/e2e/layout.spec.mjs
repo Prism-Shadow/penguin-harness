@@ -507,7 +507,7 @@ test("layout: the phone's menu button keeps its icon clear of its count", async 
   // A page with a bar of its own, and one under the shell's bar.
   for (const path of ["/chat", "/agents"]) {
     await page.goto(`${BASE}${path}`);
-    const count = page.locator("[data-sidebar='trigger'] [data-corner-count]");
+    const count = page.locator("[data-sidebar='trigger'] [data-slot=corner-count]");
     await expect(count).toBeVisible({ timeout: 60_000 });
     const gaps = await count.evaluate((el) => {
       const button = el.closest("button");

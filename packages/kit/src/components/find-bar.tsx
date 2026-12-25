@@ -3,7 +3,9 @@
 import * as React from "react"
 import { ArrowDownIcon, ArrowUpIcon, CaseSensitiveIcon, SearchIcon, XIcon } from "lucide-react"
 import { backInPlace, beforeField, standOf, type Stand } from "../lib/return-focus"
+import { part } from "../lib/part"
 import { cn } from "../lib/utils"
+import { Button } from "./button"
 import { useKitStrings } from "./kit-provider"
 
 import {
@@ -312,6 +314,17 @@ function FindBar({
   )
 }
 
+/**
+ * A line for a find bar with more controls than it has room for on a narrow page. Shorter, the
+ * controls marked `fit="row"` leave it and the ones marked `fit="menu"` come (a menu with the same
+ * commands); shorter still, the bar's controls go on a line of their own under the query. A
+ * finger's larger buttons take each step sooner. A `FindBarExtra` beside the bar keeps its words
+ * while the line is long.
+ */
+const FindBarRow = part("div", "pk-find-bar-row", "@container/find-row flex w-full flex-wrap items-center gap-1")
+
+type Fit = "row" | "menu"
+
 /** The query box. Enter and ↓ go to the next hit, Shift+Enter and ↑ to the previous. */
 function FindBarInput({ className, onKeyDown, ...props }: React.ComponentProps<typeof InputGroupInput>) {
   const t = useKitStrings()
@@ -346,7 +359,7 @@ function FindBarInput({ className, onKeyDown, ...props }: React.ComponentProps<t
             onPrevious?.()
           }
         }}
-        className={cn("pk-find-bar-input", className)}
+        className={cn("pk-find-bar-input placeholder-shown:text-ellipsis", className)}
         {...props}
       />
     </>
@@ -438,22 +451,60 @@ function FindBarNext(props: React.ComponentProps<typeof InputGroupButton>) {
   )
 }
 
-function FindBarMatchCase({ className, ...props }: React.ComponentProps<typeof InputGroupButton>) {
+/**
+ * A control of your own among the bar's: an icon named by its `aria-label`. `active` fills it, for a
+ * menu or a switch that is on; a press leaves the caret in the query. `fit` is for a `FindBarRow`.
+ */
+function FindBarAction({
+  active,
+  fit,
+  className,
+  ...props
+}: React.ComponentProps<typeof InputGroupButton> & { active?: boolean; fit?: Fit }) {
+  return (
+    <InputGroupButton
+      data-slot="find-bar-action"
+      size="icon-xs"
+      data-active={active || undefined}
+      onMouseDown={keepFocus}
+      data-fit={fit}
+      className={cn("pk-find-bar-toggle", className)}
+      {...props}
+    />
+  )
+}
+
+/** A command beside the bar in a `FindBarRow`: an icon, and on a long line its words (`children`), which name it either way. */
+function FindBarExtra({ icon, children, className, ...props }: React.ComponentProps<typeof Button> & { icon: React.ReactNode }) {
+  return (
+    <Button
+      data-slot="find-bar-extra"
+      variant="ghost"
+      size="sm"
+      onMouseDown={keepFocus}
+      data-fit="row"
+      className={cn("pk-find-bar-extra ms-auto", className)}
+      {...props}
+    >
+      {icon}
+      <span>{children}</span>
+    </Button>
+  )
+}
+
+function FindBarMatchCase(props: React.ComponentProps<typeof FindBarAction>) {
   const t = useKitStrings()
   const { matchCase = false, onMatchCaseChange } = React.useContext(FindBarContext)
   return (
-    <InputGroupButton
+    <FindBarAction
       data-slot="find-bar-match-case"
-      size="icon-xs"
       aria-label={t.matchCase}
       aria-pressed={matchCase}
-      onMouseDown={keepFocus}
       onClick={() => onMatchCaseChange?.(!matchCase)}
-      className={cn("pk-find-bar-match-case", className)}
       {...props}
     >
       <CaseSensitiveIcon />
-    </InputGroupButton>
+    </FindBarAction>
   )
 }
 
@@ -482,5 +533,8 @@ export {
   FindBarNext,
   FindBarMatchCase,
   FindBarClose,
+  FindBarRow,
+  FindBarAction,
+  FindBarExtra,
   useFind,
 }

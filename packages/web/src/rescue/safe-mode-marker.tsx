@@ -3,9 +3,9 @@
  * one click. It sits beside the shell's tree (app.tsx), so it shows over the rescue panel too.
  * Leaving is immediate — the contributions consumer asks the server again — and needs no reload.
  *
- * Kit parts on a floating surface: the warning `Badge` says what is off, a `Button` leaves.
+ * Kit parts on a floating `Card`: the warning `Badge` says what is off, a `Button` leaves.
  */
-import { Badge, Button } from "@prismshadow/penguin-kit";
+import { Badge, Button, Card } from "@prismshadow/penguin-kit";
 import { S } from "../lib/strings";
 import { setSafeMode, useSafeMode } from "./safe-mode";
 
@@ -14,14 +14,15 @@ export function SafeModeMarker() {
   if (!safe) return null;
   return (
     // On the `menu` layer: above the page, below a dialog's overlay.
-    <div
+    <Card
+      variant="floating"
       role="status"
-      className="fixed bottom-3 left-1/2 z-menu flex max-w-[calc(100%-2rem)] -translate-x-1/2 flex-wrap items-center justify-center gap-2 rounded-2xl bg-popover p-1 text-popover-foreground shadow-lg ring-1 ring-foreground/10"
+      className="fixed bottom-3 left-1/2 z-menu -translate-x-1/2 flex-row flex-wrap items-center justify-center gap-2 p-1"
     >
       <Badge variant="warning">{S.rescue.marker}</Badge>
       <Button variant="ghost" size="xs" onClick={() => setSafeMode(false)}>
         {S.rescue.leave}
       </Button>
-    </div>
+    </Card>
   );
 }

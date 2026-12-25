@@ -157,7 +157,7 @@ Tailwind's names remain as aliases onto the ramp (`shadow-xs` → 2, `shadow-sm`
 | A conversation's composer (`PromptInput variant="raised"`), in every layout | `card`, on a ground a step darker | none at rest; while its text has focus one wide, faint shadow, `0 4px 20px` of the key colour at about a third (whole in dark), in 150ms | `edge-soft`; `edge` with focus (18% of the ink in dark). No focus ring: the caret, the edge and the shadow say it |
 | Segmented thumb, tabs' active pill, switch thumb | `background` / `card` | `shadow-2` | none |
 | Tooltip, toast | `popover` | `shadow-8` | ring + `border border-transparent` |
-| Popover, menu, select and combobox list, hover card, chart tooltip | `popover`; in dark `--flyout`, one step above the card and the dialog | `shadow-16` | ring + transparent border |
+| Popover, menu, select and combobox list, hover card, chart tooltip, a `Card variant="floating"` (find, downloads) | `popover`; in dark `--flyout`, one step above the card and the dialog | `shadow-16` | ring + transparent border |
 | Sheet or drawer | `popover` | `shadow-28` in light, `shadow-64` in dark, turned toward the page when docked | ring on the open edge |
 | Dialog, alert dialog, command palette | `popover` | `shadow-64` | ring + transparent border |
 

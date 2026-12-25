@@ -94,7 +94,6 @@ export * from "./lib/status-tone";
 export * from "./lib/strings";
 export * from "./lib/system-app-notes";
 export * from "./lib/nav-note";
-export * from "./components/ui/corner-mark";
 export * from "./lib/system-apps";
 export { LucideByName } from "./lib/lucide-mark";
 export { markHueOf } from "./lib/app-mark-hue";

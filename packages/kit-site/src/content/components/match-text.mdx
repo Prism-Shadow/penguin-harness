@@ -1,0 +1,61 @@
+---
+title: Match Text
+description: A text with the letters a search found in it marked.
+descriptionZh: "标出搜索命中字词的文本。"
+base: base
+component: true
+---
+
+<ComponentPreview name="match-text-demo" />
+
+Use it for the names in a list that a search field filters, so it's clear why each one is there.
+
+## Installation
+
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
+
+## Usage
+
+```tsx showLineNumbers
+import { MatchText } from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<MatchText match="diff">Code Diff</MatchText>
+```
+
+It adds no element round the text, so put it inside the line that truncates.
+
+## Several Words
+
+Pass a list to mark each word. Words that meet or overlap become one mark.
+
+```tsx showLineNumbers
+<MatchText match={["code", "diff"]}>Code Diff</MatchText>
+```
+
+## Your Own Search
+
+A search that already knows the places, such as a fuzzy one, passes them as `ranges`.
+
+```tsx showLineNumbers
+<MatchText ranges={[[0, 1], [5, 9]]}>Code Diff</MatchText>
+```
+
+## Accessibility
+
+Each match is a `mark` element. A screen reader reads the text as one.
+
+## API Reference
+
+### MatchText
+
+| Prop       | Type                            | Default | Description                                    |
+| ---------- | ------------------------------- | ------- | ---------------------------------------------- |
+| `children` | `string`                        | -       | The text.                                      |
+| `match`    | `string \| readonly string[]`   | -       | What was searched for. Letter case is ignored. |
+| `ranges`   | `readonly [from: number, to: number][]` | - | The places instead, in order and without overlap. |
+
+### matchRanges
+
+`matchRanges(text, words)` returns the places `match` would mark.

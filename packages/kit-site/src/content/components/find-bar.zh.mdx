@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:f9105f984f45 */}
+{/* en: sha256:c7a27ea1b162 */}
 
 <ComponentPreview
   name="find-bar-demo" frame="window"
@@ -76,6 +76,17 @@ FindBar
   previewClassName="h-auto"
 />
 
+### 控件多于空间 \{#more-controls-than-room\}
+
+查找栏有自定义控件时，外面包一层 `FindBarRow`。行较短时，`fit="row"` 的控件离开，`fit="menu"` 的控件出现，例如放着同样命令的菜单。
+
+最短时，控件移到搜索词下面一行。`FindBarExtra` 是查找栏旁边的命令。
+
+<ComponentPreview
+  name="find-bar-row"
+  previewClassName="h-auto"
+/>
+
 ## 键盘 \{#keyboard\}
 
 | 按键 | 操作 |
@@ -124,6 +135,23 @@ FindBar
 ### FindBarCount, FindBarMatchCase, FindBarPrevious, FindBarNext, FindBarClose
 
 `FindBarControls` 里的各个控件。按钮接受 `InputGroupButton` 的属性。
+
+### FindBarRow
+
+包住查找栏的一行，按自身宽度调整，与窗口宽度无关。
+
+### FindBarAction
+
+控件区里自定义的图标按钮，接受 `InputGroupButton` 的属性。`FindBarMatchCase` 也接受 `fit`。
+
+| 属性 | 类型 | 默认值 | 说明 |
+| -------- | ----------------- | ------- | --------------------------------------------------- |
+| `active` | `boolean`         | `false` | 填充按钮，表示菜单或范围已开启。 |
+| `fit`    | `"row" \| "menu"` | -       | 放得下时留在行内，或在放不下时代替它们出现。 |
+
+### FindBarExtra
+
+查找栏旁边的命令：`icon` 是图标，文字在行较长时显示。要加 `aria-label`。
 
 ### useFind
 

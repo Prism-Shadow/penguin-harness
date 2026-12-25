@@ -852,7 +852,7 @@ A cover over a pane that can’t be used now, such as a panel of an offline mach
 import { Button, CoveredPane } from "@prismshadow/penguin-kit"
 ```
 
-```tsx
+```tsx fragment
 <CoveredPane
   className="h-64"
   cover={<Button variant="outline">Reconnect</Button>}

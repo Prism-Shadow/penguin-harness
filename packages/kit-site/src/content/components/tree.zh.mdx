@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:7db2c5147d68 */}
+{/* en: sha256:e2b80abe725c */}
 
 
 <ComponentPreview name="tree-demo" />
@@ -89,6 +89,8 @@ Tree
 行本身。接受 `<div>` 的 props；在 `onClick` 里调用 `event.preventDefault()` 可以阻止选中。
 
 拖动时，将目标行的 `dropTarget` 设为 `true` 即可突出显示它。松开或取消拖动时清除这个值。这个标记不会改变选中项或展开分支。
+
+右键菜单打开时，在对应的行上设 `marked`。
 
 ### TreeGroup
 

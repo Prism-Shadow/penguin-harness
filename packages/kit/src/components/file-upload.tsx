@@ -275,12 +275,10 @@ const fileUploadOverlayVariants = cva(
 )
 
 /**
- * What a region shows while files are dragged over it, saying what letting go does. `veil` washes
- * the region and centres a small dashed card, as Empty draws it (a chat column: "Attach to message"); `frame` rings it and
- * pins the label at its foot, leaving the rows visible (a files panel: "Upload to src/"). It takes
- * no pointer events and is hidden from assistive tech, so the region needs an upload button of its
- * own. Renders nothing while nothing is dragged, unless `open` says otherwise; with `open` it needs
- * no FileUpload around it.
+ * What a region shows while files are dragged over it: what letting go does. `veil` covers the
+ * region with a dashed card ("Attach to message"); `frame` draws a dashed line and a label at its
+ * foot and leaves the rows readable ("Upload to src/"). It is hidden from assistive tech, so give
+ * the region an upload button too.
  */
 function FileUploadOverlay({
   className,
@@ -298,12 +296,13 @@ function FileUploadOverlay({
     title?: React.ReactNode
     /** The veil's line under the title: what is accepted. */
     description?: React.ReactNode
-    /** Shows or hides it whatever the drag: a drag you track yourself, or a still picture of it. */
+    /** Shows or hides it whatever the drag: a drag you track yourself, with no FileUpload around it. */
     open?: boolean
   }) {
   const t = useKitStrings()
-  const upload = React.useContext(FileUploadContext)
-  if (!(open ?? upload?.dragging)) return null
+  // A drag tracked by the caller needs no FileUpload around it.
+  const dragging = React.useContext(FileUploadContext)?.dragging
+  if (!(open ?? dragging)) return null
   return (
     <div
       aria-hidden
@@ -313,7 +312,12 @@ function FileUploadOverlay({
       {...props}
     >
       {children ?? (
-        <div className="pk-file-upload-overlay-card flex min-w-0 flex-col items-center">
+        <div
+          className={cn(
+            "pk-file-upload-overlay-card flex max-w-full min-w-0 items-center",
+            variant !== "frame" && "flex-col"
+          )}
+        >
           <span className="pk-file-upload-overlay-icon flex items-center">{icon ?? <UploadIcon />}</span>
           <span className="pk-file-upload-overlay-title min-w-0">{title ?? t.dropFiles}</span>
           {description && variant === "veil" ? (

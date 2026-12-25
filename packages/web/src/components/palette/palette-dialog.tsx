@@ -48,6 +48,7 @@ import {
   EmptyTitle,
   Kbd,
   Spinner,
+  Toggle,
   useScrollFade,
 } from "@prismshadow/penguin-kit";
 import { HistoryIcon, SearchIcon } from "kubai-icons-react/line";
@@ -182,8 +183,7 @@ export function PaletteDialog({
         vimBindings={false}
         label={S.commandPalette.title}
         onMouseDown={keepCaret}
-        // The kit's root fills its box; here it is the panel's whole height, laid out by its parts.
-        className="h-auto! min-h-0 bg-transparent"
+        variant="plain"
       >
         <PalettePanel
           sources={sources}
@@ -213,11 +213,10 @@ export function PaletteDialog({
       }}
       title={S.commandPalette.title}
       description={S.commandPalette.placeholder.all}
-      // A search overlay: a plain field over a hairline.
+      // A search overlay: its size, and a plain field over a hairline.
       variant="search"
       // The kit's command dialog gives the panel its motion: a fade on effects.fast both ways,
       // with no scale or travel, and only a fade under reduced motion.
-      className="top-[max(1rem,12dvh)] max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-none gap-0 [--scroll-hint-gap:0px] [--scroll-hint-pad:0px] sm:max-w-[53rem]"
     >
       {open ? panel : shown}
     </CommandDialog>
@@ -263,7 +262,8 @@ const IDLE: PaletteQuery = {
 };
 
 /** The list's box, the same before its rows are there: the panel never changes size. */
-const LIST_BOX = "h-[min(26rem,calc(100dvh-16rem))] overflow-x-hidden overflow-y-auto no-scrollbar";
+// ui-allow hand-size: what a low window leaves for it under the field, the row and the tabs
+const LIST_BOX = "h-92 max-h-[calc(100dvh-16rem)] overflow-x-hidden overflow-y-auto no-scrollbar";
 /*
  * One left edge for all that is read down the panel: 1.25rem in for headings, the meta row and the
  * marks, 3.125rem for the words beside a mark. A box around a mark or a tab's name starts further
@@ -272,9 +272,9 @@ const LIST_BOX = "h-[min(26rem,calc(100dvh-16rem))] overflow-x-hidden overflow-y
 const FIELD_BOX = "flex h-12 shrink-0 items-center gap-3 border-b border-border ps-4.5 pe-5";
 // Under a finger what can be pressed is 44 pixels high, at every text size.
 const META_BOX =
-  "flex min-h-10 items-center gap-3 px-5 py-1.5 text-xs text-muted-foreground pointer-coarse:min-h-[max(2.75rem,44px)] pointer-coarse:py-0";
+  "flex min-h-10 items-center gap-3 px-5 py-1.5 text-xs text-muted-foreground pointer-coarse:min-h-11 pointer-coarse:py-0";
 const FOOT_BOX =
-  "flex h-12 items-center gap-3 border-t border-border ps-2.5 pe-5 pointer-coarse:h-[max(3.25rem,52px)]";
+  "flex h-12 items-center gap-3 border-t border-border ps-2.5 pe-5 pointer-coarse:h-13";
 
 /** Held for a chord, they say nothing on their own. */
 const MODIFIERS: ReadonlySet<string> = new Set(["Shift", "Control", "Alt", "Meta"]);
@@ -1132,17 +1132,16 @@ const TabButton = memo(function TabButton({
   onTab: (tab: PaletteTab) => void;
 }) {
   return (
-    <Button
-      variant="ghost"
+    <Toggle
       size="sm"
       tabIndex={-1}
-      aria-pressed={pressed}
+      pressed={pressed}
       data-palette-tab=""
-      className="font-normal text-muted-foreground aria-pressed:bg-accent aria-pressed:text-foreground pointer-coarse:h-[max(2.75rem,44px)]"
-      onClick={() => onTab(tab)}
+      className="shrink-0 font-normal text-muted-foreground aria-pressed:text-foreground pointer-coarse:h-11"
+      onPressedChange={() => onTab(tab)}
     >
       {S.commandPalette.tabs[tab]}
-    </Button>
+    </Toggle>
   );
 });
 
@@ -1254,10 +1253,7 @@ function PaletteEmpty({
   return (
     <Empty className="h-full gap-3 py-0">
       <EmptyHeader className="gap-3">
-        <EmptyMedia
-          variant="icon"
-          className="size-12 rounded-xl bg-card text-foreground shadow-2 ring-1 ring-foreground/10"
-        >
+        <EmptyMedia variant="icon">
           <LineIcon icon={SearchIcon} box={20} />
         </EmptyMedia>
         <EmptyTitle className="text-sm">{title}</EmptyTitle>
@@ -1268,7 +1264,7 @@ function PaletteEmpty({
           variant="outline"
           size="sm"
           tabIndex={-1}
-          className="pointer-coarse:h-[max(2.75rem,44px)]"
+          className="pointer-coarse:h-11"
           onClick={act}
         >
           {label}

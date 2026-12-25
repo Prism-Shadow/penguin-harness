@@ -168,7 +168,7 @@ function LinkDown({ id }: { id: string | null }) {
     };
   }, [down]);
   return (
-    <span role="status" className="flex min-w-0 max-w-[50%] shrink-0 items-center">
+    <span role="status" className="flex min-w-0 max-w-1/2 shrink-0 items-center">
       {said && (
         <Status status="running" className="min-w-0" data-testid="terminal-link-down">
           <StatusIcon />

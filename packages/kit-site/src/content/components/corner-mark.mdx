@@ -1,0 +1,66 @@
+---
+title: Corner Mark
+description: A count, a dot or a small icon on the corner of an icon, an avatar or a tile.
+descriptionZh: "图标、头像或卡片角上的数字、圆点或小图标。"
+base: base
+component: true
+---
+
+<ComponentPreview name="corner-mark-demo" />
+
+Use it only where there's no room for a word. Beside text, use a [Badge](/docs/components/badge) or a [Status](/docs/components/status).
+
+## Installation
+
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
+
+## Usage
+
+```tsx showLineNumbers
+import { Button, CornerCount, CornerDot, CornerMark, StatusIcon } from "@prismshadow/penguin-kit"
+```
+
+Put the mark last in a `relative` box, and say the same in the box's own name.
+
+```tsx showLineNumbers
+<Button variant="ghost" size="icon" className="relative" aria-label="Inbox, 3 waiting">
+  <InboxIcon />
+  <CornerCount count={3} />
+</Button>
+```
+
+## Which One
+
+- `CornerCount`: how many things wait. Prefer it, since it answers "how much" without opening anything.
+- `CornerMark` with a [StatusIcon](/docs/components/status): a state, told by its shape.
+- `CornerDot`: only that something waits, where a number would cover the icon.
+
+## Accessibility
+
+The marks are hidden from screen readers. Write what they say into the control's `aria-label` and its tooltip.
+
+## API Reference
+
+### CornerMark
+
+Holds an icon on a round ground of the page's color.
+
+| Prop     | Type                                                           | Default     | Description            |
+| -------- | -------------------------------------------------------------- | ----------- | ---------------------- |
+| `corner` | `"top-end" \| "bottom-end"` | `"top-end"` | The corner it sits in. |
+| `on` | `"box" \| "row"` | `"box"` | In the corner of the box, or in a row folded to its icon: inside the rounding, beside the icon. |
+
+### CornerCount
+
+| Prop    | Type                       | Default     | Description                                   |
+| ------- | -------------------------- | ----------- | --------------------------------------------- |
+| `count` | `number`                   | -           | How many.                                     |
+| `max`   | `number`                   | `99`        | The most shown in full; past it, `99+`.       |
+| `tone`  | `"neutral" \| "attention"` | `"neutral"` | `attention` when someone asks for the reader. |
+
+### CornerDot
+
+| Prop   | Type                       | Default     | Description                                             |
+| ------ | -------------------------- | ----------- | ------------------------------------------------------- |
+| `tone` | `"neutral" \| "attention"` | `"neutral"` | `attention` when someone asks for the reader.           |
+| `on`   | `"icon" \| "row"`          | `"icon"`    | On the icon's corner, or in a row folded to its icon, clear of a colored one. |

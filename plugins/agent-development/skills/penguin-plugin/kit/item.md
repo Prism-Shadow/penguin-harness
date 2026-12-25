@@ -10,7 +10,7 @@ Import from `@prismshadow/penguin-kit`: `Item`, `ItemButton`, `ItemMedia`, `Item
 - **ItemButton** `variant?: "default" | "muted" | "outline"`, `size?: "default" | "sm" | "xs"`
 - **ItemMedia** `variant?: "default" | "icon" | "image"`, `align?: "center"`
 - **ItemActions** `beside?: boolean`
-- **ItemGroup** `flush?: boolean`
+- **ItemGroup** `variant?: "default" | "outline"`, `flush?: boolean`
 - **ItemSeparator** `orientation?: "horizontal" | "vertical"`
 - **ItemTitle** `lines?: 1 | 2`
 
@@ -71,6 +71,10 @@ ItemGroup
 
 Use `ItemGroup` to group related items together. This differs from shadcn/ui: directly in a `CardContent`, the rows of a group without a frame line up with the card’s text by themselves. Such a row takes no `px-*` of its own: its padding is what the alignment counts on.
 
+### Framed List
+
+`variant="outline"` puts one frame round the list and a rule between its rows, for a section’s list or for the names a dialog lists. With a `max-h-*` class, a long list scrolls inside the frame.
+
 Set `flush` on a list without a frame that stands under a heading or a text. The rows’ words and icons then stand on that edge, and the ground under the pointer reaches out past it. Leave it off for `outline` and `muted` Items, whose own edge stands under the heading, and for a group with a border.
 
 Directly in a card a list stands on the text’s edge without it.
@@ -78,38 +82,21 @@ Directly in a card a list stands on the text’s edge without it.
 ## A whole example
 
 ```tsx
-import { CircleDotIcon, CircleSlashIcon } from "lucide-react"
+import { Item, ItemContent, ItemGroup, ItemTitle } from "@prismshadow/penguin-kit"
 
-import {
-  GlideHighlight,
-  ItemActions,
-  ItemButton,
-  ItemContent,
-  ItemGroup,
-  ItemMedia,
-  ItemTitle,
-} from "@prismshadow/penguin-kit"
+const files = ["notes/release.md", "src/upload.ts", "src/upload.test.ts", "assets/cover.png", "README.md", "package.json"]
 
-const issues = [
-  { title: "Fix the sign-in page", state: "In progress", icon: CircleDotIcon },
-  { title: "Renew the certificate", state: "Blocked", icon: CircleSlashIcon },
-]
-
-export function ItemButtonDemo() {
+export function ItemGroupOutline() {
   return (
-    <GlideHighlight render={<ItemGroup className="w-full max-w-md gap-1" />}>
-      {issues.map(({ title, state, icon: Icon }) => (
-        <ItemButton key={title} size="sm">
-          <ItemMedia variant="icon">
-            <Icon />
-          </ItemMedia>
+    <ItemGroup variant="outline" aria-label="Files that will be replaced" className="max-h-40 max-w-sm">
+      {files.map((file) => (
+        <Item key={file} size="xs">
           <ItemContent>
-            <ItemTitle>{title}</ItemTitle>
+            <ItemTitle className="font-mono font-normal">{file}</ItemTitle>
           </ItemContent>
-          <ItemActions className="text-muted-foreground">{state}</ItemActions>
-        </ItemButton>
+        </Item>
       ))}
-    </GlideHighlight>
+    </ItemGroup>
   )
 }
 ```

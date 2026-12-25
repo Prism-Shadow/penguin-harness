@@ -14,6 +14,8 @@ import fs from "node:fs"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 import { isDeepStrictEqual } from "node:util"
+import { emojiFacts } from "../src/lib/emoji-table.ts"
+import { packEmojis } from "./pack-emojis.mjs"
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const source = process.argv[2]
@@ -65,4 +67,8 @@ for (const locale of ["en", "zh"]) {
     emojis: words,
   })
 }
-write("emoji", { emojibase: version, emojis: shared })
+const table = packEmojis(shared)
+const back = emojiFacts(table)
+const off = shared.findIndex((facts, i) => !isDeepStrictEqual(facts, back[i]))
+if (off >= 0) throw new Error(`${shared[off].emoji} follows none of the rules of src/lib/emoji-table.ts.`)
+write("emoji", { emojibase: version, ...table })

@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import { readFileSync } from "node:fs"
+import { resolve } from "node:path"
 import { act } from "react"
 import { createRoot } from "react-dom/client"
 import { afterEach, describe, expect, it } from "vitest"
@@ -33,6 +35,26 @@ describe("VideoControls", () => {
     expect(host.querySelector('[data-slot="video-error"]')).not.toBeNull()
     expect(host.querySelector('[data-slot="video-controls"]')).toBeNull()
     act(() => root.unmount())
+  })
+})
+
+describe("the bar over any picture", () => {
+  const sheet = readFileSync(resolve(import.meta.dirname, "../src/styles/style-penguin.css"), "utf8")
+  const share = (rule: string, part: RegExp) =>
+    Number(sheet.match(new RegExp(`\\n  \\.${rule} \\{([^}]*)`))![1]!.match(part)![1]) / 100
+  const shade = share("pk-video-controls", /from-media-surface\/(\d+) /)
+  const rest = share("pk-video-seek", /slider-track\]:bg-media-ink\/(\d+)/)
+  const light = (v: number) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)
+  const against = (a: number, b: number) =>
+    (light(Math.max(a, b)) + 0.05) / (light(Math.min(a, b)) + 0.05)
+
+  // The shade is black and the ink white, so grey says all: 0 is a black picture, 1 a white one.
+  it.each([0, 0.5, 1])("can be read over a picture of brightness %s", (picture) => {
+    const ground = picture * (1 - shade)
+    const track = ground + rest * (1 - ground)
+    expect(against(1, ground)).toBeGreaterThanOrEqual(4.5)
+    expect(against(track, ground)).toBeGreaterThanOrEqual(3)
+    expect(against(1, track)).toBeGreaterThanOrEqual(3)
   })
 })
 

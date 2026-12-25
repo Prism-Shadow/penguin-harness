@@ -18,6 +18,8 @@
 import { memo, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import {
   Button,
+  CornerCount,
+  CornerDot,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuGroup,
@@ -46,7 +48,6 @@ import {
 } from "kubai-icons-react/line";
 import type { KubaiIconComponent } from "kubai-icons-react";
 
-import { CornerCount, CornerDot } from "../../components/ui/corner-mark";
 import { requestSettings } from "../../lib/settings-request";
 import { marksFor, type BadgeEntry } from "../../lib/sidebar-modes";
 import { S } from "../../lib/strings";
@@ -155,10 +156,15 @@ function HelpMenu({ rail }: { rail: boolean }) {
 /** Help, the archived chats and Settings, in this order in both states. */
 function footButtons(rail: boolean, waiting: number) {
   const mark = rail ? (
-    <CornerDot row tone="attention" />
+    <CornerDot on="row" tone="attention" />
   ) : (
     // Clear of the update's row above it, and of the icon as far as Settings beside it allows.
-    <CornerCount count={waiting} most={9} tone="attention" className="-end-1.5 -top-0.5" />
+    <CornerCount
+      count={waiting}
+      max={9}
+      tone="attention"
+      className="start-auto -end-1.5 -top-0.5"
+    />
   );
   return [
     <HelpMenu key="help" rail={rail} />,

@@ -381,8 +381,8 @@ describe("AgentTopologyView canvas", () => {
     const marked = nodes.filter((node) => node.getAttribute("aria-label")?.includes(words));
     expect(marked).toHaveLength(1);
     expect(marked[0]!.getAttribute("aria-label")).toContain("Task 2");
-    expect(marked[0]!.innerHTML).toContain("var(--warning)");
-    expect(nodes.filter((node) => node.innerHTML.includes("var(--warning)"))).toHaveLength(1);
+    expect(marked[0]!.innerHTML).toContain("text-warning-ink");
+    expect(nodes.filter((node) => node.innerHTML.includes("text-warning-ink"))).toHaveLength(1);
   });
 
   it("marks how each run ended, in words and by the shape of its mark", async () => {

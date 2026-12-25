@@ -1,0 +1,63 @@
+---
+title: Confirm Dialog
+description: One question before a step with a consequence, with its two answers.
+descriptionZh: "有后果的操作执行前先问一句，给出两个选择。"
+base: base
+component: true
+---
+
+{/* en: sha256:4a40ca02ae60 */}
+
+
+<ComponentPreview name="confirm-dialog-demo" />
+
+- 标题就是问题，并写出对象的名字。操作按钮写会发生什么（「删除」），不写「确定」。
+- 只在不能撤销或有代价时才问。其他情况直接执行，并在 [toast](/docs/components/toast) 里提供撤销。
+- 同样的部件要换一种排法时，用 [Alert Dialog](/docs/components/alert-dialog) 自己组合。带输入框的对话框用 [Dialog](/docs/components/dialog)。
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含它。安装组件库见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx showLineNumbers
+import { ConfirmDialog } from "@prismshadow/penguin-kit"
+```
+
+```tsx fragment showLineNumbers
+<ConfirmDialog
+  open={open}
+  title="Delete “website”?"
+  description="Its 12 files are deleted from this computer. This can’t be undone."
+  confirmLabel="Delete"
+  variant="destructive"
+  busy={deleting}
+  onClose={close}
+  onConfirm={remove}
+/>
+```
+
+点击操作按钮后它不会自己关闭。操作完成后再关闭它；失败时让它开着，把错误放进 `children`。
+
+## API 参考 \{#api-reference\}
+
+### ConfirmDialog
+
+| 属性 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `open` | `boolean` | - | 是否打开。 |
+| `title` | `React.ReactNode` | - | 问题。 |
+| `description` | `React.ReactNode` | - | 用一句话说明后果。 |
+| `icon` | `React.ReactNode` | - | 标题前的图标。 |
+| `confirmLabel` | `React.ReactNode` | - | 操作按钮上的字。 |
+| `cancelLabel` | `React.ReactNode` | 「取消」 | 取消按钮上的字。 |
+| `variant` | `"default" \| "destructive"` | `"default"` | 不能撤销时用 `destructive`。 |
+| `busy` | `boolean` | `false` | 正在执行：按钮上显示加载图标，对话框不能关闭。 |
+| `confirmDisabled` | `boolean` | `false` | 操作按钮在等 `children` 里的内容。 |
+| `secondaryAction` | `{ label, onClick }` | - | 两个选择之间的第三个。 |
+| `onConfirm` | `() => void` | - | 执行操作。 |
+| `onClose` | `() => void` | - | 取消或按 Esc。 |
+| `onOpenChangeComplete` | `(open: boolean) => void` | - | 打开或关闭的动画结束后调用。 |
+| `className` | `string` | - | 加在对话框上，用来调整宽度。 |
+| `children` | `React.ReactNode` | - | 作出选择所需的内容：列表、复选框、错误。 |
