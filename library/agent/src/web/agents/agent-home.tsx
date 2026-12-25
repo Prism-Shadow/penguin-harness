@@ -76,12 +76,18 @@ const day = (ago: number): string => {
 /** Facts joined by " · ": a line ends only between two of them, never inside "3 updates". */
 function Facts({ text }: { text: string }) {
   const facts = text.split(" · ");
-  return facts.map((fact, i) => (
-    <Fragment key={i}>
-      <span className="whitespace-nowrap">{i < facts.length - 1 ? `${fact}\u00a0·` : fact}</span>
-      {i < facts.length - 1 && " "}
-    </Fragment>
-  ));
+  return (
+    <span>
+      {facts.map((fact, i) => (
+        <Fragment key={i}>
+          <span className="whitespace-nowrap">
+            {i < facts.length - 1 ? `${fact}\u00a0·` : fact}
+          </span>
+          {i < facts.length - 1 && " "}
+        </Fragment>
+      ))}
+    </span>
+  );
 }
 
 /** A row's value, and what it says in a card too narrow to show the whole on one line. */
