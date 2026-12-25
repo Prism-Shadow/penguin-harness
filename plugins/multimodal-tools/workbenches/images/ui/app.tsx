@@ -23,7 +23,7 @@ import { CircleStopIcon, ImageIcon, ImageOffIcon, UnplugIcon } from "lucide-reac
 import * as api from "./api.js";
 import type { Job, Outcome, Picture, Ratio, Setup } from "./api.js";
 import { BRIEF_FORM, BriefBox, SetupNotice } from "./brief-box.js";
-import type { Draft, References, Sent } from "./brief-box.js";
+import type { Draft, Sent } from "./brief-box.js";
 import { Past } from "./past.js";
 import { Stage } from "./stage.js";
 import { S, lang } from "./strings.js";
@@ -43,9 +43,9 @@ const NEW = "";
  * over a brief, or in a new one, is its draft: it is there again when they come back to it.
  */
 type Box = { key: string; turn: number; drafts: Readonly<Record<string, Draft>> };
-const NOTHING: Draft = { prompt: "", ratio: "1:1", files: null };
+const NOTHING: Draft = { prompt: "", ratio: "1:1", files: null, taken: [] };
 const draftOf = ({ key, drafts }: Box, job: Job | null): Draft =>
-  drafts[key] ?? (job ? { prompt: job.prompt, ratio: job.ratio, files: null } : NOTHING);
+  drafts[key] ?? (job ? { ...NOTHING, prompt: job.prompt, ratio: job.ratio } : NOTHING);
 
 function App() {
   const [setup, setSetup] = useState<Setup | null>(null);
@@ -59,9 +59,9 @@ function App() {
   const narrow = useIsMobile();
   const [beside, setBeside] = useState(() => window.innerWidth >= WIDE);
   const [instead, setInstead] = useState(false);
+  if (!narrow && instead) setInstead(false);
   const past = narrow ? instead : beside;
   const main = useRef<HTMLElement>(null);
-  const references = useRef<References>(null);
 
   const list = Array.isArray(jobs) ? jobs : [];
   const job = list.find((j) => j.id === box.key) ?? null;
@@ -75,11 +75,15 @@ function App() {
       area?.focus();
       area?.setSelectionRange(area.value.length, area.value.length);
     });
-  const change = (changed: Partial<Draft>) =>
-    setBox((now) => ({
-      ...now,
-      drafts: { ...now.drafts, [now.key]: { ...draftOf(now, job), ...changed } },
-    }));
+  // Into the brief the change was made in, also when another is opened in the same moment.
+  const change = (changed: (draft: Draft) => Partial<Draft>) =>
+    setBox((now) => {
+      const before = draftOf({ ...now, key: box.key }, job);
+      return {
+        ...now,
+        drafts: { ...now.drafts, [box.key]: { ...before, ...changed(before) } },
+      };
+    });
   const choose = useCallback((next: Job | null) => {
     setBox((now) => ({ ...now, key: next?.id ?? NEW, turn: now.turn + 1 }));
     setInstead(false);
@@ -190,7 +194,7 @@ function App() {
     }
   };
   const goOn = (picture: Picture) => {
-    void references.current?.add(picture.url);
+    change(({ taken }) => ({ taken: [...taken, { url: picture.url }] }));
     write();
   };
 
@@ -270,7 +274,6 @@ function App() {
       {unset && <SetupNotice {...unset} />}
       <BriefBox
         key={box.turn}
-        ref={references}
         draft={draft}
         onChange={change}
         given={(job?.references ?? []).map(({ name }) => api.referenceUrl(job!, name))}
@@ -350,7 +353,7 @@ function App() {
                 key={name}
                 suggestion={prompt}
                 onClick={() => {
-                  change({ prompt });
+                  change(() => ({ prompt }));
                   write();
                 }}
               >

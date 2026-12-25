@@ -6,12 +6,14 @@
  *   where the picture will be, the button cancels, and the picture comes without moving anything.
  * - And a request that fails keeps the words and the reference images for another try.
  * - And a picture taken as a reference goes with the next description, beside the words there are.
- * - And what a person wrote over a brief, or in a new one, is there again when they come back.
+ * - And what a person wrote over a brief, or in a new one, is there again when they come back, and so
+ *   is a picture they took as a reference before the brief's own references were read.
  * - And one of several pictures shows its buttons under the mouse and under the keyboard's focus,
  *   and on a touch screen each shows them all the time.
  * - And the history begins with the second brief; one without a picture says so.
  * - And at every width, in the largest text too, nothing hangs over the page's edge, and the ratio
- *   and the send button are there whole. An open history doesn't take the picture's place by itself.
+ *   and the send button are there whole. An open history doesn't take the picture's place by itself,
+ *   also not where it was opened in that place before the window was made wide.
  *
  * What the server knows is made up here: no image model is asked for anything.
  */
@@ -70,6 +72,7 @@ async function open(page, world) {
     pictures: {},
     refuse: false,
     sent: [],
+    reading: Promise.resolve(),
     ...world,
   });
   await page.addInitScript(standInBridge, "darwin");
@@ -103,6 +106,8 @@ async function open(page, world) {
       world.jobs = [job, ...world.jobs];
       return route.fulfill({ json: { job } });
     }
+    if (request.url().includes("/references/"))
+      return world.reading.then(() => route.fulfill({ contentType: "image/png", body: PNG }));
     const id = /\/jobs\/([^/]+)$/.exec(new URL(request.url()).pathname)?.[1];
     if (!id) return route.fulfill({ json: { jobs: world.jobs } });
     const job = world.jobs.find((one) => one.id === id);
@@ -253,6 +258,63 @@ test("what is written over a brief or in a new one is there again on the way bac
   await expect(frame.getByText("buoy.png")).toHaveCount(0);
 });
 
+test("a picture taken before the brief's own references are read is never lost", async ({
+  page,
+}) => {
+  let read;
+  const world = {
+    jobs: [briefOf(2, { references: [{ name: "own.png", mimeType: "image/png" }] }), briefOf(1)],
+    reading: new Promise((done) => (read = done)),
+  };
+  const frame = await open(page, world);
+  const past = frame.getByRole("navigation", { name: "历史记录" });
+  await expect(words(frame)).toHaveValue("灯塔 2", { timeout: 60_000 });
+  await frame.getByRole("button", { name: "用作参考图" }).click();
+  // It would go without the picture now.
+  await expect(frame.getByRole("button", { name: "生成图像" })).toBeDisabled();
+  await past.getByRole("button", { name: /灯塔 1/ }).click();
+  await expect(words(frame)).toHaveValue("灯塔 1");
+  await past.getByRole("button", { name: /灯塔 2/ }).click();
+  await expect(words(frame)).toHaveValue("灯塔 2");
+  read();
+  const staged = frame.getByText(/^第 \d 张参考图$/);
+  await expect(staged).toHaveText(["第 1 张参考图", "第 2 张参考图"]);
+
+  // And once only, also after another brief was opened in between.
+  await past.getByRole("button", { name: /灯塔 1/ }).click();
+  await expect(words(frame)).toHaveValue("灯塔 1");
+  await expect(staged).toHaveCount(0);
+  await past.getByRole("button", { name: /灯塔 2/ }).click();
+  await expect(staged).toHaveText(["第 1 张参考图", "第 2 张参考图"]);
+  await frame.getByRole("button", { name: "生成图像" }).click();
+  await expect.poll(() => world.sent.length).toBe(1);
+  expect(world.sent[0].references).toHaveLength(2);
+});
+
+test("a history opened in the picture's place is not there again on the next narrowing", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 700, height: 860 });
+  const frame = await open(page, { jobs: [briefOf(2), briefOf(1)] });
+  const past = frame.getByRole("navigation", { name: "历史记录" });
+  const picture = frame.getByRole("img", { name: "灯塔 2" }).and(frame.locator("main img"));
+  await expect(picture).toBeVisible({ timeout: 60_000 });
+  const row = page.locator('[data-slot="page-bar-row"]').filter({ visible: true });
+  const button = row
+    .getByRole("button", { name: "历史记录" })
+    .or(frame.getByRole("button", { name: "历史记录" }))
+    .filter({ visible: true });
+  await button.click();
+  await expect(past).toBeVisible();
+  await expect(picture).toBeHidden();
+  await page.setViewportSize({ width: 1440, height: 860 });
+  await expect(picture).toBeVisible();
+  await page.setViewportSize({ width: 700, height: 860 });
+  await expect(picture).toBeVisible();
+  await expect(words(frame)).toBeVisible();
+  await expect(past).toBeHidden();
+});
+
 test("one of several pictures is taken with the mouse or the keyboard", async ({ page }) => {
   const world = { jobs: [briefOf(1)], pictures: { s1: 4 } };
   const frame = await open(page, world);
@@ -267,6 +329,7 @@ test("one of several pictures is taken with the mouse or the keyboard", async ({
   await expect(shown).toHaveCSS("opacity", "1");
   await page.keyboard.press("Enter");
   await expect(words(frame)).toBeFocused();
+  await expect(frame.getByText("第 1 张参考图")).toBeVisible();
   await words(frame).fill("只留这一张");
   await words(frame).press("Enter");
   await expect.poll(() => world.sent.length).toBe(1);

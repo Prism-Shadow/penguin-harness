@@ -2,8 +2,7 @@
  * The message box a picture is described in: the words, the ratio, the reference images and the
  * Project's image model. It is mounted anew for each brief that is opened, with that brief in it.
  */
-import { useEffect, useImperativeHandle, useRef, useState } from "react";
-import type { Ref } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Alert,
   AlertAction,
@@ -41,14 +40,21 @@ const MAX_ALL_BYTES = 36 * 1024 * 1024;
 /** The box is this form: a button elsewhere on the page can send it. */
 export const BRIEF_FORM = "brief";
 
-/** What the box holds. `files` is null while its reference images are the brief's own, unchanged. */
-export type Draft = { prompt: string; ratio: Ratio; files: readonly File[] | null };
+/** A picture taken as a reference image, one for each press. */
+export type Taken = { url: string };
+/**
+ * What the box holds. `files` is null while its reference images are the brief's own, unchanged;
+ * `taken` are those to come beside them that are not read yet.
+ */
+export type Draft = {
+  prompt: string;
+  ratio: Ratio;
+  files: readonly File[] | null;
+  taken: readonly Taken[];
+};
 export type Sent = { prompt: string; ratio: Ratio; files: readonly File[] };
-/** Takes one more picture as a reference image, beside those that are there. */
-export type References = { add: (url: string) => Promise<void> };
 
 export function BriefBox({
-  ref,
   draft,
   onChange,
   given,
@@ -60,9 +66,8 @@ export function BriefBox({
   onStop,
   onModel,
 }: {
-  ref: Ref<References>;
   draft: Draft;
-  onChange: (changed: Partial<Draft>) => void;
+  onChange: (changed: (draft: Draft) => Partial<Draft>) => void;
   /** The brief's own reference images, on the server. */
   given: readonly string[];
   /** The brief as it was drawn: while nothing differs from it, a working brief can only be stopped. */
@@ -81,7 +86,7 @@ export function BriefBox({
   const [loaded, setLoaded] = useState(restored !== null || given.length === 0);
   // The files of the brief as it was drawn, to tell when a person changed them; null: they had.
   const [drawn, setDrawn] = useState<readonly File[] | null>(restored === null ? [] : null);
-  const blocked = model === null || !loaded || draft.prompt.trim() === "";
+  const blocked = model === null || !loaded || draft.taken.length > 0 || draft.prompt.trim() === "";
 
   return (
     <div className="flex flex-col gap-2">
@@ -129,7 +134,6 @@ export function BriefBox({
         }}
       >
         <Staged
-          ref={ref}
           given={loaded ? [] : given}
           onGiven={(files) => {
             setLoaded(true);
@@ -137,7 +141,13 @@ export function BriefBox({
             if (files.length < given.length) setProblem(S.referenceMissing);
           }}
           drawn={loaded ? drawn : undefined}
-          onFiles={(files) => onChange({ files })}
+          taken={draft.taken}
+          onFiles={(files, staged) =>
+            onChange(({ taken }) => ({
+              files,
+              taken: taken.filter((one) => !staged.includes(one)),
+            }))
+          }
           onProblem={(error) => setProblem(words(error))}
         />
         <PromptInputHeader>
@@ -149,7 +159,7 @@ export function BriefBox({
             placeholder={S.placeholder}
             maxLength={6000}
             value={draft.prompt}
-            onChange={(event) => onChange({ prompt: event.target.value })}
+            onChange={(event) => onChange(() => ({ prompt: event.target.value }))}
           />
         </PromptInputBody>
         <PromptInputFooter>
@@ -159,7 +169,7 @@ export function BriefBox({
             <PromptInputSelect
               items={RATIOS.map((value) => ({ value, label: value }))}
               value={draft.ratio}
-              onValueChange={(ratio) => onChange({ ratio: ratio as Ratio })}
+              onValueChange={(ratio) => onChange(() => ({ ratio: ratio as Ratio }))}
             >
               <PromptInputSelectTrigger aria-label={S.ratio}>
                 <PromptInputSelectValue />
@@ -207,38 +217,31 @@ const same = (files: readonly File[], drawn: readonly File[] | null) =>
   files.length === drawn.length &&
   files.every((file, index) => file === drawn[index]);
 
-/** The staged files: stages the brief's own, takes one more, and says when a person changed them. */
+/** The staged files: the brief's own, then the taken ones; says when they are no longer its own. */
 function Staged({
-  ref,
   given,
   onGiven,
   drawn,
+  taken,
   onFiles,
   onProblem,
 }: {
-  ref: Ref<References>;
   given: readonly string[];
   /** Those of the brief's own that could be read. */
   onGiven: (files: readonly File[]) => void;
   /** The brief's own files; undefined until they are read. */
   drawn: readonly File[] | null | undefined;
-  onFiles: (files: readonly File[] | null) => void;
+  taken: readonly Taken[];
+  /** `staged`: the taken ones that are among the files now, or could not be read. */
+  onFiles: (files: readonly File[] | null, staged: readonly Taken[]) => void;
   onProblem: (error: unknown) => void;
 }) {
   const { files, addFiles } = usePromptInput();
-  const now = useRef({ files, addFiles, onGiven, onFiles, onProblem });
+  const [staged, setStaged] = useState<readonly Taken[]>([]);
+  const now = useRef({ files, addFiles, staged, onGiven, onFiles, onProblem });
   useEffect(() => {
-    now.current = { files, addFiles, onGiven, onFiles, onProblem };
+    now.current = { files, addFiles, staged, onGiven, onFiles, onProblem };
   });
-  useImperativeHandle(ref, () => ({
-    add: async (url) => {
-      try {
-        now.current.addFiles([await readFile(url, now.current.files.length)]);
-      } catch (error) {
-        now.current.onProblem(error);
-      }
-    },
-  }));
   const start = useRef(given);
   useEffect(() => {
     if (start.current.length === 0) return;
@@ -255,11 +258,31 @@ function Staged({
       over = true;
     };
   }, []);
+  // A taken picture leaves the draft only together with the files it is among (`onFiles`): a box
+  // that is closed before that stages it when its brief is opened again.
+  const ready = drawn !== undefined;
+  useEffect(() => {
+    const next = taken.filter((one) => !now.current.staged.includes(one));
+    if (!ready || next.length === 0) return;
+    let over = false;
+    void Promise.allSettled(
+      next.map(({ url }, index) => readFile(url, now.current.files.length + index)),
+    ).then((read) => {
+      if (over) return;
+      for (const one of read) if (one.status === "rejected") now.current.onProblem(one.reason);
+      const more = read.flatMap((one) => (one.status === "fulfilled" ? [one.value] : []));
+      if (more.length) now.current.addFiles(more);
+      setStaged((all) => [...all, ...next]);
+    });
+    return () => {
+      over = true;
+    };
+  }, [taken, ready]);
   useEffect(() => {
     if (drawn === undefined) return;
-    const staged = files.map(({ file }) => file);
-    now.current.onFiles(same(staged, drawn) ? null : staged);
-  }, [files, drawn]);
+    const all = files.map(({ file }) => file);
+    now.current.onFiles(same(all, drawn) ? null : all, staged);
+  }, [files, drawn, staged]);
   return null;
 }
 
