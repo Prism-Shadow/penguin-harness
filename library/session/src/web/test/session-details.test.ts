@@ -6,12 +6,15 @@
  * - Given the Agents are not read yet, a bar holds the place; the name takes it once they are.
  * - Given they are read and this one is not among them, the place is given up.
  * - Given the conversation runs on a machine, the Agent has the name it was last seen with there.
+ * - Given an employee's desk, it has the employee's name at once, before the Agents are read.
  */
 import { createElement as h } from "react";
 import { afterEach, expect, it } from "vitest";
 import type { AgentSummary, SessionInfo } from "@prismshadow/penguin-server/api";
 import { SessionDetails } from "@prismshadow/penguin-library-session/web/chat/body/session-details";
+import type { CompanyContextValue } from "@prismshadow/penguin-web/internal";
 import {
+  CompanyContext,
   forgetSessionMachines,
   rememberSessionMachine,
   rememberMachineAgents,
@@ -79,6 +82,19 @@ it("gives the place up when the Agents are read and this one is not among them",
   await mountInWorld(h(Row, { of: session({ agentId: "left_us" }) }));
   await waitFor(() => words().includes("site") && bar() === null);
   expect(words()).not.toContain("left_us");
+});
+
+it("names the employee whose desk it is without waiting for the Agents", async () => {
+  const list = held();
+  draftWorld({ agents: () => list.read.then(() => undefined) as never });
+  const employees = [{ agentId: AGENT_ID, name: "Ada", desk: { sessionId: "session-here" } }];
+  const value = { orgChart: { employees } } as unknown as CompanyContextValue;
+  await mountInWorld(h(CompanyContext.Provider, { value }, h(Row, { of: session({}) })));
+  await waitFor(() => words().includes("Ada"));
+  expect(bar()).toBeNull();
+  await run(list.arrives);
+  await waitFor(() => document.querySelector("button[aria-label^=Ada]") !== null);
+  expect(words()).not.toContain("Helper");
 });
 
 it("names a machine's Agent as it was last seen there", async () => {

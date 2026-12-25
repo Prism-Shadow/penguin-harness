@@ -3,9 +3,11 @@
  * `PromptInputDetails`). The home's pickers (draft-view.tsx) are fixed once a Session starts, so
  * here each leads to what it names: the Agent to its page, the Workspace's folder to its files.
  */
+import { useContext } from "react";
 import { AgentAvatar, Button, Skeleton } from "@prismshadow/penguin-kit";
 import { FolderIcon } from "lucide-react";
 import {
+  CompanyContext,
   S,
   agentDisplayName,
   cachedMachineAgents,
@@ -45,7 +47,11 @@ export function SessionDetails({
     (machineId === null ? [] : cachedMachineAgents(session.projectId, machineId)).find(
       (a) => a.agentId === session.agentId,
     );
-  const agentName = known ? agentDisplayName(known) : null;
+  // On an employee's desk it is the employee, whom the page names before the Agents are read.
+  const employee = useContext(CompanyContext)?.orgChart?.employees.find(
+    (e) => e.desk?.sessionId === session.sessionId,
+  );
+  const agentName = employee?.name ?? (known ? agentDisplayName(known) : null);
   const path = session.workspace.trim();
   const folder = isTempWorkspace(path)
     ? S.chat.workspaceAuto

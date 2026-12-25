@@ -39,14 +39,18 @@ const SHOWN = 3;
 
 /** A conversation without messages, over its message box: an employee's desk, or the brand. */
 export function EmptyChat({ session }: { session: SessionInfo | undefined }) {
-  const { currentOrg, orgChart, orgChartError } = useCompanyContext();
+  const { currentOrg, currentOrgKey, lastOrgKey, workMode, orgChart, orgChartError } =
+    useCompanyContext();
   const employee = orgChart?.employees.find(
     (e) => session !== undefined && e.desk?.sessionId === session.sessionId,
   );
   if (currentOrg !== null && employee !== undefined)
     return <EmptyDesk key={employee.agentId} org={currentOrg} employee={employee} />;
   // An organization's own conversation waits for the employees: the brand would give way to a face.
-  const coming = session?.orgId !== undefined && orgChart === null && orgChartError === null;
+  // They are read once an organization is open, or was the last one in company mode.
+  const reads = currentOrgKey !== null || (workMode === "company" && lastOrgKey !== null);
+  const coming =
+    session?.orgId !== undefined && reads && orgChart === null && orgChartError === null;
   return coming ? null : <EmptyChatBrand />;
 }
 
@@ -108,7 +112,8 @@ function EmptyDesk({ org, employee }: { org: OrganizationSummary; employee: OrgE
               render={
                 <ItemGroup
                   aria-label={S.company.sessionList.deskTickets(employee.name)}
-                  className="w-full gap-1"
+                  // The words stand on the text's edge; the ground under the pointer reaches out.
+                  className="-mx-3 w-auto gap-1 self-stretch"
                 />
               }
             >
