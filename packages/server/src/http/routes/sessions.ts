@@ -216,7 +216,7 @@ import type { ErrorLog, Errors, UsageQueries } from "@prismshadow/penguin-librar
 import type { ErrorSink } from "@prismshadow/penguin-library-http/observability-ports";
 import { removeTree } from "@prismshadow/penguin-library-http/remove-tree";
 import { skippedPaths } from "@prismshadow/penguin-library-http/skipped-paths";
-import type { FileReveal, WorkspaceFiles } from "../../mechanisms/workspace.js";
+import type { FileReveal, PullRequests, WorkspaceFiles } from "../../mechanisms/workspace.js";
 import type { Machines } from "../../machines/service.js";
 import type { AgentConfig, AgentLifecycle } from "@prismshadow/penguin-library-agent/contract";
 import type { Settings } from "@prismshadow/penguin-library-setting";

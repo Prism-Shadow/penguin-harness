@@ -18,7 +18,7 @@ import { agentDir, VERSION } from "@prismshadow/penguin-core";
 import { Component, Use } from "@prismshadow/penguin-core/kernel";
 import { HttpError } from "../http/errors.js";
 import type { Clock, Log, Paths } from "../hmr/capabilities.js";
-import type { AgentConfig, AgentLifecycle } from "../mechanisms/agents.js";
+import type { AgentConfig, AgentLifecycle } from "@prismshadow/penguin-library-agent/contract";
 import type {
   AgentPackage,
   AgentPackages,

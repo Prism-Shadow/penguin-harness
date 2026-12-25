@@ -40,6 +40,7 @@ import type { Settings, UiPrefsStore } from "@prismshadow/penguin-library-settin
 import { meRoutes } from "@prismshadow/penguin-library-auth/me-routes";
 import type { OwnedPref } from "@prismshadow/penguin-library-auth/me-routes";
 import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
+import type { Telemetry } from "@prismshadow/penguin-library-observability/telemetry";
 
 export {
   meRoutes,
