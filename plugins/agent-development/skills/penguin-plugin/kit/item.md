@@ -10,6 +10,7 @@ Import from `@prismshadow/penguin-kit`: `Item`, `ItemButton`, `ItemMedia`, `Item
 - **ItemButton** `variant?: "default" | "muted" | "outline"`, `size?: "default" | "sm" | "xs"`
 - **ItemMedia** `variant?: "default" | "icon" | "image"`
 - **ItemActions** `beside?: boolean`
+- **ItemGroup** `variant?: "default" | "outline"`
 - **ItemSeparator** `orientation?: "horizontal" | "vertical"`
 - **ItemTitle** `lines?: 1 | 2`
 
@@ -69,38 +70,21 @@ ItemGroup
 ## A whole example
 
 ```tsx
-import { CircleDotIcon, CircleSlashIcon } from "lucide-react"
+import { Item, ItemContent, ItemGroup, ItemTitle } from "@prismshadow/penguin-kit"
 
-import {
-  GlideHighlight,
-  ItemActions,
-  ItemButton,
-  ItemContent,
-  ItemGroup,
-  ItemMedia,
-  ItemTitle,
-} from "@prismshadow/penguin-kit"
+const files = ["notes/release.md", "src/upload.ts", "src/upload.test.ts", "assets/cover.png", "README.md", "package.json"]
 
-const issues = [
-  { title: "Fix the sign-in page", state: "In progress", icon: CircleDotIcon },
-  { title: "Renew the certificate", state: "Blocked", icon: CircleSlashIcon },
-]
-
-export function ItemButtonDemo() {
+export function ItemGroupOutline() {
   return (
-    <GlideHighlight render={<ItemGroup className="w-full max-w-md gap-1" />}>
-      {issues.map(({ title, state, icon: Icon }) => (
-        <ItemButton key={title} size="sm">
-          <ItemMedia variant="icon">
-            <Icon />
-          </ItemMedia>
+    <ItemGroup variant="outline" aria-label="Files that will be replaced" className="max-h-40 max-w-sm">
+      {files.map((file) => (
+        <Item key={file} size="xs">
           <ItemContent>
-            <ItemTitle>{title}</ItemTitle>
+            <ItemTitle className="font-mono font-normal">{file}</ItemTitle>
           </ItemContent>
-          <ItemActions className="text-muted-foreground">{state}</ItemActions>
-        </ItemButton>
+        </Item>
       ))}
-    </GlideHighlight>
+    </ItemGroup>
   )
 }
 ```
