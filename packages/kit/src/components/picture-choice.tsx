@@ -123,6 +123,7 @@ function PictureChoiceAdd({
 }) {
   return (
     <PictureChoiceContext.Provider value={React.useMemo(() => ({ busy }), [busy])}>
+      {/* ui-allow hand-resized: the picture is the button, from edge to edge, as the choices beside it are */}
       <Button
         variant="ghost"
         data-slot="picture-choice-add"
