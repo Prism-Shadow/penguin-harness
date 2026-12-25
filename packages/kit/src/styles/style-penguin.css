@@ -4135,6 +4135,8 @@
 
   .pk-segmented[data-wrap] {
     @apply w-full grid-flow-row grid-cols-[repeat(var(--cols),minmax(0,1fr))] whitespace-normal;
+    /* All its rows, also in a column that has too little room: a height of its size would let them out. */
+    min-height: max-content;
   }
 
   /* Beside a label in a row, the label asks for 12rem. Where that and the options do not fit one
