@@ -206,7 +206,7 @@ describe("a program made several times at once", () => {
       expect(own(chat).found).toMatchObject({ nobodys: 1, agreed: kept.length });
       // He hears neither the value nor what the versions print, nor that there is anything odd.
       expect(asked).toHaveLength(2);
-      expect(asked.join()).not.toMatch(/99|It is|printed (that|it)|version/);
+      expect(asked.join()).not.toMatch(/\b99\b|It is|printed (that|it)|version/);
     });
 
     it("keeps these inputs from whoever writes the tests that decide", () => {

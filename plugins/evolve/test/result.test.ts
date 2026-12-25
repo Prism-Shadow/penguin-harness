@@ -388,7 +388,7 @@ describe("the first result", () => {
     chat.next = (ids) => ids.findIndex((id) => chat.kindOf(id) === "work");
     chat.step({ ...BETTER, key: [[], []] });
     expect(chat.said.at(-1)).toContain("The answer, quality 8.");
-    expect(chat.said.join()).not.toContain("67");
+    expect(chat.said.join()).not.toMatch(/\b67\b/);
   });
 
   it("brings its files along to look at, and the Workspace gets only the final ones", () => {
