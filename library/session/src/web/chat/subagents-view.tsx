@@ -436,7 +436,7 @@ export function SubagentsView({
                   type="button"
                   size="xs"
                   variant="outline"
-                  className="rounded-full"
+                  shape="pill"
                   onClick={history.retry}
                 >
                   {S.common.retry}

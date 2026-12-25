@@ -9,7 +9,7 @@ links:
   api: https://base-ui.com/react/components/avatar#api-reference
 ---
 
-{/* en: sha256:8727c63ad22e */}
+{/* en: sha256:40c1965f9d70 */}
 
 <ComponentPreview
   name="avatar-demo"
@@ -81,6 +81,14 @@ AvatarGroup
 `<AvatarBadge>` 里也可以放图标。
 
 <ComponentPreview name="avatar-badge-icon" />
+
+表示结果的图标自带颜色。设置 `variant="plain"`，徽标就用页面的底色。
+
+```tsx
+<AvatarBadge variant="plain">
+  <CircleCheckIcon className="text-success" />
+</AvatarBadge>
+```
 
 ## 头像组 \{#avatar-group\}
 
@@ -167,7 +175,7 @@ AvatarGroup
 
 | 属性 | 类型 | 默认值 |
 | ----------- | -------- | ------- |
-| `variant` | `"default" \| "success"` | `"default"` |
+| `variant` | `"default" \| "success" \| "plain"` | `"default"` |
 | `className` | `string` | - |
 
 ### AvatarGroup \{#avatargroup\}

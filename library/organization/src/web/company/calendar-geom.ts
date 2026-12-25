@@ -1,16 +1,15 @@
 /**
  * The organization calendar's geometry (pure, unit tested in Node): the day grid of a month,
  * the seven days of a week, the visible range of each view, stepping the anchor date, the
- * expansion of each event's `startAt` / `period` / `endAt` into the instances that fall in a
- * range, where an instance sits in a day column and which lane it takes when instances
- * overlap, the cadence an event's `period` reads as in the legend, and how a legend entry
- * draws under the employee filter. Everything is computed
- * on local calendar days through the Date API's local accessors, so a test built with
+ * expansion of each event's `startAt` / `period` / `days` / `endAt` into the instances that fall in
+ * a range, where an instance sits in a day column and which lane it takes when instances
+ * overlap, and the file name of a new event.
+ * Everything is computed on local calendar days through the Date API's local accessors, so a test built with
  * `new Date(y, m, d)` reads the same in every timezone.
  */
 import type { OrgCalendarOutcome } from "@prismshadow/penguin-server/api";
 import type { OrgCalendarItem } from "@prismshadow/penguin-library-organization/types";
-import { packToolLanes } from "@prismshadow/penguin-web/internal";
+import { WEEK_DAYS, packToolLanes, periodMinutes } from "@prismshadow/penguin-web/internal";
 
 export type CalendarView = "month" | "week" | "day";
 
@@ -116,17 +115,6 @@ export function shiftAnchor(anchorMs: number, view: CalendarView, delta: number)
   return new Date(first.getFullYear(), first.getMonth(), Math.min(d.getDate(), lastDay)).getTime();
 }
 
-/** A fixed interval in `30m` / `12h` / `7d` form as milliseconds; null when it is not one (the server's parsePeriod rule). */
-export function parsePeriodMs(raw: string | undefined): number | null {
-  if (raw === undefined) return null;
-  const m = /^(\d+)([mhd])$/.exec(raw.trim());
-  if (!m) return null;
-  const n = Number(m[1]);
-  if (!Number.isInteger(n) || n <= 0) return null;
-  const unit = m[2] === "m" ? 60_000 : m[2] === "h" ? 3_600_000 : DAY_MS;
-  return n * unit;
-}
-
 export interface EventInstance {
   event: OrgCalendarItem;
   atMs: number;
@@ -162,7 +150,8 @@ export function expandEvents(
   for (const event of events) {
     const startAt = Date.parse(event.startAt);
     if (!Number.isFinite(startAt)) continue;
-    const period = event.period === undefined ? null : parsePeriodMs(event.period);
+    const minutes = event.period === undefined ? null : periodMinutes(event.period);
+    const period = minutes === null ? null : minutes * 60_000;
     if (event.period !== undefined && period === null) continue;
     const endAt = event.endAt === undefined ? Number.POSITIVE_INFINITY : Date.parse(event.endAt);
     const lastFired = event.lastFiredAt === undefined ? null : Date.parse(event.lastFiredAt);
@@ -183,12 +172,18 @@ export function expandEvents(
       if (startAt >= startMs && startAt < endMs && startAt <= endAt) push(startAt);
       continue;
     }
+    // A daily event kept to days of the week: `days` name them at the offset `startAt` is written
+    // with, so they are counted from the day written there, one a step.
+    const written = Date.parse(`${event.startAt.slice(0, 10)}T00:00:00Z`);
+    const from = (new Date(written).getUTCDay() + 6) % 7;
+    const runs = (k: number) =>
+      event.days === undefined || event.days.includes(WEEK_DAYS[(from + k) % 7]!);
     let k = startAt < startMs ? Math.ceil((startMs - startAt) / period) : 0;
     let count = 0;
     for (;;) {
       const atMs = startAt + k * period;
       if (atMs >= endMs || atMs > endAt || count >= MAX_INSTANCES_PER_EVENT) break;
-      push(atMs);
+      if (runs(k)) push(atMs);
       k += 1;
       count += 1;
     }
@@ -219,44 +214,6 @@ export function dayFraction(atMs: number): number {
 export function timeLabel(atMs: number): string {
   const d = new Date(atMs);
   return `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
-}
-
-/** Local `datetime-local` input value (`yyyy-mm-ddThh:mm`) of an ISO instant; "" when unparseable or absent. */
-export function toLocalInput(iso: string | undefined): string {
-  if (iso === undefined) return "";
-  const ms = Date.parse(iso);
-  if (!Number.isFinite(ms)) return "";
-  const d = new Date(ms);
-  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}T${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
-}
-
-/**
- * How an event recurs, read from `period` and the wall-clock time of `startAt`: the legend
- * says "every day at 09:00" rather than "1d". Whole days become day / week cadences with the
- * time of day; sub-day periods keep their unit; no period is a one-off at its instant.
- */
-export type Cadence =
-  | { kind: "once"; atMs: number }
-  | { kind: "minutes"; n: number }
-  | { kind: "hours"; n: number }
-  | { kind: "days"; n: number; time: string }
-  | { kind: "weeks"; n: number; time: string }
-  | { kind: "invalid" };
-
-export function cadenceOf(event: Pick<OrgCalendarItem, "startAt" | "period">): Cadence {
-  const startAt = Date.parse(event.startAt);
-  if (!Number.isFinite(startAt)) return { kind: "invalid" };
-  if (event.period === undefined) return { kind: "once", atMs: startAt };
-  const period = parsePeriodMs(event.period);
-  if (period === null) return { kind: "invalid" };
-  const time = timeLabel(startAt);
-  if (period % DAY_MS === 0) {
-    const days = period / DAY_MS;
-    if (days % 7 === 0) return { kind: "weeks", n: days / 7, time };
-    return { kind: "days", n: days, time };
-  }
-  if (period % 3_600_000 === 0) return { kind: "hours", n: period / 3_600_000 };
-  return { kind: "minutes", n: period / 60_000 };
 }
 
 /** Where a chip sits among the chips it overlaps: lane `lane` of `lanes` side by side. */
@@ -305,16 +262,27 @@ export function chipLanes<T extends { atMs: number; key: string }>(
   return out;
 }
 
-/**
- * How a legend entry draws under the employee filter. The legend doubles as the filter, so the
- * state it is in has to be legible without hovering it: the employee being shown alone is
- * pressed, and every other one is struck through, which is what says the others were switched
- * off rather than simply not picked. With no filter nobody is struck — an unfiltered calendar
- * shows every employee, and striking them all would say the opposite.
- */
-export type LegendState = "pressed" | "struck" | "plain";
+/** The longest file name an event may have (paths.ts CALENDAR_EVENT_NAME_PATTERN). */
+const MAX_FILE_NAME = 64;
 
-export function legendState(filter: string, agentId: string): LegendState {
-  if (filter === "") return "plain";
-  return filter === agentId ? "pressed" : "struck";
+/**
+ * The file name of a new event (its stem): the Latin letters and digits of its name, or, for a name
+ * without any, the day and the time it starts (`event-1225-0900`). A name the employee already has
+ * gets the next free number, so no one is asked for a second name.
+ */
+export function eventFileName(title: string, startAt: string, taken: readonly string[]): string {
+  const words = title
+    .normalize("NFKD")
+    .replace(/\p{M}/gu, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+  const [, month = "", day = "", hour = "", minute = ""] =
+    /^\d+-(\d\d)-(\d\d)T(\d\d):(\d\d)/.exec(startAt) ?? [];
+  const stem = (/[a-z]/.test(words) ? words : `event-${month}${day}-${hour}${minute}`)
+    .slice(0, MAX_FILE_NAME - 4)
+    .replace(/-+$/, "");
+  let name = stem;
+  for (let n = 2; taken.includes(name); n += 1) name = `${stem}-${n}`;
+  return name;
 }

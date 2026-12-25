@@ -80,6 +80,14 @@ You can also use an icon inside `<AvatarBadge>`.
 
 <ComponentPreview name="avatar-badge-icon" />
 
+An icon that says how something went brings its own color. Set `variant="plain"`: the badge then stands on the page's ground.
+
+```tsx
+<AvatarBadge variant="plain">
+  <CircleCheckIcon className="text-success" />
+</AvatarBadge>
+```
+
 ## Avatar Group
 
 `AvatarGroup` overlaps avatars to show several people in little space.
@@ -163,10 +171,10 @@ Shows when the image fails to load. Takes every Base UI Avatar Fallback prop.
 
 Sits at the bottom right.
 
-| Prop        | Type     | Default |
-| ----------- | -------- | ------- |
-| `variant` | `"default" \| "success"` | `"default"` |
-| `className` | `string` | -       |
+| Prop        | Type                                | Default     |
+| ----------- | ----------------------------------- | ----------- |
+| `variant`   | `"default" \| "success" \| "plain"` | `"default"` |
+| `className` | `string`                            | -           |
 
 ### AvatarGroup
 

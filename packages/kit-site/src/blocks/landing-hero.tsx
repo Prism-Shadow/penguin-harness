@@ -131,7 +131,7 @@ export default function LandingHero() {
             {rows(lang).map((row, i) => (
               <React.Fragment key={row.title}>
                 {i > 0 ? <ItemSeparator /> : null}
-                <Item size="sm" className="px-0">
+                <Item size="sm">
                   {/* Only the row that needs the person takes a color: its hourglass. */}
                   <StatusIcon
                     status={row.status}

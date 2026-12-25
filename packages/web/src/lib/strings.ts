@@ -3460,8 +3460,9 @@ export const zh = {
     groupManualTestOk: (modelId: string, ms: number): string => `${modelId}：连通正常（${ms} ms）`,
     groupManualTestFailed: (modelId: string, msg: string): string => `${modelId}：连通失败：${msg}`,
     groupNameLabel: "名称",
-    groupNameHint: "小写字母 / 数字开头，可含 - 与 _",
-    groupNameInvalid: "名称只能用小写字母、数字、- 与 _（首字符为字母或数字），长度不超过 32",
+    /** Under the name: what the provider will be called in the lists, as its id is its name. */
+    groupNameShown: (id: string): string =>
+      id === "" ? "显示为 id，例如 my-gateway" : `显示为 ${id}`,
     groupNameExists: "这个名称已被占用",
     /** Under an empty group name, after Confirm or Fetch: what to put there. */
     groupNameRequired: "请填写名称，例如 my-gateway。",
@@ -3603,7 +3604,7 @@ export const zh = {
     } satisfies Record<ProtocolClientType, string> as Record<string, string | undefined>,
     /** Hover title on the in-field protocol picker (the base URL field's right-edge suffix). */
     protocolTriggerTitle: (name: string): string => `接口协议：${name}。点击可更换。`,
-    /** Suffix placeholder while no protocol is selected — 不显示任何协议名，避免看起来已选好。 */
+    /** The picker's word in every form while no protocol is chosen: what one can do, never a protocol's name. */
     protocolUnset: "选择协议",
     /** Detect button at the base URL field's top-right. */
     detectProtocol: "检测协议",
@@ -3790,12 +3791,14 @@ export const zh = {
     clearGroupKey: "清除 Provider 密钥",
     /** The base URL placeholder where no group setting fills a blank field and none is required; it names no URL. */
     baseUrlDefault: "留空使用默认 base URL",
+    /** The same in a built-in provider's settings while no protocol is chosen: its own address brings one. */
+    baseUrlAndProtocolDefault: "留空使用默认 base URL 和协议",
     /** The base URL placeholder where the field is required and empty: an example of the form, since a blank one cannot be saved. */
     baseUrlExample: "https://api.example.com/v1",
     /** The group settings' Detect while neither the field nor the group holds a base URL. */
     detectNeedsBaseUrl: "先填写 base URL",
-    /** The protocol menu's first row in the group settings: the group sets none. */
-    protocolNone: "未设置",
+    /** The protocol menu's first row in the group settings, checked while the group sets none. */
+    protocolNone: "由模型决定",
     /** Its second line on a built-in group: a model with no protocol of its own is routed by its id. */
     protocolRoutedById: "按模型 id 路由",
     /** Its second line on custom and user-defined groups, where each model keeps its own. */
@@ -8258,20 +8261,14 @@ export const zh = {
       createTitle: "新建日程",
       editTitle: (title: string): string => `编辑日程「${title}」`,
       employee: "员工",
-      name: "文件名",
-      nameHint: "即文件名（不含 .toml），创建后不可改",
-      prompt: "提示词",
+      name: "文件",
+      titlePlaceholder: "例如：早潮核对",
+      prompt: "要做什么",
       enabled: "启用",
-      startAt: "开始时间",
-      endAt: "结束时间",
-      period: "周期",
-      periodHint: "30m / 12h / 7d，留空为一次性；最短 5m",
       /** The editor's checks on Save, each with its fix (the kit's Forms pattern). */
       errEmployee: "请选择日程所属的员工。",
-      errName: "请使用字母、数字、_ 或 -，以字母或数字开头（最多 64 位）。",
+      errTitle: "请填写日程名称。",
       errPrompt: "请填写员工到点要做的事。",
-      errStart: "请选择开始时间。",
-      errPeriod: "请写数字加 m、h 或 d，最短 5m，如 30m、12h、7d。",
       delete: "删除日程",
       deleteConfirm: (name: string): string => `确认删除日程「${name}」？`,
       outcome: "结果",
@@ -8282,8 +8279,7 @@ export const zh = {
       disabledNote: "已停用",
       invalidFiles: "解析失败的日程文件",
       empty: "还没有日程",
-      emptyHint:
-        "日程驱动员工的工位会话按时巡检看板、推进工单，点右上角「新建日程」为某位员工安排一条。",
+      emptyHint: "到了日程的时间，员工会自己开始工作，例如每天早上检查看板。",
       moreEvents: (n: number): string => `还有 ${n} 项`,
       /** The month cell's "+N more" is a button: its accessible name, and the day panel it opens. */
       moreEventsExpand: (n: number): string => `还有 ${n} 项，展开`,
@@ -8293,30 +8289,11 @@ export const zh = {
       openDay: "查看当天",
       weekdays: ["周一", "周二", "周三", "周四", "周五", "周六", "周日"] as readonly string[],
       allDay: "全天",
-      promptHint: "写下你希望员工在这一刻做的巡检，例如：检查看板、推进自己的工单、在频道汇报",
+      promptHint: "例如：检查看板，推进自己的工单，在频道里汇报",
       monthTitle: (year: number, month: number): string => `${year} 年 ${month} 月`,
-      /** How an event recurs, for the legend: the period read as a cadence with the time of day. */
-      cadence: {
-        once: "一次性",
-        minutes: (n: number): string => `每 ${n} 分钟`,
-        hours: (n: number): string => `每 ${n} 小时`,
-        daily: (time: string): string => `每天 ${time}`,
-        days: (n: number, time: string): string => `每 ${n} 天 ${time}`,
-        weekly: (time: string): string => `每周 ${time}`,
-        weeks: (n: number, time: string): string => `每 ${n} 周 ${time}`,
-        invalid: "周期无效",
-      },
-      /** A legend entry: the event and its schedule, and what parts two entries. */
-      legendEntry: (title: string, cadence: string): string => `${title}（${cadence}）`,
-      legendSeparator: "、",
-      legendEmpty: "还没有日程",
-      legendFilter: (name: string): string => `只看 ${name} 的日程`,
       createAt: (label: string): string => `在 ${label} 新建日程`,
       /** The "×" that puts the empty-calendar note away for good (the same sentence stays in the page's "?"). */
       dismissHint: "知道了",
-      /** Behind the start time's "?": why two employees should not share one minute. */
-      staggerHint:
-        "错峰安排：给每位员工各自的时刻，不要让多位员工在同一分钟触发，避免争抢预算与工单。",
       /** Heads the advisory lines a calendar write answers with (the lines themselves come from the server, in English). */
       warningsPrefix: "排班提醒",
     },
