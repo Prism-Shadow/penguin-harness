@@ -678,6 +678,7 @@ frontmatter 就只有这三个字段。记忆属于哪个作用域由所在目�
 | `enabled` | 布尔 | `false` | 任务是否触发 |
 | `start_at` | 日期时间（ISO 8601） | 必填 | 首次触发时间 |
 | `period` | 字符串 | 省略表示一次性任务 | 执行周期，如 `30m` / `12h` / `7d`；最小 5 分钟 |
+| `days` | 字符串数组 | — | 只在一周中的这几天触发，如 `["mon", "fri"]`；仅适用于 `period = "1d"`。星期几按 `start_at` 所写的时差计算 |
 | `end_at` | 日期时间（ISO 8601） | — | 结束时间；必须晚于 `start_at` |
 | `session_id` | 字符串 | — | 把任务绑定到一个已有 Session；与下面三个字段互斥 |
 | `workspace` | 字符串 | — | 新建 Session 模式使用的 Workspace |

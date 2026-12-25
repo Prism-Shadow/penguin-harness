@@ -525,6 +525,7 @@ export function serializeCalendarEvent(fields: {
   enabled: boolean;
   startAt: string;
   period?: string;
+  days?: readonly string[];
   endAt?: string;
 }): string {
   const table: Record<string, unknown> = {
@@ -533,6 +534,7 @@ export function serializeCalendarEvent(fields: {
     enabled: fields.enabled,
     start_at: fields.startAt,
     ...(fields.period !== undefined ? { period: fields.period } : {}),
+    ...(fields.days !== undefined ? { days: fields.days } : {}),
     ...(fields.endAt !== undefined ? { end_at: fields.endAt } : {}),
   };
   return `${stringifyToml(table)}\n`;

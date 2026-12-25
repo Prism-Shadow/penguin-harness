@@ -23,7 +23,7 @@ import {
   UploadIcon,
   XIcon,
 } from "lucide-react"
-import { cn } from "../lib/utils"
+import { cn, cssUrl } from "../lib/utils"
 
 type IconComponent = React.ComponentType<React.ComponentProps<"svg">>
 type IconName =
@@ -89,11 +89,6 @@ const iconVariants = cva("pk-icon shrink-0", {
   },
   defaultVariants: { variant: "default", size: "default" },
 })
-
-/** A URL as a CSS `url()`, with quotes, backslashes and line breaks escaped. */
-function cssUrl(url: string) {
-  return `url("${url.replace(/["\\\n\r\f]/g, (c) => `\\${c.charCodeAt(0).toString(16)} `)}")`
-}
 
 type IconProps = Omit<React.ComponentProps<"svg">, "name"> &
   VariantProps<typeof iconVariants> & {
