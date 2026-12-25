@@ -17,8 +17,6 @@
   --map-shadow: 0 1px 2px rgb(17 24 39 / 0.06), 0 4px 16px rgb(17 24 39 / 0.08);
   /* The app icons' corner, as at home-screen size. */
   --ui-radius-lg: 12px;
-  --map-bar: #a9b1bd;
-  --map-branch: #c3c9d2;
   --map-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
   --wt-g0: #2f6fde;
   --wt-g1: #b8671b;
@@ -41,8 +39,6 @@
   --map-lit: var(--color-brand-300);
   --map-lit-ink: var(--color-brand-200);
   --map-raised: #1c1c1c;
-  --map-bar: #6a6a6a;
-  --map-branch: #4d4d4d;
   --wt-g0: #7aa7f7;
   --wt-g1: #dd9a55;
   --wt-g2: #57bf98;
