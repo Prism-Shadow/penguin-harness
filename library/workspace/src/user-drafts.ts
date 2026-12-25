@@ -11,14 +11,12 @@
  * convenience, and a browser that saves one must never be refused because older ones piled up.
  */
 import { badRequest } from "@prismshadow/penguin-library-http";
-import type { DraftOwner } from "@prismshadow/penguin-library-auth";
+import type { DraftWrite } from "@prismshadow/penguin-library-auth";
 import {
   DRAFT_KINDS,
   DRAFT_VALUE_MAX_CHARS,
   DRAFTS_PATCH_MAX_ENTRIES,
   type DraftKind,
-  type DraftSave,
-  type DraftSend,
 } from "./drafts.js";
 
 /** The most drafts one account keeps; past it, the least recently written go. */
@@ -30,6 +28,12 @@ export const DRAFTS_MAX_TOTAL_CHARS = 4 * 1024 * 1024;
 /** The id after the kind: printable ASCII without spaces, as every id it can carry is. */
 const DRAFT_ID = /^[\x21-\x7e]{1,256}$/;
 
+/** What a draft key names: the Session or the Project it goes with. */
+export interface DraftOwner {
+  sessionId: string | null;
+  projectId: string | null;
+}
+
 /** The owner a key names, or null when the key is not one of the known shapes. */
 export function draftOwnerOf(key: string): DraftOwner | null {
   const colon = key.indexOf(":");
@@ -38,11 +42,11 @@ export function draftOwnerOf(key: string): DraftOwner | null {
   const id = key.slice(colon + 1);
   if (!(DRAFT_KINDS as readonly string[]).includes(kind) || !DRAFT_ID.test(id)) return null;
   // The first segment of a compound id: channel ids run Project.org.channel, form answers
-  // Session:block, parked drafts Project:draft.
+  // Session:block.
   const head = (separator: string): string => id.split(separator)[0]!;
   const owners: Record<DraftKind, () => DraftOwner> = {
     chat: () => ({ sessionId: null, projectId: id }),
-    parked: () => ({ sessionId: null, projectId: head(":") }),
+    parked: () => ({ sessionId: null, projectId: id }),
     org: () => ({ sessionId: null, projectId: id }),
     channel: () => ({ sessionId: null, projectId: head(".") }),
     session: () => ({ sessionId: id, projectId: null }),
@@ -51,92 +55,35 @@ export function draftOwnerOf(key: string): DraftOwner | null {
   return owners[kind as DraftKind]();
 }
 
-/** A value as the account stores it: JSON of a bounded size. */
-function valueOf(key: string, value: unknown): unknown {
-  if (value === null) return null;
-  const json = JSON.stringify(value);
-  // undefined, a function or a symbol stringify to undefined: nothing a browser could read back.
-  if (typeof json !== "string") throw badRequest(`Draft "${key}" is not a JSON value.`);
-  if (json.length > DRAFT_VALUE_MAX_CHARS) {
-    throw badRequest(`Draft "${key}" is over ${DRAFT_VALUE_MAX_CHARS} characters of JSON.`);
-  }
-  return value;
-}
-
-/** A Project's parked drafts as builds up to 0.2.23 know them: all in one value. */
-export const isList = (key: string): boolean => /^parked:[^:]*$/.test(key);
-
-function assertKey(key: string): void {
-  if (draftOwnerOf(key) !== null) return;
-  throw badRequest(
-    `Draft key "${key.slice(0, 80)}" is not <kind>:<id> with a kind of ${DRAFT_KINDS.join(", ")}.`,
-  );
-}
-
-const isFields = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
-
-const NAME = /^[\w-]{1,64}$/;
-export function parseBrowser(value: unknown): string {
-  if (typeof value === "string" && NAME.test(value)) return value;
-  throw badRequest("browser must be 1 to 64 letters, digits, '_' or '-'.");
-}
-
-function parseSave(value: unknown): DraftSave {
-  const save = isFields(value) ? value : {};
-  const { key, draft, at } = save;
-  if (typeof key !== "string") throw badRequest("Each save must name its draft in `key`.");
-  assertKey(key);
-  if (isList(key)) {
-    throw badRequest("A parked draft is saved by its own key, parked:<projectId>:<draftId>.");
-  }
-  if (typeof save.try !== "string" || !NAME.test(save.try)) {
-    throw badRequest("try must be 1 to 64 letters, digits, '_' or '-'.");
-  }
-  if (draft === undefined) throw badRequest(`Draft "${key}" has no value (null empties it).`);
-  const isAt = isFields(at) && typeof at.chain === "string" && Number.isInteger(at.number);
-  if (at !== null && !isAt) throw badRequest("at must be { chain, number }, or null.");
-  return {
-    key,
-    draft: valueOf(key, draft),
-    at: at as DraftSave["at"],
-    try: save.try,
-    ...(typeof save.message === "string" ? { message: save.message } : {}),
-  };
-}
-
-/** The draft a message leaves (`?draft=&browser=&try=` of its request); null when it names none. */
-export function parseDraftSend(query: Record<string, string>): DraftSend | null {
-  const { draft: key = "", browser = "", try: name = "" } = query;
-  const isOne = draftOwnerOf(key) !== null && !isList(key) && NAME.test(browser) && NAME.test(name);
-  return isOne ? { key, browser, try: name } : null;
-}
-
-/** What a PATCH body asks for: single saves, or what a page of 0.2.23 or older sends. */
-export type DraftsPatch =
-  { browser: string; saves: DraftSave[] } | { old: { key: string; value: unknown }[] };
-
-/** Validated whole before anything is stored: one bad entry refuses the patch. */
-export function parseDraftsPatch(body: Record<string, unknown>): DraftsPatch {
-  const { saves, drafts } = body;
-  const bounded = (count: number) => {
-    if (count === 0) throw badRequest("A patch must name at least one draft.");
-    if (count <= DRAFTS_PATCH_MAX_ENTRIES) return;
-    throw badRequest(`drafts may carry at most ${DRAFTS_PATCH_MAX_ENTRIES} entries per request.`);
-  };
-  if (Array.isArray(saves)) {
-    bounded(saves.length);
-    return { browser: parseBrowser(body.browser), saves: saves.map(parseSave) };
-  }
-  if (!isFields(drafts)) {
+/**
+ * The writes a PATCH body asks for, validated whole before anything is stored: an unknown key, a
+ * value that is not JSON-serializable or is too large, or too many entries reject the patch with
+ * nothing written.
+ */
+export function parseDraftsPatch(body: Record<string, unknown>): DraftWrite[] {
+  const drafts = body.drafts;
+  if (typeof drafts !== "object" || drafts === null || Array.isArray(drafts)) {
     throw badRequest("drafts must be an object of draft key to value (null removes it).");
   }
-  const entries = Object.entries(drafts);
-  bounded(entries.length);
-  return {
-    old: entries.map(([key, value]) => {
-      assertKey(key);
-      return { key, value: valueOf(key, value) };
-    }),
-  };
+  const entries = Object.entries(drafts as Record<string, unknown>);
+  if (entries.length === 0) throw badRequest("drafts must name at least one draft.");
+  if (entries.length > DRAFTS_PATCH_MAX_ENTRIES) {
+    throw badRequest(`drafts may carry at most ${DRAFTS_PATCH_MAX_ENTRIES} entries per request.`);
+  }
+  return entries.map(([key, value]) => {
+    const owner = draftOwnerOf(key);
+    if (owner === null) {
+      throw badRequest(
+        `Draft key "${key.slice(0, 80)}" is not <kind>:<id> with a kind of ${DRAFT_KINDS.join(", ")}.`,
+      );
+    }
+    if (value === null) return { key, valueJson: null, ...owner };
+    const valueJson = JSON.stringify(value);
+    // undefined, a function or a symbol stringify to undefined: nothing a browser could read back.
+    if (typeof valueJson !== "string") throw badRequest(`Draft "${key}" is not a JSON value.`);
+    if (valueJson.length > DRAFT_VALUE_MAX_CHARS) {
+      throw badRequest(`Draft "${key}" is over ${DRAFT_VALUE_MAX_CHARS} characters of JSON.`);
+    }
+    return { key, valueJson, ...owner };
+  });
 }

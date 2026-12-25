@@ -401,7 +401,7 @@ test("an approval inside the subagent stays discoverable via the chip badge and 
   await expect(
     page.getByRole("tab", { name: "Agent 面板", exact: true, selected: true }),
   ).toBeVisible();
-  await expect(page.getByText("执行命令").first()).toBeVisible();
+  await expect(page.locator('[data-slot="confirmation-title"]')).toHaveText("允许运行这条命令？");
   await answer(page.getByRole("button", { name: "允许" }));
 
   // The child completes inside the panel, and the parent's turn then runs to completion.
@@ -447,7 +447,9 @@ test("draft flow: the panel auto-opens on the first live spawn and the child con
     .locator('xpath=ancestor::*[@data-slot="composer"][1]')
     .getByRole("button", { name: "发送", exact: true })
     .click();
-  await page.waitForURL(/\/chat\/session-/);
+  // The conversation's own address stands only until the panel opens and is the page in use: then
+  // the address is the panel's, beside the conversation.
+  await page.waitForURL(/\/chat\/session-|[?&]beside=session-/);
 
   // The panel auto-opens as soon as the spawn goes live — no clicks (the child's exec_command
   // sleeps ~1s, so the Task reliably outlives the draft navigation and the client attaches
@@ -475,6 +477,8 @@ test("previous and next turns retain the original child through another send and
 }) => {
   test.setTimeout(120_000);
   const { sessionId } = await provisionSession(page, "childturnreader");
+  // Its last part reads the panel in English, and leaves the account so for whoever runs it again.
+  await setAccountPrefs(page.request, { lang: "zh" });
   await page.goto(`${BASE}/chat/${sessionId}`);
   const parent = page.locator(`[data-workspace-page="chat:${sessionId}"]`);
   const graph = page.getByRole("group", { name: "调用关系" });
@@ -482,8 +486,11 @@ test("previous and next turns retain the original child through another send and
   const identity = dock.getByRole("button", { name: /^复制会话 ID · session-/ });
   const childId = async () => (await identity.getAttribute("aria-label")).split(" · ")[1];
   async function send(value, count) {
-    await parent.locator('[data-slot="composer"] textarea').first().fill(value);
-    await parent.getByRole("button", { name: "发送", exact: true }).first().click();
+    // The panel's composer stands in the same page: while the turn before still ends, its button is
+    // the only one of this name. The words and the press belong to the conversation's own composer.
+    const composer = parent.locator('[data-slot="composer"]').first();
+    await composer.locator("textarea").fill(value);
+    await composer.getByRole("button", { name: "发送", exact: true }).click();
     await expect(
       parent.getByText("Command finished; the result looks as expected.", { exact: true }),
     ).toHaveCount(count);

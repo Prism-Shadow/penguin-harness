@@ -1,19 +1,18 @@
 /**
- * What a model request that failed says in the conversation: one notice, a title that names
- * where it stands (「正在重试」, 「已重试」) over one plain sentence, or, once the run ended on it,
- * what happened over what to do about it (failure-help.ts), with the button that does it.
+ * What a model request that failed says in the conversation: one sentence while it is tried again,
+ * or, once the run ended on it, what happened over what to do about it (failure-help.ts), with the
+ * button that does it.
  *
- * A retry ladder is one notice from its first failure on, and for as long as it goes on it says one
- * thing: 「正在重试」 over what happened and the attempt it is at
+ * A retry ladder is one notice from its first failure on: what happened, and the attempt it is at
  * (`request_end.attempt` counts every attempt, the first request included). Between one attempt
  * and the next only the count and the end of the sentence change, and its two presses, Retry now
  * and Stop retrying (granted in the main session only), keep their places:
  *
- * - waiting, a live countdown running: 「…。第 3 次尝试将在 23 秒后开始。」, and whose wait it is when
- *   the provider asked for it: 「…。它要求等 90 秒。第 3 次尝试将在 23 秒后开始。」;
- * - the attempt running, or its wait too short to count: 「…正在进行。」, Retry now held, since it
- *   has nothing to skip;
- * - over, something having followed it: 「已重试」, the record of a ladder that recovered;
+ * - waiting, a live countdown running: 「…，23 秒后再试（第 3 次尝试）」, and whose wait it is when
+ *   the provider asked for it: 「…。它要求等 90 秒。23 秒后再试（第 3 次尝试）」;
+ * - the attempt running, or its wait too short to count: 「…，正在再试（第 3 次尝试）」, Retry now
+ *   held, since it has nothing to skip;
+ * - over, something having followed it: the record of a ladder that recovered;
  * - the run ended on it (the attempts ran out, or a stop came during a wait): the same notice a
  *   fatal error leaves, and how often it was tried.
  *
@@ -44,8 +43,8 @@ export interface RequestRetryPresses {
 
 export interface RequestNotice {
   phase: RequestNoticePhase;
-  /** Where the ladder stands, in a word or two: the notice's title. */
-  title: string;
+  /** What happened, over what to do about it; null on a line, which says all of it in one sentence. */
+  title: string | null;
   /** The sentence as it reads; while waiting, what it says once the moment has come. */
   text: string;
   /** `waiting`: the line for a number of seconds left; null otherwise. */
@@ -113,7 +112,7 @@ export function requestNotice(
   if (!goesOn)
     return {
       phase: "retried",
-      title: t.titleRetried,
+      title: null,
       text: t.retried(what, next),
       ...NO_WAIT,
     };
@@ -128,7 +127,7 @@ export function requestNotice(
   const planned = Math.max(10, Math.ceil((item.plannedDelayMs ?? 0) / 1000));
   return {
     phase: waits ? "waiting" : "trying",
-    title: t.titleRetrying,
+    title: null,
     text: t.trying(what, next),
     countdown: waits ? waiting : null,
     longest: [waiting(planned), waiting(Math.min(planned, 119))].reduce((a, b) =>

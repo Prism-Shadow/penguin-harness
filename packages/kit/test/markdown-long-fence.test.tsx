@@ -76,6 +76,23 @@ describe("a Markdown block that is one fence", () => {
     }
   })
 
+  // Of a fence being written only the new end is looked at (openFence, openSplit): the same must
+  // come out as from the whole text, which it is looked at in after another open fence.
+  it("goes on from the last text as if it had read all of it", () => {
+    const draw = (text: string) => renderToStaticMarkup(<Markdown streaming>{text}</Markdown>)
+    const text =
+      "Intro\n\n- item\n\n  ```js\n  const a\n\n  ~~~\n  ```\n- next\n\n~~~ts\n" +
+      BODY +
+      "~~\n ~~~ \n~~~~x\n   ~~~~\nAfter **it**\n\n````\n```\nx\n```\n[a]: b\n````\n\n```\nlast"
+    for (let end = 1; end <= text.length; end++) {
+      const grown = draw(text.slice(0, end))
+      draw("```\nanother\nfence")
+      expect(draw(text.slice(0, end)), JSON.stringify(text.slice(Math.max(0, end - 12), end))).toBe(grown)
+      draw("```\nanother\nfence")
+      draw(text.slice(0, end))
+    }
+  })
+
   it("shows and copies the code as it was written", async () => {
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true)
     const writeText = vi.fn().mockResolvedValue(undefined)

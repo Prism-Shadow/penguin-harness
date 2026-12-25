@@ -61,22 +61,21 @@ test("an overloaded provider is asked again after a countdown; 'retry now' skips
   await send(page, "overload retry test");
 
   // One line for all attempts, which moves on through them.
-  const third = ladder(page).filter({ hasText: /第 3 次尝试将在 \d+ 秒后开始/ });
+  const third = ladder(page).filter({ hasText: /暂时出了问题，\d+ 秒后再试（第 3 次尝试）/ });
   await expect(third).toBeVisible({ timeout: 20000 });
-  await expect(ladder(page)).toHaveCount(1);
-  await expect(ladder(page)).toContainText("暂时出了问题");
   const seconds = async () => {
     const text = await third.textContent({ timeout: 500 }).catch(() => "");
-    return Number(/将在 (\d+) 秒后开始/.exec(text)?.[1] ?? NaN);
+    return Number(/(\d+) 秒后再试/.exec(text)?.[1] ?? NaN);
   };
   const first = await seconds();
   expect(first).toBeGreaterThan(1);
   await expect.poll(seconds, "it counts down").toBeLessThan(first);
+  await expect(ladder(page)).toHaveCount(1);
 
   await page.getByRole("button", { name: "立即重试" }).click();
   const pressed = Date.now();
   await expect(page.getByText("Service is back; the answer is 42.")).toBeVisible();
-  await expect(page.getByText(/已中断/)).toHaveCount(0);
+  await expect(page.getByText(/停止了这次运行/)).toHaveCount(0);
   await expect(page.getByPlaceholder(/输入消息/)).toBeEnabled();
 
   // The Trace has both failures with what the provider said and the wait each announced.
@@ -102,7 +101,7 @@ test("giving up in a wait ends the turn, and the message box is usable again", a
   await send(page, "overload giveup test");
   await page.getByRole("button", { name: "放弃重试" }).click();
 
-  await expect(page.getByText("已中断：在等待重试时停止")).toBeVisible();
+  await expect(page.getByText("你在等待重试时停止了这次运行")).toBeVisible();
   await expect(ladder(page)).toHaveAttribute("data-retry-phase", "gaveUp");
   await expect(page.getByRole("button", { name: "放弃重试" })).toHaveCount(0);
   await expect(page.getByPlaceholder(/输入消息/)).toBeEnabled();
@@ -137,8 +136,9 @@ test("a refused key names the way to another one, and Retry goes on once there i
   await expect(retry).toBeVisible();
   await newKey.click();
   await expect(page).toHaveURL(/\/models$/);
-  const settings = page.getByRole("dialog", { name: "模型配置" });
-  await expect(settings.getByText("claude-4-8").first()).toBeVisible();
+  // The model's settings, with its name as their title.
+  const settings = page.getByRole("dialog", { name: "claude-4-8" });
+  await expect(settings).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(settings).toHaveCount(0);
   await page.goBack();

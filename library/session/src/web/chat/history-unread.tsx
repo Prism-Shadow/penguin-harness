@@ -6,6 +6,7 @@
  * moves when it comes or goes, and the end, where a reply is read, stays clear.
  */
 import { useLayoutEffect, useRef, type RefObject } from "react";
+import { MessageScrollerNotice } from "@prismshadow/penguin-kit";
 import { S, type UnreadHistory } from "@prismshadow/penguin-web/internal";
 import { usePressSeen } from "./history-load-failed";
 import { LineAction } from "./body/transcript-parts";
@@ -45,12 +46,12 @@ function Line({
       ?.focus({ preventScroll: true });
   }, [ref, shown]);
   return (
-    <div
+    <MessageScrollerNotice
       ref={ref}
       role="status"
       data-history-unread=""
       inert={!shown || undefined}
-      className="absolute inset-x-0 top-2 z-raised mx-auto flex w-fit max-w-[calc(100%-2rem)] items-center gap-2 rounded-lg border bg-popover py-1 pr-1 pl-3 text-sm text-popover-foreground shadow-sm"
+      className="z-raised"
     >
       <span className="min-w-0">{S.chat.historyUnread}</span>
       <LineAction
@@ -62,6 +63,6 @@ function Line({
       >
         {S.common.retry}
       </LineAction>
-    </div>
+    </MessageScrollerNotice>
   );
 }

@@ -12,6 +12,7 @@ Import from `@prismshadow/penguin-kit`: `ListDetail`, `ListDetailList`, `ListDet
 ## Usage
 
 ```tsx
+import * as React from "react"
 import {
   ListDetail,
   ListDetailBack,
@@ -21,13 +22,21 @@ import {
 ```
 
 ```tsx
-<ListDetail open={open} onOpenChange={setOpen}>
-  <ListDetailList aria-label="Providers">…</ListDetailList>
-  <ListDetailContent>
-    <ListDetailBack>Providers</ListDetailBack>
-    …
-  </ListDetailContent>
-</ListDetail>
+export function Providers() {
+  const [open, setOpen] = React.useState(false)
+
+  return (
+    <ListDetail open={open} onOpenChange={setOpen}>
+      <ListDetailList aria-label="Providers">
+        {/* Choosing a row also calls setOpen(true). */}
+      </ListDetailList>
+      <ListDetailContent>
+        <ListDetailBack>Providers</ListDetailBack>
+        …
+      </ListDetailContent>
+    </ListDetail>
+  )
+}
 ```
 
 ## Composition
@@ -40,6 +49,6 @@ ListDetail
     └── ListDetailBack
 ```
 
-The two columns depend on the component’s own width, not the window’s. From 48rem they stand side by side, and the list stays in view while the page scrolls.
+The two columns depend on the component’s own width, not the window’s. From 32rem they stand side by side, and the list stays in view while the page scrolls.
 
 Below that, choosing a row opens it in place of the list, and `ListDetailBack` leads back. Focus moves with it: to the way back, then to the row it left from.

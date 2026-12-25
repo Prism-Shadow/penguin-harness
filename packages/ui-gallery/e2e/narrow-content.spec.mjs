@@ -380,26 +380,52 @@ test("a long name in a sidebar row leaves what follows it on the row", async ({ 
   expect(last).toBeLessThanOrEqual(end);
 });
 
-test("tabs come to rest at the same place however late the font arrives", async ({ page }) => {
-  const rest = async (late) => {
+/** Whether the chosen tab is whole, with the room that keeps it out of the fade at either edge. */
+const standsClear = (list) =>
+  list.evaluate((el) => {
+    const box = el.getBoundingClientRect();
+    const tab = el.querySelector('[aria-selected="true"]').getBoundingClientRect();
+    return tab.left - box.left >= 31 && box.right - tab.right >= 31;
+  });
+
+test("the chosen tab comes to rest clear of the list's edges however late the font arrives", async ({
+  page,
+}) => {
+  const list = page.locator('main [data-slot="tabs-list"]').first();
+  // Not the same place to the pixel: the page's categories arrive in steps, so its chosen tab may
+  // change as it loads, and a tab in view then stays where it is.
+  for (const late of [0, 1500]) {
     await page.route(/\.woff2/, async (route) => {
       await new Promise((done) => setTimeout(done, late));
       await route.continue();
     });
-    await open(page, "/agents/docs-expert?tab=schedules", 390, "m");
-    const list = page.locator('main [data-slot="tabs-list"]').first();
-    await expect(list.locator('[aria-selected="true"]')).toBeInViewport({ ratio: 1 });
+    await open(page, "/plugins?tab=ai-app-development", 390, "m");
+    await expect(list.getByRole("tab", { selected: true })).toHaveText("AI app development");
     await page.waitForTimeout(300);
+    expect(await standsClear(list), `a font ${late} ms late`).toBe(true);
+    expect(await list.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
     await page.unroute(/\.woff2/);
-    return list.evaluate((el) => el.scrollLeft);
-  };
-  const soon = await rest(0);
-  expect(soon).toBeGreaterThan(0);
-  expect(await rest(1500)).toBe(soon);
+  }
+});
+
+test("the chosen tab stands clear of the list's edges when another tab arrives later", async ({
+  page,
+}) => {
+  await open(page, "/plugins?tab=ai-app-development", 390, "m");
+  const list = page.locator('main [data-slot="tabs-list"]').first();
+  await expect.poll(() => standsClear(list)).toBe(true);
+  await list.evaluate((el) => {
+    const first = el.querySelector('[role="tab"]');
+    const late = first.cloneNode(true);
+    late.setAttribute("aria-selected", "false");
+    late.textContent = "A category that came later";
+    first.before(late);
+  });
+  await expect.poll(() => standsClear(list)).toBe(true);
 });
 
 test("tabs that someone has moved stay there when one gets wider", async ({ page }) => {
-  await open(page, "/agents/docs-expert?tab=overview", 390, "m");
+  await open(page, "/plugins", 390, "m");
   const list = page.locator('main [data-slot="tabs-list"]').first();
   await expect(list).toBeVisible();
   const [moved, after] = await list.evaluate(async (el) => {

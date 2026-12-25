@@ -338,6 +338,8 @@ const items = [
 </Select>
 ```
 
+As it closes, the focus goes to its own trigger. For a picker beside a message box use a [Popover](overlays.md#popover), which gives it back to the box.
+
 ### Composition
 
 Use the following composition to build a `Select`:
@@ -564,6 +566,75 @@ RadioGroup
 ├── RadioGroupItem
 └── RadioGroupItem
 ```
+
+## Picture Choice
+
+A choice made by its picture, such as a theme, a typeface or a background.
+
+- Exports: `PictureChoices`, `PictureChoice`, `PictureChoiceMedia`, `PictureChoiceLabel`, `PictureChoiceNote`, `PictureChoiceAdd`
+- Full page, every example's source inline: `/docs/components/picture-choice.md` on the kit site
+
+### Usage
+
+```tsx
+import {
+  PictureChoice,
+  PictureChoiceAdd,
+  PictureChoiceLabel,
+  PictureChoiceMedia,
+  PictureChoiceNote,
+  PictureChoices,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx
+<PictureChoices aria-label="Typeface" defaultValue="sans" className="grid-cols-3">
+  <PictureChoice value="sans">
+    <PictureChoiceMedia className="h-14">Aa</PictureChoiceMedia>
+    <PictureChoiceLabel>Sans</PictureChoiceLabel>
+  </PictureChoice>
+</PictureChoices>
+```
+
+Set the columns on `PictureChoices` and the picture’s height on `PictureChoiceMedia`. To put a `PictureChoiceAdd` into the same grid, give `PictureChoices` the class `contents`.
+
+### Composition
+
+```text
+PictureChoices
+└── PictureChoice
+    ├── PictureChoiceMedia
+    └── PictureChoiceLabel
+        └── PictureChoiceNote
+
+PictureChoiceAdd
+└── PictureChoiceMedia
+```
+
+## Alignment Picker
+
+Nine points to choose where a picture stands in its box.
+
+- Exports: `AlignmentPicker`, `ALIGNMENTS`
+- Types: `Alignment`
+- Full page, every example's source inline: `/docs/components/alignment-picker.md` on the kit site
+
+### Usage
+
+```tsx
+import { AlignmentPicker } from "@prismshadow/penguin-kit"
+```
+
+```tsx fragment
+<AlignmentPicker
+  aria-label="Picture position"
+  value={position}
+  onValueChange={setPosition}
+  getLabel={(point) => names[point]}
+/>
+```
+
+The left and right arrow keys go through the points; up and down go through the rows.
 
 ## Option List
 
@@ -977,6 +1048,8 @@ export function AgentDialog({ agent }: { agent: { name: string } }) {
 Save and Reset take `unchanged={!dirty}`: they are off until there is an edit. A save under way goes beside it, `disabled={busy}`; the button is off while either holds.
 
 Give `close` to Cancel too. After a successful save, close the dialog directly.
+
+`UnsavedChangesPrompt` asks the question. An app mounts it once at its root; a Workbench page has it already and mounts none.
 
 Send the draft inside `save`, and return what the server stored:
 

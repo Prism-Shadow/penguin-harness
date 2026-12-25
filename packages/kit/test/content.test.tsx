@@ -21,6 +21,29 @@ describe("diff", () => {
     expect(diffTexts("a\nb\n", "a\nb\n").hunks).toHaveLength(0)
   })
 
+  it("counts every line end where it has to be exact", () => {
+    const lines = (before: string, after: string) =>
+      diffTexts(before, after, Infinity, true).hunks.flatMap((h) =>
+        h.lines.map((line) => [line.kind, line.text])
+      )
+    expect(lines("a\nb\n", "a\nb\r\n")).toEqual([
+      ["context", "a"],
+      ["del", "b"],
+      ["add", "b\r"],
+    ])
+    expect(lines("a", "a\n")).toEqual([
+      ["context", "a"],
+      ["add", ""],
+    ])
+    expect(lines("", "a\n")).toEqual([
+      ["add", "a"],
+      ["add", ""],
+    ])
+    expect(lines("a\n", "a\n")).toEqual([])
+    const long = Array.from({ length: 40 }, (_, i) => `line ${i}`).join("\n")
+    expect(lines(long, long.replace("line 20", "line twenty"))).toHaveLength(41)
+  })
+
   it("reads a unified patch", () => {
     const model = parsePatch("@@ -1,2 +1,2 @@\n a\n-b\n+c\n")
     expect(count(model, "del")).toBe(1)

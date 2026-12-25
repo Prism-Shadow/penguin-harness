@@ -16,12 +16,15 @@ export { SchedulesModule } from "./schedules/module";
 // The scheduled tasks' public face: the store the session list's alarm-clock marks and the
 // dock's panel read, the panel and its dialog, and the row actions the module binds.
 export {
+  ScheduleCreate,
   ScheduleFormModal,
   SchedulePanel,
+  ScheduleRow,
   ScheduleSuggestions,
   noteScheduleEvent,
   pendingScheduleSessions,
   scheduleExamples,
+  taskTitle,
   toggleBody,
   useProjectSchedules,
   useSchedulesAcross,
@@ -38,7 +41,6 @@ export {
   HistoryFileLoading,
   MachineCover,
   MessageItems,
-  afterEdit,
   clearDraft,
   clearDraftChatDefaults,
   clearDraftModelRef,
@@ -52,7 +54,6 @@ export {
   parkActiveDraft,
   prepareNewChatDraft,
   saveDraft,
-  storedDraft,
   stickToBottom,
   useMachineReach,
   useNewChat,

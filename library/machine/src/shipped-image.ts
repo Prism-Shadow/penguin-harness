@@ -15,10 +15,13 @@
  * image is laid down from too. It is laid down with the same writer (hmr/pushed-build.ts's
  * writePushedBuild), so the store a machine receives is the store a push would have left.
  *
- * Laid down once per body, under `<root>/machines/release-image/<id>/hmr`, the id naming the
- * body's own bytes. Nothing on disk points at an image: the directory is found from the body
+ * Laid down when the first machine needs it, and not at a start: it takes about 110 MB, and most
+ * people use one computer. What it is called is known before that (install-server.ts's
+ * shippedVersion). Laid down once per body, under `<root>/machines/release-image/<id>/hmr`, the
+ * id naming the body's own bytes. Nothing on disk points at an image: the directory is found from the body
  * the running program ships, so after an upgrade the new body names a new directory and the
- * old one is never read again — it is removed when the new one is laid down.
+ * old one is never read again — it is removed when the new one is laid down, and at a start that
+ * lays none ({@link ShippedImage.dropOlder}).
  */
 import { layCarriedStore } from "./carried-store.js";
 import crypto from "node:crypto";
@@ -27,7 +30,7 @@ import fsp from "node:fs/promises";
 import path from "node:path";
 import zlib from "node:zlib";
 import type { MachineBuildWriter, MachinePushedBuild } from "./ports.js";
-import { planOver } from "./install-server.js";
+import { planOver, shippedVersion } from "./install-server.js";
 import type { PushPlan } from "./install-server.js";
 
 /** An image directory's name: 16 hex digits of the shipped body. */
@@ -36,6 +39,9 @@ const IMAGE_ID = /^[0-9a-f]{16}$/;
 export class ShippedImage {
   /** The shipped body's id, read once: the program on disk does not change under a process. */
   #id: string | null | undefined;
+  /** The version the body names, read once at the first ask: what runs, also when an update has
+   * put another program in its place since. */
+  #named: string | null | undefined;
   #laying: Promise<{ ok: true; plan: PushPlan } | { ok: false; detail: string }> | null = null;
 
   constructor(
@@ -56,6 +62,30 @@ export class ShippedImage {
     if (id === null) return null;
     const plan = planOver(this.baseVersion, path.join(this.dir, id, "hmr"));
     return plan.harness === null ? null : plan;
+  }
+
+  /** The version an install would leave, laid down or not; null when the body doesn't say it unread. */
+  version(): string | null {
+    if (this.#named === undefined) this.#named = shippedVersion(this.baseVersion, this.body);
+    return this.#named ?? this.plan()?.version ?? null;
+  }
+
+  /**
+   * Removes the images of older releases, and what a lay-down left that died with its process.
+   * Nothing reads either: an image is found by the running program's own body. Never throws.
+   */
+  async dropOlder(): Promise<void> {
+    const names = await fsp.readdir(this.dir).catch(() => [] as string[]);
+    const found = names.filter((name) => IMAGE_ID.test(name) || name.startsWith(".staging-"));
+    // The body is read for its id only when there is something to compare it with.
+    if (found.length === 0) return;
+    const id = this.#bodyId();
+    if (id === null) return;
+    for (const name of found) {
+      // Its own, and the one it may be laying down now.
+      if (name === id || name === `.staging-${process.pid}-${id}`) continue;
+      await fsp.rm(path.join(this.dir, name), { recursive: true, force: true }).catch(() => {});
+    }
   }
 
   /** Lays the image down unless it is already, or joins the lay-down in flight. Never throws. */
@@ -98,6 +128,7 @@ export class ShippedImage {
       await fsp.mkdir(this.dir, { recursive: true });
       if (fs.statSync(this.body).isDirectory()) {
         await layCarriedStore(this.body, path.join(this.dir, id, "hmr"));
+        await this.dropOlder();
         const plan = this.plan();
         return plan === null
           ? { ok: false, detail: "the image was written but cannot be read back." }
@@ -116,13 +147,7 @@ export class ShippedImage {
       await this.writeBuild(path.join(staging, "hmr"), build, this.now());
       await fsp.rm(path.join(this.dir, id), { recursive: true, force: true });
       await fsp.rename(staging, path.join(this.dir, id));
-      // Every other image is an older release's, or a lay-down that died with its process:
-      // nothing reads either again.
-      for (const name of await fsp.readdir(this.dir)) {
-        if (name !== id && (IMAGE_ID.test(name) || name.startsWith(".staging-"))) {
-          await fsp.rm(path.join(this.dir, name), { recursive: true, force: true }).catch(() => {});
-        }
-      }
+      await this.dropOlder();
       const plan = this.plan();
       return plan === null
         ? { ok: false, detail: "the image was written but cannot be read back." }

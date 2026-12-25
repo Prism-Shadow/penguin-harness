@@ -108,7 +108,8 @@ export const zh = {
     paneHintMember: "只有 Project 所有者可以更改",
     done: "完成",
     /** Text generation with nothing bound: it runs on the default chat model. */
-    followsDefault: (model: string) => `跟随默认对话模型（${model}）`,
+    followsDefault: "跟随默认对话模型",
+    /** What the picker offers in its place. */
     followDefault: "跟随默认对话模型",
     /** The first-run guide, before any chat model has a key. */
     guideTitle: "先连接一个模型 Provider",
@@ -3128,7 +3129,8 @@ export const zh = {
           .filter(Boolean)
           .join("、") || (p === undefined ? "" : "还没有"),
       appsHint: (n: number): string => `${n} 个系统应用`,
-      /** The two rows in a card too narrow for the whole of it. */
+      /** The three rows in a card too narrow for the whole of it. */
+      instructionsShort: (lines: number): string => (lines === 0 ? "空的" : `${lines} 行`),
       pluginsShort: (p: number, u: number): string => `${p} 个插件${u > 0 ? `，${u} 个更新` : ""}`,
       turnsShort: (turns: number | undefined): string =>
         turns === undefined || turns < 0 ? "轮数不限" : `最多 ${turns} 轮`,
@@ -3468,7 +3470,8 @@ export const zh = {
     deleteGroupConfirm: (label: string, n: number): string =>
       `确定删除 Provider「${label}」？其中 ${n} 个模型及其 API 密钥配置将一并移除。`,
     groupDeleted: (n: number): string => `已删除 Provider（${n} 个模型）`,
-    searchPlaceholder: "搜索模型或 Provider",
+    searchPlaceholder: "搜索模型",
+    searchLabel: "搜索模型或 Provider",
     noSearchResults: "没有匹配的模型",
     /** The header action that adds the catalog's presets the Project lacks — and nothing else. */
     syncNewPresets: "同步新增模型",
@@ -4211,22 +4214,19 @@ export const zh = {
     enable: "启用",
     disable: "停用",
     addTitle: "新建定时任务",
-    editTitle: (name: string): string => `编辑定时任务「${name}」`,
-    nameHint: "即文件名（不含 .toml），创建后不可改",
-    nameInvalid: "只能用字母、数字、_ 和 -",
-    periodInvalid: "数字加 m、h 或 d，至少 5m（如 30m、12h、7d）",
+    create: {
+      ai: "让 AI 创建",
+      aiHint: "用一句话说要做什么、什么时候做",
+      own: "自己填写",
+      ownHint: "写下要做的事，再选时间",
+    },
+    editTitle: "编辑定时任务",
     /** Under an empty required field, after Create or Save: what to put there. */
-    nameRequired: "请填写任务名称，例如 daily_report。",
-    promptRequired: "请填写每次运行时发给 Agent 的提示词。",
-    startRequired: "请选择第一次运行的时间。",
+    promptRequired: "请写下每次要 Agent 做什么。",
     sessionRequired: "请选择要绑定的对话。",
-    prompt: "提示词",
-    enabled: "启用",
-    startAt: "开始时间",
-    endAt: "结束时间",
-    period: "周期",
-    periodPlaceholder: "30m / 12h / 7d，留空为一次性",
-    target: "目标",
+    prompt: "做什么",
+    promptPlaceholder: "例如：看看昨天的构建结果，把失败的列出来",
+    target: "发到哪里",
     targetNew: "每次新建对话",
     targetSession: "绑定已有对话",
     sessionId: "对话",
@@ -4248,15 +4248,21 @@ export const zh = {
     toastEnabled: "已启用定时任务",
     toastDisabled: "已停用定时任务",
     /** The form's target line when it is pinned to one Session (the chat dock panel). */
-    targetThisSession: "本对话",
+    targetThisSession: "发到这段对话",
     /** The chat dock's scheduled-tasks panel (library/session/src/web/schedules/schedule-panel.tsx): the current Session's tasks. */
     panelTitle: "定时任务",
-    panelSubtitle: "让 Agent 按计划替你执行任务、发送提醒或监控更新",
     panelSearchPlaceholder: "搜索定时任务",
     filterAll: "全部",
     filterActive: "生效中",
     filterPaused: "已暂停",
-    panelEmpty: "这段对话还没有定时任务",
+    /** 面板的分组标题：这段对话的任务；一个都没有时，标题下面是建议。 */
+    panelHere: "这段对话",
+    panelHereNone: "为这段对话安排",
+    /** 同一个 Agent 的其他任务：每次新建对话的，或发往别的对话的。 */
+    panelOthers: (agent: string): string => cjk`${agent} 的其他定时任务`,
+    /** 发往别的对话、但那段对话已读不到标题时。 */
+    targetOther: "发往另一段对话",
+    openChat: "打开对话",
     panelNoMatch: "没有匹配的定时任务",
     /** 筛选或搜索时的“n / 总数”行。 */
     panelMatchCount: (n: number, total: number): string => `${total} 个定时任务中的 ${n} 个`,
@@ -4267,16 +4273,45 @@ export const zh = {
     showAll: "显示全部",
     /** 删除确认里说明会失去什么。 */
     deleteBody: "任务文件会被删除，之后不再触发。此操作无法撤销。",
-    /** 建议卡片的读屏名称的开头（「使用: 每日简报」）：按下即带着这条建议的提示词打开 AI 创建对话框。 */
-    useSuggestion: "使用",
     /** The panel's body on the draft page, where no Session exists yet. */
     panelDraftEmpty: "发送第一条消息后即可为这段对话安排定时任务",
     /** Accessible name of a row's overflow menu (edit / delete). */
     rowActions: "更多操作",
-    /** The human schedule line under a task's name (schedule-describe.ts). */
+    /** When a task or a calendar event runs, as a form asks it (components/ui/when-field.tsx). */
+    when: {
+      label: "什么时候",
+      repeats: {
+        once: "一次",
+        daily: "每天",
+        workdays: "工作日",
+        weekly: "每周",
+        every: "每隔一段时间",
+      },
+      at: "日期和时间",
+      time: "时间",
+      days: "星期几",
+      count: "间隔",
+      unit: "间隔的单位",
+      units: { m: "分钟", h: "小时", d: "天" },
+      first: "第一次",
+      from: "从哪天开始",
+      until: "到哪天为止",
+      untilNone: "一直重复",
+      noNext: "按这样设置，不会再运行",
+      problems: {
+        start: "请选择日期和时间。",
+        past: "这个时间已经过去了，请选择之后的时间。",
+        period: "请填写间隔，至少 5 分钟。",
+        end: "结束的日期要在第一次运行之后。",
+      },
+    },
+    /** The human schedule line under a task's name (lib/schedule-when.ts). */
     human: {
       everyDay: (time: string): string => `每天 ${time}`,
-      /** `weekday` is the locale's short weekday name (周一 / Monday). */
+      everyWorkday: (time: string): string => `每个工作日 ${time}`,
+      /** Several days of a week as one list, for `everyWeek`. */
+      weekdays: (names: string[]): string => names.join("、"),
+      /** `weekday` is the locale's short weekday name (周一 / Monday), or a list of them. */
       everyWeek: (weekday: string, time: string): string => `每${weekday} ${time}`,
       everyDays: (n: number, time: string): string => `每 ${n} 天 ${time}`,
       everyHours: (n: number): string => (n === 1 ? "每小时" : `每 ${n} 小时`),
@@ -4317,7 +4352,7 @@ export const zh = {
     suggestions: {
       dailyBrief: {
         name: "每日简报",
-        hint: "每个工作日 08:00",
+        hint: "每个工作日 8:00",
         description: "汇总昨天的进展与今天的待办",
         prompt: "每个工作日早上 8 点给我一份简报：昨天这段对话里的进展与今天的待办",
         agentPrompt: "每个工作日早上 8 点生成一份简报：昨天的进展与今天的待办",
@@ -5927,18 +5962,74 @@ export const zh = {
     approvalPolicyReason: ["由命令策略规则 ", " 要求确认"] as [string, string],
     approvalPolicyReasonHint:
       "Project 命令策略中这条规则要求每次都由人确认，不受当前审批模式影响。可在 Project 设置的安全策略页修改。",
-    /** Over the buttons of the approval card: a path leads out of the Session's workspace, and where to. */
+    /**
+     * The question over the approval card. `file`: before and after the file's name; `ends`: a call that
+     * stops the work it names; `other`: a plugin's or an MCP server's tool, by its name.
+     */
+    approvalAsk: {
+      tool: {
+        read_file: "允许读取这个文件？",
+        write_file: "允许写入这个文件？",
+        edit_file: "允许修改这个文件？",
+        exec_command: "允许运行这条命令？",
+        input_command: "允许跟进这条正在运行的命令？",
+        run_subagent: "允许启动一个子 Agent？",
+        input_subagent: "允许给这个子 Agent 发消息？",
+      } as Record<string, string>,
+      file: {
+        read_file: ["允许读取 ", "？"],
+        write_file: ["允许写入 ", "？"],
+        edit_file: ["允许修改 ", "？"],
+      } as Record<string, [string, string]>,
+      ends: {
+        input_command: "允许结束这条正在运行的命令？",
+        input_subagent: "允许停止这个子 Agent？",
+      } as Record<string, string>,
+      other: (name: string) => `允许使用「${name}」？`,
+    },
+    /** The built-in tools' arguments on the approval card, by their own names. */
+    approvalArguments: {
+      file_path: "路径",
+      content: "内容",
+      old_string: "原文",
+      new_string: "改为",
+      replace_all: "替换所有相同的地方",
+      offset: "从第几行开始",
+      limit: "读取行数",
+      cmd: "命令",
+      command: "命令",
+      workdir: "运行目录",
+      yield_time_ms: "最多等待（毫秒）",
+      run_in_background: "在后台运行",
+      process_id: "进程",
+      chars: "输入",
+      kill: "结束进程",
+      prompt: "任务",
+      agent_id: "Agent",
+      model_id: "模型",
+      provider: "Provider",
+      thinking_level: "思考等级",
+      subagent_id: "子 Agent",
+      abort: "停止运行",
+    } as Record<string, string>,
+    /** What such an argument says where it is yes or no. */
+    approvalAnswers: { true: "是", false: "否" } as Record<string, string>,
+    /** Under the question: a path leads out of the Session's workspace, and where to. */
     approvalOutside: (path: string) => `在工作区之外：${path}`,
+    /** The same where that is the path the card shows already. */
+    approvalOutsideNamed: "这个路径在工作区之外",
     /** The same for a path that has come to lead there since the person allowed the call. */
     approvalMoved: (path: string) => `再次询问：这个路径现在指向工作区之外：${path}`,
     /** Arguments the call names more than once, `names` separated by commas. */
     approvalRepeated: (names: string) => `异常：重复给出，只有最后一个生效：${names}`,
     /** Before the model's own description of a waiting call: its word, not what runs. */
     approvalSaid: "Agent 的说明：",
-    /** The line over the buttons when characters of the call are drawn as marks. */
-    approvalHidden: (count: number) => `这里有 ${count} 个看不见的字符，已用标记显示。`,
+    /** Under the question, when characters of the call are drawn as marks. */
+    approvalHidden: (count: number) => `这里有 ${count} 个看不见的字符，已用标记显示`,
     /** Beside the buttons while the start of a tall card is out of sight; a press brings it. */
     approvalStart: "开头在上方",
+    /** The same where the card warns of something there. */
+    approvalStartWarns: "上方有提醒",
     approvalNoArguments: "调用时没有参数",
     /** The name of the arguments when they are no JSON object, shown as they were sent. */
     approvalRaw: "参数原文",
@@ -5964,15 +6055,16 @@ export const zh = {
      */
     aborted: (item?: { errorCode?: string; errorMessage?: string; reason?: string }) => {
       if (item?.errorCode === "max_turns") return "已停止：已达到单次任务最大轮数";
+      // The line under the stopped steps, which say that they were stopped: this says why.
       const cause =
         item?.errorCode === "user_abort"
           ? "你停止了这次运行"
           : item?.errorCode === "backoff_interrupted"
-            ? "在等待重试时停止"
+            ? "你在等待重试时停止了这次运行"
             : item?.errorCode === "compaction_interrupted"
-              ? "在压缩过程中停止"
+              ? "这次运行在压缩过程中停止了"
               : item?.errorCode === "server_shutdown"
-                ? "PenguinHarness 关闭或重启了"
+                ? "PenguinHarness 关闭或重启了，这次运行因此停止"
                 : item?.errorCode === undefined
                   ? (item?.reason ?? "")
                   : "";
@@ -5980,7 +6072,7 @@ export const zh = {
       const text = cause
         ? `${cause}${item?.errorMessage ? `：${item.errorMessage}` : ""}`
         : (item?.errorMessage ?? "");
-      return `已中断${text ? `：${text}` : ""}`;
+      return cause && item?.errorCode !== undefined ? text : `已停止${text ? `：${text}` : ""}`;
     },
     /**
      * A model request's retry ladder, one line per ladder, in the shape of the stop marker
@@ -5996,13 +6088,10 @@ export const zh = {
        * the wait the provider asks for (`failure.asksToWait`), or nothing.
        */
       waiting: (what: string, seconds: number, n: number, asks: string) =>
-        `${what}。${asks}第 ${n} 次尝试将在 ${waitOf(seconds)}后开始。`,
-      trying: (what: string, n: number) => `${what}。第 ${n} 次尝试正在进行。`,
+        `${what}${asks === "" ? "，" : `。${asks}`}${waitOf(seconds)}后再试（第 ${n} 次尝试）`,
+      trying: (what: string, n: number) => `${what}，正在再试（第 ${n} 次尝试）`,
       /** The line once something has followed it: the record of a ladder that recovered. */
-      retried: (what: string, n: number) => `${what}。已重新发送，这是第 ${n} 次尝试。`,
-      /** The line's title, over its sentence: where the ladder stands, in a word or two. */
-      titleRetrying: "正在重试",
-      titleRetried: "已重试",
+      retried: (what: string, n: number) => `${what}，已重新发送（第 ${n} 次尝试）`,
       /**
        * Why, in short, for a compaction that failed (compaction-degraded-hint.ts): the cause in
        * words, and the HTTP status when the provider's message names one.
@@ -7160,8 +7249,9 @@ export const zh = {
       "文字、图片和文件都能双向传输。语音消息按微信自带的语音转文字结果进入对话，微信没能转写的语音则无法处理。",
     /** Scan-to-connect: the button, and the states it moves through. */
     scanStart: "扫码连接",
-    /** The same control once a binding exists: scanning again replaces the stored credential. */
-    scanRescan: "重新扫码",
+    /** The same control once a binding exists: scanning again replaces the stored credential and
+     *  turns the bot on, unless another channel holds the connection. */
+    scanRescan: "重新扫码连接",
     scanStarting: "生成二维码…",
     scanQrLabel: "微信机器人授权二维码",
     scanWaiting: "等待在微信中扫码…",
@@ -7597,6 +7687,12 @@ export const zh = {
     range30d: "近 30 天",
     range90d: "近 90 天",
     rangeCustom: "自定义",
+    /** Over the page's one answer: how long the range is, in few words, as the chart's switches stand on the
+     * same line. The picker above has the range's name and its dates. */
+    spanHour: "最近一小时",
+    spanDay: "最近一天",
+    spanDays: (n: number): string => `近 ${n} 天`,
+    spanChosen: (n: number): string => `共 ${n} 天`,
     /** The page's one answer, under the range's name: its other figures. */
     successRate: "成功率",
     todayCost: "今日",
@@ -8054,10 +8150,17 @@ export const zh = {
       empty: "组织图为空",
       nodeMenu: "员工操作",
       hire: "招募下属",
-      setBudget: "设预算",
-      changeReportsTo: "调整汇报线",
-      nameAndAvatar: "名字与头像",
-      profileTitle: (name: string) => `名字与头像——${name}`,
+      /** The page's own button: a hire for the company, whoever it reports to. */
+      hireEmployee: "招募员工",
+      hireAction: "招募",
+      /** Under the chart while the CEO is alone. */
+      onlyCeo: "目前只有 CEO。",
+      hireFirst: "招募第一位员工",
+      /** A person's details: the tickets in progress. */
+      workingOn: "正在处理",
+      /** On a person's box, from the warning ratio on: how much of the budget is spent. */
+      budgetUsed: (percent: string): string => `预算 ${percent}`,
+      editTitle: (name: string): string => `编辑 ${name}`,
       employeeName: "名字",
       employeeNameHint: (agentId: string) =>
         `大家在这个组织里怎么称呼这位员工，可以是中文；和 id（${agentId}）一样可以用在 @ 后面。两位员工同名时，会各自带上 id 作备注。留空则用 Agent 自己的名字。`,
@@ -8065,13 +8168,10 @@ export const zh = {
         "大家在这个组织里怎么称呼这位员工，可以是中文；和 id 一样可以用在 @ 后面。留空则用 Agent 自己的名字。",
       renewDesk: "换工位",
       leave: "离任",
-      setThinkingLevel: "设思考等级",
       /** An entry whose Agent no longer exists: the card's flag, and the chart's notice when it is the CEO. */
       agentMissing: "Agent 已删除",
       ceoMissing: (ceoId: string): string =>
         `CEO 的 Agent 已删除，组织无法运行：重新创建 id 为 ${ceoId} 的 Agent 即可恢复。`,
-      invalidEntry: "该条目无效",
-      workspaceTail: "工作区",
       /** Hire dialog. */
       hireTitle: (manager: string): string => `为 ${manager} 招募下属`,
       hireSource: "来源",
@@ -8104,8 +8204,6 @@ export const zh = {
       hireStdioQuestion: (name: string): string => `招募 ${name}？`,
       hired: (name: string): string => `已招募 ${name}`,
       /** Budget / reporting line / desk renewal / leave dialogs. */
-      budgetTitle: (name: string): string => `设置 ${name} 的预算`,
-      reportsToTitle: (name: string): string => `调整 ${name} 的汇报线`,
       reportsToCycle: "不能汇报给自己或自己的下属",
       renewDeskTitle: (name: string): string => `为 ${name} 换工位`,
       renewDeskExplain: "换工位会开一个新的工位会话并重置上下文；改了工作区就写入员工树。",
@@ -8121,27 +8219,19 @@ export const zh = {
       left: (name: string): string => `${name} 已离任`,
       saved: "组织图已更新",
       /** The page: the canvas and its zoom control, the legend, counts, a failed refresh, the detached row. */
-      canvas: "组织图画布",
-      zoom: "缩放",
-      zoomIn: "放大",
-      zoomOut: "缩小",
-      zoomFit: "适应窗口",
-      legend: "运行态图例",
-      employeeCount: (n: number): string => `${n} 位员工`,
       spend: "本周期支出",
       detached: "上级不在组织图中",
       detachedNotice: (n: number): string =>
-        `${n} 位员工的汇报线接不到 CEO：上级已离开组织，或汇报线成环。用「调整汇报线」把它们接回员工树。`,
+        `${n} 位员工的汇报线接不到 CEO：上级已离开组织，或汇报线成环。编辑这些员工，重新选择上级。`,
       /** Hire and edit dialogs: the two sections, the current value, and the field hints. */
       hireAgentSection: "Agent",
       hirePositionSection: "职位",
       agentHint: "只列出本 Project 中尚未加入组织的 Agent",
       clearBudget: "设为不限",
-      currentValue: (value: string): string => `当前：${value}`,
       manager: "上级",
+      chooseManager: "选择上级",
       reportsToHint: "只列出不在其下属范围内的员工；其下属随之一起移动",
       /** The thinking-level edit: it writes the employee's Agent config, the place a desk reads it from. */
-      thinkingLevelTitle: (name: string): string => `设置 ${name} 的思考等级`,
       thinkingLevelInfo:
         "写入该员工 Agent 的配置，与开发模式里这个 Agent 的设置是同一处。工位会话自下一个模型上下文起使用它，新开的工单会话直接使用；在工位会话里选的思考等级只固定那一个会话。",
       /** No level of the Agent's own: the Project default applies, and this is what it resolves to. */
@@ -8236,14 +8326,26 @@ export const zh = {
         done: "已完成",
         rejected: "已拒绝",
       } as Record<string, string>,
-      blockedOnly: "只看被阻塞",
+      show: "显示哪些工单",
+      shows: { all: "全部", blocked: "被阻塞", overdue: "已逾期", mine: "等你处理" } as Record<
+        string,
+        string
+      >,
+      noneShown: {
+        all: "没有工单",
+        blocked: "没有被阻塞的工单",
+        overdue: "没有逾期的工单",
+        mine: "没有等你处理的工单",
+      } as Record<string, string>,
+      waitsOn: (name: string): string => `等 ${name}`,
+      waitsForYou: "等你处理",
+      daysLate: (n: number): string => `逾期 ${n} 天`,
       create: "新建工单",
       createTitle: "新建工单",
       empty: "还没有工单",
-      emptyHint: "点右上角「新建工单」建一张并指定负责人，负责人的工位会话会接手处理。",
-      /** The "×" that puts the empty-board note away for good (the same sentence stays in the page's "?"). */
-      dismissHint: "知道了",
-      columnEmpty: "空",
+      emptyHint: "把一件事交给一位员工，写明做成什么样才算完成。",
+      /** The end of a long closed column: shows the rest of it. */
+      allClosed: (n: number): string => `全部 ${n} 个`,
       /** The create form's check on Create. */
       errTitle: "请填写工单标题。",
       ticketTitle: "标题",
@@ -8274,7 +8376,6 @@ export const zh = {
       blocked: "被阻塞",
       blockedReason: "阻塞原因",
       blockedBy: "等谁",
-      blockedTooltip: (reason: string, by: string): string => `被阻塞：${reason}（等 ${by}）`,
       unblock: "解除阻塞",
       unblockConfirm: (title: string): string => `解除「${title}」的阻塞？`,
       block: "标记阻塞",
@@ -8288,16 +8389,22 @@ export const zh = {
       addProgress: "追加进度",
       progressPlaceholder: "一句话记下进展…",
       children: "子工单",
-      childrenEmpty: "没有子工单",
       cost: "本单成本",
       rolledUpCost: "总成本",
       /** The card's muted parent line; the drawer names the parent in a labelled field instead. */
       parentLine: (title: string): string => `父工单：${title}`,
-      moveTitle: "移动工单",
-      moveConfirm: (title: string, column: string): string => `将「${title}」移到「${column}」？`,
+      movedTo: (title: string, column: string): string => `「${title}」已移到「${column}」`,
+      /** After an undo that came too late for somebody. */
+      undoneRunning: (title: string): string => `已撤销，但「${title}」已经有会话在处理`,
+      undoneTold: (names: string[]): string =>
+        `已撤销，但${names.join("、")}已经在巡检中看到了这次移动`,
+      rejectTitle: (title: string): string => `拒绝「${title}」？`,
+      reject: "拒绝",
+      open: "打开",
+      /** The opened ticket's column, a choice that moves it. */
+      columnLabel: "所在的列",
       rejectReason: "拒绝理由",
       rejectReasonHint: "一句话说明为什么拒绝，记入工单的结果",
-      moved: "工单已移动",
       invalid: "该工单无效：状态与所在列不符，或 id 重复",
       invalidFiles: "无法解析的工单文件",
       edit: "编辑字段",
@@ -8306,15 +8413,11 @@ export const zh = {
       detail: "工单详情",
       /** Header control of the detail dialog: back to the ticket this one was opened from (a parent, a child). */
       back: "返回",
-      dragHint: "拖到另一列即可移动",
       searchPlaceholder: "搜索标题或 id",
       /** A search or the blocked filter matching nothing on the whole board, and the way back. */
       noMatchFor: (query: string): string => `没有与「${query}」匹配的工单`,
-      noBlocked: "没有被阻塞的工单",
       clearSearch: "清除搜索",
       showAll: "显示全部工单",
-      searchNoMatch: "没有匹配的工单",
-      dropHere: "拖到这里",
       /** The board's sideways scroller, a tab stop while it overflows. */
       boardLabel: "工单看板",
       overdue: "已逾期",
@@ -8344,8 +8447,7 @@ export const zh = {
       noGoal: "还没有写目标",
       noAcceptance: "还没有写验收标准",
       noResult: "还没有结果",
-      moveTo: "移到…",
-      move: "移动",
+      moveTo: "移到",
       copyId: "复制工单 id",
       invalidTickets: "无效的工单",
     },
@@ -8822,6 +8924,7 @@ export const zh = {
       agent_employed: "该 Agent 仍是组织的员工：先在公司模式让其离任，再删除。",
       agent_folder_busy:
         "其他程序正占用该 Agent 目录中的文件，目录无法移走，未删除任何内容。关闭该程序后重试。",
+      ticket_changed: "工单在移动之后又有改动，没有撤销。",
       ticket_not_found: "该工单已不存在。",
       ticket_invalid: "该工单文件需要修复，修好前不接受改动。",
       ticket_session_failed: "无法发起工单会话。",

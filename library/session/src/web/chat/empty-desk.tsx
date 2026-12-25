@@ -111,9 +111,9 @@ function EmptyDesk({ org, employee }: { org: OrganizationSummary; employee: OrgE
             <GlideHighlight
               render={
                 <ItemGroup
+                  flush
                   aria-label={S.company.sessionList.deskTickets(employee.name)}
-                  // The words stand on the text's edge; the ground under the pointer reaches out.
-                  className="-mx-3 w-auto gap-1 self-stretch"
+                  className="gap-1"
                 />
               }
             >

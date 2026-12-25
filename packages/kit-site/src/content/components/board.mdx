@@ -1,0 +1,108 @@
+---
+title: Board
+description: Cards in columns, one column for each stage of a piece of work.
+descriptionZh: "分列的卡片，工作的每个阶段一列。"
+base: base
+component: true
+---
+
+<ComponentPreview name="board-demo" />
+
+A column's ground tells its flat cards apart, so a card needs no edge of its own. Drag one to another column, or open it with a click.
+
+## Installation
+
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
+
+## Usage
+
+```tsx showLineNumbers
+import {
+  Board,
+  BoardCard,
+  BoardCardFooter,
+  BoardCardTitle,
+  BoardColumn,
+  BoardColumnContent,
+  BoardColumnCount,
+  BoardColumnHeader,
+  BoardColumnTitle,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<Board>
+  <BoardColumn aria-label="In progress">
+    <BoardColumnHeader>
+      <BoardColumnTitle>In progress</BoardColumnTitle>
+      <BoardColumnCount>1</BoardColumnCount>
+    </BoardColumnHeader>
+    <BoardColumnContent>
+      <BoardCard>
+        <BoardCardTitle>Write the release notes</BoardCardTitle>
+        <BoardCardFooter>Mina</BoardCardFooter>
+      </BoardCard>
+    </BoardColumnContent>
+  </BoardColumn>
+</Board>
+```
+
+Give the board a height: each column scrolls by itself under its title. In a page, put it into a [PageFrameBleed](/docs/components/page-header), which scrolls sideways where the columns do not all fit.
+
+## Composition
+
+```text
+Board
+└── BoardColumn
+    ├── BoardColumnHeader
+    │   ├── BoardColumnTitle
+    │   └── BoardColumnCount
+    └── BoardColumnContent
+        └── BoardCard
+            ├── BoardCardTitle
+            ├── BoardCardNotice
+            ├── BoardCardDescription
+            └── BoardCardFooter
+                ├── BoardCardAsk
+                └── BoardCardMeta
+                    └── BoardCardFact
+```
+
+## What a card says
+
+A card says what differs from the others:
+
+- `BoardCardNotice` stands under the title of a card that is held up: an icon and the reason in words. The titles keep one height.
+- `BoardCardMeta` holds short facts. Only the one that asks for a hand is `urgent`.
+- `BoardCardAsk` stands in the owner's place when the card waits for the reader.
+
+Put such cards first in their column.
+
+## Dragging
+
+The board draws the places and `useDrag` moves the card. While a card is carried, set `drop="can"` on the columns that would take it and `drop="over"` on the one under the pointer. Offer the same move without a pointer too, in the card's menu or on the page it opens.
+
+## API Reference
+
+### Board
+
+Takes the props of a `div`, and fills the height it is given.
+
+### BoardColumn
+
+| Prop    | Type              | Default |
+| ------- | ----------------- | ------- |
+| `empty` | `boolean`         | `false` |
+| `drop`  | `"can" \| "over"` |         |
+
+An `empty` column is as wide as its title and has no ground until a card may be dropped on it. Leave `BoardColumnContent` out of it.
+
+### BoardCard
+
+A `button`. `render` changes the element. `useDrag` marks a carried card's place with `data-lifted`.
+
+### BoardCardFact
+
+| Prop     | Type      | Default |
+| -------- | --------- | ------- |
+| `urgent` | `boolean` | `false` |

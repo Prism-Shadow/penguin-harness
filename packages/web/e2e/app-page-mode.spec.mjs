@@ -42,9 +42,12 @@ function watch() {
 const both = (...looks) => looks.map((look) => `window ${look}, page ${look}`);
 const looks = (page) => page.evaluate(() => window.__looks);
 const app = (page) => page.locator("iframe").filter({ visible: true });
+/** The app's page itself is drawn: the Project has no image model, which is what the page says. */
+const content = (page) =>
+  app(page).contentFrame().getByRole("button", { name: "选择图像模型", exact: true });
 
 async function ready(page) {
-  await expect(app(page).contentFrame().locator("#prompt")).toBeVisible({ timeout: 60_000 });
+  await expect(content(page)).toBeVisible({ timeout: 60_000 });
   await expect.poll(() => looks(page), { timeout: 30_000 }).toEqual(both("light"));
 }
 
@@ -143,7 +146,7 @@ test("an app opened during the switch has the window's look when it is seen", as
   await expect(tile).toBeVisible({ timeout: 60_000 });
   await tile.click();
   await page.emulateMedia({ colorScheme: "dark" });
-  await expect(app(page).contentFrame().locator("#prompt")).toBeVisible({ timeout: 60_000 });
+  await expect(content(page)).toBeVisible({ timeout: 60_000 });
   await page.waitForTimeout(1500);
   const all = await looks(page);
   expect(all.at(-1)).toBe(both("dark")[0]);

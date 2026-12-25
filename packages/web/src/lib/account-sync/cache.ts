@@ -33,39 +33,6 @@ function noteWrite(key: string): void {
   for (const listener of [...writeListeners]) listener(key);
 }
 
-/** A cached value, read and written without being reported: for what came from the account. */
-export function rawGet(key: string): string | null {
-  try {
-    return localStorage.getItem(key);
-  } catch {
-    return null;
-  }
-}
-
-export function rawSet(key: string, value: string | null): void {
-  try {
-    if (value === null) localStorage.removeItem(key);
-    else localStorage.setItem(key, value);
-  } catch {
-    // Quota or blocked site data: the cache misses this value and the next sign-in tries again.
-  }
-}
-
-/** Every cached key and its value. */
-export function cacheEntries(): Map<string, string> {
-  const out = new Map<string, string>();
-  try {
-    for (let i = 0; i < localStorage.length; i += 1) {
-      const key = localStorage.key(i);
-      const value = key === null ? null : localStorage.getItem(key);
-      if (key !== null && value !== null) out.set(key, value);
-    }
-  } catch {
-    // Unreadable store: nothing cached.
-  }
-  return out;
-}
-
 /**
  * Writes (or, with null, removes) a cached preference as a user edit. The storage call is made
  * as it is — a full quota or blocked site data throws to the caller, which already decides what

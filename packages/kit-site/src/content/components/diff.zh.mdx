@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:2f5e366518e6 */}
+{/* en: sha256:ddbded4ebf54 */}
 
 <ComponentPreview
   name="diff-demo"
@@ -50,7 +50,8 @@ Diff
 │   ├── DiffTitle
 │   ├── DiffStat
 │   └── DiffActions
-└── DiffContent
+├── DiffContent
+└── DiffFooter
 ```
 
 ## 示例 \{#examples\}
@@ -82,6 +83,17 @@ Diff
   previewClassName="h-auto"
 />
 
+### 逐字符 \{#exact\}
+
+需要人批准的改动，设置 `exact`：每个行尾都算数，回车符留在它那一行，只有一边有的末尾换行显示为单独一行。`context={Infinity}` 不折叠任何内容。
+
+用 `rows` 限制可见的行数，并在 `DiffFooter` 里写明还剩多少。`renderText` 用来画出看不见的字符。
+
+<ComponentPreview
+  name="diff-exact"
+  previewClassName="h-auto"
+/>
+
 ### 统计 \{#stat\}
 
 在 `Diff` 里，`DiffStat` 会替你统计行数。在别处（比如文件列表里），传入 `added` 和 `removed`。
@@ -109,7 +121,8 @@ Diff
 | `after` | `string` | - | 新文本。 |
 | `patch` | `string` | - | 一个 unified 补丁，按原样显示，代替 `before` 和 `after`。 |
 | `language` | `string` | - | [Code Block 支持的语言](/docs/components/code-block#languages)之一。不设时为纯文本。 |
-| `context` | `number` | `3` | 每处改动周围保留的未改动行数。 |
+| `context` | `number` | `3` | 每处改动周围保留的未改动行数。`Infinity` 表示不折叠。 |
+| `exact` | `boolean` | `false` | 每个行尾都算数，每个字符保持原样。 |
 
 改动超过 1,000 行时，第一处和最后一处改动之间的内容都显示为先删除、后新增。
 
@@ -138,3 +151,9 @@ Diff
 | ------ | ------------------------ | ----------- | ------------------------------------------------------------- |
 | `view` | `"unified" \| "split"` | `"unified"` | 单栏，或新旧并排。 |
 | `wrap` | `boolean` | `false` | 长行换行。左右对比视图总是换行。 |
+| `rows` | `number` | - | 可见的行数，其余的滚动查看。 |
+| `renderText` | `(line: string, from: number, to: number) => ReactNode` | - | 画出一行里从 `from` 到 `to` 的字符。 |
+
+### DiffFooter \{#difffooter\}
+
+代码行下方的一行，写明还有多少看不见，并放上显示它的按钮。

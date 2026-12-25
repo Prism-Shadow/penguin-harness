@@ -18,10 +18,8 @@ export {
   draftKey,
   loadDraft,
   saveDraft,
-  storedDraft,
 } from "./draft-cache";
 export { onPageLeave } from "./on-page-leave";
-export { afterEdit } from "./sent-draft";
 export type { DraftCache, DraftStorage } from "./draft-cache";
 export { hasUnsentDraft, prepareNewChatDraft } from "./new-chat";
 export { dispatchChatDefaultsChanged } from "./chat-defaults-event";

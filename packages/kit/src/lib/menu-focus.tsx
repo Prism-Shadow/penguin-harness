@@ -1,8 +1,9 @@
 import * as React from "react"
 import type { Menu } from "@base-ui/react/menu"
 import { isApplePlatform } from "./hotkey"
+import { entryOf } from "./menu-hotkey"
 import { useMenuLeft } from "./page-overlays"
-import { dropHeldKey, giveFocus, mouseInHand, origins, standOf, type Stand } from "./return-focus"
+import { dropHeldKey, fadesOut, giveFocus, mouseInHand, origins, standOf, type Stand } from "./return-focus"
 
 type Place = Menu.Popup.Props["finalFocus"]
 
@@ -19,6 +20,9 @@ const BACKDROP = '[role="presentation"][data-base-ui-inert]'
  * From the moment a menu is open the keys are its own, though it has the focus only a frame later,
  * more on a busy machine: until then the message box would get the letter. A key held since before it
  * opened, such as the one that opened it, is nobody's: the next press is the first that counts.
+ *
+ * An entry that deletes takes no key that was pressed before the menu was drawn, whoever has the focus
+ * by the time the key arrives: nobody had seen what it would do.
  *
  * `fromKey`: a key opened it, so it stands on its first entry. Base UI does that only for the keys
  * of a menu's own button.
@@ -45,6 +49,7 @@ function MenuPopup({
     pressed.current = false
     if (!open) {
       dropHeldKey()
+      fadesOut(popup)
       let closing = true
       // After the commit: in it, Base UI's list puts the focus on the entry that was pressed.
       queueMicrotask(() => {
@@ -64,6 +69,8 @@ function MenuPopup({
     note(document.activeElement)
     const from = document.activeElement
     const focus = (event: FocusEvent) => note(event.target as Element)
+    let drawnAt = Infinity
+    const drawn = requestAnimationFrame((now) => (drawnAt = now))
     const early = (event: KeyboardEvent) => {
       const { key, code, shiftKey } = event
       if (!event.repeat) pressed.current = true
@@ -74,6 +81,12 @@ function MenuPopup({
       }
       const menu = id === undefined ? null : document.getElementById(id)
       const at = event.target as Element
+      const isBlind = event.timeStamp < drawnAt && !event.metaKey && !event.ctrlKey && !event.altKey
+      if (isBlind && menu && entryOf(menu, event)?.dataset.variant === "destructive") {
+        event.preventDefault()
+        event.stopPropagation()
+        return
+      }
       // The focus has gone somewhere since: into this menu, or where something has put it.
       if (at.closest(OPEN_MENU) || !(at === from || at === document.body || at.closest(IN_MENU))) return
       // 229 is the first letter of a word that is about to be composed: the input method has it.
@@ -101,6 +114,7 @@ function MenuPopup({
     document.addEventListener("pointerdown", press, true)
     document.addEventListener("keydown", early, true)
     return () => {
+      cancelAnimationFrame(drawn)
       document.removeEventListener("focusin", focus)
       document.removeEventListener("pointerdown", press, true)
       document.removeEventListener("keydown", early, true)

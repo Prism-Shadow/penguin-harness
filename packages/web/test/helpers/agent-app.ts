@@ -393,6 +393,8 @@ export function agentServer(
     market?: unknown;
     /** Scheduled tasks the Agent already has, on a machine when one is named (this server's otherwise). */
     schedules?: Array<{ machineId?: string; item: ScheduleItem }>;
+    /** Whether the servers know days of the week in a schedule (by default: yes). */
+    schedulesKnowDays?: boolean;
     /** List {@link OTHER_PROJECT_ID} beside the Agent's Project. */
     otherProject?: boolean;
     /** Saved messaging bindings, per conversation, on a machine when one is named. */
@@ -1419,7 +1421,11 @@ export function agentServer(
         setSchedulesOn(request.machine, [...schedulesOn(request.machine), item]);
         return json(item);
       }
-      return json({ schedules: schedulesOn(request.machine), invalidFiles: [] });
+      return json({
+        schedules: schedulesOn(request.machine),
+        invalidFiles: [],
+        ...(options.schedulesKnowDays === false ? {} : { knowsDays: true }),
+      });
     }
     if (path.startsWith(`${AGENT_PATH}/schedules/`) && method === "PUT") {
       const name = decodeURIComponent(path.slice(`${AGENT_PATH}/schedules/`.length));
