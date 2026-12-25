@@ -304,7 +304,7 @@ describe("pages that draw with the component kit", { timeout: 30_000 }, () => {
       "ui/index.html": HTML,
       "ui/app.tsx": KIT_PAGE,
       "ui/more/page.tsx":
-        'import { XIcon } from "lucide-react";\nexport const close = <XIcon />;\n',
+        'import { XIcon } from "lucide-react";\nexport const close = <XIcon className="rotate-45" />;\n',
     });
     expect((await reload(owner, "orders")).error).toBeNull();
   }, 30_000);
@@ -357,6 +357,8 @@ describe("pages that draw with the component kit", { timeout: 30_000 }, () => {
     expect(text).toContain(".max-w-3xl");
     expect(text).toContain(".md\\:w-64");
     expect(text).toContain("var(--quiet)");
+    // Only a file in a folder below names this one.
+    expect(text).toContain(".rotate-45");
     const order = [".flex", ".w-1\\/2", ".sm\\:w-full", ".md\\:w-64", ".\\32 xl\\:w-96"].map(
       (name) => text.indexOf(name),
     );
