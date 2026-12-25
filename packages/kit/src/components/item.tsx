@@ -13,10 +13,7 @@ import { part } from "../lib/part"
 /** True inside an ItemGroup, whose role="list" needs its Items to be list items. */
 const ItemGroupContext = React.createContext(false)
 
-/**
- * A list of Items. `flush` is for a list without a frame under a heading or a text: the rows' words
- * and icons stand on that edge, and the ground under the pointer reaches out past it.
- */
+/** A list of Items. `flush`: with no frame, its icons and words stand on the edge of the heading above. */
 function ItemGroup({
   className,
   flush = false,
