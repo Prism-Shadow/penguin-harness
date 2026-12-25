@@ -62,8 +62,8 @@ export interface AtlasResult {
 const LINE_LIMIT = { zh: 30, en: 80 } as const;
 /** In columns of a tree; a Chinese character takes two. */
 const NOTE_LIMIT = { wide: 36, other: 24 } as const;
-/** In columns too: a word on a tile. */
-const SHORT_LIMIT = { zh: 12, en: 16 } as const;
+/** In columns too: a capability's phrase, on one row of its tile. */
+const PHRASE_LIMIT = { zh: 30, en: 34 } as const;
 /** In characters: a caution or a step of `begin`, one sentence in the detail panel. */
 const SENTENCE_LIMIT = { zh: 45, en: 120 } as const;
 const MOST_STEPS = 3;
@@ -488,10 +488,10 @@ function checkShape(
         errors.push(
           `${id}: the ${language} line has ${length} characters, not 1 to ${LINE_LIMIT[language]}`,
         );
-      const short = columns(node.short?.[language] ?? "");
-      if (short > SHORT_LIMIT[language])
+      const width = columns(node.line[language]);
+      if (node.kind === "capability" && width > PHRASE_LIMIT[language])
         errors.push(
-          `${id}: the ${language} \`short\` takes ${short} columns, and a tile has room for ${SHORT_LIMIT[language]}`,
+          `${id}: the ${language} line takes ${width} columns, and a tile has room for ${PHRASE_LIMIT[language]}`,
         );
       const sentences = [
         ...(node.caution ? [["caution", node.caution] as const] : []),

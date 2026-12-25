@@ -26,16 +26,12 @@ function summary(node: MapNode): NodeSummary {
   return rest;
 }
 
-/**
- * On the world level: a region, or a node whose whole chain of parents is and that has weight 1 or
- * stands on a tile (`short`).
- */
+/** On the world level: a region, or a node of weight 1 whose whole chain of parents is on it. */
 export function worldNodes(nodes: readonly MapNode[]): MapNode[] {
   const byId = new Map(nodes.map((node) => [node.id, node]));
   const onWorld = (node: MapNode | undefined): boolean =>
     node !== undefined &&
-    (node.parent === null ||
-      ((node.weight === 1 || node.short !== undefined) && onWorld(byId.get(node.parent))));
+    (node.parent === null || (node.weight === 1 && onWorld(byId.get(node.parent))));
   return nodes.filter(onWorld);
 }
 

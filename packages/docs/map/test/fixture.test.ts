@@ -15,12 +15,10 @@ describe("splitting an atlas for the page", () => {
     );
   });
 
-  it("puts the parts a tile shows on the first screen, and no deeper level besides", () => {
-    const deeper = (nodes: readonly NodeSummary[]) =>
-      nodes.filter((node) => node.weight > 1).map((node) => node.id);
-    const tiled = fixtureAtlas.nodes.filter((node) => node.kind === "part" && node.short);
-    expect(deeper(world.nodes)).toEqual(deeper(tiled));
-    expect(deeper(world.nodes)).not.toHaveLength(0);
+  it("leaves the deeper levels to the chunks that follow", () => {
+    const deeper = (nodes: readonly NodeSummary[]) => nodes.filter((node) => node.weight > 1);
+    expect(deeper(world.nodes)).toEqual([]);
+    expect(deeper(index.nodes)).not.toHaveLength(0);
   });
 
   it("keeps the detail texts out of the first screen", () => {
