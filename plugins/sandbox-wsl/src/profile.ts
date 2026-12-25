@@ -127,7 +127,7 @@ export function bwrapArgs(policy: SandboxPolicy, host: ProfileHost): string[] {
     args.push("--tmpfs", MOUNT_ROOT);
     if (host.exposeWindowsDrives) {
       for (const d of host.drives)
-        args.push("--ro-bind", `${MOUNT_ROOT}/${d}`, `${MOUNT_ROOT}/${d}`);
+        args.push("--ro-bind-try", `${MOUNT_ROOT}/${d}`, `${MOUNT_ROOT}/${d}`);
     }
     args.push(policy.mode === "workspace-write" ? "--bind" : "--ro-bind", workspace, workspace);
     // The policy's further writable roots (the Session's scratchpad), where the distro can
