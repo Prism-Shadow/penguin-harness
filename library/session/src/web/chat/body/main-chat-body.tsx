@@ -51,7 +51,7 @@ import { releaseSessionCache } from "../../lib/session-cache-release";
 import type { MainChatView } from "./main-chat-view";
 import { PaneState } from "./transcript-parts";
 import { Arrival } from "../arrival";
-import { EmptyChatBrand } from "../start-brand";
+import { EmptyChat } from "../empty-desk";
 import { ComposerFooter } from "./composer-footer";
 
 /** The scroll-up backfill while the conversation's machine is out of reach. */
@@ -356,7 +356,7 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                           {showCopy && copy.length === 0 ? (
                             <OfflineHistoryNote copy={{ items: copy }} />
                           ) : emptyChat ? (
-                            <EmptyChatBrand />
+                            <EmptyChat session={selected} />
                           ) : (
                             // An organization's conversation cites the organization's files
                             // by path; they read as capsules, as they do in its channels, and a

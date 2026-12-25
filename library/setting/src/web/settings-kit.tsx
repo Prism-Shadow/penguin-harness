@@ -74,6 +74,7 @@ import {
   ItemContent,
   ItemDescription,
   ItemMedia,
+  ItemNext,
   ItemTitle,
   Progress,
   ProgressLabel,
@@ -1428,9 +1429,11 @@ export function rowDescribedBy(
 const BESIDE_TEXT = [
   "@md:not-has-[>:is([data-slot=segmented],[data-field])]:max-w-[calc(100cqi-11rem-var(--spacing)*22)]",
   "@lg:has-[>[data-field]]:max-w-[calc(100cqi-11rem-var(--spacing)*22)]",
-  "@max-lg:has-[>[data-field]]:ms-[calc(var(--spacing)*11)]",
-  "@max-lg:has-[>[data-field]]:max-w-[calc(100%-var(--spacing)*11)] @max-lg:has-[>[data-field]]:basis-full",
+  "@max-lg:has-[>[data-field]]:basis-full",
 ].join(" ");
+/** Under the text of a row with a tile, a typed field starts where the text does. */
+const UNDER_TEXT =
+  "@max-lg:has-[>[data-field]]:ms-[calc(var(--spacing)*11)] @max-lg:has-[>[data-field]]:max-w-[calc(100%-var(--spacing)*11)]";
 
 export function SettingsRow({
   rowId: givenRowId,
@@ -1520,14 +1523,16 @@ export function SettingsRow({
           <p
             id={ids.error}
             role="alert"
-            className="text-xs text-balance text-destructive break-keep"
+            className="scroll-my-6 text-xs text-balance text-destructive break-keep"
           >
             {error}
           </p>
         )}
       </ItemContent>
       {control !== undefined && control !== null && (
-        <ItemActions className={BESIDE_TEXT}>{control}</ItemActions>
+        <ItemActions className={cn(BESIDE_TEXT, (icon ?? media) !== undefined && UNDER_TEXT)}>
+          {control}
+        </ItemActions>
       )}
     </Item>
   );
@@ -1660,6 +1665,7 @@ export function SettingsSelectRow<T extends string>({
  * A row that opens a sub-page or another screen (`to`, an address in the app). The whole row is the
  * link; at its end a value or a count, then the button-shaped "Configure" (`action` names another
  * verb), so it reads as the reference's row button while one press anywhere on the row opens it.
+ * With `chevron` it ends in an arrow instead: on a page of many such rows a button in each is noise.
  */
 export function SettingsLinkRow({
   icon,
@@ -1667,6 +1673,7 @@ export function SettingsLinkRow({
   to,
   value,
   action,
+  chevron = false,
   media,
   description,
   anchor,
@@ -1678,6 +1685,8 @@ export function SettingsLinkRow({
   value?: ReactNode;
   /** The button's word; "Configure" when omitted. */
   action?: string;
+  /** An arrow in place of the button. */
+  chevron?: boolean;
   media?: ReactNode;
   description?: ReactNode;
   anchor?: string;
@@ -1698,12 +1707,16 @@ export function SettingsLinkRow({
         </ItemTitle>
         {shown(description) && <ItemDescription>{description}</ItemDescription>}
       </ItemContent>
-      <ItemActions>
-        {shown(value) && <span className="text-sm text-muted-foreground">{value}</span>}
-        <span aria-hidden className={buttonVariants({ variant: "secondary", size: "sm" })}>
-          {action ?? S.settingsPage.configure}
-        </span>
-      </ItemActions>
+      {chevron ? (
+        <ItemNext>{value}</ItemNext>
+      ) : (
+        <ItemActions>
+          {shown(value) && <span className="text-sm text-muted-foreground">{value}</span>}
+          <span aria-hidden className={buttonVariants({ variant: "secondary", size: "sm" })}>
+            {action ?? S.settingsPage.configure}
+          </span>
+        </ItemActions>
+      )}
     </Item>
   );
 }

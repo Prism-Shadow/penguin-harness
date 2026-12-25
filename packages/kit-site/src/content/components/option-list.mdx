@@ -1,0 +1,75 @@
+---
+title: Option List
+description: Answers to pick from, one to a full-width row, in a card that asks something.
+descriptionZh: "可选的答案，每行一个，占满卡片宽度，用在提问的卡片里。"
+base: base
+component: true
+---
+
+<ComponentPreview name="option-list-demo" />
+
+A press picks at once, and the arrow keys only move between the rows, so nothing is sent on the way through the list. In a form, use [Radio Group](/docs/components/radio-group) or [Checkbox](/docs/components/checkbox); for several questions in a row, [Questionnaire](/docs/components/questionnaire).
+
+## Installation
+
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
+
+## Usage
+
+```tsx showLineNumbers
+import {
+  OptionList,
+  OptionListDescription,
+  OptionListItem,
+  OptionListTitle,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<OptionList aria-label="Store" onValueChange={(value) => console.log(value)}>
+  <OptionListItem value="file">
+    <OptionListTitle>One file</OptionListTitle>
+    <OptionListDescription>No server to run.</OptionListDescription>
+  </OptionListItem>
+</OptionList>
+```
+
+## Composition
+
+```text
+OptionList
+└── OptionListItem
+    ├── OptionListTitle
+    └── OptionListDescription
+```
+
+Put it straight into a [Card](/docs/components/card) after the header, without `CardContent`: the rows reach the card’s edges. It also closes the space under itself, at the end of a card as before a `CardFooter`.
+
+## Multiple
+
+With `multiple`, a press adds or takes away an answer. End the card with the one button that uses them.
+
+<ComponentPreview name="option-list-multiple" />
+
+## API Reference
+
+### OptionList
+
+| Prop            | Type                                  | Default | Description                                    |
+| --------------- | ------------------------------------- | ------- | ---------------------------------------------- |
+| `value`         | `readonly string[]`                   | -       | The picked answers; one at most by default.    |
+| `defaultValue`  | `readonly string[]`                   | -       | The answers picked at first.                   |
+| `onValueChange` | `(value: string[]) => void`           | -       | Called at each press.                          |
+| `multiple`      | `boolean`                             | `false` | Several answers can be picked.                 |
+| `disabled`      | `boolean`                             | `false` | The question is closed; its answer stays clear. |
+
+### OptionListItem
+
+| Prop    | Type              | Default | Description                                                   |
+| ------- | ----------------- | ------- | ------------------------------------------------------------- |
+| `value` | `string`          | -       | The answer.                                                   |
+| `icon`  | `React.ReactNode` | -       | Takes the mark’s place on a row such as “Other…”.              |
+
+### OptionListTitle, OptionListDescription
+
+Each accepts the props of a `<span>`.

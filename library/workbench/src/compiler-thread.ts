@@ -15,6 +15,7 @@ import { existsSync } from "node:fs";
 import { Worker } from "node:worker_threads";
 import type { IfaceTable } from "@prismshadow/penguin-core/kernel";
 import type { BuildJob, BuildOutput, buildWorkbench } from "./build.js";
+import type { HintsJob } from "./page-hints.js";
 import { UI_RUNTIME_DIR, type WebFiles } from "./ui-runtime.js";
 
 /** The thread's file, beside the server's bundle or in a push's assets. */
@@ -29,11 +30,15 @@ export interface ThreadData {
 }
 /** What the thread is sent: what it compiles with, once, then one job at a time, or to get ready for one. */
 export type ThreadOrder =
-  { data: ThreadData } | { id: number; job: ThreadJob } | { nodeTypes: string | null };
+  | { data: ThreadData }
+  | { id: number; job: ThreadJob }
+  | { id: number; hints: HintsJob }
+  | { nodeTypes: string | null }
+  | { pageTypes: { dir: string; web: WebFiles; kit: boolean } };
 export type ThreadAnswer =
   | { ready: true }
   | { taken: number }
-  | { id: number; output: BuildOutput }
+  | { id: number; output: BuildOutput | string[] }
   | { id: number; error: string };
 
 /** The thread did not come up: nothing was compiled, and another way may still. */
@@ -46,6 +51,8 @@ const IDLE_MS = 60_000;
  * busy machine, so that only one that never ends reaches it.
  */
 const LIMIT_MS = 5 * 60_000;
+/** Looking for hints, which nobody waits for, may keep the next compile waiting no longer. */
+const HINTS_LIMIT_MS = 20_000;
 /** The limit is counted in steps, so that a machine that slept in between does not use it up. */
 const LIMIT_STEPS = 60;
 
@@ -108,8 +115,12 @@ interface Waiting {
   taken: boolean;
   /** How many threads it was given to. */
   given: number;
-  job: ThreadJob;
-  resolve(output: BuildOutput): void;
+  limitMs: number;
+  /** What is said when it took longer. */
+  late: string;
+  /** What it is sent, asked for when its turn comes. */
+  order(): { job: ThreadJob } | { hints: HintsJob };
+  resolve(output: BuildOutput | string[]): void;
   reject(err: Error): void;
 }
 
@@ -126,6 +137,8 @@ export class CompilerThread {
   private readonly jobs: Waiting[] = [];
   private idle: NodeJS.Timeout | null = null;
   private limit: NodeJS.Timeout | null = null;
+  /** Whether the thread was asked for something that takes the compiler and its declarations. */
+  private warmed = false;
   private next = 0;
   private closed = false;
   private readonly idleMs: number;
@@ -144,23 +157,69 @@ export class CompilerThread {
   }
 
   run(job: ThreadJob): Promise<BuildOutput> {
+    return this.ask(
+      this.limitMs,
+      `compiling took longer than ${Math.round(this.limitMs / 60_000)} minutes and was stopped; reload to try again`,
+      () => ({ job: { ...job, web: pageRuntimeOf(job.web) } }),
+    );
+  }
+
+  /** What a page just built makes by hand that the kit has (./page-hints.ts). */
+  hints(hints: HintsJob): Promise<string[]> {
+    const limitMs = Math.min(this.limitMs, HINTS_LIMIT_MS);
+    return this.ask(limitMs, `looking for them took longer than ${limitMs / 1000} seconds`, () => ({
+      hints,
+    }));
+  }
+
+  private ask<T extends BuildOutput | string[]>(
+    limitMs: number,
+    late: string,
+    order: Waiting["order"],
+  ): Promise<T> {
     if (this.closed) return Promise.reject(new Error("the server is stopping"));
-    return new Promise((resolve, reject) => {
-      this.jobs.push({ id: this.next++, taken: false, given: 0, job, resolve, reject });
+    return new Promise<T>((resolve, reject) => {
+      this.jobs.push({
+        id: this.next++,
+        taken: false,
+        given: 0,
+        limitMs,
+        late,
+        order,
+        resolve: resolve as Waiting["resolve"],
+        reject,
+      });
       if (this.jobs.length === 1) this.begin();
     });
   }
 
   /** Has a thread ready for a job that is likely to come: it ends like one that has done its last. */
   warm(nodeTypes: string | null): void {
-    if (this.closed || this.worker !== null) return;
+    if (this.closed || this.warmed) return;
     try {
-      this.worker = this.start();
+      this.worker ??= this.start();
+      this.warmed = true;
       this.worker.post({ nodeTypes });
       this.begin();
     } catch {
       // The job will find out, and say so.
       this.stop();
+    }
+  }
+
+  /**
+   * Has the page runtime's declarations written into a workbench's folder, after the jobs before it;
+   * the component kit's with them for pages that draw with it.
+   */
+  givePageTypes(dir: string, web: WebFiles, kit: boolean): void {
+    if (this.closed) return;
+    try {
+      this.worker ??= this.start();
+      this.worker.post({ pageTypes: { dir, web: pageRuntimeOf(web), kit } });
+      if (this.jobs.length === 0) this.begin();
+    } catch {
+      // The next compile writes them.
+      if (this.jobs.length === 0) this.stop();
     }
   }
 
@@ -181,11 +240,14 @@ export class CompilerThread {
       this.idle.unref();
       return;
     }
-    const { id, job } = first;
+    const { id, order, limitMs, late } = first;
     first.given++;
     try {
       this.worker ??= this.start();
-      this.worker.post({ id, job: { ...job, web: pageRuntimeOf(job.web) } });
+      const sent = order();
+      // Looking for hints needs no compiler: the next app still wants it got ready.
+      if ("job" in sent) this.warmed = true;
+      this.worker.post({ id, ...sent });
     } catch (err) {
       this.stop();
       this.unavailable(err instanceof Error ? err.message : String(err));
@@ -195,12 +257,8 @@ export class CompilerThread {
     this.limit = setInterval(() => {
       if (++steps < LIMIT_STEPS) return;
       this.stop();
-      this.finish()?.reject(
-        new Error(
-          `compiling took longer than ${Math.round(this.limitMs / 60_000)} minutes and was stopped; reload to try again`,
-        ),
-      );
-    }, this.limitMs / LIMIT_STEPS);
+      this.finish()?.reject(new Error(late));
+    }, limitMs / LIMIT_STEPS);
     this.limit.unref();
   }
 
@@ -264,6 +322,7 @@ export class CompilerThread {
     clearInterval(this.limit ?? undefined);
     const { worker } = this;
     this.worker = null;
+    this.warmed = false;
     worker?.end();
   }
 

@@ -122,6 +122,11 @@ export function requestBalance(projectId: string, provider: string, force = fals
   return call;
 }
 
+/** One group's balance as last read, for a press that asked for it. */
+export function readBalance(projectId: string, provider: string): BalanceState | undefined {
+  return readingsStore.getState().readings[readingKey(projectId, provider)];
+}
+
 /** Reactive read of one group's balance; undefined until something asked for it. */
 export function useBalance(projectId: string | null, provider: string): BalanceState | undefined {
   return useStore(readingsStore, (s) =>

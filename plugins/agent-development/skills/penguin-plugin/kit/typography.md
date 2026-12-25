@@ -23,7 +23,7 @@ import {
 
 ### Typography
 
-`Typography` gives the plain HTML inside it the styles on this page. A class on a child still wins, and kit components keep their own look. [Markdown](markdown.md) renders into it.
+`Typography` gives the plain HTML inside it the styles on this page. A class on a child still wins, and kit components keep their own look. Anything else that draws itself, such as a card in a reply, goes into an element with the class `not-prose`. [Markdown](markdown.md) renders into it.
 
 Use `size="sm"` for a chat message.
 

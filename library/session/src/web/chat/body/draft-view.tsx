@@ -1351,7 +1351,7 @@ export function DraftView({
         </AlertDescription>
         {currentProject?.role === "owner" && (
           <AlertAction>
-            <Button type="button" size="xs" onClick={requestDefaultModels}>
+            <Button type="button" size="xs" variant="outline" onClick={requestDefaultModels}>
               {S.defaultModels.composerAction}
             </Button>
           </AlertAction>

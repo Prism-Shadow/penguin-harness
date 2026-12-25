@@ -71,6 +71,12 @@ function wrappers(): [name: string, fn: AnyFn][] {
 
 /** Dummy arguments: ids everywhere; a wrapper reading a field off one gets `undefined`, which its path tolerates. */
 const ARGS = ["a", "b", "c", "d", "e", "f"];
+/** What a message is sent with names the draft it leaves, as the query of its address. */
+const SEND_ARGS: Readonly<Record<string, readonly string[]>> = {
+  "endpoints:postTask": ["a", "b", "?draft=c"],
+  "endpoints:postSteer": ["a", "b", "?draft=c"],
+  "endpoints:sendOrgChannelMessage": ["a", "b", "c", "d", "?draft=e"],
+};
 
 describe("the mocked API", () => {
   // One fresh store per wrapper rebuilds every fixture, the Self-evolution transcript and the
@@ -83,7 +89,7 @@ describe("the mocked API", () => {
       resetStore({ lang: "en", signedIn: true });
       let result: unknown;
       try {
-        result = await fn(...ARGS);
+        result = await fn(...(SEND_ARGS[name] ?? ARGS));
       } catch (error) {
         if (error instanceof ApiError) {
           if (error.code === UNMOCKED) gaps.push(name);

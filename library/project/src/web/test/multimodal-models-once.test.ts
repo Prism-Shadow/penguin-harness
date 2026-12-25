@@ -3,7 +3,7 @@
  * The Project's Multimodal models page while nothing can serve its rows.
  *
  * - Every row says there is no model; what to do about it, and the way to the Models page, is said
- *   once over all of them.
+ *   once over all of them. The dialog of the Models page itself says it without the way there.
  * - A tool of another plugin has that plugin's own icon.
  * - A row a model can serve has its picker instead, and with every row served the notice is gone.
  */
@@ -20,6 +20,7 @@ import {
   ProjectProvider,
   SessionsProvider,
 } from "@prismshadow/penguin-web/internal";
+import { ProjectDefaultModelsDialog } from "@prismshadow/penguin-library-model/web/models/default-models";
 import { MultimodalModelsSection } from "../projects/project-dialogs/multimodal-models-section";
 import { apiError, json, stubFetch } from "@prismshadow/penguin-web/test-helpers/fetch";
 import { ADMIN_ME } from "@prismshadow/penguin-web/test-helpers/admin-settings";
@@ -47,7 +48,22 @@ const bindings = (served: string[]) =>
     candidates: served.includes(key) ? [PAINTER] : [],
   }));
 
-async function open(served: string[], more: (typeof READER)[] = []) {
+const section = () => h(MultimodalModelsSection, { projectId: "p1", owner: true });
+const dialog = (onModelsPage: boolean) =>
+  h(ProjectDefaultModelsDialog, {
+    projectId: "p1",
+    userId: null,
+    owner: true,
+    open: true,
+    onClose: () => {},
+    onOpenModels: () => {},
+    onModelsPage,
+  });
+
+async function open(
+  served: string[],
+  { shown = section(), more = [] }: { shown?: ReturnType<typeof h>; more?: (typeof READER)[] } = {},
+) {
   stubFetch(({ path }) => {
     if (path === "/api/me") return json(ADMIN_ME);
     if (path === "/api/projects") return json({ projects: [PROJECT] });
@@ -64,7 +80,7 @@ async function open(served: string[], more: (typeof READER)[] = []) {
       });
     return apiError(404, "not_found");
   });
-  const page = h(MemoryRouter, null, h(MultimodalModelsSection, { projectId: "p1", owner: true }));
+  const page = h(MemoryRouter, null, shown);
   await mount(
     h(
       LocaleProvider,
@@ -104,8 +120,17 @@ describe("the Multimodal models page", () => {
     expect(times(en.defaultModels.none)).toBe(8);
   });
 
+  it.each([
+    ["with the way to the Models page", false],
+    ["without it over that page itself", true],
+  ])("says it in the default models dialog too, %s", async (_, onModelsPage) => {
+    await open(["t2i"], { shown: dialog(onModelsPage) });
+    expect(times(en.defaultModels.missing)).toBe(1);
+    expect(hasButton(en.defaultModels.missingAction)).toBe(!onModelsPage);
+  });
+
   it("marks another plugin's tool with that plugin's own icon", async () => {
-    await open([], [READER]);
+    await open([], { more: [READER] });
     const row = [...document.querySelectorAll('[data-slot="item"]')].find((item) =>
       item.textContent!.includes("Row ocr"),
     )!;
