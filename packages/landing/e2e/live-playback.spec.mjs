@@ -181,6 +181,7 @@ test("opens the installed workbenches without navigating away from the homepage"
       await expect
         .poll(() => image.evaluate((el) => el.complete && el.naturalWidth))
         .toBeGreaterThan(0);
+      await expect(image).toBeVisible();
       const prompt = workbench.getByRole("textbox", { name: "Describe the image" });
       await expect(prompt).toHaveValue("Penguin app icon");
       await prompt.fill("A lighthouse at dusk");
@@ -196,6 +197,14 @@ test("opens the installed workbenches without navigating away from the homepage"
         "border-radius",
         "0px",
       );
+      // And the page's own classes: the message box stands at the foot of a page of full height.
+      await expect
+        .poll(() =>
+          workbench
+            .locator('[data-slot="prompt-input"]')
+            .evaluate((box) => window.innerHeight - box.getBoundingClientRect().bottom),
+        )
+        .toBeLessThan(48);
     }
     await expect(page.getByRole("button", { name: "Play demo", exact: true })).toBeVisible();
     await catalog.click();
