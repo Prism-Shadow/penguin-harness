@@ -8,10 +8,8 @@ import { cn } from "../lib/utils"
 // How much of the end a middle cut keeps: the last path segment (from the last `/` or `\`), or a
 // number of characters. With no `tail`, a string with a separator keeps its last segment and any
 // other string keeps its last 6 characters (enough to tell two IDs apart).
-/**
- * A text as [start, end] for a middle cut: the end is the last path segment or `tail` characters;
- * by default the segment, or the last 6 characters where there is no separator.
- */
+// A text as [start, end] for a middle cut: the end is the last path segment or `tail` characters;
+// by default the segment, or the last 6 characters where there is no separator.
 function splitTail(text: string, tail: number | "segment" | undefined) {
   if (typeof tail === "number") {
     const at = Math.max(0, text.length - Math.max(0, tail))
@@ -129,10 +127,8 @@ type CutMode = "none" | "head" | "collapsed" | "tail" | "stem"
 // - `"collapsed"`: the head is only the ellipsis and the tail shows whole: never a head letter
 //   without its ellipsis.
 // - `"tail"`: the tail alone does not fit; it is cut at its start so its end still shows.
-/**
- * Which form a middle cut takes in `room` px, from the parts' natural widths; with `path` the file
- * name goes last.
- */
+// Which form a middle cut takes in `room` px, from the parts' natural widths; with `path` the file
+// name goes last.
 function middleCut(
   room: number,
   {
