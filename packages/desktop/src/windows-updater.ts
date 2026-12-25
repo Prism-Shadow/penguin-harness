@@ -59,6 +59,11 @@ export class WindowsUpdater extends electronUpdater.NsisUpdater {
       this.dispatchError(new WindowsUpdateVerificationError());
       return;
     }
-    super.quitAndInstall(isSilent, isForceRunAfter);
+    try {
+      super.quitAndInstall(isSilent, isForceRunAfter);
+    } catch (err) {
+      this.quitAndInstallCalled = false;
+      this.dispatchError(err instanceof Error ? err : new Error(String(err)));
+    }
   }
 }
