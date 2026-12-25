@@ -22,6 +22,12 @@ const apps = [
   ["default_agent", "benchmark", rsiWorkbenchUi],
   ["penguin_support", "support", shipped("penguin-support", "support")],
 ] as const;
+/** Whether a page is made of the component kit: the gallery's build compiles it (../kit-page.ts). */
+const usesKit = (dir: string) => existsSync(join(dir, "app.tsx"));
+const kitPage = join(root, "packages/ui-gallery/src/app/kit-page.ts");
+/** What a kit page mounts with: the server's import map names it for react-dom/client. */
+const kitRoot = join(root, "packages/kit/src/workbench/page-root.tsx");
+const bundledPage = /\/plugins\/[^/]+\/workbenches\/[^/]+\/ui\/[^?]+\.tsx?$/;
 const modelControl = join(root, "plugins/use-bento-slides/workbenches/slides/ui/model-control.tsx");
 /** The demo image a workbench shows. The desktop build's icon, or the extension's when a checkout
  *  has no desktop build files, so the framed app still starts. */
@@ -41,7 +47,7 @@ function addPages(
   prefix: string,
 ) {
   for (const entry of readdirSync(dir, { recursive: true, withFileTypes: true })) {
-    if (!entry.isFile() || entry.name.endsWith(".tsx")) continue;
+    if (!entry.isFile() || /\.tsx?$/.test(entry.name)) continue;
     const path = join(entry.parentPath, entry.name);
     const name = relative(dir, path).split("\\").join("/");
     const body = readFileSync(path);
@@ -60,12 +66,13 @@ function addPages(
         });
       // A page that links the shared components' stylesheet gets no base stylesheet, as in the
       // app (lib/workbench-theme.ts): its unlayered rules would beat the components' layered ones.
-      const baseSheet = /<link\b[^>]*\bdata-penguin-ui\b/.test(document)
-        ? ""
-        : '<link rel="stylesheet" data-workbench-base href="' +
-          base +
-          prefix +
-          '/workbench-ui.css">';
+      const baseSheet =
+        usesKit(dir) || /<link\b[^>]*\bdata-penguin-ui\b/.test(document)
+          ? ""
+          : '<link rel="stylesheet" data-workbench-base href="' +
+            base +
+            prefix +
+            '/workbench-ui.css">';
       content = document.replace(
         "<head>",
         "<head>" +
@@ -80,7 +87,7 @@ function addPages(
   }
 }
 
-async function assets(base: string, modelUrl: string) {
+async function assets(base: string, modelUrl: string, kitPageUrl: string) {
   const files = new Map<string, string | Uint8Array>();
   const prefix = "demo-workbenches";
   files.set(prefix + "/amsp.js", (await pageSdkFile("amsp.js")).body);
@@ -104,6 +111,7 @@ async function assets(base: string, modelUrl: string) {
       files.set(dest + "/sdk/workbench.js", (await pageSdkFile("workbench.js")).body);
       const ui = dest + "/ui";
       addPages(files, dir, ui, ui + "/index.html", base, prefix);
+      if (usesKit(dir)) files.set(ui + "/app.js", "import " + JSON.stringify(kitPageUrl));
       if (id === "support") {
         addPages(
           files,
@@ -136,6 +144,7 @@ const mime: Record<string, string> = {
 export function workbenchAssets(): Plugin {
   let base = "/";
   let control = "";
+  let kit = "";
   return {
     name: "penguin:gallery-workbench-assets",
     configResolved(config) {
@@ -144,13 +153,30 @@ export function workbenchAssets(): Plugin {
     buildStart() {
       if (this.meta.watchMode) return;
       control = this.emitFile({ type: "chunk", id: modelControl });
+      kit = this.emitFile({ type: "chunk", id: kitPage });
+    },
+    async resolveId(source, importer) {
+      if (source !== "react-dom/client" || !importer || !bundledPage.test(importer)) return null;
+      return usesKit(dirname(importer)) ? kitRoot : null;
+    },
+    transform(code, id) {
+      // The page names its SDK from its own folder, which is not where its bundled code lies.
+      if (!bundledPage.test(id) || !code.includes('"../sdk/workbench.js"')) return null;
+      return {
+        code: code.replace(
+          '"../sdk/workbench.js"',
+          'new URL("../sdk/workbench.js", location.href).href',
+        ),
+        map: null,
+      };
     },
     async generateBundle() {
-      for (const [fileName, source] of await assets(base, base + this.getFileName(control)))
+      const [controlUrl, kitUrl] = [control, kit].map((file) => base + this.getFileName(file));
+      for (const [fileName, source] of await assets(base, controlUrl!, kitUrl!))
         this.emitFile({ type: "asset", fileName, source });
     },
     async configureServer(server) {
-      const files = await assets(base, base + "@fs/" + modelControl);
+      const files = await assets(base, base + "@fs/" + modelControl, base + "@fs/" + kitPage);
       server.middlewares.use((req, res, next) => {
         const name = new URL(req.url ?? "/", "http://gallery.invalid").pathname.slice(base.length);
         const content = files.get(name);

@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:98531899f00a */}
+{/* en: sha256:15f77b2f9f31 */}
 
 <ComponentPreview name="link-demo" />
 
@@ -32,6 +32,12 @@ import { Link } from "@prismshadow/penguin-kit"
 
 <ComponentPreview name="link-standalone" />
 
+## 出错之后 \{#after-a-failure\}
+
+`tone="destructive"` 只用于出错后的下一步，比如错误说明后面的「报告问题」。其他链接都用正文颜色。
+
+<ComponentPreview name="link-tone" />
+
 ## 路由链接 \{#router-links\}
 
 把路由库的链接组件传给 `render`。
@@ -47,5 +53,6 @@ import { Link } from "@prismshadow/penguin-kit"
 | 属性 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
 | `variant` | `"inline" \| "standalone"` | `"inline"` | 在句子里，还是单独出现。 |
+| `tone` | `"default" \| "destructive"` | `"default"` | `destructive` 用于出错后的下一步。 |
 | `external` | `boolean` | `false` | 以 `rel="noopener noreferrer"` 在新标签页中打开，并加上箭头。 |
 | `render` | `ReactElement \| function` | - | 渲染成别的元素，比如路由链接。 |

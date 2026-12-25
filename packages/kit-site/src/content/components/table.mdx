@@ -94,6 +94,16 @@ Put row actions in a `DropdownMenu` in the last column.
 
 <ComponentPreview name="table-actions" />
 
+## Rows that open
+
+Put the row’s name in a `TableRowButton`. It covers the row, so a press anywhere opens it, and its focus ring goes round the row.
+
+A link takes `render={<a href="…" />}`. Give anything else that can be pressed or pointed at in the row `relative`, so it lies above the button.
+
+In an [InsetGroup](/docs/components/inset-group), the first and the last column keep the group’s padding.
+
+<ComponentPreview name="table-open" />
+
 ## Data Table
 
 You can use the `<Table />` component to build more complex data tables. Combine it with [@tanstack/react-table](https://tanstack.com/table/latest) to create tables with sorting, filtering and pagination.

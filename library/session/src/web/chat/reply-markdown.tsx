@@ -19,7 +19,14 @@ import {
   useStreamStyle,
 } from "@prismshadow/penguin-ui";
 import { documentGrammar, renderDocumentFence } from "@prismshadow/penguin-web/internal";
-import { readRowDisclosure, useSessionUiContext, writeRowDisclosure } from "./session-ui-state";
+import { useReplyParts, type TranscriptFollowing } from "./reply-parts";
+import {
+  ensureSessionUiSnapshot,
+  readRowDisclosure,
+  readSessionUiSnapshot,
+  useSessionUiContext,
+  writeRowDisclosure,
+} from "./session-ui-state";
 
 type BlockPluginsCache = Map<
   number,
@@ -31,6 +38,9 @@ type BlockPluginsCache = Map<
  * mounts before that was there already and is drawn whole. Null outside a MessageStream.
  */
 export const TranscriptPaintedContext = createContext<RefObject<boolean> | null>(null);
+
+/** The transcript around a reply. Null outside a MessageStream. */
+export const TranscriptFollowingContext = createContext<TranscriptFollowing | null>(null);
 
 /** Keep the reading surface stable while the theme reveals deltas and the last runs fade. */
 export const ReplyMarkdown = memo(function ReplyMarkdown({
@@ -67,6 +77,24 @@ export const ReplyMarkdown = memo(function ReplyMarkdown({
   // UI package's `ui-reveal` leaves those replies alone (theme.css).
   const arriving = live || settling || arrivals.length > 0;
   const uiCtx = useSessionUiContext();
+  const [opening] = useState(() => streaming && painted?.current === false);
+  const [left] = useState(() =>
+    uiCtx !== null && persistKey !== undefined
+      ? readSessionUiSnapshot(uiCtx.scopeKey, uiCtx.sessionId)?.replies.get(persistKey)
+      : undefined,
+  );
+  const { leftOut, blockRoots } = useReplyParts({
+    host,
+    text: revealed,
+    opening,
+    streaming,
+    following: useContext(TranscriptFollowingContext),
+    left,
+    leave: (rooms) => {
+      if (uiCtx !== null && persistKey !== undefined)
+        ensureSessionUiSnapshot(uiCtx.scopeKey, uiCtx.sessionId)?.replies.set(persistKey, rooms);
+    },
+  });
   const [blockRevealed, setBlockRevealed] = useState(
     () => readRowDisclosure(uiCtx, persistKey) ?? false,
   );
@@ -203,6 +231,8 @@ export const ReplyMarkdown = memo(function ReplyMarkdown({
       streaming={live || arrivals.length > 0}
       pipeline={documentGrammar}
       renderFence={renderDocumentFence}
+      leftOut={leftOut}
+      blockRoots={blockRoots}
       blockRehypePlugins={arrivals.length > 0 ? blockRehypePlugins : undefined}
       after={
         // Text that fades in needs no caret, and without one the last paragraph is the last child

@@ -124,17 +124,6 @@ describe("useDrag", () => {
     expect(picture()).toBeNull()
   })
 
-  it.each([
-    ["rgba(0, 0, 0, 0)", true],
-    ["rgba(20, 20, 20, 0.4)", true],
-    ["rgb(20, 20, 20)", false],
-  ])("a thing on %s gets a ground of its own: %s", (background, ground) => {
-    el("a").style.background = background
-    lift()
-    expect(picture()!.dataset.ground !== undefined).toBe(ground)
-    fire(window, "pointercancel", 0, 0)
-  })
-
   it("leaves a press that stays put a click", () => {
     fire(el("a"), "pointerdown", 10, 10)
     fire(window, "pointermove", 14, 12)

@@ -109,6 +109,7 @@ export function provideTestHost(overrides: Partial<WebHost> = {}): TestHostRecor
     apiErrorText,
     failureOf,
     failureNode: (err, ctx) => failureOf(err, ctx).text,
+    failureWords: (failure) => failure.text,
     toastApiError: (err, ctx) => record.toasts.push(failureOf(err, ctx).text),
     requestSettings: (request) => record.settings.push(request?.section),
     navigate: () => undefined,

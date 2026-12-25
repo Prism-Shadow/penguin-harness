@@ -1,5 +1,3 @@
-import { ICONS } from "@prismshadow/penguin-ui";
-
 export const DRAG_POINTER_QUERY = "(hover: hover) and (pointer: fine)";
 
 export const collapsedGroupsKey = (projectId: string) =>
@@ -50,5 +48,3 @@ export function saveGroupSet(
 }
 
 export const DRAFTS_GROUP_KEY = "\0drafts";
-
-export const NEW_CHAT_ICON = ICONS.penLine;

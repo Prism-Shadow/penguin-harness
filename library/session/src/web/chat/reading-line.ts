@@ -12,6 +12,30 @@
  * - A head that sticks says nothing about where the text is, so it is never the line itself.
  */
 
+/** Elements that a long reply has left out for now, their number in the spacer (reply-parts.tsx). */
+const LEFT_OUT = "data-reply-spacer";
+const elementsIn = (el: Element): number =>
+  el.hasAttribute(LEFT_OUT) ? Number(el.getAttribute(LEFT_OUT)) : 1;
+
+/** Which child of its parent `el` is, those that are left out counted. */
+function placeAmong(el: Element): number {
+  let place = 0;
+  for (let one = el.previousElementSibling; one !== null; one = one.previousElementSibling)
+    place += elementsIn(one);
+  return place;
+}
+
+/** The child at that place, or none when it is left out. */
+function childAt(parent: Element, place: number): Element | undefined {
+  let at = 0;
+  for (const child of parent.children) {
+    if (at === place && !child.hasAttribute(LEFT_OUT)) return child;
+    at += elementsIn(child);
+    if (at > place) return undefined;
+  }
+  return undefined;
+}
+
 const FOLD = '[data-slot="trace-collapsible"]';
 const HEAD = '[data-slot="trace-collapsible-trigger"]';
 
@@ -156,7 +180,7 @@ export interface SavedLine {
 export function saveLine(row: Element, { line, top, groups }: ReadingLine): SavedLine {
   const path: number[] = [];
   for (let el = line; el !== row && el.parentElement !== null; el = el.parentElement)
-    path.unshift([...el.parentElement.children].indexOf(el));
+    path.unshift(placeAmong(el));
   return { path, top, groups: groups.map((group) => group.top) };
 }
 
@@ -167,11 +191,11 @@ export function lineAgain(row: Element, { path, top, groups }: SavedLine): Readi
   for (const step of path) {
     if (line.matches(FOLD)) {
       const head = headOf(line);
-      if (head !== null && isFolded(head) && line.children[step] !== head)
+      if (head !== null && isFolded(head) && childAt(line, step) !== head)
         return { line: head, top: groups[depth] ?? top, groups: [] };
       depth += 1;
     }
-    const next = line.children[step];
+    const next = childAt(line, step);
     if (next === undefined) return null;
     line = next;
   }

@@ -6,8 +6,8 @@
  *   weeks with the version before, then every day ends without a fault: also when the server is away
  *   for a while, refuses a message, or its answer to one gets lost.
  *
- * Known, and not played in a hurry: New chat parks a draft on one device, and within that second the
- * other one, which still shows it in New chat's box, sends it. Then it is sent, and parked as well.
+ * Known, 2 of 1000 days in a hurry: two devices change or park one draft in two versions before they
+ * hear of each other. Both versions stay, and this test takes the words they share for a fault.
  *
  * `DRAFT_DAYS=60` plays so many of each; `DRAFT_DAY=<seed>` tells one act by act.
  */
@@ -32,7 +32,7 @@ describe("a day with drafts", () => {
     { what: "on several devices", kinds: DEVICES, isUsed: false },
     { what: "on several devices, on a used account", kinds: DEVICES, isUsed: true },
     { what: "in one window, the server away", kinds: [...ONE_WINDOW, "R" as Act], isUsed: false },
-    { what: "on several devices, in a hurry", kinds: split("ttttonssxxedrkWWW"), isUsed: true },
+    { what: "on several devices, in a hurry", kinds: split("ttttpponssxxedrkWWW"), isUsed: true },
     { what: "on several devices, saves slow", kinds: split("ttttpponsssxxedrkwwLL"), isUsed: true },
     { what: "on several devices, the server away", kinds: [...DEVICES, "R" as Act], isUsed: true },
   ])(

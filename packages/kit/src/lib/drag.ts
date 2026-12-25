@@ -158,8 +158,6 @@ class Picture {
       letterSpacing: style.letterSpacing,
       color: style.color,
     })
-    // What is see-through on its page is not on this layer, over other things.
-    if (/transparent|rgba|\//.test(style.backgroundColor)) box.dataset.ground = ""
     box.append(source.cloneNode(true))
     for (const name of ["id", "data-testid"]) box.querySelectorAll(`[${name}]`).forEach((el) => el.removeAttribute(name))
     this.layer.append(box)

@@ -15,6 +15,7 @@
  */
 import type { RecalledMessageResponse } from "@prismshadow/penguin-server/api";
 import type { SavedLine } from "./reading-line";
+import type { ReplyRooms } from "./reply-parts";
 import type { Edges } from "./stream-follow";
 import { createContext, createElement, useContext, useMemo, type Key, type ReactNode } from "react";
 import type {
@@ -89,6 +90,8 @@ export interface SessionUiSnapshot {
   groups: Map<string, SessionGroupDisclosure>;
   rows: Map<string, boolean>;
   blockHeights: Map<string, number>;
+  /** By reply: what its blocks measured when the conversation was left while it was written. */
+  replies: Map<string, ReplyRooms>;
   /** By Workspace-relative path: whether the file existed when last asked (named-files.ts). */
   files: Map<string, boolean>;
   /** The server's clock at the last answer that came with the messages. */
@@ -175,6 +178,7 @@ function createEmptySnapshot(): SessionUiSnapshot {
     groups: new Map(),
     rows: new Map(),
     blockHeights: new Map(),
+    replies: new Map(),
     files: new Map(),
     composer: {},
     panels: {},
