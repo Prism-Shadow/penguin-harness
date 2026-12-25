@@ -44,6 +44,7 @@ import { type AgentConfigRefresher, createAgentConfigRefresher } from "../agent-
 import { exitedProcessIds, reportableProcessFailure } from "../process-list";
 import { changeCompactionLimit } from "./change-compaction-limit";
 import { PROCESS_POLL_MS, STAT_PATHS_PER_REQUEST } from "./main-chat-helpers";
+import { useListedVisit } from "./listed-visit";
 import type { useMainChatTranscript } from "./main-chat-transcript";
 
 /** Exact consecutive main ChatPage statements 76..128; called once, in original order. */
@@ -157,32 +158,23 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
   const selectedOrgId = selected?.orgId ?? null;
   const selectedTitle = selected?.title ?? "";
   // An organization session joined by any route — a deep link, a ticket dialog, the history —
-  // joins the company sidebar's Temporary group here, once per VISIT: the ref marks the
-  // conversation entered, so the caches refreshing while the reader stays (the roster, the
-  // title) do not write again, and an entry the reader dismissed is not written back. Leaving
-  // and coming back is a new visit, and lists it again, the way opening it from its ticket
-  // does. Whether the session is a desk is the sidebar's draw-time call (org-session-groups
-  // filters the rows by the live roster on every render), and this is the list's one writer —
-  // the dialog that opens a session from a ticket only navigates.
-  const routedVisitRef = useRef<string | null>(null);
-  useEffect(() => {
-    const visit =
-      projectId && selectedSessionId && selectedAgentId && selectedOrgId
-        ? `${user?.userId ?? ""}|${projectId}|${selectedOrgId}|${selectedSessionId}`
-        : null;
-    if (visit === routedVisitRef.current) return;
-    routedVisitRef.current = visit;
-    if (visit === null || !projectId || !selectedOrgId || !selectedSessionId || !selectedAgentId)
-      return;
-    openTempSession(user?.userId ?? null, projectId, selectedOrgId, {
-      sessionId: selectedSessionId,
-      agentId: selectedAgentId,
-      title: selectedTitle,
-    });
-    // The visit is the conversation entered, not its caches or its title: the sidebar names
-    // the row from the organization's sessions route once that route has read the session.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user?.userId, projectId, selectedSessionId, selectedAgentId, selectedOrgId]);
+  // joins the company sidebar's Temporary group here, once per visit (listed-visit.ts). Whether the
+  // session is a desk is the sidebar's draw-time call (org-session-groups filters the rows by the
+  // live roster on every render), and this is the list's one writer — the dialog that opens a
+  // session from a ticket only navigates. The sidebar names the row from the organization's
+  // sessions route once that route has read the session.
+  useListedVisit(
+    routeSessionId,
+    projectId && selectedAgentId && selectedOrgId ? selectedSessionId : null,
+    () => {
+      if (!projectId || !selectedOrgId || !selectedSessionId || !selectedAgentId) return;
+      openTempSession(user?.userId ?? null, projectId, selectedOrgId, {
+        sessionId: selectedSessionId,
+        agentId: selectedAgentId,
+        title: selectedTitle,
+      });
+    },
+  );
 
   useEffect(() => {
     if (!draft && selectedSessionId && routeSessionId && routeSessionId !== selectedSessionId) {
