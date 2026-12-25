@@ -3942,16 +3942,18 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     supportsVision: true,
   },
   {
-    // ai.google.dev/gemini-api/docs/pricing#gemini-4-argon (2026-10-14): standard list
-    // prices with a 50% introductory discount through 2026-11-30. Only implicit caching
-    // is supported; cache_write is the ordinary input price.
+    // Google's changelog of 2026-12-01 (aistudio.google.com/docs/changelog, read 2026-12-25):
+    // the introductory half price ended on 2026-11-30, and the standard rates are $4 input, $20
+    // output and $0.20 cached input. The pricing page no longer lists the id: Google deprecated it
+    // and since 2026-12-15 routes it to gemini-4-carbon at Carbon's rates, the same three, for
+    // projects that used it before; new projects can't call it (aistudio.google.com/docs/deprecations,
+    // read 2026-12-25). Only implicit caching is supported; cache_write is the input price.
     modelId: "gemini-4-argon",
     displayName: "Gemini 4 Argon",
     provider: "google",
     contextWindow: 1048576,
     maxOutputTokens: GEMINI_CHAT_MAX_OUTPUT_TOKENS,
     pricing: usd(0.2, 4, 20),
-    discount: 0.5,
     supportsVision: true,
   },
   {
