@@ -269,6 +269,8 @@ export interface CreateSessionOptions {
   baseUrl?: string;
   /** Internal use: this Session's depth in the subagent spawn chain (0 at the top level), used to cap spawn depth. */
   subagentDepth?: number;
+  /** Internal use: the Workspace whose Memory this Session gets, when it works in another folder in that one's place (a subagent given a folder of its own); absent = `workspaceDir`. */
+  memoryWorkspaceDir?: string;
   /**
    * What kind of conversation this is, recorded in session_meta; absent = `user`, a person's.
    * The subagent spawn site passes `subagent`; a host passes the source its caller stands for
@@ -313,6 +315,8 @@ export interface ResumeSessionOptions {
 interface SessionSpec {
   sessionId: string;
   workspaceDir: string;
+  /** See CreateSessionOptions.memoryWorkspaceDir. */
+  memoryWorkspaceDir?: string;
   /** The model the Session was created on (or resumed on). The model a context runs on is the context's own fact (see AssembledContext.modelEntry); this one only says which entry the credentials below were given for. */
   creationRef: ModelRef;
   /**
@@ -647,7 +651,7 @@ export class Agent {
         root,
         projectId,
         agentId,
-        workspaceDir: spec.workspaceDir,
+        workspaceDir: spec.memoryWorkspaceDir ?? spec.workspaceDir,
         enabled: state.systemConfig.memory?.enabled !== false,
       });
       systemPrompt = withPromptSections(
@@ -838,6 +842,7 @@ export class Agent {
     const spec: SessionSpec = {
       sessionId,
       workspaceDir,
+      ...(opts.memoryWorkspaceDir ? { memoryWorkspaceDir: opts.memoryWorkspaceDir } : {}),
       creationRef: ref,
       credentialOverride: { apiKey: opts.apiKey, baseUrl: opts.baseUrl },
       thinkingLevel: opts.thinkingLevel,
@@ -1354,6 +1359,8 @@ export class Agent {
                 childWorkspace,
               )
             : workspaceDir,
+          // What the Agent remembers of the parent's Workspace holds for a folder that stands in for it.
+          memoryWorkspaceDir: spec.memoryWorkspaceDir ?? workspaceDir,
           ...childModel,
           thinkingLevel: spawnThinkingLevel ?? parentLevel ?? null,
           subagentDepth: subagentDepth + 1,
