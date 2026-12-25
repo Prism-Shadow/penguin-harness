@@ -267,9 +267,16 @@ it("lists a child running while its own Task is open, and closes a crash-left Ta
       args: { prompt: "ECHO_LISTED", run_in_background: true },
     });
     await s.send(parent, "LAUNCH_ECHO");
+    // A child whose Task has not begun yet reads as not running, too: finished is one that ended.
     await expect
-      .poll(async () => (await s.listed(parent)).map((c) => c.running), { timeout: 10000 })
-      .toEqual([false, true]);
+      .poll(
+        async () => (await s.listed(parent)).map((c) => [c.running, c.lastTaskEnd !== undefined]),
+        { timeout: 10000 },
+      )
+      .toEqual([
+        [false, true],
+        [true, false],
+      ]);
     const [finished, held] = await s.listed(parent);
     // Each child is listed under the exact subagent_id its launch handed the parent's model.
     const handed = payloads(await s.trace(parent))
