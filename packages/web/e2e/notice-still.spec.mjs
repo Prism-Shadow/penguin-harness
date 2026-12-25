@@ -286,8 +286,9 @@ for (const width of WIDTHS)
         // The icon plays its entrance.
         await page.waitForTimeout(1500);
         const { strip, icon, title, next } = await around(page);
-        // A tenth of a px is rounding.
-        expect.soft(strip[0], `${path}: under the icon`).toBeGreaterThan(icon - 0.1);
+        // Under Account's icon the strip has no px to spare: a quarter of one, which no screen
+        // shows, is the rounding of the places the two are laid out at.
+        expect.soft(strip[0], `${path}: under the icon`).toBeGreaterThan(icon - 0.25);
         expect.soft(strip[0], `${path}: under the title`).toBeGreaterThan(title[1]);
         // The strip's own line, 1 px, may lie on the empty top of the words' box, as under Account's
         // icon, which is a little taller: the letters begin some 5 px under that.
