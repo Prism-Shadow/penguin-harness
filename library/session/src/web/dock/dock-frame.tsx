@@ -21,6 +21,7 @@
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { CSSProperties, ReactNode, Ref, RefObject } from "react";
+import { flushSync } from "react-dom";
 import { Dock } from "@prismshadow/penguin-kit";
 import { useSwapFade } from "./dock-motion";
 import { readToken } from "../lib/motion-token";
@@ -238,7 +239,9 @@ function useFullscreenPhase(
       setState((s) => (s.phase === "full" && !sameRect(s.box, target) ? { ...s, box: target } : s));
     };
     const element = hostRef.current?.() ?? null;
-    const observer = element === null ? null : new ResizeObserver(follow);
+    // Still in the frame that has the element's new size: a fold of the sidebar carries what is in the
+    // box from the place it has in that frame.
+    const observer = element === null ? null : new ResizeObserver(() => flushSync(follow));
     if (element !== null) observer?.observe(element);
     window.addEventListener("resize", follow);
     follow();

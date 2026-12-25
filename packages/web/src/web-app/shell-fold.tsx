@@ -13,12 +13,15 @@
  */
 import { useLayoutEffect, useRef } from "react";
 import { AppShellSurface, useSidebar } from "@prismshadow/penguin-kit";
-import { carry, holdReading, snapshot, type Carried, type Snapshot } from "./fold-carry";
+import { GROWN, carry, holdReading, snapshot, type Carried, type Snapshot } from "./fold-carry";
 import { begunNow, edgeNow, edgeOf, type Edge } from "./fold-edge";
 import { runParts } from "./fold-parts";
 
 /** With less than this part of the edge's way left, the page takes its own time. */
 const LATE = 0.5;
+/** A panel in full screen begins right at the edge, where a gap would be seen: it goes on with the edge
+ * however late it is, and with less than this left it has its place at once. */
+const THERE = 0.01;
 /** The top row's button that shows and hides the sidebar. */
 const TOGGLE = ".shell-nav-line [data-sidebar-toggle]";
 /** The foot's buttons, which stand in another place in each state. */
@@ -34,6 +37,10 @@ class Fold {
   private carried: Carried | null = null;
   /** The page came late and is on a clock of its own. */
   private late = false;
+  /** A panel in full screen covers the page. */
+  private grown = false;
+  /** The edge and its parts wait for the page. */
+  private waits = false;
   /** The page stands, and the fold is let go of in a moment. */
   private arrived = false;
   /** Where everything on the page stood when the press was answered. */
@@ -93,6 +100,9 @@ class Fold {
     this.mark(true);
     this.oneFoot(folded ? "open" : "rail");
     const edge = (this.edge = edgeOf(this.card));
+    // Turned back before the card had left its place, it has no way to go: what the page is carried by
+    // would go on alone.
+    if (edge === null && this.carried !== null) return this.settle();
     // The card's motion is cancelled when it turns back, which is another turn, and when the card is
     // hidden (a window made as narrow as a phone's) or gone: then the fold is over.
     edge?.animation.finished.catch(() => {
@@ -101,6 +111,19 @@ class Fold {
     const before = this.parts;
     this.parts = edge === null ? [] : runParts(this.shell, this.card, edge);
     for (const part of before) part.cancel();
+    // A panel in full screen begins right at the edge: a page that follows a frame or two later would
+    // leave a gap beside it, or lie over the sidebar. There all of it begins with the page.
+    this.grown = [...this.shell.querySelectorAll(GROWN)].some((el) => el.checkVisibility());
+    // Its row of tabs is one of the edge's parts, and stands by the page's place: it stays at the end
+    // of its way until the page has turned, also where a short way back is over before that.
+    if (this.grown) for (const part of this.parts) part.effect!.updateTiming({ fill: "forwards" });
+    this.waits = edge !== null && this.carried === null && this.grown;
+    // Held at the start: a pause alone takes hold a frame later, with the edge on its way by then.
+    if (this.waits)
+      for (const one of [edge!.animation, ...this.parts]) {
+        one.pause();
+        one.currentTime = 0;
+      }
     if (this.late) this.carried?.hold();
     else if (edge !== null) this.carried?.turn(edge);
     // The first callback runs in the frame that answers the press, the second in the next. The page
@@ -122,16 +145,21 @@ class Fold {
     // window that was dragged on since: what that step moved is not the fold's to carry.
     if (this.beforeWidth !== window.innerWidth) this.before = null;
     const edge = this.edge;
-    if (edge === null) return this.settle();
+    if (this.waits) {
+      this.waits = false;
+      for (const one of [edge!.animation, ...this.parts])
+        one.startTime = document.timeline.currentTime;
+    }
+    const at = edge === null ? null : edgeNow(edge);
+    const left = at === null ? 0 : (at.now - at.to) / (at.from - at.to);
+    if (edge === null || (this.grown && left < THERE)) return this.settle();
     const before = this.before ?? snapshot(this.shell);
     this.before = null;
     this.carried?.end();
     this.shell.setAttribute("data-page-folding", "");
     this.place();
-    const now = edgeNow(edge);
-    const onTime = now !== null && (now.now - now.to) / (now.from - now.to) >= LATE;
-    this.late = !onTime;
-    const way = onTime ? now : begunNow(edge);
+    this.late = left < LATE && !this.grown;
+    const way = this.late || at === null ? begunNow(edge) : at;
     this.carried = carry(before, way);
     void way.animation.finished.then(
       // Everything stands where it belongs; the frame after next has the time to let go of it.
