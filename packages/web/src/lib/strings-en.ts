@@ -2702,7 +2702,7 @@ export const en: Strings = {
       ["{{AGENTS_MD}}", "Injects the AGENTS.md content"],
       [
         "{{VAULT}}",
-        "Injects the vault block (vault.prompt with the key-name list); empty when its toggle is off",
+        "Injects the keys block (vault.prompt with the key-name list); empty when its toggle is off",
       ],
       [
         "{{SKILLS}}",
@@ -2807,13 +2807,13 @@ export const en: Strings = {
     mcpArgsHint: "One argument per line",
     mcpEnv: "Environment variables",
     mcpEnvHint:
-      "One KEY=value per line; a ${KEY} in a value is read from the Agent's vault when the server connects, and nothing else from the vault reaches the process",
+      "One KEY=value per line; a ${KEY} in a value is one of the Agent's keys, read when the server connects; no other key reaches the process",
     mcpCwd: "Working directory",
     mcpCwdHint: "Leave empty to use the Session's Workspace",
     mcpUrl: "Server URL",
     mcpHeaders: "Request headers",
     mcpHeadersHint:
-      "One Header-Name: value per line (auth headers such as Authorization); a ${KEY} in a value is read from the Agent's vault when the server connects",
+      "One Header-Name: value per line (auth headers such as Authorization); a ${KEY} in a value is one of the Agent's keys, read when the server connects",
     mcpPermission: "Access permissions",
     mcpPermissionAuto: "Automatic",
     mcpPermissionAutoLabel: "Automatic",
@@ -2840,8 +2840,7 @@ export const en: Strings = {
     mcpDuplicateName: "A server with this name already exists",
     mcpTest: "Test connection",
     mcpTestAll: "Test all",
-    mcpTestSaveFirst:
-      "Save it first, then test: an entry that uses values from the vault is tested only as saved.",
+    mcpTestSaveFirst: "Save it first, then test: an entry that uses keys is tested only as saved.",
     mcpTestSaveFirstBadge: "Save first",
     mcpTesting: "Testing…",
     mcpTestOk: (toolCount: number, latencyMs?: number): string => {
@@ -2886,29 +2885,33 @@ export const en: Strings = {
       instructionsHint: (lines: number): string =>
         lines === 0
           ? "AGENTS.md is empty"
-          : `AGENTS.md, ${lines} ${lines === 1 ? "line" : "lines"}`,
+          : `AGENTS.md · ${lines} ${lines === 1 ? "line" : "lines"}`,
       toolsHint: (n: number, mcp: number): string =>
-        `${n} built-in${mcp > 0 ? `, ${mcp} MCP` : ""}`,
+        `${n} built-in${mcp > 0 ? ` · ${mcp} MCP` : ""}`,
+      /** How many plugins and updates; without a plugin, the first kind of what it has. */
       pluginsHint: (p: number | undefined, s: number, h: number, w: number, u: number): string =>
         [
-          !p ? "" : `${p} ${p === 1 ? "plugin" : "plugins"}`,
-          s > 0 ? `${s} ${s === 1 ? "Skill" : "Skills"}` : "",
-          h > 0 ? `${h} ${h === 1 ? "hook package" : "hook packages"}` : "",
-          w > 0 ? `${w} ${w === 1 ? "workbench" : "workbenches"}` : "",
+          p
+            ? `${p} ${p === 1 ? "plugin" : "plugins"}`
+            : s > 0
+              ? `${s} ${s === 1 ? "Skill" : "Skills"}`
+              : h > 0
+                ? `${h} ${h === 1 ? "hook package" : "hook packages"}`
+                : w > 0
+                  ? `${w} ${w === 1 ? "workbench" : "workbenches"}`
+                  : "",
           u > 0 ? `${u} ${u === 1 ? "update" : "updates"}` : "",
         ]
           .filter(Boolean)
-          .join(", ") || (p === undefined ? "" : "None"),
+          .join(" · ") || (p === undefined ? "" : "None"),
       appsHint: (n: number): string => `${n} ${n === 1 ? "system app" : "system apps"}`,
-      /** The three rows in a card too narrow for the whole of it. */
+      /** The two rows in a card too narrow for the whole of it. */
       instructionsShort: (lines: number): string =>
         lines === 0
           ? "Empty"
           : lines < 1000
             ? `${lines} ${lines === 1 ? "line" : "lines"}`
             : `${Math.round(lines / 1000)}k lines`,
-      pluginsShort: (p: number, u: number): string =>
-        `${p} ${p === 1 ? "plugin" : "plugins"}${u > 0 ? `, ${u} ${u === 1 ? "update" : "updates"}` : ""}`,
       turnsShort: (turns: number | undefined): string =>
         turns === undefined || turns < 0 ? "No turn limit" : `Up to ${turns} turns`,
       limitsHint: (thinking: string | undefined, turns: number | undefined): string =>
@@ -2917,7 +2920,7 @@ export const en: Strings = {
           turns === undefined || turns < 0 ? "no turn limit" : `up to ${turns} turns a task`,
         ]
           .filter(Boolean)
-          .join(", "),
+          .join(" · "),
       memoryHint: (n: number): string => (n === 0 ? "None" : `${n}`),
       off: "Off",
       keysHint: (n: number): string => (n === 0 ? "None" : `${n}`),
@@ -2957,6 +2960,12 @@ export const en: Strings = {
         "The template the model gets; placeholders are filled when a conversation starts",
       systemPromptHolds: "The template and its placeholders",
       placeholders: "Placeholders",
+      promptHolds: "What the model is told",
+      showAll: (n: number): string => `Show all ${n}`,
+      showFewer: "Show fewer",
+      unsavedInside: "Unsaved changes",
+      defaults: "Default configuration",
+      defaultsLatest: "Up to date",
       reset: "Restore the default configuration",
       resetHint:
         "Prompts, tools, runtime and MCP servers go back to the defaults. This can’t be undone",
@@ -3004,7 +3013,7 @@ export const en: Strings = {
     deleteRetryOnRestart: (error: string): string =>
       `${error}. The rest is removed when the server next starts.`,
     transferDesc:
-      "Export… packs the Agent into a zip. Replace from file… replaces its Agent State from an exported file; its conversations, vault and API keys stay, and a backup snapshot is written first.",
+      "Export… packs the Agent into a zip. Replace from file… replaces its Agent State from an exported file; its conversations and all its keys stay, and a backup snapshot is written first.",
     exportOpen: "Export…",
     replaceOpen: "Replace from file…",
     exportAgent: "Export Agent",
@@ -3022,7 +3031,7 @@ export const en: Strings = {
     exportTracesRange: "Date range",
     exportTracesCount: "Number of conversations",
     exportVaultNote:
-      "The vault never goes into the zip; a value written into the config itself travels as it is.",
+      "Keys never go into the zip; a value written into the config itself travels as it is.",
     exportAction: "Export",
     exporting: "Exporting…",
     replaceTitle: (name: string): string => `Replace from file: ${name}`,
@@ -3043,7 +3052,7 @@ export const en: Strings = {
         "- Never copy the value of a key, token or password; note only the names that need filling in.",
         "- Write the new agent in a scratch folder, in the agent zip layout the skill describes.",
         `- Import it with \`penguin agent import <that folder> --project-id ${projectId}\`; if the id is taken, pick another with --agent-id.`,
-        "- Finally tell me the new agent's id, what was mapped, what was not and why, and the vault keys to fill in.",
+        "- Finally tell me the new agent's id, what was mapped, what was not and why, and the keys to fill in.",
       ].join("\n"),
     importWayLabel: "Import from",
     importWayFile: "From a file",
@@ -3062,7 +3071,7 @@ export const en: Strings = {
     replaceAction: "Replace",
     overwriteTitle: "Replace the Agent State",
     overwriteBody: (agentId: string, file: string): string =>
-      `Replace the Agent State of ${agentId} from ${file}? Parts the file does not carry, its conversations, vault and API keys stay. A backup snapshot is written first.`,
+      `Replace the Agent State of ${agentId} from ${file}? Parts the file does not carry, its conversations and all its keys stay. A backup snapshot is written first.`,
     importDone: (name: string, overwritten: boolean, imported: number, skipped: number): string =>
       `${overwritten ? "Overwrote" : "Imported"} the Agent ${name}; conversations: ${imported} imported, ${skipped} already here and skipped`,
     resetConfigTitle: "Restore default configuration",
@@ -3110,9 +3119,9 @@ export const en: Strings = {
     apiKeysEmpty: "No keys yet.",
     apiNewKey: "New key",
     apiKeyName: "Key name",
-    apiKeyCreated: "Created",
-    apiKeyLastUsed: "Last used",
-    apiKeyNever: "never",
+    apiKeyCreated: (day: string): string => `Created ${day}`,
+    apiKeyUsed: (day: string): string => `Used ${day}`,
+    apiKeyNever: "Not used yet",
     apiKeyShownOnce: "This key is shown once; copy it now.",
     apiCopySecret: "Copy key",
     apiKeyDone: "Done",
@@ -3838,28 +3847,31 @@ export const en: Strings = {
     value: "Value",
     valueMasked: "Value (masked)",
     add: "Add",
-    addTitle: "Add variable",
+    create: {
+      own: "Fill in the form",
+      ownHint: "The name and value stay here",
+      ai: "Have AI prepare it",
+      aiHint: "It creates the names, you enter the values",
+    },
+    addTitle: "Add key",
     remove: "Remove",
-    deleteTitle: "Delete variable",
-    deleteConfirm: (key: string): string =>
-      `Delete variable "${key}"? Its value cannot be recovered.`,
-    overwriteTitle: "Overwrite existing variable",
+    deleteTitle: "Delete key",
+    deleteConfirm: (key: string): string => `Delete key "${key}"? Its value cannot be recovered.`,
+    overwriteTitle: "Overwrite existing key",
     overwriteConfirm: (key: string): string =>
       `"${key}" already exists — saving will overwrite its value, which cannot be recovered.`,
-    empty: "No variables configured yet",
-    /** The heading over the variable list. */
-    listTitle: "Variables",
+    empty: "No keys yet",
     /** A variable row's menu, named with its key. */
     rowActions: (key: string): string => `More actions for ${key}`,
-    readOnlyHint: "Members are read-only; only the owner can edit the vault",
+    readOnlyHint: "Only an owner can change keys",
     keyHint: "Letters, digits and underscores; must not start with a digit",
     keyInvalid: "Invalid name: only letters, digits and underscores, not starting with a digit",
     /** Under an empty field, after Add. */
     keyRequired: "Enter a key name, such as OPENAI_API_KEY.",
     valueRequired: "Enter the key's value.",
-    aiAddTitle: "Create secrets with AI",
+    aiAddTitle: "Create keys with AI",
     aiAddIntro:
-      "A secret value typed here is sent to the model provider, recorded in the conversation's Trace, and shown again in the command the agent runs. The safer way is to let AI create only the key names and tell you what each is for, then fill in the values in the vault by hand.",
+      "A secret value typed here is sent to the model provider, recorded in the conversation's Trace, and shown again in the command the agent runs. The safer way is to let AI create only the key names and tell you what each is for, then fill in the values under Keys by hand.",
     aiAddPlaceholder: "Ask which API keys this agent needs, or name the keys to create…",
     aiAddExamples: [
       {
@@ -3867,14 +3879,14 @@ export const en: Strings = {
         label: "Find the keys this agent needs",
         description: "Key names now, values by hand",
         prompt:
-          "Check which API keys this agent's installed skills need, create the key names now, and tell me what each one is for and where to apply for it — I will fill in the values in the vault myself.",
+          "Check which API keys this agent's installed skills need, create the key names now, and tell me what each one is for and where to apply for it — I will fill in the values under Keys myself.",
       },
       {
         key: "rotate",
         label: "Reset an expired token",
         description: "Clears it; you paste the new one",
         prompt:
-          "GH_TOKEN has expired. Reset it to a placeholder value and tell me where to issue a new one — I will paste the new token in the vault myself.",
+          "GH_TOKEN has expired. Reset it to a placeholder value and tell me where to issue a new one — I will paste the new token under Keys myself.",
       },
       {
         key: "endpoint",
@@ -3886,31 +3898,31 @@ export const en: Strings = {
     ],
     aiAddTail: (agentId: string, projectId: string): string =>
       [
-        `Use the penguin-config skill to write the secrets above into the vault of agent ${agentId} (Project ${projectId}):`,
-        "- Every command below carries `--root <data root>`: the App Data Dir in your Environment section is `<data root>/projects/<project id>`, so the data root is the directory two levels above it. Your command environment does not name that root, so a command without `--root` writes into a different one and this agent's vault stays empty.",
+        `Use the penguin-config skill to store the keys above for agent ${agentId} (Project ${projectId}):`,
+        "- Every command below carries `--root <data root>`: the App Data Dir in your Environment section is `<data root>/projects/<project id>`, so the data root is the directory two levels above it. Your command environment does not name that root, so a command without `--root` writes into a different one and this agent stays without them.",
         `- Run \`penguin config vault set --key <NAME> --value <value> --agent-id ${agentId} --project-id ${projectId} --root <data root>\` once per secret; when only the key name is wanted, store the placeholder value TODO and tell me what the key is for and where to apply for it.`,
         "- Never repeat a value back in your reply, and never read .vault.toml.",
         `- Finish with \`penguin config vault list --agent-id ${agentId} --project-id ${projectId} --root <data root>\` to list the key names.`,
       ].join("\n"),
     /** Prompt-injection controls (toggle card / template alert / prompt editor), mirroring the memory tab's set. */
     injection: {
-      enable: "Show vault key names to the Agent",
+      enable: "Show key names to the Agent",
       enableHint:
-        "When off, the prompt no longer carries the vault section or its key names. Values still reach this Agent's shell commands.",
+        "When off, the Agent isn't told which keys there are. They still work in its shell commands.",
       templateMissing:
-        "The prompt template has no {{VAULT}} placeholder, so the vault section never enters the context.",
+        "The prompt template has no {{VAULT}} placeholder, so the keys section never enters the context.",
       legacyTemplate:
         "The template still carries the legacy hardcoded # Vault section: one-click migration replaces it in place with the {{VAULT}} placeholder, wording unchanged, after which it is editable below.",
       insertPlaceholder: "Insert the {{VAULT}} placeholder",
       migrate: "Migrate to the {{VAULT}} placeholder",
-      promptSection: "Vault prompt",
+      promptSection: "Keys prompt",
       promptSectionHint:
         "What the template's {{VAULT}} placeholder expands to; nothing is injected when the toggle is off or the template lacks the placeholder.",
       promptLabel: "Prompt",
       promptPlaceholders: [
         [
           "{{VAULT_KEYS}}",
-          'Vault key-name list (one "- KEY" line per key, names only — values are never injected; empty when no keys)',
+          'Key-name list (one "- KEY" line per key, names only — values are never injected; empty when no keys)',
         ],
       ] as ReadonlyArray<readonly [string, string]>,
     },
@@ -4116,7 +4128,7 @@ export const en: Strings = {
     injection: {
       enable: "Let the Agent manage schedules",
       enableHint:
-        "When off, the prompt no longer teaches the Agent about scheduled tasks. Configured tasks still run.",
+        "When off, the Agent isn't told how to create or change schedules. Those you have still run.",
       templateMissing:
         "The prompt template has no {{SCHEDULES}} placeholder, so the scheduled-tasks section never enters the context.",
       insertPlaceholder: "Insert the {{SCHEDULES}} placeholder",
@@ -4789,7 +4801,7 @@ export const en: Strings = {
         `Find the PenguinHarness plugin described here and install it on this server: ${source}`,
     },
     importPromptTail: (projectId: string) =>
-      `A PenguinHarness plugin is an npm package: its package.json (npm's fields: name, version, description), its \`src/index.ts\`, whose decorator declares what the plugin carries — its card, its \`skills/<name>/SKILL.md\`, its MCP servers — and the \`ifaces.json\` its build writes from that, which is what the server reads. Whatever the source, before installing anything, read its package.json, its src/index.ts and every script it ships, and say what it does and what it would run; if anything looks unsafe, stop and tell me. If the source already is such a package — on npm, at an https link to a git repository or a tarball, or in a local folder (built first: \`npm install && npm run build\`) — install it with \`penguin plugin install <npm name, https link or folder> --project-id ${projectId}\`. If it is anything else — a folder or a file inside a GitHub repository, a Codex (\`.codex-plugin\`) or Claude Code (\`.claude-plugin\`) plugin, a skills repository — read the \`plugin-porting\` skill and follow it: fetch the source at a pinned commit, build the package in a scratch folder, review it, then install that folder the same way. The plugin's MCP servers (a \`.mcp.json\` or an \`mcpServers\` map) are part of it: carry them as the module's \`mcpServers\` entries, never with a secret value in the package. Report the installed name and version, the skills and MCP servers it carries, the vault keys I must set for those servers, and what you left out.`,
+      `A PenguinHarness plugin is an npm package: its package.json (npm's fields: name, version, description), its \`src/index.ts\`, whose decorator declares what the plugin carries — its card, its \`skills/<name>/SKILL.md\`, its MCP servers — and the \`ifaces.json\` its build writes from that, which is what the server reads. Whatever the source, before installing anything, read its package.json, its src/index.ts and every script it ships, and say what it does and what it would run; if anything looks unsafe, stop and tell me. If the source already is such a package — on npm, at an https link to a git repository or a tarball, or in a local folder (built first: \`npm install && npm run build\`) — install it with \`penguin plugin install <npm name, https link or folder> --project-id ${projectId}\`. If it is anything else — a folder or a file inside a GitHub repository, a Codex (\`.codex-plugin\`) or Claude Code (\`.claude-plugin\`) plugin, a skills repository — read the \`plugin-porting\` skill and follow it: fetch the source at a pinned commit, build the package in a scratch folder, review it, then install that folder the same way. The plugin's MCP servers (a \`.mcp.json\` or an \`mcpServers\` map) are part of it: carry them as the module's \`mcpServers\` entries, never with a secret value in the package. Report the installed name and version, the skills and MCP servers it carries, the keys I must set under the Agent's Keys for those servers, and what you left out.`,
     importUploadDesc:
       "A zip, or a .tgz as npm packs it: package.json at its root or in one top-level folder; exclude node_modules.",
     importUploadAction: "Choose a zip or .tgz file",
@@ -4879,9 +4891,10 @@ export const en: Strings = {
       `Its MCP server ${server} runs ${command} on ${machine ?? "this server"} whenever a session of the Agent starts.`,
     setUp: "Set up",
     setUpTitle: (plugin: string, agent: string): string => `Set up ${plugin} on ${agent}`,
-    setUpDesc: "The values go into the Agent's vault; its MCP servers read them when they connect.",
+    setUpDesc:
+      "The values are kept as the Agent's keys; its MCP servers read them when they connect.",
     setUpKeySet: "Set",
-    setUpKeySetHint: "Already in the vault: the MCP server receives this value",
+    setUpKeySetHint: "Already set: the MCP server receives this value",
     setUpHelpLink: "Where to get it",
     updatePartMcp: "MCP server",
     updatePartReplaced: "Replaced",
@@ -4917,7 +4930,7 @@ export const en: Strings = {
       workbenches:
         "Only the Project owner can change Enable workbenches and each workbench's switch.",
     },
-    openMarket: "Open the Plugins page",
+    addFromMarket: "Add from the plugin market",
     /** The Plugins sub-page's two sections. */
     installedSection: "Installed",
     availableSection: "Available",
@@ -8310,7 +8323,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     usage: "Couldn't load the costs",
     machines: "Couldn't load the machines",
     dictation: "Couldn't load the dictation settings",
-    vault: "Couldn't load the vault",
+    vault: "Couldn't load the keys",
     memory: "Couldn't load the memory",
     memoryScope: "Couldn't load this group of memories",
     schedules: "Couldn't load the scheduled tasks",
