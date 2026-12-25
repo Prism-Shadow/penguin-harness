@@ -14,11 +14,19 @@ export function regionOf(id: string): string {
 }
 
 function summary(node: MapNode): NodeSummary {
-  const { more: _more, facts: _facts, code: _code, links: _links, ...rest } = node;
+  const {
+    more: _more,
+    caution: _caution,
+    begin: _begin,
+    facts: _facts,
+    code: _code,
+    links: _links,
+    ...rest
+  } = node;
   return rest;
 }
 
-/** On the world level: a region, or a node of weight 1 whose whole chain of parents is. */
+/** On the world level: a region, or a node of weight 1 whose whole chain of parents is on it. */
 export function worldNodes(nodes: readonly MapNode[]): MapNode[] {
   const byId = new Map(nodes.map((node) => [node.id, node]));
   const onWorld = (node: MapNode | undefined): boolean =>
@@ -28,10 +36,10 @@ export function worldNodes(nodes: readonly MapNode[]): MapNode[] {
 }
 
 export function splitAtlas(atlas: Atlas): AtlasChunks {
-  const { commit, date, version, budgets, trees, wires, nodes, ...rest } = atlas;
+  const { nodes, edges, journeys, guide, repositories, ...world } = atlas;
   return {
-    world: { commit, date, version, budgets, trees, wires, nodes: worldNodes(nodes).map(summary) },
-    index: { ...rest, nodes: nodes.map(summary) },
+    world: { ...world, nodes: worldNodes(nodes).map(summary) },
+    index: { edges, journeys, guide, repositories, nodes: nodes.map(summary) },
     regions: Object.fromEntries(
       REGION_IDS.map((region) => [region, nodes.filter((node) => regionOf(node.id) === region)]),
     ) as Record<RegionId, MapNode[]>,

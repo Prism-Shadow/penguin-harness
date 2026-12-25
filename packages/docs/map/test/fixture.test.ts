@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { regionOf, splitAtlas } from "../src/chunks";
 import { fixtureAtlas } from "../src/fixture";
 import { REGION_IDS } from "../src/types";
+import type { NodeSummary } from "../src/types";
 
 describe("splitting an atlas for the page", () => {
   const { world, index, regions } = splitAtlas(fixtureAtlas);
@@ -14,9 +15,19 @@ describe("splitting an atlas for the page", () => {
     );
   });
 
-  it("keeps the deeper levels and the detail texts out of the first screen", () => {
-    expect(world.nodes.some((node) => node.weight > 1)).toBe(false);
-    expect(world.nodes.some((node) => "more" in node || "code" in node)).toBe(false);
+  it("leaves the deeper levels to the chunks that follow", () => {
+    const deeper = (nodes: readonly NodeSummary[]) => nodes.filter((node) => node.weight > 1);
+    expect(deeper(world.nodes)).toEqual([]);
+    expect(deeper(index.nodes)).not.toHaveLength(0);
+  });
+
+  it("keeps the detail texts out of the first screen", () => {
+    const details = ["more", "caution", "begin", "code"];
+    expect(world.nodes.filter((node) => details.some((name) => name in node))).toEqual([]);
+    expect(regions.capabilities.find(({ id }) => id === "capabilities/chat")).toMatchObject({
+      caution: expect.anything(),
+      begin: [expect.anything(), expect.anything()],
+    });
   });
 
   it("finds every place in full in the chunk its own address names", () => {

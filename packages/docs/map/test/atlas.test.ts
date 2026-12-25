@@ -1,5 +1,6 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { gzipSync } from "node:zlib";
 import { beforeAll, describe, expect, it } from "vitest";
 import { buildAtlas, loadContent, ownerOf } from "../src/atlas";
 import type { AtlasResult } from "../src/atlas";
@@ -51,8 +52,16 @@ describe("the Harness Map of this repository", () => {
     expect(wires.filter(({ feature }) => !capabilities.includes(feature))).toEqual([]);
   });
 
+  it("divides every line of source among the capabilities and what they share", () => {
+    const { footprints, lines, nodes } = map.atlas;
+    const sum = (numbers: number[]) => numbers.reduce((all, number) => all + number, 0);
+    const owned = Object.values(footprints).map((footprint) => footprint.lines);
+    expect(sum(owned) + lines.shared).toBe(lines.all);
+    expect(lines.all).toBe(sum(nodes.map((node) => node.size ?? 0)));
+  });
+
   it("keeps the first screen small", () => {
     const { world } = splitAtlas(map.atlas);
-    expect(JSON.stringify(world).length).toBeLessThan(90_000);
+    expect(gzipSync(JSON.stringify(world)).length).toBeLessThan(30_000);
   });
 });

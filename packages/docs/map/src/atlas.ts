@@ -20,6 +20,7 @@ import type { FoundPlace } from "./extract/found";
 import { readFolders, readSkills } from "./extract/skills";
 import { readPinnedPlugins, readWorkspaces, runsOn } from "./extract/workspaces";
 import type { Workspace } from "./extract/workspaces";
+import { buildFootprints, columns } from "./footprints";
 import { buildTrees, noteOf } from "./trees";
 import { REGION_IDS } from "./types";
 import type {
@@ -62,7 +63,11 @@ export interface AtlasResult {
 const LINE_LIMIT = { zh: 30, en: 80 } as const;
 /** In columns of a tree; a Chinese character takes two. */
 const NOTE_LIMIT = { wide: 36, other: 24 } as const;
-const columns = (text: string) => [...text].length + (text.match(/[\u2e80-\uffef]/g)?.length ?? 0);
+/** In columns too: a capability's phrase, on one row of its tile. */
+const PHRASE_LIMIT = { zh: 30, en: 34 } as const;
+/** In characters: a caution or a step of `begin`, one sentence in the detail panel. */
+const SENTENCE_LIMIT = { zh: 45, en: 120 } as const;
+const MOST_STEPS = 3;
 /** Code pages one place links to; its other files stay a path beside their role. */
 const MAX_CODE_LINKS = 8;
 
@@ -223,7 +228,7 @@ export function buildAtlas(
 
   const nodes = drafts.map(({ input, place }): MapNode => {
     const { stat, facts = [], code = [], links = [], source, ...rest } = input;
-    const { wires: _wires, ...written } = rest as typeof rest & { wires?: string[] };
+    const { wires: _wires, owns: _owns, usage: _usage, documents: _documents, ...written } = rest;
     const codePlaces = [
       ...resolve(input.id, code, (ref) => resolver.code(ref)),
       ...(place?.code ?? []).filter((own) => !code.some((ref) => ref.path === own.path)),
@@ -283,6 +288,15 @@ export function buildAtlas(
     budgets,
   );
   errors.push(...troubles.errors);
+  const described = content.nodes.filter((node) => node.owns ?? node.usage ?? node.documents);
+  const { footprints, lines } = buildFootprints(
+    repo,
+    new Map(described.map((node) => [node.id, node])),
+    nodes,
+    workspaces,
+    { trees, wires },
+    errors,
+  );
 
   const guide = readGuide(content.guide, nodes, errors, omissions);
   const named = [
@@ -306,6 +320,8 @@ export function buildAtlas(
       budgets,
       trees,
       wires,
+      footprints,
+      lines,
       guide,
       ...(content.repositories && { repositories: content.repositories }),
     },
@@ -483,7 +499,25 @@ function checkShape(
         errors.push(
           `${id}: the ${language} line has ${length} characters, not 1 to ${LINE_LIMIT[language]}`,
         );
+      const width = columns(node.line[language]);
+      if (node.kind === "capability" && width > PHRASE_LIMIT[language])
+        errors.push(
+          `${id}: the ${language} line takes ${width} columns, and a tile has room for ${PHRASE_LIMIT[language]}`,
+        );
+      const sentences = [
+        ...(node.caution ? [["caution", node.caution] as const] : []),
+        ...(node.begin ?? []).map((step, i) => [`step ${i + 1} of begin`, step] as const),
+      ];
+      for (const [name, text] of sentences) {
+        const size = [...text[language]].length;
+        if (size === 0 || size > SENTENCE_LIMIT[language])
+          errors.push(
+            `${id}: the ${language} ${name} has ${size} characters, not 1 to ${SENTENCE_LIMIT[language]}`,
+          );
+      }
     }
+    if (node.begin && (node.begin.length < 2 || node.begin.length > MOST_STEPS))
+      errors.push(`${id}: begin has ${node.begin.length} steps, not 2 or ${MOST_STEPS}`);
     for (const { href } of node.links ?? []) {
       const page = href.replace(/[#?].*$/, "");
       const doc = /^\/docs\/([^/]+)\/$/.exec(page)?.[1];

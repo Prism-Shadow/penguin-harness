@@ -110,7 +110,11 @@ interface NodeBase {
   parent: string | null;
   kind: NodeKind;
   title: Text;
-  /** One plain sentence for a person: zh at most 30 characters, en at most 80. */
+  /**
+   * One plain sentence for a person: zh at most 30 characters, en at most 80. On a capability a
+   * short phrase, for it stands on one row of its tile: 30 columns in zh (a Chinese character
+   * takes two), 34 in en.
+   */
   line: Text;
   /**
    * What a tree writes behind the name, a Chinese character taking two columns: at most 36 for a
@@ -123,6 +127,16 @@ interface NodeBase {
   icon?: string;
   /** Markdown, a few short paragraphs at most; the detail panel only. */
   more?: Text;
+  /**
+   * What a person must know before relying on it, in one plain sentence: zh at most 45 characters,
+   * en at most 120. The detail panel only.
+   */
+  caution?: Text;
+  /**
+   * How to begin, as two or three steps in their order, each one plain sentence naming what to
+   * press: zh at most 45 characters, en at most 120. The detail panel only, before `links`.
+   */
+  begin?: Text[];
   links?: MapLink[];
   /**
    * In a tree: shared by every capability, or needed to make the product at all, so it gets no
@@ -143,6 +157,68 @@ export interface WrittenNode extends NodeBase {
    * source (`command:config model`, `file:web.db`, `skill:goal/x`). See `Wire`.
    */
   wires?: string[];
+  /**
+   * A capability: the files and folders of the repository written for it, tests left out. The
+   * longest path wins, so a folder of one capability may hold a part of another. No path is written
+   * twice; what nobody owns counts as shared.
+   */
+  owns?: string[];
+  /** A capability: how each of the two uses it, a phrase each. `null`: an Agent cannot. */
+  usage?: { person: Text; agent: Text | null };
+  /** A capability: what is written about it, by who reads it. An empty list is shown as missing. */
+  documents?: Record<Reader, DocumentRef[]>;
+}
+
+/** `person` uses PenguinHarness, `agent` runs in it, `developer` is a coding agent changing it. */
+export type Reader = "person" | "agent" | "developer";
+
+/**
+ * A page of `packages/docs/content` (by its slug), a `SKILL.md` or another file of the repository.
+ * It counts only if the whole of it, or the section named after `#`, is about the capability; both
+ * are checked to exist. A section is named by its English heading, or by the anchor that makes:
+ * `chat#steer-queue-or-interrupt`. A Skill that ships from another repository is
+ * `skill:<plugin>/<name>`.
+ */
+export type DocumentRef = string;
+
+export interface MapDocument {
+  /** Of a section: the page's title and its own. */
+  title: Text;
+  /** By language, for a section's anchor is its heading. */
+  href: Text;
+  /** Characters of the page (in English), the section or the file, without its front matter. */
+  size: number;
+}
+
+/** What a capability consists of, counted in the code. */
+export interface Footprint {
+  /** Lines of source as in `MapNode.size`: the sum of `code`. */
+  lines: number;
+  /** The paths it owns, the largest first. */
+  code: { path: string; lines: number }[];
+  /**
+   * Commands that can be typed, without `penguin`: `session ls`. Here, in `skills` and in `data`
+   * the nearest wire decides, as the longest path does in `code`.
+   */
+  commands: string[];
+  skills: SkillSize[];
+  /** Entries of the data folder's tree, by id. */
+  data: string[];
+  usage: { person: Text; agent: Text | null };
+  documents: Record<Reader, MapDocument[]>;
+}
+
+/** In characters, as they go into the model's context; without the line numbers of `read_file`. */
+export interface SkillSize {
+  /** Its place on the map. */
+  id: string;
+  name: string;
+  /** Its line in the list of Skills: in the context of every Agent that has the Skill. */
+  always: number;
+  /** SKILL.md without its head: read when the Skill is used. */
+  used: number;
+  /** The texts beside it, read one by one as needed. A script is run, not read. */
+  further: number;
 }
 
 /**
@@ -303,18 +379,25 @@ export interface Atlas {
   budgets: (Budget & { value: number })[];
   trees: Tree[];
   wires: Wire[];
+  /** By a capability's id. */
+  footprints: Record<string, Footprint>;
+  /** Lines of source no capability owns, and all lines: the footprints and `shared` add up to it. */
+  lines: { shared: number; all: number };
   guide: SkillGuide[];
   /** Missing until the content has it. */
   repositories?: Repositories;
 }
 
 /** A node without what only the detail panel shows. */
-export type NodeSummary = Omit<MapNode, "more" | "facts" | "code" | "links">;
+export type NodeSummary = Omit<MapNode, "more" | "caution" | "begin" | "facts" | "code" | "links">;
 
-/** In the page's own chunk: the trees and their wires, every region and the nodes named on it. */
+/**
+ * In the page's own chunk: the trees and their wires, what each capability consists of, every
+ * region, the nodes named on it, and the parts a capability's tile shows.
+ */
 export interface AtlasWorld extends Pick<
   Atlas,
-  "commit" | "date" | "version" | "budgets" | "trees" | "wires"
+  "commit" | "date" | "version" | "budgets" | "trees" | "wires" | "footprints" | "lines"
 > {
   nodes: NodeSummary[];
 }

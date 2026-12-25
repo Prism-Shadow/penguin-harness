@@ -3,6 +3,7 @@
  * the repository. It shows every shape the page meets, and is not a source of facts: the numbers
  * and the sentences are examples.
  */
+import { fixtureData, fixtureFootprints, fixtureLines } from "./fixture-footprints";
 import type { Atlas, MapNode, NodeKind, Text } from "./types";
 
 const t = (zh: string, en: string): Text => ({ zh, en });
@@ -34,113 +35,79 @@ const count = (value: number, zh: string, en: string) => ({
 
 const CAPABILITY_GROUPS: [string, Text, Text, [string, Text, Text][]][] = [
   [
-    "work",
-    t("对话与协作", "Work with Agents"),
-    t("从一条消息到一件做完的事。", "From a message to a finished piece of work."),
+    "talk",
+    t("对话", "Talk"),
+    t("你怎样把事情交给 AI。", "How you hand work to an AI."),
     [
+      ["chat", t("Chat", "Chat"), t("说一句话，AI 就动手做", "Say it, and the AI does it")],
+      ["a2ui", t("A2UI", "A2UI"), t("用界面回答，而不只是文字", "Answers with an interface")],
+    ],
+  ],
+  [
+    "manage",
+    t("管理", "Manage"),
+    t("东西放在哪里，由谁来做。", "Where things are, and who does the work."),
+    [
+      ["machines", t("远程机器", "Machines"), t("让另一台电脑来干活", "Work on another computer")],
       [
-        "chat",
-        t("Chat", "Chat"),
-        t("和 Agent 对话，边看边改方向。", "Talk to an Agent and steer it as it works."),
+        "project",
+        t("Project", "Project"),
+        t("一件事的 Agent 和配置", "One effort's Agents and settings"),
+      ],
+      ["agent", t("Agent", "Agent"), t("各有专长的 AI 助手", "AI helpers, each with a skill")],
+      [
+        "workspace",
+        t("Workspace", "Workspace"),
+        t("AI 读写文件的文件夹", "The folder the AI works in"),
       ],
       [
         "session",
         t("Session", "Session"),
-        t("每段对话都可暂停、续上、分叉。", "Pause, resume or fork any conversation."),
-      ],
-      [
-        "project",
-        t("Project", "Project"),
-        t("把一件事的 Agent 和配置放在一起。", "Keep one effort's Agents and settings together."),
-      ],
-      [
-        "agent",
-        t("Agent", "Agent"),
-        t("每个 Agent 有自己的状态和工具。", "Every Agent has its own state and tools."),
+        t("随时能接着聊的对话记录", "Chats you can pick up again"),
       ],
     ],
   ],
   [
-    "build",
-    t("资源与扩展", "Equip"),
-    t("Agent 用什么模型、什么插件、在哪里跑。", "Which model, which plugins, which machine."),
+    "core",
+    t("核心组件", "Core"),
+    t("模型、插件、应用和花费。", "Models, plugins, apps and what they cost."),
     [
-      [
-        "workspace",
-        t("Workspace", "Workspace"),
-        t("Agent 读写文件的地方。", "Where an Agent reads and writes files."),
-      ],
       [
         "model",
         t("模型库", "Models"),
-        t("接入并挑选任意厂商的模型。", "Connect and pick models from any provider."),
+        t("接入并挑选任意厂商的模型", "Pick models from any provider"),
       ],
+      ["plugins", t("插件市场", "Plugins"), t("安装别人做好的能力", "Install what others built")],
       [
-        "plugins",
-        t("插件市场", "Plugins"),
-        t("安装别人做好的能力，或发布自己的。", "Install abilities others built, or publish."),
+        "app-center",
+        t("应用中心", "App Center"),
+        t("打开插件带来的应用", "Open the apps of your plugins"),
       ],
-      [
-        "machines",
-        t("远程机器", "Machines"),
-        t("把 Session 放到另一台机器上跑。", "Run a Session on another machine."),
-      ],
-    ],
-  ],
-  [
-    "watch",
-    t("观察与控制", "Watch and control"),
-    t("花了多少、占了多少、正在做什么。", "What it costs, what it uses, what it is doing."),
-    [
-      [
-        "cost",
-        t("成本中心", "Cost"),
-        t("按模型和 Agent 看花费。", "See spending by model and by Agent."),
-      ],
+      ["cost", t("成本中心", "Cost"), t("按模型和 Agent 看花费", "Spending by model and Agent")],
       [
         "resources",
         t("任务管理器", "Resources"),
-        t("看 CPU、内存和正在跑的进程。", "See CPU, memory and running processes."),
-      ],
-      [
-        "terminal",
-        t("Terminal", "Terminal"),
-        t("在浏览器里打开真正的终端。", "A real terminal in the browser."),
-      ],
-      [
-        "browser",
-        t("Browser", "Browser"),
-        t("Agent 操作网页，你随时接管。", "The Agent drives web pages; take over any time."),
+        t("看 CPU、内存和进程", "CPU, memory and processes"),
       ],
     ],
   ],
   [
-    "reach",
-    t("自动与连接", "Automate and connect"),
-    t("到点自己跑，在聊天软件里也能用。", "Runs on time, and answers where you already chat."),
+    "sidebar",
+    t("侧边栏", "Side panel"),
+    t("对话旁边随手打开的工具。", "Tools that open beside a chat."),
     [
-      [
-        "trigger",
-        t("定时任务", "Trigger"),
-        t("到点或按事件启动一个任务。", "Start a task on a schedule or an event."),
-      ],
-      [
-        "world",
-        t("消息渠道", "World"),
-        t("在飞书、微信等软件里找到 Agent。", "Reach your Agent from chat apps."),
-      ],
       [
         "file-browser",
         t("文件浏览", "File Browser"),
-        t("不离开页面查看和编辑文件。", "View and edit files without leaving the page."),
+        t("类似 VS Code 的编辑器", "An editor like VS Code"),
       ],
+      ["terminal", t("Terminal", "Terminal"), t("网页里的真终端", "A real terminal in the page")],
+      ["trigger", t("定时任务", "Trigger"), t("到点自动开始一个任务", "Starts a task on time")],
+      ["browser", t("Browser", "Browser"), t("AI 操作网页，你随时接管", "The AI drives web pages")],
       [
-        "a2ui",
-        t("A2UI", "A2UI"),
-        t(
-          "Agent 用界面回答，而不只是文字。",
-          "The Agent answers with an interface, not only text.",
-        ),
+        "world",
+        t("消息渠道", "World"),
+        t("在飞书、微信里找到 Agent", "Reach an Agent from chat apps"),
       ],
     ],
   ],
@@ -231,15 +198,9 @@ const nodes: MapNode[] = [
     t("从自己的程序里调用 Agent。", "Call an Agent from your own program."),
   ),
 
-  node(
-    "capabilities",
-    "region",
-    t("能力", "Capabilities"),
-    t("它能做的十六件事。", "The sixteen things it can do."),
-    {
-      stat: count(16, "能力", "capabilities"),
-    },
-  ),
+  node("capabilities", "region", t("能力", "Capabilities"), t("它能做的事。", "What it can do."), {
+    stat: count(17, "能力", "capabilities"),
+  }),
   ...CAPABILITY_GROUPS.flatMap(([group, title, line, items]) => [
     node(`capabilities/${group}`, "group", title, line),
     ...items.map(([id, itemTitle, itemLine]) =>
@@ -456,6 +417,14 @@ chat.more = t(
   "发出一条消息，Agent 会读文件、运行命令、调用工具，直到事情做完。每一步都能看到，也都能打断。\n\n需要它改主意时，不必停下来重来。",
   "Send a message and the Agent reads files, runs commands and calls tools until the work is done. You see every step and can interrupt any of them.\n\nChanging its mind does not mean starting over.",
 );
+chat.caution = t(
+  "它会直接动手，不会先问你；可以改成先问。",
+  "It acts without asking you first. You can change that.",
+);
+chat.begin = [
+  t("点「新建对话」，选好文件夹和模型。", "Select New chat, then pick a folder and a model."),
+  t("写下想做的事，按发送。", "Write what you want done and send it."),
+];
 chat.facts = [count(12, "HTTP 接口", "HTTP endpoints")];
 chat.code = [
   {
@@ -521,8 +490,10 @@ export const fixtureAtlas: Atlas = {
       ],
     },
   ],
-  trees: [],
+  trees: [fixtureData],
   wires: [],
+  footprints: fixtureFootprints,
+  lines: fixtureLines,
   guide: [],
   budgets: [
     { key: "libraries", limit: 24, value: 24, reason: "example" },
