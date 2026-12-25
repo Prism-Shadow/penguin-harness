@@ -1,12 +1,4 @@
 {
-  "library/agent": {
-    "box": 3,
-    "frame": 9,
-    "reach": 3,
-    "resized": 2,
-    "size": 2,
-    "twin": 1
-  },
   "library/model": {
     "excused-role": 2
   },
@@ -21,13 +13,6 @@
     "excused-width": 1,
     "resized": 10
   },
-  "library/plugin": {
-    "box": 4,
-    "frame": 5,
-    "reach": 4,
-    "resized": 3,
-    "size": 3
-  },
   "library/session": {
     "excused-box": 2,
     "excused-raw-control": 1,
@@ -41,9 +26,7 @@
     "excused-color": 1,
     "excused-frame": 3,
     "excused-size": 13,
-    "excused-width": 5,
-    "frame": 1,
-    "resized": 3
+    "excused-width": 5
   },
   "library/terminal": {
     "frame": 2
@@ -106,10 +89,10 @@
     "excused-resized": 1,
     "excused-svg": 1,
     "fixed-color": 34,
-    "fixed-font": 3,
+    "fixed-font": 1,
     "kit-class": 1,
     "page-background": 1,
-    "px-text": 3,
+    "px-text": 1,
     "reduced-motion": 2
   },
   "packages/web": {

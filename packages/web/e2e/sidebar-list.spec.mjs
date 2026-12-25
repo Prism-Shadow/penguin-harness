@@ -1199,6 +1199,9 @@ test("a conversation and a folder are put in order by hand, each drawn alone", a
   const [target, order] = at === 0 ? [1, "after"] : [at - 1, "before"];
   const other = list.locator("[data-group-key]").nth(target);
   await take(page, folder.locator("[data-session-group-head]"), async () => {
+    // Every folder closes for this: where the other one stands counts once it has.
+    await expect.poll(async () => (await other.boundingBox()).height).toBeLessThan(44);
+    await page.waitForTimeout(500);
     const box = await other.boundingBox();
     return order === "after" ? box.y + box.height - 4 : box.y + 4;
   });

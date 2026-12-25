@@ -129,6 +129,7 @@ export function WrappingNameBox({
     <Textarea
       ref={ref}
       rows={1}
+      size="sm"
       aria-label={label}
       value={value}
       disabled={disabled}
@@ -136,7 +137,7 @@ export function WrappingNameBox({
       spellCheck={false}
       // As wide as the name, so a mark after it (the default's) sits right beside it; never wider
       // than the cell, where it wraps. A browser without `field-sizing` gives it the whole cell.
-      className="min-h-0 w-auto max-w-full min-w-8 resize-none overflow-hidden border-transparent bg-transparent px-1 py-1 text-xs leading-snug break-words whitespace-pre-wrap shadow-none [field-sizing:content] hover:border-input focus-visible:border-ring supports-[not(field-sizing:content)]:w-full"
+      className="-mx-1 min-h-0 w-auto max-w-full min-w-8 resize-none overflow-hidden border-transparent bg-transparent leading-snug break-words whitespace-pre-wrap shadow-none [field-sizing:content] hover:border-input focus-visible:border-ring supports-[not(field-sizing:content)]:w-full"
       onKeyDown={(e) => {
         if (e.key === "Enter") e.preventDefault();
       }}

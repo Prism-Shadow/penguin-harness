@@ -56,7 +56,7 @@ export function PromptArea({
         id={id}
         rows={rows}
         readOnly={readOnly}
-        className="font-mono text-xs"
+        variant="code"
         value={value}
         {...(hint !== undefined ? { "aria-describedby": `${id}-hint` } : {})}
         onChange={(e) => onChange(e.target.value)}

@@ -89,7 +89,9 @@ async function open(names: string[], behind: string[], registry: PluginIndexEntr
 }
 
 const named = () =>
-  [...document.querySelectorAll('[role="alertdialog"] li')].map((li) => li.textContent?.trim());
+  [...document.querySelectorAll('[role="alertdialog"] [role="listitem"]')].map((row) =>
+    row.textContent?.trim(),
+  );
 
 describe("the updates group's button", () => {
   beforeAll(() => setActiveStrings(en));

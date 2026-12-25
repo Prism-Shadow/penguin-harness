@@ -132,7 +132,7 @@ export function InstalledOnSection({
             )}
           </p>
         ) : (
-          <ItemGroup className="rounded-lg border" data-installed-on="">
+          <ItemGroup variant="outline" data-installed-on="">
             {rows.map((row) => {
               const who =
                 row.machine === null ? row.name : `${row.name} ${S.chat.machineTag(row.machine)}`;
@@ -140,10 +140,7 @@ export function InstalledOnSection({
                 <Item
                   key={row.key}
                   size="sm"
-                  className={cn(
-                    "rounded-none",
-                    row.held !== null && row.machine !== null && "opacity-60",
-                  )}
+                  className={cn(row.held !== null && row.machine !== null && "opacity-60")}
                 >
                   <ItemMedia>
                     <AgentAvatar id={row.agentId} size={22} src={row.avatarSrc} />

@@ -386,7 +386,7 @@ export function ApiTryView(p: ApiTryViewProps) {
           </PromptInputFooter>
         </PromptInput>
 
-        <LogView className="rounded-lg border">
+        <LogView>
           {/* The Session on the left, the views on the right. A narrow box cuts the id short;
               it is whole in its copy button and in the raw view's hello. */}
           <LogViewHeader className="gap-2">

@@ -15,7 +15,7 @@ const source = (rel: string) => readFileSync(fileURLToPath(new URL(rel, import.m
 describe("the Agents list", () => {
   it("is flush in every group and stays on the card plane", () => {
     expect(source("../agents/agents-page.tsx")).toContain(
-      'cn(framed && "rounded-xl border bg-card", "gap-0 overflow-hidden")',
+      'variant={framed ? "outline" : "default"} className="gap-0 overflow-hidden"',
     );
   });
 });

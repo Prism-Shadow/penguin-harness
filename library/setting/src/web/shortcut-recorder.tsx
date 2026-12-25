@@ -136,7 +136,7 @@ export function ShortcutRecorder({
               // Recording, it wears the focused field's ring: the next keys pressed land here.
               className={cn(
                 // At rest there are only the keys, and the last ends where the row does.
-                "-me-1.25 min-w-32 justify-end px-1 font-normal @max-xs:-ms-1.25 @max-xs:me-0 @max-xs:justify-start @max-md:min-w-20 @max-2xs:min-w-16",
+                "-me-2.75 min-w-32 justify-end font-normal @max-xs:-ms-2.75 @max-xs:me-0 @max-xs:justify-start @max-md:min-w-20 @max-2xs:min-w-16",
                 recording && "border-ring text-muted-foreground ring-3 ring-ring/30",
               )}
             />

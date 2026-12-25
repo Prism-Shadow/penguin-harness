@@ -133,12 +133,7 @@ export function SkillPickList({
           // flips the pick, and the panel stays open.
           <ItemGroup>
             {filtered.map((s) => (
-              <Item
-                key={s.name}
-                size="xs"
-                render={<label />}
-                className="cursor-pointer rounded-md px-2 hover:bg-accent has-focus-visible:bg-accent"
-              >
+              <Item key={s.name} size="xs" render={<label />} className="rounded-md px-2">
                 <ItemMedia>
                   {s.package !== undefined ? (
                     <PluginIcon plugin={{ ...s, package: s.package }} size={24} />
