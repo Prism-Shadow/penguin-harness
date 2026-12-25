@@ -7,6 +7,7 @@
  * - The dock tab's ×, the gesture that unmounts the panel, asks while a form holds edits:
  *   "keep editing" keeps the tab and the typing, "discard" lets it close. A clean panel's tab
  *   closes without a question.
+ * - Turning the bot off leaves what was typed and switched on the form, still to be saved.
  * - Save waits for an edit that can be sent: an App ID alone, with no secret stored, is not.
  * - The dialog's Close asks while it holds edits, through the app's one prompt.
  * - The two hosts keep separate scopes: edits in the panel do not make the dialog ask.
@@ -22,7 +23,7 @@ import { MessagingBindingModal } from "@prismshadow/penguin-library-messaging/we
 import { ProjectProvider } from "../src/state/project";
 import { confirmClose } from "../src/lib/dock-close-guard";
 import { tabKey } from "@prismshadow/penguin-library-session/web/dock/dock-state";
-import { json, stubFetch } from "./helpers/fetch";
+import { json, stubFetch, type FetchRequest } from "./helpers/fetch";
 import {
   button,
   click,
@@ -30,6 +31,7 @@ import {
   hasButton,
   mount,
   settle,
+  switchNamed,
   type,
   unmountAll,
   waitFor,
@@ -37,9 +39,15 @@ import {
 
 const MESSAGING_TAB = tabKey({ kind: "panel", panel: "messaging" });
 
-/** A server whose one Project has no Agents, and whose conversations have nothing bound. */
-function noBindings() {
-  stubFetch(({ path }) => {
+/**
+ * A server whose one Project has no Agents, and whose conversations have nothing bound; `answer`
+ * comes first, for the requests a test answers itself.
+ */
+function noBindings(answer: (request: FetchRequest) => Response | null = () => null) {
+  stubFetch((request) => {
+    const own = answer(request);
+    if (own !== null) return own;
+    const { path } = request;
     if (path === "/api/projects") {
       return json({
         projects: [
@@ -101,6 +109,49 @@ describe("the messaging dock panel", () => {
     const closed = await askToCloseTab();
     await click(button(en.common.discard));
     expect(closed.ok).toBe(true);
+  });
+
+  it("turns the bot off without touching unsaved edits", async () => {
+    const binding = (enabled: boolean) => ({
+      channel: "feishu",
+      sessionId: "s1",
+      appId: "cli_a1b2",
+      appSecretMasked: "made…-up",
+      baseDomain: "https://open.feishu.cn",
+      enabled,
+      linePerMessage: false,
+      finalReplyOnly: false,
+      renderMarkdown: true,
+      lastChatKnown: false,
+      createdAt: "2026-01-01T00:00:00Z",
+      updatedAt: "2026-01-01T00:00:00Z",
+    });
+    const status = { state: "disconnected" };
+    const states: unknown[] = [];
+    noBindings(({ path, method, body }) => {
+      if (!path.includes("/messaging")) return null;
+      if (method === "GET") return json({ bindings: [{ binding: binding(true), status }] });
+      states.push(body);
+      return json({ binding: binding(false), status });
+    });
+    await mount(inProject(h(MessagingPanel, { sessionId: "s1", active: false }), h(UnsavedPrompt)));
+    await waitFor(() => document.querySelector(`input[aria-label="${en.feishu.appId}"]`) !== null);
+    await type(field(en.feishu.appSecret), "half");
+    await type(field(en.feishu.baseDomain), "https://open.example.test");
+    await click(switchNamed(en.messaging.renderMarkdown));
+
+    const connection = () =>
+      [...document.querySelectorAll("label")]
+        .find((label) => label.textContent?.trim() === en.messaging.enabled)!
+        .querySelector<HTMLElement>('[role="switch"]')!;
+    expect(connection().getAttribute("aria-checked")).toBe("true");
+    await click(connection());
+    await waitFor(() => connection().getAttribute("aria-checked") === "false");
+    expect(states).toHaveLength(1);
+    expect(field(en.feishu.appSecret).value).toBe("half");
+    expect(field(en.feishu.baseDomain).value).toBe("https://open.example.test");
+    expect(switchNamed(en.messaging.renderMarkdown).getAttribute("aria-checked")).toBe("false");
+    expect(button(en.common.save).disabled).toBe(false);
   });
 
   it("lets a clean panel's tab close without a question", async () => {
