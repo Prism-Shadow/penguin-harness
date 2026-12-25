@@ -22,6 +22,23 @@ export type DraftKind = (typeof DRAFT_KINDS)[number];
 /** One draft's cap, in characters of its JSON text. */
 export const DRAFT_VALUE_MAX_CHARS = 256 * 1024;
 
+/** Marks one PATCH may name for a draft to be written over. */
+export const DRAFT_OVER_MAX_MARKS = 10;
+
+/** Stands for a draft's words where the words themselves would be too much to keep or send. */
+export function draftMark(text: string): string {
+  let a = 0xdeadbeef;
+  let b = 0x41c6ce57;
+  for (let i = 0; i < text.length; i += 1) {
+    const code = text.charCodeAt(i);
+    a = Math.imul(a ^ code, 2654435761);
+    b = Math.imul(b ^ code, 1597334677);
+    a ^= a >>> 15;
+    b ^= b >>> 13;
+  }
+  return [text.length, a >>> 0, b >>> 0].map((n) => n.toString(36)).join("-");
+}
+
 /** Draft writes one PATCH may carry. */
 export const DRAFTS_PATCH_MAX_ENTRIES = 50;
 

@@ -24,7 +24,12 @@
  * component: this package cannot depend on theirs.
  */
 import type { Auth, UserInfo, Users } from "./auth.js";
-import type { BackgroundImageStore, DraftWrite, UserDraftsStore } from "./account-data.js";
+import type {
+  BackgroundImageStore,
+  DraftWrite,
+  StoredDraft,
+  UserDraftsStore,
+} from "./account-data.js";
 import { Hono } from "hono";
 import { setCookie } from "hono/cookie";
 import { createHash } from "node:crypto";
@@ -198,6 +203,17 @@ export interface DraftsResponse {
  */
 export interface DraftsPatchRequest {
   drafts: Record<string, unknown>;
+  /**
+   * By key, the marks (draftMark) of the words a draft may be written over. While the account holds
+   * other words under that key, from another device, they stay and this draft is not written.
+   */
+  over?: Record<string, string[]>;
+}
+
+/** PATCH /api/me/drafts's answer. */
+export interface DraftsPatchResponse {
+  /** The keys that kept the words the account holds (see {@link DraftsPatchRequest.over}). */
+  kept: string[];
 }
 
 /** GET /api/me/background-image. */
@@ -362,6 +378,8 @@ export interface MeRouteDeps {
   validateKeybindings: (value: unknown) => StoredKeybindings;
   /** The workspace domain's drafts parser and the account's bounds on them. */
   parseDraftsPatch: (body: Record<string, unknown>) => readonly DraftWrite[];
+  /** The keys of a PATCH body that keep what the account holds (the workspace domain's rule). */
+  draftsToKeep: (body: Record<string, unknown>, held: () => StoredDraft[]) => string[];
   draftsMaxCount: number;
   draftsMaxTotalChars: number;
   /** The fixed upload-limit constants (the setting domain's attachment-limits file owns the numbers). */
@@ -645,12 +663,17 @@ export function meRoutes(deps: MeRouteDeps): Hono<AppEnv> {
 
   /** Writes and removes drafts together; past the account's bound, its oldest other drafts go. */
   app.patch("/drafts", async (c) => {
-    const writes = deps.parseDraftsPatch(await readJson(c));
-    deps.draftsRepo.apply(c.var.user.userId, writes, {
-      maxCount: deps.draftsMaxCount,
-      maxChars: deps.draftsMaxTotalChars,
-    });
-    return c.body(null, 204);
+    const body = await readJson(c);
+    const { userId } = c.var.user;
+    const writes = deps.parseDraftsPatch(body);
+    // Read and written without a pause, so no other request comes in between.
+    const kept = deps.draftsToKeep(body, () => deps.draftsRepo.list(userId));
+    deps.draftsRepo.apply(
+      userId,
+      writes.filter(({ key }) => !kept.includes(key)),
+      { maxCount: deps.draftsMaxCount, maxChars: deps.draftsMaxTotalChars },
+    );
+    return c.json({ kept } satisfies DraftsPatchResponse);
   });
 
   return app;
