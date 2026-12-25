@@ -70,9 +70,10 @@ export function TitleWithMenu({ session }: { session: SessionInfo }) {
       <RowContextMenu getItems={() => titleMenu(session, run, options)}>
         <ContextMenuTrigger
           render={<h1 ref={title} />}
+          showsOpen
           // The bar drags the desktop window, and what drags it gets no right-click.
           data-no-drag=""
-          className={cn(TITLE, "-mx-1.5 rounded-md px-1.5 py-1 data-popup-open:bg-muted/50")}
+          className={cn(TITLE, "-mx-1.5 rounded-md px-1.5 py-1")}
         >
           <TitleWords title={session.title} />
         </ContextMenuTrigger>

@@ -9,6 +9,7 @@ import {
   AlertDescription,
   Badge,
   Card,
+  CardContent,
   DescriptionList,
   DescriptionListDetails,
   DescriptionListItem,
@@ -217,7 +218,7 @@ export function ModuleTreeView({ hash }: { hash: string }) {
   if (table === null) return <Skeleton className="mt-2 h-9 w-full" />;
   return (
     <div className="mt-2 grid gap-4 md:grid-cols-[minmax(280px,1fr)_minmax(280px,1fr)]">
-      <Card className="block max-h-120 overflow-y-auto p-1">
+      <Card flush className="block max-h-120 overflow-y-auto">
         <Tree
           aria-label={t.viewTree}
           value={selected}
@@ -229,16 +230,18 @@ export function ModuleTreeView({ hash }: { hash: string }) {
           ))}
         </Tree>
       </Card>
-      <Card size="sm" className="block px-3">
-        {selected === null || table.modules[nameOf(selected)] === undefined ? (
-          <Empty className="border-0 p-4">
-            <EmptyHeader>
-              <EmptyDescription>{t.pickNode}</EmptyDescription>
-            </EmptyHeader>
-          </Empty>
-        ) : (
-          <Detail name={nameOf(selected)} table={table} />
-        )}
+      <Card size="sm">
+        <CardContent>
+          {selected === null || table.modules[nameOf(selected)] === undefined ? (
+            <Empty className="border-0 p-4">
+              <EmptyHeader>
+                <EmptyDescription>{t.pickNode}</EmptyDescription>
+              </EmptyHeader>
+            </Empty>
+          ) : (
+            <Detail name={nameOf(selected)} table={table} />
+          )}
+        </CardContent>
       </Card>
     </div>
   );

@@ -82,11 +82,7 @@ export function RoundNavButton({
         <ListIcon />
         {S.traces.task(current + 1)}
       </ComboboxTrigger>
-      <ComboboxContent
-        align="end"
-        aria-label={S.traces.roundNav}
-        className="w-[min(30rem,calc(100vw-2rem))]"
-      >
+      <ComboboxContent align="end" aria-label={S.traces.roundNav} className="w-120">
         <ComboboxInput
           showTrigger={false}
           aria-label={S.traces.jumpToRound}

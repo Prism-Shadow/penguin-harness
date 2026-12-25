@@ -161,11 +161,7 @@ const barRoom = (buckets: number) => ({
 });
 
 /** The chart frame: the kit container across its card; each chart names its height. */
-// The chart's svg is a keyboard stop (Recharts' accessibility layer: arrows walk the buckets), and
-// the kit's ChartContainer hides its outline, so the container draws the focus ring meanwhile
-// (kit gap: ChartContainer has no ring for its focusable surface).
-export const CHART_CLASS =
-  "aspect-auto w-full rounded-md has-[.recharts-surface:focus-visible]:ring-2 has-[.recharts-surface:focus-visible]:ring-ring has-[.recharts-surface:focus-visible]:ring-offset-2 has-[.recharts-surface:focus-visible]:ring-offset-background";
+export const CHART_CLASS = "aspect-auto w-full";
 
 // —— Requests + success rate, broken down by entity ——
 

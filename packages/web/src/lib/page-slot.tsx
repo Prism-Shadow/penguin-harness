@@ -76,10 +76,13 @@ export function useNarrow() {
  * this off meanwhile), so the two never fade the same page twice.
  */
 const SLOT_ENTER =
+  // ui-allow hand-forced: reduced motion keeps this fade, and the kit's jump would win without `!`
   "transition-opacity starting:opacity-0 duration-(--duration-spring-effects-default) ease-(--ease-spring-effects-default) motion-reduce:duration-(--duration-spring-effects-fast)! motion-reduce:ease-(--ease-spring-effects-fast)! in-data-page-wait:not-data-stands:opacity-0";
 // Gone at once, a page is not styled or laid out any more either, however long it is.
 const SLOT_LEAVE =
+  // ui-allow hand-forced: what leaves is gone within a few frames, also with reduced motion
   "not-data-stands:pointer-events-none in-data-page-switch:not-data-stands:[content-visibility:hidden] transition-opacity opacity-0 duration-(--duration-spring-effects-through)! ease-(--ease-spring-effects-through) data-stands:opacity-100";
+// ui-allow hand-forced: page-switch.ts plays the change itself; a second fade would show the page twice
 const SLOT_AT_ONCE = "in-data-page-switch:transition-none!";
 
 const refuse = (event: SyntheticEvent) => {

@@ -105,10 +105,11 @@ export function DockStartPage({
                 choice,
                 <Button
                   variant="ghost"
+                  align="start"
                   data-launch-key={choice.key}
                   data-testid={`dock-pick-${choice.key}`}
                   onClick={choice.onLaunch}
-                  className="h-auto w-full justify-start gap-3 px-2 py-1.5 text-start font-normal whitespace-normal"
+                  className="gap-3"
                 >
                   <ToolIcon id={choice.key} icon={choice.icon} size={24} />
                   <span className="min-w-0 flex-1 text-sm wrap-anywhere">{choice.name}</span>

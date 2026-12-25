@@ -183,11 +183,9 @@ function DayNumber({ ms, today, quiet = false }: { ms: number; today: boolean; q
   return (
     <Badge
       variant={today ? "default" : "ghost"}
+      shape="circle"
       aria-current={today ? "date" : undefined}
-      className={cn(
-        "pointer-events-none size-6 p-0 tabular-nums",
-        quiet && !today && "text-muted-foreground",
-      )}
+      className={cn("pointer-events-none tabular-nums", quiet && !today && "text-muted-foreground")}
     >
       {new Date(ms).getDate()}
     </Badge>
@@ -514,7 +512,6 @@ export function CalendarPage() {
               className={cn(
                 "w-full min-w-0 justify-start font-normal",
                 block && "h-full items-start text-start",
-                narrow && "px-1",
                 isQuiet(i) && "text-muted-foreground",
               )}
             >
@@ -813,7 +810,7 @@ export function CalendarPage() {
         <div className={`h-full ${days.length === 1 ? "" : "min-w-3xl"}`}>
           {/* The day header is the frame's fixed first row; the hours under it are the page's
               one scroller, as tall as the window leaves. */}
-          <Card className="h-full gap-0 overflow-hidden py-0">
+          <Card flush className="h-full">
             <div
               className={`grid shrink-0 ${cols} border-b border-border text-xs font-medium text-muted-foreground`}
             >
@@ -862,7 +859,7 @@ export function CalendarPage() {
       // The weekday row is the frame's fixed first row; the weeks under it share its height, and
       // scroll only in a window too low to give each one two lines. The seven columns always share the
       // width, so the month never scrolls sideways.
-      <Card className="@container/month h-full gap-0 overflow-hidden py-0">
+      <Card flush className="@container/month h-full">
         <div className="grid shrink-0 grid-cols-7 border-b border-border text-xs font-medium text-muted-foreground">
           {S.company.calendar.weekdays.map((w) => (
             <span
@@ -1123,7 +1120,7 @@ function DayOverflow({
             variant="ghost"
             size="xs"
             aria-label={S.company.calendar.moreEventsExpand(hidden)}
-            className="w-full justify-start px-1.5 font-normal text-muted-foreground"
+            className="w-full justify-start font-normal text-muted-foreground"
           />
         }
       >
@@ -1135,7 +1132,7 @@ function DayOverflow({
           <Button
             variant="link"
             size="xs"
-            className="shrink-0 px-0"
+            className="shrink-0"
             onClick={() => {
               close();
               onOpenDay();
@@ -1154,7 +1151,7 @@ function DayOverflow({
 function CalendarSkeleton({ view }: { view: CalendarView }) {
   const columns = view === "day" ? 1 : 7;
   return (
-    <Card className="h-full gap-0 overflow-hidden py-0" aria-busy="true">
+    <Card flush className="h-full" aria-busy="true">
       <div className="flex shrink-0 border-b border-border">
         {Array.from({ length: columns }, (_, i) => (
           <div key={i} className="flex-1 px-2 py-1.5">
