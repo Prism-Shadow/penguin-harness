@@ -180,7 +180,7 @@ test("choosing a feature marks what is made for it, says how much, and moves not
   await expect(page).toHaveURL(/tree=skills&mark=chat$/);
   await expect.poll(async () => (await marked(page)).sort()).toEqual(["goal/", "plan/"]);
 
-  await part(page).getByRole("link", { name: "What Chat is" }).click();
+  await part(page).getByRole("link", { name: "About Chat" }).click();
   await expect(page).toHaveURL(/\/map\/capabilities\/chat\/$/);
   await expect(page.getByRole("complementary")).toBeVisible();
 });

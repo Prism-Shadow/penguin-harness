@@ -59,9 +59,9 @@
   align-items: start;
   justify-content: space-between;
   /* What the features leave is the channel the lines run through. */
-  grid-template-columns: clamp(11rem, 19vw, 16rem) min(
+  grid-template-columns: clamp(11rem, 19vw, 17rem) min(
       calc(100% - clamp(17rem, 30vw, 27rem)),
-      45rem
+      39rem
     );
 }
 .st-top {
