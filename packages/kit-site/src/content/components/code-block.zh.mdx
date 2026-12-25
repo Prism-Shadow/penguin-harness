@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:13d1db069727 */}
+{/* en: sha256:7e4166f8f771 */}
 
 <ComponentPreview
   name="code-block-demo"
@@ -138,6 +138,15 @@ CodeBlock
 
 <ComponentPreview
   name="code-block-wrap"
+  previewClassName="h-auto"
+/>
+
+## 文字 \{#words\}
+
+内容不是代码而是文字时加上 `prose`，例如发给模型的提示词：用页面的字体显示，长行自动换行。
+
+<ComponentPreview
+  name="code-block-prose"
   previewClassName="h-auto"
 />
 
@@ -385,6 +394,7 @@ const complete = index < parts.length - 1
 | 属性 | 类型 | 默认值 | 说明 |
 | ------------- | ----------------- | ------- | --------------------------------------------------------------- |
 | `children` | `React.ReactNode` | - | 一个字符串，或一组 `CodeBlockLine`。 |
+| `prose` | `boolean` | `false` | 内容是文字而不是代码：用页面的字体，长行自动换行。 |
 | `wrap` | `boolean` | `false` | 长行换行，不横向滚动。 |
 | `lineNumbers` | `boolean` | `false` | 给每行编号。字符串子元素会被拆成行。 |
 | `startLine` | `number` | `1` | 设置了 `lineNumbers` 时，第一行的行号。 |

@@ -18,7 +18,9 @@ import {
   CopyButton,
   LogView,
   LogViewContent,
+  Separator,
   Spinner,
+  type StepStatus,
   Stepper,
   StepperContent,
   StepperDescription,
@@ -28,7 +30,6 @@ import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
-  type StepStatus,
 } from "@prismshadow/penguin-kit";
 import { ChevronDownIcon, MinusIcon } from "lucide-react";
 import type { RunStepState } from "./install-run";
@@ -106,9 +107,10 @@ export function RunLog({
     <Collapsible
       open={open}
       onOpenChange={setOpen}
-      className="flex flex-col gap-2 border-t pt-2"
+      className="flex flex-col gap-2"
       data-log-fold={open ? "open" : "closed"}
     >
+      <Separator />
       <div className="flex items-center justify-between gap-2">
         <CollapsibleTrigger render={<Button variant="ghost" size="sm" className="group -ml-2" />}>
           {toggleLabel}

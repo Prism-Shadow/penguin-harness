@@ -13,7 +13,7 @@
  * Nothing of the icon ever enters the page as markup.
  */
 import { useState, type CSSProperties, type ReactNode } from "react";
-import { cn } from "@prismshadow/penguin-kit";
+import { IconTile, cn } from "@prismshadow/penguin-kit";
 import { BookOpenIcon, type LucideIcon } from "lucide-react";
 import type { IconRef } from "@prismshadow/penguin-library-plugin/types";
 
@@ -145,12 +145,8 @@ export function SkillTile({
   glyph?: number;
 }) {
   return (
-    <span
-      aria-hidden
-      style={{ width: size, height: size }}
-      className="flex shrink-0 items-center justify-center rounded-lg bg-muted text-foreground"
-    >
+    <IconTile size={size}>
       <SkillIcon icon={icon} fallback={fallback} size={glyph} />
-    </span>
+    </IconTile>
   );
 }

@@ -139,6 +139,15 @@ Long lines scroll by default. Add `wrap` for tool output and error messages. To 
   previewClassName="h-auto"
 />
 
+## Words
+
+Add `prose` for words that are no code, such as the prompt that is sent to a model: they are set in the page's font, and long lines wrap.
+
+<ComponentPreview
+  name="code-block-prose"
+  previewClassName="h-auto"
+/>
+
 ## Highlighted Lines
 
 Render each line as a `CodeBlockLine` and set `variant="highlighted"` on the lines to call out.
@@ -383,6 +392,7 @@ The `pre` that scrolls or wraps.
 | Prop          | Type              | Default | Description                                                     |
 | ------------- | ----------------- | ------- | --------------------------------------------------------------- |
 | `children`    | `React.ReactNode` | -       | A string, or a list of `CodeBlockLine`.                         |
+| `prose`       | `boolean`         | `false` | Words that are no code: the page's font, and long lines wrap.   |
 | `wrap`        | `boolean`         | `false` | Wrap long lines instead of scrolling.                           |
 | `lineNumbers` | `boolean`         | `false` | Number each line. A string child is split into lines.           |
 | `startLine`   | `number`          | `1`     | The number of the first line, when `lineNumbers` is set.        |

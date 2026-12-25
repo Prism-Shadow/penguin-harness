@@ -348,7 +348,7 @@ function ReasonLink({
       <Button
         variant="link"
         size="xs"
-        className={cn("h-auto px-0 text-xs", mono && "font-mono")}
+        className={cn(mono && "font-mono")}
         onClick={(e) => {
           e.stopPropagation();
           onClick();
@@ -1066,7 +1066,7 @@ export function PluginBatchInstallModal({
                                         variant="link"
                                         size="xs"
                                         aria-label={item.specifier}
-                                        className="h-auto min-w-0 shrink justify-start px-0 font-mono"
+                                        className="min-w-0 shrink justify-start font-mono"
                                         onClick={item.onOpenPlugin}
                                       >
                                         <SpecifierText specifier={item.specifier} />

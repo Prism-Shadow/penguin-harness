@@ -10,6 +10,8 @@ import { useLayoutEffect, useRef, type ReactElement, type ReactNode } from "reac
 import type { AgentSummary } from "@prismshadow/penguin-server/api";
 import {
   AppIcon,
+  CodeBlock,
+  CodeBlockContent,
   CopyButton,
   FieldError,
   Fold,
@@ -89,9 +91,11 @@ export function PromptFold({ text }: { text: string }) {
     <Fold>
       <FoldTrigger size="xs">{S.aiCreate.fullPrompt}</FoldTrigger>
       <FoldContent keepMounted className="relative pt-1">
-        <pre className="max-h-48 overflow-auto rounded-lg border bg-muted/40 p-2 pe-9 font-sans text-xs leading-relaxed whitespace-pre-wrap text-foreground">
-          {text}
-        </pre>
+        <CodeBlock size="sm">
+          <CodeBlockContent prose className="max-h-48 pe-9">
+            {text}
+          </CodeBlockContent>
+        </CodeBlock>
         <Tooltip>
           <TooltipTrigger
             render={
@@ -195,7 +199,7 @@ export function AiCreatePanel({
         aria-label={S.aiCreate.promptLabel}
         aria-invalid={error ? true : undefined}
         disabled={disabled}
-        className="max-h-[40vh] resize-none"
+        className="max-h-80 resize-none"
         onChange={(e) => onChange(e.target.value)}
       />
       <FieldError>{error}</FieldError>
@@ -220,7 +224,7 @@ export function AiExamples({
       <div className="mb-1.5 text-sm font-medium">{S.aiCreate.examplesTitle}</div>
       {/* Two columns from the dialog's width; an odd last card takes the whole row, so none is
           left alone beside a gap. */}
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 sm:[&>:last-child:nth-child(odd)]:col-span-2">
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
         {examples.map((ex) => {
           // Selected while the draft still IS the example; the first edit unselects it.
           const selected = value === ex.prompt;
@@ -229,9 +233,10 @@ export function AiExamples({
               key={ex.key}
               variant="outline"
               size="xs"
+              selected={selected}
               className={cn(
-                "min-w-0 flex-nowrap text-start disabled:pointer-events-none disabled:opacity-50",
-                selected ? "border-foreground bg-accent" : "hover:bg-muted",
+                "min-w-0 flex-nowrap text-start disabled:pointer-events-none disabled:opacity-50 sm:odd:last:col-span-2",
+                selected && "border-foreground",
               )}
               render={
                 <button

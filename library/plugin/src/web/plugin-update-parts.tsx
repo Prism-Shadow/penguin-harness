@@ -9,6 +9,7 @@
  * `partVersions: false` names the parts without their dated versions, for a confirmation that
  * states the change as the plugin's own version instead (Use library version).
  */
+import { Item, ItemContent, ItemGroup, ItemTitle } from "@prismshadow/penguin-kit";
 import type { PluginItem } from "@prismshadow/penguin-library-plugin/types";
 import { S } from "@prismshadow/penguin-web/internal";
 import { changedParts, type AgentInstalls } from "./plugin-status";
@@ -24,35 +25,39 @@ export function PluginUpdateParts({
   agents: ReadonlyArray<{ key: string; name: string; installs: AgentInstalls | undefined }>;
 }) {
   return (
-    <ul className="max-h-60 divide-y divide-border overflow-y-auto rounded-md border border-border">
+    <ItemGroup variant="outline" className="max-h-60">
       {agents.map((agent) => (
-        <li key={agent.key} className="px-3 py-1.5 text-xs">
-          <span className="block truncate">{agent.name}</span>
-          {changedParts(plugin, agent.installs).map((part) => (
-            <span
-              key={`${part.kind}:${part.name}`}
-              className="mt-0.5 flex items-center justify-between gap-3 text-muted-foreground"
-            >
-              {part.kind === "hooks" ? (
-                <span className="min-w-0 truncate">{S.plugins.detailHooks}</span>
-              ) : part.kind === "mcp" ? (
-                <span className="min-w-0 truncate">
-                  <span className="font-mono">{part.name}</span> ({S.plugins.updatePartMcp})
-                </span>
-              ) : (
-                <span className="min-w-0 truncate font-mono">{part.name}</span>
-              )}
-              {part.kind === "mcp" ? (
-                <span className="shrink-0">{S.plugins.updatePartReplaced}</span>
-              ) : !partVersions ? null : (
-                <span className="shrink-0 font-mono">
-                  {part.installed || "?"} → {part.library}
-                </span>
-              )}
-            </span>
-          ))}
-        </li>
+        <Item key={agent.key} size="xs">
+          <ItemContent className="text-xs">
+            <ItemTitle className="w-full text-xs font-normal">
+              <span className="truncate">{agent.name}</span>
+            </ItemTitle>
+            {changedParts(plugin, agent.installs).map((part) => (
+              <span
+                key={`${part.kind}:${part.name}`}
+                className="mt-0.5 flex items-center justify-between gap-3 text-muted-foreground"
+              >
+                {part.kind === "hooks" ? (
+                  <span className="min-w-0 truncate">{S.plugins.detailHooks}</span>
+                ) : part.kind === "mcp" ? (
+                  <span className="min-w-0 truncate">
+                    <span className="font-mono">{part.name}</span> ({S.plugins.updatePartMcp})
+                  </span>
+                ) : (
+                  <span className="min-w-0 truncate font-mono">{part.name}</span>
+                )}
+                {part.kind === "mcp" ? (
+                  <span className="shrink-0">{S.plugins.updatePartReplaced}</span>
+                ) : !partVersions ? null : (
+                  <span className="shrink-0 font-mono">
+                    {part.installed || "?"} → {part.library}
+                  </span>
+                )}
+              </span>
+            ))}
+          </ItemContent>
+        </Item>
       ))}
-    </ul>
+    </ItemGroup>
   );
 }

@@ -94,7 +94,6 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
   AlertTitle,
-  Spinner,
   Badge,
   Button,
   Empty,
@@ -117,19 +116,20 @@ import {
   PageFrame,
   PageHeader,
   PageHeaderActions,
-  PageHeaderMore,
   PageHeaderContent,
+  PageHeaderMore,
   PageHeaderTitle,
   SearchInput,
   Skeleton,
+  Spinner,
   Tabs,
   TabsList,
   TabsTrigger,
   Toggle,
-  cn,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
+  cn,
   toast,
 } from "@prismshadow/penguin-kit";
 import * as api from "@prismshadow/penguin-web/internal";
@@ -2660,13 +2660,15 @@ function Market({
               <div className="space-y-3">
                 <p className="text-sm">{S.todo.pluginsConfirmBody}</p>
                 <p className="text-xs text-muted-foreground">{S.todo.willTouch}</p>
-                <ul className="max-h-60 divide-y divide-border overflow-y-auto rounded-md border border-border">
+                <ItemGroup variant="outline" className="max-h-60">
                   {pendingBulk.plugins.map((name) => (
-                    <li key={name} className="px-3 py-1.5 text-sm">
-                      {titleOf(name)}
-                    </li>
+                    <Item key={name} size="xs">
+                      <ItemContent>
+                        <ItemTitle className="font-normal">{titleOf(name)}</ItemTitle>
+                      </ItemContent>
+                    </Item>
                   ))}
-                </ul>
+                </ItemGroup>
                 {/* The reinstalls write each plugin's stdio servers again: what they run here is
                   said before they do, as a single install says it. */}
                 <StdioDisclosure
@@ -3137,7 +3139,7 @@ function ImpactList({
   const named = items.slice(0, limit);
   const rest = items.length - named.length;
   return (
-    <ItemGroup data-testid="impact-list" className="rounded-lg border bg-muted/50 p-1">
+    <ItemGroup variant="muted" data-testid="impact-list">
       {named.map((item) => (
         <Item key={item.key} size="xs" className="px-2">
           <ItemMedia variant="icon">

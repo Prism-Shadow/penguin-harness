@@ -38,6 +38,7 @@ import {
   ItemDescription,
   ItemMedia,
   ItemTitle,
+  Link,
   Status,
   cn,
 } from "@prismshadow/penguin-kit";
@@ -131,7 +132,8 @@ export function PartRow({
           size="sm"
           onClick={onBodyClick}
           {...(marked ? { "data-marked": "" } : {})}
-          className={cn(marked && "bg-accent", onBodyClick !== undefined && "cursor-pointer")}
+          selected={marked}
+          className={cn(onBodyClick !== undefined && "cursor-pointer")}
         />
       }
     >
@@ -140,15 +142,14 @@ export function PartRow({
       <ItemContent className={hasDescription || shown(meta) ? "basis-48" : "basis-24"}>
         <ItemTitle className="flex-wrap gap-x-2 gap-y-1">
           {onClick !== undefined ? (
-            <Button
-              ref={buttonRef}
-              variant="link"
-              onClick={onClick}
-              className="h-auto min-h-0 max-w-full p-0 text-start whitespace-normal text-foreground"
+            <Link
+              variant="standalone"
+              render={<button ref={buttonRef} type="button" onClick={onClick} />}
+              className="max-w-full text-start"
               {...(hasDescription ? { "aria-describedby": descriptionId } : {})}
             >
               <span className="min-w-0 wrap-break-word">{title}</span>
-            </Button>
+            </Link>
           ) : (
             <span className="min-w-0 wrap-break-word">{title}</span>
           )}

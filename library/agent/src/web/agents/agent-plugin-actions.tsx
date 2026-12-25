@@ -377,7 +377,7 @@ export function useAgentPluginActions({
             <div className="flex flex-col gap-3">
               <p>{S.agentPlugins.uninstallBody(title, agentName)}</p>
               {/* What goes, as the kit's delete-impact block lists it. */}
-              <ItemGroup aria-label={title} className="rounded-lg border bg-muted/50 p-1">
+              <ItemGroup variant="muted" aria-label={title}>
                 {partLines(entry).map(({ icon: Icon, app, line }) => (
                   <Item key={line} size="xs" className="px-2">
                     {Icon !== undefined && (
