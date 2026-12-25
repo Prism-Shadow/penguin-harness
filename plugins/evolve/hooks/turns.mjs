@@ -15,6 +15,7 @@ import {
   stoppedText,
 } from "./report.mjs";
 import { workOf } from "./mend.mjs";
+import { MOMENT_PARTS, MOMENT_TITLES } from "./moment-report.mjs";
 import { figures } from "./score.mjs";
 import { doneJob, frozenDir } from "./steps.mjs";
 
@@ -45,6 +46,7 @@ const TITLES = {
     without: () => "Try a task the usual way",
     with: () => "Try a task the new way",
     try: () => "Check whether the new way helps",
+    ...MOMENT_TITLES.en,
   },
   zh: {
     base: () => "完成任务",
@@ -71,6 +73,7 @@ const TITLES = {
     without: () => "用原来的做法试做一道题",
     with: () => "用新做法试做一道题",
     try: () => "检验新做法是否有帮助",
+    ...MOMENT_TITLES.zh,
   },
 };
 /**
@@ -93,6 +96,7 @@ const PARTS = {
     lesson: "Write down what worked",
     look: "Check statements in an answer",
     mend: "Correct statements in an answer",
+    ...MOMENT_PARTS.en,
   },
   zh: {
     trials: "为结果编写测试",
@@ -109,6 +113,7 @@ const PARTS = {
     lesson: "把有效的做法写成经验",
     look: "核查答案里的说法",
     mend: "改正答案里的说法",
+    ...MOMENT_PARTS.zh,
   },
 };
 const SEE = {
@@ -136,6 +141,12 @@ const KINDS = {
   try: "judge",
   pick: "count",
   rule: "solve",
+  openread: "read",
+  openmark: "mark",
+  opensecond: "second",
+  sealedread: "read",
+  sealedmark: "mark",
+  sealedsecond: "second",
 };
 /** `case-1-round-2` is the second `round`, whichever task it belongs to. */
 const partOf = (step) => step.replace(/^case-\d+-(?=.)|^kept-|again-|guard-/g, "").split("-");

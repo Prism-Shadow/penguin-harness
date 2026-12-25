@@ -5,7 +5,7 @@ import { BETTER, SKILL, SLOW, TASK, above, elsewhere, onStage, sends, stage } fr
 import { type Chat, type Script } from "./stage";
 
 vi.setConfig(SLOW);
-onStage();
+onStage({ scored: true });
 
 describe("stopping", () => {
   /** The first round is a gain, but too small a one to stop at. */

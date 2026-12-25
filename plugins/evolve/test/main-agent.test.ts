@@ -10,7 +10,7 @@ vi.setConfig(SLOW);
 onStage();
 
 describe("the main Agent's part in a run", () => {
-  it("is to speak once for every new score, with whatever else has happened by then", () => {
+  it("is to speak once for every new count, with whatever else has happened by then", () => {
     const chat = stage.session();
     const told: string[] = [];
     chat.words = (input) => {
@@ -18,12 +18,8 @@ describe("the main Agent's part in a run", () => {
       if (news) told.push(news);
       return news ?? "";
     };
-    chat.evolve(TASK, { ...BETTER, first: 4, rounds: [4, 12] });
-    expect(told).toEqual([
-      expect.stringMatching(/^The first result scored 50 of 100(?!.*Round)/),
-      expect.stringContaining("Round 1 brought no gain"),
-      expect.stringContaining("Round 2: 50 → 83 points."),
-    ]);
+    chat.evolve(TASK, BETTER);
+    expect(told).toEqual([expect.stringMatching(/in 60 situations .* handles 32 of them/)]);
   });
 
   const found = [{ words: "What do we refund", what: "the refund", value: "60" }];
@@ -33,31 +29,20 @@ describe("the main Agent's part in a run", () => {
     checkKey: [found, found],
     concludes: () => "60",
   };
-  /**
-   * The start, the first result, its score, the rounds, the better result, what became of the
-   * version. A first round that is a gain is told as the better result.
-   */
-  it.each<[string, number, Script, object?]>([
-    ["is judged", 1, BETTER],
-    ["has a key conclusion", 1, facts, { context: "", criteria: factual }],
-    [
-      "has a key conclusion and its first gain refused",
-      2,
-      { ...facts, rounds: [12, 14], confirms: [0, -10, 0, 0] },
-      { context: "", criteria: factual },
-    ],
-    ["has no second of its kind", 1, { ...BETTER, alone: true }],
-    ["needs three rounds", 3, { ...BETTER, first: 4, rounds: [4, 4, 12] }],
-    ["has its first gain refused", 2, { ...BETTER, rounds: [12, 14], confirms: [0, -10, 0, 0] }],
-  ])("is called for no more than its messages when a task %s", (_, rounds, script, setup) => {
-    const chat = stage.session();
-    const report = chat.evolve(TASK, script, setup);
-    expect(prop(report, "outcome")).toBe("improved");
-    expect(total(report)).toHaveLength(rounds + 1);
-    const messages = rounds === 1 ? 5 : 5 + rounds;
-    expect(chat.said).toHaveLength(messages);
-    expect(chat.asked).toBe(messages - 1);
-  });
+  /** The start, the first result, its count, the better result, what became of the version. */
+  it.each<[string, Script, object?]>([
+    ["is a matter of taste", BETTER],
+    ["has a key conclusion", facts, { context: "", criteria: factual }],
+    ["has no second of its kind", { ...BETTER, alone: true }],
+  ])(
+    "gives five messages, however often it has to start subagents, when a task %s",
+    (_, script, setup) => {
+      const chat = stage.session();
+      const report = chat.evolve(TASK, script, setup);
+      expect(prop(report, "outcome")).toBe("improved");
+      expect(chat.said).toHaveLength(5);
+    },
+  );
 
   it("is not needed to pass a job on: whoever waits for it hears of it by himself", async () => {
     const chat = stage.session();
@@ -72,12 +57,13 @@ describe("the main Agent's part in a run", () => {
       waiting.stdout.on("data", (text) => (out += text));
       waiting.on("close", () => done(out));
     });
-    const base = workers.find((w) => !w.waits)!;
-    stage.perform(base.dir, BETTER);
-    chat.childSays(base.dir, stage.answer);
-    chat.childEnds(base.session);
+    for (const { dir, session } of workers.filter((w) => !w.waits)) {
+      stage.perform(dir, BETTER);
+      chat.childSays(dir, stage.answer);
+      chat.childEnds(session);
+    }
     const brief = /written here: (.*)/.exec(await heard)![1]!;
-    expect(fs.readFileSync(brief, "utf8")).toContain(TASK);
+    expect(fs.readFileSync(brief, "utf8")).toContain("with only this in hand");
     expect(chat.asked).toBe(asked);
   });
 
@@ -123,24 +109,25 @@ describe("the main Agent's part in a run", () => {
     expect(chat.event).toMatchObject({ outcome: "improved" });
   });
 
-  it("names each subagent for the user by its part, but does not tell a judge which result is new", () => {
+  it("names each subagent for the user by its part, but does not tell a reader or a judge which result is new", () => {
     const found = [{ words: "What do we refund", what: "the refund", value: "60" }];
     const chat = stage.session();
     chat.evolve(
       TASK,
-      { ...BETTER, rounds: [8, 12], key: [found, found], concludes: () => "60" },
+      { ...BETTER, key: [found, found], concludes: () => "60" },
       { context: "", criteria: factual },
     );
     expect(chat.started).toEqual(
       expect.arrayContaining([
-        "Score the first answer",
-        "Round 2: improve the answer",
-        "Round 2: score the answer",
-        "Confirm the gain",
+        "Use the result in many situations",
+        "Check what the readers would do",
+        "Look for wrong statements",
         "Try a task the new way",
       ]),
     );
-    const judges = chat.briefed.filter((_, i) => /score|gain|new way/i.test(chat.started[i]!));
+    const judges = chat.briefed.filter((_, i) =>
+      /^(Use|Check|Look)|new way/.test(chat.started[i]!),
+    );
     expect(judges.join()).not.toMatch(/Round|Confirm|new way/);
   });
 
@@ -265,16 +252,16 @@ describe("the figures of the report", () => {
 
   it("are asked for once more when it changed one, and the run is over with the right ones", () => {
     const { chat, nth } = evolve((text, n) =>
-      n === 1 ? text.replace("[67,83]", "[67,99]") : text,
+      n === 1 ? text.replace("[40,60]", "[40,79]") : text,
     );
     expect(nth).toBe(3);
-    expect(chat.said.at(-2)).toContain("[67,83]");
+    expect(chat.said.at(-2)).toContain("[40,60]");
     expect(chat.current().handover.check).toBe("corrected");
   });
 
   it("are asked for only once; what is still wrong then stands in the run's record", () => {
     const { chat, nth } = evolve((text) =>
-      text.replace("[67,83]", "[67,99]").replace('"to":5', '"to":6'),
+      text.replace("[40,60]", "[40,79]").replace('"to":5', '"to":6'),
     );
     expect(nth).toBe(4);
     expect(chat.current().handover.check).toBe("wrong");

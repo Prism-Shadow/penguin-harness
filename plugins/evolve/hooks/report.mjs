@@ -3,10 +3,19 @@
 // are the script's own. Chinese for a Chinese request, English otherwise.
 import path from "node:path";
 import { listFiles, readText, visiblePath } from "./files.mjs";
-import { isMeasured } from "./cases.mjs";
+import { byMoments, isMeasured } from "./cases.mjs";
 import { FULL, LITTLE, trialsPassed } from "./score.mjs";
 import { hasProgram } from "./lines.mjs";
 import { wrongIn } from "./mend.mjs";
+import {
+  momentDetails,
+  momentHeadline,
+  momentNews,
+  momentPoints,
+  momentRefusals,
+  situationsOf,
+  testPlan,
+} from "./moment-report.mjs";
 import { programAnswer } from "./shown.mjs";
 import { doneJob, frozenDir, frozenWork, runDir } from "./steps.mjs";
 import { proven } from "./tally.mjs";
@@ -330,6 +339,7 @@ const cell = (text) => text.replaceAll("|", "\\|").replace(/\s+/g, " ");
 /** The frozen standard as the user gets it before the work. */
 export function standardText(run) {
   const t = TEXT[run.language];
+  if (byMoments(run.cases[0])) return testPlan(run.language);
   const rows = run.rubric.criteria.map(
     (c) =>
       `| ${cell(c.name)}${c.mandatory ? ` (${t.must})` : ""} | ${c.points} | ${c.run ? t.run : t.judgement} |`,
@@ -364,8 +374,9 @@ export function newsOf(run) {
   }
   run.cases.forEach((c, k) => {
     if (!c.first) return;
-    const { total } = c.first.score;
     const causes = causesOf(c, t).slice(0, 2).map(bare);
+    if (byMoments(c)) return void news.push(...momentNews(run, c, causes.join(t.list)));
+    const { total } = c.first.score;
     if (FULL - total <= LITTLE) {
       if (k === 0) news.push({ id: "already", text: t.already({ total }) });
     } else if (k === 0)
@@ -490,7 +501,11 @@ function pointsOf(c) {
 }
 
 /** The result of a case that counts in the end; for the user's own task the one he is given. */
-const handed = (run, c) => c.gain?.step ?? (c === run.cases[0] && run.best ? run.best : c.base);
+const handed = (run, c) => {
+  if (c.gain) return c.gain.step;
+  // A first result with a false statement put right is still the first one.
+  return c === run.cases[0] && run.best && run.best !== c.corrected ? run.best : c.base;
+};
 
 /**
  * What the user reads of a finished run is one message, or two: `handover`, with the better result
@@ -508,7 +523,7 @@ export function evolutionOf(run, part = "whole") {
   const still = { from: run.baseline_version, to: run.baseline_version };
   const agent = handover ? still : (run.agent ?? still);
   if (!done || !c.first) return { phase: PHASES[run.phase] ?? "optimize", agent };
-  const points = pointsOf(c);
+  const points = byMoments(c) ? momentPoints(c) : pointsOf(c);
   const versions = points.map((p) => t.label(p.n));
   const best = t.label(points.find((p) => p.step === handed(run, c)).n);
   const verdict = {
@@ -527,6 +542,27 @@ export function evolutionOf(run, part = "whole") {
   // The scores and what is better stand in the message before this one.
   if (part === "after")
     return { phase: "done", outcome: run.outcome, agent, versions, best, ...verdict };
+  const words = {
+    better: c.gain ? orNone(betterOf(run, c, t)) : undefined,
+    causes: orNone((c.causes ?? causesOf(c, t)).slice(0, 4)),
+    ...(handover ? {} : verdict),
+  };
+  const state = {
+    phase: handover ? "verify" : "done",
+    outcome: handover ? undefined : run.outcome,
+  };
+  if (byMoments(c)) {
+    const refused = momentRefusals(c, run.language);
+    return {
+      ...state,
+      agent,
+      versions,
+      best,
+      situations: situationsOf(c),
+      rejected: orNone(refused.map(([n, reason]) => ({ version: t.label(n), reason }))),
+      ...words,
+    };
+  }
   const criteria = c.confirmed?.criteria ?? c.standard;
   const values = (of) => points.map((p) => of(p.score));
   const measured = criteria.flatMap((k, i) => (k.trials ? [{ k, i }] : []));
@@ -547,8 +583,7 @@ export function evolutionOf(run, part = "whole") {
         ],
   );
   return {
-    phase: handover ? "verify" : "done",
-    outcome: handover ? undefined : run.outcome,
+    ...state,
     agent,
     versions,
     best,
@@ -573,9 +608,7 @@ export function evolutionOf(run, part = "whole") {
           }
         : undefined,
     rejected: rejected.length > 0 ? rejected : undefined,
-    better: c.gain ? orNone(betterOf(run, c, t)) : undefined,
-    causes: orNone((c.causes ?? causesOf(c, t)).slice(0, 4)),
-    ...(handover ? {} : verdict),
+    ...words,
   };
 }
 const PHASES = { baseline: "baseline", review: "review", harder: "review", try: "verify" };
@@ -604,7 +637,10 @@ const placedText = (run, t) =>
 function above(run, c, t, part) {
   const own = run.cases[0];
   const settled = (own.key?.conclusions ?? []).filter((k) => !k.open);
-  const right = pointsOf(own).find((p) => p.step === handed(run, own)).score.key !== false;
+  const step = handed(run, own);
+  const right = byMoments(own)
+    ? own.says?.[step] !== false
+    : pointsOf(own).find((p) => p.step === step).score.key !== false;
   const says = own.key?.says ?? settled.map((k) => t.point(k)).join(t.list);
   const main =
     settled.length > 0
@@ -623,6 +659,13 @@ function detailsOf(run, c, t, part) {
   const criteria = c.confirmed?.criteria ?? c.standard;
   const ran = criteria.filter((k) => k.trials).map((k) => k.name);
   const own = c === run.cases[0];
+  if (byMoments(c))
+    return [
+      ...momentDetails(run, c),
+      settled.length > 0 && t.key({ own, third: settled.some((k) => k.by === "third") }),
+      settled.length > 0 && placedText(run, t),
+      part === "whole" && run.outcome === "improved" && t.effect(),
+    ].filter(Boolean);
   const asked = askedOf(run, c);
   const points = pointsOf(c);
   return [
@@ -666,7 +709,9 @@ function settledIn(c, t) {
 function marksOnFirst(run) {
   const [own] = run.cases;
   if (run.best !== own.base || !own.standard || isMeasured(own)) return { wrong: [], doubted: [] };
-  const places = (own.confirmations ?? []).flatMap((answer) => wrongIn(run, answer, own.base));
+  const places = (own.confirmations ?? [])
+    .flatMap((answer) => wrongIn(run, answer, own.base))
+    .filter((p) => !p.marks.every((m) => m.upheld));
   const quoted = (list) => [
     ...new Set(
       list
@@ -716,6 +761,7 @@ function whyStays(run, t) {
 }
 
 function headline(run, c, t, part) {
+  if (byMoments(c)) return momentHeadline(run, c, part, () => whyStays(run, t));
   const [first] = run.cases;
   const facts = {
     agent: run.agent,

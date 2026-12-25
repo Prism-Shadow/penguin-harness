@@ -4,9 +4,10 @@
 // the job; one that is done may be handed another, as long as nothing it has seen can sway it.
 import fs from "node:fs";
 import path from "node:path";
-import { authorsOf, batchOf, GUARD, isMeasured, needsKey } from "./cases.mjs";
+import { authorsOf, batchOf, byMoments, GUARD, isMeasured, needsKey } from "./cases.mjs";
 import { randomId, readText, visiblePath, writeJson, writeLauncher, writeText } from "./files.mjs";
 import { THEN } from "./jobs.mjs";
+import { momentCrew, momentPast } from "./moments.mjs";
 import { newsOf } from "./report.mjs";
 import { briefOf, doneJob, givenUp } from "./steps.mjs";
 import { LEAST_SEALED } from "./tally.mjs";
@@ -71,6 +72,8 @@ function past(run, name) {
   if (!c) return false;
   if (c.none) return true;
   const [kind, n] = step.split("-");
+  const gone = byMoments(c) ? momentPast(c, kind, Number(n)) : undefined;
+  if (gone !== undefined) return gone;
   const over = Boolean(c.gain || c.limit || c.full);
   if (step.startsWith(GUARD)) return over || Boolean(c.guard);
   const scored = () => over || Boolean(c.rounds?.find((r) => r.n === Number(n))?.scored);
@@ -132,6 +135,12 @@ const begun = (w, job) =>
 function wanted(run) {
   const k = run.at ?? 0;
   const c = run.cases[k];
+  // What follows a gain is the same for every kind of result.
+  if (byMoments(run.cases[0]) && !run.cases[0].gain) {
+    const own = run.cases[0];
+    const crew = momentCrew(own, needsKey(own.criteria));
+    return [...crew, ...leftOver(run, crew)].map((turns) => ({ turns, main: true }));
+  }
   const p = k === 0 ? "" : `case-${k}-`;
   const alone = run.cases[k + 1]?.none;
   const q = alone ? `${p}again-` : `case-${k + 1}-`;
@@ -241,11 +250,7 @@ function wanted(run) {
       else late.push(...tries);
     }
   }
-  // A job nobody above would do: one that has to be done over.
-  const known = [...main, ...side, ...late].flat(2);
-  const left = run.jobs.filter(
-    (j) => j.state === "issued" && !j.worker && !known.some((name) => fits(j.step, name)),
-  );
+  const left = leftOver(run, [...main, ...side, ...late]);
   if (!alone) {
     side.push([...steps(`case-${k + 1}`), ...guard(1)]);
     for (const n of [1, 2]) side.push([...guard(n + 1), ...both(q, n)]);
@@ -253,9 +258,30 @@ function wanted(run) {
   } else for (const n of [1, 2, 3]) side.push(guard(n));
   side.push(steps(`${q}without-1`), steps(`${q}without-2`), ...late);
   return [
-    ...[...main, ...left.map((j) => steps(j.step))].map((turns) => ({ turns, main: true })),
+    ...[...main, ...left].map((turns) => ({ turns, main: true })),
     ...side.map((turns) => ({ turns, main: last })),
   ];
+}
+
+/** The jobs that wait for somebody. */
+const unassigned = (run) => run.jobs.filter((j) => j.state === "issued" && !j.worker);
+/** The jobs nobody of a crew would do: one that has to be done over, or that came late. */
+function leftOver(run, crew) {
+  const known = crew.flat(2);
+  return unassigned(run)
+    .filter((j) => !known.some((name) => fits(j.step, name)))
+    .map((j) => [[j.step]]);
+}
+
+/**
+ * With less room than asked for, those who would only wait must not keep out who can begin. The
+ * crew of a program keeps its order.
+ */
+function inOrder(run, list) {
+  if (!byMoments(run.cases[0])) return list;
+  const ready = ({ turns }) =>
+    turns.flat().some((name) => unassigned(run).some((j) => fits(j.step, name)));
+  return [...list.filter(ready), ...list.filter((x) => !ready(x))];
 }
 
 /** Whether somebody at work will do a step. */
@@ -269,7 +295,7 @@ const taken = (run, name) =>
 /** Has whoever is missing started, as far as the harness has room, and hands out what is there. */
 export function hire(run) {
   run.crew ??= [];
-  const list = wanted(run);
+  const list = inOrder(run, wanted(run));
   if (list.every((x) => x.main)) for (const w of alive(run)) w.main = true;
   for (const { turns, main } of list) {
     const there = alive(run).filter((w) => w.state === "called" || busy(run, w) || turnFor(run, w));

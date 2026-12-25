@@ -16,15 +16,15 @@ export const STUCK: Script = { first: 8, rounds: [8] };
 export const SLOW = { testTimeout: 90_000 };
 
 export let stage: Stage;
-/** Gives every test of a file an Agent of its own. */
-export function onStage() {
-  beforeEach(() => void (stage = new Stage()));
+/** Gives every test of a file an Agent of its own; see `Stage` for what `scored` means. */
+export function onStage({ scored = false } = {}) {
+  beforeEach(() => void (stage = new Stage(scored)));
   afterEach(() => stage.dispose());
 }
 
 /** Another Agent on another machine, for a case that compares two runs. */
 export function elsewhere<T>(play: (chat: Chat) => T): T {
-  const other = new Stage();
+  const other = new Stage(stage.scored);
   try {
     return play(other.session());
   } finally {
@@ -51,6 +51,9 @@ export const sends = (report: string, label: string, lang: "en" | "zh" = "en") =
   buttonsOf(report, lang)[label]!;
 export const row = (report: string, name: string) =>
   prop(report, "scores").find((r: { name: string }) => r.name === name);
+/** How many situations each version of the card handles, and of how many. */
+export const situations = (report: string): { passed: (number | null)[]; total: number } =>
+  prop(report, "situations");
 export const total = (report: string): number[] => row(report, "Total").values;
 /** What each row of the card's chart says its points come from. */
 export const marks = (report: string) =>

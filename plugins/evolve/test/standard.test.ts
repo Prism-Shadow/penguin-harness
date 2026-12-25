@@ -18,7 +18,7 @@ import {
 import { criteria, factual, skillLesson, type Script } from "./stage";
 
 vi.setConfig(SLOW);
-onStage();
+onStage({ scored: true });
 
 describe("an answer that is a program", () => {
   const files = () => ({ "bot.py": "print('hi')" });
@@ -305,7 +305,24 @@ describe("a fact nobody could check", () => {
   });
 });
 
+describe("the frozen standard of a program", () => {
+  it("is the user's own where he gave scoring rules", () => {
+    const chat = stage.session();
+    chat.send(`${TASK} Score it: 70 for the amount, 20 for the date, 10 for the tone.`);
+    const own = [70, 20, 10].map((points, i) => ({
+      name: `Rule ${i}`,
+      points,
+      checks: ["as the user said"],
+      given: true,
+    }));
+    const short = own.map((c) => ({ ...c, points: 10 }));
+    expect(chat.begin({ context: "", criteria: short })).toContain("must add up to 100");
+    expect(chat.begin({ context: "", criteria: own })).toContain("| Rule 0 | 70 |");
+  });
+});
+
 describe("the frozen standard", () => {
+  onStage();
   const planned = [{ ...factual[0]!, run: true }, ...criteria.slice(1)];
 
   it.each([
@@ -348,20 +365,6 @@ describe("the frozen standard", () => {
       "needs 3 criteria with `levels`",
     );
     expect(chat.begin()).toContain("Show the user");
-  });
-
-  it("is the user's own where he gave scoring rules", () => {
-    const chat = stage.session();
-    chat.send(`${TASK} Score it: 70 for the amount, 20 for the date, 10 for the tone.`);
-    const own = [70, 20, 10].map((points, i) => ({
-      name: `Rule ${i}`,
-      points,
-      checks: ["as the user said"],
-      given: true,
-    }));
-    const short = own.map((c) => ({ ...c, points: 10 }));
-    expect(chat.begin({ context: "", criteria: short })).toContain("must add up to 100");
-    expect(chat.begin({ context: "", criteria: own })).toContain("| Rule 0 | 70 |");
   });
 
   it("is refused when it names a result nobody has worked out yet", () => {

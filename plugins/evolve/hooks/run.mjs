@@ -28,11 +28,20 @@ import {
   writeRecord,
 } from "./agent-state.mjs";
 import { limitFor, roundFits, spentTokens, usage } from "./budget.mjs";
-import { caseOf, frozenTrials, guarded, isMeasured, ownCase, untouched } from "./cases.mjs";
+import {
+  byMoments,
+  caseOf,
+  frozenTrials,
+  guarded,
+  isMeasured,
+  ownCase,
+  untouched,
+} from "./cases.mjs";
 import { follow, letGo, nobodyWaits, observe, rest } from "./crew.mjs";
 import { listFiles, randomId, readJson, readText, sha256, writeJson } from "./files.mjs";
 import { inVain } from "./confirm.mjs";
 import { saysWrong, workOf } from "./mend.mjs";
+import { goByMoments, momentsOf, reworkOn } from "./moments.mjs";
 import { improve, review, searchOn } from "./rounds.mjs";
 import { askInputs, improveProgram, makeOthers } from "./programs.mjs";
 import { doubted, sentencesWith, wordsIn } from "./shown.mjs";
@@ -244,7 +253,7 @@ export function goOn(run) {
   run.status = "running";
   startAfresh(run);
   const c = run.cases[run.at ?? 0];
-  if (c.limit) searchOn(run, c);
+  if (c.limit) byMoments(c) ? reworkOn(c) : searchOn(run, c);
   // The user has read of the better result in the report of the run he stopped.
   if (run.handover) {
     run.handover.shown = true;
@@ -317,13 +326,17 @@ function step(run) {
   const settled = caseOf(run, 0);
   // Nobody waits for these either until somebody improves the result.
   if (settled && isMeasured(own)) guarded(run, own);
-  const second = caseOf(run, 1);
-  if (second?.standard && !runs) withoutLesson(run, second);
+  if (byMoments(own)) momentsOf(run, own, "open");
+  else {
+    const second = caseOf(run, 1);
+    if (second?.standard && !runs) withoutLesson(run, second);
+  }
   if (!doneJob(run, own.base)) return;
   // A copy for the user to open; the frozen one has to stay as it is.
   const files = path.join(frozenWork(run, own.base), "files");
   if (fs.existsSync(files) && !fs.existsSync(firstFiles(run)))
     fs.cpSync(files, firstFiles(run), { recursive: true });
+  if (byMoments(own)) return stepByMoments(run, own);
   if (!settled) return;
 
   let c;
@@ -341,6 +354,19 @@ function step(run) {
   } while (c.full);
   if (!c.gain) return finish(run, "rolled_back");
   upgrade(run, c);
+}
+
+/** The same for a result that is measured by moments of its use: it stays with the user's own task. */
+function stepByMoments(run, own) {
+  run.at = 0;
+  run.phase = own.first ? "optimize" : "review";
+  const state = goByMoments(run, own, (r) => !roundFits(r, own));
+  if (state === null) return;
+  if (state !== "gain") return finish(run, state);
+  // The task its lesson will be tried on is needed only now.
+  const next = caseOf(run, 1);
+  if (next?.standard) withoutLesson(run, next);
+  upgrade(run, own);
 }
 
 /**
@@ -546,7 +572,7 @@ function finish(run, outcome, write) {
         ...(x.wrong ? { wrong: x.wrong, corrected: Boolean(x.mended) } : {}),
         ...(x.upheld ? { upheld: x.upheld } : {}),
         ...(small ? { small } : {}),
-        ...(tally ? { trials: tally } : {}),
+        ...(tally ? { [byMoments(c) ? "situations" : "trials"]: tally } : {}),
         judges: judges.map(({ scores, ranking }) => ({
           from: scores[c.base].total,
           to: scores[step].total,
@@ -593,6 +619,7 @@ export function breakOff(run, err) {
  */
 function bestOf(c) {
   if (c.gain) return workOf(c.gain);
+  if (byMoments(c)) return c.corrected ?? c.base;
   if (c.standard && isMeasured(c)) return c.base;
   const scores = c.confirmed?.scores ?? {};
   return Object.keys(scores).reduce(

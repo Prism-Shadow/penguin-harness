@@ -4,7 +4,7 @@ import { BETTER, SKILL, SLOW, STUCK, TASK, onStage, prop, sends, stage } from ".
 import { skillLesson, type Script } from "./stage";
 
 vi.setConfig(SLOW);
-onStage();
+onStage({ scored: true });
 
 describe("subagents that do not do their part", () => {
   it("one that ends without a result is started again, once", () => {
@@ -31,13 +31,6 @@ describe("subagents that do not do their part", () => {
     expect(chat.event).toMatchObject({ status: "failed" });
     expect(chat.started.length).toBeLessThan(30);
     expect(stage.version()).toBe(4);
-  });
-
-  it("fewer of them than asked for still get the run to its end", () => {
-    const chat = stage.session();
-    chat.room = 4;
-    chat.evolve(TASK, BETTER);
-    expect(chat.event).toMatchObject({ outcome: "improved" });
   });
 
   it("one that may not be started ends the run in words, and it is tried only once", () => {

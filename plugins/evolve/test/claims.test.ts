@@ -8,7 +8,7 @@ import { evolve, program } from "./program";
 import { lessonMeta, skillLesson } from "./stage";
 
 vi.setConfig(SLOW);
-onStage();
+onStage({ scored: true });
 
 describe("an answer that says some folder was left as it was", () => {
   const says = { ...BETTER, concludes: () => "60. The Workspace remains untouched" };

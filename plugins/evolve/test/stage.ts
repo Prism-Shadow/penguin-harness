@@ -32,6 +32,16 @@ export const criteria = [
 ];
 /** The same with facts, so that a key conclusion is worked out. */
 export const factual = criteria.map(({ judged: _, ...c }: Record<string, unknown>) => c);
+/**
+ * The same as somebody writes it who wants a program, with his own points. Where nobody can agree on
+ * tests for it, judges score it by these.
+ */
+export const asProgram = (list: Record<string, unknown>[]) =>
+  list.map(({ judged, ...c }, i) => ({
+    ...c,
+    given: true,
+    ...(i === 0 ? { run: true } : { judged }),
+  }));
 const IDS = [
   "1a",
   "1b",
@@ -68,7 +78,12 @@ export interface Job {
     | "inputs"
     | "decide"
     | "look"
-    | "mend";
+    | "mend"
+    | "moments"
+    | "read"
+    | "mark"
+    | "second"
+    | "veto";
   /** What the subagent was told. */
   brief: string;
   /** The lesson a worker was given; null for the current version. */
@@ -79,6 +94,17 @@ export interface Job {
 
 /** How good the answers are: quality 0 to 16, see `criteria`. */
 export interface Script {
+  /** The situations an author writes, by his number; plain ones when absent. */
+  moments?: (author: number) => Moment[] | null;
+  /**
+   * Whether a version handles situation number `n`, of those that were open to its author or of those
+   * nobody had seen; what its quality says when absent.
+   */
+  handles?: (n: number, improved: boolean, open: boolean) => boolean;
+  /** What a marker says of a sentence; whether it is the right one when absent. */
+  marks?: (sentence: string, right: string) => boolean;
+  /** What a second look says of a sentence that was called wrong. */
+  seconds?: (sentence: string, right: string) => boolean;
   /** The first result; 8 when absent. */
   first?: number;
   /** What the second reviewer sees in it; the same as the first one when absent. */
@@ -139,6 +165,24 @@ export interface Script {
   act?: (job: Job, stage: Stage) => boolean | void;
 }
 
+/** A moment in which somebody uses the result, with what is right then. */
+export interface Moment {
+  has: string;
+  file: string;
+  situation: string;
+  from: string;
+  right: string;
+}
+/** Situations in so few words that no two of them are put alike. */
+export const moments = (author: number): Moment[] =>
+  Array.from({ length: 20 }, (_, i) => ({
+    has: "The clerk",
+    file: "reply",
+    situation: `Case ${author}-${i + 1}`,
+    from: "the message",
+    right: `pays sum ${author}-${i + 1}`,
+  }));
+
 export interface Finding {
   words: string;
   what: string;
@@ -186,12 +230,24 @@ const write = (file: string, text: string) => {
 };
 const read = (file: string) => (fs.existsSync(file) ? fs.readFileSync(file, "utf8") : null);
 
-/** Which author of the guard set a job folder belongs to, if any. */
-function guardAuthor(dir: string) {
+/** The step of the run a job folder belongs to. */
+export function stepOf(dir: string): string {
   const run = JSON.parse(fs.readFileSync(path.join(dir, "../../../EVOLVE.json"), "utf8"));
-  const job = run.jobs.find((j: { id: string }) => j.id === path.basename(dir));
-  return Number(/guard-trials-(\d+)$/.exec(job?.step ?? "")?.[1] ?? 0);
+  return run.jobs.find((j: { id: string }) => j.id === path.basename(dir))?.step ?? "";
 }
+/** Which author of the guard set a job folder belongs to, if any. */
+const guardAuthor = (dir: string) => Number(/guard-trials-(\d+)$/.exec(stepOf(dir))?.[1] ?? 0);
+
+/** Every sheet of a list that comes in several files, changed in place. */
+function fillIn(dir: string, name: string, fill: (row: any, id: string) => void) {
+  for (const file of fs.readdirSync(dir).filter((f) => f.startsWith(`${name}-`))) {
+    const at = path.join(dir, file);
+    const sheet = JSON.parse(fs.readFileSync(at, "utf8"));
+    for (const [id, row] of Object.entries(sheet)) fill(row, id);
+    fs.writeFileSync(at, JSON.stringify(sheet));
+  }
+}
+
 export class Stage {
   readonly root = fs.mkdtempSync(path.join(os.tmpdir(), "penguin-evolve-"));
   readonly agentDir = path.join(this.root, "agents", "a1");
@@ -220,7 +276,8 @@ export class Stage {
   /** The order a judge puts the letters in, in place of the one the answers deserve. */
   ranks: string[] | null = null;
 
-  constructor() {
+  /** `scored`: every task is a program that nobody can agree on tests for, so judges score it. */
+  constructor(readonly scored = false) {
     write(path.join(this.state, "system_config.yaml"), "name: tester\nversion: 4\n");
     write(path.join(this.state, "AGENTS.md"), "# Notes\n");
     fs.mkdirSync(this.workspace, { recursive: true });
@@ -354,7 +411,7 @@ export class Stage {
       const file = path.join(dir, "look.json");
       const sheet = JSON.parse(fs.readFileSync(file, "utf8"));
       const corrected = fs.existsSync(path.join(dir, "before"));
-      const still = /^False:/m.test(read(path.join(dir, "work/answer.md"))!);
+      const still = /^(False|Banned):/m.test(read(path.join(dir, "work/answer.md"))!);
       const stands = corrected ? !still : (script.stands ?? true);
       for (const [id, row] of Object.entries<any>(sheet))
         Object.assign(row, { stands, why: "seen" }, id === "rest" ? {} : { source: "task" });
@@ -362,10 +419,41 @@ export class Stage {
     } else if (kind === "mend") {
       const now = script.mendsBadly ? "False: the parcel is free." : "";
       const file = path.join(dir, "answer.md");
-      write(file, read(file)!.replace(/^(False|Disputed):.*$/gm, now));
+      write(file, read(file)!.replace(/^(False|Disputed|Banned):.*$/gm, now));
       write(path.join(dir, "log.json"), JSON.stringify({ also: [], added: [] }));
     } else if (kind === "count") {
       // Its command does all of it.
+    } else if (kind === "moments") {
+      const author = Number(/moments-(\d+)/.exec(stepOf(dir))![1]);
+      const written = (script.moments ?? moments)(author);
+      if (written === null) return;
+      write(path.join(dir, "moments.json"), JSON.stringify({ moments: written }));
+    } else if (kind === "read") {
+      // Of every sixteen situations a result handles as many as its quality says.
+      const q = this.qualityOf(dir);
+      const improved = read(path.join(dir, "answer.md"))!.includes("improved");
+      fillIn(dir, "said", (row, id) => {
+        const n = Number(id.slice(1));
+        const handles = script.handles?.(n, improved, id[0] === "o") ?? (n - 1) % 16 < q;
+        row.said = `${handles ? "pays" : "does not know the"} sum ${row.situation.slice(5)}`;
+      });
+    } else if (kind === "mark") {
+      const isRight = script.marks ?? ((sentence, right) => sentence === right);
+      fillIn(dir, "marks", (row) => {
+        row.decides = "the sum";
+        for (const [letter, said] of Object.entries<string>(row.sentences))
+          if (!isRight(said, row.right)) row.wrong[letter] = "he pays the wrong sum";
+      });
+    } else if (kind === "second") {
+      const isRight = script.seconds ?? ((sentence, right) => sentence === right);
+      fillIn(dir, "second", (row) => {
+        row.happens = "the sum is paid";
+        row.verdict = isRight(row.sentence, row.right) ? "right" : "wrong";
+      });
+    } else if (kind === "veto") {
+      this.objects(dir);
+    } else if (kind === "trials" && !script.trials) {
+      write(path.join(dir, "trials.json"), JSON.stringify({ none: "nothing to run" }));
     } else if (kind === "trials") {
       const nth = script.guard && guardAuthor(dir);
       const trials = nth
@@ -400,9 +488,11 @@ export class Stage {
         title: `Another refund ${n}`,
         task: `Another customer, number ${n}, sends back a chair. What do we refund?`,
         // Like the task before it: what running the result shows is marked.
-        criteria: JSON.parse(read(path.join(dir, "job.json"))!).runs
-          ? [{ ...factual[0]!, run: true }, ...criteria.slice(1)]
-          : criteria,
+        criteria: this.scored
+          ? asProgram(criteria)
+          : JSON.parse(read(path.join(dir, "job.json"))!).runs
+            ? [{ ...factual[0]!, run: true }, ...criteria.slice(1)]
+            : criteria,
       };
       write(
         path.join(dir, "case.json"),
@@ -504,6 +594,25 @@ export class Stage {
       .filter((line) => /^(Claim|False|Disputed):/.test(line))
       .filter((line) => !line.startsWith("Disputed") || this.counts.disputed++ % 2 === 0)
       .map((part) => ({ criterion: 3, part, wrong: !part.startsWith("Claim"), why: "no source" }));
+  }
+
+  /** What two readers hold against results: the same lines, and those with what the user ruled out. */
+  private objects(dir: string) {
+    const file = path.join(dir, "veto.json");
+    const sheet = JSON.parse(fs.readFileSync(file, "utf8"));
+    for (const letter of Object.keys(sheet.wrong)) {
+      const text = read(path.join(dir, letter, "answer.md"))!;
+      sheet.wrong[letter] = this.claims(path.join(dir, letter))
+        .filter((row) => row.wrong)
+        .map(({ part, why }) => ({ part, why, source: "task", ref: "" }));
+      sheet.ruled_out[letter] = text
+        .split("\n")
+        .filter((line) => line.startsWith("Banned:"))
+        .map((part) => ({ part, words: "What do we refund?", why: "He asked for nothing else." }));
+      for (const row of sheet.conclusions ?? [])
+        row.says_it[letter] = text.includes(`It is ${row.value}.`);
+    }
+    write(file, JSON.stringify(sheet));
   }
 
   /** The way to the main figure is there unless an answer says that it dropped it. */
@@ -929,7 +1038,9 @@ setTimeout(() => require("node:fs").appendFileSync(process.argv[2], process.argv
 
   /** The main Agent writes the standard and begins the run; returns what the command prints. */
   begin(setup: object = { context: "", criteria }) {
-    write(path.join(this.scratchpad, "evolve", this.offer, "setup.json"), JSON.stringify(setup));
+    const { criteria: list, ...rest } = setup as { criteria: Record<string, unknown>[] };
+    const written = this.stage.scored ? { ...rest, criteria: asProgram(list) } : setup;
+    write(path.join(this.scratchpad, "evolve", this.offer, "setup.json"), JSON.stringify(written));
     return this.run("begin", this.offer);
   }
 
@@ -1114,7 +1225,7 @@ setTimeout(() => require("node:fs").appendFileSync(process.argv[2], process.argv
    * comes: a loop of its own in a test would hang there. `first` happens before every step.
    */
   until(is: () => boolean, script: Script, first: () => void = () => {}) {
-    for (let i = 0; i < 160 && !is(); i += 1) {
+    for (let i = 0; i < 260 && !is(); i += 1) {
       first();
       if (!this.step(script)) break;
     }
@@ -1141,7 +1252,7 @@ setTimeout(() => require("node:fs").appendFileSync(process.argv[2], process.argv
   report(): string {
     const last = this.said.at(-1)!;
     const handover = this.said.findLast((text) => text.includes('phase="verify"'));
-    return last.includes("scores=") || !handover ? last : `${handover}\n\n${last}`;
+    return /(scores|situations)=/.test(last) || !handover ? last : `${handover}\n\n${last}`;
   }
 
   current(): Record<string, any> {

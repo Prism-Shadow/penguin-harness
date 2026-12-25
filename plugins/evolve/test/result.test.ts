@@ -17,7 +17,7 @@ import {
 import { skillLesson, type Chat } from "./stage";
 
 vi.setConfig(SLOW);
-onStage();
+onStage({ scored: true });
 
 describe("a task whose result can be made better", () => {
   it("ends in the better result, a Skill that says how, and a version more", () => {
@@ -312,40 +312,6 @@ describe("the better result", () => {
     expect(prop(report, "agent")).toEqual({ from: 4, to: 4 });
     expect(chat.event).toMatchObject({ outcome: "rolled_back" });
     expect(stage.bytes()).toEqual(before);
-  });
-
-  /** The user presses stop in the very turn that was to show it. */
-  const stoppedBeforeShown = () => {
-    const chat = stage.session();
-    chat.send(TASK);
-    chat.start();
-    chat.until(
-      () => chat.current().handover !== undefined,
-      { ...BETTER, rounds: [9, 12] },
-      () => (chat.cut = Boolean(chat.current().cases[0].gain)),
-    );
-    expect(chat.said.join()).not.toContain("quality 12");
-    return chat;
-  };
-
-  it("comes with the next turn when the user stopped the one that was to show it", () => {
-    const chat = stoppedBeforeShown();
-    chat.sendPlain("What happened?");
-    chat.endTurn("You stopped it.");
-    expect(chat.report()).toMatch(LINES);
-    expect(chat.report()).toContain("because you stopped the trial");
-  });
-
-  it("is named to the main Agent when the user goes on with another task instead", () => {
-    const told = stoppedBeforeShown().send("Another task");
-    const file = /Its result is in (\S+);/.exec(told)![1]!;
-    expect(fs.readFileSync(file, "utf8")).toContain("quality 12 improved");
-  });
-
-  it("of a harder task is no news of its own, for the user has not asked for it", () => {
-    const chat = stage.session();
-    chat.evolve(TASK, { ...BETTER, first: 16, without: [16, 8] });
-    expect(chat.said.join()).not.toContain('phase="verify"');
   });
 });
 

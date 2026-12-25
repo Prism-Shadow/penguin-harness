@@ -1,7 +1,7 @@
 // What a run has used and what it may use. The share of the lesson and its trial is kept from the
 // start: a further round begins only while there is room for it, for having its gain confirmed,
 // and for all that a gain brings after it. So whatever a run finds it can also finish.
-import { isMeasured } from "./cases.mjs";
+import { byMoments, isMeasured } from "./cases.mjs";
 import { addTokens, modelOf, readSession, tokensOf } from "./trace.mjs";
 
 /** Real time and the new Tokens of the subagents, whichever is reached first. */
@@ -30,12 +30,20 @@ const USUAL = {
     lesson: [2, 20],
     mend: [3, 50],
     look: [2, 40],
+    // Not measured yet: reckoned from the size of what each of them reads and writes.
+    moments: [4, 35],
+    read: [2, 20],
+    mark: [4, 45],
+    second: [2, 25],
+    veto: [3, 60],
   },
 };
 /** One more round: the work, whoever scores it and confirms its gain, and new sealed trials for a program. */
 const ROUND = {
   program: { optimize: 1, judge: 2, trials: 4, solve: 4 },
   other: { optimize: 1, judge: 3 },
+  /** The sealed moments and what the first result does in them are there from the round before. */
+  moments: { optimize: 1, read: 3, mark: 5, second: 3, veto: 2 },
 };
 /** What a gain brings: the lesson and its trial. Of anything else the two tries without it are there by then. */
 const UPGRADE = {
@@ -46,6 +54,7 @@ const UPGRADE = {
 const IN_TURN = {
   program: ["optimize", "judge", "work", "judge"],
   other: ["optimize", "judge", "judge", "work", "judge"],
+  moments: ["optimize", "read", "mark", "second", "lesson", "work", "judge"],
 };
 
 /** A place that is wrong is corrected and looked at again, and what is learned is learned anew. */
@@ -121,7 +130,8 @@ const needed = (run, usual, jobs, inTurn) => ({
 /** What has to be left before another round on a case begins, `{ minutes, tokens }`. */
 export function neededFor(run, c) {
   const of = isMeasured(c) ? "program" : "other";
-  return needed(run, USUAL[of], [ROUND[of], UPGRADE[of]], IN_TURN[of]);
+  const round = byMoments(c) ? "moments" : of;
+  return needed(run, USUAL[of], [ROUND[round], UPGRADE[of]], IN_TURN[round]);
 }
 
 /** Whether another round on a case still fits, with everything a gain would bring after it. */

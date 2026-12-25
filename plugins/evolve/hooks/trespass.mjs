@@ -22,6 +22,9 @@ export function trespassed(run, job, jobs, delivered) {
     /\W/.test(id) || (!own.has(id) && fs.existsSync(at));
   // Beside the conversation's own folder lie those of the people who do a task.
   const chats = path.resolve(jobs, "../../..");
+  // A reader has only the result in hand; the material would tell him what is right.
+  if (job.kind === "read" && calls.some((call) => reachOf(call).includes(run.workspace)))
+    return true;
   return calls.some((call) => {
     const text = reachOf(call).replace(/\\+/g, "/");
     if (/evolve\/jobs\/+\w+\/+\.\.|\.\.\/+(\*|[0-9a-f]{8}\b)/.test(text)) return true;
