@@ -30,7 +30,7 @@ export default {
                   (req.path === "/orders" && req.method === "POST") ||
                   (id && req.method === "PUT")
                 ) {
-                  const sent = req.body as Partial<Order> | null;
+                  const sent = req.body as (Partial<Order> & { was?: Partial<Order> }) | null;
                   const name = String(sent?.name ?? "").trim();
                   const amount = Number(sent?.amount);
                   if (!name) return refused("name");
@@ -43,8 +43,16 @@ export default {
                     note: String(sent?.note ?? ""),
                     done: sent?.done === true,
                   };
+                  // Another window may have changed the order since this one read it: only what
+                  // differs from `was` is new. If it was deleted there, it comes back.
+                  const { was } = sent!;
+                  const edited = Object.fromEntries(
+                    Object.entries(order).filter(([key, value]) => value !== was?.[key as "id"]),
+                  );
                   await change((now) =>
-                    id ? now.map((old) => (old.id === id ? order : old)) : [order, ...now],
+                    now.some((old) => old.id === id)
+                      ? now.map((old) => (old.id === id ? { ...old, ...edited } : old))
+                      : [order, ...now],
                   );
                   return { body: { order } };
                 }

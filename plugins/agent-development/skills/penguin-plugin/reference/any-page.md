@@ -9,9 +9,25 @@
 - A sentence that names a condition is true at its edge: "below 6" is wrong when 6 counts too.
 - Chinese takes full-width punctuation, and a space between Chinese and Latin words or numbers.
 
+## The first look
+
+The page opens at work, not as an empty form. When people need a stock before they can use the app (products, prices, categories), bring a small one of six to ten, and one finished piece made from it. `starts/document/ui/example.ts` shows how:
+
+- It is marked as an example, one press removes it, and what somebody entered themselves stays.
+- Where the page is empty, a quiet button "See an example" brings it back.
+- Its things are plain and useful, with ordinary prices. Its people are plainly made up: "Example customer".
+
+Never invent customers, reviews, sales or results that the user could take for real. An app that shows the user's own figures starts empty and says so.
+
+## What somebody entered stays
+
+- **Undo puts back only what was taken**, into the page as it is now. Never put a whole older state back: words typed since would go with it.
+- **The page can be open in two windows.** A save sends what was changed, or what the page knew before, so that it doesn't write over the other window. The starts `list` and `document` do it.
+- **What is finished keeps its own words and prices.** A sent quote doesn't change when a product does.
+
 ## Trial records
 
-Names of very different length, one in Chinese; small and large amounts; one record with nothing but its name; days in the past and next year. Take them out before you hand the app over. Never invent customers, reviews or results that the user could take for real.
+Names of very different length, one in Chinese; small and large amounts; one record with nothing but its name; days in the past and next year. Take them out before you hand the app over, so that it opens at its first look.
 
 ## A narrow pane
 

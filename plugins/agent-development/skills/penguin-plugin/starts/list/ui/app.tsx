@@ -195,8 +195,10 @@ function App() {
     );
   useEffect(() => void load(), []);
 
-  async function save(order: Draft) {
-    await ask(order.id ? "PUT" : "POST", order.id ? `/orders/${order.id}` : "/orders", order);
+  /** `was` is the order as this window knew it: the handler changes only what was edited. */
+  async function save(order: Draft, was: Draft) {
+    if (order.id) await ask("PUT", `/orders/${order.id}`, { ...order, was });
+    else await ask("POST", "/orders", order);
     await load();
   }
   async function remove(order: Order) {
@@ -315,7 +317,7 @@ function App() {
                             </DropdownMenuItem>
                             <DropdownMenuItem
                               onClick={() =>
-                                void save({ ...order, done: !order.done }).catch(() =>
+                                void save({ ...order, done: !order.done }, order).catch(() =>
                                   toast.add({ title: t.notSaved }),
                                 )
                               }
@@ -339,7 +341,13 @@ function App() {
           </div>
         )}
 
-        {draft ? <OrderForm start={draft} save={save} close={() => setDraft(null)} /> : null}
+        {draft ? (
+          <OrderForm
+            start={draft}
+            save={(order) => save(order, draft)}
+            close={() => setDraft(null)}
+          />
+        ) : null}
 
         <AlertDialog open={leaving !== null} onOpenChange={(open) => !open && setLeaving(null)}>
           <AlertDialogContent>
