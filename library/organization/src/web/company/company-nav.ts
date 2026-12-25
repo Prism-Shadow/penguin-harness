@@ -18,3 +18,9 @@ export {
   resolveOrgLanding,
 } from "@prismshadow/penguin-web/internal";
 export type { CompanyNavKey, WorkMode } from "@prismshadow/penguin-web/internal";
+import { ORG_ROUTE_PREFIX } from "@prismshadow/penguin-web/internal";
+
+/** Path of one proposal of one organization (the proposals page with that proposal selected). */
+export function orgProposalPath(projectId: string, orgId: string, number: number): string {
+  return `${ORG_ROUTE_PREFIX}/${encodeURIComponent(projectId)}/${encodeURIComponent(orgId)}/proposals/${number}`;
+}

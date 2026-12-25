@@ -23,13 +23,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import type { ProposalItem } from "@prismshadow/penguin-server/api";
 import { useNavigate } from "react-router";
-import * as api from "../../api/endpoints";
-import type { OrgRoadmapApproval, OrgRoadmapDetail } from "../../api/endpoints";
-import { S } from "../../lib/strings";
-import { apiErrorText } from "../../lib/api-error";
-import { formatDateTime, formatRelativeShort } from "../../lib/format";
-import { useCompany } from "../../features/company/company-state";
-import { useLocale } from "../../state/locale";
+import * as api from "@prismshadow/penguin-web/internal";
+import type { OrgRoadmapApproval, OrgRoadmapDetail } from "@prismshadow/penguin-web/internal";
+import { S } from "@prismshadow/penguin-web/internal";
+import { apiErrorText } from "@prismshadow/penguin-web/internal";
+import { formatDateTime, formatRelativeShort } from "@prismshadow/penguin-web/internal";
+import { useCompany } from "./company-state";
+import { useLocale } from "@prismshadow/penguin-web/internal";
 import {
   Badge,
   Button,
