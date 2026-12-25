@@ -246,7 +246,7 @@ function Figure({
 
 /** The figures' line. It wraps between two of them. */
 function Figures({ children }: { children: ReactNode }) {
-  return <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm">{children}</div>;
+  return <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">{children}</div>;
 }
 
 export function OverviewPage() {
