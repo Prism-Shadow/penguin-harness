@@ -450,12 +450,7 @@ function goalOf(own: Dialog.Popup.Props["finalFocus"], by: Parameters<FocusRule>
 // first control that comes, once, and only while the person has done nothing: a press or a key says that
 // they are reading or on their way. It ends as the window starts to close.
 function handOnLate(el: HTMLElement, done: () => void) {
-  const stop = () => {
-    arrivals.disconnect()
-    for (const type of ["pointerdown", "keydown"]) document.removeEventListener(type, stop, true)
-    done()
-  }
-  const arrivals = new MutationObserver(() => {
+  const look = () => {
     if (document.activeElement !== el) return
     const first = firstLateControl(el)
     first?.focus({ preventScroll: true })
@@ -463,13 +458,29 @@ function handOnLate(el: HTMLElement, done: () => void) {
     // Enter may still be held from the button that opened the window.
     dropHeldKey()
     stop()
-  })
-  arrivals.observe(el, { childList: true, subtree: true, attributes: true, attributeFilter: ["disabled", "hidden", "inert"] })
-  for (const type of ["pointerdown", "keydown"]) document.addEventListener(type, stop, true)
-  return () => {
-    arrivals.disconnect()
-    for (const type of ["pointerdown", "keydown"]) document.removeEventListener(type, stop, true)
   }
+  const act = (event: Event) => {
+    // The repeat of a held key is what opened the window, no new act.
+    if (!(event as KeyboardEvent).repeat) stop()
+  }
+  // The content may have come while the window's page was away: it is looked at as the focus returns.
+  const back = (event: Event) => {
+    if (event.target === el) look()
+  }
+  const arrivals = new MutationObserver(look)
+  const end = () => {
+    arrivals.disconnect()
+    el.removeEventListener("focusin", back)
+    for (const type of ["pointerdown", "keydown"]) document.removeEventListener(type, act, true)
+  }
+  const stop = () => {
+    end()
+    done()
+  }
+  arrivals.observe(el, { childList: true, subtree: true, attributes: true, attributeFilter: ["disabled", "hidden", "inert"] })
+  el.addEventListener("focusin", back)
+  for (const type of ["pointerdown", "keydown"]) document.addEventListener(type, act, true)
+  return end
 }
 
 function WindowPopup({

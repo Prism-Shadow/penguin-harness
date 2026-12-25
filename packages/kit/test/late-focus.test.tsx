@@ -4,6 +4,7 @@
 // Given a window that opened with the focus on itself, as nothing in it could take it,
 // When its content comes, or a control in it is enabled,
 // Then the first field or choice has the focus, once;
+// also when it came while the window's page was away;
 // but it stays where it is once the person has pressed a key or the mouse, for a "?", a ×, a button that
 //   acts at once, the footer, and as the window closes; and a caller's own `initialFocus` stands.
 import * as React from "react"
@@ -14,6 +15,7 @@ import { Button } from "../src/components/button"
 import { Dialog, DialogBody, DialogContent, DialogFooter, DialogTitle } from "../src/components/dialog"
 import { InfoPopover } from "../src/components/info-popover"
 import { Popover, PopoverContent, PopoverTrigger } from "../src/components/popover"
+import { PageOverlays, PageOverlaysProvider } from "../src/lib/page-overlays"
 import { Sheet, SheetBody, SheetContent, SheetTitle } from "../src/components/sheet"
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -120,6 +122,33 @@ describe("content that arrives after the window has opened", () => {
       expect(at()).toBe("window")
     })
   }
+
+  it("goes on waiting while the key that opened the window is still held", async () => {
+    await show(KINDS.dialog(true, null))
+    document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", repeat: true, bubbles: true }))
+    await show(KINDS.dialog(true, <input id="a" />))
+    expect(at()).toBe("a")
+  })
+
+  it("takes nothing from another page, and has the focus as its own page comes back", async () => {
+    const page = new PageOverlays()
+    const inPage = (content: React.ReactNode) => (
+      <PageOverlaysProvider value={page}>{KINDS.dialog(true, content)}</PageOverlaysProvider>
+    )
+    const move = (place: "here" | "away") =>
+      React.act(async () => {
+        page.move(place)
+        await new Promise((done) => setTimeout(done, 60))
+      })
+    await show(inPage(null))
+    expect(at()).toBe("window")
+    await move("away")
+    await show(inPage(<input id="a" />))
+    expect(at()).not.toBe("a")
+    await move("here")
+    expect(at()).toBe("a")
+    page.end()
+  })
 
   it("leaves it alone where the caller says where it starts", async () => {
     await show(KINDS.dialog(true, null, () => document.getElementById("window")!))

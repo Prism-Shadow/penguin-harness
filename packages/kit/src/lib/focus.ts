@@ -70,11 +70,12 @@ const PASSED = '[class*="pk-button-size-icon"], .pk-button-variant-destructive, 
 // choice on screen. Passed over are a "?", a × and any other icon alone, a button that acts at once,
 // the footer and the window's own navigation: the person didn't ask for the focus to move.
 export function firstLateControl(popup: HTMLElement): HTMLElement | null {
-  const body = popup.querySelector<HTMLElement>('[data-slot="dialog-body"], [data-slot="sheet-body"]') ?? popup
-  const { top, bottom } = body.getBoundingClientRect()
   for (const el of popup.querySelectorAll<HTMLElement>(FILLED)) {
     if (el.tabIndex < 0 || el.matches(`:disabled, [aria-disabled="true"], [aria-hidden="true"], ${PASSED}`)) continue
     if (el.closest('[data-slot$="-footer"], nav, [inert], [hidden]') || !el.getClientRects().length) continue
+    // Measured only for a candidate: content that keeps changing, such as a log, may have none.
+    const body = popup.querySelector('[data-slot="dialog-body"], [data-slot="sheet-body"]') ?? popup
+    const { top, bottom } = body.getBoundingClientRect()
     const box = el.getBoundingClientRect()
     // Under the window's edge it would take the keyboard unseen, and to show it all would jump.
     return box.top <= bottom && box.bottom >= top ? el : null
