@@ -90,12 +90,15 @@ describe("the compile thread", { timeout: 120_000 }, () => {
     const { build } = await bench(index("busy"), { thread: worker });
     let turns = 0;
     const other = setInterval(() => turns++, 1);
-    const before = performance.eventLoopUtilization();
+    const [here, all] = [process.threadCpuUsage(), process.cpuUsage()];
     await build();
-    const { active, idle } = performance.eventLoopUtilization(before);
+    const spent = (used: NodeJS.CpuUsage) => used.user + used.system;
+    // Processor time: on a busy machine the event loop counts the wait for its turn as work.
+    const own = spent(process.threadCpuUsage(here));
+    const together = spent(process.cpuUsage(all));
     clearInterval(other);
     expect(turns).toBeGreaterThan(5);
-    expect(idle).toBeGreaterThan(active);
+    expect(own).toBeLessThan(together / 2);
   });
 
   it("ends a compile with the server, and keeps nothing of it", async () => {
