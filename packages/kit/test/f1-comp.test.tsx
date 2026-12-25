@@ -185,6 +185,22 @@ describe("NumberInput (F1-a11y-013, F1-a11y-027)", () => {
     key(input, "PageDown")
     expect(input.value).toBe("-5")
   })
+  it("follows a value that starts undefined and is set and cleared from outside", () => {
+    let set!: (value: number | undefined) => void
+    function Price() {
+      const [price, setPrice] = React.useState<number | undefined>(undefined)
+      set = setPrice
+      return <NumberInput aria-label="Price" value={price} onValueChange={(value) => setPrice(value ?? undefined)} />
+    }
+    const input = render(<Price />).querySelector<HTMLInputElement>("input")!
+    expect(input.value).toBe("")
+    act(() => set(68.5))
+    expect(input.value).toBe("68.5")
+    act(() => set(undefined))
+    expect(input.value).toBe("")
+    act(() => set(1280))
+    expect(input.value).toBe("1,280")
+  })
 })
 
 describe("Rating (F1-a11y-027)", () => {
