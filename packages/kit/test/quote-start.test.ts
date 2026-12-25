@@ -270,6 +270,38 @@ describe("nothing somebody entered is lost", () => {
     expect(state.book.products[1].price).toBe(9.99)
   })
 
+  /** What the server makes of two saves that both began from this book. */
+  async function both(base: object, first: object, second: object) {
+    await put(base)
+    await handle({ method: "PUT", path: "/book", body: { version: 1, base, book: first } })
+    return (await handle({ method: "PUT", path: "/book", body: { version: 1, base, book: second } })).body as any
+  }
+
+  it("two windows: words on a quote without customer and products are kept too", async () => {
+    const blank = { ...empty, lines: [] }
+    const base = { products: [], quote: blank, earlier: [] }
+    const { book, moved } = await both(
+      base,
+      { ...base, quote: { ...blank, from: "North Office", note: "By courier" } },
+      { ...base, quote: { ...blank, toContact: "Pier 2" } }
+    )
+    expect(moved).toBe(true)
+    expect(book.quote.toContact).toBe("Pier 2")
+    expect(book.earlier).toMatchObject([{ from: "North Office", note: "By courier" }])
+  })
+
+  it("two windows: an empty quote that was only begun isn't kept", async () => {
+    const quote = { ...empty, from: "North Office", to: "Ada" }
+    const begun = { ...quote, id: "r", to: "", lines: [] }
+    const base = { products: [], quote, earlier: [] }
+    const { book, moved } = await both(base, { ...base, quote: begun, earlier: [quote] }, { ...base, quote: { ...quote, to: "Beta" } })
+    expect(moved).toBe(false)
+    expect(book.quote.to).toBe("Beta")
+    expect(book.earlier).toMatchObject([{ to: "Ada" }])
+    // The finished one and the one still written on are two quotes from here on.
+    expect(book.quote.id).not.toBe(book.earlier[0].id)
+  })
+
   it("a text on the new quote survives opening an earlier one", async () => {
     const it = await acme()
     await it.write("Example company", "North Office")

@@ -1,7 +1,8 @@
 import type { WorkbenchPackage, WorkbenchResponse } from "@prismshadow/penguin-server/plugin";
 
 type Thing = { id: string };
-type Quote = Thing & { to: string; lines: unknown[] };
+const TEXTS = ["from", "fromContact", "to", "toContact", "note"] as const;
+type Quote = Thing & Record<(typeof TEXTS)[number], string> & { lines: unknown[] };
 type Book = { products: Thing[]; quote: Quote; earlier: Quote[] };
 /** `version` counts the saves, so that a window with an older book is noticed. */
 type Stored = { version: number; book: Book | null };
@@ -25,14 +26,18 @@ function joinLists<T extends Thing>(base: T[], mine: T[], theirs: T[]): T[] {
 }
 /** The quote both windows were writing on: this one stays, the other goes to the earlier ones. */
 function join(base: Book, mine: Book, theirs: Book) {
-  const both =
-    ![base.quote, mine.quote].some((one) => same(one, theirs.quote)) &&
-    !same(mine.quote, base.quote);
-  const moved = both && (theirs.quote.to !== "" || theirs.quote.lines.length > 0);
+  const mineIsNew = !same(mine.quote, base.quote);
+  const both = mineIsNew && ![base.quote, mine.quote].some((one) => same(one, theirs.quote));
+  // One that was only begun has nothing on it that would be missed.
+  const written = TEXTS.some((key) => !["", base.quote[key]].includes(theirs.quote[key]));
+  const moved = both && (written || theirs.quote.to !== "" || theirs.quote.lines.length > 0);
   const other = { ...theirs.quote, id: crypto.randomUUID() };
+  // The other window has finished the quote that is still written on here: from now on it is two.
+  const finished = mineIsNew && theirs.earlier.some((one) => one.id === mine.quote.id);
+  const own = finished ? { ...mine.quote, id: crypto.randomUUID() } : mine.quote;
   const book: Book = {
     products: joinLists(base.products, mine.products, theirs.products),
-    quote: same(mine.quote, base.quote) ? theirs.quote : mine.quote,
+    quote: mineIsNew ? own : theirs.quote,
     earlier: [...(moved ? [other] : []), ...joinLists(base.earlier, mine.earlier, theirs.earlier)],
   };
   return { book, moved };
