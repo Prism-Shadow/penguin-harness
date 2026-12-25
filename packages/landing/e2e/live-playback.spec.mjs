@@ -177,15 +177,25 @@ test("opens the installed workbenches without navigating away from the homepage"
         .poll(() => editor.locator("body").evaluate(() => window.bento?.read()?.slides?.length))
         .toBe(4);
     } else if (app === "images") {
-      const image = workbench.locator("#stage img");
+      const image = workbench.getByRole("img", { name: "Penguin app icon" }).first();
       await expect
         .poll(() => image.evaluate((el) => el.complete && el.naturalWidth))
         .toBeGreaterThan(0);
-      await workbench.locator("#ideas button").first().click();
-      await expect(workbench.locator("#prompt")).not.toHaveValue("");
+      const prompt = workbench.getByRole("textbox", { name: "Describe the image" });
+      await expect(prompt).toHaveValue("Penguin app icon");
+      await prompt.fill("A lighthouse at dusk");
+      await expect(prompt).toHaveValue("A lighthouse at dusk");
     } else {
       await workbench.getByRole("button", { name: /earlier conversation/ }).click();
       await expect(workbench.getByRole("log")).toContainText("sidebar");
+    }
+    if (app === "images" || app === "support") {
+      // Made of the component kit: what they say doesn't tell whether the kit's styles are there.
+      await expect(workbench.locator("html")).toHaveClass(/\bstyle-penguin\b/);
+      await expect(workbench.locator('[data-slot="prompt-input-group"]')).not.toHaveCSS(
+        "border-radius",
+        "0px",
+      );
     }
     await expect(page.getByRole("button", { name: "Play demo", exact: true })).toBeVisible();
     await catalog.click();

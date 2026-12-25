@@ -147,6 +147,8 @@ export function workbenchAssets(): Plugin {
   let kit = "";
   return {
     name: "penguin:gallery-workbench-assets",
+    // Before Vite's own: `resolveId` below names another module for react-dom/client.
+    enforce: "pre",
     configResolved(config) {
       base = config.base;
     },
