@@ -33,7 +33,13 @@ export { TEMP_WORKSPACE_GROUP, isTempWorkspace, matchesWorkspaceGroup } from "./
 export { assertWorkspaceAllowed } from "./workspace-guard.js";
 export { archiveWorkspaceGroup } from "./workspace-archive.js";
 export type { WorkspaceArchiveDeps } from "./workspace-archive.js";
-export { DRAFT_KINDS, DRAFT_VALUE_MAX_CHARS, DRAFTS_PATCH_MAX_ENTRIES } from "./drafts.js";
+export {
+  DRAFT_KINDS,
+  DRAFT_OVER_MAX_MARKS,
+  DRAFT_VALUE_MAX_CHARS,
+  DRAFTS_PATCH_MAX_ENTRIES,
+  draftMark,
+} from "./drafts.js";
 export type { DraftKind, DraftShortcut } from "./drafts.js";
 export {
   DRAFTS_MAX_COUNT,

@@ -14,8 +14,10 @@ import { badRequest } from "@prismshadow/penguin-library-http";
 import type { DraftWrite } from "@prismshadow/penguin-library-auth";
 import {
   DRAFT_KINDS,
+  DRAFT_OVER_MAX_MARKS,
   DRAFT_VALUE_MAX_CHARS,
   DRAFTS_PATCH_MAX_ENTRIES,
+  draftMark,
   type DraftKind,
 } from "./drafts.js";
 
@@ -86,4 +88,39 @@ export function parseDraftsPatch(body: Record<string, unknown>): DraftWrite[] {
     }
     return { key, valueJson, ...owner };
   });
+}
+
+/** The words of a stored draft, "" when it has none. */
+function textOf(valueJson: string): string {
+  try {
+    const { text } = (JSON.parse(valueJson) ?? {}) as { text?: unknown };
+    return typeof text === "string" && text.trim() !== "" ? text : "";
+  } catch {
+    return "";
+  }
+}
+
+/**
+ * The drafts of a PATCH body that must stay as the account holds them: those the body names in
+ * `over`, by the marks of the words it may replace, while other words stand there.
+ */
+export function draftsToKeep(
+  body: Record<string, unknown>,
+  held: () => ReadonlyArray<{ key: string; valueJson: string }>,
+): string[] {
+  const { over } = body;
+  if (over === undefined) return [];
+  const isMarks = (v: unknown): v is string[] =>
+    Array.isArray(v) && v.length <= DRAFT_OVER_MAX_MARKS && v.every((m) => typeof m === "string");
+  if (typeof over !== "object" || over === null || !Object.values(over).every(isMarks)) {
+    throw badRequest(
+      `over must be an object of draft key to at most ${DRAFT_OVER_MAX_MARKS} marks.`,
+    );
+  }
+  return held()
+    .filter(({ key, valueJson }) => {
+      const text = Object.hasOwn(over, key) ? textOf(valueJson) : "";
+      return text !== "" && !(over as Record<string, string[]>)[key]!.includes(draftMark(text));
+    })
+    .map(({ key }) => key);
 }

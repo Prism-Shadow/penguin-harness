@@ -68,6 +68,8 @@
  *   rows and counts; a reload is asked, and one already in flight cannot bring the rows back.
  * - A deleted Session (session_deleted) is dropped and tombstoned, held or not, and a batch of
  *   them is one update.
+ * - What waited unsent in a Session goes with it, whether this page deleted it or heard of it;
+ *   what waits in another one stays.
  * - A Session deleted while a reload or a next page that read it is on its way is not listed
  *   by that answer; a reload in flight is dropped and asked again, so its totals do not count
  *   the Session either.
@@ -114,6 +116,7 @@ import {
   sessionCategory,
   workspaceGroupKey,
 } from "../src/lib/session-grouping";
+import { clearDraftUploads, sessionUploads } from "../src/lib/draft-uploads";
 import { forgetSessionMachines, machineForSession } from "../src/lib/session-machines";
 import { cachedMachineSessions, rememberMachineSessions } from "../src/lib/machine-cache";
 import {
@@ -1287,6 +1290,24 @@ describe("archive, unarchive and delete", () => {
       expect(store.getState().deletedSessionIds.has(id), id).toBe(true);
     }
     expect(fetch.requests).toEqual([]);
+  });
+
+  it("drops what waited unsent in a deleted Session, and nothing of another", async () => {
+    vi.useFakeTimers();
+    const store = await onScreen();
+    const waiting = (sessionId: string) => sessionUploads("u", sessionId).tray;
+    for (const id of ["kept", "gone-1", "other"]) {
+      waiting(id).restore({ images: ["data:image/png;base64,AA=="], files: [] });
+    }
+    store.getState().remove("kept");
+    applyUserEvent(store, [], deletedEvent("gone-1"), () => undefined);
+    await vi.advanceTimersByTimeAsync(LISTING_CHANGE_DELAY_MS);
+    expect(["kept", "gone-1", "other"].map((id) => waiting(id).isEmpty)).toEqual([
+      true,
+      true,
+      false,
+    ]);
+    clearDraftUploads();
   });
 
   /** Holds the next sidebar fetch's answer — read from the server now, delivered on release. */

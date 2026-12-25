@@ -55,6 +55,7 @@ import { SessionWorkGroup, isWorkItem } from "./work-group";
 import { ElidedBodiesContext } from "./elided-body";
 import { HistoryTransferLine } from "./history-loading";
 import { createStreamFollow, followToBottom, stickToBottom } from "./stream-follow";
+import { useOwnSend } from "./own-send";
 import type { StreamFollow } from "./stream-follow";
 import type { ForkTarget } from "./task-stats-line";
 import { useStreamSelectionMenu } from "./stream-selection-menu";
@@ -672,6 +673,17 @@ export function MessageStream({
     syncJump();
   };
 
+  // A message sent from this conversation's composer takes the reader to it (own-send.ts). A view
+  // that follows, or is on its way down already, gets there by itself.
+  useOwnSend({
+    scrollRef,
+    items,
+    version,
+    toLatest: () => {
+      if (!follow.stick && !returningRef.current) jumpToLatest();
+    },
+  });
+
   // A read behind the transcript says so in the row (an older window loading, or the sync behind
   // the first paint); a failure keeps the row's retry. The row itself stands only where there
   // is history above, so a conversation that fits one window never gains or loses it.
@@ -726,7 +738,7 @@ export function MessageStream({
               while spinning pushed the transcript down by its own height, and the prepend's
               anchoring could not give that back. */}
           {older && items.length > 0 && (older.hasMore || older.prependedCount > 0) && (
-            <div className="flex min-h-7 items-center justify-center">
+            <div data-history-line="" className="flex min-h-7 items-center justify-center">
               {reading ? (
                 <HistoryTransferLine
                   loading={older.loading}

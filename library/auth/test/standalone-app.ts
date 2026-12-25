@@ -57,6 +57,7 @@ import { ProjectsRepo } from "@prismshadow/penguin-library-project/repos/project
 import {
   DRAFTS_MAX_COUNT,
   DRAFTS_MAX_TOTAL_CHARS,
+  draftsToKeep,
   parseDraftsPatch,
 } from "@prismshadow/penguin-library-workspace/user-drafts";
 import { validateDraftShortcuts } from "@prismshadow/penguin-library-workspace/draft-shortcuts";
@@ -226,6 +227,7 @@ export async function createAuthTestApp(options: AuthTestAppOptions = {}): Promi
       validateDraftShortcuts,
       validateKeybindings,
       parseDraftsPatch,
+      draftsToKeep,
       draftsMaxCount: DRAFTS_MAX_COUNT,
       draftsMaxTotalChars: DRAFTS_MAX_TOTAL_CHARS,
       fixedUploadLimits: {
