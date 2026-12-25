@@ -4,6 +4,7 @@ import * as React from "react"
 
 import { cn, Item, ItemContent, ItemDescription, ItemGroup, ItemSeparator, ItemTitle } from "@prismshadow/penguin-kit"
 
+// ui-allow fixed-color: the mistake this picture shows
 const runs = [
   {
     title: "Bump Base UI to 1.6",
@@ -28,7 +29,7 @@ const runs = [
 /** What not to do: the states tint whole rows and the list. */
 export function DesignColorTinted() {
   return (
-    // ui-allow hand-frame: the mistake this picture shows
+    // ui-allow hand-frame, fixed-color: the mistake this picture shows
     <ItemGroup className="w-full max-w-sm rounded-xl border border-blue-300 bg-blue-50 dark:border-blue-900 dark:bg-blue-950/40">
       {runs.map((run, i) => (
         <React.Fragment key={run.title}>

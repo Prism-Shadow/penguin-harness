@@ -42,7 +42,7 @@ export function DesignShapeRadius() {
               full
             </span>
           </span>
-          {/* ui-allow hand-box: a menu at its own corner, which the label names */}
+          {/* ui-allow hand-box, fixed-color: a menu at its own corner, which the label names */}
           <div className="bg-popover dark:bg-(--flyout) relative w-full rounded-lg p-1 shadow-md ring-1 ring-foreground/10">
             <Callout className="top-0.75 left-full -ms-0.75" reach="w-6.75">
               radius-lg

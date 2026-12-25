@@ -2,19 +2,14 @@
 
 import { Button, Input } from "@prismshadow/penguin-kit"
 
+// ui-allow hand-box: the levels this picture shows
 const levels = [
-  // ui-allow hand-box: the level this picture shows
   { className: "bg-card ring-1 ring-foreground/10", spec: "ring", use: "Card" },
   { className: "bg-card shadow-2", spec: "shadow-2", use: "Tab pill, thumb" },
-  // ui-allow hand-box: the level this picture shows
   { className: "bg-card shadow-4 ring-1 ring-foreground/10", spec: "shadow-4", use: "Small floating control" },
-  // ui-allow hand-box: the level this picture shows
   { className: "bg-popover shadow-8 ring-1 ring-foreground/10", spec: "shadow-8", use: "Tooltip, toast" },
-  // ui-allow hand-box: the level this picture shows
   { className: "bg-popover shadow-16 ring-1 ring-foreground/10", spec: "shadow-16", use: "Popover, menu" },
-  // ui-allow hand-box: the level this picture shows
   { className: "bg-popover shadow-28 ring-1 ring-foreground/10", spec: "shadow-28", use: "Sheet, drawer" },
-  // ui-allow hand-box: the level this picture shows
   { className: "bg-popover shadow-64 ring-1 ring-foreground/10", spec: "shadow-64", use: "Dialog" },
 ]
 

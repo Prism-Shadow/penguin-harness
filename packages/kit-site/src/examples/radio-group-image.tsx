@@ -4,14 +4,16 @@ import { cn, FieldLegend, FieldSet, PictureChoice, PictureChoiceLabel, PictureCh
 function Preview({ tone }: { tone: "light" | "dark" }) {
   const dark = tone === "dark"
   return (
+    // ui-allow fixed-color: a drawing of the app, the same in light and in dark
     <div className={cn("flex h-full gap-1.5 p-2", dark ? "bg-neutral-900" : "bg-neutral-100")}>
+      {/* ui-allow fixed-color: a drawing of the app, the same in light and in dark */}
       <div className={cn("w-1/4", dark ? "bg-neutral-800" : "bg-white")} />
       <div className="flex flex-1 flex-col gap-1.5">
-        {/* ui-allow hand-box: a small drawing of the app */}
+        {/* ui-allow hand-box, fixed-color: a drawing of the app, the same in light and in dark */}
         <div className={cn("h-2 w-2/3", dark ? "bg-neutral-700" : "bg-neutral-300")} />
-        {/* ui-allow hand-box: a small drawing of the app */}
+        {/* ui-allow hand-box, fixed-color: a drawing of the app, the same in light and in dark */}
         <div className={cn("h-2 w-1/2", dark ? "bg-neutral-700" : "bg-neutral-300")} />
-        {/* ui-allow hand-box: a small drawing of the app */}
+        {/* ui-allow hand-box, fixed-color: a drawing of the app, the same in light and in dark */}
         <div className={cn("mt-auto h-4", dark ? "bg-neutral-800" : "bg-white")} />
       </div>
     </div>

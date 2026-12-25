@@ -11,6 +11,6 @@ The check on UI code refuses the first control, box or line that a screen of the
 ## Details
 
 - The check also finds parts without round corners: frames, bars, lines and rows that light up.
-- The row that names the chats waiting for you is the kit's outlined button.
+- The row that names the chats waiting for you is the kit's outlined Item.
 - In a chosen row that is off, the tick is as clear as in other controls that are off.
 - A large badge rounds only the button at its end.
