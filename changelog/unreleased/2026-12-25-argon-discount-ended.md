@@ -3,6 +3,7 @@
 - **Date:** 2026-12-25
 - **Type:** fix
 - **Scope:** `model`, `docs`
+- **PR:** [#2500](https://github.com/Prism-Shadow/penguin-harness/pull/2500)
 
 [中文版](2026-12-25-argon-discount-ended.zh.md)
 
