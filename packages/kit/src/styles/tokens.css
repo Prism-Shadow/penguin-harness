@@ -184,6 +184,7 @@
      the card and a popover in both modes. */
   --color-success-ink: color-mix(in oklab, var(--success) 70%, var(--foreground));
   --color-warning-ink: var(--warning-ink);
+  --color-warning-mark: var(--warning-mark);
   --color-info-ink: color-mix(in oklab, var(--info) 70%, var(--foreground));
   --color-destructive-ink: color-mix(in oklab, var(--destructive) 70%, var(--foreground));
   /* The words of a destructive button or badge: the deeper the red under them, the further they
@@ -614,6 +615,8 @@
   --warning-foreground: oklch(0.2 0.03 52);
   /* Warning as text: the hue pulled 30% toward ink. A theme pack has its own ink for it. */
   --warning-ink: color-mix(in oklab, var(--warning) 70%, var(--foreground));
+  /* Warning as a mark: an icon or a dot, 3:1 and more on every ground. Livelier than the ink. */
+  --warning-mark: color-mix(in oklab, var(--warning) 85%, var(--foreground));
   --info: oklch(0.53 0.14 248);
   --info-foreground: oklch(0.985 0.005 248);
 
@@ -746,6 +749,7 @@
   --warning: oklch(0.76 0.15 58);
   --warning-foreground: oklch(0.2 0.03 58);
   --warning-ink: color-mix(in oklab, var(--warning) 70%, var(--foreground));
+  --warning-mark: var(--warning);
   --info: oklch(0.72 0.12 248);
   --info-foreground: oklch(0.18 0.03 248);
 
