@@ -198,6 +198,55 @@ describe("stuck heads", () => {
   })
 })
 
+describe("the search for stuck heads", () => {
+  it("starts when a head comes, opens or goes, and not when text grows", async () => {
+    const frames: FrameRequestCallback[] = []
+    vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => frames.push(cb))
+    const el = render(
+      <MessageScrollerFrame>
+        <div id="text">text</div>
+        <div id="room" />
+      </MessageScrollerFrame>
+    )
+    const viewport = el.querySelector<HTMLElement>('[data-slot="message-scroller-viewport"]')!
+    Object.defineProperty(viewport, "scrollTop", { value: 200, configurable: true })
+    viewport.getBoundingClientRect = () => ({ top: 0 }) as DOMRect
+    const scroll = async () => {
+      await Promise.resolve() // what has changed is told first
+      viewport.dispatchEvent(new Event("scroll"))
+      for (const cb of frames.splice(0)) cb(0)
+    }
+    await scroll()
+    const search = vi.spyOn(viewport, "querySelectorAll")
+    const line = document.createElement("p")
+    line.textContent = "one more line"
+    el.querySelector("#text")!.append(" and more", line)
+    await scroll()
+    expect(search).not.toHaveBeenCalled()
+
+    const row = document.createElement("section")
+    row.innerHTML = '<div data-sticky-head="" aria-expanded="false" style="position: sticky; top: 10px"></div>'
+    const head = row.firstElementChild as HTMLElement
+    head.getBoundingClientRect = () => ({ top: 10, bottom: 42 }) as DOMRect
+    el.querySelector("#room")!.append(row)
+    await scroll()
+    expect(head.hasAttribute("data-stuck")).toBe(false)
+    head.setAttribute("aria-expanded", "true")
+    await scroll()
+    expect(head.hasAttribute("data-stuck")).toBe(true)
+    expect(viewport.hasAttribute("data-has-stuck")).toBe(true)
+    head.setAttribute("aria-expanded", "false")
+    await scroll()
+    expect(head.hasAttribute("data-stuck")).toBe(false)
+    head.setAttribute("aria-expanded", "true")
+    await scroll()
+    row.remove()
+    await scroll()
+    expect(viewport.hasAttribute("data-has-stuck")).toBe(false)
+    vi.unstubAllGlobals()
+  })
+})
+
 describe("two stuck heads", () => {
   // The kit's own names, and those of an app that names the parts itself.
   const names = [

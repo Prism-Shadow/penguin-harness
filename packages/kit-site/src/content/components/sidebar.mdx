@@ -548,6 +548,8 @@ export function AppSidebar() {
 
 The sidebar reads these variables, and most default to a base token. Override one to change the sidebar alone. `--sidebar-accent` is the fill of the current row: a see-through part of the ink, so that it reads on any `--sidebar`.
 
+If the list keeps a heading pinned at its top, set `--sidebar-head-room` to its height on the rows below, and a row the keyboard goes up to scrolls clear of it.
+
 ```css
 :root {
   --sidebar: oklch(0.935 0 0);

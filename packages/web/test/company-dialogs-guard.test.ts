@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
  * The company mode's form dialogs under the settings commit model: the organization's settings
- * (library/organization/src/web/company/org-dialogs.tsx), an employee's budget (library/organization/src/web/company/employee-dialogs.tsx)
+ * (library/organization/src/web/company/org-dialogs.tsx), an employee's edit (library/organization/src/web/company/employee-dialogs.tsx)
  * and a channel's rename (library/organization/src/web/company/channel-dialogs.tsx).
  *
  * - Save waits until a field differs from what is stored, never for the form to be right:
@@ -12,7 +12,7 @@
  *   closes it; an untouched dialog closes at once.
  * - Pausing the organization writes at once, alone, and the typed fields beside it keep their
  *   edits.
- * - An employee's budget is written by its Save, with no second question; so is a calendar
+ * - An employee's edit is written by its Save, with no second question; so is a calendar
  *   event (library/organization/src/web/company/calendar-page.tsx).
  * - A desk renewal is valid untouched — a plain renewal, writing no workspace — and asks before
  *   Esc drops a changed workspace. Once it has renewed, nothing is left unsaved by the time the
@@ -23,8 +23,10 @@
  *   fields and hires nothing. A hire writes at once, the employee's name with it; a new Agent whose picked plugin runs a
  *   stdio MCP server asks first, showing the command it runs on this server, and the question's
  *   own Hire hires. Every Agent of the Project but the system Agent can be hired as it is.
- * - An employee's name is written by its Save alone, once it differs from the stored one, and
- *   Esc asks before a typed name is dropped.
+ * - An employee's edit sends only the fields that changed, a budget only when it is one, and Esc
+ *   asks before a typed name is dropped. It writes the money that was typed, whatever currency the
+ *   reader changes to meanwhile; a manager who is gone is asked for anew; and a name that was saved
+ *   reaches the page also when the thinking level then fails.
  * - Restore default on an employee's picture asks first, since it deletes the picture: cancelled,
  *   nothing is written and the dialog stays; confirmed, the picture is removed.
  */
@@ -41,13 +43,12 @@ import { OrganizationSettingsDialog } from "@prismshadow/penguin-library-organiz
 import {
   DeskRenewDialog,
   EmployeeEditDialog,
-  EmployeeProfileDialog,
   HireDialog,
 } from "@prismshadow/penguin-library-organization/web/company/employee-dialogs";
 import { ChannelTextDialog } from "@prismshadow/penguin-library-organization/web/company/channel-dialogs";
 import { CalendarEventDialog } from "@prismshadow/penguin-library-organization/web/company/calendar-page";
 import { CreateTicketDialog } from "@prismshadow/penguin-library-organization/web/company/tickets-page";
-import { ThemeProvider } from "../src/state/theme";
+import { ThemeProvider, useTheme, type CurrencyPref } from "../src/state/theme";
 import { AuthProvider } from "../src/state/auth";
 import { CompanyProvider } from "@prismshadow/penguin-library-organization/web/company/company-state";
 import { LocaleProvider } from "../src/state/locale";
@@ -65,6 +66,7 @@ import {
   hasButton,
   mount,
   pressEscape,
+  run,
   type,
   unmountAll,
   waitFor,
@@ -209,70 +211,6 @@ const EMPLOYEE: OrgEmployeeItem = {
   state: "idle",
   spend: { own: 0, cumulative: 0 },
 };
-
-describe("an employee's budget", () => {
-  beforeAll(() => setActiveStrings(en));
-  afterAll(() => setActiveStrings(zh));
-  beforeEach(() => {
-    vi.stubGlobal("matchMedia", (query: string) => ({
-      matches: false,
-      media: query,
-      addEventListener: () => {},
-      removeEventListener: () => {},
-    }));
-  });
-  afterEach(async () => {
-    await unmountAll();
-  });
-
-  async function openBudget() {
-    const network = stubFetch((req) =>
-      json({ ...EMPLOYEE, budget: (req.body as { budget: number }).budget }),
-    );
-    const onClose = vi.fn();
-    const onSaved = vi.fn();
-    await mount(
-      h(
-        ThemeProvider,
-        null,
-        h(EmployeeEditDialog, {
-          edit: "budget",
-          projectId: "p1",
-          orgId: "acme",
-          employee: EMPLOYEE,
-          employees: [EMPLOYEE],
-          onClose,
-          onSaved,
-        }),
-        h(UnsavedPrompt),
-      ),
-    );
-    return { network, onClose, onSaved };
-  }
-
-  it("is written by Save alone, once it differs from the stored budget and is a budget", async () => {
-    const { network, onSaved } = await openBudget();
-    expect(button(en.common.save).disabled).toBe(true);
-    await type(field(en.company.chart.budget), "-5");
-    expect(field(en.company.chart.budget).getAttribute("aria-invalid")).toBeNull();
-    await click(button(en.common.save));
-    expect(field(en.company.chart.budget).getAttribute("aria-invalid")).toBe("true");
-    expect(network.requests).toEqual([]);
-    await type(field(en.company.chart.budget), "80");
-    await click(button(en.common.save));
-    await waitFor(() => onSaved.mock.calls.length === 1);
-    expect(network.requests.map((r) => [r.method, r.body])).toEqual([["PATCH", { budget: 80 }]]);
-  });
-
-  it("asks before Cancel drops an edited budget", async () => {
-    const { onClose } = await openBudget();
-    await type(field(en.company.chart.budget), "80");
-    await click(button(en.common.cancel));
-    expect(promptOpen()).toBe(true);
-    await click(button(en.common.discard));
-    expect(onClose).toHaveBeenCalledTimes(1);
-  });
-});
 
 describe("a channel's rename", () => {
   beforeAll(() => setActiveStrings(en));
@@ -551,6 +489,10 @@ function companyServer(agents: object[] = []): FakeFetch {
     if (req.path === `${ORG}/employees/writer` && req.method === "PATCH") {
       return json({ ...EMPLOYEE, ...(req.body as object) });
     }
+    // Read, never written: a level that is picked fails to save.
+    if (req.path === "/api/projects/p1/agents/writer/config" && req.method === "GET") {
+      return json({ config: {} });
+    }
     if (req.path === `${ORG}/employees/writer/avatar` && req.method === "PUT") {
       return json(EMPLOYEE);
     }
@@ -718,7 +660,7 @@ describe("hiring", () => {
   });
 });
 
-describe("an employee's name and picture", () => {
+describe("editing an employee", () => {
   beforeAll(() => setActiveStrings(en));
   afterAll(() => setActiveStrings(zh));
   beforeEach(() => {
@@ -746,11 +688,13 @@ describe("an employee's name and picture", () => {
     const onClose = vi.fn();
     const onChanged = vi.fn();
     await mountInCompany(
-      h(EmployeeProfileDialog, {
+      h(EmployeeEditDialog, {
         open: true,
         projectId: "p1",
         orgId: "acme",
         employee: EMPLOYEE,
+        employees: [CEO, EMPLOYEE],
+        ceo: false,
         onClose,
         onChanged,
       }),
@@ -776,15 +720,135 @@ describe("an employee's name and picture", () => {
     expect(promptOpen()).toBe(false);
   });
 
+  it("writes only a budget that is one, and a budget alone when nothing else changed", async () => {
+    const network = companyServer();
+    const onClose = vi.fn();
+    await mountInCompany(
+      h(EmployeeEditDialog, {
+        open: true,
+        projectId: "p1",
+        orgId: "acme",
+        employee: EMPLOYEE,
+        employees: [CEO, EMPLOYEE],
+        ceo: false,
+        onClose,
+        onChanged: vi.fn(),
+      }),
+    );
+    const writes = () => network.requests.filter((r) => r.method !== "GET").map((r) => r.body);
+    await type(field(en.company.chart.budget), "-5");
+    expect(field(en.company.chart.budget).getAttribute("aria-invalid")).toBeNull();
+    await click(button(en.common.save));
+    expect(field(en.company.chart.budget).getAttribute("aria-invalid")).toBe("true");
+    expect(writes()).toEqual([]);
+    await type(field(en.company.chart.budget), "80");
+    await click(button(en.common.save));
+    await waitFor(() => onClose.mock.calls.length === 1);
+    expect(writes()).toEqual([{ budget: 80 }]);
+  });
+
+  it("writes the money that was typed when the reader's currency changes under the form", async () => {
+    let chooseCurrency: (currency: CurrencyPref) => void = () => {};
+    function Currency() {
+      chooseCurrency = useTheme().setCurrency;
+      return null;
+    }
+    localStorage.setItem("penguin.currency", "CNY");
+    const network = companyServer();
+    const onClose = vi.fn();
+    await mountInCompany(
+      h(
+        Fragment,
+        null,
+        h(Currency),
+        h(EmployeeEditDialog, {
+          open: true,
+          projectId: "p1",
+          orgId: "acme",
+          employee: EMPLOYEE,
+          employees: [CEO, EMPLOYEE],
+          ceo: false,
+          onClose,
+          onChanged: vi.fn(),
+        }),
+      ),
+    );
+    expect(field(en.company.chart.budget).value).toBe("350");
+    await type(field(en.company.chart.budget), "1400");
+    await run(() => chooseCurrency("USD"));
+    await click(button(en.common.save));
+    await waitFor(() => onClose.mock.calls.length === 1);
+    expect(network.requests.find((r) => r.method === "PATCH")!.body).toEqual({ budget: 200 });
+    localStorage.removeItem("penguin.currency");
+  });
+
+  it("asks for a manager in place of the bare id of one who is gone", async () => {
+    companyServer();
+    await mountInCompany(
+      h(EmployeeEditDialog, {
+        open: true,
+        projectId: "p1",
+        orgId: "acme",
+        employee: { ...EMPLOYEE, reportsTo: "gone_manager" },
+        employees: [CEO, EMPLOYEE],
+        ceo: false,
+        onClose: vi.fn(),
+        onChanged: vi.fn(),
+      }),
+    );
+    expect(topDialog().textContent).toContain(en.company.chart.chooseManager);
+    expect(topDialog().textContent).not.toContain("gone_manager");
+  });
+
+  it("tells the page of a name that was saved when the thinking level then fails", async () => {
+    const network = companyServer();
+    const onClose = vi.fn();
+    const onChanged = vi.fn();
+    await mountInCompany(
+      h(EmployeeEditDialog, {
+        open: true,
+        projectId: "p1",
+        orgId: "acme",
+        employee: EMPLOYEE,
+        employees: [CEO, EMPLOYEE],
+        ceo: false,
+        onClose,
+        onChanged,
+      }),
+    );
+    const levelBox = () =>
+      [...topDialog().querySelectorAll<HTMLButtonElement>('[role="combobox"]')].at(-1)!;
+    await waitFor(() => !levelBox().disabled);
+    await type(field(en.company.chart.employeeName), "Wren");
+    await click(levelBox());
+    const other = () =>
+      [...document.querySelectorAll('[role="option"]')].find(
+        (option) => option.getAttribute("aria-selected") !== "true",
+      );
+    await waitFor(() => other() !== undefined);
+    const option = other()!;
+    // The kit's Select takes a pick that began with a press on the option.
+    await run(() => option.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true })));
+    await click(option);
+    await click(button(en.common.save));
+    await waitFor(() => network.requests.some((r) => r.method === "PUT"));
+    await waitFor(() => !button(en.common.save).disabled);
+    expect(network.requests.filter((r) => r.method === "PATCH")).toHaveLength(1);
+    expect(onChanged).toHaveBeenCalledTimes(1);
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
   it("asks before Restore default removes the picture, and writes nothing when cancelled", async () => {
     const network = companyServer();
     const onChanged = vi.fn();
     await mountInCompany(
-      h(EmployeeProfileDialog, {
+      h(EmployeeEditDialog, {
         open: true,
         projectId: "p1",
         orgId: "acme",
         employee: { ...EMPLOYEE, avatarRev: "e1" },
+        employees: [CEO, EMPLOYEE],
+        ceo: false,
         onClose: vi.fn(),
         onChanged,
       }),
