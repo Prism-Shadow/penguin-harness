@@ -13,6 +13,8 @@
  * - Given a list, then a new line of it is a raised number.
  * - Given a branch older than this check that takes it in, then its earlier work counts too.
  * - Given several lines a branch may have begun from, then the nearest one counts.
+ * - Given limits higher than what was counted, or for what is gone, then each is named; one that is
+ *   met or passed is not.
  */
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -20,7 +22,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { after, beforeEach, test } from "node:test";
-import { raised, whereItBegan } from "../lib/ui-limits.mjs";
+import { loose, raised, whereItBegan } from "../lib/ui-limits.mjs";
 
 const TMP = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "ui-limits-")));
 after(() => fs.rmSync(TMP, { recursive: true }));
@@ -139,4 +141,15 @@ test("the nearest line is the one a branch began from", () => {
     commit: line,
     ahead: 1,
   });
+});
+
+test("a limit with room is named, by folder and kind or by name", () => {
+  const limits = { app: { box: 3, size: 5, svg: 1 }, gone: { role: 2 } };
+  assert.deepEqual(loose(limits, { app: { box: 3, size: 4, svg: 2 }, kit: { box: 1 } }), [
+    { name: "app size", limit: 5, n: 4 },
+    { name: "gone role", limit: 2, n: 0 },
+  ]);
+  assert.deepEqual(loose({ toastError: 7, layer: 3 }, { toastError: 7 }), [
+    { name: "layer", limit: 3, n: 0 },
+  ]);
 });
