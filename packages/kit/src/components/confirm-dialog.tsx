@@ -19,7 +19,7 @@ import { Spinner } from "./spinner"
 /**
  * One question before a step that has a consequence, and its two answers. It never closes itself on
  * its action: the caller closes it once the step is done, or leaves it open on what went wrong.
- * While `busy` the action shows a spinner and nothing closes the dialog.
+ * While `busy` the action shows a spinner, the focus stays on it and nothing closes the dialog.
  */
 function ConfirmDialog({
   title,
@@ -78,13 +78,18 @@ function ConfirmDialog({
           <div className="flex min-w-0 flex-col gap-3 empty:hidden text-sm text-pretty text-muted-foreground">{children}</div>
         ) : null}
         <AlertDialogFooter>
-          <AlertDialogCancel disabled={busy}>{cancelLabel ?? t.cancel}</AlertDialogCancel>
+          <AlertDialogCancel render={<Button variant="outline" disabled={busy} focusableWhenDisabled />}>{cancelLabel ?? t.cancel}</AlertDialogCancel>
           {secondaryAction ? (
-            <Button variant="outline" disabled={busy} onClick={secondaryAction.onClick}>
+            <Button variant="outline" disabled={busy} focusableWhenDisabled onClick={secondaryAction.onClick}>
               {secondaryAction.label}
             </Button>
           ) : null}
-          <AlertDialogAction variant={variant} disabled={busy || confirmDisabled} onClick={onConfirm}>
+          <AlertDialogAction
+            variant={variant}
+            disabled={busy || confirmDisabled}
+            focusableWhenDisabled={busy}
+            onClick={onConfirm}
+          >
             {busy ? <Spinner /> : null}
             {confirmLabel}
           </AlertDialogAction>

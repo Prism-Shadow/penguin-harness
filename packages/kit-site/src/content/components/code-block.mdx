@@ -103,24 +103,6 @@ To link the title to a file, wrap `CodeBlockTitle` in an anchor.
   previewClassName="h-auto"
 />
 
-```tsx showLineNumbers fragment
-const [wrap, setWrap] = React.useState(false)
-
-<CodeBlockActions>
-  <Button
-    variant="ghost"
-    size="icon-xs"
-    aria-label="Wrap lines"
-    aria-pressed={wrap}
-    onClick={() => setWrap(!wrap)}
-  >
-    <WrapTextIcon />
-  </Button>
-  <CodeBlockCopyButton value={output} />
-</CodeBlockActions>
-<CodeBlockContent wrap={wrap}>{output}</CodeBlockContent>
-```
-
 ## Floating Actions
 
 Without a header, put `CodeBlockActions` directly inside `CodeBlock`. The actions show on hover or focus, and always on touch screens.
@@ -184,29 +166,6 @@ Cap the height with a `max-h-*` class on `CodeBlockContent`; the content scrolls
   previewClassName="h-auto"
 />
 
-```tsx showLineNumbers fragment
-const [expanded, setExpanded] = React.useState(false)
-const id = React.useId()
-
-<CodeBlockContent
-  id={id}
-  className={expanded ? "max-h-96 scroll-fade-y" : "max-h-64 scroll-fade-y overflow-y-hidden"}
->
-  {code}
-</CodeBlockContent>
-<CodeBlockFooter className="justify-center">
-  <Button
-    variant="ghost"
-    size="xs"
-    aria-expanded={expanded}
-    aria-controls={id}
-    onClick={() => setExpanded(!expanded)}
-  >
-    {expanded ? "Show less" : "Show more"}
-  </Button>
-</CodeBlockFooter>
-```
-
 ## Size
 
 Use `size="sm"` for tool and [Trace](/docs/components/code-block#in-a-conversation) output.
@@ -258,18 +217,6 @@ In a [Trace](/docs/components/trace), put a `CodeBlock` with `size="sm"` in `Tra
   name="code-block-highlighting"
   previewClassName="h-auto"
 />
-
-```tsx showLineNumbers fragment
-const lines = useHighlightedCode(code, "json")
-
-<CodeBlock>
-  <CodeBlockContent>
-    {lines.map((line, index) => (
-      <CodeBlockLine key={index}>{line}</CodeBlockLine>
-    ))}
-  </CodeBlockContent>
-</CodeBlock>
-```
 
 ### Languages
 

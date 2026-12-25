@@ -213,6 +213,16 @@ function bring(room: ReturnType<typeof pane>, top: number, bottom: number): void
   (room.box ?? document.scrollingElement)?.scrollBy(0, move);
 }
 
+/** Brings the first card that waits in a transcript into view. False while it holds none. */
+export function showQuestion(transcript: HTMLElement): boolean {
+  const card = waiting().find((one) => transcript.contains(one));
+  if (card === undefined) return false;
+  const { top, bottom } = card.getBoundingClientRect();
+  bring(pane(card), top, bottom);
+  refreshApprovalKeys();
+  return true;
+}
+
 /** The browser brings no more than the button the keyboard is on: the rest of its card follows. */
 function entered({ target }: FocusEvent): void {
   const el = target as HTMLElement;

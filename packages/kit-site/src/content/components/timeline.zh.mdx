@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:7f7b4946e6d4 */}
+{/* en: sha256:d5eb69b499f9 */}
 
 
 <ComponentPreview name="timeline-demo" />
@@ -79,7 +79,7 @@ TimelineLanes
 
 每个 `TimelineLane` 有一个标签和一条轨道。用 `start` 和 `end`（从 0 到 1）把 `TimelineBar` 放到轨道上，并给每个条加 `aria-label` 和 `title`，比如「读取文件，1.2 秒」。标签为空、带 `TimelineTick` 的泳道就是时间轴。
 
-条的 `variant` 标明它的类型或结果；`live` 表示仍在进行的时间段。把 `--timeline-width` 设为比卡片更宽的值（比如 `60rem`），泳道就能在标签下方横向滚动。条滑到标签列下方时会渐隐。
+条的 `variant` 标明它的类型或结果；`live` 表示仍在进行的时间段，`range` 表示正在拖动框选的那一段时间轴。把 `--timeline-width` 设为比卡片更宽的值（比如 `60rem`），泳道就能在标签下方横向滚动。条滑到标签列下方时会渐隐。
 
 在卡片里，把 `--timeline-surface` 设为 `var(--card)`，让标签和卡片一致。
 
@@ -97,7 +97,7 @@ TimelineLanes
 | ------------ | ------------------------------------------------------------------------------------------ | ----------- | -------------------------------------- |
 | `start`      | `number`                                                                                   | -           | 时间段的起点，从 0 到 1。    |
 | `end`        | `number`                                                                                   | -           | 终点，从 0 到 1。            |
-| `variant`    | `"default" \| "secondary" \| "success" \| "warning" \| "destructive" \| "live"`            | `"default"` | 条的颜色。                       |
+| `variant`    | `"default" \| "secondary" \| "success" \| "warning" \| "destructive" \| "live" \| "range"` | `"default"` | 条的颜色。                       |
 | `aria-label` | `string`                                                                                   | -           | 给屏幕阅读器说明这个时间段是什么。 |
 
 它也接受 `<div>` 的 props，比如 `title`。

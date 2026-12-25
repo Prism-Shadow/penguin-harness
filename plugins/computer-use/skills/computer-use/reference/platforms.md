@@ -4,7 +4,7 @@
 
 ## macOS (13 or later)
 
-- **Permissions.** Accessibility belongs to the app that started agent-desktop: PenguinHarness in the desktop app, or the terminal that started the server. Without it every tree is empty and actions answer `PERM_DENIED`. Screen Recording is needed for screenshots only. Ask the user to grant them; the Computer Use card in Settings → Plugins has **Open System Settings**, which names the app to allow.
+- **Permissions.** Accessibility belongs to the app that started agent-desktop: PenguinHarness in the desktop app, or the terminal that started the server. Without it every tree is empty and actions answer `PERM_DENIED`. Screen Recording is needed for screenshots only. Ask the user to grant them; **Plugins › Computer Use › Options** has **Open System Settings**, which names the app to allow.
 - **Apps** are named by their display name as `list-apps` prints it (`"System Settings"`, `"Calculator"`). `launch` also takes a bundle ID (`com.apple.calculator`), never a path or an `.app` name; every other command takes the name only — a bundle ID is refused.
 - **Menus.** `--surface menubar` reads an app's File, Edit and View menus; a click on a menu bar item works without `--headed`. While a menu, sheet or alert is open, refs from the window behind it are the wrong target.
 - **Refs carry each element's own address**, so identical twins (a `Delete` button per row) each keep a ref.

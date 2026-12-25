@@ -9,7 +9,7 @@ links:
   api: https://base-ui.com/react/components/tabs#api-reference
 ---
 
-{/* en: sha256:b21e45d106aa */}
+{/* en: sha256:2ad1c0b899ee */}
 
 
 <ComponentPreview
@@ -28,7 +28,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@prismshadow/penguin-k
 ```
 
 ```tsx showLineNumbers
-<Tabs defaultValue="sessions" className="w-[400px]">
+<Tabs defaultValue="sessions">
   <TabsList>
     <TabsTrigger value="sessions">Sessions</TabsTrigger>
     <TabsTrigger value="usage">Usage</TabsTrigger>
@@ -59,19 +59,7 @@ Tabs
 
 <ComponentPreview name="tabs-line" />
 
-**这里与 shadcn/ui 不同**：下划线是一个会滑到当前标签的指示器，所以触发器上的 `after:` class 不起作用。请从列表上给 `[data-slot=tabs-indicator]` 设置样式：
-
-```tsx
-<Tabs defaultValue="sessions">
-  <TabsList
-    variant="line"
-    className="[&_[data-slot=tabs-indicator]]:bg-primary"
-  >
-    <TabsTrigger value="sessions">Sessions</TabsTrigger>
-    <TabsTrigger value="usage">Usage</TabsTrigger>
-  </TabsList>
-</Tabs>
-```
+**这里与 shadcn/ui 不同**：下划线是一个会滑到当前标签的指示器，所以触发器上的 `after:` class 不起作用。
 
 ## 放不下时 \{#overflow\}
 

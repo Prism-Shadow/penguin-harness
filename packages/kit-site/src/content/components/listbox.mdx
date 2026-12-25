@@ -17,7 +17,7 @@ Use it only for hundreds of lines or more, where you draw just the ones in sight
 ## Usage
 
 ```tsx showLineNumbers
-import { Listbox, ListboxLabel, ListboxOption } from "@prismshadow/penguin-kit"
+import { Listbox, listboxField, ListboxLabel, ListboxOption } from "@prismshadow/penguin-kit"
 ```
 
 ```tsx showLineNumbers
@@ -47,7 +47,7 @@ Give the list a child as tall as all its lines, and each line its `top` and `hei
 
 ## Accessibility
 
-- The keys stay with the search field. Give it `role="combobox"`, `aria-controls` with the list's `id` and `aria-activedescendant` with the `id` of the highlighted line.
+- The keys stay with the search field. Spread `listboxField(list, active)` on it, with the `id` of the list and of the highlighted line: `<Input {...listboxField("models", "models-1")} />`. It says which list the field drives and which line is lit.
 - Set `empty` when there is nothing to choose: a listbox without options is invalid.
 
 ## API Reference

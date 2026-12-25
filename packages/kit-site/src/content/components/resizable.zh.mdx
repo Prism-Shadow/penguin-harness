@@ -9,10 +9,10 @@ links:
   api: https://github.com/bvaughn/react-resizable-panels/tree/main/packages/react-resizable-panels
 ---
 
-{/* en: sha256:513a8e916f2d */}
+{/* en: sha256:2c718b478b5d */}
 
 <ComponentPreview
-  name="resizable-demo"
+  name="resizable-demo" frame="window"
   previewClassName="h-80"
 />
 
@@ -57,13 +57,13 @@ ResizablePanelGroup
 
 用 `orientation="vertical"` 在垂直方向调整大小。
 
-<ComponentPreview name="resizable-vertical" />
+<ComponentPreview name="resizable-vertical" frame="window" />
 
 ## 拖动手柄 \{#handle\}
 
 在 `ResizableHandle` 上用 `withHandle` prop 显示可见的拖动手柄。
 
-<ComponentPreview name="resizable-handle" />
+<ComponentPreview name="resizable-handle" frame="window" />
 
 ## 一次显示一个面板 \{#one-panel-at-a-time\}
 
@@ -74,6 +74,8 @@ ResizablePanelGroup
 ```
 
 `sizing="own"` 让面板使用自身样式里的 `width`，而不是组内占比；它后面的面板占用剩余空间。
+
+只显示一个面板时，`ResizableHandle` 也不要渲染，否则边缘会留下一条线。
 
 ## API 参考 \{#api-reference\}
 

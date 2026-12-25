@@ -19,7 +19,7 @@ const model = models[sessions.fixFlaky.model]
 
 export function ChatHeaderDemo() {
   return (
-    <div className="w-full max-w-xl overflow-hidden rounded-xl border">
+    <>
       <ChatHeader>
         <Button variant="ghost" size="icon-sm" aria-label="Back to chats">
           <ArrowLeftIcon />
@@ -41,6 +41,6 @@ export function ChatHeaderDemo() {
         </ChatHeaderActions>
       </ChatHeader>
       <div className="text-muted-foreground flex h-32 items-center justify-center text-sm">Conversation</div>
-    </div>
+    </>
   )
 }

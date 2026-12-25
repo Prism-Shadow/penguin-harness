@@ -202,20 +202,6 @@ Wrap the `TraceLine` in an anchor. For a new tab, use an arrow-up-right icon and
   previewClassName="h-auto"
 />
 
-```tsx showLineNumbers
-<a href="https://base-ui.com/react/components/field" target="_blank" rel="noreferrer">
-  <TraceLine>
-    <TraceTitle>
-      Field | base-ui.com
-      <span className="sr-only"> (opens in a new tab)</span>
-    </TraceTitle>
-    <TraceIcon>
-      <ArrowUpRightIcon />
-    </TraceIcon>
-  </TraceLine>
-</a>
-```
-
 ## Dialog
 
 Wrap the `TraceLine` in the dialog's trigger. The dialog owns its open state, Escape and focus return.
@@ -224,20 +210,6 @@ Wrap the `TraceLine` in the dialog's trigger. The dialog owns its open state, Es
   name="trace-dialog"
   previewClassName="h-auto"
 />
-
-```tsx showLineNumbers
-<Dialog>
-  <DialogTrigger>
-    <TraceLine>
-      <TraceTitle>Searched the web for prompt caching</TraceTitle>
-      <TraceIcon>
-        <ChevronRightIcon />
-      </TraceIcon>
-    </TraceLine>
-  </DialogTrigger>
-  <DialogContent>…</DialogContent>
-</Dialog>
-```
 
 ## Sheet
 
@@ -254,6 +226,15 @@ Put rows that sit next to each other in a `Trace`. It also styles any trigger or
 
 <ComponentPreview
   name="trace-group"
+  previewClassName="h-auto"
+/>
+
+## Kinds
+
+Where a chart or a legend beside the rows names their kinds by color, give each row's `TraceIcon` the same one with `kind`, a number from 1 to 7. The words name the kind; the color only links the row to its bar. A row that failed keeps its red mark.
+
+<ComponentPreview
+  name="trace-kinds"
   previewClassName="h-auto"
 />
 
@@ -445,6 +426,7 @@ A decorative icon slot, hidden from assistive tech. Before the title it names th
 
 | Prop        | Type     | Default | Description                                   |
 | ----------- | -------- | ------- | --------------------------------------------- |
+| `kind` | `1` to `7` | - | The color for kinds the icon wears, matching a chart or legend beside the rows. |
 | `className` | `string` | -       | Additional classes to apply to the icon slot. |
 
 ### TraceTitle
@@ -505,9 +487,10 @@ The button that opens and closes the row. Put a `TraceLine` inside it, and it ad
 
 It keeps the chevron's column empty, so its `TraceMeta` lines up with the rows that open.
 
-| Prop        | Type     | Default | Description                                 |
-| ----------- | -------- | ------- | ------------------------------------------- |
-| `className` | `string` | -       | Additional classes to apply to the trigger. |
+| Prop        | Type      | Default | Description                                                                               |
+| ----------- | --------- | ------- | ----------------------------------------------------------------------------------------- |
+| `matched`   | `boolean` | `false` | Lights the row from elsewhere, such as while the pointer is on its bar in a timeline. |
+| `className` | `string`  | -       | Additional classes to apply to the trigger.                                               |
 
 ### TraceCollapsibleContent
 

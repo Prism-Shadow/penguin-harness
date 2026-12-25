@@ -6,11 +6,6 @@ import * as ResizablePrimitive from "react-resizable-panels"
 
 type PanelSizing = "share" | "whole" | "none" | "own"
 
-// Over the shares that the library writes inline, which stay as they are for when a panel takes them
-// up again. Beside a panel with its own width the others have the rest.
-const SIZING =
-  "[&>[data-sizing=whole]]:grow! [&>[data-sizing=none]]:grow-0! [&>[data-sizing=none]]:overflow-hidden! [&>[data-sizing=none]]:[content-visibility:hidden] [&>[data-sizing=own]]:grow-0! [&>[data-sizing=own]]:shrink-0! [&>[data-sizing=own]]:basis-auto! [&>[data-sizing=own]~[data-panel]]:grow!"
-
 function ResizablePanelGroup({
   className,
   ...props
@@ -20,7 +15,6 @@ function ResizablePanelGroup({
       data-slot="resizable-panel-group"
       className={cn(
         "pk-resizable-panel-group flex h-full w-full aria-[orientation=vertical]:flex-col",
-        SIZING,
         className
       )}
       {...props}

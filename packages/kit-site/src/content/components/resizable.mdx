@@ -10,7 +10,7 @@ links:
 ---
 
 <ComponentPreview
-  name="resizable-demo"
+  name="resizable-demo" frame="window"
   previewClassName="h-80"
 />
 
@@ -55,13 +55,13 @@ ResizablePanelGroup
 
 Use `orientation="vertical"` for vertical resizing.
 
-<ComponentPreview name="resizable-vertical" />
+<ComponentPreview name="resizable-vertical" frame="window" />
 
 ## Handle
 
 Use the `withHandle` prop on `ResizableHandle` to show a visible handle.
 
-<ComponentPreview name="resizable-handle" />
+<ComponentPreview name="resizable-handle" frame="window" />
 
 ## One Panel at a Time
 
@@ -72,6 +72,8 @@ On a narrow page, show one panel and keep the other mounted, with the share it h
 ```
 
 `sizing="own"` gives a panel the `width` of its own style instead of a share of the group; the panels after it take the rest.
+
+With one panel shown, leave the `ResizableHandle` out too: it would stay as a line at the edge.
 
 ## API Reference
 

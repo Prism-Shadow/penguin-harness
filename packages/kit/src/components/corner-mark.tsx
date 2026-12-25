@@ -45,8 +45,9 @@ function CornerMark({
 const cappedCount = (count: number, max = 99) => (count > max ? `${max}+` : String(count))
 
 /**
- * How many things wait behind an icon, up to the `max` shown in full. It hangs over the corner, so
- * the icon under it can still be told. `tone="attention"`: someone asks for the reader.
+ * How many things wait behind an icon, up to the `max` shown in full. It starts at the icon's corner
+ * and a longer number grows outwards, so the icon under it can still be told: leave it that room.
+ * `tone="attention"`: someone asks for the reader.
  */
 function CornerCount({
   count,
@@ -64,7 +65,7 @@ function CornerCount({
       aria-hidden
       data-slot="corner-count"
       className={cn(
-        "-end-1 -top-1 min-w-4 rounded-full px-1 text-center text-xs leading-4 font-semibold text-foreground tabular-nums ring-1 ring-background",
+        "start-[calc(50%+var(--spacing))] -top-1 min-w-4 rounded-full px-1 text-center text-xs leading-4 font-semibold text-foreground tabular-nums ring-1 ring-background",
         MARK,
         // Opaque over a coloured icon, and pale enough for the text's own colour.
         tone === "attention"

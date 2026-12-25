@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:18d783f1b823 */}
+{/* en: sha256:c3d25805ca79 */}
 
 <ComponentPreview name="listbox-demo" />
 
@@ -19,7 +19,7 @@ component: true
 ## 用法 \{#usage\}
 
 ```tsx showLineNumbers
-import { Listbox, ListboxLabel, ListboxOption } from "@prismshadow/penguin-kit"
+import { Listbox, listboxField, ListboxLabel, ListboxOption } from "@prismshadow/penguin-kit"
 ```
 
 ```tsx showLineNumbers
@@ -49,7 +49,7 @@ import { Listbox, ListboxLabel, ListboxOption } from "@prismshadow/penguin-kit"
 
 ## 无障碍 \{#accessibility\}
 
-- 按键由搜索框处理。给搜索框加 `role="combobox"`，`aria-controls` 填列表的 `id`，`aria-activedescendant` 填高亮行的 `id`。
+- 按键始终由搜索框处理。在搜索框上展开 `listboxField(list, active)`，传入列表的 `id` 和高亮行的 `id`：`<Input {...listboxField("models", "models-1")} />`。它说明搜索框驱动哪个列表、哪一行是高亮的。
 - 没有可选项时设 `empty`：没有选项的 listbox 是无效的。
 
 ## API 参考 \{#api-reference\}

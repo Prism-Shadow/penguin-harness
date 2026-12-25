@@ -1,9 +1,9 @@
 /**
- * Settings › Plugins › Browser automation, the part every user sees: the user's agent browser, a
+ * Settings › Agent access, the part every user sees: the user's agent browser, a
  * page this feature contributes (`SettingsModule.sections`), in the kit's inset cards — the
  * link and input preferences as rows, the paired Chromes as rows of their own card (a Badge for
  * the state, Revoke at the row's end), the kit `AlertDialog` before a revoke. Which browser the
- * Agents drive is Settings › This device (browser-backend-section.tsx).
+ * Agents drive is Settings › Agent access (browser-backend-section.tsx).
  *
  * - "Let me use the browser while the Agent drives" (off by default): off, the page ignores the
  *   user's clicks, scrolling and keys while an agent's turn holds it, until they take control. It

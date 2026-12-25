@@ -44,9 +44,16 @@ it("asks, runs its step and does not close itself", async () => {
   expect(onClose).toHaveBeenCalledTimes(1)
 })
 
-it("stays while its step runs", async () => {
+it("stays while its step runs, with the focus on the button that was pressed", async () => {
+  await show()
+  await act(async () => buttons()[1].focus())
+  await act(async () => buttons()[1].click())
   await show({ busy: true })
-  expect(buttons().every((button) => button.disabled)).toBe(true)
+  expect(document.activeElement).toBe(buttons()[1])
+  expect(buttons().map((button) => button.getAttribute("aria-disabled"))).toEqual(["true", "true"])
+  onConfirm.mockClear()
+  await act(async () => buttons().forEach((button) => button.click()))
+  expect(onConfirm).not.toHaveBeenCalled()
   await act(async () => dialog().dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })))
   expect(onClose).not.toHaveBeenCalled()
 })

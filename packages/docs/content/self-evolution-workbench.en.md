@@ -237,7 +237,7 @@ An evaluation runs an agent on every case of a Benchmark and adds one labelled s
 
 The two models are separate. The evaluation conversation's model fans out the runs, scores them and writes the record. The tested agent runs on **Tested agent's model**, which the prompt names, so **Model of the evaluation conversation** changes only the conversation's. The tested agent's thinking level is the one it is configured with; the dialog does not change it.
 
-The evaluation conversation is an ordinary conversation of yours. Every Test Session it starts is a CLI Session, archived by rule: it is listed under [Settings › Archived chats](/settings#archived-chats), and unarchiving it there keeps it in the sidebar. The finished evaluation becomes the newest row of the Benchmark's **Evaluations** table.
+The evaluation conversation is an ordinary conversation of yours. Every Test Session it starts is a CLI Session, archived by rule: it is listed under [Settings › Storage & backup › Archived chats](/settings#archived-chats), and unarchiving it there keeps it in the sidebar. The finished evaluation becomes the newest row of the Benchmark's **Evaluations** table.
 
 ## Optimize an agent
 

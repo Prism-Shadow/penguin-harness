@@ -18,6 +18,7 @@ import {
   api,
   copyAndSay,
   failureNode,
+  forgetDraft,
   forgetKeptFiles,
   forgetSession,
   getLatestPageWorkspace,
@@ -39,13 +40,7 @@ import {
 import type { OpenPage, SessionRowAction } from "@prismshadow/penguin-web/internal";
 import { MessagingBindingModal } from "@prismshadow/penguin-web/internal-hub";
 
-import {
-  DRAFT_SESSION_ID,
-  clearDraft,
-  findForkPosition,
-  loadDraft,
-  sessionDraftKey,
-} from "../chat";
+import { DRAFT_SESSION_ID, findForkPosition, loadDraft, sessionDraftKey } from "../chat";
 import { AFTER_DELETE, keepLeftWords, leaveSession, pathAfterDelete } from "../lib/leaving-session";
 import { releaseSessionCache } from "../lib/session-cache-release";
 import { ConfirmDelete, Linger, RenameSessionDialog } from "./session-dialogs";
@@ -175,7 +170,7 @@ export async function deleteConversation(
   if (place.user) {
     const draftKey = sessionDraftKey(place.user.userId, target.sessionId);
     keepLeftWords(draftKey, loadDraft(draftKey).text ?? "");
-    clearDraft(draftKey);
+    forgetDraft(draftKey);
     forgetKeptFiles(sessionFilesDraft(place.user.userId, target.sessionId));
   }
   // Prune its pin and its place in the manual orders as well.

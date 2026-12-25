@@ -9,6 +9,7 @@ import {
   CitationSource,
   CitationTitle,
   CitationTrigger,
+  InlineCode,
   TraceCollapsible,
   TraceCollapsibleContent,
   TraceCollapsibleTrigger,
@@ -22,7 +23,7 @@ import {
 const answer = "A session expires after 15 minutes[1], but the docs still say an hour[2]."
 
 /** One source's marker: the numbered chip, which opens the source's card. */
-function Marker({ n }: { n: number }) {
+function Source({ n }: { n: number }) {
   return n === 1 ? (
     <Citation index={1}>
       <CitationTrigger />
@@ -51,7 +52,7 @@ export function PatternCitations() {
     <div className="flex w-full max-w-md flex-col gap-4">
       <p className="text-sm leading-6 text-pretty">
         {answer.split(/\[(\d+)\]/).map((part, i) =>
-          i % 2 ? <Marker key={i} n={Number(part)} /> : <React.Fragment key={i}>{part}</React.Fragment>
+          i % 2 ? <Source key={i} n={Number(part)} /> : <React.Fragment key={i}>{part}</React.Fragment>
         )}
       </p>
       <TraceCollapsible defaultOpen>
@@ -66,12 +67,12 @@ export function PatternCitations() {
         <TraceCollapsibleContent>
           <ol className="flex flex-col gap-2 text-sm">
             <li className="flex min-w-0 items-center gap-2">
-              <Marker n={1} />
+              <Source n={1} />
               <FileTextIcon aria-hidden="true" className="text-muted-foreground size-4 shrink-0" />
-              <code className="bg-muted min-w-0 rounded-sm px-[0.3em] py-[0.15em] font-mono text-[13px] break-all">src/auth/token.ts:12</code>
+              <InlineCode>src/auth/token.ts:12</InlineCode>
             </li>
             <li className="flex min-w-0 items-center gap-2">
-              <Marker n={2} />
+              <Source n={2} />
               <GlobeIcon aria-hidden="true" className="text-muted-foreground size-4 shrink-0" />
               <span className="min-w-0">
                 <a href="https://penguin.ooo/docs/sessions" className="underline-offset-4 hover:underline">

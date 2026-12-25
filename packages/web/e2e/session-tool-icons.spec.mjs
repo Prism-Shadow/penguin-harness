@@ -13,6 +13,7 @@
 import { expect, test } from "@playwright/test";
 import { ADMIN_ID, ADMIN_PASSWORD, login } from "./auth.mjs";
 import { setAccountPrefs } from "./account-prefs.mjs";
+import { withSandboxBackend } from "./sandbox-backend.mjs";
 import { shortcutsButton } from "./shortcuts.mjs";
 
 const catalogKinds = ["terminal", "builtin-browser"];
@@ -159,9 +160,13 @@ const THEMES = ["modern", "github", "geek", "doodle"];
 
 test("a plugin's icon covers its row's plate in Settings, in every theme", async ({ page }) => {
   await login(page.request, ADMIN_ID, ADMIN_PASSWORD);
+  await withSandboxBackend(page);
   for (const themeId of THEMES) {
     await setAccountPrefs(page.request, { lang: "en", themeId, themeMode: "light" });
-    await page.goto("/settings/plugins");
+    await page.goto("/settings/access");
+    // Left open, it is open again.
+    const advanced = page.getByRole("button", { name: /^Advanced/ });
+    if ((await advanced.getAttribute("aria-expanded")) !== "true") await advanced.click();
     const plate = page
       .locator(".pk-item-media-variant-icon")
       .filter({ has: page.locator(".pk-app-icon") })

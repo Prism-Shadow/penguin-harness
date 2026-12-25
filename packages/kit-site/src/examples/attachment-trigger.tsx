@@ -15,6 +15,7 @@ import {
   DialogHeader,
   DialogTitle,
   DialogTrigger,
+  Image,
 } from "@prismshadow/penguin-kit"
 
 import { uploadStory } from "../blocks/demo-data"
@@ -57,10 +58,11 @@ export function AttachmentTriggerDemo() {
               this page on screen.
             </DialogDescription>
           </DialogHeader>
-          <img
+          <Image
+            variant="outline"
             src={`${import.meta.env.BASE_URL}images/login-error.svg`}
             alt="The upload page when the test failed"
-            className="aspect-video w-full rounded-md border object-cover"
+            className="aspect-video"
           />
         </DialogContent>
       </Dialog>

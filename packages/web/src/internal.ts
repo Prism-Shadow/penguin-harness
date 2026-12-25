@@ -20,6 +20,9 @@
 
 // Top-of-file leaf bindings read at module evaluation time by moved session modules:
 export * from "./lib/account-sync/cache";
+export { BoxDraft, type ShowText } from "./lib/account-sync/box-draft";
+export { joinText } from "@prismshadow/penguin-server/api";
+export type { Leaving } from "./lib/account-sync/draft-sync";
 export { documentGrammar, renderDocumentFence } from "./lib/document-grammar";
 export { AppCrashBoundary } from "./lib/app-crash-boundary";
 export {
@@ -75,13 +78,7 @@ export * from "./lib/model-onboarding";
 export * from "./lib/model-tags";
 export * from "./lib/nav-icons";
 export { ControlIcon, DestinationIcon, pageApp } from "./web-app/sidebar/nav-icon";
-export {
-  OpenOnly,
-  SIDEBAR_ROW,
-  RowFill,
-  RowIcon,
-  useSidebarFolded,
-} from "./web-app/sidebar/fold-row";
+export { OpenOnly, useSidebarFolded } from "./web-app/sidebar/fold-row";
 export * from "./lib/keep-equal";
 export * from "./lib/plugin-modules";
 export * from "./lib/project-change-events";
@@ -475,6 +472,8 @@ export * from "./state/user-events";
 // Additional leaf bindings consumed by library/{messaging,observability,plugin,setting}:
 export * from "./components/account/change-password-dialog";
 export * from "./lib/account-sync/theme-packs";
+export { forgetDraft, isDraftKnown, leaveDraft, messageOut } from "./lib/account-sync/sync";
+export { useOutsideWords, type OutsideWords } from "./lib/use-outside-words";
 export * from "./lib/amsp/user-events";
 export * from "./lib/file-path";
 export * from "./lib/module-gate";
