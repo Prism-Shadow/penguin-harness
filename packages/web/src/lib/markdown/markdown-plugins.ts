@@ -56,6 +56,9 @@ import rehypeKatex from "rehype-katex";
 import type { Options } from "react-markdown";
 import { remarkLiteralTildes } from "./remark-literal-tildes";
 import { rehypeMarkdownTables } from "./markdown-table";
+// The look of what rehype-katex writes. Its woff2 faces become assets of the app's own: the desktop
+// app draws formulas with no network.
+import "@prismshadow/penguin-kit/formula-styles";
 import { rehypeMathPunctuation } from "./math-punctuation";
 import { rehypeSingleDollarEdge, remarkMathSingleDollar } from "./math-single-dollar";
 import { remarkMathBrackets } from "./remark-math-brackets";
