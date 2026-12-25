@@ -80,8 +80,8 @@ const kitEmojiDataResolver: EmojiDataResolver = async (locale, options) => {
   // What an emoji is stands once; each language's file has only its words for it, in the same order.
   const [shared, words] = await Promise.all([import("../data/emoji.json"), load()])
   options.signal?.throwIfAborted()
-  const data = words.default as EmojiData
-  const emojis = data.emojis.map((word, i) => ({ ...shared.default.emojis[i], ...word }))
+  const data = words.default as Omit<EmojiData, "emojis"> & { emojis: [label: string, ...tags: string[]][] }
+  const emojis = data.emojis.map(([label, ...tags], i) => ({ ...shared.default.emojis[i], label, tags }))
   const { version, flags } = supported(emojis)
   const max = options.emojiVersion ?? version
   return {

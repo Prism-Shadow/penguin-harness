@@ -25,8 +25,7 @@ import type {
   ServerSettings,
 } from "@prismshadow/penguin-server/api";
 import { useEffect, useId, useRef, useState } from "react";
-import { useFormDraft, useSaving } from "@prismshadow/penguin-kit";
-import { toastSuccess } from "@prismshadow/penguin-ui";
+import { toast, useFormDraft, useSaving } from "@prismshadow/penguin-kit";
 import * as api from "@prismshadow/penguin-web/internal";
 import {
   ApiError,
@@ -140,7 +139,7 @@ export function useProxySettings() {
         lastPassword.current = "";
         return typedAddress(res.settings.proxyUrl ?? "");
       });
-      toastSuccess(S.common.saved);
+      toast.success(S.common.saved);
     } catch (e) {
       // The address is the only validated field: its rejection renders inline;
       // anything else (auth, network) is a generic failure toast. Either way the edit stays.

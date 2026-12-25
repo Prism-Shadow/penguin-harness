@@ -12,7 +12,7 @@ import { describe, expect, it } from "vitest";
 const SHEETS = [
   "../src/styles.css",
   "../src/window-chrome.css",
-  "../../ui/src/theme.css",
+  "../../kit/src/themes/theme.css",
   "../../ui/src/components/content/find/find.css",
   "../../kit/src/styles/base.css",
   "../../kit/src/styles/style-penguin.css",

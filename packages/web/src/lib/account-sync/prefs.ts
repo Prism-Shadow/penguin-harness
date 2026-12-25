@@ -17,7 +17,7 @@
  * against an in-memory store (sync.ts does the I/O).
  */
 import type { UiPrefs } from "@prismshadow/penguin-server/api";
-import { BACKGROUND_STORAGE_KEYS, THEME_STORAGE_KEYS } from "@prismshadow/penguin-ui/boot";
+import { BACKGROUND_STORAGE_KEYS, THEME_STORAGE_KEYS } from "@prismshadow/penguin-kit/boot";
 
 import {
   ACTIVITY_DISPLAY_MODE_KEY,
@@ -31,7 +31,7 @@ import { NOTIFICATIONS_KEY } from "../notification-pref";
 /**
  * The browser-cache keys of the preferences whose controls live in a domain's web half: the
  * session domain's (`penguin.dock.launcherHidden`, `penguin.steerMode`,
- * `penguin.uploadOriginalImages`) and the plugin market's view (`penguin.pluginsLayout`). This
+ * `penguin.uploadOriginalImages`). This
  * table is the one place that pairs every such key with the account field it syncs, so the
  * constants are spelled here; the moved halves take them from the app's internals hub — a face
  * import here would reach back into the moved halves and close the cycle the hub's shape exists
@@ -41,7 +41,6 @@ export const LAUNCHER_HIDDEN_KEY = "penguin.dock.launcherHidden";
 export const SEND_SHORTCUT_KEY = "penguin.sendShortcut";
 export const STEER_MODE_KEY = "penguin.steerMode";
 export const UPLOAD_ORIGINAL_KEY = "penguin.uploadOriginalImages";
-export const PLUGINS_LAYOUT_KEY = "penguin.pluginsLayout";
 
 /** The `ui_prefs` fields this table syncs. */
 export type SyncedPrefField =
@@ -65,7 +64,6 @@ export type SyncedPrefField =
   | "steerMode"
   | "sendShortcut"
   | "uploadOriginalImages"
-  | "pluginsLayout"
   | "background";
 
 export interface SyncedPref {
@@ -152,7 +150,6 @@ export const SYNCED_PREFS: readonly SyncedPref[] = [
   token("steerMode", STEER_MODE_KEY),
   token("sendShortcut", SEND_SHORTCUT_KEY),
   flag("uploadOriginalImages", UPLOAD_ORIGINAL_KEY),
-  token("pluginsLayout", PLUGINS_LAYOUT_KEY),
   object("background", BACKGROUND_STORAGE_KEYS.settings),
 ];
 

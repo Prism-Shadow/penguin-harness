@@ -733,6 +733,7 @@ export function pluginRegistryRoutes(options: PluginRoutesOptions = {}): Hono<Ap
       entry: {
         ...row,
         ...display,
+        ...(row.os !== undefined && !row.os.includes(process.platform) && { onlyOn: row.os }),
         ...(mark && { icon: mark }),
         ...(color && { colorIcon: color }),
       },
@@ -742,6 +743,7 @@ export function pluginRegistryRoutes(options: PluginRoutesOptions = {}): Hono<Ap
   };
 
   app.get("/", async (c) => {
+    if (c.req.query("retry") === "1") for (const registry of registries()) registry.askAgain?.();
     const { entries, failures, pending, owners } = await listing();
     // Default `GET /` stays unfiltered so direct `?plugin=` detail views and installed-package
     // update checks never lose hidden `internal` / non-host-target rows. Callers performing

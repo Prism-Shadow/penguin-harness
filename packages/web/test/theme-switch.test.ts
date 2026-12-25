@@ -28,7 +28,7 @@
 import { createElement as h } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ThemePackDto } from "@prismshadow/penguin-server/api";
-import { THEME_STORAGE_KEYS } from "@prismshadow/penguin-ui/boot";
+import { THEME_STORAGE_KEYS } from "@prismshadow/penguin-kit/boot";
 import { publishUserEvent } from "../src/lib/amsp/user-events";
 import { ThemeProvider, useTheme } from "../src/state/theme";
 import { mount, run, unmountAll, waitFor } from "./helpers/dom";

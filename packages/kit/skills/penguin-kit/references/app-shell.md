@@ -8,7 +8,7 @@ Import every part from `@prismshadow/penguin-kit`. Each `##` is one component; i
 
 The window layout for a desktop app.
 
-- Exports: `AppShell`, `AppShellBody`, `AppShellHeader`, `AppShellSkipLink`
+- Exports: `AppShell`, `AppShellBody`, `AppShellHeader`, `AppShellSkipLink`, `AppShellSurface`
 - Full page, every example's source inline: `/docs/components/app-shell.md` on the kit site
 
 ### Usage
@@ -346,7 +346,7 @@ SettingsHero
 
 A panel at the bottom or end of the page, with closable tabs and a size people drag.
 
-- Exports: `Dock`, `DockHeader`, `DockTabList`, `DockTab`, `DockActions`, `DockSubBar`, `DockContent`, `DockClose`, `DockResizeHandle`, `DockDropTarget`, `useDock`
+- Exports: `Dock`, `DockHeader`, `DockTabList`, `DockTab`, `DockTabAction`, `DockActions`, `DockSubBar`, `DockContent`, `DockClose`, `DockResizeHandle`, `DockDropTarget`, `useDock`
 - Types: `DockSide`
 - Full page, every example's source inline: `/docs/components/dock.md` on the kit site
 

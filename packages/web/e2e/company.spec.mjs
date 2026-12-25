@@ -164,9 +164,44 @@ test("company mode: create the organization, meet the CEO, see the board and the
   });
   expect(hired.ok(), "hire").toBeTruthy();
   await page.goto(`/org/${projectId}/${ORG}/chart`);
-  // The card's face is inert; its kebab menu is the way into the desk session.
-  await page.getByRole("button", { name: "Dana Dev · 员工操作" }).click();
-  await page.getByRole("menuitem", { name: "打开工位会话" }).click();
+  // The chart fits whatever width the page has: nobody is cut off, nothing scrolls sideways.
+  // In a page of its own: one that was resized no longer drags text, which this walk does later.
+  const narrow = await page.context().newPage();
+  await narrow.goto(`/org/${projectId}/${ORG}/chart`);
+  for (const width of [1440, 1000, 700, 390]) {
+    await narrow.setViewportSize({ width, height: 800 });
+    await expect(narrow.locator(`[data-org-person="${ORG}_dev"]`)).toBeVisible();
+    await expect
+      .poll(
+        () =>
+          narrow.evaluate(() => {
+            const chart = document.querySelector("[data-slot=org-chart]").getBoundingClientRect();
+            const people = [...document.querySelectorAll("[data-org-person]")];
+            const outside = people.filter((person) => {
+              const box = person.getBoundingClientRect();
+              return box.width < 100 || box.left < chart.left - 1 || box.right > chart.right + 1;
+            });
+            return [
+              people.length,
+              outside.length,
+              document.documentElement.scrollWidth > innerWidth,
+            ];
+          }),
+        { message: `everybody inside the page at ${width}px` },
+      )
+      .toEqual([2, 0, false]);
+  }
+  await narrow.close();
+  // Hiring starts from the bar and asks for a name; whom the newcomer reports to is a detail.
+  await page.getByRole("button", { name: "招募员工" }).click();
+  await expect(page.getByRole("dialog").getByRole("textbox", { name: "名字" })).toBeFocused();
+  await page.getByRole("dialog").getByRole("button", { name: "详细", exact: true }).click();
+  await expect(page.getByRole("dialog").getByLabel("上级")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  // A person opens with a click, and the desk is the main thing there.
+  await page.locator(`[data-org-person="${ORG}_dev"]`).click();
+  await page.getByRole("dialog").getByRole("button", { name: "打开工位会话" }).click();
   await expect(page).toHaveURL(/\/chat\/session-/);
   await expect(page.getByText("Dana Dev 的工位").first()).toBeVisible();
   await expect(sidebar.getByRole("button", { name: /^Dana Dev 站点工程师/ })).toHaveAttribute(
@@ -203,23 +238,90 @@ test("company mode: create the organization, meet the CEO, see the board and the
   await page.keyboard.press("Escape");
   await expect(siteDialog).toHaveCount(0);
 
-  // A mouse drag onto another column lifts the card as soon as it moves and asks to move the
-  // ticket there; confirming moves it.
+  // A mouse drag onto another column lifts the card as soon as it moves; letting go moves the
+  // ticket at once, and the notice takes it back.
+  const inColumn = (status, title) =>
+    page.locator(`[data-ticket-column="${status}"]`).getByText(title);
   const from = await card("Build the marketplace site").boundingBox();
   const to = await page.locator('[data-ticket-column="in_progress"]').boundingBox();
   await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
   await page.mouse.down();
   // Near the column's top rather than its middle: a tall column can end below the viewport.
-  await page.mouse.move(to.x + to.width / 2, to.y + Math.min(60, to.height / 2), { steps: 12 });
+  await page.mouse.move(to.x + to.width / 2, to.y + Math.min(20, to.height / 2), { steps: 12 });
+  await expect(page.locator('[data-ticket-column="in_progress"]')).toHaveAttribute(
+    "data-drop",
+    "over",
+  );
   await page.mouse.up();
-  const moveConfirm = page.getByRole("alertdialog", { name: "移动工单" });
-  await expect(
-    moveConfirm.getByText("将「Build the marketplace site」移到「进行中」？"),
-  ).toBeVisible();
-  await moveConfirm.getByRole("button", { name: "移动", exact: true }).click();
-  await expect(
-    page.locator('[data-ticket-column="in_progress"]').getByText("Build the marketplace site"),
-  ).toBeVisible();
+  await expect(inColumn("in_progress", "Build the marketplace site")).toBeVisible();
+  await page.getByRole("button", { name: /^撤销/ }).click();
+  await expect(inColumn("proposed", "Build the marketplace site")).toBeVisible();
+
+  // The same move without a drag: the card's own menu.
+  await card("Build the marketplace site").click({ button: "right" });
+  await page.getByRole("menuitem", { name: "进行中", exact: true }).click();
+  await expect(inColumn("in_progress", "Build the marketplace site")).toBeVisible();
+  await expect
+    .poll(async () => {
+      const now = await page.request.get(api(`/organizations/${ORG}/tickets/${ticket.ticketId}`));
+      return (await now.json()).status;
+    })
+    .toBe("in_progress");
+
+  // A ticket that waits for the reader says its reason, stands first and can be asked for.
+  const asked = await page.request.post(api(`/organizations/${ORG}/tickets`), {
+    data: { title: "Pick the site's name", owner: ticket.owner, priority: "P2" },
+  });
+  expect(asked.ok(), "create the asking ticket").toBeTruthy();
+  const { ticketId: askedId } = await asked.json();
+  const { user } = await (await page.request.get("/api/me")).json();
+  const block = await page.request.post(api(`/organizations/${ORG}/tickets/${askedId}/block`), {
+    data: { reason: "Two names are left, choose one", by: `user:${user.userId}` },
+  });
+  expect(block.ok(), "block the asking ticket").toBeTruthy();
+  // The choices stand above the columns from the first drawing on, so nothing moves when the
+  // tickets come: every place a column's top and a choice had, from another page to the cards.
+  await page.addInitScript(() => {
+    const places = (window.boardPlaces = []);
+    let last = "";
+    new MutationObserver(() => {
+      const column = document.querySelector("[data-ticket-column]");
+      // Hidden until the company is known: nobody sees that one.
+      if (column === null || column.getClientRects().length === 0) return;
+      const at = (el) => {
+        const { left, top } = el.getBoundingClientRect();
+        return [Math.round(left), Math.round(top)];
+      };
+      const place = {
+        waiting: column.getAttribute("aria-busy") === "true",
+        columns: at(column)[1],
+        choices: [...document.querySelectorAll("main [role=radio]")].map(at),
+      };
+      if (JSON.stringify(place) !== last) places.push(place);
+      last = JSON.stringify(place);
+    }).observe(document, { childList: true, subtree: true, attributes: true });
+  });
+  await page.reload();
+  await expect(card("Pick the site's name")).toContainText("Two names are left, choose one");
+  await sidebar.getByText("概览", { exact: true }).click();
+  await expect(page.locator("[data-ticket-column]")).toHaveCount(0);
+  await page.evaluate(() => window.boardPlaces.splice(0));
+  await sidebar.getByText("工单", { exact: true }).click();
+  await expect(card("Pick the site's name")).toContainText("Two names are left, choose one");
+  const places = await page.evaluate(() => window.boardPlaces);
+  const [before, after] = [places.find((p) => p.waiting), places.at(-1)];
+  expect(before, "the board was drawn before its tickets").toBeDefined();
+  expect(after.waiting).toBe(false);
+  expect({ columns: before.columns, choices: before.choices }).toEqual({
+    columns: after.columns,
+    choices: after.choices,
+  });
+  expect(after.choices).toHaveLength(4);
+  expect(new Set(after.choices.map(([, top]) => top)).size, "the choices stand in one row").toBe(1);
+  await page.getByRole("radio", { name: /^等你处理/ }).click();
+  await expect(page.locator("[data-ticket-card]")).toHaveCount(1);
+  await page.getByRole("radio", { name: /^全部/ }).click();
+  await expect(card("Build the marketplace site")).toBeVisible();
 
   // A ticket session opened from the dialog lands on its conversation and STAYS there: the
   // board, still mounted while the router commits the new location, must not write its
@@ -408,11 +510,15 @@ test("company mode: create the organization, meet the CEO, see the board and the
   await siteInput.fill(`@${ORG}_ceo 站点频道成立，先出一版信息架构。`);
   await siteInput.press("Enter");
   await expect(page.getByText("站点频道成立").first()).toBeVisible();
-  const siteDay = await (
-    await page.request.get(api(`/organizations/${ORG}/channels/site/messages`))
-  ).json();
-  expect(siteDay.messages.some((m) => m.text.includes("站点频道成立"))).toBe(true);
-  expect(siteDay.messages.some((m) => m.mentions.includes(`agent:${ORG}_ceo`))).toBe(true);
+  // The text can be seen in the message box too, so the server is asked until it has it.
+  await expect
+    .poll(async () => {
+      const day = await (
+        await page.request.get(api(`/organizations/${ORG}/channels/site/messages`))
+      ).json();
+      return day.messages.find((m) => m.text.includes("站点频道成立"))?.mentions;
+    })
+    .toContain(`agent:${ORG}_ceo`);
 
   // An unsent draft stays with its channel: leaving does not lose it, another channel does not
   // inherit it, a reload keeps it, and sending is what ends it.
@@ -451,7 +557,8 @@ test("company mode: create the organization, meet the CEO, see the board and the
   await expect(sidebar.getByText(/Dana Dev/)).toHaveCount(0);
   await expect(sidebar.getByText(/^(组织|工位|临时)( \d+)?$/)).toHaveCount(0);
   const overview = await (await page.request.get(api(`/organizations/${ORG}`))).json();
-  expect(overview.board.proposed).toBe(1);
+  // The launch post, and the ticket that asked for a name.
+  expect(overview.board.proposed).toBe(2);
   expect(overview.board.in_progress).toBe(1);
-  expect(overview.openTickets).toBe(2);
+  expect(overview.openTickets).toBe(3);
 });

@@ -24,8 +24,9 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  useGuardedClose,
+  useUnsavedChanges,
 } from "@prismshadow/penguin-kit";
-import { useGuardedClose, useUnsavedChanges } from "@prismshadow/penguin-ui";
 import { S } from "@prismshadow/penguin-web/internal";
 import {
   MessagingBindingBody,

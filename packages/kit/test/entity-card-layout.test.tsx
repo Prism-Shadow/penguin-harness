@@ -17,7 +17,7 @@ import {
 const css = readFileSync(fileURLToPath(new URL("../src/styles/style-penguin.css", import.meta.url)), "utf8")
 
 function rule(selector: string) {
-  const m = css.match(new RegExp(`\\n\\s*${selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} \\{\\n\\s*@apply ([^;]+);`))
+  const m = css.match(new RegExp(`\\n\\s*${selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} \\{\\s*(?:/\\*[^*]*\\*/\\s*)?@apply ([^;]+);`))
   if (!m) throw new Error(`no rule for ${selector}`)
   return m[1]!.split(/\s+/)
 }

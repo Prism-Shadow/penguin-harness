@@ -175,7 +175,7 @@ describe("the values a theme sets", () => {
     const tint = (mode: "light" | "dark", colors: object, base = BASE) =>
       ownThemeValues(theme({ [mode]: colors }), mode, base)["--ui-shell-nav-vibrant"];
     // What macOS paints behind the window over a white and a black desktop, measured
-    // (packages/ui/test/contrast.test.ts): the least and the most a colour can be lost in.
+    // (packages/theme-pack/test/contrast.test.ts): the least and the most a colour can be lost in.
     const behind = { light: ["#e5e4e3", "#cbcaca"], dark: ["#555453", "#282727"] };
     const channels = (hex: string) =>
       [1, 3, 5].map((at) => Number.parseInt(hex.slice(at, at + 2), 16));

@@ -2,12 +2,13 @@
 
 The window layout for a desktop app.
 
-Import from `@prismshadow/penguin-kit`: `AppShell`, `AppShellBody`, `AppShellHeader`, `AppShellSkipLink`.
+Import from `@prismshadow/penguin-kit`: `AppShell`, `AppShellBody`, `AppShellHeader`, `AppShellSkipLink`, `AppShellSurface`.
 
 ## Props
 
-- **AppShell** `variant?: "flat" | "sheet"`
+- **AppShell** `variant?: "flat" | "panes" | "sheet"`
 - **AppShellSkipLink** `target: string`
+- **AppShellSurface** `whole?: boolean`
 
 ## Usage
 

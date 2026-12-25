@@ -18,8 +18,11 @@ import {
   Switch,
 } from "@prismshadow/penguin-kit";
 import {
-  SquarePenIcon,
+  FilePlusIcon,
   FileTextIcon,
+  KeyboardIcon,
+  MessagesSquareIcon,
+  SquarePenIcon,
   SquareTerminalIcon,
   UsersIcon,
   WrenchIcon,
@@ -51,10 +54,14 @@ type Tool = AgentConfigResponse["config"]["toolsBuiltin"][number];
 
 const ICONS: Readonly<Record<string, RowIcon>> = {
   read_file: FileTextIcon,
-  write_file: SquarePenIcon,
+  write_file: FilePlusIcon,
   edit_file: SquarePenIcon,
   exec_command: SquareTerminalIcon,
+  // Types into a command that is still running.
+  input_command: KeyboardIcon,
   run_subagent: UsersIcon,
+  // Talks with a subagent that is still at work.
+  input_subagent: MessagesSquareIcon,
 };
 
 /** What a built-in tool does, in the chat's own words, and the name it is recorded by. */

@@ -6,7 +6,7 @@
  *   display name, else the plugin's name) with the package beneath a display name, the one line,
  *   the tags the card shows (category, "built in", where it runs, its hook points), the caller's
  *   main actions (`actions`) and a facts line: version, the caller's status mark, used by.
- * - **Overview** tab: the cover, the module note, **About** (the full description, then the
+ * - **Overview** tab: the module note, **About** (the full description, then the
  *   package's README.md where it ships one, with its outline and find in the section's title row;
  *   read from the package on this server, never from npm, so a package this server does not have
  *   says so instead), whatever the caller adds (`afterAbout`), the screenshots (each opens in the
@@ -79,8 +79,6 @@ import {
   ItemMedia,
   ItemTitle,
   Markdown,
-  MetaLine,
-  MetaLineItem,
   Popover,
   PopoverContent,
   PopoverTrigger,
@@ -137,6 +135,8 @@ import type {
 } from "@prismshadow/penguin-library-plugin/types";
 import {
   S,
+  ThingMenuButton,
+  type RowActionItem,
   useReaderFind,
   localizedText,
   useLocale,
@@ -149,7 +149,7 @@ import {
 } from "@prismshadow/penguin-web/internal";
 import { TileIcon, type TileIconSource } from "@prismshadow/penguin-web/internal-hub";
 import { linkSegments } from "./lib/link-segments";
-import { PluginCover, PluginTile, coverSource } from "./plugin-cover";
+import { PluginTile } from "./plugin-tile";
 import { PluginMcpSection } from "./plugin-mcp";
 import { formatCompatibility } from "@prismshadow/penguin-core/plugin-index";
 import { rowCompatible, type ModulePart, type PluginRow } from "./plugin-groups";
@@ -368,10 +368,10 @@ export interface PluginDetailQuickStart {
 export interface PluginDetailExtras {
   /** The curation's art for the plugin's package: its cover and screenshots. */
   art?: PluginArt | null;
-  /** The curation selects the plugin. */
-  selected?: boolean;
-  /** The plugin's main actions, primary first: the hero's buttons. */
+  /** What to do with the plugin now, primary first: the header's buttons. */
   actions?: ReactNode;
+  /** Everything else that can be done with it: the "…" beside them. */
+  more?: () => RowActionItem[];
   /** The quick start section's demo; absent, no section. */
   quickStart?: PluginDetailQuickStart | null;
   /** The workbenches that open here (installed on an Agent of this server), by name. */
@@ -423,8 +423,8 @@ export function PluginDetailSections({
   locale,
   afterAbout,
   art,
-  selected = false,
   actions,
+  more,
   quickStart,
   openWorkbench,
   heading = (title) => <h2 className="text-base font-semibold">{title}</h2>,
@@ -439,19 +439,8 @@ export function PluginDetailSections({
   /** Draws the name: the sheet passes its title, so the sheet is named after the plugin. */
   heading?: (title: string) => ReactNode;
 } & PluginDetailExtras) {
-  const version = rowVersion(row);
   const title = rowTitle(row, locale);
-  const packageName = rowPackage(row);
   const tagline = rowShortDescription(row, locale);
-  const tags = [
-    ...pluginTags(row, { categoryTitle: head.categoryTitle }),
-    // The hook points the package answers at: bare point names (`stop`, `user_prompt`) — identifiers, not copy.
-    ...(row.library?.hooks ?? []).map((event) => (
-      <Badge key={`hook:${event}`} variant="outline">
-        {event}
-      </Badge>
-    )),
-  ];
   const [filesVisited, setFilesVisited] = useState(false);
   const overview = (
     <PluginOverview
@@ -468,46 +457,25 @@ export function PluginDetailSections({
   return (
     <>
       <header className="flex flex-col gap-3 border-b p-4 pe-12">
-        {/* A name alone on its line centres on the tile; with an eyebrow or a package line the
-            text column starts at the tile's top. */}
-        <div
-          className={cn(
-            "flex min-w-0 gap-3",
-            selected || (packageName !== undefined && title !== row.name)
-              ? "items-start"
-              : "items-center",
-          )}
-        >
-          <PluginTile row={row} art={art} size={40} />
+        <div className="flex min-w-0 items-center gap-3">
+          <PluginTile row={row} art={art} size={48} />
           <div className="flex min-w-0 flex-1 flex-col gap-1">
-            {selected && (
-              <span className="text-xs text-muted-foreground">{S.plugins.selected}</span>
-            )}
-            {head.badge !== undefined ? (
-              <div className="flex min-w-0 flex-wrap items-center gap-2">
-                {heading(title)}
-                {head.badge}
-              </div>
-            ) : (
-              heading(title)
-            )}
-            {packageName !== undefined && title !== row.name && (
-              <span className="font-mono text-xs break-all text-muted-foreground">
-                {packageName}
-              </span>
-            )}
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
+              {heading(title)}
+              {head.badge}
+            </div>
+            {tagline !== "" && <p className="text-sm text-muted-foreground">{tagline}</p>}
           </div>
         </div>
-        {tagline !== "" && <p className="text-sm">{tagline}</p>}
-        {tags.length > 0 && <div className="flex flex-wrap gap-1.5">{tags}</div>}
-        <MetaLine>
-          {version !== undefined && <MetaLineItem className="font-mono">v{version}</MetaLineItem>}
-          {head.status !== null && <MetaLineItem>{head.status}</MetaLineItem>}
-          {head.usedBy !== null && (
-            <MetaLineItem>{S.plugins.usedByAgents(head.usedBy)}</MetaLineItem>
-          )}
-        </MetaLine>
-        {actions !== undefined && <div className="flex flex-wrap gap-2">{actions}</div>}
+        {(actions !== undefined || (more?.().length ?? 0) > 0) && (
+          <div className="flex flex-wrap items-center gap-2">
+            {actions}
+            {more !== undefined && more().length > 0 && (
+              <ThingMenuButton label={S.plugins.moreFor(title)} getItems={more} align="start" />
+            )}
+          </div>
+        )}
+        {head.status !== null && <div className="text-sm">{head.status}</div>}
       </header>
       {files === null ? (
         <SheetBody className="py-4">{overview}</SheetBody>
@@ -542,7 +510,7 @@ export function PluginDetailSections({
   );
 }
 
-/** The Overview tab: the cover, the note, About, the caller's own, the shots, the parts, the details. */
+/** The Overview tab: the note, About, the caller's own, the shots, the parts, the details. */
 function PluginOverview({
   row,
   head,
@@ -562,32 +530,21 @@ function PluginOverview({
   const title = rowTitle(row, locale);
   // The README's reader: its outline and find buttons sit in About's title row.
   const readmeReader = useReader(readme.kind === "text" ? readme.text : null);
-  // The one the cover shows in full stands there, not a second time among the thumbnails.
-  const shown = coverSource(art)?.src;
-  const shots: Shot[] = (art?.screenshots ?? [])
-    .filter((shot) => shot.url !== shown)
-    .map((shot) => {
-      const caption = localizedText(locale, shot.caption ?? "", shot.captionZh);
-      return {
-        src: shot.url,
-        thumb: shot.thumbUrl ?? shot.url,
-        alt: caption || title,
-        caption: caption !== "" ? caption : undefined,
-      };
-    });
+  const shots: Shot[] = (art?.screenshots ?? []).map((shot) => {
+    const caption = localizedText(locale, shot.caption ?? "", shot.captionZh);
+    return {
+      src: shot.url,
+      thumb: shot.thumbUrl ?? shot.url,
+      alt: caption || title,
+      caption: caption !== "" ? caption : undefined,
+    };
+  });
   const parts = includedParts(row, locale, openWorkbench);
   const demo = quickStart ?? null;
   const note = rowNote(row);
   const noteDetail = rowNoteDetail(row);
   return (
     <div className="flex flex-col gap-6">
-      {/* Only an authored picture is a hero: the generated cover would repeat the header's tile. */}
-      {coverSource(art) !== null && (
-        <div className="overflow-hidden rounded-xl border">
-          <PluginCover row={row} art={art ?? null} rendition="full" eager />
-        </div>
-      )}
-
       {/* What this build cannot run of a server module, in words; the loader's text under Details. */}
       {note !== undefined && (
         <Alert variant="warning">
@@ -604,39 +561,6 @@ function PluginOverview({
             </AlertDescription>
           )}
         </Alert>
-      )}
-
-      <DetailSection
-        title={S.plugins.detailDescription}
-        actions={readme.kind === "text" ? <ReaderControls reader={readmeReader} /> : undefined}
-      >
-        <p
-          className={cn(
-            "text-sm leading-relaxed",
-            !rowHasDescription(row, locale) && "text-muted-foreground",
-          )}
-        >
-          <LinkedText text={rowDescription(row, locale)} />
-        </p>
-        {readme.kind === "loading" && <Skeleton className="mt-4 h-24 w-full" />}
-        {readme.kind === "text" && (
-          <ReaderText
-            reader={readmeReader}
-            text={readme.text}
-            className="mt-4 rounded-lg border p-4"
-          />
-        )}
-        {readme.kind === "after-install" && (
-          <p className="mt-2 text-xs text-muted-foreground">{S.plugins.readmeAfterInstall}</p>
-        )}
-      </DetailSection>
-
-      {afterAbout}
-
-      {shots.length > 0 && (
-        <DetailSection title={S.plugins.detailScreenshots}>
-          <Gallery shots={shots} label={S.plugins.detailScreenshots} />
-        </DetailSection>
       )}
 
       {parts.length > 0 && (
@@ -694,12 +618,50 @@ function PluginOverview({
         </DetailSection>
       )}
 
+      {shots.length > 0 && (
+        <DetailSection title={S.plugins.detailScreenshots}>
+          <Gallery shots={shots} label={S.plugins.detailScreenshots} />
+        </DetailSection>
+      )}
+
+      {afterAbout}
+
+      <DetailSection
+        title={S.plugins.detailDescription}
+        actions={readme.kind === "text" ? <ReaderControls reader={readmeReader} /> : undefined}
+      >
+        <p
+          className={cn(
+            "text-sm leading-relaxed",
+            !rowHasDescription(row, locale) && "text-muted-foreground",
+          )}
+        >
+          <LinkedText text={rowDescription(row, locale)} />
+        </p>
+        {readme.kind === "loading" && <Skeleton className="mt-4 h-24 w-full" />}
+        {readme.kind === "text" && (
+          <ReaderText
+            reader={readmeReader}
+            text={readme.text}
+            className="mt-4 rounded-lg border p-4"
+          />
+        )}
+        {readme.kind === "after-install" && (
+          <p className="mt-2 text-xs text-muted-foreground">{S.plugins.readmeAfterInstall}</p>
+        )}
+      </DetailSection>
+
       {row.library !== undefined && row.library.mcpServers.length > 0 && (
         <PluginMcpSection servers={row.library.mcpServers} />
       )}
 
       <DetailSection title={S.plugins.detailDetails}>
-        <PackageFacts row={row} head={head} />
+        <div className="flex flex-col gap-3">
+          <div className="flex flex-wrap gap-1.5">
+            {pluginTags(row, { categoryTitle: head.categoryTitle })}
+          </div>
+          <PackageFacts row={row} head={head} />
+        </div>
       </DetailSection>
     </div>
   );
@@ -748,7 +710,8 @@ interface Part {
 }
 
 /**
- * What a row installs, one part each: its Skills (with their own descriptions), the hook points
+ * What a row installs, one part each: its Skills (with their own lines; a shipped Skill has the
+ * plugin's, which stands in the detail's head and isn't said again), the hook points
  * its hook package answers at, its MCP servers (with their transport) and its workbenches — a
  * workbench that opens here with its Open button.
  */
@@ -760,6 +723,7 @@ function includedParts(
   const plugin = row.library;
   if (plugin === undefined) return [];
   const parts: Part[] = [];
+  const said = rowShortDescription(row, locale);
   for (const skill of plugin.skills) {
     const description =
       locale === "zh"
@@ -770,7 +734,7 @@ function includedParts(
       mark: BookOpenIcon,
       name: skill.name,
       kind: S.plugins.partKind.skill,
-      ...(description !== "" ? { description } : {}),
+      ...(description !== "" && description !== said ? { description } : {}),
     });
   }
   for (const event of plugin.hooks) {
@@ -855,7 +819,6 @@ function PackageFacts({ row, head }: { row: PluginRow; head: PluginDetailHead })
       value: <span className="font-mono">{compatText}</span>,
     });
   }
-  facts.push({ label: S.plugins.fact.category, value: head.categoryTitle });
   if (author !== undefined) facts.push({ label: S.plugins.fact.author, value: author });
   if (license !== undefined) facts.push({ label: S.plugins.fact.license, value: license });
   if (packageName !== undefined) {
@@ -1167,7 +1130,7 @@ function usePluginReadme(row: PluginRow, machineId: string | null): ReadmeState 
 export function PluginDetailModal({
   row,
   head,
-  footer,
+  footer = null,
   onClose,
   machineId = null,
   afterAbout,
@@ -1177,8 +1140,8 @@ export function PluginDetailModal({
 }: {
   row: PluginRow;
   head: PluginDetailHead;
-  /** The secondary actions (export, delete), in the footer; null leaves the sheet without one. */
-  footer: ReactNode;
+  /** The caller's own controls in a footer; without them the sheet has none. */
+  footer?: ReactNode;
   onClose: () => void;
   /** The server whose library the README and the files are read from; null (default) for this server. */
   machineId?: string | null;

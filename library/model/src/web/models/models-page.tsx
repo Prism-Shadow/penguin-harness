@@ -50,8 +50,6 @@ import {
   useRef,
   useState,
   useDeferredValue,
-  type ComponentProps,
-  type DragEvent as ReactDragEvent,
   type ReactNode,
 } from "react";
 import { useSearchParams } from "react-router";
@@ -203,6 +201,8 @@ import {
   AiCreateModal,
   clearDraftModelRef,
   dispatchChatDefaultsChanged,
+  fourHex,
+  idFromName,
 } from "@prismshadow/penguin-web/internal-hub";
 import {
   MODEL_PROVIDERS,
@@ -223,7 +223,7 @@ import {
 
 import { canonicalClientType, groupKeyReaches } from "@prismshadow/penguin-core/model-connection";
 import { protocolPathForModel } from "./protocol-path";
-import { ProtocolSuffixMenu } from "./protocol-suffix";
+import { ProtocolSuffixMenu, useSuffixAlign } from "./protocol-suffix";
 import { thinkingLevelName } from "../model-picker/index";
 import {
   DEFAULT_CUSTOM_CLIENT_TYPE,
@@ -247,7 +247,7 @@ import {
   shownProvider,
 } from "./chosen-provider";
 import { ProviderConnect } from "./provider-connect";
-import { ProviderList, type RowDrag } from "./provider-list";
+import { ProviderList } from "./provider-list";
 import { ProviderPane } from "./provider-pane";
 import { ModelTable } from "./model-table";
 import {
@@ -458,9 +458,6 @@ interface DetectOutcome {
   clientType: string;
   baseUrl?: string;
 }
-
-/** The parts of the list a row drags within. */
-type DragPart = Parameters<ComponentProps<typeof ProviderList>["dragOf"]>[1];
 
 /** Local edit state for one model row (string-typed for form use; parsed uniformly on save). */
 export interface RowState {
@@ -969,29 +966,9 @@ export function rowToEntry(row: RowState, group?: ProviderConnectionDto): ModelU
   return entry;
 }
 
-/**
- * Private drag payload type of a provider-group reorder. Deliberately NOT the sidebar's
- * group MIME: the sidebar renders alongside this page, so one shared type would let a
- * group dragged out of the conversation list paint a drop line here (and vice versa) —
- * two unrelated orders that happen to be dragged the same way.
- */
-const MODEL_GROUP_DRAG_MIME = "application/x-penguin-model-group";
-
-/**
- * Is the drag in flight one of our group reorders? `types` is readable during dragover
- * (unlike getData), so the payload authorizes the drop rather than React state alone:
- * without it, a `dragGroup` left behind by a header that unmounted mid-drag would make the
- * page swallow an unrelated drag, paint a phantom line, and commit on release.
- */
-const isModelGroupDrag = (e: ReactDragEvent): boolean =>
-  e.dataTransfer.types.includes(MODEL_GROUP_DRAG_MIME);
-
-/** Dragging a group needs a pointer that can drag — HTML5 drag-and-drop never fires from touch (the sidebar's query). */
-const DRAG_POINTER_QUERY = "(hover: hover) and (pointer: fine)";
-
 export function ModelsPage() {
   useDocumentTitle(S.models.title);
-  const { currentProject, agents } = useProject();
+  const { currentProject } = useProject();
   const projectId = currentProject?.projectId ?? null;
   const isOwner = currentProject?.role === "owner";
   /** The Models trail's raised badge, or undefined — "Add new models" and the notice appear with it. */
@@ -1097,21 +1074,6 @@ export function ModelsPage() {
   const { locale } = useLocale();
   /** Whether the providers neither connected nor favourites are folded away; folded by default, remembered per browser. */
   const [groupsFolded, setGroupsFolded] = useState(initialModelGroupsFolded);
-  /**
-   * Whether the reorder gesture is offered at all. A stored order still APPLIES without
-   * it: the arrangement is per Project and implicit, so there is nothing to degrade —
-   * a phone renders what its owner arranged at a desk.
-   */
-  const [canDrag, setCanDrag] = useState(() => window.matchMedia(DRAG_POINTER_QUERY).matches);
-  useEffect(() => {
-    const mq = window.matchMedia(DRAG_POINTER_QUERY);
-    const onChange = (e: MediaQueryListEvent) => setCanDrag(e.matches);
-    mq.addEventListener("change", onChange);
-    return () => mq.removeEventListener("change", onChange);
-  }, []);
-  /** The row being dragged (its provider id and its part of the list) and the live drop hint (target group + which edge). */
-  const [dragGroup, setDragGroup] = useState<{ key: string; part: DragPart } | null>(null);
-  const [groupDropHint, setGroupDropHint] = useState<{ key: string; after: boolean } | null>(null);
   /** Group (provider id) whose Disconnect confirmation is open (its Connected menu's last row). */
   const [disconnectFor, setDisconnectFor] = useState<string | null>(null);
   /** Group (provider id) whose settings dialog (the header's gear) is open. */
@@ -1590,82 +1552,16 @@ export function ModelsPage() {
     setGroupsFolded(next);
   };
 
-  /**
-   * Drag-reorder wiring of one row of the list. Nothing at all where the gesture is not offered:
-   * without a drag-capable pointer, and while a search runs, whose matches are a part of the list a
-   * drop would arrange. A row lands only within its own part: what is connected stands above what
-   * isn't, whatever the order says.
-   */
-  const dragOf = (key: string, part: DragPart): RowDrag => {
-    if (!canDrag || searching) return { props: {}, drop: null };
-    const dragging = dragGroup;
-    /** Which half of the row the pointer is in — the edge the drop would land on. */
-    const edgeOf = (e: ReactDragEvent) => {
-      const rect = e.currentTarget.getBoundingClientRect();
-      return e.clientY - rect.top > rect.height / 2;
-    };
-    const acceptsDrop = dragging !== null && dragging.key !== key && dragging.part === part;
-    return {
-      props: {
-        draggable: true,
-        onDragStart: (e: ReactDragEvent) => {
-          // dragstart fires AT the source node, so target === currentTarget exactly when
-          // the row itself is what the browser picked up. A drag begun on anything
-          // inside it that is natively draggable (selected text, a link) belongs to that
-          // element, and claiming it would overwrite its payload and effect and turn a
-          // release over any other row into a silent reorder.
-          if (e.target !== e.currentTarget) return;
-          e.dataTransfer.setData(MODEL_GROUP_DRAG_MIME, key);
-          e.dataTransfer.effectAllowed = "move" as const;
-          setDragGroup({ key, part });
-        },
-        onDragEnd: () => {
-          setDragGroup(null);
-          setGroupDropHint(null);
-        },
-        onDragOver: (e: ReactDragEvent) => {
-          if (!acceptsDrop || !isModelGroupDrag(e)) return;
-          e.preventDefault();
-          // preventDefault alone only says "a drop may land here"; the effect still has to
-          // be one effectAllowed permits, or a modifier held during the drag resolves it to
-          // "none" and the drop event never fires.
-          e.dataTransfer.dropEffect = "move";
-          const after = edgeOf(e);
-          setGroupDropHint((prev) =>
-            prev?.key === key && prev.after === after ? prev : { key, after },
-          );
-        },
-        // dragleave also fires when the pointer merely crosses onto one of the row's OWN
-        // children, so clearing unconditionally strobes the indicator. relatedTarget is
-        // where the drag is going: still inside means nothing changed.
-        onDragLeave: (e: ReactDragEvent) => {
-          const to = e.relatedTarget;
-          if (to instanceof Node && e.currentTarget.contains(to)) return;
-          setGroupDropHint((prev) => (prev?.key === key ? null : prev));
-        },
-        onDrop: (e: ReactDragEvent) => {
-          if (!acceptsDrop || dragging === null || !isModelGroupDrag(e)) return;
-          e.preventDefault();
-          const next = commitModelGroupOrder(groupOrder, allKeys, dragging.key, key, edgeOf(e));
-          // commitModelGroupOrder hands back its input for a drop that moves nothing: no state
-          // update, and no freshly allocated identical array written to storage.
-          if (next !== groupOrder) {
-            setGroupOrder(next);
-            saveModelGroupOrder(projectId, next);
-          }
-          // Beside a favourite it becomes one, and beside another it is none any more.
-          savePins(pinsAfterDrop(groupPins, dragging.key, key));
-          setDragGroup(null);
-          setGroupDropHint(null);
-        },
-      },
-      drop:
-        acceptsDrop && groupDropHint?.key === key
-          ? groupDropHint.after
-            ? "below"
-            : "above"
-          : null,
-    };
+  /** Puts a provider's row right after `beside`, or right before it (provider-list.tsx). */
+  const reorder = (id: string, beside: string, after: boolean) => {
+    const next = commitModelGroupOrder(groupOrder, allKeys, id, beside, after);
+    // Its input comes back for a drop that moves nothing.
+    if (next !== groupOrder) {
+      setGroupOrder(next);
+      saveModelGroupOrder(projectId, next);
+    }
+    // Among those that can be used, it becomes a favourite beside one, and beside another it is none.
+    savePins(pinsAfterDrop(groupPins, id, beside));
   };
 
   // Which dialog the open authorization runs: the group's descriptor decides, so a group with
@@ -2005,7 +1901,9 @@ export function ModelsPage() {
               matches={searching ? matches : null}
               folded={groupsFolded}
               onFold={toggleGroupsFolded}
-              dragOf={dragOf}
+              // A search shows a part of the list a drop would arrange.
+              onReorder={searching ? null : reorder}
+              favourite={(id) => isModelGroupPinned(id, groupPins)}
             />
           </ListDetailList>
           <ListDetailContent>
@@ -2237,7 +2135,6 @@ export function ModelsPage() {
             icon: <ProviderMark id={example.key} label={example.key} className="size-5" />,
           }))}
           tail={S.models.aiAddTail(projectId)}
-          agents={agents}
         />
       )}
 
@@ -2404,6 +2301,7 @@ function AddGroupDialog({
   const { name, apiKey, baseUrl, clientType, typedIds } = form.draft;
   const [detecting, setDetecting] = useState(false);
   const [detectFailed, setDetectFailed] = useState(false);
+  const suffixAlign = useSuffixAlign();
   /** The manual path: opened by the first listing that came to nothing, then kept. */
   const [manualOpen, setManualOpen] = useState(false);
   const [testing, setTesting] = useState(false);
@@ -2424,7 +2322,14 @@ function AddGroupDialog({
   /** Detection run counter: a manual pick or an edited URL supersedes an in-flight run (same convention as the model dialog). */
   const detectSeq = useRef(0);
 
-  const trimmed = name.trim();
+  // A provider has no name beside its id: the id is the table its connection is stored under and half
+  // of every reference to its models. So any words are taken, and the field says what they become.
+  const [tail] = useState(fourHex);
+  const typedName = name.trim();
+  const takenIds = [...MODEL_PROVIDERS.map((p) => p.id), ...rows.map((r) => r.provider)];
+  const isId = /^[a-z0-9][a-z0-9_-]{0,31}$/.test(typedName);
+  const providerId =
+    typedName === "" || isId ? typedName : idFromName(typedName, "provider", tail, takenIds);
   /**
    * Checked when a verb is pressed (the kit's Forms pattern): Confirm, Fetch or Import; after
    * that, as the fields change.
@@ -2432,13 +2337,11 @@ function AddGroupDialog({
   const [submitted, setSubmitted] = useState(false);
   /** What is wrong with the name. */
   const nameProblem =
-    trimmed === ""
+    providerId === ""
       ? S.models.groupNameRequired
-      : !/^[a-z0-9][a-z0-9_-]{0,31}$/.test(trimmed)
-        ? S.models.groupNameInvalid
-        : MODEL_PROVIDERS.some((p) => p.id === trimmed) || rows.some((r) => r.provider === trimmed)
-          ? S.models.groupNameExists
-          : null;
+      : takenIds.includes(providerId)
+        ? S.models.groupNameExists
+        : null;
   const nameValid = nameProblem === null;
   const nameError = submitted ? nameProblem : null;
   /** Says what is wrong on this render and puts the caret in the first wrong field. */
@@ -2448,7 +2351,7 @@ function AddGroupDialog({
   };
 
   const confirmCreate = () => {
-    if (nameValid) onManual(trimmed);
+    if (nameValid) onManual(providerId);
     else flagWrong();
   };
 
@@ -2581,7 +2484,7 @@ function AddGroupDialog({
     setSubmitted(true);
     if (!nameValid) return flagWrong();
     if (list.picked.size === 0) return;
-    const n = trimmed;
+    const n = providerId;
     const chosen = list.ids.filter((id) => list.picked.has(id));
     const built = buildImportedRows(rows, n, chosen);
     setError(null);
@@ -2614,13 +2517,13 @@ function AddGroupDialog({
       setError(S.models.groupImportNeedUrl);
       return;
     }
-    const built = buildImportedRows(rows, trimmed, typed.ids);
+    const built = buildImportedRows(rows, providerId, typed.ids);
     setError(null);
     setImporting(S.models.groupManualSaving(built.added));
     try {
       await onImport(
         [...rows, ...built.rows],
-        trimmed,
+        providerId,
         groupImportConnection({ baseUrl: url, clientType, apiKey: apiKey.trim() }),
         S.models.groupManualAdded(built.added, typed.dropped + built.skipped),
       );
@@ -2652,7 +2555,7 @@ function AddGroupDialog({
         toastFailure(
           toldFailure(text, {
             what: "a model test failed",
-            facts: [["Model", `${trimmed}/${modelId}`]],
+            facts: [["Model", `${providerId}/${modelId}`]],
             detail: message === "" ? null : message,
           }),
         );
@@ -2661,7 +2564,7 @@ function AddGroupDialog({
     try {
       const key = apiKey.trim();
       const res = await api.testModel(projectId, {
-        provider: trimmed,
+        provider: providerId,
         modelId,
         baseUrl: url,
         clientType,
@@ -2694,7 +2597,7 @@ function AddGroupDialog({
     submitted && list !== null && list.picked.size === 0 ? S.models.groupImportPickNone : null;
   const requestClose = useGuardedClose(onClose, form.scope, { locked: busy });
   const suffixLabel =
-    clientType === null ? S.models.protocolUnset : protocolPathForModel(trimmed, clientType);
+    clientType === null ? S.models.protocolUnset : protocolPathForModel(providerId, clientType);
 
   const ids = useId();
   const nameId = `${ids}-name`;
@@ -2740,14 +2643,15 @@ function AddGroupDialog({
                   aria-invalid={nameError !== null || undefined}
                   aria-describedby={nameUnder}
                   onChange={(e) => form.patch({ name: e.target.value })}
-                  className="font-mono"
                   autoComplete="off"
                   autoFocus
                 />
                 {nameError !== null ? (
                   <FieldError id={nameUnder}>{nameError}</FieldError>
                 ) : (
-                  <FieldDescription id={nameUnder}>{S.models.groupNameHint}</FieldDescription>
+                  <FieldDescription id={nameUnder}>
+                    {S.models.groupNameShown(providerId)}
+                  </FieldDescription>
                 )}
               </Field>
               {mode === "import" && (
@@ -2773,7 +2677,7 @@ function AddGroupDialog({
                   {/* The base URL with the protocol as the field's end and Detect after it — the model dialog's idiom, so the two flows read as one. */}
                   <Field data-invalid={baseUrlError !== null || undefined}>
                     <FieldLabel htmlFor={urlId}>{S.models.baseUrl}</FieldLabel>
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-2 max-md:flex-col max-md:items-start">
                       <InputGroup>
                         <InputGroupInput
                           id={urlId}
@@ -2794,7 +2698,7 @@ function AddGroupDialog({
                           className="font-mono"
                           placeholder={S.models.baseUrlExample}
                         />
-                        <InputGroupAddon align="inline-end">
+                        <InputGroupAddon align={suffixAlign}>
                           <ProtocolSuffixMenu
                             value={clientType}
                             path={suffixLabel}
@@ -3126,6 +3030,7 @@ function ModelDialog({
    * a hit needs none, because the suffix then shows the protocol it applied.
    */
   const [detectFailed, setDetectFailed] = useState(false);
+  const suffixAlign = useSuffixAlign();
   /**
    * Monotonic run counter: each detection captures it and only the newest run may apply
    * its result — a manual protocol pick or a re-run supersedes anything still in flight.
@@ -4116,7 +4021,7 @@ function ModelDialog({
         <FieldLabel htmlFor={idFor("url")} info={S.models.baseUrlSuffixTitle}>
           {S.models.baseUrl}
         </FieldLabel>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 max-md:flex-col max-md:items-start">
           <InputGroup>
             <InputGroupInput
               id={idFor("url")}
@@ -4134,7 +4039,7 @@ function ModelDialog({
               className="font-mono"
               placeholder={baseUrlHint}
             />
-            <InputGroupAddon align="inline-end">
+            <InputGroupAddon align={suffixAlign}>
               {showProtocolPicker ? (
                 <ProtocolSuffixMenu
                   value={protocolChoice}

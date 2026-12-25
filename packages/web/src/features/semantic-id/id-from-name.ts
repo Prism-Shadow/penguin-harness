@@ -6,8 +6,11 @@
 import type { SemanticIdKind } from "@prismshadow/penguin-server/api";
 import { pinyinInitial } from "../../lib/pinyin";
 
+/** The server's kinds, and a model provider, whose id is made here alone. */
+type NamedKind = SemanticIdKind | "provider";
+
 /** What the ids of a kind start with, as the server's own proposals do; and its neutral word. */
-const KINDS: Partial<Record<SemanticIdKind, { start: string; neutral: string }>> = {
+const KINDS: Partial<Record<NamedKind, { start: string; neutral: string }>> = {
   org: { start: "co_", neutral: "co" },
   channel: { start: "ch_", neutral: "ch" },
 };
@@ -17,7 +20,7 @@ const LONGEST = 28;
 
 export function idFromName(
   name: string,
-  kind: SemanticIdKind,
+  kind: NamedKind,
   /** Four hex digits of the dialog's own, for the neutral id. */
   tail: string,
   taken: readonly string[],

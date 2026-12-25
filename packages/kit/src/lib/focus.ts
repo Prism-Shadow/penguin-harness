@@ -59,6 +59,30 @@ export function initialFocusOutsideFooter(popup: HTMLElement | null): HTMLElemen
   return close.find((el) => el.parentElement !== popup) ?? (popup.hasAttribute("tabindex") && isVisible(popup) ? popup : (close[0] ?? true))
 }
 
+// What is filled in or chosen, a picker's button included. Not a button that acts at once: nobody can
+// tell from it whether it deletes.
+const FILLED =
+  'input:not([type="hidden"], [type="button"], [type="submit"], [type="reset"], [type="file"]), select, textarea, [contenteditable="true"], [role="combobox"], [role="switch"], [role="checkbox"], [role="radio"], [role="slider"], [role="tab"], button[aria-haspopup]'
+// An icon alone, "…" included, and what deletes.
+const PASSED = '[class*="pk-button-size-icon"], .pk-button-variant-destructive, [data-slot="info-popover-trigger"]'
+
+// The first control of what came into an open dialog or sheet after it had opened: the first field or
+// choice on screen. Passed over are a "?", a × and any other icon alone, a button that acts at once,
+// the footer and the window's own navigation: the person didn't ask for the focus to move.
+export function firstLateControl(popup: HTMLElement): HTMLElement | null {
+  for (const el of popup.querySelectorAll<HTMLElement>(FILLED)) {
+    if (el.tabIndex < 0 || el.matches(`:disabled, [aria-disabled="true"], [aria-hidden="true"], ${PASSED}`)) continue
+    if (el.closest('[data-slot$="-footer"], nav, [inert], [hidden]') || !el.getClientRects().length) continue
+    // Measured only for a candidate: content that keeps changing, such as a log, may have none.
+    const body = popup.querySelector('[data-slot="dialog-body"], [data-slot="sheet-body"]') ?? popup
+    const { top, bottom } = body.getBoundingClientRect()
+    const box = el.getBoundingClientRect()
+    // Under the window's edge it would take the keyboard unseen, and to show it all would jump.
+    return box.top <= bottom && box.bottom >= top ? el : null
+  }
+  return null
+}
+
 // Where a popover puts focus when it opens: on a calendar's focusable day (the selected day,
 // else today) when the popover holds one, as the APG date picker dialog does, so arrow keys work
 // at once; otherwise Base UI's default (the first tabbable element). Touch opens keep Base UI's

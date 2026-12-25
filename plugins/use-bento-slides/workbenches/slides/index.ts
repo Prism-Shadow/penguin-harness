@@ -253,8 +253,9 @@ export default {
           return run;
         };
 
-        /** The text this handler last wrote for a deck: what an outside write replaces. */
-        const written = new Map<string, { rev: string; text: string }>();
+        /** The text this handler last wrote for a deck: what an outside write replaces. `told`:
+         *  the pages have heard of it. */
+        const written = new Map<string, { rev: string; text: string; told?: boolean }>();
 
         /** The versions of a deck the history holds, newest first. */
         const versionsOf = async (id: string) =>
@@ -283,6 +284,11 @@ export default {
         const listeners = new Set<Listener>();
         let seen: Map<string, string> | null = null;
         let watching: ReturnType<typeof setInterval> | null = null;
+        /** `rev`: of a page's own save, which that page need not read again. */
+        const announce = (changed: string[], removed: string[] = [], rev?: string) => {
+          const data = JSON.stringify({ changed, removed, rev });
+          for (const send of listeners) send(`event: decks\ndata: ${data}\n\n`);
+        };
         const stamps = async () =>
           new Map((await deckFiles()).map((file) => [file.id, `${file.mtimeMs}:${file.size}`]));
         const look = async () => {
@@ -301,17 +307,20 @@ export default {
           const removed = [...before.keys()].filter((id) => !now.has(id));
           if (changed.length === 0 && removed.length === 0) return;
           // The version this handler wrote and something else has now replaced is kept.
+          const news: string[] = [];
           for (const id of changed) {
-            const mine = written.get(id);
-            if (mine === undefined) continue;
-            const text = await readDeck(id).catch(() => null);
-            if (text !== null && (await revisionOf(text)) !== mine.rev) {
+            // In turn with the saves of the deck: never between a write and the note of it.
+            await locked(id, async () => {
+              const mine = written.get(id);
+              const text = mine && (await readDeck(id).catch(() => null));
+              const own = mine && text != null && (await revisionOf(text)) === mine.rev;
+              if (!own || !mine.told) news.push(id);
+              if (own || !mine || text === null) return;
               await keep(id, mine.text, "editor");
               written.delete(id);
-            }
+            });
           }
-          const data = JSON.stringify({ changed, removed });
-          for (const send of listeners) send(`event: decks\ndata: ${data}\n\n`);
+          if (news.length > 0 || removed.length > 0) announce(news, removed);
         };
         const listen = (send: Listener) => {
           listeners.add(send);
@@ -557,12 +566,14 @@ export default {
                       if (rev !== body.base) return json({ rev, text: current }, 409);
                       const next = await revisionOf(text);
                       if (next === rev) return json({ rev });
-                      // A version the Agent wrote is kept before the editor's replaces it.
+                      // Kept before this one replaces it: what the Agent wrote, and what another
+                      // window saved when this one's words went over the same place.
                       if (written.get(deck)?.rev !== rev) await keep(deck, current, "agent");
+                      else if (body.clashed === true) await keep(deck, current, "editor");
                       await writeDeck(deck, text);
-                      written.set(deck, { rev: next, text });
-                      // The stream is about what others wrote: this write is not news to the page.
-                      if (seen !== null) seen = await stamps().catch(() => seen);
+                      // Another window may have this deck open: it hears of this now, once.
+                      written.set(deck, { rev: next, text, told: true });
+                      announce([deck], [], next);
                       return json({ rev: next });
                     });
                   }

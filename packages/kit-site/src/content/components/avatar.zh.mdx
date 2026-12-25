@@ -9,7 +9,7 @@ links:
   api: https://base-ui.com/react/components/avatar#api-reference
 ---
 
-{/* en: sha256:721b70e34c03 */}
+{/* en: sha256:40c1965f9d70 */}
 
 <ComponentPreview
   name="avatar-demo"
@@ -82,6 +82,14 @@ AvatarGroup
 
 <ComponentPreview name="avatar-badge-icon" />
 
+表示结果的图标自带颜色。设置 `variant="plain"`，徽标就用页面的底色。
+
+```tsx
+<AvatarBadge variant="plain">
+  <CircleCheckIcon className="text-success" />
+</AvatarBadge>
+```
+
 ## 头像组 \{#avatar-group\}
 
 `AvatarGroup` 让头像相互重叠，在很小的地方显示多个人。
@@ -122,7 +130,7 @@ AvatarGroup
 
 `AgentAvatar` 用圆角方形头像区分 Agent 和用户。传入稳定的 `id` 和可选的图片地址 `src`。没有图片或加载失败时显示企鹅，颜色和配饰都由 `id` 决定，改名后也不变。
 
-`size` 支持 `"sm"`、`"default"`（默认）、`"lg"` 或像素数。可以在里面放一个 `variant="success"` 的 `AvatarBadge`，表示 Agent 正在运行。
+`size` 支持 `"sm"`、`"default"`（默认）、`"lg"` 或像素数。`"xs"` 与一行文字旁的图标一样大，并随文字大小变化。可以在里面放一个 `variant="success"` 的 `AvatarBadge`，表示 Agent 正在运行。
 
 <ComponentPreview name="avatar-agent" />
 
@@ -167,7 +175,7 @@ AvatarGroup
 
 | 属性 | 类型 | 默认值 |
 | ----------- | -------- | ------- |
-| `variant` | `"default" \| "success"` | `"default"` |
+| `variant` | `"default" \| "success" \| "plain"` | `"default"` |
 | `className` | `string` | - |
 
 ### AvatarGroup \{#avatargroup\}

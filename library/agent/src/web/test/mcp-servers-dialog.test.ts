@@ -15,13 +15,14 @@
  * - A plugin's server is there after its install, and gone after its uninstall, when the next one is
  *   written, also when the page's own read answers after the Tools part was opened.
  * - A refused save keeps the dialog open with the reason at its foot, still unsaved.
+ * - While it saves its fields take nothing: it closes on the answer.
  * - An edit typed back to the stored entry is no change: Save stays held, and Cancel asks
  *   nothing.
  * - The connection test sends an untouched saved entry as it is saved; an edited entry that reads
  *   the vault is told to save first, said beside the button rather than as a failure, until the
  *   next edit.
  */
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { createElement as h, useState } from "react";
 import type { MCPServerConfig } from "@prismshadow/penguin-core/interfaces";
 import type { PluginItem } from "@prismshadow/penguin-server/api";
@@ -44,6 +45,7 @@ import {
   findPluginRow,
   openAgentPlugins,
   pressRowMenu,
+  searchPlugins,
 } from "@prismshadow/penguin-web/test-helpers/agent-plugins";
 import {
   button,
@@ -258,8 +260,9 @@ describe("the MCP Server dialog", () => {
   ])("writes beside what a plugin brought, the page's read answering %s", async (_, late) => {
     const { server } = await openAgentPlugins({
       library: [SEARCH_KIT],
-      ready: () => hasButton(INSTALL),
+      ready: () => hasButton(en.agentPlugins.addFromMarket),
     });
+    await searchPlugins("search");
     const names = () => server.config().config.mcpServers.map((entry) => entry.name);
     const reads = () => server.requests().filter((r) => r.path.endsWith("/config")).length;
     const before = reads();
@@ -309,6 +312,26 @@ describe("the MCP Server dialog", () => {
     expect(hasUnsaved()).toBe(true);
     await click(buttonIn(topDialog(), en.common.cancel));
     expect(promptOpen()).toBe(true);
+  });
+
+  it("takes nothing while it saves, since it closes on the answer", async () => {
+    await openSection();
+    await addOne();
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const answer = globalThis.fetch;
+    vi.stubGlobal("fetch", async (input: string | URL, init?: RequestInit) => {
+      if ((init?.method ?? "GET") !== "GET") await held;
+      return answer(input, init);
+    });
+    await click(dialogSave());
+    const boxes = [...topDialog().querySelectorAll<HTMLInputElement>("input, textarea")].filter(
+      (box) => box.id !== "" && box.getAttribute("aria-hidden") !== "true",
+    );
+    expect(boxes.length).toBeGreaterThan(3);
+    expect(boxes.filter((box) => !box.readOnly && !box.disabled)).toEqual([]);
+    await run(release);
+    await waitFor(() => dialogs().length === 0);
   });
 
   it("tests a saved entry as saved, and tells an edited one that reads the vault to save first", async () => {

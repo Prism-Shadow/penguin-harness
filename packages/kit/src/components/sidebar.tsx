@@ -50,7 +50,8 @@ type SidebarContextProps = {
   toggleSidebar: () => void
 }
 
-const SidebarContext = React.createContext<SidebarContextProps | null>(null)
+/** For the kit's own parts; an app reads `useSidebar`. */
+export const SidebarContext = React.createContext<SidebarContextProps | null>(null)
 
 /** Whether the sidebar is collapsed on screen, for what asks at an event: it stays the same object,
  * so reading it renders nothing as the sidebar collapses. */
@@ -254,6 +255,8 @@ function Sidebar(
   const t = useKitStrings()
   const { isMobile, state: actual, openMobile, setOpenMobile } = useSidebar()
   const state = layout === "expanded" ? "expanded" : actual
+  // On the two boxes that get narrower, and not on the sidebar: nothing inside is styled by it.
+  const folded = state !== actual ? "" : undefined
   const mobileWidth = React.useContext(SidebarMobileWidthContext)
   const sidebarRef = React.useRef<HTMLDivElement>(null)
   const sheetRef = React.useRef<HTMLDivElement>(null)
@@ -326,8 +329,9 @@ function Sidebar(
       {/* This is what handles the sidebar gap on desktop */}
       <div
         data-slot="sidebar-gap"
+        data-folded={folded}
         className={cn(
-          "pk-sidebar-gap relative w-(--sidebar-width) bg-transparent",
+          "pk-sidebar-gap relative w-(--sidebar-width) bg-transparent data-folded:w-(--sidebar-width-icon)",
           "group-data-[collapsible=offcanvas]:w-0",
           "group-data-[side=right]:rotate-180",
           variant === "floating" || variant === "inset"
@@ -341,12 +345,13 @@ function Sidebar(
         aria-label={t.sidebar}
         data-slot="sidebar-container"
         data-side={side}
+        data-folded={folded}
         className={cn(
-          "pk-sidebar-container fixed inset-y-0 z-10 hidden h-svh w-(--sidebar-width) data-[side=left]:left-0 data-[side=left]:group-data-[collapsible=offcanvas]:-translate-x-full data-[side=right]:right-0 data-[side=right]:group-data-[collapsible=offcanvas]:translate-x-full md:flex",
+          "pk-sidebar-container fixed top-(--sidebar-top,0px) bottom-0 z-10 hidden h-svh w-(--sidebar-width) data-folded:w-(--sidebar-width-icon) data-[side=left]:left-0 data-[side=left]:group-data-[collapsible=offcanvas]:-translate-x-full data-[side=right]:right-0 data-[side=right]:group-data-[collapsible=offcanvas]:translate-x-full md:flex",
           // Adjust the padding for floating and inset variants.
           variant === "floating" || variant === "inset"
             ? "p-2 group-data-[collapsible=icon]:w-[calc(var(--sidebar-width-icon)+(--spacing(4))+2px)]"
-            : "group-data-[collapsible=icon]:w-(--sidebar-width-icon) group-data-[side=left]:border-r group-data-[side=right]:border-l",
+            : "group-data-[collapsible=icon]:w-(--sidebar-width-icon) group-data-[side=left]:border-r-[length:var(--sidebar-line,1px)] group-data-[side=right]:border-l-[length:var(--sidebar-line,1px)]",
           className
         )}
         {...props}
@@ -457,7 +462,7 @@ function SidebarRail({ className, ...props }: React.ComponentProps<"button">) {
       onClick={toggleSidebar}
       title={t.toggleSidebar}
       className={cn(
-        "pk-sidebar-rail absolute inset-y-0 z-20 hidden w-4 transition-[translate,background-color] group-data-[side=left]:-right-4 group-data-[side=right]:left-0 after:absolute after:inset-y-0 after:start-1/2 after:w-[2px] sm:flex ltr:-translate-x-1/2 rtl:-translate-x-1/2",
+        "pk-sidebar-rail absolute inset-y-0 z-20 hidden w-4 transition-[translate,background-color] group-data-[side=left]:-right-4 group-data-[side=right]:left-0 after:absolute after:inset-y-0 after:start-1/2 after:w-0.5 sm:flex ltr:-translate-x-1/2 rtl:-translate-x-1/2",
         "in-data-[side=left]:cursor-w-resize in-data-[side=right]:cursor-e-resize",
         "[[data-side=left][data-state=collapsed]_&]:cursor-e-resize [[data-side=right][data-state=collapsed]_&]:cursor-w-resize",
         "group-data-[collapsible=offcanvas]:translate-x-0 group-data-[collapsible=offcanvas]:after:left-full hover:group-data-[collapsible=offcanvas]:bg-sidebar",
@@ -629,7 +634,7 @@ function SidebarGroupAction(
     props: mergeProps<"button">(
       {
         className: cn(
-          "pk-sidebar-group-action flex aspect-square items-center justify-center outline-hidden transition-transform sidebar-icon:hidden after:absolute after:-inset-2 md:after:inset-[calc(50%-12px)] [&>svg]:shrink-0",
+          "pk-sidebar-group-action flex aspect-square items-center justify-center outline-hidden transition-transform sidebar-icon:hidden after:absolute after:-inset-2 md:after:inset-[calc(50%-var(--spacing-click)/2)] [&>svg]:shrink-0",
           className
         ),
       },
@@ -936,7 +941,7 @@ function SidebarMenuAction(
     props: mergeProps<"button">(
       {
         className: cn(
-          "pk-sidebar-menu-action flex items-center justify-center outline-hidden transition-transform sidebar-icon:hidden after:absolute after:inset-[calc(50%-12px)] [&>svg]:shrink-0",
+          "pk-sidebar-menu-action flex items-center justify-center outline-hidden transition-transform sidebar-icon:hidden after:absolute after:inset-[calc(50%-var(--spacing-click)/2)] [&>svg]:shrink-0",
           showOnHover &&
             "group-hover/menu-item:opacity-100 peer-data-active/menu-button:text-sidebar-accent-foreground aria-expanded:opacity-100 pointer-coarse:opacity-100 md:opacity-[var(--menu-item-focused,0)]",
           className
@@ -1207,7 +1212,8 @@ function SidebarResizeHandle({
       data-slot="sidebar-resize-handle"
       data-sidebar="resize-handle"
       className={cn(
-        "pk-sidebar-resize-handle absolute inset-y-0 z-20 w-2 min-w-0! touch-none group-data-[side=left]:-end-1 group-data-[side=right]:-start-1 group-data-[state=collapsed]:hidden",
+        "pk-sidebar-resize-handle absolute inset-y-0 z-20 w-2 min-w-0! touch-none group-data-[side=left]:-end-1 group-data-[side=right]:-start-1",
+        state === "collapsed" && "hidden",
         className
       )}
       onPointerDown={(event) => {

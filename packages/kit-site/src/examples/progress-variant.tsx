@@ -10,7 +10,7 @@ export function ProgressVariant() {
         <ProgressLabel>Disk, nearly full</ProgressLabel>
       </Progress>
       <Progress value={98} variant="destructive">
-        <ProgressLabel>Memory, too full</ProgressLabel>
+        <ProgressLabel>Queue, too full</ProgressLabel>
       </Progress>
     </div>
   )

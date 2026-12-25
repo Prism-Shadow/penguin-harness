@@ -23,15 +23,19 @@ import {
   UploadIcon,
   XIcon,
 } from "lucide-react"
-import { cn } from "../lib/utils"
+import { cn, cssUrl } from "../lib/utils"
 
 type IconComponent = React.ComponentType<React.ComponentProps<"svg">>
+type IconName =
+  | "arrow-left" | "arrow-right" | "check" | "chevron-down" | "chevron-right" | "close" | "copy"
+  | "download" | "external-link" | "file" | "folder" | "info" | "minus" | "more" | "plus"
+  | "search" | "settings" | "trash" | "upload"
 
 /**
  * The kit's named marks. A theme swaps any of them with `IconProvider`, and every `<Icon name>`
  * under it draws the theme's drawing: one renderer, many icon sets.
  */
-const defaultIcons = {
+const defaultIcons: Record<IconName, IconComponent> = {
   "arrow-left": ArrowLeftIcon,
   "arrow-right": ArrowRightIcon,
   check: CheckIcon,
@@ -51,9 +55,8 @@ const defaultIcons = {
   settings: SettingsIcon,
   trash: TrashIcon,
   upload: UploadIcon,
-} satisfies Record<string, IconComponent>
+}
 
-type IconName = keyof typeof defaultIcons
 type IconSet = Partial<Record<IconName, IconComponent>> & Record<string, IconComponent | undefined>
 
 const IconSetContext = React.createContext<IconSet>(defaultIcons)
@@ -86,11 +89,6 @@ const iconVariants = cva("pk-icon shrink-0", {
   },
   defaultVariants: { variant: "default", size: "default" },
 })
-
-/** A URL as a CSS `url()`, with quotes, backslashes and line breaks escaped. */
-function cssUrl(url: string) {
-  return `url("${url.replace(/["\\\n\r\f]/g, (c) => `\\${c.charCodeAt(0).toString(16)} `)}")`
-}
 
 type IconProps = Omit<React.ComponentProps<"svg">, "name"> &
   VariantProps<typeof iconVariants> & {

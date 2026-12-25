@@ -8,8 +8,10 @@ import {
   FoldTrigger,
   Skeleton,
   Textarea,
+  toast,
+  useFormDraft,
+  useSaving,
 } from "@prismshadow/penguin-kit";
-import { toastError, toastSuccess, useFormDraft, useSaving } from "@prismshadow/penguin-ui";
 import {
   SettingsBlock,
   SettingsCard,
@@ -74,7 +76,7 @@ export function DictationPolishSettings({
       setSettings(await patchVoicePolish(projectId, patch));
       return true;
     } catch (e) {
-      toastError(apiErrorText(e));
+      toast.error(apiErrorText(e));
       return false;
     } finally {
       setBusy(false);
@@ -123,7 +125,7 @@ function PolishForm({
     const next = form.draft.trim();
     if (await onSave({ prompt: next && next !== defaultPrompt ? next : null })) {
       form.adopt(next || defaultPrompt);
-      toastSuccess(S.common.saved);
+      toast.success(S.common.saved);
     }
   };
   return (

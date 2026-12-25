@@ -30,11 +30,6 @@
     "library/session/src/web/chat/conversation-outline.tsx raw-control": {
       "a rail tick is a hit target around a 2px bar, not a kit Button": ["<button"]
     },
-    "library/session/src/web/dock/dock-panel.tsx clickable-box": {
-      "for the pointer only, inside the tab's own button; the sidebar's row has the button": [
-        "<span"
-      ]
-    },
     "library/setting/src/web/font-dialog.tsx raw-control": {
       "a line of the listbox above.": ["role=\"option\""],
       "hundreds of fonts, of which only those in sight are drawn.": ["role=\"listbox\""]
@@ -132,6 +127,16 @@
     "packages/kit/src/components/math-formula.tsx raw-error": {
       "KaTeX says where in the formula it stopped, for whoever wrote it": [
         "error: error instanceof Error ? error.message : String(error),"
+      ]
+    },
+    "packages/kit/src/workbench/page.css has-around": {
+      "asked only on paper, where nothing arrives any more": [
+        "body:has(> * [data-open]:is([data-slot=\"dialog-content\"]:not(.pk-command-dialog), [data-slot=\"alert-dialog-content\"], [data-slot=\"sheet-content\"], [data-slot=\"drawer-popup\"], [data-slot=\"image-lightbox-content\"]))"
+      ],
+      "asked only while a dialog or a menu covers the page and holds its room": [
+        "& :is([data-slot=\"dialog-content\"], [data-slot=\"alert-dialog-content\"]) {",
+        "& :is([data-slot=\"toast-viewport\"], [data-slot=\"floating-panel-content\"][data-placement$=\"right\"]) {",
+        "& [data-slot=\"image-lightbox-content\"] {"
       ]
     },
     "packages/ui/src/components/overlays/command-palette/command-palette.tsx focus-hidden": {

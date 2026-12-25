@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:992efc2ddab0 */}
+{/* en: sha256:c0896e443a45 */}
 
 
 <ComponentPreview
@@ -34,6 +34,19 @@ import { Textarea } from "@prismshadow/penguin-kit"
 
 <ComponentPreview
   name="textarea-field"
+  width="xs"
+/>
+
+## 代码 \{#code\}
+
+提示词、规则文件或 JSON 用 `variant="code"`：字号小，每个字符一样宽。这一点和 shadcn/ui 不同。
+
+```tsx
+<Textarea variant="code" aria-label="允许的命令" />
+```
+
+<ComponentPreview
+  name="textarea-code"
   width="xs"
 />
 

@@ -1,48 +1,28 @@
 /**
- * Agent settings page "Vault" tab: an Agent-level key-value vault
- * (agent_state/.vault.toml). Composed as a settings page: the enable switch as a settings row,
- * the template Alert, then a Section of variables (header action: the AI and manual add paths;
- * content: an ItemGroup of keys, each Item its name and masked value with a row DropdownMenu
- * holding Delete), then the prompt FieldSet. Add opens a dialog
- * (vault-add-dialog.tsx: key + value, value uses a password field). Saving goes through PUT with
- * whole-table replace semantics: keys absent from the body are deleted, and
- * resending only the key name means keep the original value (plaintext never comes
- * back to the frontend); only owners can edit, members are read-only.
- * The key name is injected into the Agent's system prompt to inform the model; the
- * value is injected only into the exec_command subprocess environment, never into
- * the model context.
+ * An Agent's keys (agent_state/.vault.toml): the keys as rows with their masked values, then the
+ * switch that lets the model know their names, and folded at the end what it is told.
  *
- * Prompt-injection controls (usePromptInjection): the vault.enabled switch, the
- * {{VAULT}}-placeholder alert (with legacy-template migration) and the editable
- * vault.prompt section, mirroring the Memory tab — owner-only, like the table edits.
+ * A write replaces the whole table: a key left out of it is deleted, and a key sent without a value
+ * keeps the one it has, since no value ever comes back from the server. Only an owner writes. The
+ * model is told the names; the values reach the shell commands it runs and nothing else.
  */
-import { Fragment, useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { VaultEntryInfo, VaultUpdateRequest } from "@prismshadow/penguin-library-agent/types";
 import {
   Alert,
   AlertDescription,
-  Badge,
-  Empty,
-  EmptyHeader,
-  EmptyMedia,
-  EmptyTitle,
+  CreateMenu,
+  InsetGroup,
+  InsetGroupFootnote,
   Item,
   ItemActions,
   ItemContent,
   ItemDescription,
-  ItemGroup,
-  ItemMedia,
-  ItemSeparator,
   ItemTitle,
-  Section,
-  SectionAction,
-  SectionContent,
-  SectionHeader,
-  SectionTitle,
+  toast,
 } from "@prismshadow/penguin-kit";
-import { KeyRoundIcon, TriangleAlertIcon } from "lucide-react";
+import { TriangleAlertIcon } from "lucide-react";
 import type { Failure } from "@prismshadow/penguin-web/internal";
-import { toastSuccess } from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
 import {
   S,
@@ -54,10 +34,12 @@ import {
   toastFailure,
   useProject,
   useAgentLocation,
-  useAgentsOn,
 } from "@prismshadow/penguin-web/internal";
-import { AiCreateModal, AiCreateButtons } from "@prismshadow/penguin-web/internal-hub";
-import { ConfirmDialog, HelpFold, Loading } from "./kit-parts";
+import { AiCreateModal } from "@prismshadow/penguin-web/internal-hub";
+import { SettingsRow, sentences } from "@prismshadow/penguin-library-setting/web/settings-kit";
+import { ConfirmDialog, Loading } from "./kit-parts";
+import { PartAction } from "./part-action";
+import { PartGroup } from "./part-row";
 import { usePromptInjection } from "./prompt-injection-controls";
 
 import { VaultAddDialog } from "./vault-add-dialog";
@@ -76,7 +58,6 @@ export function VaultTab({
   const isOwner = currentProject?.role === "owner";
   /** The machine the Agent lives on (null: this server), and the Agents that server runs. */
   const machineId = useAgentLocation();
-  const agents = useAgentsOn(machineId);
   const reloadAgents = useAgentListReload(machineId);
   // Prompt-injection controls follow the tab's existing gate: owner-only edits.
   const { applyConfig, toggleCard, alertStrip, promptSection } = usePromptInjection({
@@ -127,7 +108,7 @@ export function VaultTab({
     try {
       const res = await api.putVault(projectId, agentId, body, machineId);
       setEntries(res.entries);
-      toastSuccess(S.agent.savedTakesEffect);
+      toast.success(S.agent.savedTakesEffect);
       // Add / delete moves the agent card's vault-key count; refresh the list provider too.
       void reloadAgents();
       return null;
@@ -163,16 +144,7 @@ export function VaultTab({
 
   return (
     <div className="flex flex-col gap-6">
-      {/* What the vault is and when a value takes effect is read once and then in the way; the
-          list below is what the tab is for. The tab bar carries the title, so the disclosure names
-          itself instead of hanging a "?" off nothing. */}
-      <HelpFold label={S.agent.tabVault}>
-        {S.vault.desc}
-        {!isOwner && <span className="mt-1.5 block">{S.vault.readOnlyHint}</span>}
-      </HelpFold>
-
-      {/* The switch, the list and the prompt arrive in one answer; until then the tab's one wait
-          stands under the description, or the alert of a failed one. */}
+      {/* The switch, the keys and the prompt arrive in one answer. */}
       {entries === null ? (
         failed === null ? (
           <Loading rows={4} />
@@ -186,81 +158,64 @@ export function VaultTab({
         )
       ) : (
         <>
+          {isOwner && (
+            <PartAction>
+              <CreateMenu
+                variant="outline"
+                label={S.vault.add}
+                disabled={busy}
+                ways={[
+                  {
+                    key: "own",
+                    title: S.vault.create.own,
+                    hint: S.vault.create.ownHint,
+                    onSelect: () => setAdding(true),
+                  },
+                  {
+                    key: "ai",
+                    title: S.vault.create.ai,
+                    hint: S.vault.create.aiHint,
+                    onSelect: () => setAiAdding(true),
+                  },
+                ]}
+              />
+            </PartAction>
+          )}
+          <InsetGroup>
+            <PartGroup label={S.agent.tabVault}>
+              {entries.length === 0 && <SettingsRow label={S.vault.empty} />}
+              {entries.map((entry) => (
+                <ThingMenu
+                  key={entry.key}
+                  getItems={() =>
+                    isOwner && !busy
+                      ? [deleteEntry(() => setDeleting(entry.key), S.vault.remove)]
+                      : []
+                  }
+                  render={<Item size="sm" />}
+                >
+                  <ItemContent className="min-w-0">
+                    <ItemTitle className="font-mono font-normal break-all">{entry.key}</ItemTitle>
+                    <ItemDescription className="font-mono">
+                      <span className="sr-only">{S.vault.valueMasked}: </span>
+                      {entry.valueMasked}
+                    </ItemDescription>
+                  </ItemContent>
+                  {isOwner && (
+                    <ItemActions>
+                      <ThingMenuButton label={S.vault.rowActions(entry.key)} disabled={busy} />
+                    </ItemActions>
+                  )}
+                </ThingMenu>
+              ))}
+            </PartGroup>
+            <InsetGroupFootnote>
+              {sentences(S.vault.desc, !isOwner && S.vault.readOnlyHint)}
+            </InsetGroupFootnote>
+          </InsetGroup>
+
           {toggleCard}
           {alertStrip}
-
-          <Section>
-            <SectionHeader>
-              <SectionTitle render={<h2 />} className="gap-2">
-                {S.vault.listTitle}
-                {entries.length > 0 && (
-                  <Badge variant="secondary" className="tabular-nums">
-                    {entries.length}
-                  </Badge>
-                )}
-              </SectionTitle>
-              {/* Add (owner): the AI path and the form side by side; submitting a key that is
-                  already configured overwrites it, after a question. */}
-              {isOwner && (
-                <SectionAction>
-                  <AiCreateButtons
-                    size="sm"
-                    disabled={busy}
-                    onAi={() => setAiAdding(true)}
-                    onManual={() => setAdding(true)}
-                  />
-                </SectionAction>
-              )}
-            </SectionHeader>
-            <SectionContent>
-              {entries.length === 0 ? (
-                <Empty className="rounded-xl border">
-                  <EmptyHeader>
-                    <EmptyMedia variant="icon">
-                      <KeyRoundIcon aria-hidden />
-                    </EmptyMedia>
-                    <EmptyTitle>{S.vault.empty}</EmptyTitle>
-                  </EmptyHeader>
-                </Empty>
-              ) : (
-                <ItemGroup className="rounded-xl border bg-card" aria-label={S.vault.listTitle}>
-                  {entries.map((entry, i) => (
-                    <Fragment key={entry.key}>
-                      {i > 0 && <ItemSeparator />}
-                      <ThingMenu
-                        getItems={() =>
-                          isOwner && !busy
-                            ? [deleteEntry(() => setDeleting(entry.key), S.vault.remove)]
-                            : []
-                        }
-                        render={<Item size="sm" />}
-                      >
-                        <ItemMedia variant="icon" className="text-muted-foreground">
-                          <KeyRoundIcon aria-hidden />
-                        </ItemMedia>
-                        <ItemContent className="min-w-0">
-                          <ItemTitle className="font-mono break-all">{entry.key}</ItemTitle>
-                          <ItemDescription className="font-mono text-xs">
-                            <span className="sr-only">{S.vault.valueMasked}: </span>
-                            {entry.valueMasked}
-                          </ItemDescription>
-                        </ItemContent>
-                        {isOwner && (
-                          <ItemActions>
-                            <ThingMenuButton
-                              label={S.vault.rowActions(entry.key)}
-                              disabled={busy}
-                            />
-                          </ItemActions>
-                        )}
-                      </ThingMenu>
-                    </Fragment>
-                  ))}
-                </ItemGroup>
-              )}
-            </SectionContent>
-          </Section>
-
           {promptSection}
         </>
       )}
@@ -289,7 +244,6 @@ export function VaultTab({
         placeholder={S.vault.aiAddPlaceholder}
         examples={S.vault.aiAddExamples}
         tail={S.vault.aiAddTail(agentId, projectId)}
-        agents={agents}
         machineId={machineId}
       />
 

@@ -76,7 +76,7 @@ function AvatarFallback({
   )
 }
 
-const AGENT_AVATAR_PX = { sm: 24, default: 32, lg: 40 } as const
+const AGENT_AVATAR_PX = { xs: 16, sm: 24, default: 32, lg: 40 } as const
 
 /** A stable Agent identity, with a generated penguin when the picture is missing or fails. */
 function AgentAvatar({
@@ -88,7 +88,8 @@ function AgentAvatar({
 }: {
   id: string
   src?: string | undefined
-  size?: "sm" | "default" | "lg" | number
+  /** `xs` is as large as the icon beside a line of text and grows with it; a number is pixels. */
+  size?: "xs" | "sm" | "default" | "lg" | number
   className?: string
   children?: React.ReactNode
 }) {
@@ -98,8 +99,8 @@ function AgentAvatar({
     <Avatar
       aria-hidden
       data-agent-avatar=""
-      size={typeof size === "number" ? "default" : size}
-      className={cn("pk-agent-avatar", className)}
+      size={typeof size === "number" ? "default" : size === "xs" ? "sm" : size}
+      className={cn("pk-agent-avatar", size === "xs" && "size-4", className)}
       style={typeof size === "number" ? { width: size, height: size } : undefined}
     >
       {src && src !== failed ? (
@@ -123,12 +124,15 @@ function AgentAvatar({
   )
 }
 
-/** A mark at the avatar's corner. `variant="success"` says that somebody is online, or an Agent runs. */
+/**
+ * A mark at the avatar's corner. `variant="success"` says that somebody is online, or an Agent runs;
+ * `plain` stands on the page's ground, for an icon that brings its own color.
+ */
 function AvatarBadge({
   className,
   variant = "default",
   ...props
-}: React.ComponentProps<"span"> & { variant?: "default" | "success" }) {
+}: React.ComponentProps<"span"> & { variant?: "default" | "success" | "plain" }) {
   return (
     <span
       data-slot="avatar-badge"
@@ -139,6 +143,8 @@ function AvatarBadge({
         "group-data-[size=default]/avatar:size-2.5 group-data-[size=default]/avatar:[&>svg]:size-2",
         "group-data-[size=lg]/avatar:size-3 group-data-[size=lg]/avatar:[&>svg]:size-2",
         variant === "success" && "bg-success",
+        // Its own ground sets it off, so it needs no ring, and reaches out to leave the picture seen.
+        variant === "plain" && "-right-0.5 -bottom-1 ring-0",
         className
       )}
       {...props}

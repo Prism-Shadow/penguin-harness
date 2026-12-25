@@ -12,6 +12,7 @@ import { holdWords } from "@prismshadow/penguin-library-session/web/chat/type-ah
 import { kitMenuOpen, watchKitLayers } from "./kit-layers";
 import { PageIdentity } from "./page-focus";
 import { pageSessionId, type OpenPage, type PageLayout } from "./page-layout";
+import { panelHost } from "./session-app-dock";
 
 /** The address the router has gone to, by the conversation it names: null when it names none. */
 let ahead: { session: string | null } | null = null;
@@ -72,7 +73,7 @@ export function holdWhatIsTyped(): void {
 }
 
 /** The conversation that is on its way to the screen: undefined when nothing is. */
-function sessionOnItsWay(): string | null | undefined {
+export function sessionOnItsWay(): string | null | undefined {
   if (ahead !== null) return ahead.session;
   const next = pagesAsked();
   if (next === null) return undefined;
@@ -98,11 +99,22 @@ function subscribe(listener: () => void) {
   return () => void listeners.delete(listener);
 }
 
-/** Whether this page has been left for one that is not on screen yet. */
-export function usePageLeft(page: OpenPage | undefined, shown: boolean): boolean {
+/**
+ * Whether this page has been left for one that is not on screen yet. A page in a panel (`host`: the
+ * conversation it stands beside) is left with that conversation. The address names one panel's page
+ * at a time: working in that one, or bringing another there, does not leave the page in the other.
+ */
+export function usePageLeft(
+  page: OpenPage | undefined,
+  shown: boolean,
+  host: string | null,
+): boolean {
   return useSyncExternalStore(
     subscribe,
-    () => shown && isLeft(page, asked),
+    () =>
+      shown &&
+      isLeft(page, asked) &&
+      (host === null || asked === null || panelHost(asked)?.id !== host),
     () => false,
   );
 }

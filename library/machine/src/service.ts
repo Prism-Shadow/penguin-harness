@@ -959,14 +959,35 @@ export class MachinesService {
   /**
    * The version this server would install, or null when it has none to name. A hot-pushed
    * server names its pushed state; a release nothing was pushed to names the image it
-   * shipped, once that is laid down (at boot, by start()'s sweep); a source checkout names the
-   * image it last built — its next install builds again, from the checkout as it is then —
-   * and null before the first build. A server that is none of these has no image at all. The
-   * page asks so it can say so up front, rather than letting every install fail at the same
-   * step.
+   * shipped, laid down or not; a source checkout names the image it last built — its next
+   * install builds again, from the checkout as it is then — and null before the first build. A
+   * server that is none of these has no image at all. The page asks so it can say so up front,
+   * rather than letting every install fail at the same step.
    */
   imageVersion(): string | null {
+    if (this.#shipped !== null && this.#effects.resolvePlan(this.dataRoot) === null) {
+      return this.#shipped.version();
+    }
     return this.#plan()?.version ?? null;
+  }
+
+  /**
+   * Whether the image a release ships, or one built from a checkout, has to stay where it is laid
+   * down: a job runs or waits, or this server has installed on a machine that it brings forward at
+   * every start. What removes such an image asks in the same synchronous step (the storage plugin).
+   */
+  installImageInUse(): boolean {
+    if (this.#effects.resolvePlan(this.dataRoot) !== null) return false;
+    for (const job of this.#jobs.values()) if (job.running || job.queued) return true;
+    return this.#installedOn().length > 0;
+  }
+
+  /** The addresses of the machines this server has installed on. */
+  #installedOn(): string[] {
+    return this.repo
+      .all()
+      .filter((row) => row.version !== null)
+      .map((row) => row.address);
   }
 
   /** The checkout's image, for the page to speak of; null unless this server builds its image from a checkout. */
@@ -3887,14 +3908,16 @@ export class MachinesService {
    * this build on its disk and still serve a process it started before it — the pair a stream
    * fails on — so every machine is asked the handshake (`#settleBuild`). One already in line
    * costs one request; one that cannot be asked keeps the hand-over this sweep always did.
+   *
+   * With no such machine a release's image isn't laid down: a person with one computer never needs
+   * it. Only a body that doesn't name its version is, for the page to have one to offer.
    */
   async syncOutOfDate(): Promise<void> {
+    const known = this.#installedOn();
+    if (this.#shipped !== null) await this.#shipped.dropOlder();
+    if (known.length === 0 && this.imageVersion() !== null) return;
     const plan = await this.#readyPlan();
     if (plan === null) return;
-    const known = this.repo
-      .all()
-      .filter((row) => row.version !== null)
-      .map((row) => row.address);
     const sweep = () =>
       this.#sweep(known, async (address, target, signal) => {
         const settled = await this.#settleBuild(address, target, plan, () => {});
@@ -3971,11 +3994,10 @@ export abstract class Machines {
   /**
    * The version this server would install, or null when it has none to name. A hot-pushed
    * server names its pushed state; a release nothing was pushed to names the image it
-   * shipped, once that is laid down (at boot, by start()'s sweep); a source checkout names the
-   * image it last built — its next install builds again, from the checkout as it is then —
-   * and null before the first build. A server that is none of these has no image at all. The
-   * page asks so it can say so up front, rather than letting every install fail at the same
-   * step.
+   * shipped, laid down or not; a source checkout names the image it last built — its next
+   * install builds again, from the checkout as it is then — and null before the first build. A
+   * server that is none of these has no image at all. The page asks so it can say so up front,
+   * rather than letting every install fail at the same step.
    */
   abstract imageVersion(): string | null;
 
@@ -4022,6 +4044,12 @@ export abstract class Machines {
   abstract syncConfigEverywhere(projectId: string): Promise<void>;
 
   abstract proxyTarget(machineId: string): Promise<ProxyTarget | null>;
+
+  /**
+   * Whether the image that is installed on other machines has to stay where it is laid down: a
+   * job runs or waits, or a machine this server installed on is brought forward at every start.
+   */
+  abstract installImageInUse(): boolean;
 
   /**
    * The machines a Project uses that this server installed on and knows by id, each with a

@@ -152,12 +152,14 @@ function useGuardedClose(onClose: () => void, scope: string, { locked = false }:
 
 /**
  * The one question about edits that aren't saved, asked for every leave, and the browser's own before
- * the page unloads. Mount it once, at the root of the app. Escape and the cancel button keep editing.
+ * the page unloads. Mount it once, at the root of the app; of two, the first asks. Escape and the
+ * cancel button keep editing.
  */
 function UnsavedChangesPrompt() {
   const t = useKitStrings()
-  const asking = React.useSyncExternalStore(watchUnsaved, isAsking, () => false)
-  React.useEffect(registerPrompt, [])
+  const own = React.useRef({}).current
+  const asking = React.useSyncExternalStore(watchUnsaved, () => isAsking(own), () => false)
+  React.useEffect(() => registerPrompt(own), [own])
   React.useEffect(() => watchUnload(window), [])
   // The dialog that asked is no parent of this one, and would act on the same Escape.
   React.useEffect(() => {

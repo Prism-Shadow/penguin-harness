@@ -12,7 +12,7 @@
  *   back halfway starts from where everything stands on screen.
  */
 import { useLayoutEffect, useRef } from "react";
-import { useSidebar } from "@prismshadow/penguin-kit";
+import { AppShellSurface, useSidebar } from "@prismshadow/penguin-kit";
 import { carry, holdReading, snapshot, type Carried, type Snapshot } from "./fold-carry";
 import { begunNow, edgeNow, edgeOf, type Edge } from "./fold-edge";
 import { runParts } from "./fold-parts";
@@ -289,15 +289,7 @@ export function ShellCard({ alone }: { alone: boolean }) {
     if (before.alone !== alone) fold.current?.setAlone(alone);
     if (before.folded !== folded) fold.current?.turn(folded);
   }, [folded, alone]);
-  return (
-    <div
-      ref={ref}
-      aria-hidden="true"
-      data-slot="shell-card"
-      data-beside-sidebar=""
-      className="shell-card bg-background"
-    />
-  );
+  return <AppShellSurface ref={ref} data-slot="shell-card" className="shell-card" />;
 }
 
 /**
@@ -305,5 +297,5 @@ export function ShellCard({ alone }: { alone: boolean }) {
  * page: it comes up over the card and the leaving sidebar, whose own fills would stand out of it.
  */
 export function ShellGround() {
-  return <div aria-hidden="true" data-slot="shell-ground" className="shell-ground" />;
+  return <AppShellSurface whole data-slot="shell-ground" className="shell-ground" />;
 }

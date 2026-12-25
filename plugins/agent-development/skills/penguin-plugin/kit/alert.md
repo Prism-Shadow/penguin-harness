@@ -7,7 +7,7 @@ Import from `@prismshadow/penguin-kit`: `Alert`, `AlertBanner`, `AlertTitle`, `A
 ## Props
 
 - **Alert** `variant?: "default" | "destructive" | "info" | "success" | "warning"`
-- **AlertBanner** `variant?: "default" | "destructive" | "info" | "success" | "warning"`
+- **AlertBanner** `variant?: "default" | "destructive" | "info" | "success" | "warning"`, `side?: "bottom" | "top"`
 
 ## Usage
 

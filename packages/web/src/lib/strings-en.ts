@@ -5,7 +5,7 @@
  * "agent" is a common noun: lowercase mid-sentence, capitalized only at the start
  * of a label/sentence or in a proper name (Agent State).
  */
-import type { AccentChoice } from "@prismshadow/penguin-ui/boot";
+import type { AccentChoice } from "@prismshadow/penguin-kit/boot";
 import type { ThinkingLevelName } from "@prismshadow/penguin-core/interfaces";
 import type { PeakWindows } from "./peak-windows";
 import type { ProtocolClientType } from "./protocol-client-types";
@@ -96,7 +96,7 @@ export const en: Strings = {
     withoutTool: (tool: string): string => `${tool} can’t be used yet`,
     paneHintMember: "Only the Project’s owner can change these",
     done: "Done",
-    followsDefault: (model: string) => `Follows the default chat model (${model})`,
+    followsDefault: "Follows the default chat model",
     followDefault: "Follow the default chat model",
     guideTitle: "Connect a model provider first",
     guideBody: "This Project has no model it can use yet. Connect one to start chatting.",
@@ -673,6 +673,7 @@ export const en: Strings = {
     closeTab: "Close panel",
     closeOtherTabs: "Close other panels",
     hideDock: "Hide sidebar",
+    openOnRight: "Open on the right",
     moveToRight: "Move to the right",
     moveToBottom: "Move to the bottom",
     moveAllToRight: "Move whole panel to the right",
@@ -832,8 +833,7 @@ export const en: Strings = {
       "terminal.close": "End the terminal you are typing in. It asks first.",
       "editor.save": "Save the file you are editing.",
       "settings.open": "Appearance, keyboard, account and every other option.",
-      "appearance.reset":
-        "Theme, accent, fonts and the sidebar’s transparency go back to the default. Your own themes are kept.",
+      "appearance.reset": "Theme, accent, fonts, sidebar transparency. Keeps your own themes.",
       "approval.allow": "Acts on the approval whose keys are lit, even while you type.",
       "approval.deny": "Acts on the approval whose keys are lit, even while you type.",
       "notice.undo": "Works while a notice with Undo is showing.",
@@ -1610,6 +1610,7 @@ export const en: Strings = {
     searchAgents: "Search agents",
 
     reload: "Reload",
+    newPageVersion: "This page has a new version",
     /**
      * "Fix with AI"'s prompt for a workbench whose files do not load, written into the new chat's
      * composer; the user reads and sends it. `machine` is null on this server, else the machine
@@ -2336,8 +2337,8 @@ export const en: Strings = {
     logout: "Sign out",
     /** The sign-out confirmation: dialog name and body. */
     logoutConfirmTitle: "Sign out?",
-    logoutConfirmBody:
-      "This ends your session here and returns to the login page. Running conversations keep going on the server.",
+    logoutConfirmBody: (unsaved: boolean): string =>
+      `This ends your session here and returns to the login page. Running conversations keep going on the server.${unsaved ? " Some changes aren't saved and will be lost." : ""}`,
     admin: "Admin",
     /** Login footer: the offline rescue for a forgotten admin password (other users ask the admin instead); the command follows on a line of its own. */
     forgotAdminNote: "Forgot the admin password? Stop the server, then run:",
@@ -2702,7 +2703,7 @@ export const en: Strings = {
       ["{{AGENTS_MD}}", "Injects the AGENTS.md content"],
       [
         "{{VAULT}}",
-        "Injects the vault block (vault.prompt with the key-name list); empty when its toggle is off",
+        "Injects the keys block (vault.prompt with the key-name list); empty when its toggle is off",
       ],
       [
         "{{SKILLS}}",
@@ -2807,13 +2808,13 @@ export const en: Strings = {
     mcpArgsHint: "One argument per line",
     mcpEnv: "Environment variables",
     mcpEnvHint:
-      "One KEY=value per line; a ${KEY} in a value is read from the Agent's vault when the server connects, and nothing else from the vault reaches the process",
+      "One KEY=value per line; a ${KEY} in a value is one of the Agent's keys, read when the server connects; no other key reaches the process",
     mcpCwd: "Working directory",
     mcpCwdHint: "Leave empty to use the Session's Workspace",
     mcpUrl: "Server URL",
     mcpHeaders: "Request headers",
     mcpHeadersHint:
-      "One Header-Name: value per line (auth headers such as Authorization); a ${KEY} in a value is read from the Agent's vault when the server connects",
+      "One Header-Name: value per line (auth headers such as Authorization); a ${KEY} in a value is one of the Agent's keys, read when the server connects",
     mcpPermission: "Access permissions",
     mcpPermissionAuto: "Automatic",
     mcpPermissionAutoLabel: "Automatic",
@@ -2840,8 +2841,7 @@ export const en: Strings = {
     mcpDuplicateName: "A server with this name already exists",
     mcpTest: "Test connection",
     mcpTestAll: "Test all",
-    mcpTestSaveFirst:
-      "Save it first, then test: an entry that uses values from the vault is tested only as saved.",
+    mcpTestSaveFirst: "Save it first, then test: an entry that uses keys is tested only as saved.",
     mcpTestSaveFirstBadge: "Save first",
     mcpTesting: "Testing…",
     mcpTestOk: (toolCount: number, latencyMs?: number): string => {
@@ -2889,20 +2889,30 @@ export const en: Strings = {
           : `AGENTS.md, ${lines} ${lines === 1 ? "line" : "lines"}`,
       toolsHint: (n: number, mcp: number): string =>
         `${n} built-in${mcp > 0 ? `, ${mcp} MCP` : ""}`,
+      /** How many plugins and updates; without a plugin, the first kind of what it has. */
       pluginsHint: (p: number | undefined, s: number, h: number, w: number, u: number): string =>
         [
-          !p ? "" : `${p} ${p === 1 ? "plugin" : "plugins"}`,
-          s > 0 ? `${s} ${s === 1 ? "Skill" : "Skills"}` : "",
-          h > 0 ? `${h} ${h === 1 ? "hook package" : "hook packages"}` : "",
-          w > 0 ? `${w} ${w === 1 ? "workbench" : "workbenches"}` : "",
+          p
+            ? `${p} ${p === 1 ? "plugin" : "plugins"}`
+            : s > 0
+              ? `${s} ${s === 1 ? "Skill" : "Skills"}`
+              : h > 0
+                ? `${h} ${h === 1 ? "hook package" : "hook packages"}`
+                : w > 0
+                  ? `${w} ${w === 1 ? "workbench" : "workbenches"}`
+                  : "",
           u > 0 ? `${u} ${u === 1 ? "update" : "updates"}` : "",
         ]
           .filter(Boolean)
           .join(", ") || (p === undefined ? "" : "None"),
       appsHint: (n: number): string => `${n} ${n === 1 ? "system app" : "system apps"}`,
       /** The two rows in a card too narrow for the whole of it. */
-      pluginsShort: (p: number, u: number): string =>
-        `${p} ${p === 1 ? "plugin" : "plugins"}${u > 0 ? `, ${u} ${u === 1 ? "update" : "updates"}` : ""}`,
+      instructionsShort: (lines: number): string =>
+        lines === 0
+          ? "Empty"
+          : lines < 1000
+            ? `${lines} ${lines === 1 ? "line" : "lines"}`
+            : `${Math.round(lines / 1000)}k lines`,
       turnsShort: (turns: number | undefined): string =>
         turns === undefined || turns < 0 ? "No turn limit" : `Up to ${turns} turns`,
       limitsHint: (thinking: string | undefined, turns: number | undefined): string =>
@@ -2951,6 +2961,12 @@ export const en: Strings = {
         "The template the model gets; placeholders are filled when a conversation starts",
       systemPromptHolds: "The template and its placeholders",
       placeholders: "Placeholders",
+      promptHolds: "What the model is told",
+      showAll: (n: number): string => `Show all ${n}`,
+      showFewer: "Show fewer",
+      unsavedInside: "Unsaved changes",
+      defaults: "Default configuration",
+      defaultsLatest: "Up to date",
       reset: "Restore the default configuration",
       resetHint:
         "Prompts, tools, runtime and MCP servers go back to the defaults. This can’t be undone",
@@ -2998,7 +3014,7 @@ export const en: Strings = {
     deleteRetryOnRestart: (error: string): string =>
       `${error}. The rest is removed when the server next starts.`,
     transferDesc:
-      "Export… packs the Agent into a zip. Replace from file… replaces its Agent State from an exported file; its conversations, vault and API keys stay, and a backup snapshot is written first.",
+      "Export… packs the Agent into a zip. Replace from file… replaces its Agent State from an exported file; its conversations and all its keys stay, and a backup snapshot is written first.",
     exportOpen: "Export…",
     replaceOpen: "Replace from file…",
     exportAgent: "Export Agent",
@@ -3016,7 +3032,7 @@ export const en: Strings = {
     exportTracesRange: "Date range",
     exportTracesCount: "Number of conversations",
     exportVaultNote:
-      "The vault never goes into the zip; a value written into the config itself travels as it is.",
+      "Keys never go into the zip; a value written into the config itself travels as it is.",
     exportAction: "Export",
     exporting: "Exporting…",
     replaceTitle: (name: string): string => `Replace from file: ${name}`,
@@ -3037,7 +3053,7 @@ export const en: Strings = {
         "- Never copy the value of a key, token or password; note only the names that need filling in.",
         "- Write the new agent in a scratch folder, in the agent zip layout the skill describes.",
         `- Import it with \`penguin agent import <that folder> --project-id ${projectId}\`; if the id is taken, pick another with --agent-id.`,
-        "- Finally tell me the new agent's id, what was mapped, what was not and why, and the vault keys to fill in.",
+        "- Finally tell me the new agent's id, what was mapped, what was not and why, and the keys to fill in.",
       ].join("\n"),
     importWayLabel: "Import from",
     importWayFile: "From a file",
@@ -3056,7 +3072,7 @@ export const en: Strings = {
     replaceAction: "Replace",
     overwriteTitle: "Replace the Agent State",
     overwriteBody: (agentId: string, file: string): string =>
-      `Replace the Agent State of ${agentId} from ${file}? Parts the file does not carry, its conversations, vault and API keys stay. A backup snapshot is written first.`,
+      `Replace the Agent State of ${agentId} from ${file}? Parts the file does not carry, its conversations and all its keys stay. A backup snapshot is written first.`,
     importDone: (name: string, overwritten: boolean, imported: number, skipped: number): string =>
       `${overwritten ? "Overwrote" : "Imported"} the Agent ${name}; conversations: ${imported} imported, ${skipped} already here and skipped`,
     resetConfigTitle: "Restore default configuration",
@@ -3104,9 +3120,9 @@ export const en: Strings = {
     apiKeysEmpty: "No keys yet.",
     apiNewKey: "New key",
     apiKeyName: "Key name",
-    apiKeyCreated: "Created",
-    apiKeyLastUsed: "Last used",
-    apiKeyNever: "never",
+    apiKeyCreated: (day: string): string => `Created ${day}`,
+    apiKeyUsed: (day: string): string => `Used ${day}`,
+    apiKeyNever: "Not used yet",
     apiKeyShownOnce: "This key is shown once; copy it now.",
     apiCopySecret: "Copy key",
     apiKeyDone: "Done",
@@ -3253,9 +3269,8 @@ export const en: Strings = {
     groupManualTestOk: (modelId: string, ms: number): string => `${modelId}: Connected (${ms} ms)`,
     groupManualTestFailed: (modelId: string, msg: string): string => `${modelId}: Failed: ${msg}`,
     groupNameLabel: "Provider name",
-    groupNameHint: "Starts with a lowercase letter / digit; may contain - and _",
-    groupNameInvalid:
-      "Provider names may only use lowercase letters, digits, - and _ (starting with a letter or digit), up to 32 characters",
+    groupNameShown: (id: string): string =>
+      id === "" ? "Shown as an ID, such as my-gateway" : `Shown as ${id}`,
     groupNameExists: "This name is taken by a built-in provider or an existing entry",
     /** Under an empty group name, after Confirm or Fetch: what to put there. */
     groupNameRequired: "Enter a name for the provider, such as my-gateway.",
@@ -3534,9 +3549,10 @@ export const en: Strings = {
     groupSettingsTitle: (label: string): string => `${label} settings`,
     clearGroupKey: "Clear the provider key",
     baseUrlDefault: "Leave blank to use the default base URL",
+    baseUrlAndProtocolDefault: "Leave blank for the default base URL and protocol",
     baseUrlExample: "https://api.example.com/v1",
     detectNeedsBaseUrl: "Enter a base URL first",
-    protocolNone: "Not set",
+    protocolNone: "Up to the model",
     protocolRoutedById: "Routed by model ID",
     protocolEachModel: "Each model sets its own",
     protocolFollowGroup: "Follow provider",
@@ -3832,28 +3848,31 @@ export const en: Strings = {
     value: "Value",
     valueMasked: "Value (masked)",
     add: "Add",
-    addTitle: "Add variable",
+    create: {
+      own: "Fill in the form",
+      ownHint: "The name and value stay here",
+      ai: "Have AI prepare it",
+      aiHint: "It creates the names, you enter the values",
+    },
+    addTitle: "Add key",
     remove: "Remove",
-    deleteTitle: "Delete variable",
-    deleteConfirm: (key: string): string =>
-      `Delete variable "${key}"? Its value cannot be recovered.`,
-    overwriteTitle: "Overwrite existing variable",
+    deleteTitle: "Delete key",
+    deleteConfirm: (key: string): string => `Delete key "${key}"? Its value cannot be recovered.`,
+    overwriteTitle: "Overwrite existing key",
     overwriteConfirm: (key: string): string =>
       `"${key}" already exists — saving will overwrite its value, which cannot be recovered.`,
-    empty: "No variables configured yet",
-    /** The heading over the variable list. */
-    listTitle: "Variables",
+    empty: "No keys yet",
     /** A variable row's menu, named with its key. */
     rowActions: (key: string): string => `More actions for ${key}`,
-    readOnlyHint: "Members are read-only; only the owner can edit the vault",
+    readOnlyHint: "Only an owner can change keys",
     keyHint: "Letters, digits and underscores; must not start with a digit",
     keyInvalid: "Invalid name: only letters, digits and underscores, not starting with a digit",
     /** Under an empty field, after Add. */
     keyRequired: "Enter a key name, such as OPENAI_API_KEY.",
     valueRequired: "Enter the key's value.",
-    aiAddTitle: "Create secrets with AI",
+    aiAddTitle: "Create keys with AI",
     aiAddIntro:
-      "A secret value typed here is sent to the model provider, recorded in the conversation's Trace, and shown again in the command the agent runs. The safer way is to let AI create only the key names and tell you what each is for, then fill in the values in the vault by hand.",
+      "A secret value typed here is sent to the model provider, recorded in the conversation's Trace, and shown again in the command the agent runs. The safer way is to let AI create only the key names and tell you what each is for, then fill in the values under Keys by hand.",
     aiAddPlaceholder: "Ask which API keys this agent needs, or name the keys to create…",
     aiAddExamples: [
       {
@@ -3861,14 +3880,14 @@ export const en: Strings = {
         label: "Find the keys this agent needs",
         description: "Key names now, values by hand",
         prompt:
-          "Check which API keys this agent's installed skills need, create the key names now, and tell me what each one is for and where to apply for it — I will fill in the values in the vault myself.",
+          "Check which API keys this agent's installed skills need, create the key names now, and tell me what each one is for and where to apply for it — I will fill in the values under Keys myself.",
       },
       {
         key: "rotate",
         label: "Reset an expired token",
         description: "Clears it; you paste the new one",
         prompt:
-          "GH_TOKEN has expired. Reset it to a placeholder value and tell me where to issue a new one — I will paste the new token in the vault myself.",
+          "GH_TOKEN has expired. Reset it to a placeholder value and tell me where to issue a new one — I will paste the new token under Keys myself.",
       },
       {
         key: "endpoint",
@@ -3880,31 +3899,31 @@ export const en: Strings = {
     ],
     aiAddTail: (agentId: string, projectId: string): string =>
       [
-        `Use the penguin-config skill to write the secrets above into the vault of agent ${agentId} (Project ${projectId}):`,
-        "- Every command below carries `--root <data root>`: the App Data Dir in your Environment section is `<data root>/projects/<project id>`, so the data root is the directory two levels above it. Your command environment does not name that root, so a command without `--root` writes into a different one and this agent's vault stays empty.",
+        `Use the penguin-config skill to store the keys above for agent ${agentId} (Project ${projectId}):`,
+        "- Every command below carries `--root <data root>`: the App Data Dir in your Environment section is `<data root>/projects/<project id>`, so the data root is the directory two levels above it. Your command environment does not name that root, so a command without `--root` writes into a different one and this agent stays without them.",
         `- Run \`penguin config vault set --key <NAME> --value <value> --agent-id ${agentId} --project-id ${projectId} --root <data root>\` once per secret; when only the key name is wanted, store the placeholder value TODO and tell me what the key is for and where to apply for it.`,
         "- Never repeat a value back in your reply, and never read .vault.toml.",
         `- Finish with \`penguin config vault list --agent-id ${agentId} --project-id ${projectId} --root <data root>\` to list the key names.`,
       ].join("\n"),
     /** Prompt-injection controls (toggle card / template alert / prompt editor), mirroring the memory tab's set. */
     injection: {
-      enable: "Show vault key names to the Agent",
+      enable: "Show key names to the Agent",
       enableHint:
-        "When off, the prompt no longer carries the vault section or its key names. Values still reach this Agent's shell commands.",
+        "When off, the Agent isn't told which keys there are. They still work in its shell commands.",
       templateMissing:
-        "The prompt template has no {{VAULT}} placeholder, so the vault section never enters the context.",
+        "The prompt template has no {{VAULT}} placeholder, so the keys section never enters the context.",
       legacyTemplate:
         "The template still carries the legacy hardcoded # Vault section: one-click migration replaces it in place with the {{VAULT}} placeholder, wording unchanged, after which it is editable below.",
       insertPlaceholder: "Insert the {{VAULT}} placeholder",
       migrate: "Migrate to the {{VAULT}} placeholder",
-      promptSection: "Vault prompt",
+      promptSection: "Keys prompt",
       promptSectionHint:
         "What the template's {{VAULT}} placeholder expands to; nothing is injected when the toggle is off or the template lacks the placeholder.",
       promptLabel: "Prompt",
       promptPlaceholders: [
         [
           "{{VAULT_KEYS}}",
-          'Vault key-name list (one "- KEY" line per key, names only — values are never injected; empty when no keys)',
+          'Key-name list (one "- KEY" line per key, names only — values are never injected; empty when no keys)',
         ],
       ] as ReadonlyArray<readonly [string, string]>,
     },
@@ -3937,22 +3956,19 @@ export const en: Strings = {
     enable: "Enable",
     disable: "Disable",
     addTitle: "New scheduled task",
-    editTitle: (name: string): string => `Edit scheduled task "${name}"`,
-    nameHint: "The file name (without .toml); cannot be changed later",
-    nameInvalid: "Use only letters, digits, _ and -",
-    periodInvalid: "A number and m, h or d, at least 5m (30m, 12h, 7d)",
+    create: {
+      ai: "Let AI create it",
+      aiHint: "Say in a sentence what to do and when",
+      own: "Fill in the form",
+      ownHint: "Write what to do, then choose a time",
+    },
+    editTitle: "Edit scheduled task",
     /** Under an empty required field, after Create or Save: what to put there. */
-    nameRequired: "Enter a name for the task, such as daily_report.",
-    promptRequired: "Enter the prompt the Agent gets on each run.",
-    startRequired: "Choose when the task first runs.",
+    promptRequired: "Write what the Agent does on each run.",
     sessionRequired: "Choose the chat to bind the task to.",
-    prompt: "Prompt",
-    enabled: "Enabled",
-    startAt: "Start at",
-    endAt: "End at",
-    period: "Period",
-    periodPlaceholder: "30m / 12h / 7d; leave empty for a one-off task",
-    target: "Target",
+    prompt: "What to do",
+    promptPlaceholder: "For example: check yesterday’s builds and list the failures",
+    target: "Where",
     targetNew: "New chat each time",
     targetSession: "An existing chat",
     sessionId: "Chat",
@@ -3974,16 +3990,21 @@ export const en: Strings = {
     toastEnabled: "Scheduled task enabled",
     toastDisabled: "Scheduled task disabled",
     /** The form's target line when it is pinned to one Session (the chat dock panel). */
-    targetThisSession: "This chat",
+    targetThisSession: "Posts to this chat",
     /** The chat dock's scheduled-tasks panel (library/session/src/web/schedules/schedule-panel.tsx): the current Session's tasks. */
     panelTitle: "Scheduled tasks",
-    panelSubtitle:
-      "Ask the Agent to run tasks, send reminders or monitor for updates on a schedule",
     panelSearchPlaceholder: "Search scheduled tasks",
     filterAll: "All",
     filterActive: "Active",
     filterPaused: "Paused",
-    panelEmpty: "No scheduled tasks in this chat yet",
+    /** The panel's group headings: this chat's tasks, or, while it has none, suggestions under it. */
+    panelHere: "This chat",
+    panelHereNone: "Schedule something in this chat",
+    /** The same Agent's other tasks: those that open a new chat each time, or post into another one. */
+    panelOthers: (agent: string): string => `Other tasks of ${agent}`,
+    /** A task that posts into another chat whose title can't be read. */
+    targetOther: "Posts to another chat",
+    openChat: "Open the chat",
     panelNoMatch: "No matching scheduled tasks",
     /** The panel's "n of total" line while a search or a filter narrows the list. */
     panelMatchCount: (n: number, total: number): string => `${n} of ${total} scheduled tasks`,
@@ -3994,15 +4015,44 @@ export const en: Strings = {
     showAll: "Show all",
     /** The delete confirmation's line on what is lost. */
     deleteBody: "Its file is deleted and it won't fire again. This can't be undone.",
-    /** How a suggestion card's accessible name begins ("Use: Daily brief"): a press opens the AI dialog with its prompt. */
-    useSuggestion: "Use",
     /** The panel's body on the draft page, where no Session exists yet. */
     panelDraftEmpty: "Send the first message, then schedule tasks for this chat",
     /** Accessible name of a row's overflow menu (edit / delete). */
     rowActions: "More actions",
-    /** The human schedule line under a task's name (schedule-describe.ts). */
+    /** When a task or a calendar event runs, as a form asks it (components/ui/when-field.tsx). */
+    when: {
+      label: "When",
+      repeats: {
+        once: "Once",
+        daily: "Every day",
+        workdays: "Weekdays",
+        weekly: "Every week",
+        every: "At an interval",
+      },
+      at: "Date and time",
+      time: "Time",
+      days: "Days of the week",
+      count: "Interval",
+      unit: "Unit of the interval",
+      units: { m: "minutes", h: "hours", d: "days" },
+      first: "First run",
+      from: "Starts on",
+      until: "Ends on",
+      untilNone: "Never",
+      noNext: "It won’t run again with these settings",
+      problems: {
+        start: "Choose a date and a time.",
+        past: "This time has passed. Choose a later one.",
+        period: "Enter an interval of at least 5 minutes.",
+        end: "Choose an end after the first run.",
+      },
+    },
+    /** The human schedule line under a task's name (lib/schedule-when.ts). */
     human: {
       everyDay: (time: string): string => `Every day at ${time}`,
+      everyWorkday: (time: string): string => `Every weekday at ${time}`,
+      /** Several days of a week as one list, for `everyWeek`. */
+      weekdays: (names: string[]): string => new Intl.ListFormat("en-US").format(names),
       /** `weekday` is the locale's short weekday name (周一 / Monday). */
       everyWeek: (weekday: string, time: string): string => `Every ${weekday} at ${time}`,
       everyDays: (n: number, time: string): string => `Every ${n} days at ${time}`,
@@ -4046,7 +4096,7 @@ export const en: Strings = {
     suggestions: {
       dailyBrief: {
         name: "Daily brief",
-        hint: "Weekdays at 08:00",
+        hint: "Every weekday at 8:00 AM",
         description: "Yesterday's progress and today's to-dos, summarized",
         prompt:
           "Every weekday at 8:00 AM, give me a brief: yesterday's progress in this conversation and today's to-dos",
@@ -4055,7 +4105,7 @@ export const en: Strings = {
       },
       weeklyReview: {
         name: "Weekly review",
-        hint: "Fridays at 16:00",
+        hint: "Every Friday at 4:00 PM",
         description: "Turn the week's work into a status update",
         prompt: "Every Friday at 16:00, turn this week's work into a status update",
         agentPrompt: "Every Friday at 16:00, turn this week's work into a status update",
@@ -4079,7 +4129,7 @@ export const en: Strings = {
     injection: {
       enable: "Let the Agent manage schedules",
       enableHint:
-        "When off, the prompt no longer teaches the Agent about scheduled tasks. Configured tasks still run.",
+        "When off, the Agent isn't told how to create or change schedules. Those you have still run.",
       templateMissing:
         "The prompt template has no {{SCHEDULES}} placeholder, so the scheduled-tasks section never enters the context.",
       insertPlaceholder: "Insert the {{SCHEDULES}} placeholder",
@@ -4100,9 +4150,6 @@ export const en: Strings = {
   plugins: {
     /** A name with the machine it lives on, in a sentence or a control's name (never bracket syntax). */
     onMachine: (name: string, machine: string) => `${name} on ${machine}`,
-    /** The page banner over installed plugins that are behind, and its action. */
-    changesUpdatable: (updated: number): string => `Changes detected: ${updated} to update`,
-    updateNow: "Update now",
     builtin: "Built in",
     builtinHint:
       "Ships with this build, so installing it downloads nothing. Removing it keeps the built-in files.",
@@ -4117,8 +4164,6 @@ export const en: Strings = {
       n === 1
         ? "1 server module is waiting to be enabled"
         : `${n} server modules are waiting to be enabled`,
-    /** That notice's action: opens the Settings dialog's module requests page, where they are decided. */
-    moduleRequestsView: "View",
     /**
      * What an install did about the plugin's server module, after the install's own sentence
      * (`said`): enabled, asked of the admin, stopped by the admin, failed to start, or — on a
@@ -4130,17 +4175,27 @@ export const en: Strings = {
      */
     /** The market's list (2026-12-08): one action per row, the rest behind the header's overflow menu. */
     market: {
+      /** The page's groups, in their order. */
+      groups: {
+        updates: "Updates",
+        featured: "Featured",
+        offers: "Available",
+        installed: "Installed",
+        elsewhere: "Not for this machine",
+        later: "Just added",
+      },
+      updateAll: "Update all",
+      updateAgents: (n: number) => `Update ${n} on Agents`,
+      onlyOn: (on: string) => `Runs only on ${on}`,
+      installedOn: (names: string, count: number) =>
+        count > 3 ? `Installed on ${names} and ${count - 3} more` : `Installed on ${names}`,
+      installOnAnother: "Install on another Agent",
       showFrom: "Show plugins from",
       showIncompatible: (n: number) => `Show incompatible plugins (${n})`,
       hideIncompatible: "Hide incompatible plugins",
       installed: "Installed",
-      updatable: "update available",
       /** A row whose server module this build cannot fully run; the reason is in its detail. */
       cannotRunHere: "not fully supported by this build",
-      /** The one notice line under the header: its parts, joined by " · ". */
-      noticeUpgradable: (n: number) => `${n} can be updated`,
-      noticeUnsatisfied: (n: number) => `${n} cannot run fully on this version`,
-      noticeUpgrade: "Update",
       installNamed: (title: string) => `Install ${title}`,
       openNamed: (title: string) => `Open ${title}`,
       openAppWith: (agent: string) => `Open its app with ${agent}`,
@@ -4414,6 +4469,9 @@ export const en: Strings = {
         reasonUpdate: (from: string, to: string) => `Update ${from} → ${to}`,
         selectMode: "Batch download",
         exitSelectMode: "Done selecting",
+        select: "Select",
+        selected: "Selected",
+        selectNamed: (title: string) => `Select ${title}`,
         selectedCount: (count: number) => `${count} selected`,
         selectAllDownloadable: (count: number) => `Select all downloadable (${count})`,
         clearSelection: "Clear",
@@ -4504,6 +4562,8 @@ export const en: Strings = {
       `Cancelled updating ${name}; it is still ${version}.`,
     packageUpdated: (name: string, version: string) =>
       `Updated ${name} to v${version} in the plugin library`,
+    moreFor: (title: string) => `More actions for ${title}`,
+    updateVersions: (from: string, to: string) => `v${from} → v${to}`,
     updatePackageTo: (version: string) => `Update to v${version}`,
     applyConfirmInstall: (name: string) => `Install ${name}`,
     applyConfirmRemove: (name: string) => `Remove ${name} from this Project`,
@@ -4531,7 +4591,6 @@ export const en: Strings = {
     /** A manage-installs row whose machine has not answered yet: its button waits for it. */
     waitingFor: (machine: string) => `Waiting for ${machine} to answer`,
     backToMarket: "Back to Plugins",
-    cardMenu: (title) => `Actions for ${title}`,
     details: "Details",
     options: "Options",
     pageDesc:
@@ -4592,6 +4651,10 @@ export const en: Strings = {
           : ` (incl. ${n} Agents on machines out of reach, as last seen)`,
     },
     noMatch: "No plugin matches that.",
+    noMatchUnread: (count: number) =>
+      count === 1
+        ? "No plugin matches that. One plugin source couldn't be read, and it may be there."
+        : `No plugin matches that. ${count} plugin sources couldn't be read, and it may be there.`,
     /** The search matched nothing in the tab on show, but matches plugins in other tabs. */
     noMatchHere: (n: number) =>
       n === 1
@@ -4600,10 +4663,6 @@ export const en: Strings = {
     showAllResults: "Show all results",
     /** A plugin the market's curation selects: the carousel's eyebrow and a card's tag. */
     selected: "Featured",
-    /** The cards / list switch: its name, and each icon button's name and hover words. */
-    layoutLabel: "Plugin layout",
-    cardsLayout: "Card view",
-    listLayout: "List view",
     /** The first tab of the market: every plugin, whatever the grouping. */
     tabAll: "All",
     /** The sort select: its accessible name and its options. */
@@ -4684,9 +4743,7 @@ export const en: Strings = {
     /** The detail line naming the directory a link points at. */
     linkedDirectory: "Linked directory",
     /** The detail dialog's export (any member) and delete (admin, a package installed on the server). */
-    exportPlugin: "Export",
-    exportPluginHint:
-      "Download the plugin's package as a zip, which another server imports as it is with Import plugin",
+    exportPlugin: "Export as zip",
     deletePlugin: "Delete",
     deleteConfirmTitle: (name: string) => `Delete ${name} from the server`,
     deleteConfirmBody: (name: string) =>
@@ -4745,7 +4802,7 @@ export const en: Strings = {
         `Find the PenguinHarness plugin described here and install it on this server: ${source}`,
     },
     importPromptTail: (projectId: string) =>
-      `A PenguinHarness plugin is an npm package: its package.json (npm's fields: name, version, description), its \`src/index.ts\`, whose decorator declares what the plugin carries — its card, its \`skills/<name>/SKILL.md\`, its MCP servers — and the \`ifaces.json\` its build writes from that, which is what the server reads. Whatever the source, before installing anything, read its package.json, its src/index.ts and every script it ships, and say what it does and what it would run; if anything looks unsafe, stop and tell me. If the source already is such a package — on npm, at an https link to a git repository or a tarball, or in a local folder (built first: \`npm install && npm run build\`) — install it with \`penguin plugin install <npm name, https link or folder> --project-id ${projectId}\`. If it is anything else — a folder or a file inside a GitHub repository, a Codex (\`.codex-plugin\`) or Claude Code (\`.claude-plugin\`) plugin, a skills repository — read the \`plugin-porting\` skill and follow it: fetch the source at a pinned commit, build the package in a scratch folder, review it, then install that folder the same way. The plugin's MCP servers (a \`.mcp.json\` or an \`mcpServers\` map) are part of it: carry them as the module's \`mcpServers\` entries, never with a secret value in the package. Report the installed name and version, the skills and MCP servers it carries, the vault keys I must set for those servers, and what you left out.`,
+      `A PenguinHarness plugin is an npm package: its package.json (npm's fields: name, version, description), its \`src/index.ts\`, whose decorator declares what the plugin carries — its card, its \`skills/<name>/SKILL.md\`, its MCP servers — and the \`ifaces.json\` its build writes from that, which is what the server reads. Whatever the source, before installing anything, read its package.json, its src/index.ts and every script it ships, and say what it does and what it would run; if anything looks unsafe, stop and tell me. If the source already is such a package — on npm, at an https link to a git repository or a tarball, or in a local folder (built first: \`npm install && npm run build\`) — install it with \`penguin plugin install <npm name, https link or folder> --project-id ${projectId}\`. If it is anything else — a folder or a file inside a GitHub repository, a Codex (\`.codex-plugin\`) or Claude Code (\`.claude-plugin\`) plugin, a skills repository — read the \`plugin-porting\` skill and follow it: fetch the source at a pinned commit, build the package in a scratch folder, review it, then install that folder the same way. The plugin's MCP servers (a \`.mcp.json\` or an \`mcpServers\` map) are part of it: carry them as the module's \`mcpServers\` entries, never with a secret value in the package. Report the installed name and version, the skills and MCP servers it carries, the keys I must set under the Agent's Keys for those servers, and what you left out.`,
     importUploadDesc:
       "A zip, or a .tgz as npm packs it: package.json at its root or in one top-level folder; exclude node_modules.",
     importUploadAction: "Choose a zip or .tgz file",
@@ -4786,12 +4843,6 @@ export const en: Strings = {
     replaceBody: (name: string, installed: string, incoming: string) =>
       `${name} ${installed} is installed on the server; the package imported is ${incoming}. Replacing it moves every Project to that version.`,
     replaceAction: "Replace",
-    usedByAgents: (n: number): string =>
-      n === 0 ? "Not used yet" : n === 1 ? "Used by 1 Agent" : `Used by ${n} Agents`,
-    marketAgentInstalls: (n: number): string => `Installed on ${n} ${n === 1 ? "Agent" : "Agents"}`,
-    marketServerInstalled: "Installed on server",
-    /** The install action of a plugin installed somewhere: it opens the install flow to change where. */
-    manageInstall: "Manage install",
     /** The Files tab of a plugin whose listing came back empty. */
     detailFilesEmpty: "This plugin has no files to show",
     /** The preview of a listed file whose text did not come back. */
@@ -4812,8 +4863,6 @@ export const en: Strings = {
     noQuickAction: "This plugin has no quick-start example.",
     packageUpdateBody: (name: string, from: string, to: string) =>
       `Update ${name} in the plugin library from v${from} to v${to}. You can then update the Agents that use it.`,
-    /** The market explains quick start using the selected Agent’s installation. */
-    quickStartHint: "Open an example draft in a new chat with the current Agent.",
     quickStartInstallTitle: (plugin: string, agent: string) =>
       `Install ${plugin} on ${agent} to quick-start?`,
     quickStartAfterInstall: "Install this plugin before using Quick start.",
@@ -4843,9 +4892,10 @@ export const en: Strings = {
       `Its MCP server ${server} runs ${command} on ${machine ?? "this server"} whenever a session of the Agent starts.`,
     setUp: "Set up",
     setUpTitle: (plugin: string, agent: string): string => `Set up ${plugin} on ${agent}`,
-    setUpDesc: "The values go into the Agent's vault; its MCP servers read them when they connect.",
+    setUpDesc:
+      "The values are kept as the Agent's keys; its MCP servers read them when they connect.",
     setUpKeySet: "Set",
-    setUpKeySetHint: "Already in the vault: the MCP server receives this value",
+    setUpKeySetHint: "Already set: the MCP server receives this value",
     setUpHelpLink: "Where to get it",
     updatePartMcp: "MCP server",
     updatePartReplaced: "Replaced",
@@ -4881,7 +4931,7 @@ export const en: Strings = {
       workbenches:
         "Only the Project owner can change Enable workbenches and each workbench's switch.",
     },
-    openMarket: "Open the Plugins page",
+    addFromMarket: "Add from the plugin market",
     /** The Plugins sub-page's two sections. */
     installedSection: "Installed",
     availableSection: "Available",
@@ -5676,8 +5726,62 @@ Example: Optimize the current app's interface so complete beginners with no tech
     approvalPolicyReason: ["Confirmation required by command-policy rule ", ""] as [string, string],
     approvalPolicyReasonHint:
       "This rule of the Project's command policy asks a person every time, whatever the approval mode. Change it on the security page of the Project settings.",
-    /** Over the buttons of the approval card: a path leads out of the Session's workspace, and where to. */
+    /**
+     * The question over the approval card. `file`: before and after the file's name; `ends`: a call that
+     * stops the work it names; `other`: a plugin's or an MCP server's tool, by its name.
+     */
+    approvalAsk: {
+      tool: {
+        read_file: "Read this file?",
+        write_file: "Write this file?",
+        edit_file: "Edit this file?",
+        exec_command: "Run this command?",
+        input_command: "Follow up on this running command?",
+        run_subagent: "Start a subagent?",
+        input_subagent: "Send this subagent a message?",
+      } as Record<string, string>,
+      file: {
+        read_file: ["Read ", "?"],
+        write_file: ["Write ", "?"],
+        edit_file: ["Edit ", "?"],
+      } as Record<string, [string, string]>,
+      ends: {
+        input_command: "End this running command?",
+        input_subagent: "Stop this subagent?",
+      } as Record<string, string>,
+      other: (name: string) => `Use “${name}”?`,
+    },
+    /** The built-in tools' arguments on the approval card, by their own names. */
+    approvalArguments: {
+      file_path: "Path",
+      content: "Content",
+      old_string: "Text",
+      new_string: "Becomes",
+      replace_all: "Replace every match",
+      offset: "From line",
+      limit: "Lines to read",
+      cmd: "Command",
+      command: "Command",
+      workdir: "Runs in",
+      yield_time_ms: "Waits at most (ms)",
+      run_in_background: "In the background",
+      process_id: "Process",
+      chars: "Input",
+      kill: "End the process",
+      prompt: "Task",
+      agent_id: "Agent",
+      model_id: "Model",
+      provider: "Provider",
+      thinking_level: "Thinking level",
+      subagent_id: "Subagent",
+      abort: "Stop it",
+    } as Record<string, string>,
+    /** What such an argument says where it is yes or no. */
+    approvalAnswers: { true: "Yes", false: "No" } as Record<string, string>,
+    /** Under the question: a path leads out of the Session's workspace, and where to. */
     approvalOutside: (path: string) => `Outside the workspace: ${path}`,
+    /** The same where that is the path the card shows already. */
+    approvalOutsideNamed: "This path is outside the workspace",
     /** The same for a path that has come to lead there since the person allowed the call. */
     approvalMoved: (path: string) =>
       `Asked again: this path now leads outside the workspace, to ${path}`,
@@ -5685,13 +5789,15 @@ Example: Optimize the current app's interface so complete beginners with no tech
     approvalRepeated: (names: string) =>
       `Unusual: given more than once, only the last counts: ${names}`,
     /** Before the model's own description of a waiting call: its word, not what runs. */
-    approvalSaid: "The agent says:",
-    /** The line over the buttons when characters of the call are drawn as marks. */
+    approvalSaid: "The agent says: ",
+    /** Under the question, when characters of the call are drawn as marks. */
     approvalHidden: (count: number) =>
       count === 1
         ? "1 character here would not be seen. It is shown as a mark."
         : `${count} characters here would not be seen. They are shown as marks.`,
     approvalStart: "Starts above",
+    /** The same where the card warns of something there. */
+    approvalStartWarns: "Warning above",
     approvalNoArguments: "Called without arguments",
     /** The name of the arguments when they are no JSON object, shown as they were sent. */
     approvalRaw: "arguments, as sent",
@@ -5719,13 +5825,13 @@ Example: Optimize the current app's interface so complete beginners with no tech
       if (item?.errorCode === "max_turns") return "Stopped: reached the maximum turns per task";
       const cause =
         item?.errorCode === "user_abort"
-          ? "you stopped this run"
+          ? "You stopped this run"
           : item?.errorCode === "backoff_interrupted"
-            ? "stopped while waiting to retry"
+            ? "You stopped this run while it waited to retry"
             : item?.errorCode === "compaction_interrupted"
-              ? "stopped during compaction"
+              ? "This run stopped during compaction"
               : item?.errorCode === "server_shutdown"
-                ? "PenguinHarness was closed or restarted"
+                ? "This run stopped: PenguinHarness was closed or restarted"
                 : item?.errorCode === undefined
                   ? (item?.reason ?? "")
                   : "";
@@ -5733,15 +5839,13 @@ Example: Optimize the current app's interface so complete beginners with no tech
       const text = cause
         ? `${cause}${item?.errorMessage ? `: ${item.errorMessage}` : ""}`
         : (item?.errorMessage ?? "");
-      return `Interrupted${text ? `: ${text}` : ""}`;
+      return cause && item?.errorCode !== undefined ? text : `Stopped${text ? `: ${text}` : ""}`;
     },
     requestRetry: {
       waiting: (what, seconds, n, asks) =>
-        `${what}. ${asks}Attempt ${n} starts in ${waitOf(seconds)}.`,
-      trying: (what, n) => `${what}. Attempt ${n} is running.`,
-      retried: (what, n) => `${what}. It was sent again, as attempt ${n}.`,
-      titleRetrying: "Retrying",
-      titleRetried: "Retried",
+        `${what}. ${asks}Trying again in ${waitOf(seconds)} (attempt ${n})`,
+      trying: (what, n) => `${what}. Trying again (attempt ${n})`,
+      retried: (what, n) => `${what}. Sent again (attempt ${n})`,
       why: (cause: string, status: number | null) =>
         status === null ? cause : `${cause} (HTTP ${status})`,
       cause: (kind: string | undefined): string | null =>
@@ -6771,8 +6875,9 @@ Example: Optimize the current app's interface so complete beginners with no tech
       "Text, images and files travel in both directions. A voice message arrives as WeChat's own transcription of it; a recording WeChat could not transcribe cannot be read.",
     /** Scan-to-connect: the button, and the states it moves through. */
     scanStart: "Connect by scanning",
-    /** The same control once a binding exists: scanning again replaces the stored credential. */
-    scanRescan: "Scan again",
+    /** The same control once a binding exists: scanning again replaces the stored credential and
+     *  turns the bot on, unless another channel holds the connection. */
+    scanRescan: "Scan again to connect",
     scanStarting: "Generating the code…",
     scanQrLabel: "WeChat bot authorization QR code",
     scanWaiting: "Waiting for the code to be scanned in WeChat…",
@@ -7225,6 +7330,10 @@ Example: Optimize the current app's interface so complete beginners with no tech
     range30d: "Last 30 days",
     range90d: "Last 90 days",
     rangeCustom: "Custom",
+    spanHour: "1 hour",
+    spanDay: "24 hours",
+    spanDays: (n: number): string => `${n} days`,
+    spanChosen: (n: number): string => (n === 1 ? "1 day" : `${n} days`),
     successRate: "Success rate",
     todayCost: "Today",
     hourBefore: "the hour before",
@@ -7656,8 +7765,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
       stepCeoBody:
         "Open the CEO's desk session, confirm the mission and let it propose the structure and the first tickets.",
       stepHireTitle: "Hire employees",
-      stepHireBody:
-        "On the org chart, hire subordinates for the CEO: an existing Agent or a new one, with a title and a budget.",
+      stepHireBody: "On the org chart, give a new employee a name, or pick an existing Agent.",
       stepScheduleTitle: "Schedule the work",
       stepScheduleBody:
         "On the calendar, give employees their rounds: when one is due, its prompt goes to the employee's desk session.",
@@ -7685,39 +7793,38 @@ Example: Optimize the current app's interface so complete beginners with no tech
       empty: "The chart is empty",
       nodeMenu: "Employee actions",
       hire: "Hire a subordinate",
-      setBudget: "Set budget",
-      changeReportsTo: "Change reporting line",
-      nameAndAvatar: "Name and avatar",
-      profileTitle: (name: string) => `Name and avatar — ${name}`,
+      /** The page's own button: a hire for the company, whoever it reports to. */
+      hireEmployee: "Hire an employee",
+      hireAction: "Hire",
+      /** Under the chart while the CEO is alone. */
+      onlyCeo: "Only the CEO so far.",
+      hireFirst: "Hire the first employee",
+      /** A person's details: the tickets in progress. */
+      workingOn: "Working on",
+      /** On a person's box, from the warning ratio on: how much of the budget is spent. */
+      budgetUsed: (percent: string): string => `Budget ${percent}`,
+      editTitle: (name: string): string => `Edit ${name}`,
       employeeName: "Name",
       employeeNameHint: (agentId: string) =>
         `What people call this employee here, in any language; it works after @ like the id (${agentId}). Two employees with the same name are shown with their ids noted. Empty: the Agent's own name.`,
-      employeeNameHireHint:
-        "What people call this employee here, in any language — it works after @ like the id. Empty: the Agent's own name.",
       renewDesk: "New desk session",
       leave: "Leave the organization",
-      setThinkingLevel: "Set thinking level",
       agentMissing: "Agent deleted",
       ceoMissing: (ceoId: string): string =>
         `The CEO's Agent was deleted, so the organization cannot run: create an Agent with the id ${ceoId} again to restore it.`,
-      invalidEntry: "This entry is invalid",
-      workspaceTail: "Workspace",
       /** Hire dialog. */
       hireTitle: (manager: string): string => `Hire a subordinate for ${manager}`,
       hireSource: "Source",
-      hireExisting: "Pick an existing Agent",
-      hireNew: "Create a new Agent",
+      hireExisting: "Existing Agent",
+      hireNew: "New employee",
+      hireNameRequired: "Give the new employee a name.",
       agent: "Agent",
-      pickAgent: "Pick an Agent…",
       noAgentsLeft: "No Agent in this Project is left to hire",
       agentSearch: "Search Agents",
       agentNoMatch: "No Agent matches",
       agentId: "Agent id",
       agentIdHint:
         "2–64 characters: a lowercase letter, then lowercase letters, digits or underscores",
-      agentName: "Name",
-      agentNameHint: "Leave empty to use the Agent id",
-      agentDescription: "Description",
       plugins: "Plugins",
       pluginsHint:
         "agent-company (the organization procedures) and agent-development (development skills) are installed by default",
@@ -7725,9 +7832,10 @@ Example: Optimize the current app's interface so complete beginners with no tech
       pluginsPicked: (n: number): string => `${n} plugin${n === 1 ? "" : "s"} picked`,
       pluginsEmpty: "The plugin library has nothing to install",
       employeeTitle: "Title",
-      employeeTitlePlaceholder: "e.g. Docs engineer",
+      defaultTitle: "Employee",
       duties: "Duties",
       dutiesHint: "Written into the chart; the employee reads it at every work run",
+      dutiesEmpty: "Left empty, they work by their title alone",
       workspace: "Workspace",
       workspaceHint:
         "A sub-directory of the shared workspace (`.` for all of it), or an absolute path that already exists",
@@ -7736,9 +7844,9 @@ Example: Optimize the current app's interface so complete beginners with no tech
         "A monthly cap, leave empty for unbounded; counts the employee plus every subordinate",
       hireStdioQuestion: (name: string): string => `Hire ${name}?`,
       hired: (name: string): string => `Hired ${name}`,
+      hiredWithoutLevel: (name: string, reason: string): string =>
+        `Hired ${name}, but the thinking level was not saved: ${reason}`,
       /** Budget / reporting line / desk renewal / leave dialogs. */
-      budgetTitle: (name: string): string => `Set the budget of ${name}`,
-      reportsToTitle: (name: string): string => `Change who ${name} reports to`,
       reportsToCycle: "Cannot report to itself or to one of its own subordinates",
       renewDeskTitle: (name: string): string => `A new desk session for ${name}`,
       renewDeskExplain:
@@ -7747,8 +7855,6 @@ Example: Optimize the current app's interface so complete beginners with no tech
         "Invalid workspace: it must be a sub-directory of the shared workspace, or an absolute path that already exists.",
       /** Under an empty required field, after Hire or Renew: what to put there. */
       agentRequired: "Choose the Agent to hire.",
-      agentIdRequired: "Enter an id for the new Agent, such as docs_writer.",
-      titleRequired: "Enter the position's title, such as Technical writer.",
       workspaceRequired: "Enter a workspace; for the shared workspace itself, enter a dot (.).",
       renewed: "Moved to a new desk session",
       leaveConfirm: (name: string): string =>
@@ -7756,27 +7862,17 @@ Example: Optimize the current app's interface so complete beginners with no tech
       left: (name: string): string => `${name} has left`,
       saved: "Chart updated",
       /** The page: the canvas and its zoom control, the legend, counts, a failed refresh, the detached row. */
-      canvas: "Org chart canvas",
-      zoom: "Zoom",
-      zoomIn: "Zoom in",
-      zoomOut: "Zoom out",
-      zoomFit: "Fit to window",
-      legend: "State legend",
-      employeeCount: (n: number): string => `${n} employee${n === 1 ? "" : "s"}`,
       spend: "This period's spend",
       detached: "Manager not in the chart",
       detachedNotice: (n: number): string =>
-        `${n} employee${n === 1 ? "" : "s"} cannot reach the CEO along the reporting line: the manager left the organization, or the line loops. Use "Change reporting line" to reattach them.`,
-      /** Hire and edit dialogs: the two sections, the current value, and the field hints. */
-      hireAgentSection: "Agent",
-      hirePositionSection: "Position",
+        `${n} employee${n === 1 ? "" : "s"} cannot reach the CEO along the reporting line: the manager left the organization, or the line loops. Edit them and pick a manager.`,
+      /** Hire and edit dialogs: the field hints. */
       agentHint: "Only Agents of this Project not yet in the organization",
       clearBudget: "Set unbounded",
-      currentValue: (value: string): string => `Current: ${value}`,
       manager: "Manager",
+      chooseManager: "Choose a manager",
       reportsToHint:
         "Only employees outside its own subtree are listed; its subordinates move along with it",
-      thinkingLevelTitle: (name: string): string => `Set ${name}'s thinking level`,
       thinkingLevelInfo:
         "Written to the employee's Agent config, the same setting as this Agent's in development mode. The desk session uses it from its next model context and new ticket sessions open on it; a level picked inside the desk session pins only that session.",
       thinkingLevelDefault: (level: string): string => `Project default (${level})`,
@@ -7798,20 +7894,14 @@ Example: Optimize the current app's interface so complete beginners with no tech
       createTitle: "New calendar event",
       editTitle: (title: string): string => `Edit “${title}”`,
       employee: "Employee",
-      name: "File name",
-      nameHint: "The file name (without .toml); fixed once created",
-      prompt: "Prompt",
+      name: "File",
+      titlePlaceholder: "For example: Morning tide check",
+      prompt: "What to do",
       enabled: "Enabled",
-      startAt: "Start",
-      endAt: "End",
-      period: "Period",
-      periodHint: "30m / 12h / 7d, empty for a one-off; 5m at the shortest",
       /** The editor's checks on Save, each with its fix (the kit's Forms pattern). */
       errEmployee: "Choose the employee the event belongs to.",
-      errName: "Use letters, digits, _ or -, starting with a letter or digit (up to 64).",
+      errTitle: "Give the event a name.",
       errPrompt: "Enter what the employee should do at this time.",
-      errStart: "Pick when the event starts.",
-      errPeriod: "Use a number with m, h or d, at least 5m: 30m, 12h or 7d.",
       delete: "Delete event",
       deleteConfirm: (name: string): string => `Delete event “${name}”?`,
       outcome: "Outcome",
@@ -7823,7 +7913,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
       invalidFiles: "Calendar files that failed to parse",
       empty: "No events yet",
       emptyHint:
-        "Calendar events drive employees' desk sessions to check the board and push tickets on time; use New event, top right, to schedule one for an employee.",
+        "At an event’s time the employee starts work by itself, such as checking the board every morning.",
       moreEvents: (n: number): string => `${n} more`,
       /** The month cell's "+N more" is a button: its accessible name, and the day panel it opens. */
       moreEventsExpand: (n: number): string => `${n} more, expand`,
@@ -7835,8 +7925,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
       openDay: "Open the day",
       weekdays: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] as readonly string[],
       allDay: "All day",
-      promptHint:
-        "What the employee should sweep at this moment, e.g. check the board, push its tickets, report in a channel",
+      promptHint: "For example: check the board, push your tickets, report in the channel",
       monthTitle: (year: number, month: number): string =>
         `${
           [
@@ -7854,29 +7943,9 @@ Example: Optimize the current app's interface so complete beginners with no tech
             "December",
           ][month - 1] ?? month
         } ${year}`,
-      /** How an event recurs, for the legend: the period read as a cadence with the time of day. */
-      cadence: {
-        once: "One-off",
-        minutes: (n: number): string => `Every ${n} min`,
-        hours: (n: number): string => `Every ${n} h`,
-        daily: (time: string): string => `Daily ${time}`,
-        days: (n: number, time: string): string => `Every ${n} days ${time}`,
-        weekly: (time: string): string => `Weekly ${time}`,
-        weeks: (n: number, time: string): string => `Every ${n} weeks ${time}`,
-        invalid: "Invalid period",
-      },
-      /** A legend entry: the event and its schedule, and what parts two entries. */
-      legendEntry: (title: string, cadence: string): string =>
-        `${title} (${cadence.toLowerCase()})`,
-      legendSeparator: ", ",
-      legendEmpty: "No events yet",
-      legendFilter: (name: string): string => `Show only ${name}'s events`,
       createAt: (label: string): string => `New event at ${label}`,
       /** The "×" that puts the empty-calendar note away for good (the same sentence stays in the page's "?"). */
       dismissHint: "Got it",
-      /** Behind the start time's "?": why two employees should not share one minute. */
-      staggerHint:
-        "Stagger the rota: give every employee its own minute; desks that fire together compete for the same budget and tickets.",
       /** Heads the advisory lines a calendar write answers with (the lines themselves come from the server, in English). */
       warningsPrefix: "Rota notice",
     },
@@ -7889,15 +7958,28 @@ Example: Optimize the current app's interface so complete beginners with no tech
         done: "Done",
         rejected: "Rejected",
       } as Record<string, string>,
-      blockedOnly: "Blocked only",
+      show: "Which tickets to show",
+      shows: {
+        all: "All",
+        blocked: "Blocked",
+        overdue: "Overdue",
+        mine: "Waiting for you",
+      } as Record<string, string>,
+      noneShown: {
+        all: "No tickets",
+        blocked: "No blocked tickets",
+        overdue: "No overdue tickets",
+        mine: "No tickets wait for you",
+      } as Record<string, string>,
+      waitsOn: (name: string): string => `Waiting on ${name}`,
+      waitsForYou: "Waiting for you",
+      daysLate: (n: number): string => `${n} ${n === 1 ? "day" : "days"} late`,
       create: "New ticket",
       createTitle: "New ticket",
       empty: "No tickets yet",
-      emptyHint:
-        "Use New ticket, top right, to create one and name an owner; the owner's desk session starts work on it.",
-      /** The "×" that puts the empty-board note away for good (the same sentence stays in the page's "?"). */
-      dismissHint: "Got it",
-      columnEmpty: "Empty",
+      emptyHint: "A ticket gives one employee one thing to get done, and says what counts as done.",
+      /** The end of a long closed column: shows the rest of it. */
+      allClosed: (n: number): string => `All ${n}`,
       /** The create form's check on Create. */
       errTitle: "Enter a title for the ticket.",
       ticketTitle: "Title",
@@ -7927,8 +8009,6 @@ Example: Optimize the current app's interface so complete beginners with no tech
       blocked: "Blocked",
       blockedReason: "Blocked reason",
       blockedBy: "Waiting on",
-      blockedTooltip: (reason: string, by: string): string =>
-        `Blocked: ${reason} (waiting on ${by})`,
       unblock: "Unblock",
       unblockConfirm: (title: string): string => `Unblock "${title}"?`,
       block: "Mark blocked",
@@ -7942,15 +8022,22 @@ Example: Optimize the current app's interface so complete beginners with no tech
       addProgress: "Add progress",
       progressPlaceholder: "One line on what moved…",
       children: "Child tickets",
-      childrenEmpty: "No child tickets",
       cost: "This ticket's cost",
       rolledUpCost: "Total cost",
       parentLine: (title: string): string => `Parent ticket: ${title}`,
-      moveTitle: "Move ticket",
-      moveConfirm: (title: string, column: string): string => `Move "${title}" to "${column}"?`,
+      movedTo: (title: string, column: string): string => `“${title}” moved to ${column}`,
+      /** After an undo that came too late for somebody. */
+      undoneRunning: (title: string): string =>
+        `Undone, but a session is already working on “${title}”`,
+      undoneTold: (names: string[]): string =>
+        `Undone, but ${names.join(", ")} already read of the move`,
+      rejectTitle: (title: string): string => `Reject “${title}”?`,
+      reject: "Reject",
+      open: "Open",
+      /** The opened ticket's column, a choice that moves it. */
+      columnLabel: "Column",
       rejectReason: "Rejection reason",
       rejectReasonHint: "One line on why, recorded under the ticket's result",
-      moved: "Ticket moved",
       invalid:
         "This ticket is invalid: its status disagrees with its column, or its id is duplicated",
       invalidFiles: "Ticket files that failed to parse",
@@ -7959,15 +8046,11 @@ Example: Optimize the current app's interface so complete beginners with no tech
       created: "Ticket created",
       detail: "Ticket detail",
       back: "Back",
-      dragHint: "Drag to another column to move it",
       searchPlaceholder: "Search title or id",
       /** A search or the blocked filter matching nothing on the whole board, and the way back. */
       noMatchFor: (query: string): string => `No tickets match “${query}”`,
-      noBlocked: "No blocked tickets",
       clearSearch: "Clear search",
       showAll: "Show all tickets",
-      searchNoMatch: "No matching tickets",
-      dropHere: "Drop here",
       boardLabel: "Ticket board",
       overdue: "Overdue",
       summary: "Details",
@@ -7995,8 +8078,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
       noGoal: "No goal yet",
       noAcceptance: "No acceptance criteria yet",
       noResult: "No result yet",
-      moveTo: "Move to…",
-      move: "Move",
+      moveTo: "Move to",
       copyId: "Copy ticket id",
       invalidTickets: "Invalid tickets",
     },
@@ -8235,7 +8317,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     usage: "Couldn't load the costs",
     machines: "Couldn't load the machines",
     dictation: "Couldn't load the dictation settings",
-    vault: "Couldn't load the vault",
+    vault: "Couldn't load the keys",
     memory: "Couldn't load the memory",
     memoryScope: "Couldn't load this group of memories",
     schedules: "Couldn't load the scheduled tasks",
@@ -8475,6 +8557,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
         "This agent is still an employee of an organization: make it leave in company mode, then delete it.",
       agent_folder_busy:
         "Another program has a file in this agent's folder open, so the folder could not be moved and nothing was deleted. Close that program and try again.",
+      ticket_changed: "The ticket has changed since it was moved, so the move stays.",
       ticket_not_found: "That ticket no longer exists.",
       ticket_invalid: "This ticket file needs repair; it accepts no changes until then.",
       ticket_session_failed: "The ticket session could not be started.",

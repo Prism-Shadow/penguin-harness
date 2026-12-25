@@ -26,7 +26,7 @@
  * The owner's tab ends with Try it (api-try-panel.tsx): one real API run on the owner's sign-in,
  * its stream shown as a program would receive it.
  */
-import { Fragment, useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { KeyboardEvent, ReactNode } from "react";
 import type {
   AgentApiKeyInfo,
@@ -41,59 +41,39 @@ import {
   AlertDescription,
   AlertTitle,
   Button,
-  Card,
-  CardAction,
-  CardContent,
-  CardHeader,
-  CardTitle,
   CodeBlock,
   CodeBlockActions,
   CodeBlockContent,
   CodeBlockCopyButton,
-  CodeBlockHeader,
   CodeBlockLine,
-  CodeBlockTitle,
   CopyButton,
-  DescriptionList,
-  DescriptionListDetails,
-  DescriptionListItem,
-  DescriptionListTerm,
-  Empty,
-  EmptyDescription,
-  EmptyHeader,
   Field,
-  FieldDescription,
   FieldError,
-  FieldGroup,
   FieldLabel,
-  FieldLegend,
-  FieldSeparator,
-  FieldSet,
+  InsetGroup,
+  InsetGroupLabel,
   Input,
   Item,
   ItemActions,
   ItemContent,
-  ItemGroup,
-  ItemMedia,
-  ItemSeparator,
+  ItemDescription,
   ItemTitle,
-  MetaLine,
-  MetaLineItem,
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
   Spinner,
   useFieldReturnFocus,
   useHighlightedCode,
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
 } from "@prismshadow/penguin-kit";
-import { BookOpenIcon, KeyRoundIcon, PlusIcon, TriangleAlertIcon } from "lucide-react";
+import { PlusIcon, TriangleAlertIcon } from "lucide-react";
+import { KeyRoundIcon } from "kubai-icons-react/line";
 import { useUnsavedChanges } from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
 import {
   formatDateTime,
   S,
+  useLocale,
   useAgentLocation,
   useMachineInfo,
   toastApiError,
@@ -104,23 +84,28 @@ import {
   deleteEntry,
 } from "@prismshadow/penguin-web/internal";
 import { APPROVAL_MODES } from "@prismshadow/penguin-web/internal-hub";
+import {
+  SettingsBlock,
+  SettingsCard,
+  SettingsRow,
+  ChoiceSelect,
+  SettingsSwitchRow,
+} from "@prismshadow/penguin-library-setting/web/settings-kit";
 import { ApiSessionSettings, ApiConcurrencySettings } from "./api-session-settings";
 import { ApiTryPanel } from "./api-try-panel";
-import { ConfirmDialog, Loading, SwitchRow, Tip } from "./kit-parts";
+import { ConfirmDialog, Loading, Tip } from "./kit-parts";
+import { memoryDate } from "./memory-date";
 import { useAgentListReload } from "./use-agent-list-reload";
 export const AGENT_API_DOCS_URL = "https://penguin.ooo/docs/agent-api";
 
-/** One example, highlighted, with its language as the title and a copy button. */
+/** One example, highlighted, with a copy button; the tab over it names its language. */
 function ExampleCode({ code, language }: { code: string; language: string }) {
   const lines = useHighlightedCode(code, language);
   return (
     <CodeBlock data-language={language}>
-      <CodeBlockHeader>
-        <CodeBlockTitle>{language}</CodeBlockTitle>
-        <CodeBlockActions>
-          <CodeBlockCopyButton value={code} />
-        </CodeBlockActions>
-      </CodeBlockHeader>
+      <CodeBlockActions>
+        <CodeBlockCopyButton value={code} />
+      </CodeBlockActions>
       <CodeBlockContent>
         {lines.map((line, index) => (
           <CodeBlockLine key={index}>{line}</CodeBlockLine>
@@ -318,18 +303,14 @@ export function DeleteKeyConfirm({
   );
 }
 
-/** One value a program needs, in mono with its copy button. */
-function ConnectionItem({ label, value }: { label: string; value: string }) {
+/** One value a program needs, with its copy button. */
+function ConnectionRow({ label, value }: { label: string; value: string }) {
   return (
-    <DescriptionListItem>
-      <DescriptionListTerm>{label}</DescriptionListTerm>
-      <DescriptionListDetails className="flex items-start gap-1">
-        <span className="min-w-0 flex-1 font-mono break-all">{value}</span>
-        <Tip label={S.agent.apiCopy(label)}>
-          <CopyButton value={value} size="icon-xs" aria-label={S.agent.apiCopy(label)} />
-        </Tip>
-      </DescriptionListDetails>
-    </DescriptionListItem>
+    <SettingsRow label={label} description={<span className="font-mono break-all">{value}</span>}>
+      <Tip label={S.agent.apiCopy(label)}>
+        <CopyButton value={value} size="icon-sm" aria-label={S.agent.apiCopy(label)} />
+      </Tip>
+    </SettingsRow>
   );
 }
 
@@ -357,16 +338,37 @@ export function OneTimeKey({ secret, onDone }: { secret: string; onDone: () => v
   );
 }
 
+/** What happened to a key and on which day; the exact time is its hint. */
+function KeyDay({
+  at,
+  say,
+  locale,
+}: {
+  at: string;
+  say: (day: string) => string;
+  locale: "zh" | "en";
+}) {
+  return (
+    <Tip label={formatDateTime(at)}>
+      <time dateTime={at} className="whitespace-nowrap">
+        {say(memoryDate({ modifiedAt: at }, locale) ?? at)}
+      </time>
+    </Tip>
+  );
+}
+
 /**
  * One key: its name, and under it the prefix it is told apart by, when it was made and when
  * it was last used. The owner's row ends in its menu, which holds Delete.
  */
 function KeyRow({
   record,
+  locale,
   canDelete,
   onDelete,
 }: {
   record: AgentApiKeyInfo;
+  locale: "zh" | "en";
   canDelete: boolean;
   onDelete: (record: AgentApiKeyInfo) => void;
 }) {
@@ -377,34 +379,19 @@ function KeyRow({
       }
       render={<Item data-testid="api-key" size="sm" />}
     >
-      <ItemMedia variant="icon">
-        <KeyRoundIcon aria-hidden />
-      </ItemMedia>
       <ItemContent className="min-w-0">
-        <ItemTitle>{record.name}</ItemTitle>
-        {/* A MetaLine never wraps: each fact is its own line, side by side when there is room
-            and stacked on a phone, so Created and Last used are never cut. */}
-        <div className="flex min-w-0 flex-wrap gap-x-3 gap-y-1">
-          <MetaLine>
-            <MetaLineItem className="font-mono">{record.prefix}…</MetaLineItem>
-          </MetaLine>
-          <MetaLine>
-            <MetaLineItem>
-              {S.agent.apiKeyCreated}&nbsp;
-              <span className="tabular-nums">{formatDateTime(record.createdAt)}</span>
-            </MetaLineItem>
-          </MetaLine>
-          <MetaLine>
-            <MetaLineItem>
-              {S.agent.apiKeyLastUsed}&nbsp;
-              <span className="tabular-nums">
-                {record.lastUsedAt === null
-                  ? S.agent.apiKeyNever
-                  : formatDateTime(record.lastUsedAt)}
-              </span>
-            </MetaLineItem>
-          </MetaLine>
-        </div>
+        <ItemTitle className="font-normal">{record.name}</ItemTitle>
+        <ItemDescription>
+          <span className="font-mono">{record.prefix}…</span>
+          {S.todo.listSeparator}
+          <KeyDay at={record.createdAt} say={S.agent.apiKeyCreated} locale={locale} />
+          {S.todo.listSeparator}
+          {record.lastUsedAt === null ? (
+            S.agent.apiKeyNever
+          ) : (
+            <KeyDay at={record.lastUsedAt} say={S.agent.apiKeyUsed} locale={locale} />
+          )}
+        </ItemDescription>
       </ItemContent>
       {canDelete && (
         <ItemActions>
@@ -422,6 +409,7 @@ export interface ApiTabViewProps {
   /** The admin's server-wide switch, as the tab's own read reports it to every member. */
   serverEnabled: boolean;
   isOwner: boolean;
+  locale: "zh" | "en";
   busy: boolean;
   baseUrl: string;
   /** What the Base URL is called: by default plain; for a machine's Agent, where the URL is. */
@@ -470,50 +458,64 @@ export function ApiTabView(p: ApiTabViewProps) {
     }
   };
   return (
-    <div className="flex flex-col gap-10">
-      <div className="flex flex-col gap-3">
-        <SwitchRow
+    <div className="flex flex-col gap-6">
+      {serverOff && (
+        <Alert variant="warning">
+          <TriangleAlertIcon aria-hidden />
+          <AlertDescription>{S.agent.apiAdminOff}</AlertDescription>
+        </Alert>
+      )}
+      <SettingsCard {...(p.isOwner ? {} : { footnote: S.agent.apiOwnerOnly })}>
+        <SettingsSwitchRow
           label={S.agent.apiEnable}
           description={S.agent.apiEnableHint}
           checked={p.settings.enabled}
-          onCheckedChange={p.onToggleEnabled}
+          onChange={p.onToggleEnabled}
           disabled={!p.isOwner || serverOff || p.busy}
         />
-        {serverOff && (
-          <Alert variant="warning">
-            <TriangleAlertIcon aria-hidden />
-            <AlertDescription>{S.agent.apiAdminOff}</AlertDescription>
-          </Alert>
-        )}
-        {!p.isOwner && <FieldDescription>{S.agent.apiOwnerOnly}</FieldDescription>}
-      </div>
+      </SettingsCard>
 
       {p.settings.enabled && (
         <>
-          <FieldSeparator />
-          <FieldSet>
-            <FieldLegend>{S.agent.apiConnection}</FieldLegend>
-            <DescriptionList>
-              <ConnectionItem label={p.baseUrlLabel ?? S.agent.apiBaseUrl} value={p.baseUrl} />
-              <ConnectionItem label={S.agent.apiAgentId} value={p.agentRef} />
-            </DescriptionList>
-          </FieldSet>
+          <SettingsCard title={S.agent.apiConnection}>
+            <ConnectionRow label={p.baseUrlLabel ?? S.agent.apiBaseUrl} value={p.baseUrl} />
+            <ConnectionRow label={S.agent.apiAgentId} value={p.agentRef} />
+          </SettingsCard>
 
-          <Card>
-            <CardHeader>
-              <CardTitle>{S.agent.apiKeys}</CardTitle>
-              {p.isOwner && p.draftName === null && (
-                <CardAction>
-                  <Button size="sm" variant="outline" disabled={p.busy} onClick={p.onStartKey}>
-                    <PlusIcon data-icon="inline-start" aria-hidden />
-                    {S.agent.apiNewKey}
-                  </Button>
-                </CardAction>
-              )}
-            </CardHeader>
-            <CardContent className="flex flex-col gap-4">
-              {p.draftName !== null && (
-                // A one-field form: Create (or Enter) once a name is typed, Cancel or Esc drops it.
+          <SettingsCard
+            title={S.agent.apiKeys}
+            action={
+              p.isOwner && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={p.busy || p.draftName !== null}
+                  onClick={p.onStartKey}
+                >
+                  <PlusIcon data-icon="inline-start" aria-hidden />
+                  {S.agent.apiNewKey}
+                </Button>
+              )
+            }
+          >
+            {p.settings.keys.length === 0 && <SettingsRow label={S.agent.apiKeysEmpty} />}
+            {p.settings.keys.map((record) => (
+              <KeyRow
+                key={record.keyId}
+                record={record}
+                locale={p.locale}
+                canDelete={p.isOwner}
+                onDelete={p.onDeleteKey}
+              />
+            ))}
+            {p.secret !== null && (
+              <SettingsBlock>
+                <OneTimeKey secret={p.secret} onDone={p.onSecretDone} />
+              </SettingsBlock>
+            )}
+            {p.draftName !== null && (
+              // A one-field form: Create (or Enter) once a name is typed, Cancel or Esc drops it.
+              <SettingsBlock>
                 <form
                   onSubmit={(e) => {
                     e.preventDefault();
@@ -545,86 +547,58 @@ export function ApiTabView(p: ApiTabViewProps) {
                     <FieldError>{p.draftError}</FieldError>
                   </Field>
                 </form>
-              )}
-              {p.secret !== null && <OneTimeKey secret={p.secret} onDone={p.onSecretDone} />}
-              {p.settings.keys.length === 0 ? (
-                <Empty className="border py-6">
-                  <EmptyHeader>
-                    <EmptyDescription>{S.agent.apiKeysEmpty}</EmptyDescription>
-                  </EmptyHeader>
-                </Empty>
-              ) : (
-                <ItemGroup className="rounded-xl border">
-                  {p.settings.keys.map((record, i) => (
-                    <Fragment key={record.keyId}>
-                      {i > 0 && <ItemSeparator />}
-                      <KeyRow record={record} canDelete={p.isOwner} onDelete={p.onDeleteKey} />
-                    </Fragment>
-                  ))}
-                </ItemGroup>
-              )}
-              <FieldSeparator />
-              <SwitchRow
-                label={S.agent.apiOpen}
-                description={S.agent.apiOpenHint}
-                checked={p.settings.open}
-                onCheckedChange={p.onToggleOpen}
-                disabled={!p.isOwner || p.busy}
-              />
-            </CardContent>
-          </Card>
+              </SettingsBlock>
+            )}
+            <SettingsSwitchRow
+              label={S.agent.apiOpen}
+              description={S.agent.apiOpenHint}
+              checked={p.settings.open}
+              onChange={p.onToggleOpen}
+              disabled={!p.isOwner || p.busy}
+            />
+          </SettingsCard>
 
-          <FieldSeparator />
           {p.sessionSettings}
-          <FieldSeparator />
-          <FieldSet>
-            <FieldLegend>{S.agent.apiRunLimits}</FieldLegend>
-            <FieldGroup>
-              <Field>
-                <FieldLabel htmlFor={approvalId} info={S.agent.apiApprovalModeHint}>
-                  {S.agent.apiApprovalMode}
-                </FieldLabel>
-                <Select
-                  items={APPROVAL_MODES.map((mode) => ({
-                    value: mode,
-                    label: S.chat.approvalModeNames[mode] ?? mode,
-                  }))}
-                  value={p.settings.approvalMode}
-                  disabled={!p.isOwner || p.busy}
-                  onValueChange={(value) => {
-                    const mode = APPROVAL_MODES.find((m) => m === value);
-                    if (mode !== undefined) p.onApprovalMode(mode);
-                  }}
-                >
-                  <SelectTrigger id={approvalId} className="w-full sm:max-w-sm">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {APPROVAL_MODES.map((mode) => (
-                      <SelectItem key={mode} value={mode}>
-                        {S.chat.approvalModeNames[mode] ?? mode}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </Field>
-              {p.concurrencySettings}
-            </FieldGroup>
-          </FieldSet>
 
-          <Card>
-            <CardHeader>
-              <CardTitle>{S.agent.apiExamples}</CardTitle>
-              <CardAction>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  nativeButton={false}
-                  render={<a href={AGENT_API_DOCS_URL} target="_blank" rel="noopener noreferrer" />}
-                >
-                  <BookOpenIcon data-icon="inline-start" aria-hidden />
-                  {S.agent.apiReadDocs}
-                </Button>
+          <SettingsCard title={S.agent.apiRunLimits}>
+            <SettingsRow
+              label={S.agent.apiApprovalMode}
+              labelFor={approvalId}
+              description={S.agent.apiApprovalModeHint}
+            >
+              <ChoiceSelect<ApprovalMode>
+                id={approvalId}
+                aria-label={S.agent.apiApprovalMode}
+                className="@max-lg:w-full"
+                value={p.settings.approvalMode}
+                disabled={!p.isOwner || p.busy}
+                options={APPROVAL_MODES.map((mode) => ({
+                  value: mode,
+                  label: S.chat.approvalModeNames[mode] ?? mode,
+                }))}
+                onChange={p.onApprovalMode}
+              />
+            </SettingsRow>
+            {p.concurrencySettings}
+          </SettingsCard>
+
+          {/* The code is boxes of its own: no card around them. */}
+          <InsetGroup>
+            <InsetGroupLabel>{S.agent.apiExamples}</InsetGroupLabel>
+            <div className="flex flex-col gap-3">
+              <Tabs defaultValue="bash">
+                <TabsList>
+                  <TabsTrigger value="bash">bash</TabsTrigger>
+                  <TabsTrigger value="typescript">TypeScript</TabsTrigger>
+                </TabsList>
+                <TabsContent value="bash">
+                  <ExampleCode language="bash" code={examples.curl} />
+                </TabsContent>
+                <TabsContent value="typescript">
+                  <ExampleCode language="typescript" code={examples.sdk} />
+                </TabsContent>
+              </Tabs>
+              <div className="flex flex-wrap gap-2">
                 <CopyButton
                   variant="outline"
                   size="sm"
@@ -632,13 +606,17 @@ export function ApiTabView(p: ApiTabViewProps) {
                 >
                   {S.agent.apiCopyAgentPrompt}
                 </CopyButton>
-              </CardAction>
-            </CardHeader>
-            <CardContent className="flex flex-col gap-3">
-              <ExampleCode language="bash" code={examples.curl} />
-              <ExampleCode language="typescript" code={examples.sdk} />
-            </CardContent>
-          </Card>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  nativeButton={false}
+                  render={<a href={AGENT_API_DOCS_URL} target="_blank" rel="noopener noreferrer" />}
+                >
+                  {S.agent.apiReadDocs}
+                </Button>
+              </div>
+            </div>
+          </InsetGroup>
 
           {p.isOwner && (
             <ApiTryPanel
@@ -664,6 +642,7 @@ export function ApiTab({
   agentId: string;
   isOwner: boolean;
 }) {
+  const { locale } = useLocale();
   /**
    * The machine the Agent lives on (null: this server). Its API is served by that machine's
    * server, on the port it listens on over there.
@@ -769,6 +748,7 @@ export function ApiTab({
         settings={settings}
         serverEnabled={serverEnabled}
         isOwner={isOwner}
+        locale={locale}
         busy={busy}
         baseUrl={agentApiBaseUrl(
           machineId === null

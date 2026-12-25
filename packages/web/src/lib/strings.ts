@@ -10,7 +10,7 @@
  * label/sentence or in a proper name (Agent State). zh says "Agent" too, spaced from Chinese
  * (docs/ui-rewrite/glossary.md, D1), on every surface: never 「智能体」.
  */
-import type { AccentChoice } from "@prismshadow/penguin-ui/boot";
+import type { AccentChoice } from "@prismshadow/penguin-kit/boot";
 import type { ThinkingLevelName } from "@prismshadow/penguin-core/interfaces";
 import type { PeakWindows } from "./peak-windows";
 import type { ProtocolClientType } from "./protocol-client-types";
@@ -108,7 +108,8 @@ export const zh = {
     paneHintMember: "只有 Project 所有者可以更改",
     done: "完成",
     /** Text generation with nothing bound: it runs on the default chat model. */
-    followsDefault: (model: string) => `跟随默认对话模型（${model}）`,
+    followsDefault: "跟随默认对话模型",
+    /** What the picker offers in its place. */
     followDefault: "跟随默认对话模型",
     /** The first-run guide, before any chat model has a key. */
     guideTitle: "先连接一个模型 Provider",
@@ -767,6 +768,8 @@ export const zh = {
     closeOtherTabs: "关闭其他面板",
     /** The dock header's ×: the dock hides, its tabs stay for the next open. */
     hideDock: "收起侧边栏",
+    /** On the place an app dragged from the sidebar would take. */
+    openOnRight: "在右侧打开",
     moveToRight: "移到右侧",
     moveToBottom: "移到下方",
     /** The "+" menu's last entry: the whole dock with all its tabs goes to the other edge. */
@@ -1773,6 +1776,8 @@ export const zh = {
     searchAgents: "搜索 Agent",
 
     reload: "重新加载",
+    /** An Agent changed the page while it holds words that aren't saved. */
+    newPageVersion: "页面有新版本",
     /**
      * 「用 AI 修复」's prompt for a workbench whose files do not load, written into the new chat's
      * composer; the user reads and sends it. `machine` is null on this server, else the machine
@@ -2515,7 +2520,8 @@ export const zh = {
     logout: "登出",
     /** The sign-out confirmation: dialog name and body. */
     logoutConfirmTitle: "登出？",
-    logoutConfirmBody: "将退出当前账户并回到登录页；进行中的对话会在服务端继续运行。",
+    logoutConfirmBody: (unsaved: boolean): string =>
+      `将退出当前账户并回到登录页；进行中的对话会在服务端继续运行。${unsaved ? "有内容还没保存，登出后将丢失。" : ""}`,
     admin: "管理员",
     /** Login footer: the offline rescue for a forgotten admin password (other users ask the admin instead); the command follows on a line of its own. */
     forgotAdminNote: "忘记管理员密码？停止服务后执行：",
@@ -2892,7 +2898,7 @@ export const zh = {
     /** Order must match the default system prompt (core default-config.ts DEFAULT_SYSTEM_PROMPT). Inner tokens ({{VAULT_KEYS}} 等) live in each feature tab's promptPlaceholders instead. */
     placeholders: [
       ["{{AGENTS_MD}}", "注入 AGENTS.md 内容"],
-      ["{{VAULT}}", "注入保险柜区块（vault.prompt，含键名清单）；开关关闭时为空"],
+      ["{{VAULT}}", "注入密钥区块（vault.prompt，含键名清单）；开关关闭时为空"],
       ["{{SKILLS}}", "注入技能区块（skills.prompt，含已安装技能元数据）；开关关闭时为空"],
       [
         "{{MEMORY}}",
@@ -2981,13 +2987,13 @@ export const zh = {
     mcpArgsHint: "每行一个参数",
     mcpEnv: "环境变量",
     mcpEnvHint:
-      "每行一条 KEY=value；值中的 ${KEY} 在连接时取自该 Agent 的密钥保险柜，保险柜的其余内容不注入 MCP Server 进程",
+      "每行一条 KEY=value；值中的 ${KEY} 在连接时取自该 Agent 的密钥，其他密钥不会注入 MCP Server 进程",
     mcpCwd: "工作目录",
     mcpCwdHint: "留空则使用本次 Session 的 Workspace",
     mcpUrl: "服务地址",
     mcpHeaders: "请求头",
     mcpHeadersHint:
-      "每行一条 Header-Name: value（如 Authorization 等认证头）；值中的 ${KEY} 在连接时取自该 Agent 的密钥保险柜",
+      "每行一条 Header-Name: value（如 Authorization 等认证头）；值中的 ${KEY} 在连接时取自该 Agent 的密钥",
     mcpPermission: "访问权限",
     mcpPermissionAuto: "自动识别",
     mcpPermissionAutoLabel: "自动识别",
@@ -3015,7 +3021,7 @@ export const zh = {
     /** The MCP table header's button: tests every server in turn (a single one is tested from its edit dialog). */
     mcpTestAll: "全部测试",
     /** A test of an entry that reads the vault and is not saved as it is: the server fills nothing in (the edit dialog's note, the badge's hover). */
-    mcpTestSaveFirst: "先保存，再测试：用到密钥保险柜中的值的条目，只按保存后的内容测试。",
+    mcpTestSaveFirst: "先保存，再测试：用到密钥的条目，只按保存后的内容测试。",
     mcpTestSaveFirstBadge: "先保存",
     mcpTesting: "测试中…",
     mcpTestOk: (toolCount: number, latencyMs?: number): string => {
@@ -3117,19 +3123,25 @@ export const zh = {
         lines === 0 ? "AGENTS.md 是空的" : `AGENTS.md，${lines} 行`,
       toolsHint: (n: number, mcp: number): string =>
         `${n} 个内置${mcp > 0 ? `，${mcp} 个 MCP` : ""}`,
+      /** How many plugins and updates; without a plugin, the first kind of what it has. */
       pluginsHint: (p: number | undefined, s: number, h: number, w: number, u: number): string =>
         [
-          !p ? "" : `${p} 个插件`,
-          s > 0 ? `${s} 个技能` : "",
-          h > 0 ? `${h} 个钩子包` : "",
-          w > 0 ? `${w} 个工作台` : "",
+          p
+            ? `${p} 个插件`
+            : s > 0
+              ? `${s} 个技能`
+              : h > 0
+                ? `${h} 个钩子包`
+                : w > 0
+                  ? `${w} 个工作台`
+                  : "",
           u > 0 ? `${u} 个更新` : "",
         ]
           .filter(Boolean)
-          .join("、") || (p === undefined ? "" : "还没有"),
+          .join("，") || (p === undefined ? "" : "还没有"),
       appsHint: (n: number): string => `${n} 个系统应用`,
       /** The two rows in a card too narrow for the whole of it. */
-      pluginsShort: (p: number, u: number): string => `${p} 个插件${u > 0 ? `，${u} 个更新` : ""}`,
+      instructionsShort: (lines: number): string => (lines === 0 ? "空的" : `${lines} 行`),
       turnsShort: (turns: number | undefined): string =>
         turns === undefined || turns < 0 ? "轮数不限" : `最多 ${turns} 轮`,
       limitsHint: (thinking: string | undefined, turns: number | undefined): string =>
@@ -3176,12 +3188,20 @@ export const zh = {
       systemPromptLabel: "发给模型的模板，占位符在开始对话时填入",
       systemPromptHolds: "模板和占位符",
       placeholders: "占位符",
+      promptHolds: "发给模型的说明",
+      /** The add button at the foot of a card of rows. */
+      showAll: (n: number): string => `显示全部 ${n} 条`,
+      showFewer: "收起",
+      /** On a fold that may be closed over a text with edits. */
+      unsavedInside: "有未保存的修改",
+      defaults: "默认配置",
+      defaultsLatest: "已是最新版本",
       reset: "还原为默认配置",
       resetHint: "提示词、工具、运行参数和 MCP Server 全部恢复默认，不能撤销",
       resetAction: "还原…",
     },
     transferDesc:
-      "「导出…」把该 Agent 打成一个 zip；「从文件替换…」用导出的文件替换它的 Agent State，对话、保险柜与 API 密钥保留，替换前先写一份备份快照。",
+      "「导出…」把该 Agent 打成一个 zip；「从文件替换…」用导出的文件替换它的 Agent State，对话与全部密钥保留，替换前先写一份备份快照。",
     exportOpen: "导出…",
     replaceOpen: "从文件替换…",
     exportAgent: "导出 Agent",
@@ -3199,7 +3219,7 @@ export const zh = {
     exportTracesLast: "最近 N 条",
     exportTracesRange: "日期范围",
     exportTracesCount: "对话条数",
-    exportVaultNote: "保险柜从不进包；配置里直接写的字面值会原样带出。",
+    exportVaultNote: "密钥从不进包；配置里直接写的字面值会原样带出。",
     exportAction: "导出",
     exporting: "导出中…",
     replaceTitle: (name: string): string => `从文件替换：${name}`,
@@ -3223,7 +3243,7 @@ export const zh = {
         "- 绝不复制密钥、令牌或密码的值，只记下需要填写的键名。",
         "- 在临时目录里按技能说明的 Agent zip 布局写出新 Agent。",
         `- 运行 \`penguin agent import <该目录> --project-id ${projectId}\` 导入；id 已被占用时用 --agent-id 换一个。`,
-        "- 最后告诉我：新 Agent 的 id，映射了哪些内容，哪些没能映射及原因，以及需要在保险柜里填写的键。",
+        "- 最后告诉我：新 Agent 的 id，映射了哪些内容，哪些没能映射及原因，以及需要在「密钥」里填写的键。",
       ].join("\n"),
     /** The import dialog's two ways in: the choice's accessible name and its segments. */
     importWayLabel: "导入方式",
@@ -3243,7 +3263,7 @@ export const zh = {
     replaceAction: "替换",
     overwriteTitle: "替换 Agent State",
     overwriteBody: (agentId: string, file: string): string =>
-      `用「${file}」替换「${agentId}」的 Agent State？文件里没有的部件、它的对话、保险柜与 API 密钥保留；替换前会先写一份备份快照。`,
+      `用「${file}」替换「${agentId}」的 Agent State？文件里没有的部件、它的对话与全部密钥保留；替换前会先写一份备份快照。`,
     importDone: (name: string, overwritten: boolean, imported: number, skipped: number): string =>
       `${overwritten ? "已覆盖" : "已导入"} Agent「${name}」；对话：导入 ${imported} 个，略过已有的 ${skipped} 个`,
     resetConfigTitle: "还原为默认配置",
@@ -3294,9 +3314,10 @@ export const zh = {
     apiKeysEmpty: "还没有密钥。",
     apiNewKey: "新建密钥",
     apiKeyName: "密钥名称",
-    apiKeyCreated: "创建",
-    apiKeyLastUsed: "最近使用",
-    apiKeyNever: "从未",
+    /** A day as the lists write it: 今天, 昨天, 12月4日. */
+    apiKeyCreated: (day: string): string => `${day}创建`,
+    apiKeyUsed: (day: string): string => `${day}用过`,
+    apiKeyNever: "还没用过",
     apiKeyShownOnce: "此密钥只显示一次，请立即复制。",
     apiCopySecret: "复制密钥",
     apiKeyDone: "完成",
@@ -3455,8 +3476,9 @@ export const zh = {
     groupManualTestOk: (modelId: string, ms: number): string => `${modelId}：连通正常（${ms} ms）`,
     groupManualTestFailed: (modelId: string, msg: string): string => `${modelId}：连通失败：${msg}`,
     groupNameLabel: "名称",
-    groupNameHint: "小写字母 / 数字开头，可含 - 与 _",
-    groupNameInvalid: "名称只能用小写字母、数字、- 与 _（首字符为字母或数字），长度不超过 32",
+    /** Under the name: what the provider will be called in the lists, as its id is its name. */
+    groupNameShown: (id: string): string =>
+      id === "" ? "显示为 id，例如 my-gateway" : `显示为 ${id}`,
     groupNameExists: "这个名称已被占用",
     /** Under an empty group name, after Confirm or Fetch: what to put there. */
     groupNameRequired: "请填写名称，例如 my-gateway。",
@@ -3598,7 +3620,7 @@ export const zh = {
     } satisfies Record<ProtocolClientType, string> as Record<string, string | undefined>,
     /** Hover title on the in-field protocol picker (the base URL field's right-edge suffix). */
     protocolTriggerTitle: (name: string): string => `接口协议：${name}。点击可更换。`,
-    /** Suffix placeholder while no protocol is selected — 不显示任何协议名，避免看起来已选好。 */
+    /** The picker's word in every form while no protocol is chosen: what one can do, never a protocol's name. */
     protocolUnset: "选择协议",
     /** Detect button at the base URL field's top-right. */
     detectProtocol: "检测协议",
@@ -3785,12 +3807,14 @@ export const zh = {
     clearGroupKey: "清除 Provider 密钥",
     /** The base URL placeholder where no group setting fills a blank field and none is required; it names no URL. */
     baseUrlDefault: "留空使用默认 base URL",
+    /** The same in a built-in provider's settings while no protocol is chosen: its own address brings one. */
+    baseUrlAndProtocolDefault: "留空使用默认 base URL 和协议",
     /** The base URL placeholder where the field is required and empty: an example of the form, since a blank one cannot be saved. */
     baseUrlExample: "https://api.example.com/v1",
     /** The group settings' Detect while neither the field nor the group holds a base URL. */
     detectNeedsBaseUrl: "先填写 base URL",
-    /** The protocol menu's first row in the group settings: the group sets none. */
-    protocolNone: "未设置",
+    /** The protocol menu's first row in the group settings, checked while the group sets none. */
+    protocolNone: "由模型决定",
     /** Its second line on a built-in group: a model with no protocol of its own is routed by its id. */
     protocolRoutedById: "按模型 id 路由",
     /** Its second line on custom and user-defined groups, where each model keeps its own. */
@@ -4101,23 +4125,28 @@ export const zh = {
   },
 
   vault: {
-    desc: "值只注入本 Agent 的 shell 命令；模型只看到键名，看不到值。修改从下一个任务起生效。",
+    desc: "值只交给本 Agent 的 shell 命令；模型只看到键名，看不到值。修改从下一个任务起生效。",
     key: "键名",
     value: "值",
     valueMasked: "值（掩码）",
     add: "添加",
-    addTitle: "添加环境变量",
+    /** The two ways to add a key, in the menu of the add button. */
+    create: {
+      own: "自己填写",
+      ownHint: "键名和值只保存在这里",
+      ai: "让 AI 准备",
+      aiHint: "先建好键名，值由你填写",
+    },
+    addTitle: "添加密钥",
     remove: "删除",
-    deleteTitle: "删除环境变量",
-    deleteConfirm: (key: string): string => `确认删除环境变量「${key}」？值不可恢复。`,
-    overwriteTitle: "覆盖已有环境变量",
+    deleteTitle: "删除密钥",
+    deleteConfirm: (key: string): string => `确认删除密钥「${key}」？值不可恢复。`,
+    overwriteTitle: "覆盖已有密钥",
     overwriteConfirm: (key: string): string => `「${key}」已存在，保存将覆盖原值且不可恢复。`,
-    empty: "尚未配置任何环境变量",
-    /** The heading over the variable list. */
-    listTitle: "环境变量",
+    empty: "还没有密钥",
     /** A variable row's menu, named with its key. */
     rowActions: (key: string): string => `${key} 的更多操作`,
-    readOnlyHint: "member 只读；Vault 修改仅 owner 可执行",
+    readOnlyHint: "只有所有者能修改密钥",
     keyHint: "字母、数字与下划线，不能以数字开头",
     keyInvalid: "键名不合法：仅字母、数字与下划线，且不能以数字开头",
     /** Under an empty field, after Add. */
@@ -4134,7 +4163,7 @@ export const zh = {
      */
     aiAddTitle: "用 AI 创建密钥",
     aiAddIntro:
-      "写进提示词的密钥值会发给模型服务商、写入对话记录（Trace），还会出现在 Agent 执行的命令里。更稳妥的做法是让 AI 只创建键名并告诉你用途，值在保险柜里手动填写。",
+      "写进提示词的密钥值会发给模型服务商、写入对话记录（Trace），还会出现在 Agent 执行的命令里。更稳妥的做法是让 AI 只创建键名并告诉你用途，值在「密钥」里手动填写。",
     aiAddPlaceholder: "让它检查这个 Agent 需要哪些 API 密钥，或说明要建哪些键名…",
     aiAddExamples: [
       {
@@ -4142,14 +4171,14 @@ export const zh = {
         label: "盘点这个 Agent 需要的密钥",
         description: "先建键名，值稍后手动填",
         prompt:
-          "检查这个 Agent 已安装的技能需要哪些 API 密钥，先把键名建好，并逐个告诉我用途和申请地址——值我自己在保险柜里填。",
+          "检查这个 Agent 已安装的技能需要哪些 API 密钥，先把键名建好，并逐个告诉我用途和申请地址——值我自己在「密钥」里填。",
       },
       {
         key: "rotate",
         label: "重置一个过期 token",
         description: "把值清成占位符，新值手动填",
         prompt:
-          "GH_TOKEN 已经过期，把它重置为占位值，并告诉我去哪里申请新的——新 token 我自己在保险柜里填。",
+          "GH_TOKEN 已经过期，把它重置为占位值，并告诉我去哪里申请新的——新 token 我自己在「密钥」里填。",
       },
       {
         key: "endpoint",
@@ -4161,26 +4190,26 @@ export const zh = {
     ],
     aiAddTail: (agentId: string, projectId: string): string =>
       [
-        `请使用 penguin-config 技能，把上面的密钥写进 Agent ${agentId} 的保险柜（Project ${projectId}）：`,
-        "- 下面每条命令都要带 `--root <数据根目录>`：环境信息中的 App Data Dir 为 `<数据根目录>/projects/<project id>`，数据根目录即它往上两级的目录。命令的环境里没有这个值，不带 `--root` 会写到另一个数据根目录，这个 Agent 的保险柜仍然是空的。",
+        `请使用 penguin-config 技能，把上面的密钥存进 Agent ${agentId}（Project ${projectId}）：`,
+        "- 下面每条命令都要带 `--root <数据根目录>`：环境信息中的 App Data Dir 为 `<数据根目录>/projects/<project id>`，数据根目录即它往上两级的目录。命令的环境里没有这个值，不带 `--root` 会写到另一个数据根目录，这个 Agent 仍然没有这些密钥。",
         `- 每个密钥执行一次 \`penguin config vault set --key <键名> --value <值> --agent-id ${agentId} --project-id ${projectId} --root <数据根目录>\`；只需创建键名时，值先填占位符 TODO，并告诉我该键的用途与申请地址。`,
         "- 不要在回复里复述任何值，不要读取 .vault.toml。",
         `- 最后运行 \`penguin config vault list --agent-id ${agentId} --project-id ${projectId} --root <数据根目录>\` 列出键名。`,
       ].join("\n"),
     /** Prompt-injection controls (toggle card / template alert / prompt editor), mirroring the memory tab's set. */
     injection: {
-      enable: "让 Agent 看到保险柜键名",
-      enableHint: "关闭后不再向提示词注入保险柜说明和键名；值照常注入本 Agent 的 shell 命令。",
-      templateMissing: "提示词模板中没有 {{VAULT}} 占位符，保险柜小节不会进入上下文。",
+      enable: "让 Agent 看到密钥的名字",
+      enableHint: "关闭后，不再告诉 Agent 有哪些密钥；shell 命令里仍能用。",
+      templateMissing: "提示词模板中没有 {{VAULT}} 占位符，密钥小节不会进入上下文。",
       legacyTemplate:
         "模板仍是旧版硬编码的 # Vault 段落：一键迁移会将该段落原位替换为 {{VAULT}} 占位符，措辞不变，此后可在下方编辑。",
       insertPlaceholder: "插入 {{VAULT}} 占位符",
       migrate: "迁移为 {{VAULT}} 占位符",
-      promptSection: "保险柜提示词",
+      promptSection: "密钥提示词",
       promptSectionHint: "注入模板 {{VAULT}} 占位符的内容；开关关闭或模板无占位符时不注入。",
       promptLabel: "提示词",
       promptPlaceholders: [
-        ["{{VAULT_KEYS}}", "保险柜键名列表（每键一行「- KEY」，仅键名，值永不注入；无键时为空）"],
+        ["{{VAULT_KEYS}}", "密钥的名字列表（每键一行「- KEY」，仅键名，值永不注入；无键时为空）"],
       ] as ReadonlyArray<readonly [string, string]>,
     },
   },
@@ -4212,22 +4241,19 @@ export const zh = {
     enable: "启用",
     disable: "停用",
     addTitle: "新建定时任务",
-    editTitle: (name: string): string => `编辑定时任务「${name}」`,
-    nameHint: "即文件名（不含 .toml），创建后不可改",
-    nameInvalid: "只能用字母、数字、_ 和 -",
-    periodInvalid: "数字加 m、h 或 d，至少 5m（如 30m、12h、7d）",
+    create: {
+      ai: "让 AI 创建",
+      aiHint: "用一句话说要做什么、什么时候做",
+      own: "自己填写",
+      ownHint: "写下要做的事，再选时间",
+    },
+    editTitle: "编辑定时任务",
     /** Under an empty required field, after Create or Save: what to put there. */
-    nameRequired: "请填写任务名称，例如 daily_report。",
-    promptRequired: "请填写每次运行时发给 Agent 的提示词。",
-    startRequired: "请选择第一次运行的时间。",
+    promptRequired: "请写下每次要 Agent 做什么。",
     sessionRequired: "请选择要绑定的对话。",
-    prompt: "提示词",
-    enabled: "启用",
-    startAt: "开始时间",
-    endAt: "结束时间",
-    period: "周期",
-    periodPlaceholder: "30m / 12h / 7d，留空为一次性",
-    target: "目标",
+    prompt: "做什么",
+    promptPlaceholder: "例如：看看昨天的构建结果，把失败的列出来",
+    target: "发到哪里",
     targetNew: "每次新建对话",
     targetSession: "绑定已有对话",
     sessionId: "对话",
@@ -4249,15 +4275,21 @@ export const zh = {
     toastEnabled: "已启用定时任务",
     toastDisabled: "已停用定时任务",
     /** The form's target line when it is pinned to one Session (the chat dock panel). */
-    targetThisSession: "本对话",
+    targetThisSession: "发到这段对话",
     /** The chat dock's scheduled-tasks panel (library/session/src/web/schedules/schedule-panel.tsx): the current Session's tasks. */
     panelTitle: "定时任务",
-    panelSubtitle: "让 Agent 按计划替你执行任务、发送提醒或监控更新",
     panelSearchPlaceholder: "搜索定时任务",
     filterAll: "全部",
     filterActive: "生效中",
     filterPaused: "已暂停",
-    panelEmpty: "这段对话还没有定时任务",
+    /** 面板的分组标题：这段对话的任务；一个都没有时，标题下面是建议。 */
+    panelHere: "这段对话",
+    panelHereNone: "为这段对话安排",
+    /** 同一个 Agent 的其他任务：每次新建对话的，或发往别的对话的。 */
+    panelOthers: (agent: string): string => cjk`${agent} 的其他定时任务`,
+    /** 发往别的对话、但那段对话已读不到标题时。 */
+    targetOther: "发往另一段对话",
+    openChat: "打开对话",
     panelNoMatch: "没有匹配的定时任务",
     /** 筛选或搜索时的“n / 总数”行。 */
     panelMatchCount: (n: number, total: number): string => `${total} 个定时任务中的 ${n} 个`,
@@ -4268,16 +4300,45 @@ export const zh = {
     showAll: "显示全部",
     /** 删除确认里说明会失去什么。 */
     deleteBody: "任务文件会被删除，之后不再触发。此操作无法撤销。",
-    /** 建议卡片的读屏名称的开头（「使用: 每日简报」）：按下即带着这条建议的提示词打开 AI 创建对话框。 */
-    useSuggestion: "使用",
     /** The panel's body on the draft page, where no Session exists yet. */
     panelDraftEmpty: "发送第一条消息后即可为这段对话安排定时任务",
     /** Accessible name of a row's overflow menu (edit / delete). */
     rowActions: "更多操作",
-    /** The human schedule line under a task's name (schedule-describe.ts). */
+    /** When a task or a calendar event runs, as a form asks it (components/ui/when-field.tsx). */
+    when: {
+      label: "什么时候",
+      repeats: {
+        once: "一次",
+        daily: "每天",
+        workdays: "工作日",
+        weekly: "每周",
+        every: "每隔一段时间",
+      },
+      at: "日期和时间",
+      time: "时间",
+      days: "星期几",
+      count: "间隔",
+      unit: "间隔的单位",
+      units: { m: "分钟", h: "小时", d: "天" },
+      first: "第一次",
+      from: "从哪天开始",
+      until: "到哪天为止",
+      untilNone: "一直重复",
+      noNext: "按这样设置，不会再运行",
+      problems: {
+        start: "请选择日期和时间。",
+        past: "这个时间已经过去了，请选择之后的时间。",
+        period: "请填写间隔，至少 5 分钟。",
+        end: "结束的日期要在第一次运行之后。",
+      },
+    },
+    /** The human schedule line under a task's name (lib/schedule-when.ts). */
     human: {
       everyDay: (time: string): string => `每天 ${time}`,
-      /** `weekday` is the locale's short weekday name (周一 / Monday). */
+      everyWorkday: (time: string): string => `每个工作日 ${time}`,
+      /** Several days of a week as one list, for `everyWeek`. */
+      weekdays: (names: string[]): string => names.join("、"),
+      /** `weekday` is the locale's short weekday name (周一 / Monday), or a list of them. */
       everyWeek: (weekday: string, time: string): string => `每${weekday} ${time}`,
       everyDays: (n: number, time: string): string => `每 ${n} 天 ${time}`,
       everyHours: (n: number): string => (n === 1 ? "每小时" : `每 ${n} 小时`),
@@ -4318,7 +4379,7 @@ export const zh = {
     suggestions: {
       dailyBrief: {
         name: "每日简报",
-        hint: "每个工作日 08:00",
+        hint: "每个工作日 8:00",
         description: "汇总昨天的进展与今天的待办",
         prompt: "每个工作日早上 8 点给我一份简报：昨天这段对话里的进展与今天的待办",
         agentPrompt: "每个工作日早上 8 点生成一份简报：昨天的进展与今天的待办",
@@ -4348,7 +4409,7 @@ export const zh = {
     /** Prompt-injection controls (toggle card / template alert / prompt editor), mirroring the memory tab's set. */
     injection: {
       enable: "让 Agent 自己管理定时任务",
-      enableHint: "关闭后不再向提示词注入定时任务说明；已配置的任务照常运行。",
+      enableHint: "关闭后，不再告诉 Agent 怎样新建和修改定时任务；已有的任务照常运行。",
       templateMissing: "提示词模板中没有 {{SCHEDULES}} 占位符，定时任务小节不会进入上下文。",
       insertPlaceholder: "插入 {{SCHEDULES}} 占位符",
       promptSection: "定时任务提示词",
@@ -4365,9 +4426,6 @@ export const zh = {
   plugins: {
     /** A name with the machine it lives on, in a sentence or a control's name (never bracket syntax). */
     onMachine: (name: string, machine: string) => `${name}（${machine}）`,
-    /** The page banner over installed plugins that are behind, and its action. */
-    changesUpdatable: (updated: number): string => `检测到变更：${updated} 个可更新`,
-    updateNow: "现在更新",
     builtin: "内置",
     builtinHint: "随本次构建自带，安装不需要下载。移除时会保留内置文件。",
     installedRestart: "待重启",
@@ -4378,8 +4436,6 @@ export const zh = {
     runsPartly: (reason: string) => cjk`此构建上有一部分未生效：${reason}`,
     /** The admin's notice while members' requests to run a plugin's server module wait. */
     moduleRequestsNotice: (n: number) => cjk`${n} 个服务端模块等待启用`,
-    /** That notice's action: opens the Settings dialog's module requests page, where they are decided. */
-    moduleRequestsView: "查看",
     /**
      * What an install did about the plugin's server module, after the install's own sentence
      * (`said`): enabled, asked of the admin, stopped by the admin, failed to start, or — on a
@@ -4391,17 +4447,30 @@ export const zh = {
      */
     /** The market's list (2026-12-08): one action per row, the rest behind the header's overflow menu. */
     market: {
+      /** The page's groups, in their order. */
+      groups: {
+        updates: "有更新",
+        featured: "精选",
+        offers: "可以安装",
+        installed: "已安装",
+        elsewhere: "不能在本机使用",
+        later: "刚加入的",
+      },
+      updateAll: "全部更新",
+      /** Where the group also has an update this button doesn't take: a server package's, a machine's. */
+      updateAgents: (n: number) => cjk`更新 Agent 上的 ${n} 个`,
+      /** In place of a plugin's line, on a machine it can't run on: `on` names the systems. */
+      onlyOn: (on: string) => cjk`只能在 ${on} 上使用`,
+      /** Under the detail's buttons: up to three names of `count` Agents. */
+      installedOn: (names: string, count: number) =>
+        count > 3 ? cjk`已安装到 ${names} 等 ${count} 个 Agent` : cjk`已安装到 ${names}`,
+      installOnAnother: "安装到其他 Agent",
       showFrom: "显示插件来自",
       showIncompatible: (n: number) => `显示不兼容的插件（${n}）`,
       hideIncompatible: "隐藏不兼容的插件",
       installed: "已安装",
-      updatable: "可更新",
       /** A row whose server module this build cannot fully run; the reason is in its detail. */
       cannotRunHere: "当前版本无法完整运行",
-      /** The one notice line under the header: its parts, joined by " · ". */
-      noticeUpgradable: (n: number) => `${n} 个可升级`,
-      noticeUnsatisfied: (n: number) => `${n} 个无法在当前版本运行`,
-      noticeUpgrade: "升级",
       installNamed: (title: string) => `安装 ${title}`,
       openNamed: (title: string) => `打开 ${title}`,
       /** Open's marked hint: which Agent opens it, and how. */
@@ -4663,6 +4732,10 @@ export const zh = {
         reasonUpdate: (from: string, to: string) => cjk`更新 ${from} → ${to}`,
         selectMode: "批量下载",
         exitSelectMode: "退出批量",
+        /** On a row: a choice, off and on. */
+        select: "选择",
+        selected: "已选",
+        selectNamed: (title: string) => cjk`选择 ${title}`,
         selectedCount: (count: number) => cjk`已选 ${count} 个插件`,
         selectAllDownloadable: (count: number) => cjk`全选可下载 (${count})`,
         clearSelection: "清空选择",
@@ -4749,6 +4822,8 @@ export const zh = {
       cjk`已取消更新 ${name}，仍是 ${version}。`,
     packageUpdated: (name: string, version: string) =>
       cjk`已将插件库中的 ${name} 更新到 v${version}`,
+    moreFor: (title: string) => cjk`${title} 的更多操作`,
+    updateVersions: (from: string, to: string) => `v${from} → v${to}`,
     updatePackageTo: (version: string) => cjk`更新到 v${version}`,
     applyConfirmInstall: (name: string) => cjk`安装 ${name}`,
     applyConfirmRemove: (name: string) => cjk`从当前 Project 移除 ${name}`,
@@ -4777,8 +4852,6 @@ export const zh = {
     waitingFor: (machine: string) => cjk`等待 ${machine} 答复`,
     /** A sub-page's way back (plugin sources, module requests). */
     backToMarket: "回到插件市场",
-    /** A card's menu: its name, and its entries (the detail, the plugin's own options). */
-    cardMenu: (title: string) => cjk`${title} 的操作`,
     details: "详情",
     options: "选项",
     pageDesc:
@@ -4833,15 +4906,14 @@ export const zh = {
       lastSeenOn: (n: number) => cjk`（含 ${n} 个在不可达机器上的 Agent，按上次看到）`,
     },
     noMatch: "没有匹配的插件。",
+    /** Nothing found while a source of plugins could not be read: the likely reason. */
+    noMatchUnread: (count: number) =>
+      cjk`没有匹配的插件。有 ${count} 个插件来源没能读取，要找的可能在那里。`,
     /** The search matched nothing in the tab on show, but matches plugins in other tabs. */
     noMatchHere: (n: number) => cjk`当前标签下没有匹配的插件，全部插件中有 ${n} 个匹配。`,
     showAllResults: "在全部中查看",
     /** A plugin the market's curation selects: the carousel's eyebrow and a card's tag. */
     selected: "精选",
-    /** The cards / list switch: its name, and each icon button's name and hover words. */
-    layoutLabel: "插件布局",
-    cardsLayout: "卡片视图",
-    listLayout: "列表视图",
     /** The first tab of the market: every plugin, whatever the grouping. */
     tabAll: "全部",
     /** The sort select: its accessible name and its options. */
@@ -4920,8 +4992,7 @@ export const zh = {
     /** The detail line naming the directory a link points at. */
     linkedDirectory: "链接目录",
     /** The detail dialog's export (any member) and delete (admin, a package installed on the server). */
-    exportPlugin: "导出",
-    exportPluginHint: "下载插件包的 zip，可在另一台服务端的「导入插件」中原样导入",
+    exportPlugin: "导出为 zip",
     deletePlugin: "删除",
     deleteConfirmTitle: (name: string) => cjk`从服务端删除 ${name}`,
     deleteConfirmBody: (name: string) =>
@@ -4975,7 +5046,7 @@ export const zh = {
         cjk`找到下面描述的 PenguinHarness 插件并安装到本服务端：${source}`,
     },
     importPromptTail: (projectId: string) =>
-      cjk`PenguinHarness 插件是一个 npm 包：package.json（npm 字段：name、version、description），\`src/index.ts\`（其装饰器声明插件携带的一切：卡片、\`skills/<name>/SKILL.md\`、MCP 服务器），以及构建时据此写出的 \`ifaces.json\`——服务端读取的正是它。无论来源是什么，安装前先读完它的 package.json、src/index.ts 和随附的全部脚本，说明它做什么、会运行什么；有任何可疑之处就停下来告诉我。来源本身已是这样的包时——在 npm 上、在指向 git 仓库或 tarball 的 https 链接处，或在本地文件夹中（先构建：\`npm install && npm run build\`）——用 \`penguin plugin install <npm 包名、https 链接或文件夹> --project-id ${projectId}\` 安装。来源是其他形态时——GitHub 仓库中的文件夹或文件、Codex（\`.codex-plugin\`）或 Claude Code（\`.claude-plugin\`）插件、Skill 仓库——先读 \`plugin-porting\` Skill 并照做：在固定的 commit 上获取来源，在临时文件夹中构建插件包并审阅，再以同样的方式安装该文件夹。插件的 MCP 服务器（\`.mcp.json\` 或 \`mcpServers\` 映射）是插件的一部分：把它们转成模块的 \`mcpServers\` 条目带入，包内绝不写入任何密钥值。最后报告装上的包名和版本、包含的 Skill 与 MCP 服务器、我需要为这些服务器在密钥保险柜中设置的键，以及你舍弃了哪些内容。`,
+      cjk`PenguinHarness 插件是一个 npm 包：package.json（npm 字段：name、version、description），\`src/index.ts\`（其装饰器声明插件携带的一切：卡片、\`skills/<name>/SKILL.md\`、MCP 服务器），以及构建时据此写出的 \`ifaces.json\`——服务端读取的正是它。无论来源是什么，安装前先读完它的 package.json、src/index.ts 和随附的全部脚本，说明它做什么、会运行什么；有任何可疑之处就停下来告诉我。来源本身已是这样的包时——在 npm 上、在指向 git 仓库或 tarball 的 https 链接处，或在本地文件夹中（先构建：\`npm install && npm run build\`）——用 \`penguin plugin install <npm 包名、https 链接或文件夹> --project-id ${projectId}\` 安装。来源是其他形态时——GitHub 仓库中的文件夹或文件、Codex（\`.codex-plugin\`）或 Claude Code（\`.claude-plugin\`）插件、Skill 仓库——先读 \`plugin-porting\` Skill 并照做：在固定的 commit 上获取来源，在临时文件夹中构建插件包并审阅，再以同样的方式安装该文件夹。插件的 MCP 服务器（\`.mcp.json\` 或 \`mcpServers\` 映射）是插件的一部分：把它们转成模块的 \`mcpServers\` 条目带入，包内绝不写入任何密钥值。最后报告装上的包名和版本、包含的 Skill 与 MCP 服务器、我需要在 Agent 的「密钥」里为这些服务器填写的键，以及你舍弃了哪些内容。`,
     importUploadDesc:
       "zip 或 npm 打包的 .tgz：package.json 位于根目录或唯一顶层目录，不含 node_modules。",
     importUploadAction: "选择 zip 或 .tgz 文件",
@@ -5016,12 +5087,6 @@ export const zh = {
     replaceBody: (name: string, installed: string, incoming: string) =>
       cjk`服务端已安装 ${name} ${installed}，导入的包是 ${incoming}。替换后，所有 Project 改用导入的版本。`,
     replaceAction: "替换",
-    /** Usage count in the card metadata (shows "unused" instead of a bare 0). */
-    usedByAgents: (n: number): string => (n === 0 ? "未被使用" : cjk`${n} 个 Agent 在用`),
-    marketAgentInstalls: (n: number): string => cjk`${n} 个 Agent 已装`,
-    marketServerInstalled: "服务端已装",
-    /** The install action of a plugin installed somewhere: it opens the install flow to change where. */
-    manageInstall: "管理安装",
     /** The Files tab of a plugin whose listing came back empty. */
     detailFilesEmpty: "这个插件没有可查看的文件",
     /** The preview of a listed file whose text did not come back. */
@@ -5041,8 +5106,6 @@ export const zh = {
     noQuickAction: "这个插件没有快速开始示例。",
     packageUpdateBody: (name: string, from: string, to: string) =>
       cjk`将插件库中的 ${name} 从 v${from} 更新到 v${to}。完成后，可将新版本应用到使用它的 Agent。`,
-    /** The market explains quick start using the selected Agent’s installation. */
-    quickStartHint: "在当前 Agent 的新对话中打开示例草稿。",
     quickStartInstallTitle: (plugin: string, agent: string) =>
       cjk`先把 ${plugin} 安装到 ${agent} 再快速开始？`,
     quickStartAfterInstall: "请先安装此插件，再快速开始。",
@@ -5079,10 +5142,10 @@ export const zh = {
     /** The Set up form (Project owner): the vault values a plugin's MCP servers wait for. */
     setUp: "设置",
     setUpTitle: (plugin: string, agent: string): string => cjk`为 ${agent} 设置 ${plugin}`,
-    setUpDesc: "填写的值存入该 Agent 的密钥保险柜，MCP 服务器连接时读取。",
+    setUpDesc: "填写的值存为该 Agent 的密钥，MCP 服务器连接时读取。",
     /** A key the vault already holds: the server receives that value, so it is named, not asked for. */
     setUpKeySet: "已设置",
-    setUpKeySetHint: "密钥保险柜中已有这个值，MCP 服务器会收到它",
+    setUpKeySetHint: "这个密钥已有值，MCP 服务器会收到它",
     setUpHelpLink: "去哪里获取",
     /** An update's parts: an MCP server entry is rewritten whole (it carries no version). */
     updatePartMcp: "MCP 服务器",
@@ -5116,7 +5179,7 @@ export const zh = {
       hooks: "「启用钩子」只有 Project 所有者可以修改。",
       workbenches: "「启用工作台」和每个工作台的开关只有 Project 所有者可以修改。",
     },
-    openMarket: "打开插件市场",
+    addFromMarket: "从插件市场添加",
     /** The Plugins sub-page's two sections. */
     installedSection: "已安装",
     availableSection: "可安装",
@@ -5326,8 +5389,8 @@ export const zh = {
      */
     sourceUnavailable: (count: number): string =>
       count === 1
-        ? "有 1 个插件来源读取失败，下面的列表可能不完整。"
-        : cjk`有 ${count} 个插件来源读取失败，下面的列表可能不完整。`,
+        ? "有 1 个插件来源读取失败，列表可能不完整。"
+        : cjk`有 ${count} 个插件来源读取失败，列表可能不完整。`,
     /** The text action after that line that shows each failed source and the server's reason. */
     sourceDetails: "详情",
     /** The accessible name of that list. */
@@ -5928,18 +5991,74 @@ export const zh = {
     approvalPolicyReason: ["由命令策略规则 ", " 要求确认"] as [string, string],
     approvalPolicyReasonHint:
       "Project 命令策略中这条规则要求每次都由人确认，不受当前审批模式影响。可在 Project 设置的安全策略页修改。",
-    /** Over the buttons of the approval card: a path leads out of the Session's workspace, and where to. */
+    /**
+     * The question over the approval card. `file`: before and after the file's name; `ends`: a call that
+     * stops the work it names; `other`: a plugin's or an MCP server's tool, by its name.
+     */
+    approvalAsk: {
+      tool: {
+        read_file: "允许读取这个文件？",
+        write_file: "允许写入这个文件？",
+        edit_file: "允许修改这个文件？",
+        exec_command: "允许运行这条命令？",
+        input_command: "允许跟进这条正在运行的命令？",
+        run_subagent: "允许启动一个子 Agent？",
+        input_subagent: "允许给这个子 Agent 发消息？",
+      } as Record<string, string>,
+      file: {
+        read_file: ["允许读取 ", "？"],
+        write_file: ["允许写入 ", "？"],
+        edit_file: ["允许修改 ", "？"],
+      } as Record<string, [string, string]>,
+      ends: {
+        input_command: "允许结束这条正在运行的命令？",
+        input_subagent: "允许停止这个子 Agent？",
+      } as Record<string, string>,
+      other: (name: string) => `允许使用「${name}」？`,
+    },
+    /** The built-in tools' arguments on the approval card, by their own names. */
+    approvalArguments: {
+      file_path: "路径",
+      content: "内容",
+      old_string: "原文",
+      new_string: "改为",
+      replace_all: "替换所有相同的地方",
+      offset: "从第几行开始",
+      limit: "读取行数",
+      cmd: "命令",
+      command: "命令",
+      workdir: "运行目录",
+      yield_time_ms: "最多等待（毫秒）",
+      run_in_background: "在后台运行",
+      process_id: "进程",
+      chars: "输入",
+      kill: "结束进程",
+      prompt: "任务",
+      agent_id: "Agent",
+      model_id: "模型",
+      provider: "Provider",
+      thinking_level: "思考等级",
+      subagent_id: "子 Agent",
+      abort: "停止运行",
+    } as Record<string, string>,
+    /** What such an argument says where it is yes or no. */
+    approvalAnswers: { true: "是", false: "否" } as Record<string, string>,
+    /** Under the question: a path leads out of the Session's workspace, and where to. */
     approvalOutside: (path: string) => `在工作区之外：${path}`,
+    /** The same where that is the path the card shows already. */
+    approvalOutsideNamed: "这个路径在工作区之外",
     /** The same for a path that has come to lead there since the person allowed the call. */
     approvalMoved: (path: string) => `再次询问：这个路径现在指向工作区之外：${path}`,
     /** Arguments the call names more than once, `names` separated by commas. */
     approvalRepeated: (names: string) => `异常：重复给出，只有最后一个生效：${names}`,
     /** Before the model's own description of a waiting call: its word, not what runs. */
     approvalSaid: "Agent 的说明：",
-    /** The line over the buttons when characters of the call are drawn as marks. */
-    approvalHidden: (count: number) => `这里有 ${count} 个看不见的字符，已用标记显示。`,
+    /** Under the question, when characters of the call are drawn as marks. */
+    approvalHidden: (count: number) => `这里有 ${count} 个看不见的字符，已用标记显示`,
     /** Beside the buttons while the start of a tall card is out of sight; a press brings it. */
     approvalStart: "开头在上方",
+    /** The same where the card warns of something there. */
+    approvalStartWarns: "上方有提醒",
     approvalNoArguments: "调用时没有参数",
     /** The name of the arguments when they are no JSON object, shown as they were sent. */
     approvalRaw: "参数原文",
@@ -5965,15 +6084,16 @@ export const zh = {
      */
     aborted: (item?: { errorCode?: string; errorMessage?: string; reason?: string }) => {
       if (item?.errorCode === "max_turns") return "已停止：已达到单次任务最大轮数";
+      // The line under the stopped steps, which say that they were stopped: this says why.
       const cause =
         item?.errorCode === "user_abort"
           ? "你停止了这次运行"
           : item?.errorCode === "backoff_interrupted"
-            ? "在等待重试时停止"
+            ? "你在等待重试时停止了这次运行"
             : item?.errorCode === "compaction_interrupted"
-              ? "在压缩过程中停止"
+              ? "这次运行在压缩过程中停止了"
               : item?.errorCode === "server_shutdown"
-                ? "PenguinHarness 关闭或重启了"
+                ? "PenguinHarness 关闭或重启了，这次运行因此停止"
                 : item?.errorCode === undefined
                   ? (item?.reason ?? "")
                   : "";
@@ -5981,7 +6101,7 @@ export const zh = {
       const text = cause
         ? `${cause}${item?.errorMessage ? `：${item.errorMessage}` : ""}`
         : (item?.errorMessage ?? "");
-      return `已中断${text ? `：${text}` : ""}`;
+      return cause && item?.errorCode !== undefined ? text : `已停止${text ? `：${text}` : ""}`;
     },
     /**
      * A model request's retry ladder, one line per ladder, in the shape of the stop marker
@@ -5997,13 +6117,10 @@ export const zh = {
        * the wait the provider asks for (`failure.asksToWait`), or nothing.
        */
       waiting: (what: string, seconds: number, n: number, asks: string) =>
-        `${what}。${asks}第 ${n} 次尝试将在 ${waitOf(seconds)}后开始。`,
-      trying: (what: string, n: number) => `${what}。第 ${n} 次尝试正在进行。`,
+        `${what}${asks === "" ? "，" : `。${asks}`}${waitOf(seconds)}后再试（第 ${n} 次尝试）`,
+      trying: (what: string, n: number) => `${what}，正在再试（第 ${n} 次尝试）`,
       /** The line once something has followed it: the record of a ladder that recovered. */
-      retried: (what: string, n: number) => `${what}。已重新发送，这是第 ${n} 次尝试。`,
-      /** The line's title, over its sentence: where the ladder stands, in a word or two. */
-      titleRetrying: "正在重试",
-      titleRetried: "已重试",
+      retried: (what: string, n: number) => `${what}，已重新发送（第 ${n} 次尝试）`,
       /**
        * Why, in short, for a compaction that failed (compaction-degraded-hint.ts): the cause in
        * words, and the HTTP status when the provider's message names one.
@@ -7161,8 +7278,9 @@ export const zh = {
       "文字、图片和文件都能双向传输。语音消息按微信自带的语音转文字结果进入对话，微信没能转写的语音则无法处理。",
     /** Scan-to-connect: the button, and the states it moves through. */
     scanStart: "扫码连接",
-    /** The same control once a binding exists: scanning again replaces the stored credential. */
-    scanRescan: "重新扫码",
+    /** The same control once a binding exists: scanning again replaces the stored credential and
+     *  turns the bot on, unless another channel holds the connection. */
+    scanRescan: "重新扫码连接",
     scanStarting: "生成二维码…",
     scanQrLabel: "微信机器人授权二维码",
     scanWaiting: "等待在微信中扫码…",
@@ -7598,6 +7716,12 @@ export const zh = {
     range30d: "近 30 天",
     range90d: "近 90 天",
     rangeCustom: "自定义",
+    /** Over the page's one answer: how long the range is, in few words, as the chart's switches stand on the
+     * same line. The picker above has the range's name and its dates. */
+    spanHour: "最近一小时",
+    spanDay: "最近一天",
+    spanDays: (n: number): string => `近 ${n} 天`,
+    spanChosen: (n: number): string => `共 ${n} 天`,
     /** The page's one answer, under the range's name: its other figures. */
     successRate: "成功率",
     todayCost: "今日",
@@ -8027,7 +8151,7 @@ export const zh = {
       stepCeoTitle: "和 CEO 谈使命",
       stepCeoBody: "打开 CEO 的工位会话，确认使命，让它提出组织结构与首批工单。",
       stepHireTitle: "招募员工",
-      stepHireBody: "在组织图里为 CEO 招募下属：选已有 Agent 或新建一个，给头衔与预算。",
+      stepHireBody: "在组织图里招募：给新员工起个名字即可，也可以选已有 Agent。",
       stepScheduleTitle: "安排日程",
       stepScheduleBody: "在日历里为员工安排巡检：到点即向它的工位会话发送提示词。",
       goToChart: "去组织图",
@@ -8055,48 +8179,51 @@ export const zh = {
       empty: "组织图为空",
       nodeMenu: "员工操作",
       hire: "招募下属",
-      setBudget: "设预算",
-      changeReportsTo: "调整汇报线",
-      nameAndAvatar: "名字与头像",
-      profileTitle: (name: string) => `名字与头像——${name}`,
+      /** The page's own button: a hire for the company, whoever it reports to. */
+      hireEmployee: "招募员工",
+      hireAction: "招募",
+      /** Under the chart while the CEO is alone. */
+      onlyCeo: "目前只有 CEO。",
+      hireFirst: "招募第一位员工",
+      /** A person's details: the tickets in progress. */
+      workingOn: "正在处理",
+      /** On a person's box, from the warning ratio on: how much of the budget is spent. */
+      budgetUsed: (percent: string): string => `预算 ${percent}`,
+      editTitle: (name: string): string => `编辑 ${name}`,
       employeeName: "名字",
       employeeNameHint: (agentId: string) =>
         `大家在这个组织里怎么称呼这位员工，可以是中文；和 id（${agentId}）一样可以用在 @ 后面。两位员工同名时，会各自带上 id 作备注。留空则用 Agent 自己的名字。`,
-      employeeNameHireHint:
-        "大家在这个组织里怎么称呼这位员工，可以是中文；和 id 一样可以用在 @ 后面。留空则用 Agent 自己的名字。",
       renewDesk: "换工位",
       leave: "离任",
-      setThinkingLevel: "设思考等级",
       /** An entry whose Agent no longer exists: the card's flag, and the chart's notice when it is the CEO. */
       agentMissing: "Agent 已删除",
       ceoMissing: (ceoId: string): string =>
         `CEO 的 Agent 已删除，组织无法运行：重新创建 id 为 ${ceoId} 的 Agent 即可恢复。`,
-      invalidEntry: "该条目无效",
-      workspaceTail: "工作区",
       /** Hire dialog. */
       hireTitle: (manager: string): string => `为 ${manager} 招募下属`,
       hireSource: "来源",
-      hireExisting: "选择已有 Agent",
-      hireNew: "新建 Agent",
+      hireExisting: "已有 Agent",
+      hireNew: "新建员工",
+      /** Under the empty name, after Hire. */
+      hireNameRequired: "请给新员工起个名字。",
       agent: "Agent",
-      pickAgent: "选择 Agent…",
       noAgentsLeft: "本 Project 没有可招募的 Agent",
       agentSearch: "搜索 Agent",
       agentNoMatch: "没有匹配的 Agent",
       agentId: "Agent id",
       agentIdHint: "2~64 位：小写字母开头，仅小写字母、数字与下划线",
-      agentName: "名称",
-      agentNameHint: "留空则使用 Agent id",
-      agentDescription: "描述",
       plugins: "插件",
       pluginsHint: "缺省安装 agent-company（组织流程）与 agent-development（开发技能）",
       pluginsPlaceholder: "未选择插件",
       pluginsPicked: (n: number): string => `已选 ${n} 个插件`,
       pluginsEmpty: "插件库暂无可安装的插件",
       employeeTitle: "头衔",
-      employeeTitlePlaceholder: "例如：文档工程师",
+      /** The title of somebody hired without one. */
+      defaultTitle: "员工",
       duties: "职责",
       dutiesHint: "写进组织图，员工每次工作轮都会读到",
+      /** In the empty box of a hire: what applies then. */
+      dutiesEmpty: "留空则只按头衔工作",
       workspace: "工作区",
       workspaceHint: "公共工作区下的子目录（`.` 为整个公共工作区），或一个已存在的绝对路径",
       budget: "月预算",
@@ -8104,17 +8231,16 @@ export const zh = {
       /** The confirmation a new Agent's picked plugin with a stdio MCP server asks for before the hire: the question; the commands follow it. */
       hireStdioQuestion: (name: string): string => `招募 ${name}？`,
       hired: (name: string): string => `已招募 ${name}`,
+      /** Hired, but the thinking level picked in the same form was not written. */
+      hiredWithoutLevel: (name: string, reason: string): string =>
+        `已招募 ${name}，但思考等级没有保存：${reason}`,
       /** Budget / reporting line / desk renewal / leave dialogs. */
-      budgetTitle: (name: string): string => `设置 ${name} 的预算`,
-      reportsToTitle: (name: string): string => `调整 ${name} 的汇报线`,
       reportsToCycle: "不能汇报给自己或自己的下属",
       renewDeskTitle: (name: string): string => `为 ${name} 换工位`,
       renewDeskExplain: "换工位会开一个新的工位会话并重置上下文；改了工作区就写入员工树。",
       workspaceInvalid: "工作区无效：需要是公共工作区下的子目录，或一个已存在的绝对路径。",
       /** Under an empty required field, after Hire or Renew: what to put there. */
       agentRequired: "请选择要聘用的 Agent。",
-      agentIdRequired: "请为新 Agent 填写 id，例如 docs_writer。",
-      titleRequired: "请填写这个职位的头衔，例如 技术写作。",
       workspaceRequired: "请填写工作区；要用公共工作区本身，填一个点（.）即可。",
       renewed: "已换到新的工位会话",
       leaveConfirm: (name: string): string =>
@@ -8122,27 +8248,17 @@ export const zh = {
       left: (name: string): string => `${name} 已离任`,
       saved: "组织图已更新",
       /** The page: the canvas and its zoom control, the legend, counts, a failed refresh, the detached row. */
-      canvas: "组织图画布",
-      zoom: "缩放",
-      zoomIn: "放大",
-      zoomOut: "缩小",
-      zoomFit: "适应窗口",
-      legend: "运行态图例",
-      employeeCount: (n: number): string => `${n} 位员工`,
       spend: "本周期支出",
       detached: "上级不在组织图中",
       detachedNotice: (n: number): string =>
-        `${n} 位员工的汇报线接不到 CEO：上级已离开组织，或汇报线成环。用「调整汇报线」把它们接回员工树。`,
-      /** Hire and edit dialogs: the two sections, the current value, and the field hints. */
-      hireAgentSection: "Agent",
-      hirePositionSection: "职位",
+        `${n} 位员工的汇报线接不到 CEO：上级已离开组织，或汇报线成环。编辑这些员工，重新选择上级。`,
+      /** Hire and edit dialogs: the field hints. */
       agentHint: "只列出本 Project 中尚未加入组织的 Agent",
       clearBudget: "设为不限",
-      currentValue: (value: string): string => `当前：${value}`,
       manager: "上级",
+      chooseManager: "选择上级",
       reportsToHint: "只列出不在其下属范围内的员工；其下属随之一起移动",
       /** The thinking-level edit: it writes the employee's Agent config, the place a desk reads it from. */
-      thinkingLevelTitle: (name: string): string => `设置 ${name} 的思考等级`,
       thinkingLevelInfo:
         "写入该员工 Agent 的配置，与开发模式里这个 Agent 的设置是同一处。工位会话自下一个模型上下文起使用它，新开的工单会话直接使用；在工位会话里选的思考等级只固定那一个会话。",
       /** No level of the Agent's own: the Project default applies, and this is what it resolves to. */
@@ -8166,20 +8282,14 @@ export const zh = {
       createTitle: "新建日程",
       editTitle: (title: string): string => `编辑日程「${title}」`,
       employee: "员工",
-      name: "文件名",
-      nameHint: "即文件名（不含 .toml），创建后不可改",
-      prompt: "提示词",
+      name: "文件",
+      titlePlaceholder: "例如：早潮核对",
+      prompt: "要做什么",
       enabled: "启用",
-      startAt: "开始时间",
-      endAt: "结束时间",
-      period: "周期",
-      periodHint: "30m / 12h / 7d，留空为一次性；最短 5m",
       /** The editor's checks on Save, each with its fix (the kit's Forms pattern). */
       errEmployee: "请选择日程所属的员工。",
-      errName: "请使用字母、数字、_ 或 -，以字母或数字开头（最多 64 位）。",
+      errTitle: "请填写日程名称。",
       errPrompt: "请填写员工到点要做的事。",
-      errStart: "请选择开始时间。",
-      errPeriod: "请写数字加 m、h 或 d，最短 5m，如 30m、12h、7d。",
       delete: "删除日程",
       deleteConfirm: (name: string): string => `确认删除日程「${name}」？`,
       outcome: "结果",
@@ -8190,8 +8300,7 @@ export const zh = {
       disabledNote: "已停用",
       invalidFiles: "解析失败的日程文件",
       empty: "还没有日程",
-      emptyHint:
-        "日程驱动员工的工位会话按时巡检看板、推进工单，点右上角「新建日程」为某位员工安排一条。",
+      emptyHint: "到了日程的时间，员工会自己开始工作，例如每天早上检查看板。",
       moreEvents: (n: number): string => `还有 ${n} 项`,
       /** The month cell's "+N more" is a button: its accessible name, and the day panel it opens. */
       moreEventsExpand: (n: number): string => `还有 ${n} 项，展开`,
@@ -8201,30 +8310,11 @@ export const zh = {
       openDay: "查看当天",
       weekdays: ["周一", "周二", "周三", "周四", "周五", "周六", "周日"] as readonly string[],
       allDay: "全天",
-      promptHint: "写下你希望员工在这一刻做的巡检，例如：检查看板、推进自己的工单、在频道汇报",
+      promptHint: "例如：检查看板，推进自己的工单，在频道里汇报",
       monthTitle: (year: number, month: number): string => `${year} 年 ${month} 月`,
-      /** How an event recurs, for the legend: the period read as a cadence with the time of day. */
-      cadence: {
-        once: "一次性",
-        minutes: (n: number): string => `每 ${n} 分钟`,
-        hours: (n: number): string => `每 ${n} 小时`,
-        daily: (time: string): string => `每天 ${time}`,
-        days: (n: number, time: string): string => `每 ${n} 天 ${time}`,
-        weekly: (time: string): string => `每周 ${time}`,
-        weeks: (n: number, time: string): string => `每 ${n} 周 ${time}`,
-        invalid: "周期无效",
-      },
-      /** A legend entry: the event and its schedule, and what parts two entries. */
-      legendEntry: (title: string, cadence: string): string => `${title}（${cadence}）`,
-      legendSeparator: "、",
-      legendEmpty: "还没有日程",
-      legendFilter: (name: string): string => `只看 ${name} 的日程`,
       createAt: (label: string): string => `在 ${label} 新建日程`,
       /** The "×" that puts the empty-calendar note away for good (the same sentence stays in the page's "?"). */
       dismissHint: "知道了",
-      /** Behind the start time's "?": why two employees should not share one minute. */
-      staggerHint:
-        "错峰安排：给每位员工各自的时刻，不要让多位员工在同一分钟触发，避免争抢预算与工单。",
       /** Heads the advisory lines a calendar write answers with (the lines themselves come from the server, in English). */
       warningsPrefix: "排班提醒",
     },
@@ -8237,14 +8327,26 @@ export const zh = {
         done: "已完成",
         rejected: "已拒绝",
       } as Record<string, string>,
-      blockedOnly: "只看被阻塞",
+      show: "显示哪些工单",
+      shows: { all: "全部", blocked: "被阻塞", overdue: "已逾期", mine: "等你处理" } as Record<
+        string,
+        string
+      >,
+      noneShown: {
+        all: "没有工单",
+        blocked: "没有被阻塞的工单",
+        overdue: "没有逾期的工单",
+        mine: "没有等你处理的工单",
+      } as Record<string, string>,
+      waitsOn: (name: string): string => `等 ${name}`,
+      waitsForYou: "等你处理",
+      daysLate: (n: number): string => `逾期 ${n} 天`,
       create: "新建工单",
       createTitle: "新建工单",
       empty: "还没有工单",
-      emptyHint: "点右上角「新建工单」建一张并指定负责人，负责人的工位会话会接手处理。",
-      /** The "×" that puts the empty-board note away for good (the same sentence stays in the page's "?"). */
-      dismissHint: "知道了",
-      columnEmpty: "空",
+      emptyHint: "把一件事交给一位员工，写明做成什么样才算完成。",
+      /** The end of a long closed column: shows the rest of it. */
+      allClosed: (n: number): string => `全部 ${n} 个`,
       /** The create form's check on Create. */
       errTitle: "请填写工单标题。",
       ticketTitle: "标题",
@@ -8275,7 +8377,6 @@ export const zh = {
       blocked: "被阻塞",
       blockedReason: "阻塞原因",
       blockedBy: "等谁",
-      blockedTooltip: (reason: string, by: string): string => `被阻塞：${reason}（等 ${by}）`,
       unblock: "解除阻塞",
       unblockConfirm: (title: string): string => `解除「${title}」的阻塞？`,
       block: "标记阻塞",
@@ -8289,16 +8390,22 @@ export const zh = {
       addProgress: "追加进度",
       progressPlaceholder: "一句话记下进展…",
       children: "子工单",
-      childrenEmpty: "没有子工单",
       cost: "本单成本",
       rolledUpCost: "总成本",
       /** The card's muted parent line; the drawer names the parent in a labelled field instead. */
       parentLine: (title: string): string => `父工单：${title}`,
-      moveTitle: "移动工单",
-      moveConfirm: (title: string, column: string): string => `将「${title}」移到「${column}」？`,
+      movedTo: (title: string, column: string): string => `「${title}」已移到「${column}」`,
+      /** After an undo that came too late for somebody. */
+      undoneRunning: (title: string): string => `已撤销，但「${title}」已经有会话在处理`,
+      undoneTold: (names: string[]): string =>
+        `已撤销，但${names.join("、")}已经在巡检中看到了这次移动`,
+      rejectTitle: (title: string): string => `拒绝「${title}」？`,
+      reject: "拒绝",
+      open: "打开",
+      /** The opened ticket's column, a choice that moves it. */
+      columnLabel: "所在的列",
       rejectReason: "拒绝理由",
       rejectReasonHint: "一句话说明为什么拒绝，记入工单的结果",
-      moved: "工单已移动",
       invalid: "该工单无效：状态与所在列不符，或 id 重复",
       invalidFiles: "无法解析的工单文件",
       edit: "编辑字段",
@@ -8307,15 +8414,11 @@ export const zh = {
       detail: "工单详情",
       /** Header control of the detail dialog: back to the ticket this one was opened from (a parent, a child). */
       back: "返回",
-      dragHint: "拖到另一列即可移动",
       searchPlaceholder: "搜索标题或 id",
       /** A search or the blocked filter matching nothing on the whole board, and the way back. */
       noMatchFor: (query: string): string => `没有与「${query}」匹配的工单`,
-      noBlocked: "没有被阻塞的工单",
       clearSearch: "清除搜索",
       showAll: "显示全部工单",
-      searchNoMatch: "没有匹配的工单",
-      dropHere: "拖到这里",
       /** The board's sideways scroller, a tab stop while it overflows. */
       boardLabel: "工单看板",
       overdue: "已逾期",
@@ -8345,8 +8448,7 @@ export const zh = {
       noGoal: "还没有写目标",
       noAcceptance: "还没有写验收标准",
       noResult: "还没有结果",
-      moveTo: "移到…",
-      move: "移动",
+      moveTo: "移到",
       copyId: "复制工单 id",
       invalidTickets: "无效的工单",
     },
@@ -8603,7 +8705,7 @@ export const zh = {
     usage: "无法加载成本数据",
     machines: "无法加载机器列表",
     dictation: "无法加载语音输入设置",
-    vault: "无法加载密钥保险柜",
+    vault: "无法加载密钥",
     memory: "无法加载记忆",
     memoryScope: "无法加载这一组记忆",
     schedules: "无法加载定时任务",
@@ -8823,6 +8925,7 @@ export const zh = {
       agent_employed: "该 Agent 仍是组织的员工：先在公司模式让其离任，再删除。",
       agent_folder_busy:
         "其他程序正占用该 Agent 目录中的文件，目录无法移走，未删除任何内容。关闭该程序后重试。",
+      ticket_changed: "工单在移动之后又有改动，没有撤销。",
       ticket_not_found: "该工单已不存在。",
       ticket_invalid: "该工单文件需要修复，修好前不接受改动。",
       ticket_session_failed: "无法发起工单会话。",

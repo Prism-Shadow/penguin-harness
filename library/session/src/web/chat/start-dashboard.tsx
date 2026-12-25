@@ -195,7 +195,7 @@ function AppPickList({
           note(
             <>
               {error}{" "}
-              <Button variant="link" size="xs" className="h-auto p-0 text-xs" onClick={retry}>
+              <Button variant="link" size="xs" onClick={retry}>
                 {S.common.retry}
               </Button>
             </>,

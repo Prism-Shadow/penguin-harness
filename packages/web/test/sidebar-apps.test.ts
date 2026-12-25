@@ -20,7 +20,7 @@ import { AppCenterPage } from "@prismshadow/penguin-library-workbench/web/app-ce
 import { WorkspaceWindows, pageAction } from "./helpers/workspace-windows";
 import { detachDockPage, isTabShown } from "@prismshadow/penguin-library-session/web";
 import { useAppDockDrop } from "@prismshadow/penguin-library-workspace/web/page-workspace/app-dock-drop";
-import { PAGE_DRAG_TYPE } from "../src/lib/page-layout";
+import { pageDropArea } from "../src/lib/page-drop";
 import { usePageWorkspace } from "../src/lib/page-workspace-context";
 import { dockPageKey, sessionAppPair } from "../src/lib/session-app-dock";
 import { useRestoreApp } from "../src/lib/running-apps";
@@ -31,6 +31,8 @@ import { setActiveStrings, zh } from "../src/lib/strings";
 import { en } from "../src/lib/strings-en";
 import { WORKBENCH_UPDATED_EVENT } from "../src/lib/workbench-tabs";
 import { AUDIO_MUTE_MESSAGE, AUDIO_REPORT_MESSAGE } from "../src/lib/frame-audio";
+import { UNSAVED_MESSAGE } from "../src/lib/frame-unsaved";
+import { UnsavedPrompt } from "../src/lib/unsaved/unsaved-prompt";
 import { useProject } from "../src/state/project";
 import { SYSTEM_APP_PAGES } from "./helpers/system-app-pages";
 import { ThemeProvider } from "../src/state/theme";
@@ -51,11 +53,13 @@ import {
   click,
   entryWords,
   menuItem,
+  mount,
   pressEscape,
   run,
   unmountAll,
   waitForMotion,
 } from "./helpers/dom";
+import { carry, letGo, take } from "./helpers/drag";
 import { hint } from "./helpers/kit-dom";
 
 const page = (id: string, key: string, title: string) => ({
@@ -130,22 +134,21 @@ function Conversation({ agentId, machineId }: { agentId: string; machineId: stri
 }
 const HERE = "/chat/here";
 
-/** The page area's drop target, reduced to the drag it tracks and the drop it performs. */
+/** The page area's drop target, reduced to the drop it performs. */
 function DropTarget() {
   const workspace = usePageWorkspace()!;
-  const { draggingId } = useAppDockDrop();
+  const preview = useAppDockDrop();
   const pair = sessionAppPair(workspace.layout);
   return h(
     "button",
     {
       type: "button",
-      "data-dragging": draggingId,
       onClick: () => pair && workspace.dockRunningApp(pair.session, pair.app),
     },
     "Drop on its conversation",
+    preview,
   );
 }
-const dragging = () => button("Drop on its conversation").dataset.dragging;
 
 /** The real column with nothing but its fixed nav block, beside the Apps list. */
 const Column = sidebarDeps.provide(
@@ -636,6 +639,43 @@ it("switches subpages in a multi-page workbench", async () => {
   expect(tab("Solid").getAttribute("aria-selected")).toBe("true");
 });
 
+it("asks before another page of an app ends the one with unsaved edits", async () => {
+  await open([
+    workbench("board", {
+      tabs: [page("board", "clear", "Clear"), page("board", "solid", "Solid")],
+    }),
+  ]);
+  await mount(h(UnsavedPrompt));
+  await launch(key("board"));
+  await until(() => frameOf("Clear") !== null);
+  const bar = windowOf("Clear")!;
+  const shown = () => bar.querySelector("iframe")!;
+  const toSolid = () =>
+    click(
+      [...bar.querySelectorAll<HTMLElement>('[role="tab"]')].find(
+        (t) => t.textContent === "Solid",
+      )!,
+    );
+  await run(() =>
+    window.dispatchEvent(
+      new MessageEvent("message", {
+        data: { type: UNSAVED_MESSAGE, unsaved: true },
+        source: shown().contentWindow,
+        origin: window.location.origin,
+      }),
+    ),
+  );
+  await toSolid();
+  await click(button("Keep editing"));
+  expect(shown().title).toBe("Clear");
+  await toSolid();
+  await click(button("Discard changes"));
+  await until(() => shown().title === "Solid");
+  // The new page holds nothing: the way back asks nothing.
+  await click(bar.querySelector<HTMLElement>('[role="tab"]')!);
+  await until(() => shown().title === "Clear");
+});
+
 it("lists each opened native app once in Apps and restores its last address", async () => {
   const { router } = await open([], { at: "/apps" });
   expect(group()).toBeNull();
@@ -724,30 +764,51 @@ it("jumps to the hosting conversation's docked view when clicking a sidebar tab 
   expect(whereIs(router)).toBe(dockedNotes);
 });
 
-it("ends a drag whose row left the list before the pointer was released", async () => {
-  await open([workbench("board")]);
+it("puts an app's row in another place by hand, and tells the page area of it on the way", async () => {
+  await open([workbench("board"), workbench("notes")]);
   await launch(key("board"));
-  await until(() => row(key("board")) !== null);
+  await launch(key("notes"));
+  await until(() => row(key("notes")) !== null);
+  const keys = () =>
+    [...group()!.querySelectorAll<HTMLElement>("[data-app-row]")].map((b) => b.dataset.appRow);
+  expect(keys()).toEqual([key("board"), key("notes")]);
+  const item = (id: string) => row(key(id))!.closest("li")!;
+  item("board").getBoundingClientRect = () => new DOMRect(0, 0, 200, 30);
+  item("notes").getBoundingClientRect = () => new DOMRect(0, 30, 200, 30);
+  item("board").parentElement!.getBoundingClientRect = () => new DOMRect(0, 0, 200, 60);
+  const over = vi.spyOn(pageDropArea()!, "over");
+
+  await take(row(key("board"))!, 20, 15);
+  await carry(row(key("notes"))!, 20, 50);
+  expect(over).toHaveBeenLastCalledWith("app:" + key("board"), 20, 50, row(key("notes")));
+  await letGo();
+  expect(keys()).toEqual([key("notes"), key("board")]);
+
+  // Let go over a page that is no conversation, it stays where it is.
+  await take(row(key("board"))!, 20, 50);
+  await carry(document.body, 600, 15);
+  await letGo();
+  expect(keys()).toEqual([key("notes"), key("board")]);
+});
+
+it("ends the drag of a row whose app ends while it is in the hand", async () => {
+  await open([workbench("board"), workbench("notes")]);
+  await launch(key("board"));
+  await launch(key("notes"));
+  await until(() => row(key("notes")) !== null);
   const source = row(key("board"))!;
-  const data = new Map<string, string>();
-  const start = Object.assign(new Event("dragstart", { bubbles: true }), {
-    dataTransfer: {
-      effectAllowed: "",
-      setData: (type: string, value: string) => data.set(type, value),
-      getData: (type: string) => data.get(type) ?? "",
-      get types() {
-        return [...data.keys()];
-      },
-    },
-  });
-  await run(() => source.dispatchEvent(start));
-  expect(data.get(PAGE_DRAG_TYPE)).toBe("app:" + key("board"));
-  expect(dragging()).toBe("app:" + key("board"));
+  const [drop, end] = [vi.spyOn(pageDropArea()!, "drop"), vi.spyOn(pageDropArea()!, "end")];
+  await take(source, 20, 15);
+  await carry(document.body, 600, 15);
+  expect(document.querySelector(".pk-drag-picture")).not.toBeNull();
 
   await pageAction("Board", en.common.close);
-  expect(source.isConnected).toBe(false);
-  await run(() => source.dispatchEvent(new Event("dragend", { bubbles: true })));
-  expect(dragging()).toBe("");
+  await waitForMotion(() => !source.isConnected);
+  await letGo();
+  expect(drop).not.toHaveBeenCalled();
+  expect(end).toHaveBeenCalledOnce();
+  expect(document.querySelector(".pk-drag-picture")).toBeNull();
+  expect(row(key("notes"))).not.toBeNull();
 });
 
 it("brings the tab forward when an app is dropped on the conversation it is already beside", async () => {

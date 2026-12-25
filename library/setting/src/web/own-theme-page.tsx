@@ -27,19 +27,16 @@ import {
   SegmentedItem,
   Slider,
   cn,
-} from "@prismshadow/penguin-kit";
-import {
   confirmDiscard,
-  toastError,
-  toastSuccess,
+  toast,
   useUnsavedChanges,
-} from "@prismshadow/penguin-ui";
+} from "@prismshadow/penguin-kit";
 import {
   OWN_FONT_KINDS,
   type OwnFont,
   type OwnFontKind,
   type OwnFonts,
-} from "@prismshadow/penguin-ui/boot";
+} from "@prismshadow/penguin-kit/boot";
 import {
   CONTRAST_WANTED,
   OWN_RADIUS_MAX,
@@ -160,7 +157,7 @@ function Covered({ text, onUncover }: { text: string; onUncover: () => void }) {
   return (
     <>
       {text}{" "}
-      <Button variant="link" size="xs" className="h-auto p-0 align-baseline" onClick={onUncover}>
+      <Button variant="link" size="xs" className="align-baseline" onClick={onUncover}>
         {S.settings.customize.uncover}
       </Button>
     </>
@@ -386,7 +383,7 @@ export function OwnThemePage() {
       const there = hidden.includes(mode) ? mode : hidden[0]!;
       const { text, on } = checkColors(draft, there, baseLook[there]);
       setMode(there);
-      toastError(words.notReadable(there, text, on));
+      toast.error(words.notReadable(there, text, on));
       return setSent((n) => n + 1);
     }
     if (start.name === "") return setNaming(true);
@@ -398,7 +395,7 @@ export function OwnThemePage() {
         : null;
     setNameError(wrong);
     if (wrong !== null) return nameField.current?.focus();
-    if (!save(name)) toastError(words.saveFailed);
+    if (!save(name)) toast.error(words.saveFailed);
   }
   /** Under the two that have to be read, what is wrong with them and the way to mend it. */
   const warning = (key: OwnThemeColor) => {
@@ -414,7 +411,7 @@ export function OwnThemePage() {
             ref={key === "text" ? adjustText : undefined}
             variant="link"
             size="xs"
-            className="h-auto p-0 align-baseline"
+            className="align-baseline"
             onClick={() => adjust(key)}
           >
             {words.adjust}
@@ -435,7 +432,7 @@ export function OwnThemePage() {
     };
     if (!wearOwnTheme(set, { ownThemes, ownTheme: ownTheme?.id ?? null }, kept, next)) return false;
     setNaming(null);
-    toastSuccess(words.saved(name));
+    toast.success(words.saved(name));
     setSaved(true);
     return true;
   }

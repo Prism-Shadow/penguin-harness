@@ -17,6 +17,8 @@
  * - The detail dialog: a plugin of Skills shows its description and its files; a server module
  *   its description and README, and no files; one not on this server says the README comes
  *   with the install; a plugin that is both shows About, then Files.
+ * - What a plugin installs: a Skill with a line of its own shows it, one that has the plugin's own
+ *   line shows its name alone, in both languages.
  * - A plugin whose package carries no description shows the placeholder on its card and in its
  *   dialog, and the card still opens the dialog, files and all. A shipped package no index
  *   knows still says it ships with the build instead.
@@ -70,12 +72,10 @@ import {
   PluginStatusMark,
   rowTitle,
   webLink,
+  pluginTags,
 } from "@prismshadow/penguin-library-plugin/web/plugin-marks";
-import type { PluginStatus } from "@prismshadow/penguin-library-plugin/web/plugin-status";
-import {
-  IncompatibleNotice,
-  PluginsHeaderActions,
-} from "@prismshadow/penguin-library-plugin/web/plugins-page";
+
+import { PluginsHeaderActions } from "@prismshadow/penguin-library-plugin/web/plugins-page";
 import { InstalledOnSection } from "@prismshadow/penguin-library-plugin/web/plugin-installed-on";
 import { setActiveStrings, en, LocaleProvider } from "@prismshadow/penguin-web/internal";
 import { stubLocalStorage } from "@prismshadow/penguin-web/test-helpers/storage";
@@ -144,13 +144,6 @@ describe("the plugins page header", () => {
   });
 });
 
-it("counts incompatible plugins while keeping the catalog visible", () => {
-  expect(text(inLocale(IncompatibleNotice, { unsatisfied: 2 }))).toContain(
-    en.plugins.market.noticeUnsatisfied(2),
-  );
-  expect(inLocale(IncompatibleNotice, { unsatisfied: 0 })).toBe("");
-});
-
 const BWRAP: PluginIndexEntry = {
   name: "@penguinharness/sandbox-bwrap",
   version: "0.2.3",
@@ -192,7 +185,6 @@ const card = (row: PluginRow, isAdmin: boolean, overrides: Partial<PluginCardPro
     status: row.module?.state === "active" ? "installed" : "available",
     usage: row.library === undefined ? null : { usedBy: [], behind: [] },
     categoryTitle: "Agent Sandbox",
-    showCategory: true,
     targets: [],
     installed: new Map(),
     canQuickStart: true,
@@ -222,19 +214,19 @@ it("keeps a plugin's own mark in the kit status on both card layouts", () => {
 
 describe("a removable workbench plugin", () => {
   it("does not identify bundled or manually installed workbenches as built in", () => {
-    for (const source of ["builtin", "installed"] as const) {
-      const html = card(
-        {
-          ...libraryRow,
-          library: { ...LIBRARY, source, workbenches: [{ name: "sample", version: "1.0.0" }] },
-        },
-        true,
+    const tags = (library: Partial<typeof LIBRARY>) =>
+      renderToStaticMarkup(
+        createElement(
+          LocaleProvider,
+          null,
+          pluginTags({ ...libraryRow, library: { ...LIBRARY, ...library } }, { categoryTitle: "" }),
+        ),
       );
+    for (const source of ["builtin", "installed"] as const) {
+      const html = tags({ source, workbenches: [{ name: "sample", version: "1.0.0" }] });
       expect(html).not.toContain(en.plugins.builtin);
     }
-    expect(card({ ...libraryRow, library: { ...LIBRARY, source: "builtin" } }, true)).toContain(
-      en.plugins.builtin,
-    );
+    expect(tags({ source: "builtin" })).toContain(en.plugins.builtin);
   });
 });
 
@@ -281,28 +273,18 @@ describe("a server module's card", () => {
     for (const state of ["none", "active"] as const) {
       const html = card(moduleRow(state), false);
       expect(buttonText(html, `${fromProject} · sandbox-bwrap`)).toBeUndefined();
+      // Installed is a state; what is not there yet is offered.
       expect(text(html)).toContain(
-        state === "active" ? en.plugins.status.installed : en.plugins.status.available,
+        state === "active" ? en.plugins.status.installed : en.skills.install,
       );
     }
-    // The card reads as every other: the short description and the version it ships at.
+    // It reads as every other: the short description. The version is in its detail.
     expect(text(card(moduleRow("none"), false))).toContain("Linux: confine file writes.");
-    expect(text(card(moduleRow("none"), false))).toContain("v0.2.3");
-  });
-});
-
-describe("a library plugin's card", () => {
-  it("offers any member quick start and installing it on Agents", () => {
-    const html = card(libraryRow, false, { categoryTitle: "Office Productivity" });
-    expect(buttonText(html, `${en.skills.install} data-analysis`)).toBe(en.skills.install);
-    expect(buttonText(html, `${en.skills.quickInvoke} data-analysis`)).toBe(en.skills.quickInvoke);
-    expect(text(html)).toContain("v0.2.13");
   });
 });
 
 describe("the market row's one action", () => {
   const market = {
-    marketCard: true,
     currentAgentId: "alice",
     showPackageUpdates: true,
     onOpenChat: () => undefined,
@@ -341,9 +323,8 @@ describe("the market row's one action", () => {
     expect(actions(html)).toEqual([`open: ${en.plugins.openApp}`]);
     // No workbench: Open starts a chat with the Agent, and says so.
     expect(html).toContain(en.plugins.market.openChatWith("Alice"));
-    // How many Agents have it is said once, by the badge.
-    expect(text(html)).toContain(en.plugins.marketAgentInstalls(1));
-    expect(text(html)).not.toContain(en.plugins.usedByAgents(1));
+    // That it is installed is its group's heading; on how many Agents, its detail.
+    expect(html).not.toContain("plugin-used-by");
   });
 
   it("reads Installed for a running server module, and offers Install for one not running", () => {
@@ -366,7 +347,7 @@ describe("the market row's one action", () => {
     expect(tag).toContain(en.plugins.installModel.adminOnly);
   });
 
-  it("shows no action while an Agent's list is still coming, and says an update waits in the meta line", () => {
+  it("shows no action while an Agent's list is still coming, and leads with an update that waits", () => {
     expect(actions(card(libraryRow, false, { ...market, pending: true }))).toEqual([]);
     const behind = card(libraryRow, false, {
       ...market,
@@ -374,11 +355,10 @@ describe("the market row's one action", () => {
       installed: installedOnAlice,
       usage: { usedBy: ["alice"], behind: ["alice"], lastSeen: [] },
     });
-    expect(text(behind)).toContain(en.plugins.market.updatable);
-    expect(actions(behind)).toEqual([`open: ${en.plugins.openApp}`]);
+    expect(actions(behind)).toEqual([`update: ${en.skills.updateAction}`]);
   });
 
-  it("says in the meta line that this build cannot fully run it, the reason on hover", () => {
+  it("says in a badge that this build cannot fully run it, the reason on hover", () => {
     const base = moduleRow("active");
     const row: PluginRow = {
       ...base,
@@ -392,41 +372,10 @@ describe("the market row's one action", () => {
     );
   });
 
-  it("keeps the same one action on the card view", () => {
-    const html = card(libraryRow, false, { ...market, layout: "cover", targets: [alice] });
+  it("keeps the same one action on a featured card", () => {
+    const html = card(libraryRow, false, { ...market, layout: "featured", targets: [alice] });
     expect(buttonWords(html).filter((w) => w === "Install")).toHaveLength(1);
     expect(buttonWords(html)).not.toContain(en.skills.quickInvoke);
-  });
-});
-
-describe("a card's category", () => {
-  it("is named on the card, except inside the category's own section", () => {
-    const tagged = card(libraryRow, false, { categoryTitle: "Office Productivity" });
-    expect(text(tagged)).toContain("Office Productivity");
-    const inSection = card(libraryRow, false, {
-      categoryTitle: "Office Productivity",
-      showCategory: false,
-    });
-    expect(text(inSection)).not.toContain("Office Productivity");
-    // The other tags stay.
-    expect(text(inSection)).toContain(en.plugins.builtin);
-  });
-});
-
-describe("where a plugin comes from", () => {
-  it("tags a package an admin installed on the server, where a shipped one is built in", () => {
-    const installed = card(
-      {
-        ...libraryRow,
-        library: { ...LIBRARY, package: "@acme/data-analysis", source: "installed" },
-      },
-      false,
-    );
-    expect(text(installed)).toContain(en.plugins.installedOnServer);
-    expect(text(installed)).not.toContain(en.plugins.builtin);
-    const shipped = card(libraryRow, false);
-    expect(text(shipped)).toContain(en.plugins.builtin);
-    expect(text(shipped)).not.toContain(en.plugins.installedOnServer);
   });
 });
 
@@ -477,6 +426,50 @@ describe("the detail dialog", () => {
     expect(html).not.toContain(en.plugins.readmeAfterInstall);
   });
 
+  it.each([
+    ["en", "Set up a company.", "Keeps the books."],
+    ["zh", "创建一家公司。", "管理账目。"],
+  ] as const)(
+    "says the plugin's own line once, not again at each Skill (%s)",
+    (locale, own, books) => {
+      const line = { shortDescription: "Set up a company.", shortDescriptionZh: "创建一家公司。" };
+      const skill = (name: string, more: object) => ({
+        name,
+        description: `When to use ${name}.`,
+        version: "2026.10.01.1",
+        ...more,
+      });
+      const row = {
+        ...libraryRow,
+        library: {
+          ...libraryRow.library!,
+          ...line,
+          skills: [
+            skill("company-ceo", line),
+            skill("company-finance", {
+              shortDescription: "Keeps the books.",
+              shortDescriptionZh: "管理账目。",
+            }),
+          ],
+        },
+      } as PluginRow;
+      const html = text(
+        inLocale(PluginDetailSections, {
+          row,
+          head: HEAD,
+          readme: { kind: "none" },
+          files: null,
+          locale,
+        }),
+      );
+      expect(html).toContain("company-ceo");
+      expect(html).toContain(books);
+      // In the head.
+      expect(html.split(own)).toHaveLength(2);
+      expect(html).not.toContain("When to use");
+    },
+  );
+
   it("shows a server module its description and README, and no files", () => {
     const html = sections(moduleRow("active"), { kind: "text", text: "# Requirements\n\nLinux." });
     expect(html).toContain("Bubblewrap sandbox backend.");
@@ -511,11 +504,9 @@ describe("a plugin with no description", () => {
 
   it("shows the placeholder on its card, which still opens its dialog, and in the dialog", () => {
     const html = card(bare, false);
-    // The placeholder sits in the card's body; the title is the button that opens the dialog.
+    // The placeholder is the row's line; the title is the button that opens the dialog.
     expect(text(html)).toContain(en.plugins.noDescription);
-    expect(html).toMatch(
-      /<button[^>]*data-slot="entity-card-title"|<button[^>]*pk-entity-card-link/,
-    );
+    expect(html).toMatch(/<button[^>]*data-store-open/);
     const dialog = sections(bare, { kind: "none" });
     expect(dialog).toContain(en.plugins.noDescription);
     expect(dialog).toContain("FILE-BROWSER");
@@ -555,7 +546,7 @@ describe("a plugin's display name", () => {
     },
   };
 
-  it("shows on the card and as the dialog's title, with the package name beneath it", () => {
+  it("shows on the card and as the dialog's title, the package among its facts", () => {
     const onCard = text(card(titled, false));
     expect(onCard).toContain("Notes Pro");
     expect(onCard).not.toMatch(/\bnotes\b/);
@@ -563,10 +554,8 @@ describe("a plugin's display name", () => {
     expect(rowTitle(titled, "zh")).toBe("笔记专业版");
     // Counted as the name reads: the facts row lets a line break after the scope's slash.
     const times = (text: string, part: string) => text.replace(/\/ /g, "/").split(part).length - 1;
-    // The package is the line under a display name, and a row of the facts column.
-    expect(times(sections(titled, { kind: "none" }), "@acme/notes")).toBe(2);
-    // Without a display name the plugin's name stands, and no package line joins it: the
-    // package is named in the facts column alone.
+    expect(times(sections(titled, { kind: "none" }), "@acme/notes")).toBe(1);
+    // Without a display name the plugin's name stands.
     expect(rowTitle(libraryRow, "en")).toBe("data-analysis");
     expect(times(sections(libraryRow, { kind: "none" }), LIBRARY.package)).toBe(1);
   });
@@ -749,6 +738,23 @@ describe("a plugin's MCP servers", () => {
     );
     expect(html).not.toContain("data-analysis");
     expect(inLocale(StdioDisclosure, { plugins: [LIBRARY] })).toBe("");
+  });
+
+  it("says that no Agent has a plugin only once they have all answered", () => {
+    const section = (more: { pending?: boolean; unread?: string }) =>
+      inLocale(InstalledOnSection, {
+        rows: [],
+        isOwner: true,
+        onUpdate: () => undefined,
+        onSetUp: () => undefined,
+        onUninstall: () => undefined,
+        ...more,
+      });
+    const { empty } = en.plugins.installedOn;
+    expect(text(section({}))).toContain(empty);
+    expect(text(section({ pending: true }))).not.toContain(empty);
+    expect(text(section({ unread: "No answer" }))).not.toContain(empty);
+    expect(text(section({ unread: "No answer" }))).toContain("No answer");
   });
 
   it("names the values an Agent's copy waits for in the detail, and offers its owner Set up and Remove from Agent", () => {

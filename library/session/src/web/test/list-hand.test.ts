@@ -95,11 +95,11 @@ describe("watchHand", () => {
   it("stays on through a drag, which takes the pointer's own events away", () => {
     const button = root.querySelector("button")!;
     point("pointermove");
-    button.dispatchEvent(new Event("dragstart", { bubbles: true }));
+    button.dataset.lifted = "";
     point("pointerleave");
     vi.advanceTimersByTime(8000);
     expect(hand.on).toBe(true);
-    button.dispatchEvent(new Event("dragend", { bubbles: true }));
+    delete button.dataset.lifted;
     vi.advanceTimersByTime(600);
     expect(hand.on).toBe(false);
   });

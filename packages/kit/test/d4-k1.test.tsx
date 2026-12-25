@@ -86,7 +86,7 @@ describe("ChangesPath (d4 K1-06)", () => {
     expect(html).toContain('data-position="middle"')
     expect(html).toContain('data-truncate-name-part="stem"')
     expect(html.replace(/<[^>]+>/g, "")).toBe("src/auth/refresh.ts")
-    expect(css).toMatch(/\.pk-changes-path \{\s*@apply font-mono text-\[0\.8125rem\]/)
+    expect(css).toMatch(/\.pk-changes-path \{\s*@apply font-mono text-13 /)
   })
   it("shows a bare file name whole, with no head", () => {
     const html = renderToStaticMarkup(<ChangesPath path="README.md" />)

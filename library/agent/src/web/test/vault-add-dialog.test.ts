@@ -26,6 +26,7 @@ import {
   fieldIn,
   mountAgentApp,
   topDialog,
+  openAddKey,
 } from "@prismshadow/penguin-web/test-helpers/agent-app";
 import {
   button,
@@ -41,8 +42,7 @@ import {
 async function openAdd() {
   const server = agentServer();
   await mountAgentApp(h(VaultTab, { agentId: AGENT_ID }), { at: `/agents/${AGENT_ID}` });
-  await waitFor(() => hasButton(en.aiCreate.manual));
-  await click(button(en.aiCreate.manual));
+  await openAddKey();
   return server;
 }
 

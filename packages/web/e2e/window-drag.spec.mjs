@@ -13,8 +13,9 @@ test.use({ viewport: { width: 1280, height: 800 } });
 
 /** The controls whose middle Electron would give to the window, folding the regions as it does. */
 function dragged() {
+  // A trail's last word is a link that can't be pressed: it names the page it stands on.
   const CONTROLS =
-    'button, a[href], input, select, textarea, [role="button"], [role="tab"], [role="link"], [role="switch"], [role="separator"][tabindex], [tabindex="0"]';
+    'button, a[href], input, select, textarea, [role="button"], [role="tab"], [role="link"]:not([aria-disabled="true"]), [role="switch"], [role="separator"][tabindex], [tabindex="0"]';
   const seen = (el) => el.checkVisibility({ visibilityProperty: true, opacityProperty: true });
   // In document order, a later region over an earlier one, whatever paints on top.
   const regions = [];

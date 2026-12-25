@@ -44,20 +44,16 @@ import {
 } from "react";
 import type { ReactNode } from "react";
 import type { ThemePackDto } from "@prismshadow/penguin-server/api";
-import {
-  INITIAL_THEME_ID,
-  DEFAULT_ACTIVITY_DISPLAY_MODE,
-  type ActivityDisplayMode,
-  type ThemeId,
-} from "@prismshadow/penguin-ui";
+import { DEFAULT_ACTIVITY_DISPLAY_MODE, type ActivityDisplayMode } from "@prismshadow/penguin-ui";
+import { INITIAL_THEME_ID, type ThemeId } from "@prismshadow/penguin-kit/themes";
 import {
   applyThemeAttributes,
   applyThemePaint,
   OWN_FONT_KINDS,
   readOwnFonts,
   THEME_STORAGE_KEYS,
-} from "@prismshadow/penguin-ui/boot";
-import type { AccentChoice, FontMono, OwnFonts, ThemePaint } from "@prismshadow/penguin-ui/boot";
+} from "@prismshadow/penguin-kit/boot";
+import type { AccentChoice, FontMono, OwnFonts, ThemePaint } from "@prismshadow/penguin-kit/boot";
 import {
   ACTIVITY_DISPLAY_MODE_KEY,
   activityDisplayModeValue,

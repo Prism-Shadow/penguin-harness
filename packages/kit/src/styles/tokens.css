@@ -46,6 +46,7 @@
  *   shadow-16  menu, popover, select and combobox list, hover card, a dragged item
  *   shadow-28  docked sheet or drawer (light)
  *   shadow-64  dialog, alert dialog, command palette, sheet or drawer in dark
+ *   shadow-lift   what comes a little nearer under the pointer: one wide, faint shadow (a board card)
  *   shadow-sheet  the main pane: shadow-2's geometry on Fluent's Lighter colours (-soft)
  *
  * Steps 4, 16, 28 and 64 read an optional whole-shadow override (--pk-shadow-N) first, so a theme
@@ -60,6 +61,7 @@
   --shadow-16: var(--pk-shadow-16, 0 0 2px var(--shadow-ambient), 0 8px 16px var(--shadow-key));
   --shadow-28: var(--pk-shadow-28, 0 0 8px var(--shadow-ambient), 0 14px 28px var(--shadow-key));
   --shadow-64: var(--pk-shadow-64, 0 0 8px var(--shadow-ambient), 0 32px 64px var(--shadow-key));
+  --shadow-lift: 0 4px 20px color-mix(in srgb, var(--shadow-key) 36%, transparent);
   --shadow-sheet: 0 0 2px var(--shadow-ambient-soft), 0 1px 2px var(--shadow-key-soft);
   /* Tailwind's names, kept working as aliases (spelled out, not var(--shadow-N), so the colours
      resolve on the element). xs/2xs = 2, sm = 4, md = 16, lg = 28, xl/2xl = 64. */
@@ -73,6 +75,28 @@
 }
 
 @theme inline {
+  /* Dense rows and small controls, between text-xs and text-sm. */
+  --text-13: 0.8125rem;
+  /* Text one reads at length: an answer, a document. */
+  --text-15: 0.9375rem;
+  /* Code in a sentence, by the size of the sentence. */
+  --text-inline-code: 0.875em;
+  /* Under this window a dock at the side lies over the page. */
+  --breakpoint-dock: 38rem;
+  /* The least a mouse and a finger can hit, in pixels: a smaller text size shrinks no target. */
+  --spacing-click: 24px;
+  --spacing-touch: 40px;
+  /* The rim round a control that lies in another: whole pixels at any spacing unit. */
+  --spacing-rim: 3px;
+  /* Lines drawn as shadows, where a border would take room or belong to a neighbour: a table's
+     rules, the handle of the colour picker, a swatch under the pointer and the chosen one. */
+  --shadow-rule-b: inset 0 -1px 0 var(--border);
+  --shadow-rule-t: inset 0 1px 0 var(--border);
+  --shadow-handle: 0 0 0 1px var(--picker-handle-shadow), 0 1px 3px var(--picker-handle-shadow);
+  --shadow-swatch: 0 0 0 2px var(--background), 0 0 0 3px var(--input);
+  --shadow-swatch-checked: 0 0 0 2px var(--background), 0 0 0 4px var(--foreground);
+  /* A box to tick keeps its corner in every theme: a rounder one would look like a radio. */
+  --radius-mark: 4px;
   --font-sans: var(--font-sans);
   --font-heading: var(--font-heading);
   --font-mono: var(--font-mono);
@@ -102,6 +126,15 @@
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
   --color-accent-pressed: var(--accent-pressed);
+  /* A resting fill a step nearer the ink, on every pack's surface: under the pointer, pressed. */
+  --color-secondary-hover: color-mix(in oklab, var(--secondary), var(--foreground) 5%);
+  --color-secondary-pressed: color-mix(in oklab, var(--secondary), var(--foreground) 10%);
+  --color-muted-hover: color-mix(in oklab, var(--muted), var(--foreground) 5%);
+  /* A quiet button in a dialog's foot; the rule there says how far (--quiet). */
+  --color-popover-quiet: color-mix(in oklab, var(--popover), var(--foreground) var(--quiet));
+  /* The primary hue as a pale fill, at a lightness of its own by mode. */
+  --color-primary-tint: oklch(from var(--primary) var(--primary-tint-lightness) calc(c * 0.4) h);
+  --color-primary-tint-hover: oklch(from var(--primary) var(--primary-tint-hover-lightness) calc(c * 0.5) h);
   --color-highlight: var(--highlight);
   --color-destructive: var(--destructive);
   --color-destructive-foreground: var(--destructive-foreground);
@@ -147,6 +180,16 @@
   --color-brand-foreground: var(--brand-foreground);
   --color-brand-ink: var(--brand-ink);
   --color-success: var(--success);
+  /* A status hue as text on its own pale ground: pulled 30% toward ink, 4.5:1 and more on the page,
+     the card and a popover in both modes. */
+  --color-success-ink: color-mix(in oklab, var(--success) 70%, var(--foreground));
+  --color-warning-ink: var(--warning-ink);
+  --color-info-ink: color-mix(in oklab, var(--info) 70%, var(--foreground));
+  --color-destructive-ink: color-mix(in oklab, var(--destructive) 70%, var(--foreground));
+  /* The words of a destructive button or badge: the deeper the red under them, the further they
+     step toward ink. The shares differ by mode, further down. */
+  --color-destructive-label: color-mix(in oklab, var(--destructive) var(--destructive-label-share), var(--foreground));
+  --color-destructive-label-hover: color-mix(in oklab, var(--destructive) var(--destructive-label-hover-share), var(--foreground));
   --color-success-foreground: var(--success-foreground);
   --color-warning: var(--warning);
   --color-warning-foreground: var(--warning-foreground);
@@ -530,6 +573,10 @@
      shadcn/ui. Kept as an alias so existing bg-highlight classes still resolve. */
   --highlight: var(--accent);
   --destructive: oklch(0.53 0.205 25);
+  --destructive-label-share: 90%;
+  --destructive-label-hover-share: 80%;
+  --primary-tint-lightness: 0.88;
+  --primary-tint-hover-lightness: 0.84;
   --destructive-foreground: oklch(0.985 0.005 25);
   /* The hairline. A field's edge is the same hairline, with no shadow: focus (the ring) and
      invalid (destructive) carry the contrast (DESIGN.md §Color). */
@@ -673,6 +720,10 @@
   --accent-pressed: oklch(0 0 0 / 0.12);
   --highlight: var(--accent);
   --destructive: oklch(0.72 0.185 25);
+  --destructive-label-share: 70%;
+  --destructive-label-hover-share: 60%;
+  --primary-tint-lightness: 0.36;
+  --primary-tint-hover-lightness: 0.41;
   --destructive-foreground: oklch(0.18 0.03 25);
   --border: oklch(1 0 0 / 0.1);
   --input: oklch(1 0 0 / 0.15);

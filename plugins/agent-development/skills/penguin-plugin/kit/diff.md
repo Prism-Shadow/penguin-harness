@@ -2,13 +2,13 @@
 
 Two versions of a file, or a patch, with changed lines and words marked.
 
-Import from `@prismshadow/penguin-kit`: `Diff`, `DiffHeader`, `DiffTitle`, `DiffActions`, `DiffStat`, `DiffContent`.
+Import from `@prismshadow/penguin-kit`: `Diff`, `DiffHeader`, `DiffTitle`, `DiffActions`, `DiffStat`, `DiffContent`, `DiffFooter`.
 
 ## Props
 
-- **Diff** `before?: string`, `after?: string`, `patch?: string`, `language?: string`, `context?: number`
+- **Diff** `before?: string`, `after?: string`, `patch?: string`, `language?: string`, `context?: number`, `exact?: boolean`
 - **DiffStat** `added?: number`, `removed?: number`
-- **DiffContent** `view?: "split" | "unified"`, `wrap?: boolean`
+- **DiffContent** `view?: "split" | "unified"`, `rows?: number`, `renderText?: DrawDiffText`, `wrap?: boolean`
 
 ## Usage
 
@@ -41,7 +41,8 @@ Diff
 │   ├── DiffTitle
 │   ├── DiffStat
 │   └── DiffActions
-└── DiffContent
+├── DiffContent
+└── DiffFooter
 ```
 
 ## A whole example

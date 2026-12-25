@@ -4,35 +4,32 @@
  * class.
  *
  * The component kit (packages/kit, P4) is the app's design language: its tokens, its base rules
- * and its component styles, imported after the UI package's so its values win (see "Kit and UI
- * package side by side" below for what keeps the screens still on the UI package readable).
+ * and its component styles.
  *
- * Theming of those screens comes from the shared UI package (@prismshadow/penguin-ui): `theme.css` declares the
+ * The themes are the kit's too (packages/kit/src/themes): `theme.css` declares the
  * `dark` variant, the cascade layers, the token → utility bridge and the base rules that read
  * tokens (body colours and fonts, focus ring, selection, scrollbars); each theme pack's
  * `themes/<id>/index.css` holds one theme's values, including the gray bridge the palette classes
  * below resolve through, the base pack (Frost) first. This file keeps what is the app's own: the
  * brand scale, layout invariants, animations and the unlayered content rules.
  *
- * Stacking: every z-index names a layer of the UI package's scale (`z-<layer>`, layers.css), whose
+ * Stacking: every z-index names a layer of the scale (`z-<layer>`, packages/kit/src/themes/layers.css), whose
  * header holds the order. Chrome (top bar, navigation) creates no stacking context; each window
  * (the Chat window, a Workbench window, the full-page workbench) is one, and every overlay is
  * portaled to `document.body` above them.
  */
 @layer theme, base, components, utilities, plugin, ui-base, ui-theme, ui-accent, ui-font;
 @import "tailwindcss";
-@import "@prismshadow/penguin-ui/theme.css";
-@import "@prismshadow/penguin-ui/themes/modern/index.css";
-@import "@prismshadow/penguin-ui/themes/github/index.css";
-@import "@prismshadow/penguin-ui/themes/geek/index.css";
-@import "@prismshadow/penguin-ui/themes/doodle/index.css";
-@import "@prismshadow/penguin-ui/fonts.css";
-/* The component kit (P4): imported after the UI package, so where both name a theme variable
-   (`--color-accent`, `--color-surface`, `--color-overlay`, `--color-chart-1…5`, the font, radius
-   and shadow scales) the kit's wins. The theme-pack bridge (P3.5) then maps kit tokens onto the
-   active pack's `--ui-*` tokens under `layer(components)` so theme packs restyle kit components
-   too. The UI package stays loaded while the screens still built on it are rewritten; the block
-   "Kit and UI package side by side" below keeps those screens readable. */
+@import "../../kit/src/themes/theme.css";
+@import "../../kit/src/themes/modern/index.css";
+@import "../../kit/src/themes/github/index.css";
+@import "../../kit/src/themes/geek/index.css";
+@import "../../kit/src/themes/doodle/index.css";
+@import "../../kit/src/fonts/index.css";
+/* The component kit: its component styles after the themes, so where both name a theme variable
+   (`--color-accent`, `--color-surface`, the font, radius and shadow scales) the kit's wins.
+   `theme-pack.css` then maps its tokens onto the active pack's `--ui-*` tokens under
+   `layer(components)`, so theme packs restyle the components too. */
 @import "../../kit/src/styles/index.css";
 @import "../../kit/src/styles/fonts.css";
 @import "../../kit/src/styles/theme-pack.css" layer(components);
@@ -202,18 +199,6 @@
   }
 }
 
-/* The preview is an interior row of Appearance, so only the surrounding settings group's
-   outer ends have corners. A nested last row must not acquire its own bottom corners. */
-.background-settings-details .ui-field {
-  border-radius: 0;
-}
-
-/* ---------- Animations (160-280ms ease, slight entrance offset + subtle scale) ---------- */
-
-/* The entrances and exits the shared components name (`anim-pop`, `anim-fade`, `anim-msg`, the
-   toast, drawer and launcher-fan classes) live in the UI package beside its other motion rules:
-   packages/ui/src/animations.css, imported by theme.css. These are the app's own. */
-
 /* A page slot's own cross-fade (lib/page-slot.tsx) stands down while the router's view
    transition photographs the change of page, so a page never fades twice. */
 :root:active-view-transition [data-workspace-page] {
@@ -221,7 +206,7 @@
 }
 
 /* Reduced motion: nothing broader than the page's own scrolling. The kit turns its own motion
-   into instant changes and keeps its overlay fades, and the UI package silences its own; a
+   into instant changes and keeps its overlay fades; a
    global `transition: none` here beat both and left a dialog's scrim to vanish while its panel
    still faded (p4-r1-motion-001). */
 @media (prefers-reduced-motion: reduce) {

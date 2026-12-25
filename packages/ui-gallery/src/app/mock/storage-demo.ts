@@ -243,6 +243,9 @@ function build(store: DemoStore): StorageDemo {
     item("c-3", "agentCache", "idle", "playwright", 568 * MB, 11, false, docs),
     // The Self-Evolution Workbench's Harbor checkouts, in its own cache folder on the default Agent.
     item("c-4", "agentCache", "idle", "benchmark", 640 * MB, 3, false, general),
+    item("sc-1", "serverCache", "idle", "4b6e0c626e468c70", 110 * MB, 3, true, undefined, {
+      is: "installImage",
+    }),
     item("sc-2", "serverCache", "idle", "model-catalog", 22 * MB, 1, true),
   ];
 
@@ -304,9 +307,10 @@ function build(store: DemoStore): StorageDemo {
       { name: "plugins", category: "plugins", bytes: 214 * MB },
       { name: "web.db", category: "other", bytes: 64 * MB },
       { name: "logs", category: "logs", bytes: 48 * MB },
-      { name: "hmr", category: "other", bytes: 31 * MB },
+      { name: "hmr", category: "plugins", bytes: 31 * MB },
+      { name: "docs", category: "plugins", bytes: 5 * MB },
       { name: "themes", category: "other", bytes: 1.2 * MB },
-      { name: "machines", category: "other", bytes: 0.4 * MB },
+      { name: "machines", category: "caches", bytes: 110 * MB },
     ],
     others: {
       count: 2,
@@ -430,7 +434,8 @@ export function runCleanup(store: DemoStore, ids: readonly string[]): StorageCle
     result.bytes += item.bytes;
     const category = CATEGORY_OF[item.kind];
     if (item.kind === "serverCache") {
-      const cache = demo.server.find((entry) => entry.name === ".cache");
+      const from = item.is === "installImage" ? "machines" : ".cache";
+      const cache = demo.server.find((entry) => entry.name === from);
       if (cache !== undefined) cache.bytes = Math.max(0, cache.bytes - item.bytes);
       continue;
     }
