@@ -52,6 +52,8 @@ export interface CompiledWebModuleEntry {
   hash: string;
   entry: string;
   ifacesUrl: string;
+  /** It draws with `@prismshadow/penguin-ui`: the page brings that library's styles for it. */
+  oldLibrary?: true;
   browser?: BrowserEntryMeta;
 }
 
@@ -390,6 +392,17 @@ export interface CompilePluginWebResult {
   hash: string;
   outDir: string;
   entryJsRel: string;
+}
+
+/** Whether a compiled module takes anything but types from the old component library. */
+function takesOldLibrary(outDir: string): boolean {
+  return fs
+    .readdirSync(outDir, { recursive: true, encoding: "utf8" })
+    .some(
+      (file) =>
+        file.endsWith(".js") &&
+        /["']@prismshadow\/penguin-ui["']/.test(fs.readFileSync(path.join(outDir, file), "utf8")),
+    );
 }
 
 function tryWarmCache(
@@ -752,6 +765,7 @@ export async function buildPluginWebState(
         hash: compiled.hash,
         entry: `${base}/${compiled.entryJsRel}`,
         ifacesUrl: `${base}/ifaces.json`,
+        ...(takesOldLibrary(compiled.outDir) ? { oldLibrary: true as const } : {}),
         ...(read.browser !== undefined ? { browser: read.browser } : {}),
       });
     } catch (err) {
