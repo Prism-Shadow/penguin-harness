@@ -22,7 +22,6 @@
  * ones it does not own. A pushed bundle therefore replaces the business wholesale:
  * adding or changing an endpoint or a service needs no runtime change.
  */
-import path from "node:path";
 import type { WebSocket } from "ws";
 import type {
   Impl,
@@ -44,66 +43,78 @@ import {
   initialDoc,
   moduleDefOf,
   upgrade,
+  wire,
 } from "@prismshadow/penguin-core/kernel";
 import type { HmrHost, PlatformBundle } from "@prismshadow/penguin-hmr";
 import { TerminalManager } from "../terminal/manager.js";
-import type { TerminalSession } from "../terminal/session.js";
+import type { TerminalSession } from "@prismshadow/penguin-library-terminal/session";
 import {
   MACHINE_SESSION_IFACE,
   SESSION_GROUP,
   SESSION_SHAPE_ID,
-} from "../machines/transport/index.js";
-import type { HeldSession } from "../machines/transport/index.js";
-import type { RemoteTerminals } from "../machines/terminal-relay.js";
-import { identityFrom } from "../terminal/identity.js";
-import { bindTerminalStream } from "../terminal/stream.js";
-import { isApiSocketRef } from "../socket/ref.js";
-import type { AttachedStream } from "../socket/ref.js";
+} from "@prismshadow/penguin-library-machine/transport";
+import type { HeldSession } from "@prismshadow/penguin-library-machine/transport";
+import type { RemoteTerminals } from "@prismshadow/penguin-library-machine/terminal-relay";
+import { identityFrom } from "@prismshadow/penguin-library-terminal/identity";
+import { bindTerminalStream } from "@prismshadow/penguin-library-terminal/stream";
+import { isApiSocketRef } from "@prismshadow/penguin-library-terminal/socket-ref";
+import type { AttachedStream } from "@prismshadow/penguin-library-terminal/socket-ref";
 import { serveApiSocket } from "../socket/serve.js";
-import { carryStreamAnswer } from "../socket/stream-answer.js";
+import { carryStreamAnswer } from "@prismshadow/penguin-library-http/socket-stream-answer";
 import { Hono } from "hono";
-import type { AppEnv } from "../auth/middleware.js";
-import { AgentStateStore } from "../runtime/agent-state.js";
-import type { SessionManager } from "../runtime/session-manager.js";
-import { terminalRoutes } from "../terminal/routes.js";
-import type { Identity } from "../terminal/identity.js";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
+import { AgentStateStore } from "@prismshadow/penguin-library-session/runtime/agent-state";
+import type { SessionManager } from "@prismshadow/penguin-library-platform/session-manager";
+import { terminalRoutes } from "@prismshadow/penguin-library-terminal/routes";
+import type { Identity } from "@prismshadow/penguin-library-terminal/identity";
 import { platformDef } from "../platform.js";
-import { SandboxModule } from "../sandbox/service.js";
+import { SandboxModule } from "@prismshadow/penguin-library-sandbox/module";
 import ifaceTable from "../ifaces.json" with { type: "json" };
 import { declined, seamHttp } from "./hono-seam.js";
 import {
   PENGUIN_FAMILY,
   RESOURCE_IFACES_RESOURCE_ID,
+  HMR_CHANNELS_RESOURCE_ID,
   HMR_TEST_PLUGINS_RESOURCE_ID,
   claimHmrCapabilities,
   Log,
 } from "./capabilities.js";
+import type { ChannelHub } from "@prismshadow/penguin-library-session/runtime/channel";
 import type { Interfaces, MembersOf, ReassemblyChange } from "./capabilities.js";
-import { PLUGINS_RESOURCE_ID, pluginHostFrom } from "../plugin/host.js";
-import type { PluginHost } from "../plugin/host.js";
-import { loadPluginHost, RESIDENT_PLUGINS } from "../plugin/loader.js";
+import { PLUGINS_RESOURCE_ID, pluginHostFrom } from "@prismshadow/penguin-library-plugin/host";
+import type { DocsSync } from "../services/docs-sync.js";
+import type { PluginHost } from "@prismshadow/penguin-library-plugin/host";
+import { loadPluginHost, pluginBases } from "../plugin/loader.js";
+import { listPreinstalledOnce } from "../services/preinstall-once.js";
+import { relistSystemAppModules } from "@prismshadow/penguin-library-plugin/system-app-relist";
+import { PluginModulePreinstallsRepo } from "@prismshadow/penguin-library-setting/repos/plugin-module-preinstalls";
+import { ProjectDataMigrationsRepo } from "@prismshadow/penguin-library-setting/repos/project-data-migrations";
+import { migrateToRsiWorkbench } from "@prismshadow/penguin-library-workbench/rsi-workbench-migration";
+import { PluginModuleRequestsRepo } from "@prismshadow/penguin-library-setting/repos/plugin-module-requests";
 import {
+  LayoutMigrationError,
   useInstalledPluginPrefix,
   useLibraryHost,
   usePushedPluginLibrary,
-  usePushedBenchmarkDirectory,
   userText,
 } from "@prismshadow/penguin-core";
-import { pluginsPrefix } from "../plugin/install.js";
-import { currentGeneration, pointCurrent } from "../plugin/activation.js";
+import { pluginsPrefix } from "@prismshadow/penguin-library-plugin/install";
+import { recoverInterruptedInstalls } from "@prismshadow/penguin-library-plugin/install-transaction";
 import { serverPackageDir } from "../plugin/library-host.js";
-import { pushedLibraryDir, pushedBenchmarksDir } from "./asset-archives.js";
-import { UnsatisfiedPluginsError, bootWithoutUnsatisfied } from "../plugin/unsatisfied.js";
-import type { PluginSelection } from "../plugin/unsatisfied.js";
+import { pushedLibraryDir } from "./asset-archives.js";
+import {
+  UnsatisfiedPluginsError,
+  bootWithoutUnsatisfied,
+} from "@prismshadow/penguin-library-plugin/unsatisfied";
+import type { PluginSelection } from "@prismshadow/penguin-library-plugin/unsatisfied";
 import { takePushSlip } from "./push-plugins.js";
 import type { PushSlip } from "./push-plugins.js";
 import type { Errors } from "@prismshadow/penguin-library-observability";
-import type { UnsatisfiedPlugin } from "../api/types.js";
+import type { ServerEvent, UnsatisfiedPlugin } from "../api/types.js";
 import { migrate } from "@prismshadow/penguin-library-db/migrations";
+import { migrateDataRoot } from "../layout/migrate-data-root.js";
 import { MachinesRepo } from "@prismshadow/penguin-library-machine/machine";
 import type { Auth } from "@prismshadow/penguin-library-auth";
-import type { Telemetry } from "../mechanisms/telemetry.js";
-import { BootTimings, timeAdmission } from "../telemetry/boot.js";
 
 /**
  * This server's hot host: the mechanism (@prismshadow/penguin-hmr) with the api ITS platforms
@@ -231,7 +242,7 @@ interface ParkedInterfaces extends Interfaces {
   family: string;
   terminal: MembersOf<TerminalSession>;
   /**
-   * Versioned in its NAME (transport/shell-session.ts SESSION_GROUP): a delivered object runs old
+   * Versioned in its NAME (transport/ssh-session.ts SESSION_GROUP): a delivered object runs old
    * code. Judged by STRUCTURE too, at create(): the closed shape of MachineSession registered
    * beside the sessions (SESSION_SHAPE_ID) must equal this build's, or the group is doomed.
    */
@@ -313,28 +324,12 @@ export const DECLARED_RESOURCES: ParkedInterfaces = {
     "kill",
     "dispose",
   ],
-  // A held session to a machine, as the successor's transport claims it back
-  // (machines/transport/shell-session.ts): commands, the child its kind launched, what the kind
-  // carries on it and keeps in its memo. Every member the adopter — or a kind handed the
-  // session — calls, for the same reason as `terminal`; and the group's NAME carries a
-  // version, because a member that exists on an old object still runs the old object's code:
-  // a behavior change bumps the name, so the old group is disposed here (its sessions closed)
-  // and the machines are re-held fresh. v3: forwards left for the ssh kind (bind, carry, said,
-  // reopen, memo in; setForwards, forwardFacts out); adopt carries the claiming generation's
-  // listeners (main's listener mechanism grafted onto the v3 base).
-  [SESSION_GROUP]: [
-    "hold",
-    "held",
-    "run",
-    "session",
-    "close",
-    "bind",
-    "adopt",
-    "carry",
-    "said",
-    "reopen",
-    "memo",
-  ],
+  // A held ssh session to a machine, as the successor's transport claims it back
+  // (machines/transport/ssh-session.ts): commands, the SOCKS port, and its command stream. Every member the adopter calls, for the same reason as `terminal` — and the
+  // group's NAME carries a version, because a member that exists on an old object still runs
+  // the old object's code: a behavior change bumps the name, so the old group is disposed
+  // here (its sessions closed) and the machines are re-held fresh.
+  [SESSION_GROUP]: ["hold", "held", "retarget", "adopt", "run", "session", "close"],
   agent: ["state", "shape", "stopped"],
 };
 
@@ -358,8 +353,6 @@ async function createInner(
   reassemble: (change?: ReassemblyChange) => Promise<boolean>,
   /** The slip of the push this boot belongs to (push-plugins.ts); null for every other boot. */
   push: PushSlip | null = null,
-  /** True when a re-assembly (not a boot or a push) is creating this App. */
-  reassembling = false,
 ): Promise<PlatformApi> {
   // The claim comes FIRST, before a single registry read is acted on, and "refused" is a
   // throw — what each outcome means and why lives on HmrClaim (capabilities.ts).
@@ -371,13 +364,11 @@ async function createInner(
   if (claim.kind === "refused") {
     throw new Error(
       `this runtime publishes no business capabilities this platform can claim ` +
-        `(${claim.reason}) — update the installation itself; a push replaces the ` +
+        `(${claim.reason}) — upgrade the Desktop app or server installation; a push replaces the ` +
         `platform, never the runtime`,
     );
   }
   const caps = claim.kind === "claimed" ? claim.caps : null;
-  // Telemetry's boot timings and this App's generation number (telemetry/boot.ts).
-  const boot = new BootTimings(ctx.resources, reassembling);
   // A pushed platform carries its own migrations, which is the only way the tables its
   // business needs can reach a runtime older than they are — that runtime will never grow
   // them by restarting, because it does not have them. swapPath: this boot can be rolled
@@ -385,9 +376,31 @@ async function createInner(
   // applied here; the boot never fails on them. Before any node is created: every repo below
   // prepares its statements against this schema.
   if (caps !== null) {
-    const { deferred } = boot.time("boot.migrate", () => migrate(caps.db, { swapPath: true }));
+    const { deferred } = migrate(caps.db, { swapPath: true });
     if (deferred.length > 0) {
       console.log(`[platform] left for the runtime's next restart: ${deferred.join(", ")}`);
+    }
+  }
+  // The data root's layout, for the same reason as the tables: this platform reads Projects under
+  // `<root>/projects/`, and a runtime from before that layout never moved them there. Before the
+  // plugin loader and every node, which read the Projects; a root already migrated (the runtime
+  // ran it at start) costs one listing. A migration that stops fails this boot: a push is then
+  // refused with its sentence and the previous platform keeps serving.
+  if (caps !== null) {
+    try {
+      await migrateDataRoot(caps.config.root, caps.db, (line) => console.log(line));
+    } catch (err) {
+      // Here the folder Windows would not move is most often held by what a hot update keeps
+      // running — the terminals and the commands agents started, working inside a Workspace —
+      // and the person reading this needs to hear that a restart ends them.
+      if (err instanceof LayoutMigrationError && err.code === "folder_in_use") {
+        throw new LayoutMigrationError(
+          err.code,
+          `${err.message} The server keeps its current version; restarting it ends its ` +
+            `terminals and commands.`,
+        );
+      }
+      throw err;
     }
   }
   // Resource-interface reconciliation, BEFORE anything is adopted: integrate the groups
@@ -453,54 +466,64 @@ async function createInner(
   // the plugin packages (core no longer does), so it names itself the library's host.
   if (caps !== null) usePushedPluginLibrary(pushedLibraryDir(caps.hmr.assetsDir()));
   useLibraryHost(serverPackageDir());
-  if (caps !== null) usePushedBenchmarkDirectory(pushedBenchmarksDir(caps.hmr.assetsDir()));
   // And it lists what an admin installed on this server: the packages of Skills, hooks or MCP
   // servers in the data root's plugin prefix, beside the ones the build ships.
-  if (caps !== null) useInstalledPluginPrefix(pluginsPrefix(caps.config.root));
+  if (caps !== null) {
+    // An install the previous process was in the middle of left the prefix half-changed: it is
+    // put back from its snapshot before anything reads the prefix (05 「中途取消」 重启后清理).
+    for (const { run, report } of await recoverInterruptedInstalls(caps.config.root)) {
+      const undone = report === null ? [] : [...report.removed, ...report.restored];
+      console.log(
+        `[plugins] an interrupted install (${run}) was rolled back${undone.length > 0 ? `: ${undone.join(", ")}` : ""}`,
+      );
+    }
+    useInstalledPluginPrefix(pluginsPrefix(caps.config.root));
+  }
+
+  // A Project may list a plugin for one machine only (`[plugins.<machineId>]`); this server's
+  // own id says which of those tables are its own.
+  const machineId = caps === null ? null : new MachinesRepo(caps.db).ownId();
+  // The preinstalled built-in modules this build ships reach the Projects the server already
+  // had, once (PRFC-0030) — before the closure below is read, so this generation boots with
+  // them and no re-assembly follows. Like the migrations above, it comes before any node.
+  if (caps !== null && machineId !== null) {
+    // Before the tree, so built by hand over the same database the tree's repos use.
+    const ledger = wire(PluginModuleRequestsRepo, { db: caps.db });
+    const bases = pluginBases(caps.config.root, caps.hmr.assetsDir());
+    const now = () => new Date().toISOString();
+    const log = (line: string) => console.log(line);
+    await listPreinstalledOnce({
+      preinstalls: wire(PluginModulePreinstallsRepo, { db: caps.db }),
+      ledger,
+      root: caps.config.root,
+      bases,
+      machineId,
+      now,
+      log,
+    });
+    // A module behind a system app is listed again wherever a hand edit took it out, every boot.
+    await relistSystemAppModules({ ledger, root: caps.config.root, bases, machineId, now, log });
+  }
+  // The Projects from before the Self-Evolution Workbench came from its own package: their
+  // in-repo workbench copies and their Benchmarks move to it, once per Project. After the layout
+  // migration and the library above, before any workbench loads and seeds an empty data folder.
+  if (caps !== null) {
+    await migrateToRsiWorkbench({
+      ledger: wire(ProjectDataMigrationsRepo, { db: caps.db }),
+      root: caps.config.root,
+      now: () => new Date().toISOString(),
+      log: (line) => console.log(line),
+    });
+  }
 
   // Plugins are modules (see ../plugin/), and WHICH ones this App runs is configuration it
   // reads for ITSELF: the closure over the root's Projects, loaded here rather than handed
   // over by the runtime, so the rule for reading it ships by push like every other policy.
-  // Loading ACTIVATES first: what the push carried and what the installation ships go into
-  // the plugin store, the closure is resolved against it, and `<root>/plugins/current` is
-  // pointed at that generation (plugin/activation.ts). This boot is the re-assembly's when a
-  // plugin change asked for one, so it runs on that one queue. The generation current before
-  // it is kept, to point back at when the rest of this boot fails.
   // A bare kernel has no root to read and keeps whatever was already imported.
-  const generationBefore = caps === null ? null : currentGeneration(caps.config.root);
-  const restoreGeneration = async (err: unknown): Promise<never> => {
-    if (caps !== null && currentGeneration(caps.config.root) !== generationBefore) {
-      await pointCurrent(caps.config.root, generationBefore).catch((undo: unknown) => {
-        console.warn(
-          `[plugins] could not point back at the previous generation: ${undo instanceof Error ? undo.message : String(undo)}`,
-        );
-      });
-    }
-    throw err;
-  };
-  const pluginsAt = performance.now();
   const plugins =
     caps === null
       ? pluginHostFrom(ctx.resources)
-      : await loadPluginHost(
-          ctx.resources,
-          caps.config.root,
-          caps.hmr.assetsDir(),
-          // A Project may list a plugin for one machine only (`[plugins.<machineId>]`); this
-          // server's own id says which of those tables are its own.
-          new MachinesRepo(caps.db).ownId(),
-          RESIDENT_PLUGINS,
-          // Telemetry's plugin.load, one per plugin imported — kept like the boot timings. A
-          // plugin named by a path (a dev checkout) goes unnamed: samples carry no paths.
-          (plugin, ms, ok) =>
-            boot.add({
-              probe: "plugin.load",
-              durMs: ms,
-              status: ok ? "ok" : "error",
-              ...(path.isAbsolute(plugin) ? {} : { attrs: { plugin } }),
-            }),
-        ).catch(restoreGeneration);
-  boot.since("boot.plugins", pluginsAt);
+      : await loadPluginHost(ctx.resources, caps.config.root, caps.hmr.assetsDir(), machineId);
   // Plus whatever a test stood up in process, which no closure could name (see the id).
   const injected = ctx.resources.claim<PluginHost | null>(HMR_TEST_PLUGINS_RESOURCE_ID);
   if (injected != null && typeof injected.entries === "function") {
@@ -548,13 +571,10 @@ async function createInner(
       }),
     ));
   } else {
-    // A tree that fails to boot on this generation points `current` back before the throw
-    // reaches the re-assembly (or the upgrade) that restores the previous App.
     // THE MODULE TREE (see ../platform.ts): every business service, every route
     // group and the terminal manager are modules wired by their manifests — checked as
     // data before any create() runs, created in dependency order. Sandbox backends the
     // plugin host registered enter the same tree as one contributing module.
-    const modulesAt = performance.now();
     ({ tree, unsatisfied } = await bootKept((kept) =>
       bootModules(
         platformDef(
@@ -571,12 +591,9 @@ async function createInner(
           ifaces: plugins.ifaces(ifaceTable as unknown as IfaceTable),
           resources: ctx.resources,
           parked: parkedModules(context),
-          onCreated: (module, ms) =>
-            boot.add({ probe: "boot.module", durMs: ms, attrs: { module } }),
         },
       ),
-    ).catch(restoreGeneration));
-    boot.since("boot.modules", modulesAt);
+    ));
     business = tree;
     terminals = tree.api<TerminalManager>("TerminalModule", "terminals");
   }
@@ -622,10 +639,7 @@ async function createInner(
   //
   // DELIVERED (survives the swap; the successor adopts it at load):
   //   - pty sessions        registry `terminal:*` + the terminal module's parked ids
-  //   - machine sessions    registry `machineSession.v3:*` — the held child each machine's
-  //                         kind launched (ssh: `ssh -T -D`, its SOCKS channels and forwards),
-  //                         and the kind's memo; the successor's transport claims each by
-  //                         address (transient sessions are closed instead)
+  //   - machine sessions    held ssh children claimed by the successor through the registry
   //   - runtime singletons  db / auth-state / channels / config / proxy / desktop —
   //                         runtime-owned, re-claimed by every App
   //   - the Agent state     registry `agent:state` (PRFC-0015): running Tasks, pending
@@ -655,7 +669,6 @@ async function createInner(
   // a swap aborts none — so api.drained(), which the KERNEL awaits between dispose and the
   // successor's boot (kernel/upgrade.ts), has nothing to report.
   ctx.effect(() => {
-    const start = performance.now();
     // Held machine sessions are DELIVERED, not suspended: the machines module's own dispose
     // effect closes only its transient sessions and leaves the held ones in the registry.
     // Nothing is stopped here: whether the runs go on is the SUCCESSOR's call, made once it
@@ -663,7 +676,6 @@ async function createInner(
     manager?.detach();
     tree.dispose();
     if (business === null) terminals.quiesce();
-    boot.disposed(start);
   });
 
   // COMMIT: from here the App is built and nothing below throws, so the irreversible
@@ -699,6 +711,13 @@ async function createInner(
   // The imported plugin objects, handed to whoever boots next — parked state, registered
   // at the commit so a create() that threw leaves the previous App's host in place.
   ctx.resources.register(PLUGINS_RESOURCE_ID, plugins);
+  // Hot-update $PENGUIN_HOME/docs for the active plugin set of this generation (non-blocking).
+  const docsSync = business?.api<DocsSync>("DocsModule", "docsSync") ?? null;
+  if (docsSync !== null) {
+    void docsSync.sync().catch((err) => {
+      console.warn(`[docs] sync failed: ${err instanceof Error ? err.message : String(err)}`);
+    });
+  }
   // What an accepted push ran without, for its answer.
   if (push !== null) push.unsatisfied = unsatisfied;
 
@@ -706,30 +725,13 @@ async function createInner(
     fetch(request: Request): Promise<Response>;
     fetchAs(userId: string, request: Request): Promise<Response>;
   }>("HttpModule", "http");
-  const served = httpApi !== undefined ? seamHttp(httpApi) : seamHttp(bareApp(terminals, identity));
+  const http = httpApi !== undefined ? seamHttp(httpApi) : seamHttp(bareApp(terminals, identity));
   const logNode = business?.api<Log>("RuntimeModule", "Log") ?? null;
-  const telemetry = business?.api<Telemetry>("TelemetryModule", "Telemetry") ?? null;
-  boot.flush(telemetry);
-  const http = timeAdmission(served, telemetry);
-  // The plugins this generation's load skipped, into the error table as well as the log: one
-  // record per generation naming them all (the dedup would keep only the first of several).
-  // The runtime's own first load happens before any App and is not seen here.
-  const skipped = [...plugins.skipped()];
-  if (skipped.length > 0) {
-    errorsOf(business)?.record({
-      source: "plugin",
-      err: skipped.map(([specifier, reason]) => `${specifier}: ${reason}`).join("; "),
-      code: "plugin_skipped",
-      kind: "unexpected",
-    });
-  }
 
   return {
     log: (line) => (logNode !== null ? logNode.line(line) : console.log(line)),
     park: () => {
-      const parkAt = performance.now();
       const modules = tree.park();
-      boot.parked(parkAt);
       // The top-level fields are written for every platform that reads them: a bare
       // kernel's own ptys, and the two parking modules' state in the form the first
       // platforms parked it — so a rollback to any of them keeps terminals and confinement.
@@ -810,18 +812,8 @@ async function resumeStopped(
  * successor. One window stays open by design: `park()` cannot wait, so a push
  * that parks exactly while a re-assembly is mid-swap parks the tree being replaced.
  */
-
-/**
- * The one member the shell reaches for on the App's `http`: a request answered as its user.
- * Named so the capture slot below and every call site share one spelling of it.
- */
-interface ApiSocketHttp {
-  fetchAs(userId: string, request: Request): Promise<Response>;
-}
-
 export const platformImpl: Impl<PlatformApi, PlatformCtx> = {
   async create(ctx, context) {
-    let reassembling = false;
     // Taken HERE, once: this create() is what a push boots, and only its first inner boot is
     // the push's. A re-assembly later boots the same inner impl with nobody waiting on it.
     let push = takePushSlip(ctx.resources);
@@ -829,28 +821,25 @@ export const platformImpl: Impl<PlatformApi, PlatformCtx> = {
       create: (innerCtx, innerContext) => {
         const slip = push;
         push = null;
-        return createInner(innerCtx, innerContext, reassemble, slip, reassembling);
+        return createInner(innerCtx, innerContext, reassemble, slip);
       },
     };
     let inner: Instance<PlatformApi>;
     let op: Promise<unknown> = Promise.resolve();
+    /**
+     * Tells every signed-in tab to re-read GET /api/contributions: a re-assembly changes which
+     * plugin modules run, and the web draws a plugin's web half by that list. Sent once the new
+     * App is the one answering, so the re-read sees it.
+     */
+    const announceContributions = (): void => {
+      const changed: ServerEvent = { type: "contributions_changed" };
+      ctx.resources
+        .claim<ChannelHub | undefined>(HMR_CHANNELS_RESOURCE_ID)
+        ?.broadcast("user:", changed, "server_event");
+    };
     let closed = false;
     /** True while a re-assembly holds the inner instance mid-swap. */
     let swapping = false;
-    /** The `http` of the last tree this shell saw alive, for a call that arrives while that
-     * tree is disposed — the window between one generation's dispose and the next
-     * generation's first answer, which an open socket lives through by design. */
-    let capturedHttp: ApiSocketHttp | undefined;
-    /** Takes the `http` a socket call falls back to from the tree that just booted. */
-    function recaptureHttp(): void {
-      try {
-        capturedHttp = inner.api.business()?.api<ApiSocketHttp>("HttpModule", "http");
-      } catch {
-        // A tree that cannot be reached leaves nothing to fall back to: a call in the
-        // window then takes the designed 503 instead of serving from something not there.
-        capturedHttp = undefined;
-      }
-    }
     async function reassemble(change?: ReassemblyChange): Promise<boolean> {
       const run = op.then(async () => {
         if (closed) return false;
@@ -858,7 +847,6 @@ export const platformImpl: Impl<PlatformApi, PlatformCtx> = {
         // interleave, and each re-assembly reads exactly what was written for it.
         await change?.write();
         swapping = true;
-        reassembling = true;
         try {
           const result = await upgrade({
             current: inner,
@@ -868,7 +856,7 @@ export const platformImpl: Impl<PlatformApi, PlatformCtx> = {
           });
           if (result.status === "ok") {
             inner = result.instance;
-            recaptureHttp();
+            announceContributions();
             return true;
           }
           if (result.status === "failed") {
@@ -880,7 +868,6 @@ export const platformImpl: Impl<PlatformApi, PlatformCtx> = {
               result.error instanceof Error ? result.error.message : String(result.error);
             await change?.undo();
             inner = await boot(innerImpl, PlatformIface, result.doc, ctx.resources);
-            recaptureHttp();
             console.warn(
               `[platform] the App failed to boot after a plugin change; the change was undone and the previous App restored: ${reason}`,
             );
@@ -888,7 +875,6 @@ export const platformImpl: Impl<PlatformApi, PlatformCtx> = {
           return false;
         } finally {
           swapping = false;
-          reassembling = false;
         }
       });
       op = run.then(
@@ -903,7 +889,6 @@ export const platformImpl: Impl<PlatformApi, PlatformCtx> = {
     // The predecessor shell's open sockets, read BEFORE the boot below overwrites the entry.
     const previousSockets = ctx.resources.claim<{ close(): void }>(API_SOCKETS_RESOURCE_ID);
     inner = await boot(innerImpl, PlatformIface, initialDoc(PlatformIface, context), ctx.resources);
-    recaptureHttp();
 
     /** The API sockets this shell serves; each call on them resolves the inner App of the moment. */
     const apiSockets = new Set<WebSocket>();
@@ -942,7 +927,17 @@ export const platformImpl: Impl<PlatformApi, PlatformCtx> = {
       http: (request) => inner.api.http(request),
       terminals: () => inner.api.terminals(),
       attachStream: (ws, ref, url, log) => {
-        if (!isApiSocketRef(ref)) return inner.api.attachStream(ws, ref, url, log);
+        if (!isApiSocketRef(ref)) {
+          // A malformed API ref must not fall through to terminal handling; 4026 signals host
+          // upgrade required distinctly from 1008 (session revoked) so clients stop reconnecting.
+          if ("apiSocket" in ref && ref.apiSocket === true) {
+            return ws.close(
+              4026,
+              "API socket requires a host upgrade; update the Desktop app or server",
+            );
+          }
+          return inner.api.attachStream(ws, ref, url, log);
+        }
         // The API socket: served here, as the user the handshake authenticated, with every
         // call entering the inner App of the moment — a re-assembly under an open socket is
         // invisible to it. A bare kernel has no routes to enter.
@@ -970,6 +965,7 @@ export const platformImpl: Impl<PlatformApi, PlatformCtx> = {
           return http.fetchAs(userId, request);
         };
         serveApiSocket(ws, {
+          sessionIsLive: ref.sessionIsLive,
           fetch: entered,
           fetchStream: (request, answer) => entered(carryStreamAnswer(request, answer)),
           origin: `${url.protocol}//${url.host}`,
@@ -982,20 +978,6 @@ export const platformImpl: Impl<PlatformApi, PlatformCtx> = {
     };
   },
 };
-
-/**
- * The App's error recorder, or undefined: a bare kernel has no business tree, and a tree a
- * plugin rearranged may not carry the observability group under its name. A capture site
- * outside the tree must never fail for want of it.
- */
-function errorsOf(tree: ModuleTree | null | undefined): Errors | undefined {
-  if (tree == null || !tree.has("ObservabilityModule")) return undefined;
-  try {
-    return tree.api<Errors>("ObservabilityModule", "Errors");
-  } catch {
-    return undefined;
-  }
-}
 
 /** A bare kernel's tree: the sandbox floor and whatever contributes to it, nothing that needs a capability. */
 function bareTree(

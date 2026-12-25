@@ -54,7 +54,7 @@ export function unpackedAssetsDir(dir: string): string {
   fs.rmSync(tmp, { recursive: true, force: true });
   fs.mkdirSync(tmp, { recursive: true });
   for (const name of archives) {
-    tar.x({ sync: true, file: path.join(archivesDir, name), cwd: tmp });
+    tar.extractSync({ file: path.join(archivesDir, name), cwd: tmp });
   }
   fs.writeFileSync(path.join(tmp, COMPLETE), archives.join("\n"));
   try {
@@ -96,11 +96,4 @@ export function pushedLibraryDir(assets: string | null): string | null {
   if (assets === null) return null;
   const dir = path.join(unpackedAssetsDir(assets), LIBRARY_DIR);
   return fs.existsSync(path.join(dir, "package.json")) ? dir : null;
-}
-
-/** Benchmark resources bundled with this platform; an ordinary install uses core's copy. */
-export function pushedBenchmarksDir(assets: string | null): string | null {
-  if (assets === null) return null;
-  const dir = path.join(unpackedAssetsDir(assets), "builtin-benchmarks");
-  return fs.existsSync(dir) ? dir : null;
 }

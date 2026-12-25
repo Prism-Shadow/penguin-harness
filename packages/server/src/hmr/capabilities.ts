@@ -23,16 +23,27 @@
 import type { DatabaseSync } from "node:sqlite";
 import type { Resources, Opaque, ModuleClass } from "@prismshadow/penguin-core/kernel";
 import type { ServerConfig } from "../config.js";
-import type { AuthRuntimeState } from "../auth/runtime-state.js";
-import { newAuthRuntimeState } from "../auth/runtime-state.js";
-import type { ChannelHub, Channel } from "../runtime/channel.js";
+import type { AuthRuntimeState } from "@prismshadow/penguin-library-auth/runtime-state";
+import { newAuthRuntimeState } from "@prismshadow/penguin-library-auth/runtime-state";
+import {
+  Channels,
+  Clock,
+  Config,
+  Db,
+  HmrControl,
+  Log,
+  Paths,
+  Proxy,
+  ResourceGroups,
+} from "@prismshadow/penguin-library-http/host-ports";
+import type { ChannelHub, Channel } from "@prismshadow/penguin-library-session/runtime/channel";
 import type { ProxySettings } from "../net/proxy.js";
 import type { HmrHost, Hmr as HmrControlOf } from "@prismshadow/penguin-hmr";
 import type { PlatformApi } from "./platform.js";
 
 /** The control object the entry built (hmrMain): `current()` and `upgrade()`. */
 export type HmrControlApi = HmrControlOf<PlatformApi>;
-import type { DesktopService } from "../services/desktop-service.js";
+import type { DesktopService } from "@prismshadow/penguin-library-setting/desktop-service";
 import { Interface, Component, Module, Provide, Use } from "@prismshadow/penguin-core/kernel";
 
 /**
@@ -93,7 +104,8 @@ interface HmrInterfaces extends Interfaces {
   channels: MembersOf<ChannelHub>;
   proxy: MembersOf<ProxyControl>;
   hmr: MembersOf<HmrHost>;
-  desktop: MembersOf<DesktopService>;
+  /** The older layers' desktop-mode service (see the list's own note): names, not this layer's type. */
+  desktop: readonly string[];
 }
 
 export const HMR_INTERFACES: HmrInterfaces = {
@@ -125,6 +137,10 @@ export const HMR_INTERFACES: HmrInterfaces = {
   // The replacement seam (Replacements): production publishes [], tests publish the nodes
   // they stand in for. Presence-only — a list has no members to verify.
   overrides: [],
+  // `desktopToken` above and these four names describe the desktop-mode service layers before
+  // the desktop link published at `platform.desktop`. Names only: this layer offers them so a
+  // platform pushed before the link still passes the handshake (its object here is null, which
+  // it reads as "no desktop"), and nothing holds the link's service to them. Remove at 1.0.
   desktop: ["onShutdownRequest", "requestShutdown", "verifyToken", "redeemLoginToken"],
 };
 
@@ -184,11 +200,19 @@ export const HMR_HOST_RESOURCE_ID = "platform.host";
 /** The frozen operations over the host (packages/hmr's main.ts): what the upgrade route drives. */
 export const HMR_CONTROL_RESOURCE_ID = "platform.hmrControl";
 /**
- * Desktop mode's one service (one-shot login + shutdown token holder). Registered even
- * when null — the platform reads desktop-ness too (`/api/me`, single-user mode), so the
- * claim must distinguish "not desktop" from "not published".
+ * The desktop service as layers before the desktop link published it: non-null only in the
+ * old desktop mode (a server forked by an older shell with PENGUIN_DESKTOP_TOKEN, its relay on
+ * the utilityProcess port). This layer always registers null here, so a platform pushed before
+ * the link reads "no desktop" and runs as the plain server it is; a platform pushed onto an
+ * older layer falls back to it (claimHmrCapabilities). Remove with that fallback at 1.0.
  */
 export const HMR_DESKTOP_RESOURCE_ID = "platform.desktop";
+/**
+ * The desktop service every server has: what a linked desktop shell pushed, and the commands
+ * relayed to it over the desktop link (the setting library's desktop-link.ts). Claimed
+ * optionally — a layer older than the link publishes none.
+ */
+export const HMR_DESKTOP_LINK_RESOURCE_ID = "platform.desktopLink";
 
 /**
  * Process-scoped auth values (auth/runtime-state.ts), not an auth service. Claimed
@@ -260,7 +284,10 @@ export interface HmrCapabilities {
   proxyControl: ProxyControl;
   hmr: HmrHost;
   hmrControl: HmrControlApi;
-  /** Null on a non-desktop server (a real value, not an absent capability). */
+  /**
+   * The desktop service: always present on a layer with the desktop link; on an older layer
+   * its desktop-mode service, or null outside that mode.
+   */
   desktop: DesktopService | null;
   /** The host's port as state; null from a runtime that predates the holder. */
   shellFrames: ShellFrames | null;
@@ -316,8 +343,11 @@ export function claimHmrCapabilities(resources: Resources): HmrClaim {
   if (!config || !db || !channels || !proxyControl || !hmr || !hmrControl) {
     return { kind: "refused", reason: "a declared capability was not actually published" };
   }
-  // Desktop is nullable by meaning, so it sits outside the all-present check.
-  const desktop = resources.claim<DesktopService | null>(HMR_DESKTOP_RESOURCE_ID) ?? null;
+  // The link's service when the layer has one; otherwise an older layer's desktop-mode service,
+  // nullable by meaning, so both sit outside the all-present check.
+  const linked = resources.claim<DesktopService>(HMR_DESKTOP_LINK_RESOURCE_ID) ?? null;
+  const legacyDesktop = resources.claim<DesktopService | null>(HMR_DESKTOP_RESOURCE_ID) ?? null;
+  const desktop = linked ?? legacyDesktop;
   // The slot's older occupant is the overrides bag ({}), not a list: a platform pushed onto
   // an older runtime reads that as "no replacements" rather than tripping over it.
   const claimedReplacements = resources.claim<unknown>(HMR_OVERRIDES_RESOURCE_ID);
@@ -336,7 +366,9 @@ export function claimHmrCapabilities(resources: Resources): HmrClaim {
   authState.apiToken ??= null;
   // …then the objects themselves. A descriptor is a claim about what is there; this is
   // the part that checks it, so an honest-but-wrong runtime is caught here rather than at
-  // the first call site. `desktop` is exempt when null — that is a value, not a shortfall.
+  // the first call site. `desktop` is exempt when null — that is a value, not a shortfall — and
+  // the descriptor's desktop members describe the older layers' desktop-mode service only, so the
+  // link's service (which has no token to verify) is not held to them.
   const live: Array<[string, unknown]> = [
     ["config", config],
     ["db", db],
@@ -344,7 +376,9 @@ export function claimHmrCapabilities(resources: Resources): HmrClaim {
     ["proxy", proxyControl],
     ["hmr", hmr],
     ["hmrControl", hmrControl],
-    ...(desktop === null ? [] : ([["desktop", desktop]] as Array<[string, unknown]>)),
+    ...(legacyDesktop === null || linked !== null
+      ? []
+      : ([["desktop", legacyDesktop]] as Array<[string, unknown]>)),
   ];
   for (const [name, value] of live) {
     const need = HMR_INTERFACES[name];
@@ -374,25 +408,21 @@ export function claimHmrCapabilities(resources: Resources): HmrClaim {
 /**
  * What the runtime publishes, as the tree sees it. The runtime registers live objects in
  * the resource registry; the platform claims them once and hands each to a node of its own
- * (RuntimeDb, RuntimeChannels, …) that provides it under an interface declared here. Every
+ * (RuntimeDb, RuntimeChannels, …) that provides it under an interface from the library's
+ * port file, re-exported below. Every
  * other node reaches the runtime only through these — `@Use() db!: Db` — so what a bundle
  * needs from its host is written down and checked, not assumed.
  */
 
-/** The process configuration object — one per process; the listen callback writes the real port into it. */
-export abstract class Config extends Interface<ServerConfig>() {}
-
 /**
- * The SQLite handle (single-writer, one per process). Statements are host objects.
- * The contract lives in the library package (`library/db`) — the database, its schema
- * and migrations are library code — and the server re-exports it here so every
- * capability consumer keeps one import site.
+ * The interface classes for the published capabilities are declared once in the library
+ * package (`@prismshadow/penguin-library-http/host-ports`), so a domain library can name
+ * the same handles without reaching into the server. This file imports and re-exports
+ * them: the re-export keeps every server-side consumer's import site here, and the
+ * Runtime* providers below are the compile-time proof that the claimed objects still
+ * satisfy the published classes.
  */
-import { Db } from "@prismshadow/penguin-library-db";
-
-/** Re-exported: the repos' `@Use() db!: Db` fields name this class, and the
- * capability file is where every consumer imports it from. */
-export { Db };
+export { Channels, Clock, Config, Db, HmrControl, Log, Paths, Proxy, ResourceGroups };
 
 /** One SSE channel (the class in runtime/channel.ts satisfies this). */
 export type ChannelApi = Pick<
@@ -400,22 +430,9 @@ export type ChannelApi = Pick<
   "publish" | "sendTo" | "subscribe" | "replayAfter" | "lastEventId"
 >;
 
-@Interface()
-export abstract class Channels {
-  abstract get(key: string): ChannelApi;
-  abstract peek(key: string): ChannelApi | undefined;
-  abstract broadcast(prefix: string, data: unknown, event?: string): void;
-  abstract dispose(): void;
-  abstract setActivityProbe(probe: (key: string) => boolean): void;
-}
-/** Compile-time proof the hub satisfies the contract. */
+/** Compile-time proof the hub satisfies the library's Channels port, its structural
+ * ChannelApi twin included. */
 export type _ChannelsCheck = ChannelHub extends Channels ? true : never;
-
-/** The global fetch dispatcher's settings — runtime-owned, since only the runtime's copy of net/proxy.js installed that dispatcher. */
-@Interface()
-export abstract class Proxy {
-  abstract apply(settings: ProxySettings): void;
-}
 
 /** The hot-update host: the cross-generation resource registry and the current App. */
 @Interface()
@@ -431,23 +448,8 @@ export abstract class Hmr {
 }
 export type _HmrCheck = HmrHost extends Hmr ? true : never;
 
-/**
- * The frozen operations (packages/hmr's main.ts), as the platform's routes drive them. The
- * instance and the outcome are host objects to the contract, like `Hmr`'s.
- */
-@Interface()
-export abstract class HmrControl {
-  abstract current(): Promise<Opaque<"PlatformInstance", Awaited<ReturnType<HmrHost["ensure"]>>>>;
-  abstract upgrade(
-    target: Opaque<"UpgradeAllTarget", Parameters<HmrHost["upgradeAll"]>[0]>,
-  ): Promise<Opaque<"UpgradeOutcome", Awaited<ReturnType<HmrHost["upgradeAll"]>>>>;
-  abstract endpoint(request: Opaque<"Request", Request>): Promise<Opaque<"Response", Response>>;
-}
-
 export type DesktopApi = Pick<
   DesktopService,
-  | "verifyToken"
-  | "redeemLoginToken"
   | "onShutdownRequest"
   | "requestShutdown"
   | "getUpdateStatus"
@@ -466,7 +468,10 @@ export type DesktopApi = Pick<
   | "requestOpenWindow"
 >;
 
-/** The desktop shell's service, or null when this server is not the shell's child. */
+/**
+ * The desktop service: what a linked desktop shell pushed and the commands relayed to it. Null
+ * only on a layer older than the desktop link outside its desktop mode.
+ */
 @Interface()
 export abstract class Desktop {
   abstract current(): DesktopApi | null;
@@ -474,33 +479,17 @@ export abstract class Desktop {
   abstract shell(): ShellFrames;
 }
 
-export abstract class AuthState extends Interface<AuthRuntimeState>() {}
-
+/** Runtime-owned bootstrap authentication state (first-login token and password-reset lock). */
 @Interface()
-export abstract class Log {
-  abstract line(text: string): void;
-}
-
-/**
- * Whether a registry resource group inherited from the previous App may be adopted — the
- * platform node decides from the parked declaration (hmr/platform.ts); a
- * module that parks handles asks before claiming them back.
- */
-@Interface()
-export abstract class ResourceGroups {
-  abstract adoptable(group: string): boolean;
-}
-
-/** A clock every node reads time through; a test replaces it. */
-@Interface()
-export abstract class Clock {
-  abstract now(): Date;
-}
-
-/** Where the data lives — what most nodes actually want from the config. */
-@Interface()
-export abstract class Paths {
-  abstract root: string;
+export abstract class AuthState {
+  /** The first-login link this boot printed, or null before one was minted. */
+  abstract firstLoginToken: string | null;
+  /**
+   * This boot's local API token (auth/api-token.ts), installed by the startup assembly.
+   * Null in constructions that never minted one — they simply never authenticate a Bearer
+   * header.
+   */
+  abstract apiToken: string | null;
 }
 
 /**
@@ -583,6 +572,7 @@ export interface ReassemblyChange {
   write(): Promise<void>;
   undo(): Promise<void>;
 }
+/** Triggers in-process App tree re-assembly when the active plugin set changes. */
 @Interface()
 export abstract class Reassembly {
   /** Whether the re-assembled tree is the one now running; false when its boot failed and the previous one was restored. */
