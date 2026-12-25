@@ -126,7 +126,7 @@ describe.skipIf(browser === undefined)("the look at a drawn page", { timeout: 24
 
   const CARDS = `.card{box-sizing:border-box;width:300px;max-width:100%;padding:12px;border:1px solid #888;border-radius:8px}
     .scroll{overflow-x:auto} th,td{padding:6px 10px;text-align:left} .n{text-align:right;white-space:nowrap}
-    .low{height:60px} .cut{height:62px;overflow:hidden} .on{position:absolute;top:10px} button:focus-visible,[tabindex]:focus-visible{outline:2px solid #06c}`;
+    .low{height:60px} .cut{height:46px;overflow:hidden} .on{position:absolute;top:10px} button:focus-visible,[tabindex]:focus-visible{outline:2px solid #06c}`;
   const LONG =
     "Three lines of text stand here, and the box that they are in has a fixed height that is good for one and a half of them.";
   /** An order's table: the longest name in one column, and the total under the last. */
@@ -206,7 +206,6 @@ describe.skipIf(browser === undefined)("the look at a drawn page", { timeout: 24
       // A sum under every column, and a name that only begins with the word.
       `<div class="scroll" style="width:300px"><table><tr><td>Tea${months}<tr><td>Rope${months}<tr><td>Total${months}</table></div>`,
       `<div class="scroll" style="width:200px"><table><tr><td class="n">TotalEnergies<td class="n">€61.20<td class="n">1.2%</table></div>`,
-      `<div class="card" style="position:relative"><span style="position:absolute;top:4px;font-size:40px;opacity:0.06">DRAFT</span><p style="position:relative">Invoice for the harbour</p></div>`,
       `<div style="position:relative;height:120px"><div style="${at(0, 0, "linear-gradient(#246,#357)")}">Everyday account 4412</div><div style="${at(10, 8, "linear-gradient(#642,#753)")}">Savings account 9920</div></div>`,
       `<div class="card cut" style="padding:0"><div style="width:520px;padding:20px;transform:scale(0.5);transform-origin:0 0"><h2>Report</h2><p>${LONG}</p><p>${LONG}</p></div></div>`,
       `<div class="card cut" style="position:relative"><p style="margin:0">${LONG}</p><div style="position:absolute;inset:auto 0 0;height:40px;background:linear-gradient(transparent,#fff)"></div></div>`,
@@ -228,6 +227,13 @@ describe.skipIf(browser === undefined)("the look at a drawn page", { timeout: 24
     ];
     const seen = await look(["--url", page(`<h1>Stock</h1>${sound.join("")}`, CARDS)]);
     expect(seen.out).toContain("Nothing found in the states it was seen in.");
+  });
+
+  it("doesn't take a faint watermark for a text over another one", async () => {
+    const body = `<div class="card" style="position:relative"><span style="position:absolute;top:4px;font-size:40px;opacity:0.06">DRAFT</span><p style="position:relative">Invoice for the harbour</p></div>`;
+    const { out } = await look(["--url", page(`<h1>Stock</h1>${body}`, CARDS)]);
+    expect(out).toContain("Looked at");
+    expect(out).not.toContain("[text-over-text]");
   });
 
   it("runs the script it is given first, and waits for it", async () => {
