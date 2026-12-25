@@ -3,6 +3,7 @@
 - **Date:** 2026-12-25
 - **Type:** refactor
 - **Scope:** `http`, `platform`, `session`, `server`, `web`
+- **PR:** [#2508](https://github.com/Prism-Shadow/penguin-harness/pull/2508)
 - **Breaking:** yes — removed the `Channels` (`penguin#ChannelApi`) server capability, `userChannelKey`, and the `SessionsModule.userEvents` web slot; plugins and domains own their SSE routes via `liveEventStream` and `openEventStream`.
 
 [中文版](2026-12-25-retire-channelhub-and-user-events.zh.md)
