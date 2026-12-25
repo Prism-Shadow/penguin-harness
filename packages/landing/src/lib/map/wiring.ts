@@ -179,11 +179,24 @@ export class Wiring {
     return [...this.entries.keys()].filter((id) => this.own.get(id)?.has(feature));
   }
 
-  /** How much of a tree is made for a feature: commands that can be typed, else entries. */
+  /**
+   * How much of a tree is made for a feature, as in the table of the features. Files and commands
+   * belong to the nearest wire above them, and of commands only those that can be typed count; of
+   * the other trees, the entries wired to the feature.
+   */
   countOf(feature: string, tree: TreeId): number {
-    return this.entriesOf(feature)
-      .filter((id) => this.treeOf.get(id) === tree)
-      .reduce((sum, id) => sum + (tree === "cli" ? (this.entries.get(id)!.size ?? 1) : 1), 0);
+    const wired = this.entriesOf(feature).filter((id) => this.treeOf.get(id) === tree);
+    if (tree !== "cli" && tree !== "data") return wired.length;
+    return wired
+      .flatMap((id) => [id, ...this.nearestTo(id)])
+      .filter((id) => tree === "data" || !this.entries.get(id)!.children?.length).length;
+  }
+
+  /** What hangs below an entry without a wire of its own on the way. */
+  private nearestTo(id: string): string[] {
+    return (this.entries.get(id)!.children ?? [])
+      .filter((child) => !this.own.get(child.id)?.size)
+      .flatMap((child) => [child.id, ...this.nearestTo(child.id)]);
   }
 
   /** True when an entry, or what holds it, is marked as used by every feature. */

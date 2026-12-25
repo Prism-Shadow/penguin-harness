@@ -94,9 +94,12 @@ describe("what every feature shares", () => {
 
 describe("how much of a tree is made for a feature", () => {
   it("counts the commands that can be typed, and entries elsewhere", () => {
-    const org = entry("org", { size: 40, children: [entry("ls")] });
+    const org = entry("org", {
+      children: [entry("ls"), entry("hire", { children: [entry("hire ls")] })],
+    });
     const wires = [
       { feature: "chat", entry: "org" },
+      { feature: "agent", entry: "hire" },
       { feature: "chat", entry: "run" },
       { feature: "chat", entry: "big/" },
     ];
@@ -108,7 +111,8 @@ describe("how much of a tree is made for a feature", () => {
       ),
       wires,
     );
-    expect(all.countOf("chat", "cli")).toBe(41);
+    expect(all.countOf("chat", "cli")).toBe(2);
+    expect(all.countOf("agent", "cli")).toBe(1);
     expect(all.countOf("chat", "repo")).toBe(1);
     expect(all.countOf("cost", "cli")).toBe(0);
   });
