@@ -3199,6 +3199,7 @@ export const en: Strings = {
     facts: {
       handles: "Input and output",
       price: "Price per 1M Tokens",
+      priceAlone: "Price",
       context: "Context",
       maxOutput: "Max output",
       unknown: "Unknown",
@@ -3540,6 +3541,7 @@ export const en: Strings = {
     modalityPriceBlank: "Same as text",
     modalityToolPriceBlank: "Not billed",
     priceUnitPerCall: "/call",
+    priceUnits: { character: "/M characters", second: "/hour", image: "/image" },
     modalityTag: { image: "image", video: "video", audio: "audio" },
     modalityPriceLine: (name: string, prices: string): string => `${name}: ${prices}`,
     modalityPricesSeparator: "; ",

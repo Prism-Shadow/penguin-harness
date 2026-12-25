@@ -128,14 +128,13 @@ export function ModelFacts({
         <Modalities named kinds={makes} />
       </Fact>
       <Fact
-        label={facts.price}
+        label={typeof price === "object" && !price.byToken ? facts.priceAlone : facts.price}
         under={
           typeof price === "object" && (
             <span className="flex flex-wrap gap-x-3">
               {price.list && <span>{facts.listPrice(price.list.join(" / "))}</span>}
               {price.billed.length > 1 && <span>{facts.cacheHit(price.cacheHit)}</span>}
-              {/* The hours of an off-peak price. */}
-              {price.byHour && <span>{price.saving?.title}</span>}
+              {price.hours && <span className="basis-full">{price.hours}</span>}
             </span>
           )
         }

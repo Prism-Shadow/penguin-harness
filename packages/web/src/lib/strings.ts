@@ -3403,6 +3403,7 @@ export const zh = {
     facts: {
       handles: "能处理",
       price: "价格，每百万 Token",
+      priceAlone: "价格",
       context: "上下文",
       maxOutput: "最大输出",
       unknown: "未知",
@@ -3794,6 +3795,8 @@ export const zh = {
     /** Placeholder of the per-call price: blank bills tool calls at nothing. */
     modalityToolPriceBlank: "不计费",
     priceUnitPerCall: "/次",
+    /** After a price that is not per million Tokens (ModelCatalogEntry.billedBy). */
+    priceUnits: { character: "/百万字符", second: "/小时", image: "/张" },
     /** The modality's name before a model card's price, where a bucket shows a modality's price instead of text (as MMSP's model page names it). */
     modalityTag: { image: "图像", video: "视频", audio: "音频" },
     /** Joins the modalities in the tooltip over a card's prices. */

@@ -350,6 +350,25 @@ export function turnPricing(
 }
 
 /**
+ * The off-peak schedule a row's price follows, inside its peak hours too: the platform's, else the
+ * catalog's while the stored price is still exactly the catalog's peak price (discountedPrice).
+ */
+export function offPeakScheduleOf(
+  row: ModelRowLike & PricingBucketsLike,
+): OffPeakDiscount | undefined {
+  if (row.offPeak) return row.offPeak;
+  const entry = catalogEntryFor(row.provider, row.modelId);
+  // The whole table is compared, modality prices included.
+  const peak = pricingRatesOf(entry?.pricing);
+  const cacheRead = bucketValue(row.cacheRead);
+  const cacheWrite = bucketValue(row.cacheWrite);
+  const output = bucketValue(row.output);
+  if (cacheRead === undefined || cacheWrite === undefined || output === undefined) return undefined;
+  const stored = { cacheRead, cacheWrite, output, ...pickModalityPrices(row.modalityPrices ?? {}) };
+  return peak !== undefined && sameRates(stored, peak) ? entry?.offPeakDiscount : undefined;
+}
+
+/**
  * The discount decoration for one model row, or undefined for a row billed at its stored price.
  *
  * The stored price is always the list price, and two things can take something off it:
@@ -379,19 +398,7 @@ export function discountedPrice(
   // An unpriced row has no price to take anything off.
   if (cacheRead === undefined || cacheWrite === undefined || output === undefined) return undefined;
   const promotion = fractionOff(row.discount) ?? 0;
-  const entry = catalogEntryFor(row.provider, row.modelId);
-  // "Still the catalog's peak price" compares the whole table, modality prices included.
-  const peak = pricingRatesOf(entry?.pricing);
-  const schedule =
-    row.offPeak ??
-    (entry?.offPeakDiscount !== undefined &&
-    peak !== undefined &&
-    sameRates(
-      { cacheRead, cacheWrite, output, ...pickModalityPrices(row.modalityPrices ?? {}) },
-      peak,
-    )
-      ? entry.offPeakDiscount
-      : undefined);
+  const schedule = offPeakScheduleOf(row);
   const tier =
     schedule !== undefined && offPeakAt(schedule, now) ? (fractionOff(schedule.rate) ?? 0) : 0;
   if (promotion === 0 && tier === 0) return undefined;

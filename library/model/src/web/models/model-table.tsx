@@ -135,7 +135,14 @@ export function ModelTable({
       <Table size="lg" getScrollLabel={() => S.models.title}>
         <TableHeader>
           <TableRow>
-            <TableGroupHead>{shown[0]?.title}</TableGroupHead>
+            <TableGroupHead>
+              <span className="flex items-baseline justify-between gap-3">
+                {shown[0]?.title}
+                <span className={cn("text-xs font-normal text-muted-foreground", NARROW)}>
+                  {S.models.columns.price}
+                </span>
+              </span>
+            </TableGroupHead>
             <TableHead className={cn("min-w-22", WIDE)}>{S.models.columns.reads}</TableHead>
             <TableHead className={cn("min-w-16 text-end", WIDE)}>
               {S.models.columns.context}
@@ -146,7 +153,9 @@ export function ModelTable({
             {speed && (
               <TableHead className={cn("text-end", WIDE)}>{S.models.columns.speed}</TableHead>
             )}
-            <TableHead className="text-end @xl/models:min-w-52">{S.models.columns.price}</TableHead>
+            <TableHead className={cn("min-w-52 text-end", WIDE)}>
+              {S.models.columns.price}
+            </TableHead>
           </TableRow>
         </TableHeader>
         {shown.map((part, at) => (
@@ -298,31 +307,39 @@ function ModelTableRow({
           <div className="flex items-center gap-2.5">
             {mark && <ModelMark plain provider={row.provider} modelId={row.modelId} name={label} />}
             <div className="flex min-w-0 flex-1 flex-col gap-1">
-              <div className="flex min-w-0 flex-wrap items-baseline gap-x-2">
-                <TableRowButton
-                  ref={button}
-                  onClick={() => onOpen(row)}
-                  className="min-w-0 font-medium wrap-anywhere"
-                >
-                  {name}
-                </TableRowButton>
-                {words.map(({ id, label, title }) => (
-                  <span key={id} data-word={id} className="text-xs text-muted-foreground">
-                    {title === undefined ? label : note(title, label)}
-                  </span>
-                ))}
+              <div className="flex min-w-0 items-baseline justify-between gap-3">
+                <div className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+                  <TableRowButton
+                    ref={button}
+                    onClick={() => onOpen(row)}
+                    className="min-w-0 font-medium wrap-anywhere"
+                  >
+                    {name}
+                  </TableRowButton>
+                  {words.map(({ id, label, title }) => (
+                    <span key={id} data-word={id} className="text-xs text-muted-foreground">
+                      {title === undefined ? label : note(title, label)}
+                    </span>
+                  ))}
+                </div>
+                <span className={cn("text-xs text-muted-foreground tabular-nums", NARROW)}>
+                  {context}
+                </span>
               </div>
-              {(reads.length > 0 || facts.speed !== undefined) && (
-                <div
-                  className={cn(
-                    "flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground",
-                    NARROW,
-                  )}
-                >
+              <div
+                className={cn(
+                  "flex flex-wrap items-center justify-between gap-x-3 gap-y-1",
+                  NARROW,
+                )}
+              >
+                <span className="flex items-center gap-x-3 text-xs text-muted-foreground">
                   {tiles}
                   {reading}
-                </div>
-              )}
+                </span>
+                <span className="ms-auto tabular-nums">
+                  <Price price={price} note={note} />
+                </span>
+              </div>
             </div>
           </div>
         </TableCell>
@@ -341,11 +358,8 @@ function ModelTableRow({
             {reading}
           </TableCell>
         )}
-        <TableCell className="text-end tabular-nums">
-          <div className="flex flex-col items-end gap-1">
-            <span className={cn("text-xs text-muted-foreground", NARROW)}>{context}</span>
-            <Price price={price} note={note} />
-          </div>
+        <TableCell className={cn("text-end tabular-nums", WIDE)}>
+          <Price price={price} note={note} />
         </TableCell>
       </ThingMenu>
       {fix !== null && (
