@@ -56,14 +56,18 @@ function targetOf(target) {
   return null;
 }
 
-/** The workspace directory of a package named `name` under `pluginsDir`, or null. */
+/** The workspace directory of a package named `name` under `pluginsDir` (including `plugins/webui/`), or null. */
 function workspaceDirOf(name, pluginsDir) {
   if (pluginsDir === null || !fs.existsSync(pluginsDir)) return null;
-  for (const dir of fs.readdirSync(pluginsDir)) {
-    const manifest = path.join(pluginsDir, dir, "package.json");
-    if (!fs.existsSync(manifest)) continue;
-    if (JSON.parse(fs.readFileSync(manifest, "utf8")).name === name) {
-      return path.join(pluginsDir, dir);
+  const roots = [pluginsDir, path.join(pluginsDir, "webui")];
+  for (const root of roots) {
+    if (!fs.existsSync(root)) continue;
+    for (const dir of fs.readdirSync(root)) {
+      const manifest = path.join(root, dir, "package.json");
+      if (!fs.existsSync(manifest)) continue;
+      if (JSON.parse(fs.readFileSync(manifest, "utf8")).name === name) {
+        return path.join(root, dir);
+      }
     }
   }
   return null;
@@ -120,7 +124,9 @@ export function pluginWebEntries(webDir, { pluginsDir = null, libraryDir = null 
       // web-root's children, so it never joins the generated plugin list — but its modules are
       // read through a separate project all the same when only an installed copy of the
       // package exists, exactly like a shipped plugin's.
-      library: name.startsWith("@prismshadow/penguin-library-"),
+      library:
+        name.startsWith("@prismshadow/penguin-library-") ||
+        (pluginsDir !== null && dir.startsWith(path.join(pluginsDir, "webui") + path.sep)),
     });
   }
   return entries;

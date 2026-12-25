@@ -44,7 +44,7 @@ const read = (file) => JSON.parse(readFileSync(file, "utf8"));
  * private flags are read from each manifest, never assumed from the directory.
  */
 const workspace = new Map();
-for (const group of ["packages", "plugins", "library"]) {
+for (const group of ["packages", "plugins", "plugins/webui", "library"]) {
   for (const dir of readdirSync(path.join(root, group))) {
     const manifest = path.join(root, group, dir, "package.json");
     try {

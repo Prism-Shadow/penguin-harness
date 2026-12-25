@@ -35,7 +35,7 @@ import {
   rememberMachineAgents,
 } from "../src/lib/machine-cache";
 import { publishMachinesChanged } from "../src/state/machines";
-import { PluginsPage } from "@prismshadow/penguin-library-plugin/web/plugins-page";
+import { PluginsPage } from "@penguinharness/plugin-webui/web/plugins-page";
 import { AGENT_ID, PROJECT_ID, agentServer, mountAgentApp, topDialog } from "./helpers/agent-app";
 import type { AgentServer, FakeMachine } from "./helpers/agent-app";
 import {

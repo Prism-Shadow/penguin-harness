@@ -1,7 +1,6 @@
 /**
- * The plugins routes moved to the plugin library package
- * (@prismshadow/penguin-library-plugin/routes/plugins): the route factories take their
- * capabilities as flat structural ports. This file keeps the components that bind those ports
+ * The plugins routes live in `@penguinharness/plugin-webui/routes/plugins`: the route factories
+ * take their capabilities as flat structural ports. This file keeps the components that bind those ports
  * to the platform's capabilities — the Agent-scoped group's install refusal over the server's
  * own AgentConfig, the registry group's published-index park — and re-exports the moved
  * shapes so the server's own import paths keep working.
@@ -26,24 +25,24 @@ import { offlineArchives } from "@prismshadow/penguin-library-plugin/offline-arc
 import { pluginsPrefix } from "@prismshadow/penguin-library-plugin/install";
 import type { IndexSources } from "@prismshadow/penguin-library-plugin/index-config";
 import type { CachedRegistry, IndexSnapshot } from "@prismshadow/penguin-library-plugin/registry";
-import { agentHooksRoutes } from "@prismshadow/penguin-library-plugin/routes/hooks";
+import { agentHooksRoutes } from "@prismshadow/penguin-library-agent/routes/hooks";
 import {
   agentMcpServersRoutes,
   agentPluginsRoutes,
   pluginLibraryRoutes,
   pluginRegistryRoutes,
-} from "@prismshadow/penguin-library-plugin/routes/plugins";
+} from "@penguinharness/plugin-webui/routes/plugins";
 
 export {
   agentMcpServersRoutes,
   agentPluginsRoutes,
   pluginLibraryRoutes,
   pluginRegistryRoutes,
-} from "@prismshadow/penguin-library-plugin/routes/plugins";
+} from "@penguinharness/plugin-webui/routes/plugins";
 export type {
   PluginRoutesOptions,
   PluginsRouteDeps,
-} from "@prismshadow/penguin-library-plugin/routes/plugins";
+} from "@penguinharness/plugin-webui/routes/plugins";
 
 /** The plugin library and the Agent-scoped install/uninstall groups, as one route component. */
 @Component({

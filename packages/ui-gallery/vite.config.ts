@@ -52,7 +52,12 @@ function watchPackageSources(): Plugin {
     .filter((entry) => entry.isDirectory())
     .map((entry) => path.join(libraries, entry.name, "src", "web"))
     .filter((web) => fs.existsSync(web));
-  const roots = [at("../ui/src/"), at("../web/src/"), ...libraryWebRoots];
+  const roots = [
+    at("../ui/src/"),
+    at("../web/src/"),
+    at("../../plugins/webui/plugin/src/web/"),
+    ...libraryWebRoots,
+  ];
   const stylesheets = [
     at("./src/styles.css"),
     at("./src/app/app.css"),

@@ -60,6 +60,7 @@ packages/web/src/ifaces.json
 packages/web/src/plugin-web.gen.ts
 packages/web/test/ifaces.json
 plugins/*/ifaces.json
+plugins/webui/*/ifaces.json
 library/*/ifaces.json
 plugins/*/docs/
 plugins/*/cli-ifaces.json

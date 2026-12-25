@@ -5,12 +5,12 @@
  *   node scripts/sync-market-assets.mjs <penguin-harness-community checkout>
  *
  * Copies the market document, `assets/plugins/market.json`, over
- * library/plugin/src/builtin-market.json, without any plugin's `cover`: every cover is drawn by
+ * plugins/webui/plugin/src/builtin-market.json, without any plugin's `cover`: every cover is drawn by
  * the page itself (2026-12-08) and the server ignores the field (see the backward-compatibility
- * note in library/plugin/src/market.ts). No picture travels with the build: the server fetches
+ * note in plugins/webui/plugin/src/market.ts). No picture travels with the build: the server fetches
  * and keeps icons and screenshots.
  *
- * Afterwards: `pnpm exec prettier --write library/plugin/src/builtin-market.json`, then
+ * Afterwards: `pnpm exec prettier --write plugins/webui/plugin/src/builtin-market.json`, then
  * the server's plugin-market suite, which fails on a copy the server would refuse.
  */
 import fs from "node:fs";
@@ -31,7 +31,7 @@ if (!fs.existsSync(documentFile)) {
 const doc = JSON.parse(fs.readFileSync(documentFile, "utf8"));
 for (const entry of Object.values(doc.plugins ?? {})) delete entry.cover;
 fs.writeFileSync(
-  path.join(ROOT, "library", "plugin", "src", "builtin-market.json"),
+  path.join(ROOT, "plugins", "webui", "plugin", "src", "builtin-market.json"),
   `${JSON.stringify(doc, null, 2)}\n`,
 );
-console.log(`sync-market-assets: market.json -> library/plugin/src/builtin-market.json`);
+console.log(`sync-market-assets: market.json -> plugins/webui/plugin/src/builtin-market.json`);

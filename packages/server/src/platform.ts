@@ -170,7 +170,7 @@ import type { AgentApi } from "@prismshadow/penguin-library-agent-api";
 import { migrateThinkingLevelsOnce } from "./services/thinking-level-migration.js";
 import { PluginModules } from "@prismshadow/penguin-library-plugin/mechanisms";
 import { PluginModulesServiceProvider } from "./services/plugin-modules.js";
-import { PluginModuleRoutes } from "@prismshadow/penguin-library-plugin/routes/plugin-modules";
+import { PluginModuleRoutes } from "@penguinharness/plugin-webui/routes/plugin-modules";
 import { SuggestIdRoutes } from "@prismshadow/penguin-library-project/suggest-id";
 import { PluginMarketRoutes } from "./http/routes/plugin-market.js";
 import { SemanticIdModule } from "@prismshadow/penguin-library-project/semantic-id-kinds";

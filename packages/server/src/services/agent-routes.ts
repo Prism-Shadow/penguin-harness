@@ -3,7 +3,7 @@ import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import type { Hono } from "hono";
 import type { Clock, Config, Paths } from "../hmr/capabilities.js";
 import { memoryRoutes } from "@prismshadow/penguin-library-agent/routes/memory";
-import { agentSkillsRoutes } from "@prismshadow/penguin-library-plugin/routes/skills";
+import { agentSkillsRoutes } from "@prismshadow/penguin-library-agent/routes/skills";
 import { agentArchiveRoutes } from "@prismshadow/penguin-library-agent/routes/agent-archive";
 import type { AgentStateEngines } from "@prismshadow/penguin-library-workbench/engines";
 import { agentTracesRoutes } from "@prismshadow/penguin-library-trace/routes";

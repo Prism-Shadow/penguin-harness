@@ -15,7 +15,7 @@ import { fileURLToPath } from "node:url";
 import { resolveListenOptions } from "./hmr/listen-options.js";
 import { PENGUIN_GO_BASE_URL } from "@prismshadow/penguin-library-model/model-catalog/catalog";
 import { offeredCli, type CliLaunch } from "./services/cli-shim.js";
-import { resolvePluginMarketUrl } from "@prismshadow/penguin-library-plugin/market";
+import { resolvePluginMarketUrl } from "@penguinharness/plugin-webui/market";
 
 export interface ServerConfig {
   /** Local data root directory (shared with the SDK/CLI). */

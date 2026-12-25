@@ -181,6 +181,14 @@
     "./routes/memory": {
       "types": "./dist/routes/memory.d.ts",
       "import": "./dist/routes/memory.js"
+    },
+    "./routes/skills": {
+      "types": "./dist/routes/skills.d.ts",
+      "import": "./dist/routes/skills.js"
+    },
+    "./routes/hooks": {
+      "types": "./dist/routes/hooks.d.ts",
+      "import": "./dist/routes/hooks.js"
     }
   },
   "scripts": {
@@ -195,6 +203,7 @@
     "@prismshadow/penguin-library-auth": "workspace:*",
     "@prismshadow/penguin-library-cli": "workspace:*",
     "@prismshadow/penguin-library-http": "workspace:*",
+    "@prismshadow/penguin-library-plugin": "workspace:*",
     "@prismshadow/penguin-library-session": "workspace:*",
     "@prismshadow/penguin-library-trace": "workspace:*",
     "@prismshadow/penguin-library-workspace": "workspace:*",

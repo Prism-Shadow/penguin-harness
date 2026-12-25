@@ -7,7 +7,7 @@
 import {
   bindPluginPlatformPorts,
   type PluginUninstallWorkbenches,
-} from "@prismshadow/penguin-library-plugin/ports";
+} from "@prismshadow/penguin-library-http/plugin-ports";
 import { unpackedAssetsDir } from "../hmr/asset-archives.js";
 import { profileFromEnv } from "@prismshadow/penguin-library-machine/profile";
 import type { Workbenches } from "@prismshadow/penguin-library-workbench";

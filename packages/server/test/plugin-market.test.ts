@@ -51,19 +51,19 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import type { PluginMarketResponse } from "../src/api/types.js";
 import { resolveServerConfig } from "../src/config.js";
 import { pluginMarketRoutes } from "../src/http/routes/plugin-market.js";
-import builtinMarket from "../../../library/plugin/src/builtin-market.json" with { type: "json" };
+import builtinMarket from "../../../plugins/webui/plugin/src/builtin-market.json" with { type: "json" };
 import {
   MARKET_DOCUMENT_URL,
   embeddedMarketDocument,
   marketSource,
   parseMarketDocument,
-} from "@prismshadow/penguin-library-plugin/market";
-import type { MarketSnapshot } from "@prismshadow/penguin-library-plugin/market";
+} from "@penguinharness/plugin-webui/market";
+import type { MarketSnapshot } from "@penguinharness/plugin-webui/market";
 import {
   MARKET_PICTURE_FRESH_MS,
   marketPictures,
-} from "@prismshadow/penguin-library-plugin/market-pictures";
-import type { MarketPictures } from "@prismshadow/penguin-library-plugin/market-pictures";
+} from "@penguinharness/plugin-webui/market-pictures";
+import type { MarketPictures } from "@penguinharness/plugin-webui/market-pictures";
 import type { PluginProxyRule } from "@prismshadow/penguin-library-plugin/registry";
 import { fakeFetch, fetchFailed, jsonResponse, stubFetch } from "./fixtures/fetch.js";
 import type { FetchCall, FetchFake } from "./fixtures/fetch.js";

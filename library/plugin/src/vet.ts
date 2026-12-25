@@ -85,9 +85,7 @@ function readConfinedFile(
 
 /** Outcome of resolving and confining a package directory's standard root code entry. */
 export type ConfinedEntryResult =
-  | { status: "none" }
-  | { status: "ok"; path: string }
-  | { status: "invalid"; reason: string };
+  { status: "none" } | { status: "ok"; path: string } | { status: "invalid"; reason: string };
 
 /**
  * Resolves a package directory's root code entry (`packageEntry(dir)`) and verifies realpath
