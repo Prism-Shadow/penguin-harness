@@ -263,7 +263,7 @@ export function PluginModuleRequests({
   return (
     <>
       {!loading && rows.length === 0 ? (
-        <Empty className="border">
+        <Empty variant="outline">
           <EmptyHeader>
             <EmptyMedia variant="icon">
               <InboxIcon />

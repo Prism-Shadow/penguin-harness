@@ -50,7 +50,7 @@ export function ReviewPage({
 /** Nothing to list, or why the list could not be read. */
 export function ReviewEmpty({ children }: { children: ReactNode }) {
   return (
-    <Empty className="border">
+    <Empty variant="outline">
       <EmptyHeader>
         <EmptyDescription>{children}</EmptyDescription>
       </EmptyHeader>
