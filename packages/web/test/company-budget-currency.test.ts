@@ -8,7 +8,7 @@
  *   the $200 that were typed, and the kept draft still says ¥.
  * - Given the same in hiring and in an employee's budget, then the money that was typed is written.
  */
-import { afterAll, afterEach, beforeAll, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { createElement as h, Fragment, type ReactElement } from "react";
 import { CompanyProvider } from "@prismshadow/penguin-library-organization/web/company/company-state";
 import {
@@ -47,6 +47,14 @@ const CEO: OrgEmployeeItem = {
 };
 
 beforeAll(() => setActiveStrings(en));
+beforeEach(() => {
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: false,
+    media: query,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }));
+});
 afterAll(() => setActiveStrings(zh));
 afterEach(async () => {
   await unmountAll();
