@@ -142,6 +142,8 @@ function AvatarBadge({
         "group-data-[size=default]/avatar:size-2.5 group-data-[size=default]/avatar:[&>svg]:size-2",
         "group-data-[size=lg]/avatar:size-3 group-data-[size=lg]/avatar:[&>svg]:size-2",
         variant === "success" && "bg-success",
+        // Its own ground sets it off, so it needs no ring, and reaches out to leave the picture seen.
+        variant === "plain" && "-right-0.5 -bottom-1 ring-0",
         className
       )}
       {...props}
