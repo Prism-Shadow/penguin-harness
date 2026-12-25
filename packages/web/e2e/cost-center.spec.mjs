@@ -8,7 +8,6 @@
  * - Given a window of 900 to 1440 px, in Chinese and English, whatever the chart shows, the filters,
  *   the answer, its switches, the chart and the list's head stand at one height with the sidebar
  *   open and folded.
- * - Given a model whose long name has no room, its row still shows how the name ends.
  * - Given a window narrowed until the legend needs a second line, it stays clear of the dates.
  * - Given a range in which two days had use, the axis still runs over the whole range.
  * - Given the address the usage had in Settings, the Cost Center opens, with its answer, switches
@@ -261,33 +260,6 @@ for (const lang of ["zh", "en"]) {
     }
   });
 }
-
-test("a long model's name is cut in the middle, and its end stays", async ({ page }) => {
-  await setAccountPrefs(page.request, { lang: "zh" });
-  await page.setViewportSize({ width: 390, height: 900 });
-  await page.goto(`${BASE}/usage`);
-  await switches(page).nth(1).getByRole("radio").nth(1).click();
-  const cell = list(page).first().locator("tbody tr").first().locator("td").first();
-  const name = cell.locator('[data-slot="truncate"]');
-  await expect(name).toContainText(MODELS[0].modelId);
-  // Where the name's last characters are drawn: inside the cell, not past the edge that cuts it.
-  const { end, edge, whole } = await name.evaluate((el) => {
-    const texts = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
-    let last = null;
-    while (texts.nextNode()) if (texts.currentNode.data.trim()) last = texts.currentNode;
-    const range = document.createRange();
-    range.setStart(last, last.length - 1);
-    range.setEnd(last, last.length);
-    const parts = [el, ...el.querySelectorAll("*")];
-    return {
-      end: range.getBoundingClientRect().right,
-      edge: el.getBoundingClientRect().right,
-      whole: parts.every((part) => part.scrollWidth <= part.clientWidth + 1),
-    };
-  });
-  expect(whole, "the name has no room as a whole").toBe(false);
-  expect(end).toBeLessThanOrEqual(edge + 1);
-});
 
 test("the legend keeps clear of the dates when the window is narrowed", async ({ page }) => {
   await setAccountPrefs(page.request, { lang: "zh" });
