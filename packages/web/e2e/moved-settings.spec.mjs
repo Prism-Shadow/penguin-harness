@@ -79,7 +79,7 @@ test("a plugin's options open from its card and lead back to the market", async 
   await withSandboxBackend(page);
   await page.goto("/plugins");
   const card = page.locator('[data-plugin="task-manager"]').first();
-  await card.getByRole("button", { name: /的操作$/ }).click();
+  await card.click({ button: "right" });
   await page.getByRole("menuitem", { name: "选项" }).click();
   // The Task Manager's one option stands on its own page.
   await expect(page).toHaveURL(/\/tasks#collect$/);

@@ -1,27 +1,26 @@
 /**
- * The plugin market (06 「插件库页」, 2026-12-08): an app store's list — every plugin one row
- * (plugin-card.tsx: its icon, name, one line, a quiet meta line and exactly one action, Install or
- * Open) — over the library's plugins (Skills and/or a hook package, loaded by core from the
+ * The plugin market (06 「插件库页」): every plugin one row (plugin-card.tsx: its icon, name, one line
+ * and exactly one action, Install, Update or Open), in groups by what the reader can do with it
+ * (market-groups.ts) — over the library's plugins (Skills and/or a hook package, loaded by core from the
  * @penguinharness/* packages and installed on Agents) and the server modules a Project can ask for
  * (the Agent Sandbox backends and whatever the registry lists, installed on the server by an
  * admin). The header holds the machine picker, an admin's 「导入插件」 button and one overflow
- * menu (an admin's: plugin sources, module requests, batch download); the filter bar under it the search box, a list /
- * cards switch and the compatibility toggle.
+ * menu (an admin's: plugin sources, module requests, batch download); the filter bar under it the
+ * search box.
  * - **The tabs**: "All", then one tab per category — the one control over what shows. The tab is
  *   in the URL (`?tab=<category>`), so a tab can be linked; one that does not exist reads as All.
  * - **The list** is the tab's rows, narrowed by the search, in the curation's order (the selected
- *   plugins first, the rest by name); the cover cards, the switch's other view, show the same rows.
- *   A search that finds nothing here but something in another tab says so and offers "All".
+ *   plugins first, the rest by name). A search that finds nothing here but something in another tab says so and offers "All".
  * - **The detail** is in the URL too (`?plugin=<name>`): opening one pushes a history entry, so
  *   Back closes it; closing one a link opened replaces the entry. The plugin a link names shows
  *   its detail even while the tab or the search hides its card.
  *
- * A notice counts the plugins this build cannot fully run. The status rules are in plugin-status.ts.
+ * The status rules are in plugin-status.ts.
  *
  * - A library plugin is installed per Agent, by any member, through its card's "manage
  *   installs" dialog, and uninstalled there by the Project owner; the update nudge appears when
  *   the server lists some Agent's copy as behind (`AgentSummary.pluginUpdates` — the page never
- *   compares versions itself), and the notice under the title updates every outdated plugin at
+ *   compares versions itself), and the updates group's button takes all of its Agents' copies at
  *   once. Installed means the whole plugin: every one of its skills in the Agent's installed
  *   skills, its hook package (when it ships one) in the Agent's installed hooks, and each of its
  *   MCP servers among the Agent's servers as an entry it installed — which is why the page reads
@@ -73,20 +72,16 @@ import type {
   QuickStartItem,
 } from "@prismshadow/penguin-library-plugin/types";
 import {
-  RefreshCwIcon,
   BotIcon,
   CheckIcon,
   CircleAlertIcon,
   DownloadIcon,
   HandIcon,
-  LayoutGridIcon,
-  ListIcon,
   PackageIcon,
   SearchXIcon,
   ServerIcon,
   TriangleAlertIcon,
   UploadIcon,
-  XIcon,
 } from "lucide-react";
 import {
   Alert,
@@ -97,7 +92,6 @@ import {
   AlertDialogContent,
   AlertDialogFooter,
   AlertDialogHeader,
-  AlertDialogMedia,
   AlertDialogTitle,
   AlertTitle,
   Spinner,
@@ -108,10 +102,12 @@ import {
   EmptyDescription,
   EmptyHeader,
   EmptyMedia,
-  EntityCard,
-  EntityCardContent,
-  EntityCardMedia,
   InfoPopover,
+  InsetGroup,
+  InsetGroupAction,
+  InsetGroupContent,
+  InsetGroupHeader,
+  InsetGroupLabel,
   Item,
   ItemActions,
   ItemContent,
@@ -125,11 +121,6 @@ import {
   PageHeaderContent,
   PageHeaderTitle,
   SearchInput,
-  Section,
-  SectionHeader,
-  SectionTitle,
-  Segmented,
-  SegmentedItem,
   Skeleton,
   Tabs,
   TabsList,
@@ -151,7 +142,13 @@ import {
   prepareNewChatDraft,
 } from "@prismshadow/penguin-web/internal-hub";
 import type { MachineChoice } from "@prismshadow/penguin-web/internal-hub";
-import { useMarketLayout } from "./market-layout";
+import {
+  MARKET_GROUPS,
+  marketGroups,
+  offersLast,
+  useStableGroups,
+  type MarketGroupId,
+} from "./market-groups";
 import {
   S,
   PluginIcon,
@@ -161,7 +158,6 @@ import {
   bulkOutcome,
   failedList,
   firstFailure,
-  noticeCounts,
   useUpdateBadges,
   dismissTodo,
   pickDefaultAgent,
@@ -208,10 +204,10 @@ import type { InstallFailure } from "./plugin-install-flow";
 import type { RunLogLine } from "./install-run";
 import type { ServerCancel, ServerOutcome } from "./use-install-run";
 import { useStableOrder } from "./stable-order";
-import { rowBuiltin, rowLinked, rowTitle } from "./plugin-marks";
+import { rowBuiltin, rowElsewhere, rowLinked, rowTitle } from "./plugin-marks";
 import { UninstallRunDialog, type UninstallStep } from "./uninstall-run";
 import { ALL_TAB, artOf, isSelected, rowPackage, sortRows, tabRows } from "./plugin-market";
-import { PluginTile } from "./plugin-cover";
+import { PluginTile } from "./plugin-tile";
 import {
   INDEX_KEY,
   LIBRARY_KEY,
@@ -238,7 +234,7 @@ import {
 } from "./agent-plugin-writes";
 import { StdioDisclosure, StdioInstallBody } from "./plugin-mcp";
 import { ServerKeptPluginData } from "./plugin-kept-data";
-import { SourceFailuresNotice } from "./source-failures-notice";
+import { SourceFailureDetails, SourceFailuresNotice } from "./source-failures-notice";
 import { ImportPluginModal } from "./plugin-import-modal";
 import { PluginBatchInstallModal, type BatchPluginItem } from "./plugin-batch-install";
 import { usePluginSourceAssist } from "./plugin-source-assist";
@@ -250,6 +246,7 @@ import {
   type PluginRow,
 } from "./plugin-groups";
 import {
+  agentInstallable,
   installNeedsConfirm,
   libraryUsage,
   pluginComplete,
@@ -305,7 +302,8 @@ const DETAIL_MACHINE_PARAM = "machine";
  *
  * `plugins` is the distinct library plugins across the whole plan, sorted, which is what the
  * confirmation lists and what the notice counts — the page shows the library once, so an update
- * touching five Agents is still one plugin to the reader.
+ * touching five Agents is still one plugin to the reader. `among` leaves out every other plugin: the
+ * button above a group takes what the group shows.
  */
 export interface PluginUpdatePlan {
   perAgent: { agentId: string; names: string[] }[];
@@ -314,11 +312,15 @@ export interface PluginUpdatePlan {
 
 export function pluginUpdatePlan(
   agents: ReadonlyArray<Pick<AgentSummary, "agentId" | "pluginUpdates">>,
+  among?: ReadonlySet<string>,
 ): PluginUpdatePlan {
   const perAgent: { agentId: string; names: string[] }[] = [];
   const plugins = new Set<string>();
   for (const agent of agents) {
-    const names = agent.pluginUpdates.map((u) => u.name).sort();
+    const names = agent.pluginUpdates
+      .map((u) => u.name)
+      .filter((name) => among === undefined || among.has(name))
+      .sort();
     if (names.length === 0) continue;
     perAgent.push({ agentId: agent.agentId, names });
     for (const name of names) plugins.add(name);
@@ -416,7 +418,7 @@ function goesWithMarket(header: HTMLElement | null) {
   };
 }
 
-/** The market: tabs, filter bar, plugin list/grid, dialogs. */
+/** The market: the search box, the tabs, the groups of rows, the dialogs. */
 function Market({
   shown,
   header,
@@ -438,9 +440,16 @@ function Market({
   const { locale } = useLocale();
   const { user } = useAuth();
   const userId = user?.userId ?? null;
-  const { currentProject, agents, agentsLoading, currentAgent, setCurrentAgentId, reloadAgents } =
-    useProject();
-  const configureSourcesWithAi = usePluginSourceAssist(agents);
+  const {
+    currentProject,
+    agents,
+    agentsLoading,
+    agentsFailure,
+    currentAgent,
+    setCurrentAgentId,
+    reloadAgents,
+  } = useProject();
+  const configureSourcesWithAi = usePluginSourceAssist();
   const projectId = currentProject?.projectId ?? null;
   /** Batch multi-plugin download selection mode (keyed by `machineId::specifier`) and active modal job. */
   const [batchMode, setBatchMode] = useState(false);
@@ -497,6 +506,12 @@ function Market({
    * silently shorter list reads as "that plugin does not exist".
    */
   const indexFailures = registry.value?.failures ?? [];
+  const retrySources = () => {
+    api
+      .getPluginIndex(null, true)
+      .then(() => pluginIndex.invalidate(INDEX_KEY))
+      .catch(toastApiError);
+  };
   /**
    * How many sources the server was still reading when it last answered. It answers without a
    * published index that is slow to arrive (on a network that cannot reach it, that is every
@@ -573,9 +588,6 @@ function Market({
   const [importOpen, setImportOpen] = useState(false);
   /** Free text over names, descriptions and keywords. */
   const [query, setQuery] = useState("");
-  // The list is the default view (06 「插件库页」, 2026-12-08); the switch beside the search box
-  // turns on the cards, and the choice follows the account (market-layout.ts).
-  const [layout, chooseLayout] = useMarketLayout();
   /** Display-only compatibility filter (`package.json#penguin.compatible.penguin`); turning it off allows force-installing incompatible plugins. */
   const [compatibleOnly, setCompatibleOnly] = useState(true);
 
@@ -1140,9 +1152,7 @@ function Market({
         },
   );
   // A machine's plugin is repaired there, by one of its Agents.
-  const { repair, modal: repairModal } = usePluginRepair(agents, (machineId) =>
-    targets.filter((t) => t.machine?.machineId === machineId).map((t) => t.agent),
-  );
+  const { repair, modal: repairModal } = usePluginRepair();
   const installsTargets: InstallsTarget[] = placed.map(({ agent, on }) => ({
     key: on === null ? agent.agentId : agentKey(on.machine.machineId, agent.agentId),
     agentId: agent.agentId,
@@ -1197,9 +1207,14 @@ function Market({
    * This server has not said yet what its own Agents hold: its Agent list is not in, or an
    * Agent of it has neither answered nor failed. Machines never hold this up.
    */
-  const libraryPending =
+  const libraryUnread =
     agentsLoading ||
     targets.some((t) => t.machine === null && unknown.has(t.key) && !unreadable.has(t.key));
+  // Said once, it holds in this Project: an Agent that joins later (made in another window or by an
+  // Agent) is read behind the list, which neither goes back to placeholders nor closes what is open.
+  const [libraryReadIn, setLibraryReadIn] = useState<string | null>(null);
+  if (!libraryUnread && groups !== null && libraryReadIn !== projectId) setLibraryReadIn(projectId);
+  const libraryPending = libraryUnread && (projectId === null || libraryReadIn !== projectId);
 
   /**
    * A blank Agent was created from a card's install flow, on this server: its installs
@@ -1370,7 +1385,7 @@ function Market({
       ),
     );
     const failed = results.find((r): r is PromiseRejectedResult => r.status === "rejected");
-    if (!failed) toastSuccess(S.plugins.updatedToast(name, keys.length));
+    if (!failed) toastSuccess(S.plugins.updatedToast(titleOf(name), keys.length));
     else toastApiError(failed.reason);
     // The outdated marks and the nav badge are both read off `AgentSummary.pluginUpdates`,
     // which this page's install map does not feed: without reloading the Agent list the dot
@@ -1575,10 +1590,6 @@ function Market({
         ? moduleStatesOf(row).find((m) => m.plugin === row.library!.name)
         : undefined,
     );
-  const unsatisfiedCount = useMemo(
-    () => rows.filter((row) => row.module?.unsatisfied !== undefined).length,
-    [rows],
-  );
   const searching = query.trim() !== "";
   // The tabs come from the whole list, not the search's matches, so typing never moves them.
   // One control picks what shows: the category tabs (06 「插件库页」, 2026-12-08).
@@ -1607,14 +1618,41 @@ function Market({
     return { sections: nextSections, tab: nextTab, sortedTabRows: nextSorted };
   }, [rows, usages, deployment, machineMarkets, categories, tabParam, query, locale, market]);
   const activeTab = tab.active;
+  /** Some row's state is still unread: nobody can say yet which group it belongs to. */
+  const undecided = sortedTabRows.some(
+    (row) =>
+      row.origin === undefined &&
+      ((row.module !== undefined && tablesPending) ||
+        (row.library !== undefined && libraryPending)),
+  );
   // The curation's order: the selected plugins first, the rest by name — decided when the list
   // first shows and when the reader changes the tab, the search or the filter; rows that arrive
   // later join at the end, so nothing moves under the reader (stable-order.ts).
-  const visible = useStableOrder(
-    sortedTabRows,
-    rowIdentity,
-    `${activeTab}\n${query.trim()}\n${compatibleOnly}\n${allMachines ? "*" : viewMachine}\n${locale}`,
+  // While undecided the list isn't shown, so no order is held either.
+  const choices = `${undecided}\n${activeTab}\n${compatibleOnly}\n${allMachines ? "*" : viewMachine}\n${projectId}`;
+  const visible = useStableOrder(sortedTabRows, rowIdentity, `${choices}\n${locale}`, query.trim());
+  const cannotRunHere = (row: PluginRow) => statusOf(row) === "incompatible";
+  const nextGroups = marketGroups(
+    visible.map((row) => {
+      const status = statusOf(row);
+      const usage = usages.get(row.key);
+      const here = (usage?.usedBy.length ?? 0) > 0;
+      const running = row.module !== undefined && row.module.state !== "none";
+      return {
+        key: rowIdentity(row),
+        // A plugin with something for Agents is there once one has it, as its action says.
+        installed: row.library !== undefined && agentInstallable(row.library) ? here : running,
+        updatable:
+          (usage?.behind.length ?? 0) > 0 ||
+          (isAdmin && offersPackageUpdate(row) && packageUpdate(row.module?.entry) !== null),
+        selected: isSelected(market, row),
+        troubled: status === "failed" || cannotRunHere(row),
+        elsewhere: rowElsewhere(row) !== undefined,
+      };
+    }),
+    { featured: activeTab === ALL_TAB && !searching },
   );
+  const groupsOf = useStableGroups(nextGroups, choices, query.trim());
   // Only attribute an empty result to compatibility when an excluded row matches this tab + query.
   const hiddenMatchingHere =
     visible.length === 0 && tab.elsewhere === 0 && compatibleOnly && hiddenIncompatible > 0
@@ -1685,21 +1723,17 @@ function Market({
     const live = row.origin?.live !== false;
     const ownPackage = offersPackageUpdate(row);
     return {
-      marketCard: true,
-      layout: layout === "list" ? "row" : "cover",
+      layout: groupsOf.get(rowIdentity(row)) === "featured" ? "featured" : "row",
       currentAgentId: current?.key,
       // Matched against the single resolved visible row so at most one sheet ever opens.
       detailOpen: openVisibleRow !== undefined ? row === openVisibleRow : row === openRow,
       onDetailOpenChange: (open) => (open ? openDetail(row) : closeDetail()),
       art: artOf(market, row),
-      selected: isSelected(market, row),
       onOpenApp: (appId) => void navigate(appWindowPath(appId)),
       row,
       status: statusOf(row),
       usage: usages.get(row.key) ?? null,
       categoryTitle: categoryTitle(row.category),
-      // Outside its category's own tab, a card names its category.
-      showCategory: activeTab === ALL_TAB,
       targets: live
         ? choices
         : choices.map((t) => (t.machine ? { ...t, machine: { ...t.machine, live: false } } : t)),
@@ -1714,7 +1748,8 @@ function Market({
       pending:
         (row.module !== undefined && modulesPendingFor(row)) ||
         (row.library !== undefined && libraryPending),
-      locating: libraryPending,
+      locating: libraryPending || agentsFailure !== null,
+      ...(agentsFailure !== null ? { agentsUnread: S.listFailed.agents } : {}),
       canQuickStart: live && !!current,
       isAdmin,
       isOwner,
@@ -1782,7 +1817,7 @@ function Market({
       onConfigureWithAi: () => {
         const spec = row.module?.specifier ?? row.name;
         const fail = row.module !== undefined ? installFailures.get(row.module.specifier) : null;
-        configureSourcesWithAi([{ specifier: spec, error: fail?.failure.text ?? "" }]);
+        void configureSourcesWithAi([{ specifier: spec, error: fail?.failure.text ?? "" }]);
       },
       onImportFile: () => setImportOpen(true),
       onInstallServer: () => installServer(row),
@@ -1885,6 +1920,7 @@ function Market({
     !r.module.shipped &&
     r.module.state === "none" &&
     r.library === undefined &&
+    rowElsewhere(r) === undefined &&
     moduleTarget(r, viewMachine) !== undefined;
   const latestRowPropsRef = useRef(new Map<string, PluginCardProps>());
   const nextRowPropsByKey = new Map<string, PluginCardProps>();
@@ -1944,14 +1980,80 @@ function Market({
       : groups === null && rows.length === 0
         ? "loading"
         : visible.length > 0
-          ? `${allMachines && visible.some((row) => row.origin !== undefined) ? "machines" : "cards"}:${layout}`
+          ? "cards"
           : "none",
   );
+
+  /** What the list calls a plugin of this server. */
+  const titleOf = (name: string) => {
+    const row = allRows.find((r) => r.origin === undefined && r.name === name);
+    return row === undefined ? name : rowTitle(row, locale);
+  };
+  /** One group with its heading, or nothing while it has no row. */
+  const groupOf = (id: MarketGroupId) => {
+    const own = visible.filter(
+      (row) => row.origin === undefined && groupsOf.get(rowIdentity(row)) === id,
+    );
+    const list = id === "offers" ? offersLast(own, cannotRunHere) : own;
+    if (list.length === 0) return null;
+    // The group's button takes the copies this server's Agents have, of the plugins shown. A newer
+    // server package has its own confirmation, and a machine's Agents their row's button, so with
+    // one of those among the rows the button says how many it takes. A row updated by itself keeps
+    // its place in the group and leaves nothing out.
+    const together =
+      id === "updates" ? pluginUpdatePlan(agents, new Set(list.map((row) => row.name))) : null;
+    const leavesSome = list.some(
+      (row) =>
+        (isAdmin && offersPackageUpdate(row) && packageUpdate(row.module?.entry) !== null) ||
+        (usages.get(row.key)?.behind ?? []).some((key) => machineOfTarget(key) !== null),
+    );
+    return (
+      <InsetGroup key={id} data-market-group={id}>
+        <InsetGroupHeader>
+          <InsetGroupLabel>{S.plugins.market.groups[id]}</InsetGroupLabel>
+          <InsetGroupAction className="pe-4">
+            {/* It takes the count off the navigation. The updates stay, and so do their buttons. */}
+            {id === "updates" && todo && (
+              <Button
+                size="sm"
+                variant="ghost"
+                disabled={bulkRunning}
+                onClick={() => dismissTodo(projectId, "plugins", todo.signature)}
+              >
+                {S.todo.dismiss}
+              </Button>
+            )}
+            {/* With one to take, its row's button is this one. */}
+            {together !== null && together.plugins.length > 1 && (
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={bulkRunning}
+                onClick={() => setPendingBulk(together)}
+              >
+                {bulkRunning && <Spinner />}
+                {leavesSome
+                  ? S.plugins.market.updateAgents(together.plugins.length)
+                  : S.plugins.market.updateAll}
+              </Button>
+            )}
+          </InsetGroupAction>
+        </InsetGroupHeader>
+        {id === "featured" ? (
+          <div className="@container">
+            <div className="grid grid-cols-1 gap-3 @lg:grid-cols-3">{cards(list)}</div>
+          </div>
+        ) : (
+          <InsetGroupContent>{cards(list)}</InsetGroupContent>
+        )}
+      </InsetGroup>
+    );
+  };
 
   // The kit's page frame: the scroller with its gutter reserved (a search that shortens the page
   // moves nothing sideways), and the one column every top-level page shares.
   return (
-    <PageFrame>
+    <PageFrame contentClassName="max-w-3xl">
       <>
         {shown && (
           <PageHeader ref={headerRef} hidden>
@@ -1994,62 +2096,6 @@ function Market({
             />
           </PageHeader>
         )}
-        {/* The page's notices, one stack: what waits, what is degraded, what cannot run. */}
-        <div className="flex flex-col gap-3 empty:hidden">
-          {/* Last stop on the plugins trail: what the sidebar's dot was pointing at, the control
-          that takes all of it in one press, and the way to clear it for someone who has looked
-          and decided to stay on the installed copies. A plugin is never NEW here — one nobody
-          has installed is not waiting for anyone — so the line states the upgradable count
-          alone rather than padding it with a zero. The per-card update buttons below remain
-          the way to take just one. */}
-          {todo && (
-            <TodoNotice
-              text={S.plugins.changesUpdatable(noticeCounts(todo).updated)}
-              busy={bulkRunning}
-              onAction={() => setPendingBulk(pluginUpdatePlan(agents))}
-              onDismiss={() => dismissTodo(projectId, "plugins", todo.signature)}
-            />
-          )}
-          {indexFailures.length > 0 && <SourceFailuresNotice failures={indexFailures} />}
-          {indexPending > 0 && (
-            <PageNotice>{S.pluginRegistry.sourcePending(indexPending)}</PageNotice>
-          )}
-          {/* While searching, sources still loading mean the results — and especially an empty
-            result — are not yet final: say so rather than let noMatch read as "does not exist". */}
-          {searching && (indexPending > 0 || (registry.reading && index === null)) && (
-            <PageNotice>{S.pluginRegistry.searchWhileDownloading}</PageNotice>
-          )}
-          {/* A machine whose cards stand as last answered: out of reach, or a read failed. */}
-          {offlineMarkets.length > 0 && (
-            <PageNotice
-              {...(offlineMarkets.some((m) => m.retryable)
-                ? {
-                    action: {
-                      label: S.common.retry,
-                      onClick: () =>
-                        offlineMarkets.filter((m) => m.retryable).forEach((m) => m.refresh()),
-                    },
-                  }
-                : {})}
-            >
-              {S.appCenter.machinesOffline(offlineMarkets.map((m) => m.label).join(", "))}
-            </PageNotice>
-          )}
-          {/* Only while there is no answer to show: a failed re-read changes nothing on screen. */}
-          {fallbackKey !== null &&
-            viewMachine !== undefined &&
-            fallback.value === null &&
-            fallback.error !== null && (
-              <PageNotice>
-                {S.plugins.machineUnreadable(nameOf(viewMachine), fallback.error)}
-              </PageNotice>
-            )}
-          {deployment !== null && viewingHere && deployment.restartPending && (
-            <PageNotice>{S.plugins.restartPending}</PageNotice>
-          )}
-          <IncompatibleNotice unsatisfied={unsatisfiedCount} />
-          <ModuleRequestsNotice waiting={waitingRequests} onView={() => openView("requests")} />
-        </div>
         {isAdmin && projectId !== null && (
           // The import goes into the library of the machine in view; "All machines" and "This
           // server" are this server's own library.
@@ -2095,38 +2141,17 @@ function Market({
             barStuck && "sm:border-border sm:pb-2",
           )}
         >
-          {/* The bar: search and layout toggle first, then how the results are grouped and sorted;
-              on a phone the grouping and sort selects wrap to a full line underneath. */}
           <div className="flex flex-wrap items-center gap-2">
             <DeferredPluginSearch
               value={query}
               placeholder={S.plugins.searchPlaceholder}
               onCommit={setQuery}
             />
-            {/* An exclusive view switch: a Segmented, whose chip slides to the chosen layout. */}
-            <Segmented
-              className="shrink-0"
-              aria-label={S.plugins.layoutLabel}
-              size="sm"
-              value={layout}
-              onValueChange={(picked) => {
-                if (picked === "cards" || picked === "list") chooseLayout(picked);
-              }}
-            >
-              <SegmentedItem value="cards" aria-label={S.plugins.cardsLayout}>
-                <LayoutGridIcon />
-              </SegmentedItem>
-              <SegmentedItem value="list" aria-label={S.plugins.listLayout}>
-                <ListIcon />
-              </SegmentedItem>
-            </Segmented>
-            <div className="flex min-w-0 flex-wrap items-center gap-2 max-sm:w-full">
-              <PluginsListControls
-                compatibleOnly={compatibleOnly}
-                hiddenIncompatible={hiddenIncompatible}
-                onToggleCompatibleOnly={() => setCompatibleOnly((prev) => !prev)}
-              />
-            </div>
+            <PluginsListControls
+              compatibleOnly={compatibleOnly}
+              hiddenIncompatible={hiddenIncompatible}
+              onToggleCompatibleOnly={() => setCompatibleOnly((prev) => !prev)}
+            />
           </div>
           {batchMode &&
             isAdmin &&
@@ -2273,41 +2298,31 @@ function Market({
                 </Button>
               </AlertAction>
             </Alert>
-          ) : groups === null && rows.length === 0 ? (
-            // The cards' own grid, so the placeholders stand in the columns the cards will take.
+          ) : (groups === null && rows.length === 0) || (undecided && error === null) ? (
             <div role="status" aria-busy="true">
               <span className="sr-only">{S.common.loading}</span>
-              <MarketGrid layout={layout}>
+              <InsetGroupContent>
                 {Array.from({ length: 6 }, (_, i) => (
-                  <MarketCardSkeleton key={i} />
+                  <MarketRowSkeleton key={i} />
                 ))}
-              </MarketGrid>
+              </InsetGroupContent>
             </div>
           ) : visible.length > 0 ? (
-            allMachines && visible.some((row) => row.origin !== undefined) ? (
-              // Across machines: a section per machine, this server first, each headed by the
-              // machine's name; the grouping (the tabs) applies inside each, and no card names its
-              // machine.
-              <div className="flex flex-col gap-10">
-                {machineSections(visible).map((section) => (
-                  <Section
-                    key={section.machineId ?? ""}
-                    data-machine={section.machineId ?? undefined}
-                    aria-label={section.label ?? S.plugins.installModel.thisServer}
-                  >
-                    <SectionHeader>
-                      <SectionTitle render={<h2 />} className="gap-2">
-                        <ServerIcon aria-hidden className="size-4 text-muted-foreground" />
-                        {section.label ?? S.plugins.installModel.thisServer}
-                      </SectionTitle>
-                    </SectionHeader>
-                    <MarketGrid layout={layout}>{cards(section.rows)}</MarketGrid>
-                  </Section>
-                ))}
-              </div>
-            ) : (
-              <MarketGrid layout={layout}>{cards(visible)}</MarketGrid>
-            )
+            <div className="flex flex-col gap-6">
+              {MARKET_GROUPS.filter((id) => id !== "elsewhere" && id !== "later").map(groupOf)}
+              {/* Another machine's plugins that say something this server's do not, under its name. */}
+              {machineSections(visible.filter((row) => row.origin !== undefined)).map((section) => (
+                <InsetGroup
+                  key={section.machineId ?? ""}
+                  data-machine={section.machineId ?? undefined}
+                >
+                  <InsetGroupLabel>{section.label}</InsetGroupLabel>
+                  <InsetGroupContent>{cards(section.rows)}</InsetGroupContent>
+                </InsetGroup>
+              ))}
+              {groupOf("elsewhere")}
+              {groupOf("later")}
+            </div>
           ) : tab.elsewhere > 0 ? (
             <NoResults
               text={S.plugins.noMatchHere(tab.elsewhere)}
@@ -2326,12 +2341,62 @@ function Market({
               text={
                 searching && (indexPending > 0 || (registry.reading && index === null))
                   ? S.pluginRegistry.searchWhileDownloading
-                  : S.plugins.noMatch
+                  : indexFailures.length > 0
+                    ? S.plugins.noMatchUnread(indexFailures.length)
+                    : S.plugins.noMatch
               }
+              {...(indexFailures.length > 0
+                ? {
+                    action: { label: S.common.retry, onClick: retrySources },
+                    more: <SourceFailureDetails centered failures={indexFailures} />,
+                  }
+                : {})}
             />
           )}
         </div>
 
+        {/* What the list may miss and what is degraded, after what it has: a line that comes or goes
+            by itself moves nothing the reader looks at. */}
+        <div className="flex flex-col gap-3 empty:hidden">
+          {indexPending > 0 && (
+            <PageNotice>
+              {searching
+                ? S.pluginRegistry.searchWhileDownloading
+                : S.pluginRegistry.sourcePending(indexPending)}
+            </PageNotice>
+          )}
+          {indexFailures.length > 0 && visible.length > 0 && (
+            <SourceFailuresNotice failures={indexFailures} onRetry={retrySources} />
+          )}
+          {/* A machine whose cards stand as last answered: out of reach, or a read failed. */}
+          {offlineMarkets.length > 0 && (
+            <PageNotice
+              {...(offlineMarkets.some((m) => m.retryable)
+                ? {
+                    action: {
+                      label: S.common.retry,
+                      onClick: () =>
+                        offlineMarkets.filter((m) => m.retryable).forEach((m) => m.refresh()),
+                    },
+                  }
+                : {})}
+            >
+              {S.appCenter.machinesOffline(offlineMarkets.map((m) => m.label).join(", "))}
+            </PageNotice>
+          )}
+          {/* Only while there is no answer to show: a failed re-read changes nothing on screen. */}
+          {fallbackKey !== null &&
+            viewMachine !== undefined &&
+            fallback.value === null &&
+            fallback.error !== null && (
+              <PageNotice>
+                {S.plugins.machineUnreadable(nameOf(viewMachine), fallback.error)}
+              </PageNotice>
+            )}
+          {deployment !== null && viewingHere && deployment.restartPending && (
+            <PageNotice>{S.plugins.restartPending}</PageNotice>
+          )}
+        </div>
         {/* The plugin a link names, when its card is not in the grid: its dialogs alone. */}
         {openRow !== undefined && openVisibleRow === undefined && (
           <PluginCard
@@ -2511,9 +2576,9 @@ function Market({
               );
             }}
             onConfigureWithAi={(failed) => {
-              if (configureSourcesWithAi(failed)) {
-                setBatchModal(null);
-              }
+              void configureSourcesWithAi(failed).then((opened) => {
+                if (opened) setBatchModal(null);
+              });
             }}
             onImportFile={() => {
               setBatchModal(null);
@@ -2597,8 +2662,8 @@ function Market({
                 <p className="text-xs text-muted-foreground">{S.todo.willTouch}</p>
                 <ul className="max-h-60 divide-y divide-border overflow-y-auto rounded-md border border-border">
                   {pendingBulk.plugins.map((name) => (
-                    <li key={name} className="px-3 py-1.5 font-mono text-xs">
-                      {name}
+                    <li key={name} className="px-3 py-1.5 text-sm">
+                      {titleOf(name)}
                     </li>
                   ))}
                 </ul>
@@ -2761,13 +2826,6 @@ const MemoPluginCardRow = memo(
   (prev, next) => prev.slotKey === next.slotKey && samePluginCardDataProps(prev.props, next.props),
 );
 
-/** How many listed plugins cannot run on this version of the host. */
-export function IncompatibleNotice({ unsatisfied }: { unsatisfied: number }) {
-  return unsatisfied > 0 ? (
-    <PageNotice>{S.plugins.market.noticeUnsatisfied(unsatisfied)}</PageNotice>
-  ) : null;
-}
-
 /**
  * The filter bar's end: the compatibility filter, shown only while it hides something or is
  * off. The market is grouped by category (the tabs) in the curation's order; there is no
@@ -2809,28 +2867,8 @@ export function PluginsListControls({
 }
 
 /**
- * The administrator's notice beside the incompatible-plugins one, while members' requests to run a
- * plugin's server module wait on this server: how many, and the way to the requests, where they are
- * decided. Nothing while none waits.
- */
-export function ModuleRequestsNotice({
-  waiting,
-  onView,
-}: {
-  /** How many requests wait for a decision. */
-  waiting: number;
-  onView: () => void;
-}) {
-  if (waiting === 0) return null;
-  return (
-    <PageNotice action={{ label: S.plugins.moduleRequestsView, onClick: onView }}>
-      {S.plugins.moduleRequestsNotice(waiting)}
-    </PageNotice>
-  );
-}
-
-/**
- * The page header's actions, an administrator's: the machine whose catalog is on show, Import, and
+ * The page header's actions, an administrator's: the requests that wait for a decision while there
+ * are some, the machine whose catalog is on show, Import, and
  * a More menu with the plugin sources, the members' module requests (with the count waiting) and,
  * when there is something to download, batch download.
  * A member sees none: installing on the server is an administrator's.
@@ -2859,6 +2897,12 @@ export function PluginsHeaderActions({
   if (!isAdmin) return null;
   return (
     <PageHeaderActions>
+      {waiting > 0 && (
+        <Button size="sm" variant="ghost" onClick={onOpenRequests}>
+          <HandIcon />
+          {S.plugins.moduleRequestsNotice(waiting)}
+        </Button>
+      )}
       {machinePicker}
       <Button size="sm" variant="outline" onClick={onImport}>
         <UploadIcon />
@@ -3008,59 +3052,6 @@ function PageNotice({
 }
 
 /**
- * The last stop on the plugins trail, an info `Alert` in the shape the Agents and Machines pages
- * draw it: what is waiting, in the trail's own sentence, Update now, and a ✕ to clear it. Each control's name ends in
- * the sentence, so the two read apart from any other notice's.
- */
-function TodoNotice({
-  text,
-  busy,
-  onAction,
-  onDismiss,
-}: {
-  text: string;
-  /** Holds both controls while the confirmed batch is in flight. */
-  busy: boolean;
-  onAction: () => void;
-  onDismiss: () => void;
-}) {
-  return (
-    <Alert variant="info">
-      <RefreshCwIcon aria-hidden data-update-dot />
-      <AlertTitle className="font-normal">{text}</AlertTitle>
-      <AlertAction className="flex items-center gap-1">
-        <Button
-          size="sm"
-          variant="outline"
-          disabled={busy}
-          aria-label={`${S.plugins.updateNow} · ${text}`}
-          onClick={onAction}
-        >
-          {busy && <Spinner />}
-          {S.plugins.updateNow}
-        </Button>
-        <Tooltip>
-          <TooltipTrigger
-            render={
-              <Button
-                size="icon-sm"
-                variant="ghost"
-                disabled={busy}
-                aria-label={`${S.todo.dismiss} · ${text}`}
-                onClick={onDismiss}
-              />
-            }
-          >
-            <XIcon />
-          </TooltipTrigger>
-          <TooltipContent>{S.todo.dismiss}</TooltipContent>
-        </Tooltip>
-      </AlertAction>
-    </Alert>
-  );
-}
-
-/**
  * A confirmation, as the kit's delete-impact block writes one: the question as the title, the
  * body under it (what it does, and whom it reaches), and the action in the tone of what it does —
  * destructive for a removal. While `busy` both buttons hold and the dialog stays.
@@ -3176,12 +3167,15 @@ function ImpactList({
 function NoResults({
   text,
   action,
+  more,
 }: {
   text: string;
   action?: { label: string; onClick: () => void };
+  /** What stands behind the reason, under the action. */
+  more?: ReactNode;
 }) {
   return (
-    <Empty className="border">
+    <Empty>
       <EmptyHeader>
         <EmptyMedia variant="icon">
           <SearchXIcon />
@@ -3193,45 +3187,24 @@ function NoResults({
           <Button size="sm" variant="outline" onClick={action.onClick}>
             {action.label}
           </Button>
+          {more}
         </EmptyContent>
       )}
     </Empty>
   );
 }
 
-type MarketLayout = "cards" | "list";
-
-/**
- * The market's results. Cards: a grid of `EntityCard`s, as many columns of at least 15 rem as
- * fit. List: one bordered, ruled `ItemGroup` (no gap; the rows' padding spaces them).
- */
-function MarketGrid({ layout, children }: { layout: MarketLayout; children: ReactNode }) {
-  if (layout === "list") {
-    return (
-      <ItemGroup className="gap-0 overflow-hidden rounded-xl border *:not-first:border-t-border">
-        {children}
-      </ItemGroup>
-    );
-  }
+/** A row's placeholder while the market is first read. */
+function MarketRowSkeleton() {
   return (
-    <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,15rem),1fr))] gap-4">
-      {children}
-    </div>
-  );
-}
-
-/** A card's placeholder while the market is first read, in the card's own shape. */
-function MarketCardSkeleton() {
-  return (
-    <EntityCard orientation="vertical" aria-hidden>
-      <EntityCardMedia variant="image" className="aspect-video">
-        <Skeleton className="size-full" />
-      </EntityCardMedia>
-      <EntityCardContent className="gap-2">
-        <Skeleton className="h-4 w-1/2" />
-        <Skeleton className="h-3 w-5/6" />
-        <Skeleton className="h-3 w-2/3" />
-      </EntityCardContent>
-    </EntityCard>
+    <Item aria-hidden>
+      <ItemMedia>
+        <Skeleton className="size-9" />
+      </ItemMedia>
+      <ItemContent>
+        <Skeleton className="h-4 w-1/4" />
+        <Skeleton className="h-3 w-3/5" />
+      </ItemContent>
+    </Item>
   );
 }

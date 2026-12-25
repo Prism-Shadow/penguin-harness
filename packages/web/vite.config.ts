@@ -29,7 +29,13 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
 import type { Plugin } from "vite";
-import { dropNonWoff2FontSources, penguinUi } from "../ui/src/vite-plugin";
+import { penguinThemes } from "../kit/src/themes/vite-plugin";
+import {
+  dropNonWoff2FontSources,
+  FONT_LICENSES_DIR,
+  penguinUi,
+  THEME_PACKS_DIR,
+} from "../ui/src/vite-plugin";
 import { WEB_APP_CSP } from "../../library/http/src/page-csp";
 import { penguinManifest } from "./scripts/penguin-manifest";
 import { penguinSharedRuntime } from "./scripts/plugin-shared-runtime";
@@ -167,6 +173,16 @@ const kitAliases = [
     find: /^@prismshadow\/penguin-kit$/,
     replacement: fileURLToPath(new URL("../kit/src/index.ts", import.meta.url)),
   },
+  // The themes' code stands outside the kit's index: what runs before the first paint, the packs'
+  // names and manifests, and the credits (packages/kit/package.json, `exports`).
+  ...Object.entries({
+    boot: "themes/boot.ts",
+    themes: "themes/entry.ts",
+    credits: "fonts/credits.ts",
+  }).map(([name, file]) => ({
+    find: new RegExp(`^@prismshadow/penguin-kit/${name}$`),
+    replacement: fileURLToPath(new URL(`../kit/src/${file}`, import.meta.url)),
+  })),
   {
     find: /^lucide-react$/,
     replacement: path.join(packageDir("lucide-react"), "dist/esm/lucide-react.mjs"),
@@ -366,6 +382,97 @@ export const InternalBackdrop = /*#__PURE__*/React.forwardRef(function InternalB
 if (process.env.NODE_ENV !== "production") InternalBackdrop.displayName = "InternalBackdrop";
 `;
         return { code: next, map: null };
+      }
+      if (id.includes("@base-ui/react") && id.endsWith("/toast/root/ToastRoot.mjs")) {
+        ensureVersion(id, "@base-ui/react", "1.9.0");
+        // A toast that came was measured three times in its first frame, each with a pass over the
+        // styles, a layout and a render of its own. It stands past the window's edge until then, so
+        // one frame makes it, and the next one measures it, once, and starts its way in.
+        const measured = replaceExact(
+          code,
+          `    lastToastIdRef.current = toast.id;
+    recalculateHeight();
+  }`,
+          `    lastToastIdRef.current = toast.id;
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => recalculateHeight(true));
+    });
+    return () => cancelAnimationFrame(frame);
+  }`,
+          "ToastRoot.mjs first measure",
+        );
+        // The front one, until it is measured, has no height set on it (style-penguin.css): there is
+        // nothing to take away first. One behind already has the front one's, as two come at once.
+        const standing = replaceExact(
+          measured,
+          `    const previousHeight = element.style.height;
+    element.style.height = 'auto';
+    const height = element.offsetHeight;
+    element.style.height = previousHeight;`,
+          `    const unset = toast.transitionStatus === 'starting' && toast.height === undefined && domIndex === 0;
+    const previousHeight = element.style.height;
+    if (!unset) element.style.height = 'auto';
+    const height = element.offsetHeight;
+    if (!unset) element.style.height = previousHeight;`,
+          "ToastRoot.mjs height",
+        );
+        // Only the end of its way out is waited for; asking at its start laid the page out again.
+        const next = replaceExact(
+          standing,
+          `  useOpenChangeComplete({
+    open: toast.transitionStatus !== 'ending',`,
+          `  useOpenChangeComplete({
+    enabled: toast.transitionStatus === 'ending',
+    open: toast.transitionStatus !== 'ending',`,
+          "ToastRoot.mjs useOpenChangeComplete",
+        );
+        return { code: next, map: null };
+      }
+      if (id.includes("@base-ui/react") && id.endsWith("/toast/content/ToastContent.mjs")) {
+        ensureVersion(id, "@base-ui/react", "1.9.0");
+        const context = replaceExact(
+          code,
+          `    recalculateHeight
+  } = useToastRootContext();`,
+          `    recalculateHeight,
+    toast
+  } = useToastRootContext();`,
+          "ToastContent.mjs context",
+        );
+        const once = replaceExact(
+          context,
+          `  useIsoLayoutEffect(() => {
+    recalculateHeight();
+    const node`,
+          `  useIsoLayoutEffect(() => {
+    // The toast it is in measures itself as it starts.
+    const starts = toast.transitionStatus === 'starting';
+    if (!starts) recalculateHeight();
+    const node`,
+          "ToastContent.mjs first measure",
+        );
+        const next = replaceExact(
+          once,
+          `new ResizeObserver(() => recalculateHeight(true));`,
+          `new ResizeObserver(([{ contentRect: { width, height } }]) => {
+      const was = size;
+      size = { width, height };
+      // Its first size is no change, and neither is the measured height, which is a whole number.
+      if (was === null ? starts : was.width === width && Math.abs(was.height - height) < 1) return;
+      recalculateHeight(true);
+    });`,
+          "ToastContent.mjs observer",
+        );
+        return {
+          code: replaceExact(
+            next,
+            `    const resizeObserver =`,
+            `    let size = null;
+    const resizeObserver =`,
+            "ToastContent.mjs size",
+          ),
+          map: null,
+        };
       }
       if (id.includes("@base-ui/utils") && id.endsWith("/store/ReactStore.mjs")) {
         ensureVersion(id, "@base-ui/utils", "0.5.0");
@@ -1240,6 +1347,24 @@ function optimizeBlinkCss(): Plugin {
   };
 }
 
+/**
+ * The runtime of Agents' pages, the one thing the app's build still takes from the old library: its
+ * themes and licences come from the kit (`penguinThemes`).
+ */
+function workbenchRuntime(): ReturnType<typeof penguinUi> {
+  const plugin = penguinUi({ workbenchRuntime: true });
+  return {
+    ...plugin,
+    generateBundle(options, bundle) {
+      const emitFile: typeof this.emitFile = (file) =>
+        [FONT_LICENSES_DIR, THEME_PACKS_DIR].some((dir) => file.fileName.startsWith(`${dir}/`))
+          ? ""
+          : this.emitFile(file);
+      plugin.generateBundle.call({ emitFile }, options, bundle);
+    },
+  };
+}
+
 export default defineConfig({
   resolve: {
     alias: libraryWebAliases,
@@ -1250,7 +1375,8 @@ export default defineConfig({
   },
   plugins: [
     penguinManifest(),
-    penguinUi({ workbenchRuntime: true }),
+    penguinThemes(),
+    workbenchRuntime(),
     penguinSharedRuntime(),
     react(),
     minifySurely(tailwindcss({ optimize: false }), import.meta.url),

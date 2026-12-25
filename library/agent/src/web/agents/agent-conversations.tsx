@@ -24,6 +24,13 @@ export type Conversation = Awaited<ReturnType<typeof api.listSessions>>["session
 
 const PAGE = 30;
 
+/**
+ * Whether anything was ever sent in it. Without a message a conversation has no title either: a list
+ * of them would say "New chat" row after row.
+ */
+export const hasMessages = (session: Conversation): boolean =>
+  session.hasTrace || session.status !== "idle";
+
 /** The person's own conversations with the Agent that are not archived, below `before` when given. */
 export async function readConversations(
   projectId: string,
@@ -91,10 +98,10 @@ export function AgentConversations({ projectId, agentId }: { projectId: string; 
 
   return (
     <SettingsCard>
-      {rows?.map((session) => (
+      {rows?.filter(hasMessages).map((session) => (
         <ConversationRow key={session.sessionId} session={session} />
       ))}
-      {rows?.length === 0 && !more && <SettingsRow label={T.noConversations} />}
+      {rows?.some(hasMessages) === false && !more && <SettingsRow label={T.noConversations} />}
       {(more || rows === null) && (
         <SettingsBlock>
           <Button size="sm" variant="ghost" disabled={busy} onClick={() => void read(rows ?? [])}>

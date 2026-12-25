@@ -10,9 +10,8 @@
  * - Results stay when the commands' switch is flipped, which is not their way, and go when the
  *   app's is.
  */
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { createElement as h } from "react";
-import { toastStore } from "@prismshadow/penguin-ui";
 import { setActiveStrings, zh, en } from "@prismshadow/penguin-web/internal";
 import {
   STORED_SETTINGS,
@@ -72,7 +71,6 @@ const probed = (server: ReturnType<typeof adminSettingsServer>) =>
 
 beforeAll(() => setActiveStrings(en));
 afterAll(() => setActiveStrings(zh));
-beforeEach(() => toastStore.setState({ items: [] }));
 afterEach(async () => {
   await unmountAll();
 });

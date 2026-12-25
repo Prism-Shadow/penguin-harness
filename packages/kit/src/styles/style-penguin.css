@@ -90,6 +90,10 @@
     @apply bg-muted rounded-none border-x-0 border-t-0 px-(--alert-inset) py-2;
   }
 
+  .pk-alert-banner[data-side="bottom"] {
+    @apply border-t border-b-0;
+  }
+
   .pk-alert-banner .pk-alert-description {
     @apply text-foreground;
   }
@@ -294,7 +298,7 @@
   }
 
   .pk-avatar-badge {
-    @apply bg-primary text-primary-foreground ring-background;
+    @apply bg-primary text-primary-foreground ring-background data-[variant=plain]:bg-background data-[variant=plain]:text-foreground;
   }
 
   .pk-avatar-group-count {
@@ -382,6 +386,7 @@
      pointer: over other things nothing is see-through. */
   .pk-drag-picture {
     position: absolute;
+    border-radius: var(--radius-md);
     background: var(--popover);
     display: grid;
     grid-template: 100% / 100%;
@@ -417,6 +422,16 @@
     opacity: 0;
   }
 
+  /* The place a dragged thing left, and the one it would take: quiet, with nothing in it. */
+  [data-lifted] {
+    border-radius: var(--drag-place-radius, var(--radius-md));
+    background: oklch(from var(--foreground) l c h / 0.035);
+
+    & > * {
+      opacity: 0;
+    }
+  }
+
   /* MARK: Destination Grid (destination-grid.tsx): two columns at least, more from 10rem each. */
   .pk-destination-grid {
     display: grid;
@@ -432,16 +447,7 @@
     display: grid;
     grid-template-columns: 100%;
     min-width: 0;
-  }
-
-  /* The place a dragged card left, and the one it would take: quiet, with nothing in it. */
-  .pk-destination-item[data-lifted] {
-    border-radius: var(--radius-3xl);
-    background: oklch(from var(--foreground) l c h / 0.035);
-
-    & > .pk-destination-card {
-      opacity: 0;
-    }
+    --drag-place-radius: var(--radius-3xl);
   }
 
   /* The brightest surface there is (`--tile`), a hairline and a wide, faint shadow: the card lies on
@@ -1789,6 +1795,20 @@
     @apply [a,button:not([data-interactive])]:hover:bg-accent [a,button:not([data-interactive])]:active:bg-accent-pressed [button]:text-start rounded-lg border text-sm;
   }
 
+  /* A row whose title is its link or button (ItemTitle `render`): one target, with the same washes.
+     The row's own controls lie above the stretched title and keep their own hover. */
+  .pk-item:has(.pk-item-link) {
+    @apply relative isolate hover:bg-accent has-[.pk-item-link:focus-visible]:ring-2 has-[.pk-item-link:focus-visible]:ring-ring has-[.pk-item-link:focus-visible]:ring-inset;
+  }
+
+  .pk-item:has(.pk-item-link:active) {
+    @apply bg-accent-pressed;
+  }
+
+  .pk-item:has(.pk-item-link) > .pk-item-actions {
+    @apply relative z-10;
+  }
+
   /* MARK: Glide Highlight */
   /* Placed by lib/indicator.ts. It travels on spatial.fast and fades on effects.fast; where it
      first appears it lands in place (`data-snap`) and only fades in. */
@@ -1961,6 +1981,11 @@
     @apply flex min-w-0 flex-col gap-2;
   }
 
+  /* As tall as a small button also without one, so a control that goes moves nothing under it. */
+  .pk-inset-group-header {
+    @apply min-h-7;
+  }
+
   :is(.pk-inset-group-label, .pk-inset-group-description, .pk-inset-group-footnote) {
     padding-inline: calc(var(--spacing) * 4);
     font-size: var(--text-xs);
@@ -2019,6 +2044,23 @@
     @apply min-h-11 gap-3 rounded-none border-0 px-4 py-3 focus-visible:ring-inset focus-visible:ring-offset-0;
   }
 
+  /* The hairline over a row lies on its ring's upper edge: it is away while the ring is there. */
+  .pk-inset-group-content > :is(:focus-visible, :has(> .pk-item:focus-visible, .pk-item-link:focus-visible))::before {
+    content: none;
+  }
+
+  /* The first and the last row shown take the card's corners, so a focus ring runs round them
+     instead of being cut there. */
+  .pk-inset-group-content > .pk-item:first-child, .pk-inset-group-content > :first-child > .pk-item {
+    border-start-start-radius: var(--radius-xl);
+    border-start-end-radius: var(--radius-xl);
+  }
+
+  .pk-inset-group-content > .pk-item:nth-last-child(1 of :not([hidden])), .pk-inset-group-content > :nth-last-child(1 of :not([hidden])) > .pk-item {
+    border-end-start-radius: var(--radius-xl);
+    border-end-end-radius: var(--radius-xl);
+  }
+
   .pk-inset-group-content .pk-item-media {
     align-self: center;
     translate: none;
@@ -2046,8 +2088,9 @@
   /* A ghost button at a row's end stands on the card's end line by what is seen of it, its glyph
      or its label. Its box hangs over the line, so it may be wider than the actions by the overhang
      (a fold's trigger has one on both sides): held to their width, a label that fits would break.
-     An open menu puts its focus guards beside its button, which then still is the last. */
-  .pk-inset-group-content .pk-item-actions > .pk-button-variant-ghost:nth-last-child(1 of :not([data-base-ui-focus-guard], span[aria-owns])) {
+     An open menu puts its focus guards beside its button, and a copy button its spoken answer:
+     the button still is the last. */
+  .pk-inset-group-content .pk-item-actions > .pk-button-variant-ghost:nth-last-child(1 of :not([data-base-ui-focus-guard], span[aria-owns], .sr-only)) {
     max-width: calc(100% + var(--spacing) * 5) !important;
     margin-inline-end: calc(var(--spacing) * -2);
   }
@@ -2055,18 +2098,28 @@
   /* A narrow card (a phone, a squeezed pane) puts a row's control on its own line under the text,
      at the text's start, so a wide control never squeezes the name and its line to a glyph a line,
      and never runs past the card (the tile's room is taken off its width). A switch (and the input
-     it hides beside itself) stays while the text has 7rem beside it; icon buttons always do. */
+     it hides beside itself) stays while the text has 7rem beside it; icon buttons always do.
+     `beside` actions, a word or two, stay too; in a row with an icon only down to 20rem. */
   @container (width < 28rem) {
     .pk-item-content:has(+ .pk-item-actions > .pk-switch), .pk-inset-group-content .pk-item-content:has(+ [data-beside]) {
       flex-basis: 7rem !important;
     }
 
-    .pk-inset-group-content .pk-item-actions:not([data-beside]):has(> :not(.pk-switch, .pk-segmented, [class*=size-icon], input[aria-hidden])) {
+    .pk-inset-group-content .pk-item-actions:not([data-beside]):has(> :not(.pk-switch, .pk-segmented, [class*=size-icon], input[aria-hidden], .sr-only)) {
       flex-basis: 100%;
       justify-content: flex-start;
     }
 
-    .pk-inset-group-content .pk-item-media ~ .pk-item-actions:not([data-beside]):has(> :not(.pk-switch, .pk-segmented, [class*=size-icon], input[aria-hidden])) {
+    .pk-inset-group-content .pk-item-media ~ .pk-item-actions:not([data-beside]):has(> :not(.pk-switch, .pk-segmented, [class*=size-icon], input[aria-hidden], .sr-only)) {
+      margin-inline-start: calc(var(--spacing) * 11);
+      max-width: calc(100% - var(--spacing) * 11);
+    }
+  }
+
+  @container (width < 20rem) {
+    .pk-inset-group-content .pk-item-media ~ .pk-item-actions[data-beside] {
+      flex-basis: 100%;
+      justify-content: flex-start;
       margin-inline-start: calc(var(--spacing) * 11);
       max-width: calc(100% - var(--spacing) * 11);
     }
@@ -3248,6 +3301,19 @@
     height: var(--bar-field, calc(var(--spacing) * 9));
   }
 
+  /* Square, as Button's icon sizes; the icon keeps the size it has beside text. */
+  .pk-toggle-size-icon {
+    @apply shrink-0;
+    width: var(--bar-icon, calc(var(--spacing) * 8));
+    height: var(--bar-icon, calc(var(--spacing) * 8));
+  }
+
+  .pk-toggle-size-icon-sm {
+    @apply shrink-0 rounded-[min(var(--radius-md),10px)] [&_svg:not([class*='size-'])]:size-3.5;
+    width: var(--bar-icon, calc(var(--spacing) * 7));
+    height: var(--bar-icon, calc(var(--spacing) * 7));
+  }
+
   /* MARK: Toggle Group */
   .pk-toggle-group {
     @apply rounded-lg data-[size=sm]:rounded-[min(var(--radius-md),10px)];
@@ -3264,6 +3330,18 @@
     @apply inline-flex items-center gap-1.5 rounded-md shadow-8 px-3 py-1.5 text-xs has-data-[slot=kbd]:pr-1.5 **:data-[slot=kbd]:relative **:data-[slot=kbd]:isolate **:data-[slot=kbd]:z-50 **:data-[slot=kbd]:rounded-sm motion-popup;
   }
 
+
+  .pk-hinted {
+    @apply rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring;
+  }
+
+  .pk-hinted-mark {
+    @apply inline-flex shrink-0 align-[-0.125em];
+  }
+
+  .pk-hinted-dotted {
+    @apply text-muted-foreground underline decoration-dotted underline-offset-2;
+  }
 
   .pk-tooltip-arrow {
     /* ui-allow hand-size: the arrow stands 2px out of the box, at every text size */

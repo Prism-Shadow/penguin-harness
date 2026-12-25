@@ -81,6 +81,8 @@ A dialog is centred, so when its height changes, its top edge moves by half the 
 
 When the dialog opens, focus goes to the first control outside the footer (not to a “?” that explains the title), so pressing Enter right away doesn't confirm. Without one, focus goes to the dialog itself, not to the close button in the corner. Pass a ref to `initialFocus` to focus something else, or `false` to leave focus on the trigger.
 
+Content that arrives after the dialog opened, such as a loaded form, gets the focus on its first field or choice. That happens once, and only if the person hasn’t pressed a key or the mouse yet.
+
 ```tsx
 import * as React from "react"
 

@@ -212,6 +212,8 @@ export interface OrgCalendarItem {
 
 export interface OrgCalendarResponse {
   events: OrgCalendarItem[];
+  /** This server keeps `days`; an older one would run such an event every day. */
+  knowsDays?: true;
   invalidFiles: Array<{ agentId: string; name: string; error: string }>;
 }
 

@@ -16,6 +16,8 @@ To install the skill for an agent outside this repo, copy `skills/penguin-kit/` 
 | `src/styles/style-penguin.css` | The look of every component (`.pk-<component>` blocks) |
 | `src/styles/tokens.css` | Design tokens |
 | `src/styles/theme-pack.css` | Optional host theme mappings |
+| `src/themes/<id>/`, `src/themes/theme.css` | The built-in themes, and what a sheet needs to carry them. `tokens.ts` holds the names and the ids, `boot.ts` what runs before the first paint. Tests in `packages/theme-pack/test` |
+| `src/fonts/` | The themes' fonts with their licences; its README says how to add one |
 | `src/styles/layout.css` | Generated Tailwind candidates. Kit and app utilities share one compilation order so responsive overrides work. Run the Kit build after changing component classes and commit the refreshed sheet. |
 | `DESIGN.md` | The design language; reviewers check screenshots against it |
 | `../kit-site/src/content/components/<name>.mdx`, `../kit-site/src/examples/<name>-<example>.tsx` | The component's page and demos |

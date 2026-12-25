@@ -7,7 +7,7 @@
  *   focus; when it succeeds, then the alert goes, the content comes and the focus stays in the page.
  * - Given nobody presses Retry, when the server answers again, then the alert goes by itself.
  * - Given one group of an Agent's memories can't be read, then that group says so and isn't called empty.
- * - Given the calendar can't be read, then no employee is said to have nothing planned.
+ * - Given the calendar can't be read, then nothing says that none is planned.
  * - Given a schedule is switched and the list can't be read again, then its row shows the server's answer.
  * - Given the company's employees can't be read, then the ticket board and the calendar still stand.
  * - Given a conversation's messages can't be read, when Retry is pressed from the keyboard, then it
@@ -37,7 +37,7 @@ const PAGES = [
     http: true,
     says: "无法加载语音输入设置",
   },
-  { path: `${AGENT}?tab=vault`, read: /\/vault$/, says: "无法加载密钥保险柜" },
+  { path: `${AGENT}?tab=vault`, read: /\/vault$/, says: "无法加载密钥" },
   { path: `${AGENT}?tab=memory`, read: /\/default_agent\/memory(\?|$)/, says: "无法加载记忆" },
   { path: `${AGENT}?tab=schedules`, read: /default_agent\/schedules/, says: "无法加载定时任务" },
   { path: `${AGENT}?tab=api`, read: /\/default_agent\/api$/, says: "无法加载 API 设置" },
@@ -142,20 +142,17 @@ test("a group of memories that can't be read isn't called empty", async ({ page 
   ).toBeVisible();
 });
 
-test("a calendar that can't be read says of no employee that nothing is planned", async ({
-  page,
-}) => {
+test("a calendar that can't be read never says that nothing is planned", async ({ page }) => {
   const { socket, path } = await start(page, { of: "company calendar" });
   const works = socket.answer("GET", new RegExp(`${ORG}/calendar`), REFUSED);
   await page.goto(path);
   const alert = failed(page, "无法加载日历");
   await expect(alert).toBeVisible({ timeout: 30_000 });
-  const employee = page.locator("main").getByRole("button", { name: /Folding CEO/ });
-  await expect(employee).toBeVisible();
-  await expect(employee).not.toContainText("还没有日程");
+  const nothing = page.getByText("例如每天早上检查看板");
+  await expect(nothing).toHaveCount(0);
   works();
   await retryIn(alert).click();
-  await expect(employee).toContainText("还没有日程");
+  await expect(nothing).toBeVisible();
 });
 
 test("a switched schedule shows the server's answer when the list can't be read after it", async ({
@@ -187,7 +184,8 @@ test("without the employees the ticket board and the calendar still stand", asyn
   socket.answer("GET", new RegExp(`${ORG}/chart`), REFUSED);
   await page.goto(path);
   await expect(failed(page, "无法加载员工列表")).toBeVisible({ timeout: 30_000 });
-  await expect(page.getByText("进行中", { exact: true }).first()).toBeVisible();
+  // This company has no tickets: the page says so, it doesn't stay at the loading picture.
+  await expect(page.getByText("还没有工单", { exact: true })).toBeVisible();
   await expect(grey(page)).toHaveCount(0);
   await page.goto(path.replace("tickets", "calendar"));
   await expect(failed(page, "无法加载员工列表")).toBeVisible({ timeout: 30_000 });

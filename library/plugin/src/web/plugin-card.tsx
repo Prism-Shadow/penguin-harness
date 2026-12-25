@@ -1,66 +1,26 @@
 /**
- * One plugin's card — every plugin wears the same one, a library plugin of Skills and hooks and
- * a server module such as an Agent Sandbox backend alike, in one of two layouts:
+ * One plugin of the market: what stands in its group (plugin-market-card.tsx) and the dialogs it
+ * opens, its detail, the install guide, an update's and an uninstall's confirmation. A library
+ * plugin of Skills and hooks and a server module such as a sandbox backend wear the same.
  *
- * - `cover`, the market's grid (the kit's `EntityCard`, upright): the plugin's cover
- *   (plugin-cover.tsx: the curation's picture, else the generated one), its title (the
- *   package's display name, else the plugin's name) on one line, the one-line description on
- *   two (the "no description" placeholder, in the same muted ink, when the package carries
- *   none), the tag line — "Selected" first for a plugin the curation selects, then
- *   plugin-marks.tsx `pluginTags` (the category outside its own tab, "built in", where a module
- *   runs) — and the facts line, with the card's controls at its end. There the facts are marks:
- *   `v<version>`, the status as its glyph alone and the people glyph with the count of Agents
- *   using it, their words on hover and for assistive technology, since a card that narrow has
- *   no room for the sentence beside two controls. A server module's unmet requirement, which
- *   the row card writes on a line of its own, follows the status's hover sentence.
- * - `row` (the default), for a list with no room for covers: the kit's `EntityCard`, a
- *   rounded icon tile beside the same words, the facts in words —
- *   `v<npm version> · <status> · used by N agents`.
+ * **In its group** it has one action, by its state (market-action.ts): Install opens the guide,
+ * Update confirms what it overwrites, Open opens it with the Agent that most recently installed
+ * it; a server module alone reads "Installed". A right-click has the rest.
  *
- * The card body opens the detail; the actions sit beside it, light icon buttons whose words show
- * once the card is wide enough (never on a cover card, their words in the hint). There is one
- * install control, which opens the install guide (plugin-install-guide.tsx): the server first when
- * the plugin is not there yet (an admin installs it, a member asks an admin), then the Agents —
- * every Agent of the Project with Install / Installed (Uninstall on hover, for the Project owner,
- * whose alone an uninstall is) / Update: this server's and each machine's own in one list, a
- * machine's named `[SSH: alias]` after the Agent's name, every action on such a row going to that
- * machine. A machine out of reach keeps its rows, greyed and inert with the reason, as it last
- * answered; an Agent whose installs have not been answered yet keeps its row too, its Install held
- * until they are. Beside it: the update nudge while an Agent is behind (the plugins trail's last
- * stop) and quick start.
- *   Installing a plugin with a stdio MCP server on an Agent that lacks it asks first, showing the
- *   command it runs on the Agent's server, and an update's confirmation shows it too (the
- *   reinstall writes the servers again). Beside an Agent whose copy of the plugin's MCP
- *   servers waits for vault values or a sign-in, marks say so, and the Project owner gets Set up,
- *   which writes those values into the Agent's vault. The location's last choice, 「新建空白
- *   Agent」, has the install create a blank Agent carrying the plugin (blank-agent.ts); the new
- *   Agent then joins the list.
- * What changes the server itself lives in the detail, an admin's: uninstalling the plugin from the
- * server (from every Agent first, which the page's confirm names), enabling or disabling a server
- * module the build ships for this Project, and a package update.
+ * **In the detail** the same action leads, an update beside it, and the "…" holds what is needed
+ * now and then: one more Agent, its options, Export, and last what takes it off: out of this
+ * Project (a module the build ships) or off the server, an admin's.
  *
- * The detail's hero repeats the actions with their words, led by "Open" for a plugin whose
- * workbench is installed on an Agent of this server (the App Center's window) — "Install on
- * Agent" leads instead when there is nothing to open — and its footer bar holds Export: the
- * package as a zip another server imports, for any member whenever its package is on this
- * server.
+ * **The install guide** (plugin-install-guide.tsx) is the one install control: the server first
+ * when the plugin is not there yet (an admin installs it, a member asks one), then the Agents,
+ * this server's and each machine's own in one list. A machine out of reach keeps its rows, inert
+ * with the reason; an Agent whose installs have not been answered yet keeps its row too. A plugin
+ * with a stdio MCP server asks first, showing the command it runs, as an update does. The
+ * location's last choice, 「新建空白 Agent」, creates a blank Agent carrying it (blank-agent.ts).
  *
- * `surface="none"` draws no card at all, only the dialogs: the market opens a detail its link
- * names even when the tab or the search hides that card. The detail is open while `detailOpen`
- * says so when the caller passes it (the market keeps it in the URL), else the card keeps it
- * itself.
- *
- * Until this server has said what its own Agents hold (or, for a module, what its tables list),
- * the status and "used by" on the metadata line are fixed-width placeholders, so the first answer
- * replaces a bar rather than a word.
- *
- * In the market (`marketCard`) the card has exactly one action, by the plugin's state
- * (market-action.ts): Install opens the guide, Open opens the plugin with the Agent that most
- * recently installed it, a server module alone reads "Installed"; everything else is in the detail.
- *
- * The card and its facts line are the kit's (`EntityCard`, `MetaLine`); its buttons are
- * {@link CardAction}, the status mark plugin-marks.tsx's; this module fills them for one plugin and
- * owns its dialogs.
+ * `surface="none"` draws only the dialogs: the market opens a detail its link names even when the
+ * tab or the search hides the plugin. The detail is open while `detailOpen` says so when the
+ * caller passes it (the market keeps it in the URL), else it is kept here.
  */
 import {
   useEffect,
@@ -75,12 +35,8 @@ import {
   AppWindowIcon,
   DownloadIcon,
   HandIcon,
-  MinusIcon,
   PenLineIcon,
   RotateCwIcon,
-  SendIcon,
-  SettingsIcon,
-  Trash2Icon,
   WandSparklesIcon,
 } from "lucide-react";
 
@@ -104,28 +60,19 @@ import {
   AlertDialogTitle,
   Button,
   Checkbox,
-  EntityCard,
-  EntityCardActions,
-  EntityCardContent,
-  EntityCardDescription,
-  EntityCardFooter,
-  EntityCardMedia,
-  EntityCardTitle,
   Field,
   FieldContent,
   FieldDescription,
   FieldLabel,
-  MetaLine,
-  MetaLineItem,
-  Skeleton,
+  Link,
   Spinner,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
-  cn,
 } from "@prismshadow/penguin-kit";
 import * as api from "@prismshadow/penguin-web/internal";
 import {
+  MENU_KEY,
   useAgentAvatarSrc,
   S,
   apiUrl,
@@ -155,20 +102,22 @@ import { UninstallRunDialog, type UninstallStep } from "./uninstall-run";
 import { KeptPluginData } from "./plugin-kept-data";
 import type { UninstallOutcome } from "./agent-plugin-writes";
 import { InstalledOnSection } from "./plugin-installed-on";
-import type { DeferredActionController, InstallStage } from "@prismshadow/penguin-web/internal";
+import type {
+  DeferredActionController,
+  InstallStage,
+  RowActionItem,
+} from "@prismshadow/penguin-web/internal";
 import { InstallProgress } from "./install-bar";
 import { installPlan, installStepWords } from "./install-progress";
 import { InstallFailureNote, type InstallFailure, type ServerStep } from "./plugin-install-flow";
-import { PluginCover, PluginTile } from "./plugin-cover";
+import { PluginTile } from "./plugin-tile";
 import { PluginDetailModal, moduleOnThisServer } from "./plugin-detail";
 import type { PluginRow } from "./plugin-groups";
 import { McpSetUpModal, StdioInstallBody } from "./plugin-mcp";
 import {
   PluginStatusMark,
-  PluginTag,
-  PluginUsedByMark,
-  pluginTags,
   rowDetails,
+  rowElsewhere,
   rowNote,
   rowShortDescription,
   rowTitle,
@@ -225,32 +174,22 @@ function HintButton({
 }
 
 /**
- * One of a card's controls, or of its detail's hero and footer: a small button with a glyph and
- * its word. On a card the word shows once the card is wide (`words="wide"`), the glyph alone
- * before that, the word then its tooltip and in its accessible name; `words="always"` shows it at
- * every width. A `hint` says what the word does not. `busy` swaps the glyph for the spinner
- * (`aria-busy`); the button still presses, since the install it speaks of can be watched.
+ * A button of the detail's header: a glyph and its word. A `hint` says what the word does not.
+ * `busy` swaps the glyph for the spinner (`aria-busy`); the button still presses, since the
+ * install it speaks of can be watched.
  */
-function CardAction({
+function HeadAction({
   glyph: Icon,
   label,
   name,
-  hint,
-  words = "wide",
   variant = "secondary",
   busy = false,
-  disabled,
-  className,
   ...rest
-}: Omit<ComponentProps<typeof Button>, "children" | "variant" | "title"> & {
+}: Omit<ComponentProps<typeof HintButton>, "children" | "variant" | "title"> & {
   glyph: Glyph;
-  /** The word: shown as `words` says, and the tooltip while it is not. */
   label: string;
   /** The accessible name when it says more than the word ("Install charts"). */
-  name?: string;
-  /** A hover sentence that says what the word does not. */
-  hint?: string;
-  words?: "wide" | "always";
+  name: string;
   variant?: "primary" | "secondary";
   busy?: boolean;
 }) {
@@ -258,19 +197,12 @@ function CardAction({
     <HintButton
       size="sm"
       variant={variant === "primary" ? "default" : "outline"}
-      className={cn("shrink-0", className)}
-      aria-label={name ?? label}
-      hint={hint ?? (words === "wide" ? label : undefined)}
+      aria-label={name}
       {...(busy ? { "aria-busy": true } : {})}
-      disabled={disabled}
       {...rest}
     >
       {busy ? <Spinner /> : <Icon />}
-      {words === "wide" ? (
-        <span className="hidden @3xl/entity-card:inline">{label}</span>
-      ) : (
-        <span>{label}</span>
-      )}
+      {label}
     </HintButton>
   );
 }
@@ -355,21 +287,17 @@ export interface QuietWrite {
 }
 
 export interface PluginCardProps {
-  /** `row` (default): the icon tile beside the words. `cover`: the market's cover card. */
-  layout?: "row" | "cover";
+  /** `row` (default): a row of its group. `featured`: an upright card. */
+  layout?: "row" | "featured";
   /** `none` draws no card, only its dialogs: a detail opened by a link to a hidden card. */
   surface?: "card" | "none";
-  /** The market offers a versioned install and a quick-start draft on the selected Agent. */
-  marketCard?: boolean;
   currentAgentId?: string;
   /** Whether the detail is open, when the caller keeps it (the market: in the URL). */
   detailOpen?: boolean;
   /** The detail asks to open or close; with `detailOpen`, the caller decides. */
   onDetailOpenChange?: (open: boolean) => void;
-  /** The curation's art for the plugin's package: the cover, and the detail's screenshots. */
+  /** The curation's art for the plugin's package: the detail's screenshots. */
   art?: PluginArt | null;
-  /** The curation selects the plugin: a tag on the card, the eyebrow over the detail's name. */
-  selected?: boolean;
   /**
    * Opens an app (`<agentId>/<workbench>`) of the plugin's installed on an Agent of this server;
    * absent, the detail offers no "Open".
@@ -377,18 +305,11 @@ export interface PluginCardProps {
   onOpenApp?: (appId: string) => void;
   /** Opens the plugin's own options; absent for a plugin that has none for this viewer. */
   onOpenOptions?: () => void;
-  /** The surrounding group owns the card surface when false. */
-  framed?: boolean;
   row: PluginRow;
   status: PluginStatus;
   /** The Agents its Skills and hooks are on; null for a server module alone. */
   usage: LibraryUsage | null;
   categoryTitle: string;
-  /**
-   * Whether the card's tags name its category: not inside a category's own section, whose title
-   * already does. The detail dialog names it either way.
-   */
-  showCategory: boolean;
   /** Every Agent a library plugin can go on, in the Agents page's order: the flow's Agent step. */
   targets: readonly InstallTarget[];
   /** The install location's 「新建空白 Agent」 (blank-agent.ts); absent, the location has none. */
@@ -408,6 +329,8 @@ export interface PluginCardProps {
    * install guide cannot say where the plugin goes yet, and its Install waits for the answer.
    */
   locating?: boolean;
+  /** This server's Agents could not be listed, in words: nobody says "no Agent" then. */
+  agentsUnread?: string;
   /** Whether there is a current Agent for quick start to open a draft on. */
   canQuickStart: boolean;
   /** Only an admin changes what the server runs. */
@@ -674,14 +597,13 @@ export function PluginCard(props: PluginCardProps) {
 
   const hint = statusHint(row, status, usage);
   // One rule for the card and the sheet: a plugin installed anywhere (a server module in any state
-  // but none, or on an Agent) is managed, incompatible or not, since the flow is where it is
-  // removed; one this build cannot run and installed nowhere holds its install on both, with the
-  // same reason on hover.
+  // but none, or on an Agent) is managed, one this build cannot run too, since the flow is where it
+  // is removed. Only a module that is here can read as incompatible.
   const installedAnywhere =
     (row.module !== undefined && row.module.state !== "none") ||
     (props.pending !== true && (usage?.usedBy.length ?? 0) > 0);
-  const incompatibleHeld = status === "incompatible" && !installedAnywhere;
-  const incompatibleHint = rowNote(row) ?? hint;
+  /** Made for another operating system than this machine's: said in place of its line. */
+  const elsewhere = installedAnywhere ? undefined : rowElsewhere(row);
   const version = rowVersion(row);
   const description = rowShortDescription(row, locale);
   // What the dialogs below call the plugin: what its card does.
@@ -936,200 +858,166 @@ export function PluginCard(props: PluginCardProps) {
     );
   }
 
+  /** The newer package this server can take, an administrator's to press; null for none. */
+  const release =
+    props.isAdmin && props.showPackageUpdates && row.module?.entry?.localInstall !== undefined
+      ? packageUpdate(row.module.entry)
+      : null;
+
   /**
-   * The card's actions: on the card their words show once it is wide (the glyph alone before
-   * that). The detail splits them: its hero holds the main ones with their words, "Open" or
-   * "Install on Agent" primary and first, then an admin's changes to the server; its footer bar
-   * the export of the package.
+   * What else can be done with the plugin, for the "…" of its detail and the right-click on its
+   * row: one more Agent, its options, the package to take away, and last what takes it off.
    */
-  const actions = (where: "card" | "hero" | "footer"): ReactNode[] => {
+  const moreItems = (): RowActionItem[] => {
+    const words = S.plugins.uninstallRun;
+    const mod = row.module;
+    const held = props.busy || props.blocked;
+    const out: RowActionItem[] = [];
+    if (opener !== null && agentContent)
+      out.push({
+        id: "install-more",
+        label: S.plugins.market.installOnAnother,
+        icon: null,
+        group: "open",
+        hotkey: MENU_KEY.new,
+        onSelect: () => setInstallOpen(true),
+      });
+    if (props.onOpenOptions !== undefined)
+      out.push({
+        id: "options",
+        label: S.plugins.options,
+        icon: null,
+        group: "change",
+        hotkey: MENU_KEY.settings,
+        onSelect: props.onOpenOptions,
+      });
+    if (archiveUrl !== null)
+      out.push({
+        id: "export",
+        label: S.plugins.exportPlugin,
+        icon: null,
+        group: "change",
+        onSelect: () => void exportPlugin(archiveUrl),
+      });
+    // An admin's. A module the build ships leaves this Project alone; a removal another Project
+    // still needs says why it cannot run.
+    if (props.isAdmin && builtIn && mod !== undefined && mod.state !== "none")
+      out.push({
+        id: "module-remove",
+        label: words.fromProject,
+        icon: null,
+        group: "remove",
+        hotkey: MENU_KEY.remove,
+        danger: true,
+        ...(mod.removeBlocked !== undefined
+          ? { disabled: mod.removeBlocked }
+          : held
+            ? { disabled: stepNow }
+            : mod.shared === true
+              ? { hint: S.plugins.sharedHint }
+              : {}),
+        onSelect: () => props.onModuleApply(false),
+      });
+    // A package that is no part of the build goes from the server; the page confirms it first,
+    // naming the Agents that lose it.
+    if (props.isAdmin && onServer && !builtIn && props.onServerUninstall !== undefined)
+      out.push({
+        id: "server-uninstall",
+        label: words.fromServer,
+        icon: null,
+        group: "remove",
+        hotkey: MENU_KEY.remove,
+        danger: true,
+        ...(held ? { disabled: stepNow } : {}),
+        onSelect: props.onServerUninstall,
+      });
+    return out;
+  };
+
+  /**
+   * The header's buttons in the detail: the one that matters now, Open or Install, and an update
+   * beside it; everything else is in its menu (`moreItems`).
+   */
+  const heroActions = (): ReactNode[] => {
+    // Nothing to do with it on this machine; the line under the name's row says where it runs.
+    if (elsewhere !== undefined) return [];
     const out: ReactNode[] = [];
-    const words = where === "card" ? "wide" : "always";
-    if (where === "footer") {
-      // What any member may take away — the package itself.
-      if (archiveUrl !== null) {
-        out.push(
-          <CardAction
-            key="export"
-            glyph={DownloadIcon}
-            label={S.plugins.exportPlugin}
-            name={`${S.plugins.exportPlugin} ${row.name}`}
-            hint={S.plugins.exportPluginHint}
-            words={words}
-            onClick={() => void exportPlugin(archiveUrl)}
-          />,
-        );
-      }
-      return out;
-    }
     // The one install control: the flow, on the server's step while the plugin is not there; while
     // it installs, its step, and a press brings the guide back. A member's, for a plugin of server
     // modules alone, is held, saying why. One that is there with nothing for an Agent has nothing
     // left to install: its status stands in the control's place.
     const held = !agentContent && serverStep === "held";
     const manage = installing ? (
-      <CardAction
+      <HeadAction
         key="manage"
         glyph={INSTALL_ICON}
         label={stepNow}
         name={`${stepNow} · ${row.name}`}
-        // The step is said in words at every width: a spinner alone says nothing.
-        words="always"
         busy
         onClick={() => setInstallOpen(true)}
       />
     ) : !agentContent && serverStep === "done" ? (
       <PluginStatusMark key="manage" status={status} hint={hint} />
     ) : (
-      <CardAction
+      <HeadAction
         key="manage"
-        {...(where === "hero" && opener === null ? { variant: "primary" as const } : {})}
+        {...(opener === null ? { variant: "primary" as const } : {})}
         glyph={serverStep === "ask" ? HandIcon : INSTALL_ICON}
         label={installWords}
         name={`${installWords} ${row.name}`}
-        words={words}
-        disabled={props.blocked || held || incompatibleHeld}
-        {...(held
-          ? { hint: S.plugins.installModel.adminOnly }
-          : incompatibleHeld
-            ? { hint: incompatibleHint }
-            : {})}
+        disabled={props.blocked || held}
+        {...(held ? { hint: S.plugins.installModel.adminOnly } : {})}
         onClick={() => setInstallOpen(true)}
       />
     );
-    if (where === "hero") {
-      if (opener !== null && plugin !== undefined) {
-        out.push(
-          <CardAction
-            key="open"
-            variant="primary"
-            glyph={AppWindowIcon}
-            label={S.plugins.openApp}
-            name={`${S.plugins.openApp} ${plugin.name}`}
-            hint={opener.hint}
-            words={words}
-            onClick={opener.run}
-          />,
-        );
-      } else out.push(manage);
-    }
-    if (plugin !== undefined && behind.length > 0) {
-      // Light (secondary): an update nudge, not the card's primary action.
-      const label =
-        where === "hero"
-          ? S.plugins.updateOnAgents(behind.length)
-          : S.plugins.updateOutdated(behind.length);
+    if (opener !== null && plugin !== undefined)
       out.push(
-        <CardAction
+        <HeadAction
+          key="open"
+          variant="primary"
+          glyph={AppWindowIcon}
+          label={S.plugins.openApp}
+          name={`${S.plugins.openApp} ${plugin.name}`}
+          hint={opener.hint}
+          onClick={opener.run}
+        />,
+      );
+    // An Agent may have the plugin's Skill while the server doesn't run its module yet.
+    if (opener === null || serverStep === "enable" || serverStep === "ask") out.push(manage);
+    if (plugin !== undefined && behind.length > 0) {
+      const label = S.plugins.updateOnAgents(behind.length);
+      out.push(
+        <HeadAction
           key="update"
           variant="secondary"
           glyph={RotateCwIcon}
           label={label}
           name={`${label} ${plugin.name}`}
-          words={words}
           onClick={() => setPendingUpdate(behind)}
         />,
       );
     }
-    // The detail's own Quick start section carries it there; the hero keeps to Open and Install.
-    if (where === "card" && plugin !== undefined && libraryQuickStart(plugin) !== null) {
+    if (release !== null) {
+      const label = S.plugins.updatePackageTo(release.to);
       out.push(
-        <CardAction
-          key="quick"
-          glyph={SendIcon}
-          label={S.skills.quickInvoke}
-          name={`${S.skills.quickInvoke} ${plugin.name}`}
-          hint={onAgent ? S.plugins.quickStartHint : S.plugins.quickStartAfterInstall}
-          words={words}
-          disabled={!props.canQuickStart}
-          onClick={() => props.onQuickStart(plugin)}
-        />,
-      );
-    }
-    // In the hero it leads unless "Open" does.
-    if (where === "card" || opener !== null) out.push(manage);
-    const mod = row.module;
-    // What changes the server itself is the detail's, an admin's: the package update, and the
-    // removal, which says what it reaches. A module the build ships leaves this Project alone.
-    if (where === "hero" && mod !== undefined && props.isAdmin) {
-      const localInstall = props.showPackageUpdates ? mod.entry?.localInstall : undefined;
-      const update = localInstall ? packageUpdate(mod.entry) : null;
-      if (update !== null) {
-        const label = S.plugins.updatePackageTo(update.to);
-        out.push(
-          <CardAction
-            key="package-update"
-            variant="secondary"
-            glyph={RotateCwIcon}
-            label={label}
-            name={`${label} ${row.name}`}
-            words={words}
-            disabled={props.busy || props.blocked}
-            onClick={() => props.onModuleApply(true, update.to)}
-          />,
-        );
-      }
-      if (builtIn && mod.state !== "none") {
-        // A removal another Project still needs says why it cannot run, as its marked hint.
-        const blockedWhy = mod.removeBlocked;
-        const label = S.plugins.uninstallRun.fromProject;
-        out.push(
-          <CardAction
-            key="module-remove"
-            glyph={MinusIcon}
-            label={label}
-            name={`${label} · ${row.name}`}
-            {...(blockedWhy !== undefined ? { hint: blockedWhy } : {})}
-            words={words}
-            aria-describedby={mod.shared === true ? `${sharedId}-tag ${sharedId}-hint` : undefined}
-            disabled={props.busy || props.blocked || blockedWhy !== undefined}
-            onClick={() => props.onModuleApply(false)}
-          />,
-        );
-      }
-    }
-    // The package's removal from the server, a non-shipped one's: the page confirms it first,
-    // naming the Agents that lose it.
-    if (
-      where === "hero" &&
-      props.isAdmin &&
-      onServer &&
-      !builtIn &&
-      props.onServerUninstall !== undefined
-    ) {
-      const label = S.plugins.uninstallRun.fromServer;
-      out.push(
-        <CardAction
-          key="server-uninstall"
-          glyph={Trash2Icon}
+        <HeadAction
+          key="package-update"
+          variant="secondary"
+          glyph={RotateCwIcon}
           label={label}
-          name={`${label} · ${row.name}`}
-          words={words}
+          name={`${label} ${row.name}`}
           disabled={props.busy || props.blocked}
-          onClick={props.onServerUninstall}
-        />,
-      );
-    }
-    if (where === "hero" && props.onOpenOptions !== undefined) {
-      out.push(
-        <CardAction
-          key="options"
-          glyph={SettingsIcon}
-          label={S.plugins.options}
-          name={`${S.plugins.options} · ${row.name}`}
-          words={words}
-          onClick={props.onOpenOptions}
+          onClick={() => props.onModuleApply(true, release.to)}
         />,
       );
     }
     if (props.onRepair != null && row.module?.unsatisfied !== undefined) {
       out.push(
-        <CardAction
+        <HeadAction
           key="repair"
           glyph={WandSparklesIcon}
           label={S.plugins.repair}
           name={`${S.plugins.repair} ${row.name}`}
-          words={words}
           disabled={props.busy || props.blocked}
           onClick={props.onRepair}
         />,
@@ -1138,75 +1026,13 @@ export function PluginCard(props: PluginCardProps) {
     return out;
   };
 
-  const surfaceNone = props.surface === "none";
-  const marketView = !surfaceNone && props.marketCard === true;
-
-  const cardActions = !surfaceNone && !marketView ? actions("card") : [];
-  const selected = props.selected === true;
-  const tags =
-    !surfaceNone && !marketView
-      ? [
-          // The curation's pick, first: a plain tag, no colour of its own.
-          ...(selected ? [<PluginTag key="selected">{S.plugins.selected}</PluginTag>] : []),
-          ...pluginTags(row, {
-            categoryTitle: props.showCategory ? categoryTitle : undefined,
-            sharedTagId: `${sharedId}-tag`,
-          }),
-        ]
-      : [];
-  const cover = props.layout === "cover";
-  // What the build cannot run of a server module: the row card's note line. The cover card has
-  // none, so there the status's hover sentence carries it after its own.
+  // What the build cannot run of a server module.
   const note = rowNote(row);
-  const meta =
-    !surfaceNone && !marketView
-      ? [
-          version !== undefined && (
-            <span key="version" className="font-mono">
-              v{version}
-            </span>
-          ),
-          props.pending === true ? (
-            <Skeleton key="status" className={`h-3 ${cover ? "w-4" : "w-16"}`} />
-          ) : cover ? (
-            // The cover card's facts share their line with its controls: the status is its glyph,
-            // its word and sentence on hover and for assistive technology.
-            <PluginStatusMark
-              key="status"
-              status={status}
-              hint={note === undefined ? hint : `${hint} ${note}`}
-              wordless
-            />
-          ) : (
-            <PluginStatusMark key="status" status={status} hint={hint} />
-          ),
-          usage !== null &&
-            (props.pending === true ? (
-              <Skeleton key="used-by" className={`h-3 ${cover ? "w-8" : "w-24"}`} />
-            ) : cover ? (
-              // Likewise the used-by count: the people glyph and the number, the sentence on hover.
-              <PluginUsedByMark key="used-by" count={usage.usedBy.length} />
-            ) : (
-              <span key="used-by" data-testid="plugin-used-by">
-                {S.plugins.usedByAgents(usage.usedBy.length)}
-              </span>
-            )),
-        ]
-      : [];
   /**
-   * Where the plugin stands, as a Badge beside its name (never as its install action's label):
-   * incompatible in the warning tone; not on that machine, on N Agents, or on the server neutral.
-   * Until this server has said what its own Agents hold, none: a count it would overturn.
+   * What needs saying about where the plugin stands, as a Badge (never as its install action's
+   * label): this build cannot run it, or not all of it, or its machine does not have it yet. That it is installed is
+   * the group it stands in; on how many Agents, its detail.
    */
-  const installCount = props.pending === true ? 0 : (usage?.usedBy.length ?? 0);
-  const serverInstalled = row.module?.state === "active" || row.module?.state === "pending";
-  /** Whether that badge is the number of Agents: nothing else in the row repeats it then. */
-  const badgeCounts =
-    status !== "incompatible" &&
-    status !== "not-here" &&
-    plugin !== undefined &&
-    agentInstallable(plugin) &&
-    installCount > 0;
   const stateBadge: PluginStateBadge | null =
     props.pending === true
       ? null
@@ -1214,11 +1040,9 @@ export function PluginCard(props: PluginCardProps) {
         ? { label: S.plugins.status.incompatible, tone: "warning", hint: note ?? hint }
         : status === "not-here"
           ? { label: S.plugins.status["not-here"], tone: "secondary", hint }
-          : badgeCounts
-            ? { label: S.plugins.marketAgentInstalls(installCount), tone: "secondary" }
-            : serverInstalled
-              ? { label: S.plugins.marketServerInstalled, tone: "secondary" }
-              : null;
+          : note !== undefined
+            ? { label: S.plugins.market.cannotRunHere, tone: "warning", hint: note }
+            : null;
   /**
    * Whether the guide asks where to install: the plugin carries something for Agents, or nobody
    * has read it yet — most market packages do, and skipping the question would leave a plugin
@@ -1297,23 +1121,14 @@ export function PluginCard(props: PluginCardProps) {
         held: heldRow(t, props.unknown, props.failed)?.reason ?? null,
       }))
     : [];
-  const sharedHintNode =
-    row.module?.shared === true ? (
-      <span id={`${sharedId}-hint`} className="sr-only">
-        {S.plugins.sharedHint}
-      </span>
-    ) : null;
   // Keep every DialogPresence mounted from the card's first render so every dialog plays its
   // enter transition on its very first open (DialogPresence renders null while idle, and all
   // expensive detail/guide values stay computed lazily inside the render callbacks).
   const dialogs = (
     <>
-      {sharedHintNode}
-
       <DialogPresence when={detailOpen}>
         {(_, presence) => {
-          const heroActions = actions("hero");
-          const footerActions = actions("footer");
+          const hero = heroActions();
           const quickStart = plugin !== undefined ? libraryQuickStart(plugin) : null;
           const installedOnRows =
             plugin === undefined
@@ -1336,22 +1151,31 @@ export function PluginCard(props: PluginCardProps) {
               machineId={row.origin?.machineId}
               row={row}
               head={{
-                // Said once: the badge beside the name, when it is the status's own word.
+                // Which Agents have it, and one more of them; else only what needs saying: that
+                // it can be installed is the button's word.
                 status:
-                  stateBadge?.label === S.plugins.status[status] ? null : (
+                  elsewhere !== undefined ? (
+                    <p className="text-muted-foreground">{elsewhere}</p>
+                  ) : installedOnRows.length > 0 ? (
+                    <HoldersLine
+                      names={installedOnRows.map((held) =>
+                        held.machine === null
+                          ? held.name
+                          : `${held.name} ${S.chat.machineTag(held.machine)}`,
+                      )}
+                      {...(!props.blocked ? { onInstall: () => setInstallOpen(true) } : {})}
+                    />
+                  ) : status === "installed" ||
+                    status === "available" ||
+                    stateBadge !== null ? null : (
                     <PluginStatusMark status={status} hint={hint} />
                   ),
-                // The count of Agents is the facts line's "used by"; the other states sit by the name.
-                ...(stateBadge !== null &&
-                stateBadge.label !== S.plugins.marketAgentInstalls(installCount)
-                  ? { badge: <StateBadge {...stateBadge} /> }
-                  : {}),
+                ...(stateBadge !== null ? { badge: <StateBadge {...stateBadge} /> } : {}),
                 categoryTitle,
                 usedBy: usage === null ? null : usage.usedBy.length,
               }}
               art={props.art ?? null}
-              selected={selected}
-              {...(heroActions.length > 0 ? { actions: <>{heroActions}</> } : {})}
+              {...(hero.length > 0 ? { actions: <>{hero}</> } : {})}
               quickStart={
                 plugin === undefined || quickStart === null
                   ? null
@@ -1367,6 +1191,14 @@ export function PluginCard(props: PluginCardProps) {
                     afterAbout: (
                       <InstalledOnSection
                         rows={installedOnRows}
+                        pending={props.pending === true}
+                        unread={
+                          props.agentsUnread ??
+                          targets
+                            .filter((t) => t.machine === null)
+                            .map((t) => props.failed?.get(t.key))
+                            .find((reason) => reason !== undefined)
+                        }
                         isOwner={props.isOwner}
                         {...(!props.blocked ? { onInstall: () => setInstallOpen(true) } : {})}
                         onUpdate={(key) => setPendingUpdate([key])}
@@ -1376,7 +1208,7 @@ export function PluginCard(props: PluginCardProps) {
                     ),
                   }
                 : {})}
-              footer={footerActions.length > 0 ? <>{footerActions}</> : null}
+              more={moreItems}
               onClose={() => setDetailOpen(false)}
             />
           );
@@ -1430,6 +1262,7 @@ export function PluginCard(props: PluginCardProps) {
           onAsk={() => props.onAskAdmin?.() ?? Promise.resolve()}
           libraryReady={plugin !== undefined}
           locating={props.locating === true}
+          {...(props.agentsUnread !== undefined ? { agentsUnread: props.agentsUnread } : {})}
           {...(props.onRefreshLibrary !== undefined
             ? { refreshLibrary: props.onRefreshLibrary }
             : {})}
@@ -1604,48 +1437,55 @@ export function PluginCard(props: PluginCardProps) {
   );
 
   if (props.surface === "none") return dialogs;
-  if (props.marketCard) {
-    // One action, by state (market-action.ts): Install opens the guide, Open opens the plugin with
-    // the Agent that most recently installed it; everything else lives in the detail.
-    // A member asks an admin from the guide; only a package nobody can ask for is held.
-    const memberHeld = !props.isAdmin && !agentContent && serverStep === "held";
-    const state = marketAction({
-      pending: props.pending === true,
-      busy: installing,
-      agentContent,
-      usedBy: usage?.usedBy.length ?? 0,
-      moduleRunning:
-        row.module !== undefined &&
-        (row.module.state === "active" || row.module.state === "pending"),
-      memberHeld: memberHeld || serverStep === "unavailable",
-    });
-    const openGuide = () => {
-      if (props.batchMode && props.onToggleBatchSelect) props.onToggleBatchSelect();
-      else setInstallOpen(true);
-    };
-    const batch = props.batchMode === true && props.onToggleBatchSelect !== undefined;
-    /** The action as words, whether it acts, and what it does. */
-    const main: {
-      kind: string;
-      label: string;
-      disabled: boolean;
-      hint?: string;
-      onClick: () => void;
-    } = batch
+  // One action, by state (market-action.ts): Install opens the guide, Open opens the plugin with
+  // the Agent that most recently installed it; everything else lives in the detail.
+  // A member asks an admin from the guide; only a package nobody can ask for is held.
+  const memberHeld = !props.isAdmin && !agentContent && serverStep === "held";
+  const state = marketAction({
+    pending: props.pending === true,
+    busy: installing,
+    agentContent,
+    usedBy: usage?.usedBy.length ?? 0,
+    moduleRunning:
+      row.module !== undefined && (row.module.state === "active" || row.module.state === "pending"),
+    memberHeld: memberHeld || serverStep === "unavailable",
+  });
+  const openGuide = () => {
+    if (props.batchMode && props.onToggleBatchSelect) props.onToggleBatchSelect();
+    else setInstallOpen(true);
+  };
+  const batch = props.batchMode === true && props.onToggleBatchSelect !== undefined;
+  /** The action as words, whether it acts, and what it does. */
+  const main: {
+    kind: string;
+    label: string;
+    disabled: boolean;
+    hint?: string;
+    onClick: () => void;
+  } = batch
+    ? {
+        kind: "batch",
+        label: props.batchSelected
+          ? S.plugins.installModel.batch.selected
+          : S.plugins.installModel.batch.select,
+        disabled: false,
+        onClick: openGuide,
+      }
+    : state.kind === "busy"
       ? {
-          kind: "batch",
-          label: props.batchSelected
-            ? `✓ ${S.plugins.installModel.batch.selectedCount(1)}`
-            : S.plugins.installModel.batch.selectMode,
+          kind: "busy",
+          label: stepNow,
           disabled: false,
-          onClick: openGuide,
+          onClick: () => setInstallOpen(true),
         }
-      : state.kind === "busy"
+      : behind.length > 0 || release !== null
         ? {
-            kind: "busy",
-            label: stepNow,
-            disabled: false,
-            onClick: () => setInstallOpen(true),
+            // Opening it stays in its detail and its menu until the newer copy is taken.
+            kind: "update",
+            label: S.skills.updateAction,
+            disabled: props.blocked,
+            onClick: () =>
+              behind.length > 0 ? setPendingUpdate(behind) : props.onModuleApply(true, release!.to),
           }
         : state.kind === "open"
           ? {
@@ -1669,40 +1509,41 @@ export function PluginCard(props: PluginCardProps) {
                 disabled: true,
                 onClick: () => undefined,
               };
-    const named =
-      main.kind === "open"
-        ? S.plugins.market.openNamed(title)
-        : main.kind === "install"
-          ? S.plugins.market.installNamed(title)
+  const named =
+    main.kind === "open"
+      ? S.plugins.market.openNamed(title)
+      : main.kind === "install"
+        ? S.plugins.market.installNamed(title)
+        : main.kind === "batch"
+          ? S.plugins.installModel.batch.selectNamed(title)
           : `${main.label} · ${title}`;
-    /** The quiet line under the description: who uses it, unless the badge has said so. */
-    const metaWords = [
-      installCount > 0 && !badgeCounts ? S.plugins.usedByAgents(installCount) : null,
-      behind.length > 0 ? S.plugins.market.updatable : null,
-      row.module?.unsatisfied !== undefined ? S.plugins.market.cannotRunHere : null,
-      row.origin?.label ? S.chat.machineTag(row.origin.label) : null,
-    ].filter((w): w is string => w !== null);
-    // `note`: why this build cannot run it, on hover; the detail says it in full.
-    return (
-      <>
-        <MarketPluginCard
-          layout={cover ? "cover" : "row"}
-          name={row.name}
-          version={version}
-          title={title}
-          description={description}
-          state={stateBadge}
-          {...(metaWords.length > 0 ? { meta: metaWords.join(" · ") } : {})}
-          {...(note !== undefined ? { metaHint: note } : {})}
-          detailsLabel={title}
-          cover={cover ? <PluginCover row={row} art={props.art ?? null} /> : null}
-          icon={cover ? null : <PluginTile row={row} art={props.art ?? null} />}
-          onOpen={() => setDetailOpen(true)}
-          {...(props.onOpenOptions !== undefined ? { onOptions: props.onOpenOptions } : {})}
-          action={
-            state.kind === "pending" && !batch
+  /** What differs from the others: the versions of an update, its machine. */
+  const metaWords = [
+    release !== null ? S.plugins.updateVersions(release.from, release.to) : null,
+    row.origin?.label ? S.chat.machineTag(row.origin.label) : null,
+  ].filter((w): w is string => w !== null);
+  const mark =
+    !batch &&
+    main.kind !== "update" &&
+    (state.kind === "installed" || (state.kind === "open" && opener === null));
+  return (
+    <>
+      <MarketPluginCard
+        layout={props.layout === "featured" ? "featured" : "row"}
+        name={row.name}
+        title={title}
+        description={elsewhere ?? description}
+        state={stateBadge}
+        {...(metaWords.length > 0 ? { meta: metaWords.join(" · ") } : {})}
+        icon={<PluginTile row={row} art={props.art ?? null} />}
+        onOpen={() => setDetailOpen(true)}
+        menu={moreItems}
+        action={
+          elsewhere !== undefined
+            ? null
+            : state.kind === "pending" && !batch
               ? "pending"
-              : !batch && (state.kind === "installed" || (state.kind === "open" && opener === null))
+              : mark
                 ? {
                     mark: (
                       <PluginStatusMark
@@ -1715,74 +1556,36 @@ export function PluginCard(props: PluginCardProps) {
                 : {
                     kind: main.kind,
                     label: main.label,
-                    ...(cover ? {} : { ariaLabel: named }),
+                    ariaLabel: named,
                     disabled: main.disabled,
                     busy: main.kind === "busy",
+                    ...(batch ? { pressed: props.batchSelected === true } : {}),
                     ...(main.hint !== undefined ? { hint: main.hint } : {}),
                     ...(state.kind === "busy" && !batch ? { progress: compactProgress } : {}),
                     onClick: main.onClick,
                   }
-          }
-        />
-        {dialogs}
-      </>
-    );
-  }
-  const open = () => setDetailOpen(true);
-  const facts = (
-    <MetaLine className="text-xs text-muted-foreground">
-      {meta.filter(Boolean).map((item, i) => (
-        <MetaLineItem key={i}>{item}</MetaLineItem>
-      ))}
-    </MetaLine>
-  );
-  // The package's display name, else the plugin's name (its id); the id behind it on hover.
-  const titleOpener = (
-    <EntityCardTitle
-      render={<button type="button" onClick={open} />}
-      title={row.module?.specifier ?? row.name}
-    >
-      {title}
-    </EntityCardTitle>
-  );
-  const failureNote =
-    props.failure != null ? (
-      <InstallFailureNote
-        failure={props.failure.failure}
-        onOpenSources={props.onOpenSources}
-        onConfigureWithAi={props.onConfigureWithAi}
-        onImportFile={props.isAdmin ? props.onImportFile : undefined}
-        onDismiss={props.onDismissFailure}
+        }
       />
-    ) : null;
-  return (
-    <EntityCard
-      orientation={cover ? "vertical" : "horizontal"}
-      data-plugin={row.name}
-      className={cn(props.framed === false && "bg-transparent ring-0")}
-    >
-      {cover ? (
-        <EntityCardMedia variant="image" className="aspect-video">
-          <PluginCover row={row} art={props.art ?? null} />
-        </EntityCardMedia>
-      ) : (
-        <PluginTile row={row} />
-      )}
-      <EntityCardContent>
-        {titleOpener}
-        <EntityCardDescription>{description}</EntityCardDescription>
-        {/* What the build cannot run, or why the last install failed: the row's own line. */}
-        {!cover &&
-          (failureNote ??
-            (note !== undefined && <p className="text-xs text-muted-foreground">{note}</p>))}
-        <EntityCardFooter>
-          {facts}
-          {tags}
-        </EntityCardFooter>
-      </EntityCardContent>
-      {cardActions.length > 0 && <EntityCardActions>{cardActions}</EntityCardActions>}
       {dialogs}
-    </EntityCard>
+    </>
+  );
+}
+
+/** How many names the line of holders spells out. */
+const NAMED_HOLDERS = 3;
+
+/** Who has the plugin, in one line under the detail's buttons, with the way to one more Agent. */
+function HoldersLine({ names, onInstall }: { names: readonly string[]; onInstall?: () => void }) {
+  const listed = names.slice(0, NAMED_HOLDERS).join(S.todo.listSeparator);
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 text-muted-foreground">
+      <span data-holders="">{S.plugins.market.installedOn(listed, names.length)}</span>
+      {onInstall !== undefined && (
+        <Link variant="standalone" render={<button type="button" onClick={onInstall} />}>
+          {S.plugins.market.installOnAnother}
+        </Link>
+      )}
+    </div>
   );
 }
 

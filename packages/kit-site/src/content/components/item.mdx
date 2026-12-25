@@ -112,7 +112,9 @@ Use `ItemGroup` to group related items together. This differs from shadcn/ui: di
   previewClassName="h-96"
 />
 
-Set `flush` on a list without a frame that stands under a heading or a text. The rows' words and icons then stand on that edge, and the ground under the pointer reaches out past it. Leave it off for `outline` and `muted` Items, whose own edge stands under the heading, and for a group with a border. Directly in a card a list stands on the text's edge without it.
+Set `flush` on a list without a frame that stands under a heading or a text. The rows' words and icons then stand on that edge, and the ground under the pointer reaches out past it. Leave it off for `outline` and `muted` Items, whose own edge stands under the heading, and for a group with a border.
+
+Directly in a card a list stands on the text's edge without it.
 
 <ComponentPreview name="item-group-flush" />
 
@@ -254,10 +256,11 @@ Wraps the title and description of the item.
 
 ### ItemTitle
 
-Displays the title of the item.
+Displays the title of the item. Render it as a link or a button and it covers the whole row, which then answers the pointer as one target; `ItemActions` stay pressable above it.
 
 ```tsx
 <ItemTitle>Item Title</ItemTitle>
+<ItemTitle render={<a href="/item" />}>Item Title</ItemTitle>
 ```
 
 | Prop | Type | Default | Description |
@@ -276,7 +279,7 @@ Displays the description of the item.
 
 Container for action buttons or other interactive elements. When the actions wrap under the text, they keep the trailing edge.
 
-In a narrow [Inset Group](/docs/components/inset-group) the controls go under the text. Set `beside` on a short button to keep it at the row's end.
+In a narrow [Inset Group](/docs/components/inset-group) the controls go under the text. Set `beside` on a short button to keep it at the row's end; in a row with an icon it still goes under the text where large type leaves too little room.
 
 ```tsx
 <ItemActions>

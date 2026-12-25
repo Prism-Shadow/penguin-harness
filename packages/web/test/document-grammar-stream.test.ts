@@ -601,14 +601,14 @@ describe("ReplyMarkdown veil, Activity reveal re-pinning, and observer disconnec
 });
 
 /**
- * The theme's reveal (`data-reveal`, which the UI package's `ui-reveal` keys on) belongs to a reply
+ * The theme's reveal (`data-reveal`, which the kit's `pk-reply-arrival` keys on) belongs to a reply
  * arriving while the reader watches (the motion audit's F2):
  * - Given a finished reply rendered again (history, a conversation switch), it carries no
  *   `data-reveal`, so nothing blurs back in.
  * - Given a reply streaming under a fading theme, it carries `data-reveal="fade"` (the reader sheet
  *   keys its veil on it) and drops it once settled.
  * - Given a theme that shows the stream at once, the block's own reveal plays once: the attribute
- *   goes after `ui-reveal` ends, and a reply mounted again mid-stream (its conversation was left and
+ *   goes after `pk-reply-arrival` ends, and a reply mounted again mid-stream (its conversation was left and
  *   opened again) does not replay it.
  */
 describe("ReplyMarkdown reveals only what arrives live", () => {
@@ -656,7 +656,7 @@ describe("ReplyMarkdown reveals only what arrives live", () => {
     // jsdom has no AnimationEvent, where React may listen under the prefixed name.
     for (const type of ["animationend", "webkitAnimationEnd"]) {
       const end = new Event(type, { bubbles: true });
-      Object.defineProperty(end, "animationName", { value: "ui-reveal" });
+      Object.defineProperty(end, "animationName", { value: "pk-reply-arrival" });
       await act(async () => {
         container.querySelector('[data-slot="markdown"]')!.dispatchEvent(end);
       });

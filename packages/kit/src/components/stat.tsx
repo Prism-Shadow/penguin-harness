@@ -135,7 +135,7 @@ const StatValue = part("div", "pk-stat-value", "flex min-w-0 flex-wrap items-bas
 const StatUnit = part("span", "pk-stat-unit", "min-w-0 whitespace-normal wrap-anywhere")
 
 /** One quiet line under the value: what the number is measured against, or how it moved. */
-const StatDescription = part("div", "pk-stat-description", "wrap-break-word")
+const StatDescription = part("div", "pk-stat-description", "wrap-anywhere")
 
 /**
  * A badge or a button at the top-right of a stat, beside its label: a trend (`+12.5%`) or a link to

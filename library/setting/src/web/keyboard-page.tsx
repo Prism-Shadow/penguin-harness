@@ -21,10 +21,8 @@ import {
   ItemContent,
   ItemDescription,
   ItemTitle,
+  Hinted,
   KeepRoom,
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
   cn,
 } from "@prismshadow/penguin-kit";
 import { RotateCcwIcon } from "kubai-icons-react/line";
@@ -204,21 +202,9 @@ function ShortcutRow({
               // that just fits its line, and move every row.
               <span aria-hidden className="inline-block size-3.5 align-[-0.125em]" />
             ) : (
-              <Tooltip>
-                <TooltipTrigger
-                  render={
-                    <span
-                      role="img"
-                      aria-label={hint.text}
-                      tabIndex={0}
-                      className="inline-flex rounded-sm align-[-0.125em] outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                    />
-                  }
-                >
-                  <ClaimGlyph attention={hint.tone === "attention"} />
-                </TooltipTrigger>
-                <TooltipContent>{hint.text}</TooltipContent>
-              </Tooltip>
+              <Hinted mark hint={hint.text}>
+                <ClaimGlyph attention={hint.tone === "attention"} />
+              </Hinted>
             )}
           </span>
         </span>

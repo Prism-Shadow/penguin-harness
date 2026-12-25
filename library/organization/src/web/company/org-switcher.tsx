@@ -93,7 +93,7 @@ export function OrgSwitcher({
   const [createOpen, setCreateOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
 
-  const current = company.currentOrg;
+  const current = company.currentOrgNamed;
   const currentKey = company.currentOrgKey ?? company.lastOrgKey;
   const projectName = (projectId: string) => {
     const p = projects.find((x) => x.projectId === projectId);
@@ -110,9 +110,15 @@ export function OrgSwitcher({
     onNavigate?.();
   };
 
+  // The company is named before the Projects have come: until then its Project isn't said, for an id
+  // would stand there and turn into the name.
+  const inProject =
+    current !== null && projects.some((p) => p.projectId === current.projectId)
+      ? projectName(current.projectId)
+      : null;
   const triggerTitle =
     current !== null
-      ? `${S.company.inProject(projectName(current.projectId), current.name)} · ${orgStatusText(current)}`
+      ? `${inProject === null ? current.name : S.company.inProject(inProject, current.name)} · ${orgStatusText(current)}`
       : S.company.switcher;
   /**
    * What is waiting in this organization's channels, summed over the ones the user belongs
@@ -161,11 +167,9 @@ export function OrgSwitcher({
               character before the name gave up a single letter. */}
           {current !== null && <OrgStatusPill org={current} />}
         </span>
-        {current !== null && (
+        {inProject !== null && (
           <span className="flex h-full max-w-max min-w-0 grow basis-12 items-center">
-            <span className="min-w-0 truncate text-xs text-muted-foreground">
-              {projectName(current.projectId)}
-            </span>
+            <span className="min-w-0 truncate text-xs text-muted-foreground">{inProject}</span>
           </span>
         )}
       </span>

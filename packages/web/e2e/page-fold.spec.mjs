@@ -6,11 +6,13 @@
  *   text, icon, field and button is carried from there with the card's edge, none jumps, none
  *   is gone and none is cut away by the box it stands in; a card on the page ends where it ended,
  *   not over the one beside it; and a line across the page starts at the card's edge.
- * - And the Cost Center's filters, answer and chart are as far down the page with the sidebar folded
- *   as with it open.
+ * - And at rest a page stands as high with the sidebar folded as with it open, but for those whose
+ *   rows, columns or text flow anew in another width: no line above wraps and pushes the rest down.
  * - And a fold turned back halfway goes on from what is on screen.
  * - And a page's charts end drawn for their cards, however often the fold is turned back on its way.
  * - And in a conversation everything goes to its place once: nothing goes past it and comes back.
+ * - And somebody who has scrolled up in a conversation, a little or more, stays on the line they
+ *   read, in every frame; where its lines wrap anew, a word goes a line up or down at the most.
  * - And in a conversation the message box keeps to the messages' edge in every frame.
  * - And while a reply is being written, what comes during the slide goes along with the rest.
  * - And where a grid takes another number of columns its cards keep to their cells, none across
@@ -18,6 +20,7 @@
  * - And its title goes one way, to its place after the window's buttons or back over the card, and
  *   lies over nothing that stands beside it on its line, in a browser window too, whether the find bar is shut, on a line of its own or beside the title.
  *   Where the bar has the title's place, the title is back once the bar is out of it.
+ * - And a channel's name keeps to its mark all the way, on a slow machine too.
  * - And its title bar shows the run's figures by the room it has: as soon beside the folded sidebar
  *   as beside the open one.
  */
@@ -101,7 +104,7 @@ function partsOfPage(STILL) {
             return borderTopWidth !== "0px" || boxShadow !== "none";
           });
           const box = (seen ?? el).getBoundingClientRect();
-          const foot = seen === el ? Math.max(0, cutOf(el)) : 0;
+          const foot = seen === el ? Math.max(0, cutOf(el)) : seen === undefined ? heldBack(el) : 0;
           return { el, ...windowOf(el), box, top: box.top, bottom: box.bottom - foot };
         })
         .map(({ box, left, right, ...card }) => ({
@@ -151,6 +154,16 @@ function partsOfPage(STILL) {
   /** How much of an element is cut off at its foot, in px. */
   const cutOf = (el) =>
     Number(/^inset\(\S+ \S+ ([\d.]+)px/.exec(getComputedStyle(el).clipPath)?.[1] ?? 0);
+  /** How much of an element at its foot is only room for lines that aren't shown yet: a title that
+   * wraps now shows each line once what is under it has made way. */
+  const heldBack = (el) => {
+    const parts = [...el.children].filter((part) =>
+      part.checkVisibility({ visibilityProperty: true, opacityProperty: true }),
+    );
+    if (!parts.some((part) => cutOf(part) > 0)) return 0;
+    const ends = parts.map((part) => part.getBoundingClientRect().bottom - cutOf(part));
+    return Math.max(0, el.getBoundingClientRect().bottom - Math.max(...ends));
+  };
   /** From where to where one sees what `el` draws, by what cuts it. */
   const windowOf = (el) => {
     let [left, right] = [0, innerWidth];
@@ -238,30 +251,29 @@ function partsOfPage(STILL) {
       await frame();
     }
   };
-  /** The parts of a page above its first table's rows, with where they stood at rest. */
+  /** The parts of a page, or only those above its first table's rows, with where they stood at rest. */
   let stood = new Map();
-  const aboveRows = () => {
-    const scroller = [...document.querySelectorAll("[data-pane-scroller]")].find((el) =>
-      el.checkVisibility(),
-    );
-    const rows = scroller.querySelector("tbody");
+  let aboveRows = false;
+  const standing = () => {
+    const bodies = [...document.querySelectorAll("[data-pane-scroller] tbody")];
+    const rows = aboveRows ? bodies.find((el) => el.checkVisibility()) : null;
     return new Map(
       [...places()].filter(
-        ([el, at]) =>
-          at !== null && scroller.contains(el) && rows.compareDocumentPosition(el) === 2,
+        ([el, at]) => at !== null && (rows === null || rows.compareDocumentPosition(el) === 2),
       ),
     );
   };
   window.__page = {
     /** Remembers how high the page's parts stand, and tells how many there are. */
-    stand() {
-      stood = aboveRows();
+    stand(above) {
+      aboveRows = above;
+      stood = standing();
       return stood.size;
     },
     /** What stands higher or lower at rest than it did then: a way there may be even, and still be
      * one that nobody asked for. */
     risen() {
-      const now = aboveRows();
+      const now = standing();
       return [...stood]
         .filter(([el, was]) => now.has(el) && Math.abs(now.get(el).top - was.top) > STILL)
         .map(([el, was]) => `${nameOf(el)} by ${(now.get(el).top - was.top) | 0}`);
@@ -510,6 +522,19 @@ function partsOfPage(STILL) {
  * out once that page has its notices after the list. */
 const NOTICE_GONE = (line) => /个插件来源仍在加载.* is gone$/.test(line);
 
+/** What has other rows, columns or lines of text at another width, and with them another height. */
+const FLOWS = [
+  "conversation",
+  "right dock",
+  "both docks",
+  "agents",
+  "agent",
+  "app center",
+  "tasks",
+  "settings",
+  "company handbook",
+];
+
 /** Folds, unfolds and turns back at each of these widths: nothing jumps, and nothing lies over another. */
 async function turnAtWidths(tab, name, widths) {
   for (const width of widths) {
@@ -518,9 +543,13 @@ async function turnAtWidths(tab, name, widths) {
     await tab.waitForTimeout(400);
     await foldSidebar(tab, false);
     await tab.waitForTimeout(400);
-    // The Cost Center's answer and chart keep their height, whichever way the sidebar is.
-    const parts = name === "usage" ? await tab.evaluate(() => window.__page.stand()) : null;
-    if (parts !== null) expect.soft(parts, `${name} at ${width}, at rest`).toBeGreaterThan(10);
+    // Every other page stands as high with the sidebar folded as with it open. The Cost Center's
+    // rows have a second line where its columns have no room.
+    const stands = !FLOWS.includes(name);
+    if (stands) {
+      const parts = await tab.evaluate((above) => window.__page.stand(above), name === "usage");
+      if (name === "usage") expect.soft(parts, `${name} at ${width}, at rest`).toBeGreaterThan(10);
+    }
     const turn = async (what) => {
       const { parts, off } = await tab.evaluate(() => window.__page.turn());
       const where = `${name} at ${width}, ${what}`;
@@ -536,7 +565,7 @@ async function turnAtWidths(tab, name, widths) {
     await turn("folding");
     await tab.evaluate(() => window.__page.finish());
     await foldSidebar(tab, true);
-    if (parts !== null) {
+    if (stands) {
       await tab.waitForTimeout(400);
       const risen = await tab.evaluate(() => window.__page.risen());
       expect.soft(risen, `${name} at ${width}, folded and at rest`).toEqual([]);
@@ -710,6 +739,80 @@ test("what a conversation shows goes to its place once, with no way back", async
       const { parts, off } = await page.evaluate((at) => window.__page.past(at), turnAt);
       expect.soft(parts, `${talk.name} at ${width}, ${way}`).toBeGreaterThan(10);
       expect.soft(off, `${talk.name} at ${width}, ${way}`).toEqual([]);
+    }
+  }
+});
+
+/**
+ * Presses the sidebar's button and follows one word of the first whole line in sight: how far up or
+ * down it is from where it stood, at the most in any frame.
+ */
+const wordKept = (page) =>
+  page.evaluate(async () => {
+    const view = [...document.querySelectorAll('[data-slot="message-scroller-viewport"]')].find(
+      (el) => el.checkVisibility({ visibilityProperty: true }),
+    );
+    const from = view.getBoundingClientRect().top + 60;
+    const range = document.createRange();
+    const topOf = (node, at) => {
+      range.setStart(node, at);
+      range.setEnd(node, at + 1);
+      return range.getBoundingClientRect().top;
+    };
+    let word = null;
+    for (const p of view.querySelectorAll('[data-slot="markdown"] p')) {
+      if (p.getBoundingClientRect().bottom < from) continue;
+      const texts = document.createTreeWalker(p, NodeFilter.SHOW_TEXT);
+      for (let node = texts.nextNode(); node !== null && word === null; node = texts.nextNode())
+        for (let at = 0; at < node.length && word === null; at++)
+          if (topOf(node, at) >= from) word = [node, at];
+      if (word !== null) break;
+    }
+    const stood = topOf(...word);
+    const short = view.scrollHeight - view.scrollTop - view.clientHeight;
+    const off = [];
+    document.querySelector('[data-slot="window-nav"] button').click();
+    for (const end = performance.now() + 1200; performance.now() < end;) {
+      await new Promise((done) => requestAnimationFrame(() => setTimeout(done)));
+      off.push(Math.abs(topOf(...word) - stood));
+    }
+    return { short, frames: off.length, off: Math.max(...off) };
+  });
+
+test("somebody who has scrolled up stays on their line as the sidebar folds", async ({ page }) => {
+  test.setTimeout(300_000);
+  await page.addInitScript(standInBridge, "darwin");
+  const pages = await shellPages(page, "still_talk", "password123");
+  const talk = pages.find(({ name }) => name === "conversation");
+  // At 1440 px the lines stay as they are, and so does the word. At 900 px they wrap anew: a word can
+  // come into the line above or under its own, no further. Close to the end that can't be kept there,
+  // as the text under the line gets shorter than the window.
+  const LINE = 27;
+  for (const [width, ups, most] of [
+    [1440, [40, 400], STILL],
+    [900, [400], LINE],
+  ]) {
+    await page.setViewportSize({ width, height: 860 });
+    await openShellPage(page, talk);
+    const last = page.locator('[data-slot="markdown"] p').last();
+    await expect(last).toBeVisible();
+    for (const up of ups) {
+      await foldSidebar(page, false);
+      await page.waitForTimeout(400);
+      // To the end, then up by the wheel, as a reader does.
+      await last.hover();
+      await page.mouse.wheel(0, 20_000);
+      await page.waitForTimeout(400);
+      await page.mouse.wheel(0, -up);
+      await page.waitForTimeout(600);
+      for (const way of ["folding", "unfolding"]) {
+        const { short, frames, off } = await wordKept(page);
+        const where = `${up} px up at ${width}, ${way}`;
+        if (way === "folding") expect.soft(short, `${where}: scrolled up`).toBeGreaterThan(20);
+        expect.soft(frames, `${where}: frames`).toBeGreaterThan(20);
+        expect.soft(off, where).toBeLessThanOrEqual(most);
+        await page.waitForTimeout(400);
+      }
     }
   }
 });
@@ -1108,8 +1211,9 @@ test("a list card with very many rows cuts off none of its buttons", async ({ pa
   // The page takes a box of this many elements to its final width at once. This store has few.
   const cards = await page.evaluate(() => {
     const lists = [...document.querySelectorAll('[data-slot="page-bar"] *')].filter((el) => {
-      const { borderTopWidth, overflowX } = getComputedStyle(el);
-      return borderTopWidth !== "0px" && overflowX !== "visible" && el.querySelector("button");
+      const { borderTopWidth, boxShadow, overflowX } = getComputedStyle(el);
+      const drawn = borderTopWidth !== "0px" || boxShadow !== "none";
+      return drawn && overflowX !== "visible" && el.querySelector("button");
     });
     for (const list of lists)
       for (let i = 0; i < 1000; i += 1) list.lastElementChild.append(document.createElement("wbr"));
@@ -1176,4 +1280,56 @@ test("the panel's start page has one name in each place while its cards change t
     pages.find(({ name }) => name === "right dock"),
   );
   await walkWidths(page, [1280, 1200, 1140], true);
+});
+
+test("a channel's name keeps to its mark as the sidebar folds", async ({ page }) => {
+  test.setTimeout(300_000);
+  const pages = await shellPages(page, "still_channel", "password123");
+  await openShellPage(
+    page,
+    pages.find(({ name }) => name === "company channels/release"),
+  );
+  /** Presses the sidebar's button and reads, in every frame drawn, the mark's way and its gap to the name. */
+  const turn = () =>
+    page.evaluate(async () => {
+      const name = [
+        ...document.querySelectorAll('[data-top-row] [data-slot="chat-header-title"]'),
+      ].find((el) => el.checkVisibility({ visibilityProperty: true }));
+      const mark = name.closest("[data-top-row]").querySelector("svg");
+      const [lefts, gaps] = [[], []];
+      const read = () => {
+        const { left, right } = mark.getBoundingClientRect();
+        lefts.push(left);
+        gaps.push(name.getBoundingClientRect().left - right);
+      };
+      read();
+      document.querySelector('[data-slot="window-nav"] button').click();
+      for (const end = performance.now() + 1200; performance.now() < end;) {
+        await new Promise((done) => requestAnimationFrame(() => setTimeout(done)));
+        read();
+      }
+      return {
+        frames: lefts.length,
+        went: Math.abs(lefts.at(-1) - lefts[0]),
+        off: Math.max(...gaps.map((gap) => Math.abs(gap - gaps[0]))),
+      };
+    });
+  const machine = await page.context().newCDPSession(page);
+  for (const width of [1300, 1000]) {
+    await page.setViewportSize({ width, height: 860 });
+    await foldSidebar(page, false);
+    await page.waitForTimeout(400);
+    for (const rate of [1, 4]) {
+      await machine.send("Emulation.setCPUThrottlingRate", { rate });
+      for (const way of ["folding", "unfolding", "folding", "unfolding"]) {
+        const { frames, went, off } = await turn();
+        const where = `${way} at ${width}, ${rate} times slower`;
+        expect(frames, where).toBeGreaterThan(10);
+        expect.soft(went, `${where}: the mark's way`).toBeGreaterThan(200);
+        expect.soft(off, `${where}: the name from its mark`).toBeLessThanOrEqual(STILL);
+        await expect(page.locator(".ui-shell[data-folding]")).toHaveCount(0);
+      }
+    }
+    await machine.send("Emulation.setCPUThrottlingRate", { rate: 1 });
+  }
 });

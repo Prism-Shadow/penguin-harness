@@ -4,6 +4,7 @@
  * - A Project with no key shows the usual providers to connect. A press without a key says so at the
  *   field; with one, the provider moves to those that can be used.
  * - What is open is open again after a reload, a search aside.
+ * - A provider's row is dragged to another place in its part of the list, and stays there.
  * - A provider added by its address and key, from the header's menu, joins the list.
  * - What was opened stays on screen when the page gets narrow, with what was typed in it.
  * - On a narrow page there is the list, then the provider with the way back, and the keyboard goes
@@ -58,6 +59,8 @@ test("a provider is connected by its key, and stays open after a reload", async 
   await expect(defaults).toBeVisible();
   // They are the answer themselves: no message lies over their buttons.
   await expect(page.getByText("Connected DeepSeek")).toHaveCount(0);
+  // Its rows arrive after it has opened: the first choice has the keyboard then, not the "?".
+  await expect(defaults.locator("[data-slot=model-selector-trigger]").first()).toBeFocused();
   await defaults.getByRole("button", { name: "Done" }).click();
   await expect(defaults).toBeHidden();
   await expect(part(page, "Ready to use").locator('[data-group="deepseek"]')).toBeVisible();
@@ -72,6 +75,63 @@ test("a provider is connected by its key, and stays open after a reload", async 
   await expect(deepSeek).toBeVisible();
 });
 
+test("a provider's row is put in order by hand, within its part", async ({ page }) => {
+  await provisionAndLogin(page.request, "modelorder", "password123");
+  await setAccountPrefs(page.request, { lang: "en", initialPasswordBannerDismissed: true });
+  await page.goto("/models");
+  const rows = part(page, "Not connected yet").locator('[data-part="open"]');
+  const ids = () => rows.evaluateAll((all) => all.map((row) => row.dataset.group));
+  const hand = page.locator(".pk-drag-picture");
+  await expect(rows.nth(2)).toBeVisible();
+  const [first, second, third, ...more] = await ids();
+  const shown = page.locator('[data-group] [aria-current="true"]');
+  const chosen = await shown.count();
+  /** Takes a row by its middle to a height, one step at a time. */
+  const take = async (row, y) => {
+    const box = await row.boundingBox();
+    const x = box.x + box.width / 2;
+    await page.mouse.move(x, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(x, y, { steps: 8 });
+    await expect(hand).toHaveCount(1);
+  };
+  const top = await rows.nth(0).boundingBox();
+  await take(rows.nth(2), top.y + 2);
+  await page.mouse.up();
+  await expect.poll(ids).toEqual([third, first, second, ...more]);
+  await expect(hand).toHaveCount(0);
+  // The release opened nothing.
+  await expect(shown).toHaveCount(chosen);
+
+  await take(rows.nth(0), top.y + top.height * 2.6);
+  await page.keyboard.press("Escape");
+  await expect(hand).toHaveCount(0);
+  await page.mouse.up();
+  await page.reload();
+  await expect(rows.nth(2)).toBeVisible();
+  expect(await ids()).toEqual([third, first, second, ...more]);
+
+  // At the very end, below the ones that are no favourites, it is still in the list.
+  const all = part(page, "Not connected yet");
+  const list = await all.boundingBox();
+  await take(rows.nth(0), list.y + list.height + 20);
+  await page.mouse.up();
+  await expect(hand).toHaveCount(0);
+  await expect.poll(ids).toHaveLength(more.length + 3);
+  expect((await ids()).at(-1)).toBe(third);
+
+  // While a search runs, its answer is no order to arrange.
+  await page.getByRole("searchbox").first().fill(third);
+  const found = page.locator(`[data-group="${third}"]`).first();
+  await expect(found).toBeVisible();
+  const box = await found.boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2, box.y + 60, { steps: 6 });
+  await expect(hand).toHaveCount(0);
+  await page.mouse.up();
+});
+
 test("a provider added by its address joins the list", async ({ page }) => {
   await provisionAndLogin(page.request, "modeladdress", "password123");
   await setAccountPrefs(page.request, { lang: "en", initialPasswordBannerDismissed: true });
@@ -79,7 +139,9 @@ test("a provider added by its address joins the list", async ({ page }) => {
   await page.getByRole("button", { name: "Add provider", exact: true }).click();
   await page.getByRole("menuitem").first().click();
   const form = page.getByRole("dialog", { name: "Add provider" });
-  await form.getByRole("textbox", { name: "Provider name" }).fill("test-import");
+  await form.getByRole("textbox", { name: "Provider name" }).fill("Test import");
+  // Any words do: the field says what the provider is called in the lists.
+  await expect(form.getByText("Shown as test_import")).toBeVisible();
   await form
     .getByRole("textbox", { name: "Custom base URL" })
     .fill(`http://127.0.0.1:${endpoint.address().port}/v1`);
@@ -89,8 +151,8 @@ test("a provider added by its address joins the list", async ({ page }) => {
   await form.getByRole("button", { name: "Fetch model list" }).click();
   await form.getByRole("button", { name: "Import 1 model" }).click();
   await expect(form).toBeHidden();
-  await entry(page, "test-import").click();
-  const imported = pane(page, "test-import");
+  await entry(page, "test_import").click();
+  const imported = pane(page, "test_import");
   await expect(imported.locator("[data-model]")).toHaveCount(1);
   // Deleted while it is open on a narrow page, it leaves the list, not a provider nobody opened.
   await page.setViewportSize({ width: 390, height: 844 });
@@ -104,7 +166,7 @@ test("a provider added by its address joins the list", async ({ page }) => {
   for (const again of [false, true]) {
     if (again) await page.reload();
     await expect(entry(page, "deepseek")).toBeVisible();
-    await expect(entry(page, "test-import")).toHaveCount(0);
+    await expect(entry(page, "test_import")).toHaveCount(0);
     await expect(page.locator("section[data-provider]")).toBeHidden();
   }
 });
@@ -119,6 +181,13 @@ test("what is open stays when the page gets narrow, with the words typed in it",
   await entry(page, "openai").click();
   const key = pane(page, "openai").getByLabel("API key", { exact: true });
   await key.fill("made-up-key-0000");
+  // Hidden by the width, the row that has the keyboard hands it to the way back, and gets it again.
+  const back = page.locator('[data-slot="list-detail-back"]');
+  await entry(page, "openai").focus();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(back).toBeFocused();
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect(entry(page, "openai")).toBeFocused();
   // Beside the open sidebar there is room for both at 900 px.
   await page.setViewportSize({ width: 900, height: 900 });
   await expect(entry(page, "openai")).toBeVisible();
@@ -126,10 +195,10 @@ test("what is open stays when the page gets narrow, with the words typed in it",
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(entry(page, "openai")).toBeHidden();
   await expect(key).toHaveValue("made-up-key-0000");
-  await expect(page.locator('[data-slot="list-detail-back"]')).toBeVisible();
+  await expect(back).toBeVisible();
   await page.reload();
   await expect(pane(page, "openai")).toBeVisible();
-  await page.locator('[data-slot="list-detail-back"]').click();
+  await back.click();
   await expect(entry(page, "openai")).toBeVisible();
   await page.setViewportSize({ width: 1440, height: 900 });
   await expect(entry(page, "openai")).toHaveAttribute("aria-current", "true");

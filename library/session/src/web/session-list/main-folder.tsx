@@ -18,7 +18,7 @@ import {
   type RowActionItem,
 } from "@prismshadow/penguin-web/internal";
 
-import { GroupBlock, type GroupHeaderDrag } from "./main-group-block";
+import { GroupBlock } from "./main-group-block";
 import type { RowsFrom } from "./main-sidebar-render-rows";
 import {
   GroupBody,
@@ -39,8 +39,7 @@ export interface FolderShown {
   /** The Agent whose avatar leads the row; null for a Workspace, which has the folder icon. */
   agent: { agentId: string; src: string | undefined } | null;
   pinned: boolean;
-  draggable: boolean;
-  dropEdge: "above" | "below" | null;
+  movable: boolean;
   menuLabel?: string;
   /** Its conversations, worked out only while it is open. */
   body: GroupBodyShown | null;
@@ -50,21 +49,7 @@ export interface FolderShown {
 export interface FolderActs extends RevealActs {
   toggle: (key: string) => void;
   menu: (key: string, contributed: RowExtensions) => RowActionItem[];
-  drag: (key: string) => GroupHeaderDrag;
 }
-
-const DRAG_EVENTS = ["onDragStart", "onDragEnd", "onDragOver", "onDragLeave", "onDrop"] as const;
-
-/** The drag wiring of a folder's row, each handler as the list has it when the event comes. */
-const dragWiring = (key: string, acts: FolderActs): GroupHeaderDrag => ({
-  draggable: true,
-  ...Object.fromEntries(
-    DRAG_EVENTS.map((on) => [
-      on,
-      (e: Parameters<NonNullable<GroupHeaderDrag["onDrop"]>>[0]) => acts.drag(key)[on]?.(e),
-    ]),
-  ),
-});
 
 export const Folder = memo(
   function Folder({ shown, from, acts }: { shown: FolderShown; from: RowsFrom; acts: FolderActs }) {
@@ -90,8 +75,7 @@ export const Folder = memo(
         {...(title !== null ? { title } : {})}
         foldCue={agent !== null}
         pinned={shown.pinned}
-        header={shown.draggable ? dragWiring(key, acts) : {}}
-        dropEdge={shown.dropEdge}
+        movable={shown.movable}
         rows={body.current === null ? 0 : body.current.list.rows.length + body.current.held}
         menu={(contributed) => acts.menu(key, contributed)}
         {...(menuLabel !== undefined ? { menuLabel } : {})}
@@ -164,12 +148,6 @@ export function useMainSidebarFolderActs(scope: Scope) {
       latest.current.groupMode === "agent"
         ? agentEntries(latest.current, key)
         : workspaceEntries(latest.current, key, contributed),
-    drag: (key) => {
-      const { groupMode, groupDragProps, agentGroupSequence, workspaceGroupSequence } =
-        latest.current;
-      const all = groupMode === "agent" ? agentGroupSequence : workspaceGroupSequence;
-      return groupDragProps(key, all).header;
-    },
     showRest: (...list) => latest.current.showRest(...list),
     showLess: (...list) => latest.current.showLess(...list),
   };

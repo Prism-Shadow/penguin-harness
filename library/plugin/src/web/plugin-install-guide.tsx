@@ -152,6 +152,8 @@ export interface InstallGuideProps {
    * location says so and Install waits, rather than running the server's part alone.
    */
   locating?: boolean;
+  /** Why the Agents could not be listed: said in the location's place. */
+  agentsUnread?: string;
   /** Asks for the library to be read again while the run waits for it. */
   refreshLibrary?: () => void;
   targets: readonly GuideTarget[];
@@ -386,7 +388,7 @@ export function InstallGuide(props: InstallGuideProps) {
                     className="text-muted-foreground"
                     data-guide-locating={locating ? "" : undefined}
                   >
-                    {locating ? S.common.loading : words.noAgents}
+                    {props.agentsUnread ?? (locating ? S.common.loading : words.noAgents)}
                   </span>
                 )}
               </span>

@@ -1,9 +1,9 @@
 {
   "library/agent": {
     "box": 3,
-    "frame": 17,
+    "frame": 9,
     "reach": 3,
-    "resized": 5,
+    "resized": 2,
     "size": 2,
     "twin": 1
   },
@@ -25,25 +25,20 @@
     "resized": 1
   },
   "library/organization": {
-    "box": 6,
+    "box": 1,
     "excused-raw-control": 1,
     "excused-width": 1,
-    "forced": 1,
-    "repeat": 2,
-    "resized": 12,
-    "size": 2,
-    "twin": 1,
-    "width": 7
+    "resized": 10,
+    "twin": 1
   },
   "library/plugin": {
-    "box": 8,
+    "box": 4,
     "forced": 1,
-    "frame": 7,
-    "reach": 6,
-    "resized": 6,
+    "frame": 5,
+    "reach": 4,
+    "resized": 3,
     "size": 3,
-    "svg": 1,
-    "twin": 2
+    "twin": 1
   },
   "library/session": {
     "box": 1,
@@ -58,7 +53,7 @@
     "twin": 3
   },
   "library/setting": {
-    "box": 3,
+    "box": 2,
     "excused-box": 9,
     "excused-color": 1,
     "excused-frame": 3,
@@ -66,7 +61,7 @@
     "excused-size": 13,
     "excused-width": 5,
     "frame": 4,
-    "resized": 7
+    "resized": 5
   },
   "library/terminal": {
     "frame": 3,
@@ -87,7 +82,7 @@
     "box": 9,
     "forced": 9,
     "frame": 6,
-    "reach": 14,
+    "reach": 13,
     "resized": 2,
     "size": 14,
     "width": 11
@@ -180,9 +175,9 @@
     "width": 4
   },
   "packages/web": {
-    "box": 11,
+    "box": 10,
     "color": 8,
-    "css": 75,
+    "css": 74,
     "excused-raw-control": 1,
     "excused-role": 1,
     "forced": 8,
@@ -202,8 +197,7 @@
     "svg": 1
   },
   "plugins/storage": {
-    "frame": 2,
-    "resized": 1
+    "frame": 2
   },
   "plugins/use-bento-slides": {
     "css": 17,

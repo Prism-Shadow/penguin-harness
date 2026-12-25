@@ -46,6 +46,7 @@ import {
   EmptyHeader,
   EmptyMedia,
   EmptyTitle,
+  cn,
 } from "@prismshadow/penguin-kit";
 import { BotOffIcon } from "lucide-react";
 import { toastSuccess } from "@prismshadow/penguin-ui";
@@ -80,6 +81,7 @@ import { prepareNewChatDraft } from "@prismshadow/penguin-web/internal-hub";
 
 import { ConfirmDialog, Loading, PageColumn } from "./kit-parts";
 
+import { PartActionPlace } from "./part-action";
 import { PluginsTab } from "./plugins-tab";
 
 import { AgentConversations } from "./agent-conversations";
@@ -277,6 +279,8 @@ export function AgentSettingsPage() {
   }, [load, switchedAway]);
 
   const [asking, setAsking] = useState(false);
+  /** Where the part on screen puts the button that adds to it. */
+  const [actionPlace, setActionPlace] = useState<HTMLElement | null>(null);
   const top = useRef<HTMLDivElement>(null);
   const retried = useRef(false);
   const retry = async () => {
@@ -426,14 +430,24 @@ export function AgentSettingsPage() {
           </PageHeaderContent>
         </PageHeader>
         {part !== null ? (
-          <SettingsHero className={machineLabel === null ? "pb-1" : "pt-2 pb-1"}>
-            <SettingsHeroTitle>{part}</SettingsHeroTitle>
-          </SettingsHero>
+          <div
+            className={cn(
+              "flex flex-wrap items-center gap-x-4 gap-y-2 pb-1 max-md:pt-3",
+              machineLabel !== null && "pt-2",
+            )}
+          >
+            <SettingsHero className="min-w-0 grow">
+              <SettingsHeroTitle>{part}</SettingsHeroTitle>
+            </SettingsHero>
+            {/* As high as a button, so that every part's title stands at the same height. Under the
+                title where both don't fit: a title is never broken in a word for it. */}
+            <div ref={setActionPlace} className="ms-auto min-h-7 shrink-0" />
+          </div>
         ) : (
           data === null && <h1 className="sr-only">{title}</h1>
         )}
       </div>
-      {content}
+      <PartActionPlace value={actionPlace}>{content}</PartActionPlace>
     </PageColumn>
   );
   const facts = data?.config ?? listed;

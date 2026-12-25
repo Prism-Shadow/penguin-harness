@@ -205,15 +205,21 @@ const loaded = (workbench) =>
 const HINTS_LIMIT_MS = 20_000;
 /**
  * What `read` returns, once the hints about its pages are in: `pageHints` is null until then. They
- * say what to mend and fail nothing, so an app whose hints don't come is reported without them.
+ * say what to mend and fail nothing. Where they don't come in time, a line in their place says so:
+ * without it the page would pass for one that has nothing to mend.
  */
 async function withHints(read) {
-  const until = Date.now() + HINTS_LIMIT_MS;
   let workbench = await read();
+  // From here: on a busy machine the first answer alone, which loads the app, may take as long.
+  const until = Date.now() + HINTS_LIMIT_MS;
   while (workbench && !workbench.error && workbench.pageHints === null && Date.now() < until) {
     await new Promise((resolve) => setTimeout(resolve, 300));
     workbench = await read();
   }
+  if (workbench && !workbench.error && workbench.pageHints === null)
+    workbench.pageHints = [
+      `Not ready yet: which parts of this page the kit has is still being worked out, so the page may have some to mend. Ask again in a minute: check.mjs ${agentId} ${workbench.id}`,
+    ];
   return workbench;
 }
 /** Lists the target's workbenches, which loads them, and prints this one's load result. */

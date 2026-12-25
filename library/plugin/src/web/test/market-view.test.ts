@@ -33,9 +33,12 @@ import {
   whereIs,
 } from "@prismshadow/penguin-web/test-helpers/agent-app";
 import {
+  hasButton,
   button,
   click,
   field,
+  pressEscape,
+  run,
   type,
   unmountAll,
   waitFor,
@@ -116,12 +119,17 @@ const marketHeader = () =>
   [...document.querySelectorAll<HTMLElement>('[data-slot="page-header"]')].find(
     (el) => el.closest("[data-market-view]") === null,
   );
-const menuButton = (name: string) =>
-  row(name)!.querySelector<HTMLElement>('[aria-haspopup="menu"]');
+/** Opens the menu of a plugin's row, which its right-click holds. */
+const openMenu = (name: string) =>
+  run(() => {
+    row(name)!.dispatchEvent(
+      new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 4, clientY: 4 }),
+    );
+  });
 const entry = (label: string) =>
   [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((el) =>
     el.textContent?.startsWith(label),
-  )!;
+  );
 
 beforeEach(() => {
   localStorage.setItem("penguin.lang", "en");
@@ -194,35 +202,40 @@ describe("the market's sub-pages", () => {
 
   it("says how many requests wait and opens them", async () => {
     const router = await open("/plugins");
-    await waitFor(
-      () => document.body.textContent!.includes(en.plugins.moduleRequestsNotice(1)),
-      40,
-    );
-    await click(button(en.plugins.moduleRequestsView));
+    const waiting = en.plugins.moduleRequestsNotice(1);
+    await waitFor(() => hasButton(waiting), 40);
+    await click(button(waiting));
     expect(whereIs(router)).toBe("/plugins?view=requests");
   });
 });
 
 describe("a plugin's own options", () => {
-  it("open from its card's menu and from its detail; a plugin without any has no entry", async () => {
+  it("open from its row's menu and from its detail's; a plugin without any has no entry", async () => {
     const router = await open("/plugins");
-    await waitFor(() => row("charts") !== null && menuButton("charts") !== null, 40);
-    expect(menuButton("tidy")).toBeNull();
-    await click(menuButton("charts")!);
-    await click(entry(en.plugins.options));
+    await waitFor(() => row("charts") !== null, 40);
+    await openMenu("tidy");
+    await waitFor(() => entry(en.plugins.details) !== undefined, 40);
+    expect(entry(en.plugins.options)).toBeUndefined();
+    await pressEscape();
+    await waitFor(() => entry(en.plugins.details) === undefined, 40);
+    await openMenu("charts");
+    await waitFor(() => entry(en.plugins.options) !== undefined, 40);
+    await click(entry(en.plugins.options)!);
     expect(router.state.location.pathname).toBe("/settings/plugins/@penguinharness/charts");
     await unmountAll();
 
     const again = await open("/plugins?plugin=charts");
-    const name = `${en.plugins.options} · charts`;
-    await waitFor(() => document.querySelector(`[aria-label="${name}"]`) !== null, 40);
-    await click(button(name));
+    const more = en.plugins.moreFor("Charts");
+    await waitFor(() => document.querySelector(`[aria-label="${more}"]`) !== null, 40);
+    await click(button(more));
+    await waitFor(() => entry(en.plugins.options) !== undefined, 40);
+    await click(entry(en.plugins.options)!);
     expect(again.state.location.pathname).toBe("/settings/plugins/@penguinharness/charts");
   });
 });
 
 it("has the options of a plugin as soon as it is installed", async () => {
-  const entry: PluginIndexEntry = {
+  const maps: PluginIndexEntry = {
     name: "@acme/maps",
     version: "1.0.0",
     title: "Maps",
@@ -234,7 +247,7 @@ it("has the options of a plugin as soon as it is installed", async () => {
   const pluginSettings: PluginConfigEntry[] = [];
   agentServer(undefined, {
     admin: true,
-    registry: [entry],
+    registry: [maps],
     serverInstalls: { "@acme/maps": { ...plugin("maps", "Maps"), package: "@acme/maps" } },
     pluginSettings,
   });
@@ -253,5 +266,7 @@ it("has the options of a plugin as soon as it is installed", async () => {
   };
   await waitFor(done, 60);
   await click(buttonIn(topDialog(), en.plugins.installModel.finish)!);
-  await waitFor(() => row("maps")!.querySelector('[aria-haspopup="menu"]') !== null, 60);
+  await waitFor(() => row("maps")!.querySelector('[data-market-action="open"]') !== null, 60);
+  await openMenu("maps");
+  await waitFor(() => entry(en.plugins.options) !== undefined, 60);
 });

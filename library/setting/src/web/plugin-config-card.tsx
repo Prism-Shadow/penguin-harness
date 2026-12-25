@@ -45,9 +45,8 @@ import type {
   PluginConfigEntry,
   PluginConfigField,
 } from "@prismshadow/penguin-library-plugin/types";
-import { Button } from "@prismshadow/penguin-kit";
+import { Button, toast, useFormDraft, useSaving } from "@prismshadow/penguin-kit";
 import { PlayIcon } from "kubai-icons-react/line";
-import { toastSuccess, useFormDraft, useSaving } from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
 import {
   ApiError,
@@ -485,7 +484,7 @@ export function PluginCard({
         form.setDraft((prev) => withSaved(prev, saved));
       } else form.adopt(withSaved(draft, saved));
       focusEdited(entry);
-      toastSuccess(S.common.saved);
+      toast.success(S.common.saved);
       // Pages showing what the card configures (the composer's permission menu) read it again.
       dispatchPluginConfigSaved({ group: entry.name, card: card.name });
     } catch (e) {

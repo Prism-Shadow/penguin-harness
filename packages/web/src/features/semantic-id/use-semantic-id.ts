@@ -11,6 +11,7 @@ import { idFromName } from "./id-from-name";
 /** The refusals that are about the id sent, by the server's code. */
 const ID_REFUSED = new Set([
   "agent_exists",
+  "employee_exists",
   "invalid_agent_id",
   "project_exists",
   "invalid_project_id",
@@ -23,7 +24,8 @@ const refusesId = (e: unknown): boolean => e instanceof ApiError && ID_REFUSED.h
 /** How many made ids one press tries. */
 const TRIES = 6;
 
-const fourHex = () =>
+/** The tail of a neutral id, one for a dialog's life. */
+export const fourHex = () =>
   Math.floor(Math.random() * 0x10000)
     .toString(16)
     .padStart(4, "0");

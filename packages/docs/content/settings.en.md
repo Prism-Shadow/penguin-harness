@@ -213,10 +213,10 @@ At the top is the space used, when it was measured, and **Measure again**; a mem
 | **Agent State** | Each agent's `agent_state/`, its history (`agent_state.git/`) and its snapshots |
 | **Temporary workspaces** | Each agent's `workspaces/`: the folders made for chats started without a Workspace, and the evaluation Skill's Test Workspaces |
 | **Scratchpads** | Each agent's `scratchpad/`: one folder per chat, holding its attachments, plans and hand-off files |
-| **Caches** | Each agent's tool environments in `shared_env/` and its apps' disposable files in `app/cache/`, and the server's `.cache/` |
+| **Caches** | Each agent's tool environments in `shared_env/` and its apps' disposable files in `app/cache/`, the server's `.cache/`, and the copy of the app that is installed on other machines (`machines/release-image/`) |
 | **Logs** | The server's `logs/`, measured but never cleaned here |
-| **Plugins** | The installed plugin packages, measured but never cleaned here |
-| **Other** | Everything else: the workbenches' data folders (the Self-Evolution Workbench's Benchmarks among them), organizations, the database, the hot-update store, machines and theme packs |
+| **App and plugins** | The installed plugin packages, and PenguinHarness's own files: its updates (`hmr/`), their history and its docs. Measured but never cleaned here |
+| **Other** | Everything else: the workbenches' data folders (the Self-Evolution Workbench's Benchmarks among them), organizations, the database, what is kept about machines, and theme packs |
 
 **By Project and folder**, folded at the end of the page, has two lists. **By Project** lists each Project with its size, largest first; expand one to see its agents. **By folder** shows the data root's path (an admin) or each Project's folder (a member), with **Copy path** and, in the desktop app's own window, **Show in folder**. An admin also has **Server files**, which lists the data root's top-level entries that are not Projects.
 
@@ -240,7 +240,7 @@ The amounts come from the last measurement. Nothing is deleted from here: each r
 | **Scratchpads of idle chats** | Scratchpads of chats that are not running and were last active before the number of days at the top (7 by default). Attached images and files in those chats stop showing, and a continued chat can no longer find its plans and attachments | No |
 | **Orphaned temporary workspaces** | Temporary workspaces no chat works in, untouched for a day. A temporary workspace a chat still has is never listed, since without it the chat cannot continue; delete the chat first | Yes |
 | **Agent caches** | An agent's tool environments and its apps' caches, while none of its chats is running. The agent or the app makes them again the next time they are needed | No |
-| **Server caches** | What the server keeps in `.cache/` and fetches again when it is missing. Admins only | Yes |
+| **Server caches** | What the server keeps in `.cache/` and fetches again when it is missing, and the copy of the app for your other machines (about 110 MB), while no other machine uses it. Admins only | Yes |
 
 Tick what to remove and select **Delete**; the confirmation names how many items go and how much space they free. Each item is checked again as it is removed: one that started being used meanwhile is skipped, and the message says so. Nothing a running chat uses is ever removed.
 

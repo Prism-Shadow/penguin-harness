@@ -51,13 +51,13 @@ import {
   MARKET_KEY,
   McpServerMarks,
   McpSetUpModal,
+  rowVersion,
   ModuleStatusMark,
   PluginDetailModal,
   TileIcon,
   type TileIconSource,
   artOf,
   hasParts,
-  isSelected,
   pluginMarket,
   AgentPluginGroup,
   AgentTarget,
@@ -71,6 +71,7 @@ import {
   agentPluginActions,
   type AgentModule,
 } from "./agent-plugin-row";
+import { agentCopyVersion } from "./agent-plugin-version";
 import type { PluginsSubPage } from "./plugins-subpages";
 import type { IconComponent } from "./kit-parts";
 import { PartGroup, RowTag } from "./part-row";
@@ -204,8 +205,11 @@ export function AgentPartsSection({
   actions,
   onManage,
   onReload,
+  libraryVersion,
 }: {
   entry: AgentPluginGroup;
+  /** The library's version of the plugin; undefined once it left the library. */
+  libraryVersion: string | undefined;
   title: string;
   target: AgentTarget;
   agentName: string;
@@ -222,10 +226,16 @@ export function AgentPartsSection({
   const { skills, hooks, mcpServers, workbenches } = entry.parts;
   const { missing, plugin } = entry;
   const keysMissing = mcpServers.some((server) => server.missingKeys.length > 0);
+  const version = agentCopyVersion(entry, libraryVersion);
   return (
     <Section className="mt-5">
       <SectionHeader>
         <SectionTitle render={<h3 />}>{S.agentPlugins.onAgentTitle}</SectionTitle>
+        {version !== undefined && (
+          <SectionAction className="font-mono text-xs text-muted-foreground">
+            {`v${version}`}
+          </SectionAction>
+        )}
       </SectionHeader>
       <SectionContent className="flex flex-col gap-4">
         {(skills.length > 0 || missing.skills.length > 0) && (
@@ -394,6 +404,7 @@ export function AgentPluginDetail({
   const parts = carried ? (
     <AgentPartsSection
       entry={entry}
+      libraryVersion={row === undefined ? undefined : rowVersion(row)}
       title={title}
       target={target}
       agentName={agentName}
@@ -435,7 +446,6 @@ export function AgentPluginDetail({
       machineId={target.machineId}
       head={{ status: <AgentStatusMark entry={entry} />, categoryTitle, usedBy: null }}
       art={artOf(market, row)}
-      selected={isSelected(market, row)}
       afterAbout={parts}
       footer={footer.length > 0 ? <>{footer}</> : null}
       onClose={onClose}
