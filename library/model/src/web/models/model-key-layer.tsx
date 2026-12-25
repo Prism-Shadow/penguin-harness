@@ -12,8 +12,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router";
 import type { ModelsResponse } from "@prismshadow/penguin-server/api";
-import { PageOverlaysProvider } from "@prismshadow/penguin-kit";
-import { toastError } from "@prismshadow/penguin-ui";
+import { PageOverlaysProvider, toast } from "@prismshadow/penguin-kit";
 import { DialogPresence } from "@prismshadow/penguin-library-workspace/web/dialog-presence";
 import {
   S,
@@ -43,7 +42,7 @@ export function ModelKeyLayer() {
     setOpen(null);
     if (projectId === null) return;
     return onModelSettingsRequest(({ provider, modelId, what }) => {
-      if (!owner) return toastError(S.errors.modelsOwnerOnly);
+      if (!owner) return toast.error(S.errors.modelsOwnerOnly);
       const toPage = () => void navigate(modelEditPath(provider, modelId));
       if (what === "model") return toPage();
       ask();

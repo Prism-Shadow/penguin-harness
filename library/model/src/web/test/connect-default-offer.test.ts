@@ -27,7 +27,7 @@ import type {
   ModelsResponse,
   ProjectSummary,
 } from "@prismshadow/penguin-server/api";
-import { Toaster, toastStore } from "@prismshadow/penguin-ui";
+import { hearToasts } from "@prismshadow/penguin-web/test-helpers/toasts";
 import {
   onDefaultModelsRequest,
   setActiveStrings,
@@ -174,11 +174,7 @@ async function openModelsPage(start: ModelRefDto | undefined, offers = (_p: stri
       h(
         LocaleProvider,
         null,
-        h(
-          ThemeProvider,
-          null,
-          h(AuthProvider, null, h(ProjectProvider, null, h(ModelsPage), h(Toaster))),
-        ),
+        h(ThemeProvider, null, h(AuthProvider, null, h(ProjectProvider, null, h(ModelsPage)))),
       ),
     ),
   );
@@ -211,8 +207,9 @@ const pressInDialog = (text: string) =>
   click(
     [...dialogs().at(-1)!.querySelectorAll("button")].find((b) => b.textContent?.trim() === text)!,
   );
-/** The texts of the toasts on screen. */
-const notices = () => toastStore.getState().items.map((t) => t.text);
+let said: ReturnType<typeof hearToasts>;
+/** The texts of the toasts raised so far. */
+const notices = () => said.map(([, text]) => text);
 /** Whether the page says `text` anywhere, a dialog's body included. */
 const shows = (text: string) => document.body.textContent?.includes(text) ?? false;
 /** The words on the topmost dialog's buttons. */
@@ -242,7 +239,7 @@ describe("the question after a connect offered a default model", () => {
   beforeAll(() => setActiveStrings(en));
   afterAll(() => setActiveStrings(zh));
   beforeEach(() => {
-    toastStore.setState({ items: [] });
+    said = hearToasts();
     localStorage.setItem("penguin.lang", "en");
     vi.stubGlobal("matchMedia", (query: string) => ({
       matches: false,
@@ -255,7 +252,6 @@ describe("the question after a connect offered a default model", () => {
     await unmountAll();
     setPinnedBalance(null);
     vi.restoreAllMocks();
-    toastStore.setState({ items: [] });
     localStorage.clear();
   });
 
