@@ -229,7 +229,7 @@ export * from "./lib/brand-logo-image";
 export * from "./lib/clipboard";
 export { copyAndSay } from "./lib/copy-and-say";
 export { useCompany as useCompanyContext } from "./lib/company-context";
-export { confirmClose, setCloseGuard } from "./lib/dock-close-guard";
+export { confirmClose, endWhenAllowed, setCloseGuard } from "./lib/dock-close-guard";
 export {
   dockPanelDefinition,
   dockPanels,
@@ -444,6 +444,7 @@ export * from "./lib/company-nav";
 export * from "./lib/default-agent";
 export * from "./lib/frame-address";
 export * from "./lib/frame-audio";
+export * from "./lib/frame-unsaved";
 export * from "./lib/frame-context";
 export * from "./lib/frame-location";
 export * from "./lib/frame-messages";
