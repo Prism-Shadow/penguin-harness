@@ -558,6 +558,12 @@ export const KEY_RULES: readonly KeyRule[] = [
     why: "The composer switches a Session has on (hook package names), keyed by user and Session id: a new root has no such Session.",
   },
   {
+    kind: "family",
+    key: "penguin.libraryModes.",
+    scope: "install",
+    why: "The composer modes a server's library was last seen holding, per machine id: what the + menu lists until that server answers.",
+  },
+  {
     kind: "exact",
     key: "penguin.prefsImported",
     scope: "install",
@@ -568,24 +574,6 @@ export const KEY_RULES: readonly KeyRule[] = [
     key: "penguin.draftsImported.",
     scope: "install",
     why: "That this browser handed one user's drafts to their account on this root; keyed by user id, and a new root's account holds none.",
-  },
-  {
-    kind: "family",
-    key: "penguin.draftSeen.",
-    scope: "install",
-    why: "What the account on this root held of each of one user's drafts, and the save without an answer.",
-  },
-  {
-    kind: "exact",
-    key: "penguin.sentDraft",
-    scope: "install",
-    why: "Tells the other windows which message has just left a draft: a Session id and its words, for a moment.",
-  },
-  {
-    kind: "exact",
-    key: "penguin.browser",
-    scope: "browser",
-    why: "This browser's name for the saves of its drafts; it names nothing on the server.",
   },
   {
     kind: "family",

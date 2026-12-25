@@ -13,3 +13,4 @@
 - An answer lists its sources under it, each by its file and lines or its page.
 - Stop acts at once; “Ask again” stands where the answer would have been.
 - The page follows the app's language. Its own language menu is gone.
+- The plugin library and the docs describe Support by what you do with it: you ask about PenguinHarness and get answers that name their sources.

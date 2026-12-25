@@ -24,6 +24,9 @@
  *   once, and what follows stays in the box. With a draft that was there already nothing goes.
  *   With no words, what was selected in it still is.
  * - Given a word being composed when the composer comes on screen, it is committed whole first.
+ * - Given a menu is open when the composer comes on screen, whether it has the focus yet or not, the
+ *   composer leaves the keyboard alone. As the menu closes, the composer has words and focus. A
+ *   message sent with Enter before the menu opened goes out at once.
  * - The stand-in has the keyboard at the click; where the box lies is read after the next frame.
  * - Given the person went elsewhere after the Enter, nothing is sent when they come back: the words
  *   are in the box.
@@ -43,12 +46,9 @@ import {
   typeInto,
   useTypeAhead,
 } from "@prismshadow/penguin-library-session/web/chat/type-ahead";
-import type { HeldDraft } from "@prismshadow/penguin-library-session/web/chat/session-box-draft";
 import { mount, run, unmountAll, waitFor } from "@prismshadow/penguin-web/test-helpers/dom";
 
 const SESSION = "session-new";
-/** The Session's draft, of which only its saves matter here (draft-words-elsewhere.test.ts). */
-const draftSaving = (save: (text: string) => unknown) => ({ save }) as unknown as HeldDraft;
 const standIn = () => document.querySelector<HTMLTextAreaElement>("textarea[data-next-message]");
 
 function pointer(coarse: boolean) {
@@ -85,8 +85,6 @@ let show: (on: boolean) => void;
 /** The composer's draft before anything is handed over, and what it sent. */
 let draft = "";
 let sent: string[] = [];
-/** Every text the hand-over gave it. */
-let given: string[] = [];
 function Composer() {
   const root = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLTextAreaElement>(null);
@@ -100,7 +98,7 @@ function Composer() {
       setTimeout(() => setText((now) => now.slice(text.length)));
     },
   };
-  useTypeAhead(box, root, SESSION, (text) => (given.push(text), setText(text)), now);
+  useTypeAhead(box, root, SESSION, setText, now);
   return h(
     "div",
     { ref: root },
@@ -119,7 +117,6 @@ afterEach(async () => {
   endTyping(() => true);
   draft = "";
   sent = [];
-  given = [];
   await unmountAll();
   document.body.replaceChildren();
   vi.unstubAllGlobals();
@@ -133,12 +130,7 @@ describe("typing on after a send from home", () => {
     const saved: string[] = [];
     const home = homeBox("and more");
     home.setSelectionRange(home.value.length - 4, home.value.length - 4);
-    holdTyping(
-      home,
-      SESSION,
-      "and more",
-      draftSaving((text) => saved.push(text)),
-    );
+    holdTyping(home, SESSION, "and more", (text) => saved.push(text));
     expect(document.activeElement).toBe(standIn());
     expect(standIn()!.value).toBe("and more");
     expect(standIn()!.selectionStart).toBe("and ".length);
@@ -159,12 +151,7 @@ describe("typing on after a send from home", () => {
     pointer(false);
     await mount(h(Conversation));
     const saved: string[] = [];
-    holdTyping(
-      homeBox("and more"),
-      SESSION,
-      "and more",
-      draftSaving((text) => saved.push(text)),
-    );
+    holdTyping(homeBox("and more"), SESSION, "and more", (text) => saved.push(text));
     key(standIn()!, "Enter");
     type(standIn()!, "and then");
     expect(saved).toEqual(["and more\nand then"]);
@@ -179,32 +166,20 @@ describe("typing on after a send from home", () => {
     // The composer starts with what was saved as the Session's draft: the same words.
     draft = "and more";
     await mount(h(Conversation));
-    holdTyping(
-      homeBox("and more"),
-      SESSION,
-      "and more",
-      draftSaving(() => {}),
-    );
+    holdTyping(homeBox("and more"), SESSION, "and more", () => {});
     endTyping(() => true);
     holdWords(SESSION);
     expect(standIn()!.value).toBe("and more");
     type(standIn()!, "and more!");
     await run(() => show(true));
     await waitFor(() => composer().value === "and more!");
-    // Never empty in between: that would be a draft the person deleted.
-    expect(given).toEqual(["and more!"]);
     expect(sent).toEqual([]);
   });
 
   it("waits for a word being composed", async () => {
     pointer(false);
     await mount(h(Conversation));
-    holdTyping(
-      homeBox(""),
-      SESSION,
-      "",
-      draftSaving(() => {}),
-    );
+    holdTyping(homeBox(""), SESSION, "", () => {});
     const box = standIn()!;
     box.dispatchEvent(new Event("compositionstart"));
     type(box, "ni hao");
@@ -225,12 +200,7 @@ describe("typing on after a send from home", () => {
   it("leaves the focus where the person clicked meanwhile", async () => {
     pointer(false);
     await mount(h(Conversation));
-    holdTyping(
-      homeBox(""),
-      SESSION,
-      "",
-      draftSaving(() => {}),
-    );
+    holdTyping(homeBox(""), SESSION, "", () => {});
     type(standIn()!, "for later");
     const elsewhere = document.body.appendChild(document.createElement("button"));
     elsewhere.focus();
@@ -246,12 +216,7 @@ describe("typing on after a send from home", () => {
   ])("gives the keyboard up when %s, and keeps the text", async (_, leave) => {
     pointer(false);
     await mount(h(Conversation));
-    holdTyping(
-      homeBox(""),
-      SESSION,
-      "",
-      draftSaving(() => {}),
-    );
+    holdTyping(homeBox(""), SESSION, "", () => {});
     endTyping((id) => id !== SESSION);
     expect(document.activeElement).toBe(standIn());
     type(standIn()!, "for later");
@@ -266,20 +231,10 @@ describe("typing on after a send from home", () => {
     pointer(false);
     const home = homeBox("");
     home.blur();
-    holdTyping(
-      home,
-      SESSION,
-      "",
-      draftSaving(() => {}),
-    );
+    holdTyping(home, SESSION, "", () => {});
     expect(standIn()).toBeNull();
     pointer(true);
-    holdTyping(
-      homeBox(""),
-      SESSION,
-      "",
-      draftSaving(() => {}),
-    );
+    holdTyping(homeBox(""), SESSION, "", () => {});
     expect(standIn()).toBeNull();
   });
 });
@@ -359,6 +314,47 @@ describe("typing on for a conversation that was asked for", () => {
     await waitFor(() => composer().value === "你好");
     expect(document.activeElement).toBe(composer());
     expect(sent).toEqual([]);
+  });
+
+  it.each([false, true])("waits for a menu to close (it has the focus: %s)", async (hasFocus) => {
+    pointer(false);
+    await mount(h(Conversation));
+    pagesBox("left", true);
+    holdWords(SESSION);
+    type(standIn()!, "and");
+    // As the kit marks one: open at once, focused a frame later.
+    const menu = document.body.appendChild(document.createElement("div"));
+    menu.innerHTML = '<div role="menu" data-slot="context-menu-content" data-open tabindex="-1">';
+    const popup = menu.firstElementChild as HTMLElement;
+    if (hasFocus) popup.focus();
+    const holder = document.activeElement;
+    await run(() => show(true));
+    await run(() => new Promise((done) => setTimeout(done, 20)));
+    expect(document.activeElement).toBe(holder);
+    expect(composer().value).toBe("");
+
+    popup.removeAttribute("data-open");
+    if (hasFocus) queueMicrotask(() => standIn()!.focus());
+    await waitFor(() => standIn() === null);
+    expect(composer().value).toBe("and");
+    expect(document.activeElement).toBe(composer());
+  });
+
+  it("sends the message while a menu is open", async () => {
+    pointer(false);
+    await mount(h(Conversation));
+    pagesBox("left", true);
+    holdWords(SESSION);
+    type(standIn()!, "the message");
+    key(standIn()!, "Enter");
+    const menu = document.body.appendChild(document.createElement("div"));
+    menu.innerHTML = '<div role="menu" data-slot="context-menu-content" data-open tabindex="-1">';
+    const popup = menu.firstElementChild as HTMLElement;
+    popup.focus();
+    await run(() => show(true));
+    await waitFor(() => sent.length > 0);
+    expect(sent).toEqual(["the message"]);
+    expect(document.activeElement).toBe(popup);
   });
 
   it("sends nothing late: the words wait in the box of a conversation come back to", async () => {

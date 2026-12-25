@@ -20,9 +20,6 @@
 
 // Top-of-file leaf bindings read at module evaluation time by moved session modules:
 export * from "./lib/account-sync/cache";
-export { BoxDraft, type ShowText } from "./lib/account-sync/box-draft";
-export { joinText } from "@prismshadow/penguin-server/api";
-export type { Leaving } from "./lib/account-sync/draft-sync";
 export { documentGrammar, renderDocumentFence } from "./lib/document-grammar";
 export { A2uiActionsProvider, type A2uiActions } from "./reply-cards/actions";
 export { AppCrashBoundary } from "./lib/app-crash-boundary";
@@ -233,7 +230,7 @@ export * from "./lib/brand-logo-image";
 export * from "./lib/clipboard";
 export { copyAndSay } from "./lib/copy-and-say";
 export { useCompany as useCompanyContext } from "./lib/company-context";
-export { confirmClose, setCloseGuard } from "./lib/dock-close-guard";
+export { confirmClose, endWhenAllowed, setCloseGuard } from "./lib/dock-close-guard";
 export {
   dockPanelDefinition,
   dockPanels,
@@ -412,7 +409,13 @@ export { forgetSession, noteSessionSeen, useSessionSeen, watchSession } from "./
 export * from "./lib/session-source-mark";
 export * from "./lib/session-workbenches";
 export { useEscapeLeaves } from "./lib/escape-leaves";
-export { focusFirstInvalid, inOpenDialog, kitLayerOpen } from "./lib/kit-layers";
+export {
+  focusFirstInvalid,
+  inOpenDialog,
+  kitLayerOpen,
+  kitMenuOpen,
+  menusClosed,
+} from "./lib/kit-layers";
 export * from "./lib/shortcuts/platform";
 export * from "./lib/shortcuts/use-keymap";
 export { saysTheSame } from "./lib/keep-rows";
@@ -446,6 +449,7 @@ export * from "./lib/company-nav";
 export * from "./lib/default-agent";
 export * from "./lib/frame-address";
 export * from "./lib/frame-audio";
+export * from "./lib/frame-unsaved";
 export * from "./lib/frame-context";
 export * from "./lib/frame-location";
 export * from "./lib/frame-messages";
@@ -472,8 +476,6 @@ export * from "./state/user-events";
 // Additional leaf bindings consumed by library/{messaging,observability,plugin,setting}:
 export * from "./components/account/change-password-dialog";
 export * from "./lib/account-sync/theme-packs";
-export { forgetDraft, isDraftKnown, leaveDraft, messageOut } from "./lib/account-sync/sync";
-export { useOutsideWords, type OutsideWords } from "./lib/use-outside-words";
 export * from "./lib/amsp/user-events";
 export * from "./lib/file-path";
 export * from "./lib/module-gate";

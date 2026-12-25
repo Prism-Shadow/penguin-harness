@@ -19,7 +19,7 @@ import {
 import type { SidebarActiveSessionStore } from "./active-session-store";
 import { GradualRows, WaitingRow, useDrawn } from "./gradual-rows";
 import { rowSet } from "./list-motion";
-import { SidebarSessionRow } from "./main-session-row";
+import { RowsOfList, SidebarSessionRow } from "./main-session-row";
 import type { useMainSidebarAgentNameById } from "./main-sidebar-agent-name-by-id";
 
 type RowBaseProps = Omit<
@@ -113,32 +113,35 @@ export const SessionRows = memo(
     const { rows, withAgentHint, fullRows } = shown;
     const { pinnedSessions } = from;
     const order = rows.map((s) => s.sessionId);
-    const layoutDependency = rowSet(order);
+    const set = rowSet(order);
+    // What one row says anew, or another order, is nothing to the motion of the others.
+    const ofList = useMemo(() => ({ ids: new Set(order), set }), [set]);
     for (const s of rows) {
       if (fullRows === undefined) from.listByRowRef.current.delete(s.sessionId);
       else from.listByRowRef.current.set(s.sessionId, fullRows);
     }
     return (
-      // A search filters instantly: no motion on what the person is typing.
-      <GradualRows order={order} instant={from.searching}>
-        {rows.map((s) => (
-          <RowPlace
-            key={s.sessionId}
-            layoutDependency={layoutDependency}
-            activeSessionStore={from.activeSessionStore}
-            sessionSeen={from.sessionSeen}
-            s={s}
-            pinned={pinnedSessions.has(s.sessionId)}
-            gone={from.gone.has(s.sessionId)}
-            {...(withAgentHint
-              ? { agentHint: from.agentNameById.get(s.agentId) ?? s.agentId }
-              : {})}
-            movable={fullRows !== undefined}
-            onOpen={from.openSession}
-            acts={from.rowActs}
-          />
-        ))}
-      </GradualRows>
+      <RowsOfList value={ofList}>
+        {/* A search filters instantly: no motion on what the person is typing. */}
+        <GradualRows order={order} instant={from.searching}>
+          {rows.map((s) => (
+            <RowPlace
+              key={s.sessionId}
+              activeSessionStore={from.activeSessionStore}
+              sessionSeen={from.sessionSeen}
+              s={s}
+              pinned={pinnedSessions.has(s.sessionId)}
+              gone={from.gone.has(s.sessionId)}
+              {...(withAgentHint
+                ? { agentHint: from.agentNameById.get(s.agentId) ?? s.agentId }
+                : {})}
+              movable={fullRows !== undefined}
+              onOpen={from.openSession}
+              acts={from.rowActs}
+            />
+          ))}
+        </GradualRows>
+      </RowsOfList>
     );
   },
   (a, b) => a.from === b.from && saysTheSame(a.shown, b.shown),

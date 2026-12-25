@@ -13,14 +13,21 @@ import { part } from "../lib/part"
 /** True inside an ItemGroup, whose role="list" needs its Items to be list items. */
 const ItemGroupContext = React.createContext(false)
 
-function ItemGroup({ className, ...props }: React.ComponentProps<"div">) {
+/** A list of Items. `flush`: with no frame, its icons and words stand on the edge of the heading above. */
+function ItemGroup({
+  className,
+  flush = false,
+  ...props
+}: React.ComponentProps<"div"> & { flush?: boolean }) {
   return (
     <ItemGroupContext.Provider value={true}>
       <div
         role="list"
         data-slot="item-group"
+        data-flush={flush ? "" : undefined}
         className={cn(
-          "pk-item-group group/item-group flex w-full flex-col",
+          "pk-item-group group/item-group flex flex-col",
+          !flush && "w-full",
           className
         )}
         {...props}
@@ -105,7 +112,8 @@ const itemVariants = cva(
 /**
  * A row of media, content and actions. `interactive` is for an Item that is one target as a whole
  * and reads as a card (a ticket on a board): it takes Card's interactive recipe, the ring
- * at rest and the hover wash under the pointer.
+ * at rest and the hover wash under the pointer. `data-disabled` dims its text, and
+ * `data-highlight`, set for a moment, rings the row that a link or a search result led to.
  */
 function Item({
   className,
@@ -194,11 +202,17 @@ const itemMediaVariants = cva(
 function ItemMedia({
   className,
   variant = "default",
+  align,
   ...props
-}: React.ComponentProps<"div"> & VariantProps<typeof itemMediaVariants>) {
+}: React.ComponentProps<"div"> &
+  VariantProps<typeof itemMediaVariants> & {
+    /** In a row with a description it stands at the title's height; `"center"` keeps it in the middle, for a row whose description is its only line. */
+    align?: "center"
+  }) {
   return (
     <div
       data-slot="item-media"
+      data-align={align}
       data-variant={variant}
       className={cn(itemMediaVariants({ variant, className }))}
       {...props}
@@ -253,7 +267,20 @@ function ItemDescription({ className, ref, ...props }: React.ComponentProps<"p">
   )
 }
 
-const ItemActions = part("div", "pk-item-actions", "flex items-center")
+/**
+ * The row's controls, at its end. In a narrow InsetGroup they go under the text; `beside` keeps a
+ * short button at the row's end there too.
+ */
+function ItemActions({ beside, className, ...props }: React.ComponentProps<"div"> & { beside?: boolean }) {
+  return (
+    <div
+      data-slot="item-actions"
+      data-beside={beside ? "" : undefined}
+      className={cn("pk-item-actions flex items-center", className)}
+      {...props}
+    />
+  )
+}
 
 /**
  * The end of a row that only leads somewhere (the whole Item is the link): the count or the date

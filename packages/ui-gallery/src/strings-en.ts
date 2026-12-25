@@ -2858,7 +2858,7 @@ export const en: GalleryStrings = {
           title: "PenguinHarness Q&A Assistant",
           tagline: "Product questions, sourced answers and a support workbench.",
           description:
-            "Answers questions about PenguinHarness and cites the documentation or the source for every claim; its support workbench works through a list of questions one conversation at a time.",
+            "Answers questions about PenguinHarness and cites the documentation or the source for every claim; its support workbench is where you ask and follow up.",
         },
         {
           title: "Bento Slides",
@@ -2882,7 +2882,7 @@ export const en: GalleryStrings = {
       shotDeck: "A deck introducing an app built from one request.",
       about: "About",
       aboutBody:
-        "Answers questions about PenguinHarness: installing it, configuring it, models and plugins. Every claim carries the document or the source it rests on, one click from the original file. The support workbench lines up the questions waiting for an answer, and opens, answers and closes them one at a time.",
+        "Answers questions about PenguinHarness: installing it, configuring it, models and plugins. Every claim carries the document or the source it rests on, one click from the original file. In the support workbench you ask, follow up and mark a question resolved.",
       installs: "What it installs",
       parts: [
         {
@@ -2894,7 +2894,7 @@ export const en: GalleryStrings = {
         {
           name: "Support workbench",
           kind: "Workbench",
-          description: "The question list, the conversation and the answer in one window.",
+          description: "Ask questions, follow up and check the sources of the answers.",
         },
       ],
       prompt: "I've just installed PenguinHarness. How do I give an agent an MCP server?",

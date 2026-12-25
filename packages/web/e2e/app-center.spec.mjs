@@ -25,7 +25,7 @@
  */
 import { test, expect } from "@playwright/test";
 import { mkdir } from "node:fs/promises";
-import { ADMIN_ID, ADMIN_PASSWORD, login, provisionAndLogin } from "./auth.mjs";
+import { ADMIN_ID, ADMIN_PASSWORD, login, provisionAndLogin, userFor } from "./auth.mjs";
 import { shortcutsButton } from "./shortcuts.mjs";
 import { setAccountPrefs } from "./account-prefs.mjs";
 import { zip } from "./workbench-zip.mjs";
@@ -698,7 +698,7 @@ test("a system app's tile opens its page: its own row is lit, also in the folded
 test("searching, sorting and folding the sidebar's apps keeps the open page and its draft", async ({
   page,
 }) => {
-  await provisionAndLogin(page.request, "sidebarsearch", P);
+  await provisionAndLogin(page.request, userFor("sidebarsearch"), P);
   await setAccountPrefs(page.request, { lang: "en" });
   const { projects } = await (await page.request.get("/api/projects")).json();
   const base = `/api/projects/${projects[0].projectId}/agents/default_agent/workbenches`;
@@ -747,6 +747,8 @@ test("searching, sorting and folding the sidebar's apps keeps the open page and 
   await expect(page.getByRole("option", { name: /^Gamma/ })).toBeVisible();
   await palette.press("Escape");
   await expect(palette).toHaveCount(0);
+  // As they were opened, so that the choice of Name has something to change.
+  await expect(rows.locator("[data-app-row]")).toHaveText(["Gamma", "Alpha"]);
   await side.getByRole("button", { name: "Sort apps", exact: true }).click();
   await page.getByRole("menuitemradio", { name: "Name", exact: true }).click();
   await expect(rows.locator("[data-app-row]")).toHaveText(["Alpha", "Gamma"]);
@@ -772,7 +774,8 @@ test("searching, sorting and folding the sidebar's apps keeps the open page and 
 
 test("Apps and Workspaces share the desktop and phone sidebar scroll area", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
-  await provisionAndLogin(page.request, "sidebarlonglist", P);
+  const user = userFor("sidebarlonglist");
+  await provisionAndLogin(page.request, user, P);
   await setAccountPrefs(page.request, { lang: "en" });
   const { projects } = await (await page.request.get("/api/projects")).json();
   const project = `/api/projects/${projects[0].projectId}`;
@@ -914,7 +917,7 @@ test("Apps and Workspaces share the desktop and phone sidebar scroll area", asyn
     await expect(first).not.toBeInViewport();
     await expect(page.getByRole("link", { name: /^App Center(?: ·|$)/ })).toBeInViewport();
     // Both ends of the column stay: the switcher at its head, the account at its foot.
-    for (const name of ["Project · sidebarlonglist", /^sidebarlonglist · Member/])
+    for (const name of [`Project · ${user}`, new RegExp(`^${user} · Member`)])
       await expect(page.getByRole("button", { name })).toBeInViewport();
     await expect.poll(() => scroll(-1), { intervals: [100] }).toBe(0);
     if (cdp) await cdp.detach();

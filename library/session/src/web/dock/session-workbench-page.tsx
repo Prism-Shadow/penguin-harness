@@ -789,7 +789,7 @@ function SessionPicker({
                 )}
                 <Item
                   size="sm"
-                  className="min-w-0 flex-1 cursor-pointer text-start hover:bg-accent"
+                  className="min-w-0 flex-1 cursor-pointer"
                   render={<button type="button" onClick={() => openRow(row)} />}
                 >
                   <ItemContent className="min-w-0">

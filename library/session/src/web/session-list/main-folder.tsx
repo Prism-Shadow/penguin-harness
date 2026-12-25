@@ -68,8 +68,7 @@ export const Folder = memo(
             // other are both pale half way.
             <LineIcon icon={open ? FolderOpenIcon : FolderIcon} />
           ) : (
-            // As wide as the rows' icon slot (ICON_BOX), whatever the text size.
-            <AgentAvatar id={agent.agentId} src={agent.src} size={16} className="size-[1rem]!" />
+            <AgentAvatar id={agent.agentId} src={agent.src} size="xs" />
           )
         }
         label={shown.label}

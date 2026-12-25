@@ -145,6 +145,7 @@ import {
   AttachmentDescription,
   AttachmentGroup,
   AttachmentMedia,
+  AttachmentProgress,
   ImageLightbox,
   ImageLightboxContent,
   ImageLightboxTrigger,
@@ -177,6 +178,7 @@ import {
   PromptInputActionMenuContent,
   PromptInputActionMenuTrigger,
   PromptInputBody,
+  PromptInputCover,
   PromptInputButton,
   PromptInputDetails,
   PromptInputExpand,
@@ -194,15 +196,14 @@ import {
   useCloseWithPage,
   useKitStrings,
 } from "@prismshadow/penguin-kit";
-// Non-visual helpers (the app's toasts, focus across the machine cover).
-import { toastError, toastInfo, useCoverFocus } from "@prismshadow/penguin-ui";
+// Non-visual helpers (the app's toasts).
+import { toastError, toastInfo } from "@prismshadow/penguin-ui";
 
 import {
   ChordKbd,
   AttachmentTray,
   COARSE_POINTER_QUERY,
   S,
-  useOutsideWords,
   agentDisplayName,
   buildSkillsMessage,
   currentPlatform,
@@ -256,7 +257,6 @@ import type {
   DraftUploads,
   IntakeContext,
   IntakeRefusal,
-  OutsideWords,
   PermissionPick,
   TrayFile,
   TrayImage,
@@ -301,8 +301,8 @@ import { isStopAction, midRunAction } from "./composer-send";
 import { composerNotice } from "./composer-notice";
 import { focusAfterSend, useComposerAutoFocus } from "./composer-autofocus";
 import { useTypeAhead } from "./type-ahead";
-import type { HeldDraft } from "./session-box-draft";
 import { RefusedHandoffDetails, RefusedHandoffNotice } from "./refused-handoff-notice";
+import { useImagesRead } from "../images-read";
 import { FileDropZone } from "./drop-zone";
 import { Presence, FadeSwap } from "./presence";
 import { ContextGauge } from "./context-gauge";
@@ -515,8 +515,7 @@ function SlashList({
             onMouseDown={(e) => e.preventDefault()}
             onSelect={() => onRun(i)}
             aria-busy={item.busy || undefined}
-            // An entry acts and is never checked: the words take the check mark's room.
-            className="[&>.pk-command-item-indicator]:hidden"
+            indicator={false}
           >
             <span className="shrink-0 font-mono text-xs">{item.command}</span>
             {item.failed && <TriangleAlertIcon aria-hidden="true" />}
@@ -595,7 +594,7 @@ function SkillPicker({
         align="start"
         collisionAvoidance={{ align: "shift" }}
         aria-label={S.chat.skillsSelect}
-        className="w-[26rem] max-w-[calc(100vw-2rem)] p-1.5"
+        className="w-92 p-1.5"
       >
         <SkillPickList
           skills={skills}
@@ -652,6 +651,13 @@ function PlusMenu({
 }) {
   // The entry picked: closed without one, the menu gives the keyboard back to its button.
   const pickedRef = useRef<PlusMenuItem | null>(null);
+  // The modes it opened with keep their rows while it is open, since a row that comes or goes moves
+  // the others from under the pointer: one that is known later is there the next time, and one that
+  // is gone meanwhile can't be picked any more.
+  const [openedWith, setOpenedWith] = useState(modes);
+  const shownModes = openedWith.map(
+    (was) => modes.find((mode) => mode.key === was.key) ?? { ...was, disabled: true },
+  );
   // A pick closes the menu as it acts: an upload entry opens the file dialog, which must happen
   // inside the click.
   const row = (item: PlusMenuItem) => {
@@ -695,7 +701,9 @@ function PlusMenu({
   return (
     <PromptInputActionMenu
       onOpenChange={(open) => {
-        if (open) pickedRef.current = null;
+        if (!open) return;
+        pickedRef.current = null;
+        setOpenedWith(modes);
       }}
     >
       <ToolbarTip label={S.chat.plusMenu}>
@@ -712,7 +720,7 @@ function PlusMenu({
       >
         {items.map(row)}
         <DropdownMenuSeparator />
-        {modes.map(row)}
+        {shownModes.map(row)}
       </PromptInputActionMenuContent>
     </PromptInputActionMenu>
   );
@@ -762,7 +770,7 @@ interface TileStatus {
   state: "processing" | "uploading" | "error";
   label: string;
   /** How far the upload is, short enough to stand on a picture. */
-  percent?: string;
+  percent?: number;
   onRetry?: () => void;
 }
 
@@ -785,7 +793,7 @@ function trayStatus(
       return {
         state: "uploading",
         label: S.chat.attachmentUploading(Math.round(item.progress * 100)),
-        percent: `${Math.round(item.progress * 100)}%`,
+        percent: Math.round(item.progress * 100),
       };
     case "error": {
       const reason = item.error?.reason;
@@ -859,14 +867,10 @@ function StagedTile({
     >
       {media}
       {title === undefined && status !== undefined && !failed && (
-        <span
-          role="status"
-          className="absolute inset-0 grid place-content-center rounded-[inherit] font-medium tabular-nums data-[percent]:bg-background/70"
-          {...(status.percent !== undefined ? { "data-percent": "" } : {})}
-        >
-          <span aria-hidden>{status.percent}</span>
-          <span className="sr-only">{status.label}</span>
-        </span>
+        <AttachmentProgress
+          label={status.label}
+          {...(status.percent !== undefined ? { value: status.percent } : {})}
+        />
       )}
       {(title !== undefined || failed) && (
         // Clear of the ×, which stands over the tile's corner.
@@ -1077,8 +1081,6 @@ export function ChatInput({
   onSkillsChange,
   onHandoff,
   initialText,
-  outsideWords,
-  onTakeOver,
   alreadySent = null,
   onAlreadySent,
   onTextChange,
@@ -1362,15 +1364,8 @@ export function ChatInput({
   switches?: ComposerSwitches;
   /** Callback when selected skills change (check/prune; the clear after a successful send does not call back, same as onTextChange). */
   onSkillsChange?: (names: string[], steering?: string[]) => void;
-  /**
-   * Draft's initial text (restored on mount; paired with onTextChange for draft auto-caching).
-   * Undefined when the draft is not stored: the box's own text of before counts then.
-   */
-  initialText?: string | undefined;
-  /** What other devices and windows write into the same draft. */
-  outsideWords?: OutsideWords;
-  /** The box goes on with the draft of a stand-in, whose text it is given next (type-ahead.ts). */
-  onTakeOver?: (held: HeldDraft) => void;
+  /** Draft's initial text (restored on mount; paired with onTextChange for draft auto-caching). */
+  initialText?: string;
   /**
    * A message still in the box that the conversation turned out to have (sent-draft.ts,
    * `arrivedHere`): it leaves, and `onAlreadySent` drops the host's stored copy.
@@ -1466,7 +1461,7 @@ export function ChatInput({
   const savedComposer = persistUi
     ? readSessionUiSnapshot(persistUi.scopeKey, persistUi.sessionId)?.composer
     : undefined;
-  const [text, setText] = useState(() => initialText ?? savedComposer?.text ?? "");
+  const [text, setText] = useState(() => savedComposer?.text ?? initialText ?? "");
   /** Live text mirror for slash-command run() closures (the commands memo deliberately doesn't depend on text). */
   const textRef = useRef(text);
   textRef.current = text;
@@ -1582,7 +1577,7 @@ export function ChatInput({
   useComposerAutoFocus(textareaRef, autoFocus === true);
   // What was typed for this conversation before its composer was on screen.
   const pageSession = usePageSession();
-  const draftRef = useRef({ isEmpty: true, send: async () => {}, takeOver: onTakeOver });
+  const draftRef = useRef({ isEmpty: true, send: async () => {} });
   useTypeAhead(
     textareaRef,
     rootRef,
@@ -1661,6 +1656,12 @@ export function ChatInput({
     return () => window.removeEventListener("pointerdown", hold, true);
   }, [goalBudgetOpen, goalBudgetSummary]);
   const goalGate = useGoalPluginGate(goalPlugin, goalOn);
+  // Read as soon as the modes are known, so the "+" menu opens with every icon in its place.
+  useImagesRead(
+    [...(switches?.modes ?? []), ...(switches?.offers ?? [])].flatMap(
+      ({ icon }) => icon?.url ?? [],
+    ),
+  );
   /** The switches on, as their chips show them; none while a goal is engaged, which takes none. */
   const switchesOn =
     switches === undefined || goalOn
@@ -2106,7 +2107,6 @@ export function ChatInput({
   }, []);
   const leavingRef = useRef(leaving);
   leavingRef.current = leaving;
-  const outside = useOutsideWords(outsideWords, textareaRef, { leaving, show: setText });
   const askLater = (id: string, ms = ASK_AGAIN_MS) =>
     window.setTimeout(() => {
       if (!mounted.current || doneIds.current.has(id)) return;
@@ -2984,7 +2984,7 @@ export function ChatInput({
     }
     await sendNormal();
   };
-  draftRef.current = { isEmpty: !draftHasContent, send, takeOver: onTakeOver };
+  draftRef.current = { isEmpty: !draftHasContent, send };
 
   /**
    * Applies a history step: the recalled text goes through the normal draft path
@@ -3240,7 +3240,6 @@ export function ChatInput({
     ) ?? null;
   const covered = coverNode !== undefined && coverNode !== null && coverNode !== false;
   const editorRef = useRef<HTMLDivElement>(null);
-  const coverRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (covered) setExpanded(false);
   }, [covered]);
@@ -3255,9 +3254,6 @@ export function ChatInput({
     const offs = [onCommand("find.open", fold), onCommand("find.all", fold)];
     return () => offs.forEach((off) => off());
   }, [expanded]);
-  // Focus in the editor when a cover comes moves to the cover; focus in the cover when it goes
-  // returns to the text body.
-  const coverFocus = useCoverFocus(covered, editorRef, coverRef, () => textareaRef.current);
 
   /**
    * The staged chips the chip row lists: the /agent handoff target (the Agent avatar — the
@@ -4103,7 +4099,7 @@ export function ChatInput({
                   })),
                   ...(switches?.install !== undefined ? (switches.offers ?? []) : []).map(
                     (mode) => ({
-                      key: `offer:${mode.name}`,
+                      key: `switch:${mode.name}`,
                       icon: modeIcon(mode.icon, 16),
                       label: mode.title,
                       desc: mode.description,
@@ -4416,12 +4412,12 @@ export function ChatInput({
           size under a cover; the editor stays mounted (laid out, not drawn, inert), keeping what
           was typed, staged or picked. */}
       <div className="@container/composer">
-        <div data-slot="composer" {...(covered ? { "data-covered": "" } : {})} className="grid">
-          <div
-            ref={editorRef}
-            inert={covered}
-            className={cn("col-start-1 row-start-1 min-w-0", covered && "invisible")}
-          >
+        <PromptInputCover
+          data-slot="composer"
+          cover={coverNode}
+          returnFocus={() => textareaRef.current}
+        >
+          <div ref={editorRef}>
             <PromptInput
               // Files are this composer's own (images and attachments above); the kit's staging
               // takes none, so a paste or drop it sees adds nothing twice. A subagent's box, which
@@ -4486,7 +4482,6 @@ export function ChatInput({
                     if (textRef.current.includes("/"))
                       setCaret(e.currentTarget.selectionStart ?? 0);
                   }}
-                  {...outside.composition}
                   onKeyDown={onKeyDown}
                   sends={sends}
                   onPaste={onPaste}
@@ -4497,21 +4492,7 @@ export function ChatInput({
               {footerNode}
             </PromptInput>
           </div>
-          <div
-            ref={coverRef}
-            data-slot="cover"
-            role="status"
-            onFocus={coverFocus.onFocus}
-            onBlur={coverFocus.onBlur}
-            tabIndex={covered ? -1 : undefined}
-            className={cn(
-              "col-start-1 row-start-1 flex min-w-0 items-center justify-center rounded-3xl focus:outline-none",
-              covered ? "bg-muted px-4 py-3" : "pointer-events-none",
-            )}
-          >
-            {covered && coverNode}
-          </div>
-        </div>
+        </PromptInputCover>
         {detailsNode}
       </div>
       {skillPickerNode}

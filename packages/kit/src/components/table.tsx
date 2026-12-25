@@ -64,12 +64,21 @@ function TableFooter(p: React.ComponentProps<"tfoot">) {
   )
 }
 
-function TableRow(p: React.ComponentProps<"tr">) {
-  const { className, ...props } = p
+function TableRow(p: React.ComponentProps<"tr"> & {
+  /** While rows are dragged: the line where the one in the hand would land, at this row's edge. */
+  drop?: "before" | "after" | undefined
+  /** The row in the hand: how far it has followed the pointer, in px. It stands above the others. */
+  dragBy?: number | undefined
+}) {
+  const { className, drop, dragBy, style, ...props } = p
+  const dragging = dragBy !== undefined
   return (
     <tr
       data-slot="table-row"
-      className={cn("pk-table-row has-aria-expanded:bg-muted/50", className)}
+      data-drop={drop}
+      data-dragging={dragging || undefined}
+      className={cn("pk-table-row has-aria-expanded:bg-muted/50", dragging && "relative z-raised", className)}
+      style={dragging ? { ...style, transform: `translateY(${dragBy}px)` } : style}
       {...props}
     />
   )

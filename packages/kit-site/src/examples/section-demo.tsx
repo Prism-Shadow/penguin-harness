@@ -26,11 +26,11 @@ export default function SectionDemo() {
         <SectionTitle>Machines</SectionTitle>
       </SectionHeader>
       <SectionContent>
-        <ItemGroup>
+        <ItemGroup flush>
           {machines.map((machine, index) => (
             <div key={machine.name}>
               {index > 0 && <ItemSeparator />}
-              <Item size="sm" className="px-0">
+              <Item size="sm">
                 <ItemContent>
                   <ItemTitle>{machine.name}</ItemTitle>
                   <ItemDescription>{machine.detail}</ItemDescription>

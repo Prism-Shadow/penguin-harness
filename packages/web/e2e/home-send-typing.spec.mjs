@@ -5,8 +5,6 @@
  *
  * - Given the message on its way, when the person goes on typing while the page changes and while
  *   the conversation loads, every key is in its composer, once, and the next keys go there too.
- * - Given one long word typed over the change, whose drafts take a while to be saved, it stays one
- *   word, whichever letter the conversation's composer takes over at.
  * - Given a Chinese word being composed when the Session is ready, home stays until the word is
  *   committed. Given another one being composed when the conversation is drawn, it is committed
  *   whole, and both words are in the composer with the focus.
@@ -38,11 +36,8 @@ async function earlierConversation(page, project) {
   return sessionId;
 }
 
-/**
- * Sends MESSAGE from home; the first Task and the new Session's history wait for their release, and
- * the account gets the drafts `savingMs` late.
- */
-async function sendFromHome(page, user, { savingMs = 0 } = {}) {
+/** Sends MESSAGE from home; the first Task and the new Session's history wait for their release. */
+async function sendFromHome(page, user) {
   const earlier = await earlierConversation(page, await mockProject(page, user));
   const frames = await watchSocket(page);
   const task = Promise.withResolvers();
@@ -50,7 +45,7 @@ async function sendFromHome(page, user, { savingMs = 0 } = {}) {
   frames.slowDown(async (call) => {
     if (isTask(call)) await task.promise;
     if (isHistory(call) && !call.path.includes(earlier)) await history.promise;
-    return call.path.startsWith("/api/me/drafts") ? savingMs : 0;
+    return 0;
   });
   await page.goto("/chat/new");
   await expect(composer(page)).toBeFocused();
@@ -93,22 +88,6 @@ test("every key typed after Enter is in the conversation's composer, in order", 
   await page.keyboard.type("v");
   await expect(box).toHaveValue("abc def ghi jkl mno\npqr svu");
   await expect(sentMessages(page)).toHaveText(MESSAGE);
-});
-
-test("a word typed over the change of page stays one word", async ({ page }) => {
-  const { frames, task, history } = await sendFromHome(page, "homesendword", { savingMs: 250 });
-  const word = "abcdefghijklmnopqrstuvwxyz".repeat(3);
-  await page.keyboard.type(word.slice(0, 3));
-  task.resolve();
-  await page.keyboard.type(word.slice(3), { delay: 25 });
-  await conversationLoading(page, frames);
-  await page.keyboard.type("123", { delay: 25 });
-  const box = composer(page).filter({ visible: true });
-  await expect(box).toHaveValue(`${word}123`);
-  history.resolve();
-  // Longer than the page and the account take to save it.
-  await page.waitForTimeout(1_500);
-  await expect(box).toHaveValue(`${word}123`);
 });
 
 /** The two ways to another page that leave the focus where it was, or give it back there. */

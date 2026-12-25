@@ -42,8 +42,9 @@ describe("WeChatScanConnect", () => {
 
   it("offers to replace a credential rather than to connect once one is stored", () => {
     // The same control, two meanings: with a token saved, scanning rebinds.
-    expect(render({ bound: true })).toContain(S.wechat.scanRescan);
-    expect(render({ bound: true })).not.toContain(S.wechat.scanStart);
+    expect(render({ bound: true })).toContain(`>${S.wechat.scanRescan}</button>`);
+    expect(render({ bound: true })).not.toContain(`>${S.wechat.scanStart}</button>`);
+    expect(render()).toContain(`>${S.wechat.scanStart}</button>`);
   });
 
   it("gates the scan while the connection is enabled, and says why", () => {

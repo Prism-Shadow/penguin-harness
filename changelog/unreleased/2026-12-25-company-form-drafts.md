@@ -8,3 +8,4 @@
 
 - A budget typed in ¥ stays that money when the currency changes: 700 in ¥ is no longer sent, or read back later, as $700.
 - You can cancel a new channel while its id is still being made. If somebody has taken that id meanwhile, it stands in its field with the reason.
+- You can start another company while the first is still being created: what you type meanwhile stays when the first one is done.

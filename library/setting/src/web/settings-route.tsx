@@ -24,6 +24,7 @@ import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
+  cn,
   useSidebar,
 } from "@prismshadow/penguin-kit";
 import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
@@ -42,6 +43,7 @@ import {
   useEscapeLeaves,
   type SettingsCategoryKey,
   type SettingsPageKey,
+  windowDrag,
 } from "@prismshadow/penguin-web/internal";
 import { SettingsNavigationProvider, type SettingsNavigation } from "./settings-navigation";
 import { useSettingsModel, type SettingsModel } from "./settings-model";
@@ -55,6 +57,13 @@ import { useSettingsSearchField } from "./settings-search-field";
 import { CategoryBody, fillsPane } from "./settings-pages";
 import { useSettingsPlace } from "./settings-scroll";
 import { useContributionsSettled } from "./contributions-settled";
+
+/**
+ * The page's column. In pixels: a larger text makes the lines longer, not the page wider, so what is
+ * at a row's end stays under the pointer that chose the size.
+ */
+// ui-allow hand-size: the column keeps its width while the text size is chosen
+const COLUMN = "max-w-[768px]";
 
 /**
  * The page's scroller, between the bar and what a page keeps under it: rows dissolve at both edges
@@ -163,11 +172,7 @@ function SettingsIndex() {
   useEscapeLeaves(useLeaveSettings());
   const search = useSettingsSearchField();
   return (
-    <PageFrame
-      className="bg-surface/40"
-      contentClassName="max-w-2xl gap-3"
-      data-settings-page="index"
-    >
+    <PageFrame contentClassName="max-w-2xl gap-3" data-settings-page="index">
       <h1 className="px-4 text-xl font-semibold">{S.settingsPage.title}</h1>
       <SearchInput {...search.field} />
       <div className="px-2">{search.results ?? <SettingsNavList current={null} touch />}</div>
@@ -254,6 +259,7 @@ function SettingsFrame({
             of it only drags. */}
         <div
           data-top-row="blank"
+          {...windowDrag()}
           className="group/bar @container/bar flex h-(--pane-header-height) shrink-0 items-center gap-2 px-3 md:px-4"
         >
           <ButtonGroup
@@ -270,7 +276,7 @@ function SettingsFrame({
           <PageFrame
             ref={root}
             className="overflow-y-hidden"
-            contentClassName="h-full max-w-[768px] gap-4 pt-2 pb-4 md:pt-6"
+            contentClassName={cn(COLUMN, "h-full gap-4 pt-2 pb-4 md:pt-6")}
           >
             <CategoryBody category={category} sub={sub} machine={machine} model={model} />
           </PageFrame>
@@ -278,7 +284,7 @@ function SettingsFrame({
           <PageFrame
             ref={root}
             className={PAGE_EDGES}
-            contentClassName="max-w-[768px] gap-6 pt-2 pb-10 md:pt-6"
+            contentClassName={cn(COLUMN, "gap-6 pt-2 pb-10 md:pt-6")}
           >
             <CategoryBody category={category} sub={sub} machine={machine} model={model} />
           </PageFrame>
@@ -287,7 +293,7 @@ function SettingsFrame({
         <PageFrame
           data-slot="settings-foot"
           className="h-auto flex-none has-[>*>:empty]:hidden"
-          contentClassName="max-w-[768px] pt-0 pb-4"
+          contentClassName={cn(COLUMN, "pt-0 pb-4")}
         >
           <div ref={setFoot} />
         </PageFrame>

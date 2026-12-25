@@ -17,7 +17,15 @@
  * `SidebarMenuButton` sets its title while the label is cut). The Agent is not drawn: the row's
  * accessible name says it after the title.
  */
-import { memo, useCallback, useContext, useState, type DragEvent as ReactDragEvent } from "react";
+import {
+  createContext,
+  memo,
+  useCallback,
+  useContext,
+  useRef,
+  useState,
+  type ComponentProps,
+} from "react";
 import { AlarmClockIcon, MessageSquareDotIcon, PinIcon, SendIcon } from "kubai-icons-react/line";
 import {
   ContextMenuTrigger,
@@ -141,8 +149,23 @@ function TrailingGlyph({ glyph }: { glyph: RowGlyph | null }) {
  */
 const MARKED_ACTION = "md:right-8 pointer-coarse:right-0";
 
+/** Which rows one list has, and the same as one value (`rowSet`): a new object only for other rows. */
+export const RowsOfList = createContext<{ ids: ReadonlySet<string>; set: string } | null>(null);
+
+/**
+ * The row's place in its list's MotionList, which moves the row only as the set of rows changes, an
+ * insert or a removal; a pure reorder is GlidingRows' (it glides off the main thread). The set comes
+ * past the row, not through it: one conversation more moves every row and changes none of them.
+ * A row that has left keeps the set it was last in.
+ */
+function RowMotion({ id, ...item }: ComponentProps<typeof MotionItem> & { id: string }) {
+  const rows = useContext(RowsOfList);
+  const set = useRef(rows?.set);
+  if (rows?.ids.has(id)) set.current = rows.set;
+  return <MotionItem layoutDependency={set.current} {...item} />;
+}
+
 export const SidebarSessionRow = memo(function SidebarSessionRow({
-  layoutDependency,
   inPlace = false,
   s,
   active,
@@ -155,11 +178,6 @@ export const SidebarSessionRow = memo(function SidebarSessionRow({
   onOpen,
   acts,
 }: {
-  /**
-   * The list's set of rows (`rowSet`): the MotionList moves the row only when it changes, an
-   * insert or a removal. A pure reorder is GlidingRows' (it glides off the main thread).
-   */
-  layoutDependency?: string;
   /** The row takes a place its list already showed (gradual-rows.tsx): it is there without a fade. */
   inPlace?: boolean;
   s: SessionInfo;
@@ -229,10 +247,9 @@ export const SidebarSessionRow = memo(function SidebarSessionRow({
       {/* The row's place in the list's MotionList: it fades in where it lands, out as it
           leaves, and glides when the order changes. */}
       <RowContextMenu getItems={buildMenu} onShownChange={setMenuShown}>
-        <MotionItem
+        <RowMotion
+          id={s.sessionId}
           fadeIn={!inPlace}
-          // motion's own prop, passed through to the row's motion element.
-          {...({ layoutDependency } as object)}
           render={
             <SidebarMenuItem
               data-menu-open={menuShown || actionsMenuOpen || undefined}
@@ -283,7 +300,7 @@ export const SidebarSessionRow = memo(function SidebarSessionRow({
             onOpenChange={setActionsMenuOpen}
             {...(glyph !== null ? { className: MARKED_ACTION } : {})}
           />
-        </MotionItem>
+        </RowMotion>
       </RowContextMenu>
     </>
   );

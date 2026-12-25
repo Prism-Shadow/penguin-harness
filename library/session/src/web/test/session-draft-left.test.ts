@@ -27,7 +27,6 @@ import {
   saveDraft,
   sessionDraftKey,
   type DraftCache,
-  type SendingMark,
 } from "@prismshadow/penguin-library-session/web/chat/draft-cache";
 import {
   sendUnderWay,
@@ -130,7 +129,6 @@ describe("a message on its way out of a conversation's draft", () => {
     draft().markSending(sendingMark(sent, { body: "fix" }));
     await unmountAll();
     const newer = {
-      id: "newer",
       text: "fix it all",
       sending: sendingMark(message("2026-12-23T10:05:00.000Z", "")),
     };
@@ -169,18 +167,13 @@ describe("a message another window sent out of the same draft", () => {
     const change = { key: KEY, oldValue, newValue: localStorage.getItem(KEY) };
     window.dispatchEvent(new StorageEvent("storage", change));
   };
-  const mark = { sentAt: sent.sentAt, text: "fix", body: "fix", key: "k" };
-  /** It says which message has just left which draft. */
-  const tells = (left: { id: string; mark: SendingMark }) => {
-    const newValue = JSON.stringify({ key: KEY, ...left });
-    window.dispatchEvent(new StorageEvent("storage", { key: "penguin.sentDraft", newValue }));
-  };
+  const mark = sendingMark(sent, { body: "fix", key: "k" });
 
   it("is looked for here once it has gone, and keeps what is written there", async () => {
     saveDraft(KEY, { id: "one", text: "fix" });
     const draft = await page();
+    written({ id: "one", text: "fix", sending: mark });
     expect(draft().unanswered).toBeNull();
-    tells({ id: "one", mark });
     written({ id: "two", text: "next" });
     await waitFor(() => draft().unanswered !== null);
     expect(draft().unanswered).toEqual(mark);
@@ -189,12 +182,14 @@ describe("a message another window sent out of the same draft", () => {
     expect(stored()).toEqual({ id: "two", text: "next" });
   });
 
-  it("is nothing to this page when another draft is written here", async () => {
+  it("is nothing to this page when it was refused, or another draft is written here", async () => {
     saveDraft(KEY, { id: "one", text: "fix" });
     const draft = await page();
+    written({ id: "one", text: "fix", sending: mark });
+    written({ id: "one", text: "fix" });
     draft().onTextChange("");
     draft().onTextChange("something else");
-    tells({ id: "one", mark });
+    written({ id: "one", text: "fix", sending: mark });
     written(null);
     await new Promise((resolve) => setTimeout(resolve));
     expect(draft().unanswered).toBeNull();
@@ -206,12 +201,12 @@ describe("a draft with nothing in it but a message's mark", () => {
   const mark = sendingMark(picture, { body: "" });
 
   it("is an empty one, unless the message is still being sent", async () => {
-    saveDraft(KEY, { id: "picture", text: "", sending: mark });
+    saveDraft(KEY, { text: "", sending: mark });
     expect((await page())().unanswered).toBeNull();
     await unmountAll();
 
-    saveDraft(KEY, { id: "picture", text: "", sending: mark });
-    const { end } = sendUnderWay(picture, null);
+    saveDraft(KEY, { text: "", sending: mark });
+    const { end } = sendUnderWay(picture);
     expect((await page())().unanswered).toEqual(mark);
     end(null);
   });
