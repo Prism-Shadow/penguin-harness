@@ -221,12 +221,16 @@ function NewChannelForm({
   const [busy, setBusy] = useState(false);
   /** The channel itself is being made. The wait for its id before that can still be given up. */
   const [making, setMaking] = useState(false);
-  const left = useRef(false);
-  const leave = () => {
-    left.current = true;
-    onClose();
+  /** The press of Create that still counts: closing gives up the one that waits for its id. */
+  const press = useRef(0);
+  const guardedClose = useGuardedClose(onClose, form.scope, { locked: making });
+  const requestClose = () => {
+    if (busy && !making) {
+      press.current += 1;
+      setBusy(false);
+    }
+    guardedClose();
   };
-  const requestClose = useGuardedClose(leave, form.scope, { locked: making });
   const id = channelId.trim();
   const problem = channelIdProblem(id, taken);
   // Checked on Create (the kit's Forms pattern); after the first press, as the fields change.
@@ -246,12 +250,13 @@ function NewChannelForm({
     }
     setBusy(true);
     setFormError(null);
+    const mine = ++press.current;
     let made = id;
     try {
       if (made === "") {
         const asked = { name: name.trim(), kind: "channel" as const, taken: [...taken] };
         made = (await api.suggestSemanticId(projectId, asked)).id;
-        if (left.current) return;
+        if (mine !== press.current) return;
       }
       setMaking(true);
       const created = await api.createOrgChannel(projectId, orgId, {
@@ -264,6 +269,7 @@ function NewChannelForm({
       discardUnsaved(form.scope);
       onCreated(created);
     } catch (e) {
+      if (mine !== press.current) return;
       if (e instanceof ApiError && ID_ERROR_CODES.has(e.code)) {
         // The id made here is written in, so the sentence under the field speaks of something.
         form.patch({ channelId: made });
@@ -271,8 +277,10 @@ function NewChannelForm({
         setRefusedId(apiErrorText(e));
       } else setFormError(failureNode(e, { what: "a channel could not be created" }));
     } finally {
-      setBusy(false);
-      setMaking(false);
+      if (mine === press.current) {
+        setBusy(false);
+        setMaking(false);
+      }
     }
   };
 

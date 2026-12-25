@@ -4,7 +4,8 @@
  *
  * - Given only a name, when Create is pressed, then the id is made from it and the channel with it.
  * - Given the id takes long, when Cancel is pressed meanwhile, then the dialog closes and no
- *   channel is made, also when the id comes later.
+ *   channel is made, also when the id comes later, or while the question about the typed name stands.
+ *   Kept instead, the form can be sent again.
  * - Given somebody took the made id meanwhile, then the id stands in its field, with the reason.
  */
 import { afterEach, expect, it, vi } from "vitest";
@@ -78,6 +79,29 @@ it("can be left while the id is being made", async () => {
   if (hasButton(S.common.discard)) await click(button(S.common.discard));
   expect(onClose).toHaveBeenCalled();
   await run(() => answer(json({ id: "release_notes" })));
+  expect(net.requests.some((r) => r.path === CHANNELS)).toBe(false);
+  expect(onCreated).not.toHaveBeenCalled();
+});
+
+it("makes nothing while it asks whether to leave", async () => {
+  const answers: ((response: Response) => void)[] = [];
+  const net = stubFetch((req) =>
+    req.path === SUGGEST
+      ? new Promise((resolve) => answers.push(resolve))
+      : json({ channelId: "release_notes" }),
+  );
+  const { onClose, onCreated } = await open();
+  await click(button(S.common.create));
+  await click(button(S.common.cancel));
+  await run(() => answers[0]!(json({ id: "release_notes" })));
+  expect(net.requests.some((r) => r.path === CHANNELS)).toBe(false);
+
+  await click(button(S.common.keepEditing));
+  await click(button(S.common.create));
+  await click(button(S.common.cancel));
+  await click(button(S.common.discard));
+  await run(() => answers[1]!(json({ id: "release_notes" })));
+  expect(onClose).toHaveBeenCalledTimes(1);
   expect(net.requests.some((r) => r.path === CHANNELS)).toBe(false);
   expect(onCreated).not.toHaveBeenCalled();
 });

@@ -76,9 +76,9 @@ function EmptyDesk({ org, employee }: { org: OrganizationSummary; employee: OrgE
   }, [projectId, orgId, agentId, version]);
   return (
     <div className="h-full overflow-y-auto px-8">
-      {/* As much room over the person as under them: the tickets come in later and move nobody. */}
-      <div className="mx-auto flex min-h-full w-full max-w-md flex-col items-center">
-        <div className="flex-1" />
+      {/* The room over the person is a part of the window's: tickets come in below and move nobody. */}
+      <div className="h-1/5" />
+      <div className="mx-auto flex w-full max-w-md flex-col items-center">
         <div className="flex max-w-full flex-col items-center gap-3 py-6 text-center">
           <AgentAvatar
             id={agentId}
@@ -102,7 +102,7 @@ function EmptyDesk({ org, employee }: { org: OrganizationSummary; employee: OrgE
             </ClampedText>
           )}
         </div>
-        <div className="flex w-full flex-1 flex-col items-center gap-1 pb-6">
+        <div className="flex w-full flex-col items-center gap-1 pb-6">
           {tickets.length > 0 && (
             <GlideHighlight
               render={
