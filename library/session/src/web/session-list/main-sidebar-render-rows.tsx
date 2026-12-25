@@ -188,6 +188,10 @@ export function useMainSidebarRenderRows(scope: ReturnType<typeof useMainSidebar
           ? "[data-session-id]"
           : "[data-session-group-head] [data-sidebar=menu-button]",
       ),
+    bodyOf: (item) =>
+      item.dataset.groupKey === undefined
+        ? null
+        : item.querySelector<HTMLElement>('[data-slot="collapsible-content"]'),
     onReorder: ({ item, beside, after }) => {
       if (item.dataset.groupKey !== undefined)
         return commitGroupDrop(groupKeyOf(item), groupKeyOf(beside), after);
