@@ -2833,5 +2833,16 @@
  "Mara": "Mara",
  "The build machine is offline": "构建机器已离线",
  "Build machine": "构建机器",
- "3 files changed.": "改动了 3 个文件。"
+ "3 files changed.": "改动了 3 个文件。",
+ "Map maker": "地图生成",
+ "Turns a list of addresses into a map.": "把一组地址变成地图。",
+ "Meeting notes": "会议纪要",
+ "Writes notes with times from a recording.": "根据录音写出带时间的纪要。",
+ "Updates": "更新",
+ "Update all": "全部更新",
+ "Update {0}": "更新 {0}",
+ "Waits for the key GITHUB_TOKEN": "等待密钥 GITHUB_TOKEN",
+ "The token is": "令牌",
+ "Kept on the server and never shown again": "保存在服务器上，不会再次显示",
+ "set": "已设置"
 }
