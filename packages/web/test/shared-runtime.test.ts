@@ -2,7 +2,6 @@
 import { describe, expect, it } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import {
   addJsExtensionToDeclarations,
@@ -12,9 +11,7 @@ import {
   SHARED_RUNTIME_ENTRIES,
   sharedEntrySource,
 } from "../scripts/plugin-shared-runtime";
-
-const here = path.dirname(fileURLToPath(import.meta.url));
-const webDir = path.resolve(here, "..");
+import { BUILT_WEB } from "./helpers/built-web";
 
 describe("penguinSharedRuntime", () => {
   it("exposes all required host shared specifiers in dev importmap", () => {
@@ -84,36 +81,37 @@ describe("penguinSharedRuntime", () => {
     expect(String(webPluginIdx?.source)).toContain('./bridge.js"');
   });
 
-  it("when dist/ exists, index.html carries a W3C importmap whose chunks preserve host exports", () => {
-    const distDir = path.join(webDir, "dist");
-    const htmlPath = path.join(distDir, "index.html");
-    if (!fs.existsSync(htmlPath)) return;
-    const html = fs.readFileSync(htmlPath, "utf8");
-    const mapEl = new DOMParser()
-      .parseFromString(html, "text/html")
-      .querySelector('script[type="importmap"]');
-    expect(mapEl).not.toBeNull();
-    const parsed = JSON.parse(mapEl!.textContent ?? "") as { imports: Record<string, string> };
-    for (const entry of SHARED_RUNTIME_ENTRIES) {
-      const target = parsed.imports[entry.specifier];
-      expect(target, entry.specifier).toMatch(/^\/assets\/shared-/);
-      const diskPath = path.join(distDir, target!.replace(/^\//, ""));
-      expect(fs.existsSync(diskPath), diskPath).toBe(true);
-    }
-    const uiChunk = fs.readFileSync(
-      path.join(distDir, parsed.imports["@prismshadow/penguin-ui"]!.replace(/^\//, "")),
-      "utf8",
-    );
-    expect(uiChunk).toContain("Button");
-    expect(uiChunk).toContain("Dialog");
-    const kernelChunk = fs.readFileSync(
-      path.join(distDir, parsed.imports["@prismshadow/penguin-core/kernel"]!.replace(/^\//, "")),
-      "utf8",
-    );
-    expect(kernelChunk).toContain("Module");
-    expect(kernelChunk).toContain("Bind");
-    expect(kernelChunk).toContain("Provide");
-  });
+  it.skipIf(!BUILT_WEB.there)(
+    "the build's index.html carries a W3C importmap whose chunks preserve host exports",
+    () => {
+      const distDir = BUILT_WEB.dir;
+      const html = fs.readFileSync(path.join(distDir, "index.html"), "utf8");
+      const mapEl = new DOMParser()
+        .parseFromString(html, "text/html")
+        .querySelector('script[type="importmap"]');
+      expect(mapEl).not.toBeNull();
+      const parsed = JSON.parse(mapEl!.textContent ?? "") as { imports: Record<string, string> };
+      for (const entry of SHARED_RUNTIME_ENTRIES) {
+        const target = parsed.imports[entry.specifier];
+        expect(target, entry.specifier).toMatch(/^\/assets\/shared-/);
+        const diskPath = path.join(distDir, target!.replace(/^\//, ""));
+        expect(fs.existsSync(diskPath), diskPath).toBe(true);
+      }
+      const uiChunk = fs.readFileSync(
+        path.join(distDir, parsed.imports["@prismshadow/penguin-ui"]!.replace(/^\//, "")),
+        "utf8",
+      );
+      expect(uiChunk).toContain("Button");
+      expect(uiChunk).toContain("Dialog");
+      const kernelChunk = fs.readFileSync(
+        path.join(distDir, parsed.imports["@prismshadow/penguin-core/kernel"]!.replace(/^\//, "")),
+        "utf8",
+      );
+      expect(kernelChunk).toContain("Module");
+      expect(kernelChunk).toContain("Bind");
+      expect(kernelChunk).toContain("Provide");
+    },
+  );
 
   it("rewrites .d.ts relative specifiers via TypeScript AST without touching comments or non-relative imports", () => {
     const files: Record<string, string> = {
