@@ -24,12 +24,15 @@ import type { WebSocketUpgrade } from "./upgrade-endpoints.js";
 import { attributedProjectId } from "@prismshadow/penguin-library-http/attribution";
 import { jsonCompression } from "@prismshadow/penguin-library-http/json-compression";
 import { jsonValidators } from "@prismshadow/penguin-library-http/json-validators";
-import { bodyLimitBytes } from "@prismshadow/penguin-library-setting/attachment-limits";
+import {
+  bodyLimitBytes,
+  DEFAULT_ATTACHMENT_MAX_MB,
+  DEFAULT_ATTACHMENT_TOTAL_MB,
+} from "@prismshadow/penguin-library-setting/attachment-limits";
 import { isAgentImport, MAX_PACKAGE_BYTES } from "@prismshadow/penguin-library-agent/agent-zip";
 import { declined } from "../hmr/hono-seam.js";
 import type { AuthVerifier, UserFinder } from "@prismshadow/penguin-library-auth";
 import type { ProjectAccessProbe } from "@prismshadow/penguin-library-http/attribution";
-import type { Settings } from "@prismshadow/penguin-library-setting";
 
 /**
  * The assembled business surface: one request in, one response (or a decline) out.
@@ -107,6 +110,11 @@ export interface HttpSlots {
    * none, a failed request is recorded unattributed.
    */
   accessProbe: Slot<{}, Opaque<"ProjectAccessProbe", ProjectAccessProbe>>;
+  /**
+   * Computes the request body cap in bytes for `/api/*`. The first contribution wins; with
+   * none, falls back to the built-in default attachment budget.
+   */
+  bodyLimit: Slot<{}, Opaque<"HttpBodyLimit", () => number>>;
 }
 
 /**
@@ -124,17 +132,19 @@ export class HttpModule {
   @Use() private readonly config!: Config;
   @Use() private readonly log!: Log;
   @Use() private readonly auth!: AuthVerifier;
-  @Use() private readonly settings!: Settings;
   @Use() private readonly userFinder!: UserFinder;
   @Provide() http!: Http;
   /** Where a failed request goes (the first errorSink contribution), undefined when none. */
   private errorSink: HttpErrorSink | undefined;
   /** The access probe error attribution asks, undefined when none. */
   private accessProbe: ProjectAccessProbe | undefined;
+  /** Computes the request body cap in bytes, undefined when SettingsModule is absent. */
+  private bodyLimit: (() => number) | undefined;
   setup({ contributions }: ClassCtx) {
     this.errorSink = (contributions.errorSink ?? []).at(0)?.code as HttpErrorSink | undefined;
     this.accessProbe = (contributions.accessProbe ?? []).at(0)?.code as
       ProjectAccessProbe | undefined;
+    this.bodyLimit = (contributions.bodyLimit ?? []).at(0)?.code as (() => number) | undefined;
     const routes = [...(contributions.routes ?? [])]
       .map((c) => ({
         id: c.id,
@@ -253,7 +263,11 @@ export class HttpModule {
       // An Agent package is uploaded raw, under the package cap rather than the attachment budget.
       const size = isAgentImport(c.req.method, c.req.path)
         ? MAX_PACKAGE_BYTES
-        : bodyLimitBytes(this.settings.getAttachmentLimitsMb());
+        : (this.bodyLimit?.() ??
+          bodyLimitBytes({
+            attachmentMaxMb: DEFAULT_ATTACHMENT_MAX_MB,
+            attachmentTotalMb: DEFAULT_ATTACHMENT_TOTAL_MB,
+          }));
       if (capped === null || capped.size !== size) {
         capped = {
           size,

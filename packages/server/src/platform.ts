@@ -603,6 +603,23 @@ export class ThemesModule {}
 })
 export class PluginModulesModule {}
 
+/**
+ * Minimal real Harness core: boots with ONLY `@prismshadow/penguin-library-db` installed
+ * (before the other 20 domain libraries arrive), serving real Auth (/api/auth/claim),
+ * real HttpModule, real HMR (/api/hmr/*), and standard plugins loaded via PluginHost.
+ * Once the remaining libraries land on disk, `reassemble()` promotes in-place to PlatformModule.
+ */
+@Module({
+  children: [
+    RuntimeModule,
+    IdentityModule,
+    HttpCoreModule,
+    ApiModuleAliasModule,
+    PluginLibraryModule,
+  ],
+})
+export class CorePlatformModule {}
+
 /** The root: provides nothing and requires nothing; it exists so the groups have a scope to see each other in. */
 @Module({
   children: [
@@ -660,6 +677,8 @@ export function platformDef(
   },
   /** Nodes the previous App hands over, booted as they are in place of fresh ones (hmr/platform.ts: the Agent state). */
   inherited: ReadonlyMap<ModuleClass, object> = new Map(),
+  /** When true, boot the minimal core (`CorePlatformModule`) instead of full `PlatformModule`. */
+  coreOnly = false,
 ): ModuleDef {
   // The plugin library's reader lives in the library package's own copy of core, so the
   // three places its boot named on the server's copy (hmr/platform.ts) are named here on
@@ -692,7 +711,7 @@ export function platformDef(
   ]);
   for (const [cls, instance] of inherited) instances.set(cls, instance);
   for (const [cls, instance] of caps.replacements) instances.set(cls, instance);
-  return moduleDefOf(PlatformModule, {
+  return moduleDefOf(coreOnly ? CorePlatformModule : PlatformModule, {
     manifests: table.modules as ManifestTable,
     instances,
     extra: [...plugins],

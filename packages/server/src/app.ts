@@ -26,6 +26,8 @@ import type { HttpBindings } from "@hono/node-server";
 import { bodyLimit } from "hono/body-limit";
 import {
   bodyLimitBytes,
+  DEFAULT_ATTACHMENT_MAX_MB,
+  DEFAULT_ATTACHMENT_TOTAL_MB,
   toAttachmentLimits,
 } from "@prismshadow/penguin-library-setting/attachment-limits";
 import { isAgentImport, MAX_PACKAGE_BYTES } from "@prismshadow/penguin-library-agent/agent-zip";
@@ -495,10 +497,26 @@ export function createApp(boot: ServerBoot): Hono<AppEnv> {
       return last;
     };
   };
-  const errors = current(() => boot.tree.api<Errors>("ObservabilityModule", "Errors"));
+  const optionalCurrent = <T>(resolve: () => T): (() => T | undefined) => {
+    let last: T | undefined;
+    try {
+      last = resolve();
+    } catch {
+      // Optional in minimal core boot; resolves once the module is mounted on reassemble.
+    }
+    return () => {
+      try {
+        last = resolve();
+      } catch {
+        // The tree is mid-swap or belongs to a generation without one: the last node stands.
+      }
+      return last;
+    };
+  };
+  const errors = optionalCurrent(() => boot.tree.api<Errors>("ObservabilityModule", "Errors"));
   const log = platformLog(boot.hmr);
-  const settings = current(() => boot.tree.api<Settings>("SettingsModule", "Settings"));
-  const access = current(() => boot.tree.api<Access>("ProjectsModule", "Access"));
+  const settings = optionalCurrent(() => boot.tree.api<Settings>("SettingsModule", "Settings"));
+  const access = optionalCurrent(() => boot.tree.api<Access>("ProjectsModule", "Access"));
   const authService = current(() => boot.tree.api<Auth>("IdentityModule", "Auth"));
   // The HTTP surface's group was renamed (ApiModule → HttpCoreModule, the split into thin
   // domain modules). A generation on either side of the rename answers: the current name
@@ -551,12 +569,16 @@ export function createApp(boot: ServerBoot): Hono<AppEnv> {
   // exceptions are logged with a stack trace and collapsed to 500), and recording
   // to the DB is just a side-effect layered on top.
   app.onError((err, c) => {
-    const projectId = attributedProjectId(c, { access: access() });
-    errors().record({
-      source: "http",
-      err,
-      ...(projectId !== undefined ? { ctx: { projectId } } : {}),
-    });
+    const errRecorder = errors();
+    if (errRecorder) {
+      const acc = access();
+      const projectId = acc ? attributedProjectId(c, { access: acc }) : undefined;
+      errRecorder.record({
+        source: "http",
+        err,
+        ...(projectId !== undefined ? { ctx: { projectId } } : {}),
+      });
+    }
     return handleError(err, c);
   });
   app.notFound((c) => c.json(errorBody("not_found", "Endpoint does not exist."), 404));
@@ -636,7 +658,12 @@ export function createApp(boot: ServerBoot): Hono<AppEnv> {
     // An Agent package is uploaded raw, under the package cap rather than the attachment budget.
     const size = isAgentImport(c.req.method, c.req.path)
       ? MAX_PACKAGE_BYTES
-      : bodyLimitBytes(settings().getAttachmentLimitsMb());
+      : bodyLimitBytes(
+          settings()?.getAttachmentLimitsMb() ?? {
+            attachmentMaxMb: DEFAULT_ATTACHMENT_MAX_MB,
+            attachmentTotalMb: DEFAULT_ATTACHMENT_TOTAL_MB,
+          },
+        );
     if (capped === null || capped.size !== size) {
       capped = {
         size,

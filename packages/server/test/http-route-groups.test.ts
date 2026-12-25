@@ -101,12 +101,6 @@ function assemble(
         return token === TOKEN ? { user: USER, via: "token" } : null;
       },
     },
-    settings: {
-      getAttachmentLimitsMb: () => ({
-        attachmentMaxMb: DEFAULT_ATTACHMENT_MAX_MB,
-        attachmentTotalMb: DEFAULT_ATTACHMENT_TOTAL_MB,
-      }),
-    },
     userFinder: extra.userFinder ?? { findById: () => null },
   });
   http.setup({
@@ -285,12 +279,6 @@ describe("the HTTP core's error sink", () => {
       // The gate must pass (the admin's token): the failure this case cares about is the
       // handler's, answered with no sink contributed — not the gate's own refusal.
       auth: verifierStub({ apiTokens: [TOKEN], cookies: [] }),
-      settings: {
-        getAttachmentLimitsMb: () => ({
-          attachmentMaxMb: DEFAULT_ATTACHMENT_MAX_MB,
-          attachmentTotalMb: DEFAULT_ATTACHMENT_TOTAL_MB,
-        }),
-      },
       userFinder: { findById: () => null },
     });
     http.setup({
@@ -384,16 +372,21 @@ describe("the health route", () => {
       config: { trustProxy: false },
       log: { line: () => {} },
       auth: verifierStub({ apiTokens: [], cookies: [] }),
-      settings: {
-        getAttachmentLimitsMb: () => {
-          throw new Error("the settings store is broken");
-        },
-      },
       userFinder: { findById: () => null },
     });
     http.setup({
       contributions: {
         routes: [group({ id: "health", prefix: "/api/health", auth: "none", order: 4, only: "/" })],
+        bodyLimit: [
+          {
+            id: "test.bodyLimit",
+            from: "test",
+            data: {},
+            code: () => {
+              throw new Error("the settings store is broken");
+            },
+          },
+        ],
       },
     } as unknown as ClassCtx);
 

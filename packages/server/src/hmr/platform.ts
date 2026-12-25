@@ -143,6 +143,8 @@ export const APP_PLUGINS_DIR = "app-plugins";
 export interface AppPluginsRoot {
   readonly dir: string;
   readonly required: readonly string[];
+  /** When true, allow booting `CorePlatformModule` if only `@prismshadow/penguin-library-db` is installed yet. */
+  readonly allowCoreBoot?: boolean;
 }
 
 /** Resource holding the host installation's `app-plugins/` directory and expected names, pinned by `app.ts`. */
@@ -590,9 +592,13 @@ async function createInner(
   // Required app-root plugins load through the ordinary plugin loader from one trusted root:
   // pushed generation if it shipped `app-plugins/`, else the installed directory pinned by `app.ts`.
   const appHost = new PluginHost();
+  let coreOnly = false;
   if (caps !== null) {
     const pinned = ctx.resources.claim<AppPluginsRoot | string>(APP_PLUGINS_DIR_RESOURCE_ID);
     const installedDir = typeof pinned === "string" ? pinned : pinned?.dir;
+    const allowCoreBoot =
+      (typeof pinned !== "string" && pinned?.allowCoreBoot === true) ||
+      process.env.PENGUIN_ALLOW_CORE_BOOT === "1";
     const requiredAppPlugins =
       typeof __PENGUIN_REQUIRED_APP_PLUGINS__ !== "undefined"
         ? __PENGUIN_REQUIRED_APP_PLUGINS__
@@ -612,7 +618,17 @@ async function createInner(
       selectedDir !== undefined
         ? [{ file: path.join(selectedDir, "package.json"), builtin: true, flat: true }]
         : [];
-    const loadedApp = await loadPluginSpecifiers(requiredAppPlugins, appBases, {
+    const presentSpecifiers =
+      allowCoreBoot && selectedDir !== undefined
+        ? requiredAppPlugins.filter((name) =>
+            fs.existsSync(path.join(selectedDir, ...name.split("/"), "package.json")),
+          )
+        : requiredAppPlugins;
+    coreOnly = allowCoreBoot && presentSpecifiers.length < requiredAppPlugins.length;
+    const toLoad = coreOnly
+      ? presentSpecifiers.filter((n) => n === "@prismshadow/penguin-library-db")
+      : requiredAppPlugins;
+    const loadedApp = await loadPluginSpecifiers(toLoad, appBases, {
       assetsDir,
       strict: true,
     });
@@ -702,6 +718,7 @@ async function createInner(
           // The predecessor's state boots in place of a fresh AgentState node: this App's
           // SessionManager is built over it, running Tasks and all.
           takenOver ? new Map([[AgentStateStore, handed.state]]) : new Map(),
+          coreOnly,
         ),
         {
           ifaces: plugins.ifaces(appHost.ifaces(ifaceTable as unknown as IfaceTable)),
@@ -711,7 +728,9 @@ async function createInner(
       ),
     ));
     business = tree;
-    terminals = tree.api<TerminalManager>("TerminalModule", "terminals");
+    terminals = coreOnly
+      ? new TerminalManager(ctx.resources, { assets: () => null })
+      : tree.api<TerminalManager>("TerminalModule", "terminals");
   }
   // THE APP-WIDE STARTUP, once the whole tree is up: every domain and every dynamic plugin
   // module registered its first pass on the slot while the tree was created; the boot runs
@@ -732,7 +751,15 @@ async function createInner(
     if (disabled) console.error(`[platform] plugin '${specifier}' ${what}`);
     else console.log(`[platform] plugin '${specifier}' ${what}`);
   }
-  const errors = business?.api<Errors>("ObservabilityModule", "Errors") ?? null;
+  const tryApi = <T>(mod: string, alias: string): T | null => {
+    if (business === null) return null;
+    try {
+      return business.api<T>(mod, alias);
+    } catch {
+      return null;
+    }
+  };
+  const errors = tryApi<Errors>("ObservabilityModule", "Errors");
   for (const { specifier, disabled, reason } of unsatisfied) {
     errors?.record({
       source: "plugin",
@@ -745,12 +772,12 @@ async function createInner(
   }
   // Ordinary code over this App's own auth: the same object the business routes
   // authenticate with. A bare kernel has none — terminals stay fail-closed.
-  const auth = business?.api<Auth>("IdentityModule", "Auth") ?? null;
+  const auth = tryApi<Auth>("IdentityModule", "Auth");
   const identity = identityFrom(auth);
-  const manager = business?.api<SessionManager>("SessionRuntimeModule", "Sessions") ?? null;
+  const manager = tryApi<SessionManager>("SessionRuntimeModule", "Sessions");
   // A pty on a machine, served through this server's own stream (machines/terminal-relay.ts).
   // A bare kernel reaches no machines and serves only its own ptys.
-  const remote = business?.api<RemoteTerminals>("TerminalRelay", "TerminalRelay") ?? null;
+  const remote = tryApi<RemoteTerminals>("TerminalRelay", "TerminalRelay");
   // The runtime's one mid-request need of the CURRENT App is a hook installed over a
   // claimed capability — overwrite-only across swaps, so a dead generation's hook is
   // replaced and never removed: "is this session busy" for the channel sweep.
@@ -849,7 +876,7 @@ async function createInner(
   ctx.resources.register(PLUGINS_RESOURCE_ID, plugins);
   if (push !== null) push.unsatisfied = [...unsatisfied];
   // Hot-update $PENGUIN_HOME/docs for the active plugin set of this generation (non-blocking).
-  const docsSync = business?.api<DocsSync>("DocsModule", "docsSync") ?? null;
+  const docsSync = tryApi<DocsSync>("DocsModule", "docsSync");
   if (docsSync !== null) {
     void docsSync.sync().catch((err) => {
       console.warn(`[docs] sync failed: ${err instanceof Error ? err.message : String(err)}`);
@@ -871,7 +898,7 @@ async function createInner(
       // kernel's own ptys, and the two parking modules' state in the form the first
       // platforms parked it — so a rollback to any of them keeps terminals and confinement.
       const terminalIds =
-        business === null
+        business === null || coreOnly
           ? terminals.handleIds()
           : (parkedSelf(modules, "TerminalModule")?.terminals as string[] | undefined);
       const sandbox = parkedSelf(modules, "SandboxModule")?.settings;

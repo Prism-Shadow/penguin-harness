@@ -237,7 +237,12 @@ class PenguinProduct {
   }
 
   private applyPersistedProxy(): void {
-    const settings = this.deps!.tree.api<Settings>("SettingsModule", "Settings");
+    let settings: Settings;
+    try {
+      settings = this.deps!.tree.api<Settings>("SettingsModule", "Settings");
+    } catch {
+      return;
+    }
     applyProxySettings({
       proxyForApp: settings.getProxyForApp(),
       proxyUrl: settings.getProxyUrl(),
