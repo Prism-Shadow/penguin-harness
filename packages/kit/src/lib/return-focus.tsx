@@ -1,5 +1,6 @@
 import * as React from "react"
 import type { Dialog } from "@base-ui/react/dialog"
+import { firstLateControl } from "./focus"
 import { useMenuLeft, usePageLeft } from "./page-overlays"
 
 // Plain comments in this file: a doc comment would go into the kit's declarations, which have a limit.
@@ -297,10 +298,13 @@ function useFieldReturnFocus() {
 // has it. Back with its page, it remembers what had the focus before it, and gives it back as it closes.
 // One of no page, such as the question about unsaved words, gives nothing back to a page that was left.
 //
+// `late` is for a window that opens where the kit says: what arrives in it later has the focus then.
+//
 // `render` and `finalFocus` are the popup's.
 function useReturnFocus(
   popup: React.RefObject<HTMLElement | null>,
-  initial?: Dialog.Popup.Props["initialFocus"]
+  initial?: Dialog.Popup.Props["initialFocus"],
+  late = false
 ) {
   const before = React.useRef<Stand | null>(null)
   const isPageLeft = usePageLeft()
@@ -318,7 +322,7 @@ function useReturnFocus(
   }, [popup, isPageLeft])
   return {
     render: (props: React.ComponentProps<"div">, state: { open: boolean }) => (
-      <WindowPopup {...props} open={state.open} {...{ popup, before, giveBack, initial }} />
+      <WindowPopup {...props} open={state.open} {...{ popup, before, giveBack, initial, late }} />
     ),
     // As the popup leaves the page, for what has left since the above.
     finalFocus: () => {
@@ -452,12 +456,50 @@ function goalOf(own: Dialog.Popup.Props["finalFocus"], by: Parameters<FocusRule>
   return (own instanceof Object ? own.current : own) ?? true
 }
 
+// A window whose content arrives after it has opened has the focus itself until then. It hands it to the
+// first control that comes, once, and only while the person has done nothing: a press or a key says that
+// they are reading or on their way. It ends as the window starts to close.
+function handOnLate(el: HTMLElement, done: () => void) {
+  const look = () => {
+    if (document.activeElement !== el) return
+    const first = firstLateControl(el)
+    first?.focus({ preventScroll: true })
+    if (!first || document.activeElement !== first) return
+    // Enter may still be held from the button that opened the window.
+    dropHeldKey()
+    stop()
+  }
+  const act = (event: Event) => {
+    // The repeat of a held key is what opened the window, no new act.
+    if (!(event as KeyboardEvent).repeat) stop()
+  }
+  // The content may have come while the window's page was away: it is looked at as the focus returns.
+  const back = (event: Event) => {
+    if (event.target === el) look()
+  }
+  const arrivals = new MutationObserver(look)
+  const end = () => {
+    arrivals.disconnect()
+    el.removeEventListener("focusin", back)
+    for (const type of ["pointerdown", "keydown"]) document.removeEventListener(type, act, true)
+  }
+  const stop = () => {
+    end()
+    done()
+  }
+  arrivals.observe(el, { childList: true, subtree: true, attributes: true, attributeFilter: ["disabled", "hidden", "inert"] })
+  el.addEventListener("focusin", back)
+  for (const type of ["pointerdown", "keydown"]) document.addEventListener(type, act, true)
+  return end
+}
+
 function WindowPopup({
   open,
   popup,
   before,
   giveBack,
   initial,
+  late,
   ...props
 }: React.ComponentProps<"div"> & {
   open: boolean
@@ -465,6 +507,7 @@ function WindowPopup({
   before: React.RefObject<Stand | null>
   giveBack: () => void
   initial: Dialog.Popup.Props["initialFocus"]
+  late: boolean
 }) {
   // Runs before React gives a field its `autoFocus`; a layout effect runs after.
   React.useInsertionEffect(() => {
@@ -482,6 +525,12 @@ function WindowPopup({
   })
   // Once per opening: these effects also run as the window comes back with its page, to its own caret.
   const wasOpen = React.useRef(false)
+  const waits = React.useRef(false)
+  React.useLayoutEffect(() => {
+    if (open && !wasOpen.current) waits.current = late
+    if (!open || !waits.current || !popup.current) return
+    return handOnLate(popup.current, () => void (waits.current = false))
+  }, [open, late, popup])
   React.useLayoutEffect(() => {
     const el = popup.current
     const opens = open && !wasOpen.current

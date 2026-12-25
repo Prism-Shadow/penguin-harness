@@ -21,17 +21,15 @@ const mark = (slot: string, ...classes: (string | undefined)[]) => ({
  */
 function CornerMark({
   corner = "top-end",
-  size = "default",
   on = "box",
   className,
   ...props
-}: React.ComponentProps<"span"> & { corner?: "top-end" | "bottom-end"; size?: "default" | "sm" | "lg"; on?: "box" | "row" }) {
+}: React.ComponentProps<"span"> & { corner?: "top-end" | "bottom-end"; on?: "box" | "row" }) {
   return (
     <span
       {...mark(
         "corner-mark",
-        "flex bg-background p-px",
-        size === "sm" ? "[&>svg]:size-2" : size === "lg" ? "p-0 [&>svg]:size-4" : "[&>svg]:size-2.75",
+        "flex bg-background p-px [&>svg]:size-2.75",
         on === "row" ? IN_ROW : corner === "bottom-end" ? "end-0 bottom-0" : "end-0 top-0",
         className
       )}

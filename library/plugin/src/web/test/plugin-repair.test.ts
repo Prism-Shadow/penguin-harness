@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 /**
  * "Fix with AI" on a plugin the running build cannot fully run (library/plugin/src/web/plugin-repair.tsx).
  *
@@ -6,11 +7,11 @@
  * - The draft the bridge writes from it is a composed one — in the composer, never sent.
  * - No Agent to hand it to means no chat.
  * - A machine's install is repaired on that machine, by one of its Agents.
- * - The row offers the button only where the build cannot fully run the plugin and someone
- *   wired it; it says "disabled on this build" and shows the reason.
+ * - The row says "disabled on this build" with the reason; the detail offers the repair, only where
+ *   the build cannot fully run the plugin and someone wired it.
  */
-import { createElement, type FunctionComponent } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
+import { createElement } from "react";
+import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { AgentSummary } from "@prismshadow/penguin-server/api";
 import {
@@ -18,11 +19,14 @@ import {
   buildAiDraft,
 } from "@prismshadow/penguin-library-agent/web/ai-create/ai-bridge";
 import { repairChatRequest } from "@prismshadow/penguin-library-plugin/web/plugin-repair";
-import { PluginCard } from "@prismshadow/penguin-library-plugin/web/plugin-card";
+import {
+  PluginCard,
+  type PluginCardProps,
+} from "@prismshadow/penguin-library-plugin/web/plugin-card";
 import type { ModulePart } from "@prismshadow/penguin-library-plugin/web/plugin-groups";
 import { moduleStatus } from "@prismshadow/penguin-library-plugin/web/plugin-status";
 import { setActiveStrings, zh, en, LocaleProvider } from "@prismshadow/penguin-web/internal";
-import { stubLocalStorage } from "@prismshadow/penguin-web/test-helpers/storage";
+import { mount, unmountAll } from "@prismshadow/penguin-web/test-helpers/dom";
 
 const agent = (agentId: string) => ({ agentId }) as AgentSummary;
 const UNMET = {
@@ -88,12 +92,16 @@ describe("the chat a plugin repair opens", () => {
 
 describe("the row of a plugin the build cannot fully run", () => {
   beforeEach(() => {
-    stubLocalStorage().setItem("penguin.lang", "en");
+    localStorage.setItem("penguin.lang", "en");
+    setActiveStrings(en);
+  });
+  afterEach(async () => {
+    await unmountAll();
+    localStorage.clear();
   });
 
-  const inLocale = <P extends object>(child: FunctionComponent<P>, props: P) =>
-    renderToStaticMarkup(createElement(LocaleProvider, null, createElement(child, props)));
-  const row = (over: Partial<ModulePart> & { onRepair?: (() => void) | null }) => {
+  /** The row and its open detail, as their markup. */
+  const row = async (over: Partial<ModulePart> & { onRepair?: (() => void) | null }) => {
     const { onRepair = () => undefined, ...part } = over;
     const module: ModulePart = {
       specifier: "@acme/unmet",
@@ -103,12 +111,12 @@ describe("the row of a plugin the build cannot fully run", () => {
       shipped: false,
       ...part,
     };
-    return inLocale(PluginCard, {
+    const props: PluginCardProps = {
+      detailOpen: true,
       row: { key: "module:@acme/unmet", name: "@acme/unmet", category: "other", module },
       status: moduleStatus(module.state),
       usage: null,
       categoryTitle: "Other",
-      showCategory: true,
       targets: [],
       installed: new Map(),
       canQuickStart: false,
@@ -123,28 +131,41 @@ describe("the row of a plugin the build cannot fully run", () => {
       onModuleApply: () => undefined,
       onMcpChanged: () => undefined,
       onRepair,
-    });
+    };
+    await unmountAll();
+    await mount(
+      createElement(
+        LocaleProvider,
+        null,
+        createElement(MemoryRouter, null, createElement(PluginCard, props)),
+      ),
+    );
+    const detail = document.querySelector('[role="dialog"]')!.outerHTML;
+    return { detail, row: document.querySelector("[data-plugin]")!.outerHTML };
   };
   const repairButton = `aria-label="${en.plugins.repair} @acme/unmet"`;
 
-  it("says it is disabled on this build, why, and offers the repair", () => {
-    const html = row({});
-    expect(html).toContain(en.plugins.status.incompatible);
-    // The reason in words on the row; the loader's own text is the detail's disclosure.
-    expect(html).toContain("which this build does not have");
-    expect(html).toContain(repairButton);
+  it("says it is disabled on this build and why, and its detail offers the repair", async () => {
+    const shown = await row({});
+    expect(shown.row).toContain(en.plugins.status.incompatible);
+    // The reason in words; the loader's own text is the detail's disclosure.
+    expect(shown.row).toContain("which this build does not have");
+    expect(shown.detail).toContain("which this build does not have");
+    expect(shown.detail).toContain(repairButton);
+    // It is there, though it cannot run: nothing offers to install it again.
+    expect(shown.detail).not.toContain(`aria-label="${en.skills.install} @acme/unmet"`);
   });
 
-  it("a running row that lost a contribution says so and offers the same repair", () => {
-    const html = row({ state: "active", unsatisfied: "contributes to 'nowhere.slot'" });
-    expect(html).toContain(en.plugins.status.installed);
-    expect(html).toContain("Part of it is not in use on this build");
-    expect(html).toContain(repairButton);
+  it("a running row that lost a contribution says so and offers the same repair", async () => {
+    const shown = await row({ state: "active", unsatisfied: "contributes to 'nowhere.slot'" });
+    expect(shown.row).toContain(en.plugins.market.cannotRunHere);
+    expect(shown.detail).toContain("Part of it is not in use on this build");
+    expect(shown.detail).toContain(repairButton);
   });
 
-  it("offers no repair to someone who may not change plugins, nor on a row that runs whole", () => {
-    expect(row({ onRepair: null })).not.toContain(repairButton);
-    const healthy = row({ state: "active", unsatisfied: undefined });
-    expect(healthy).not.toContain(repairButton);
+  it("offers no repair to someone who may not change plugins, nor for one that runs whole", async () => {
+    expect((await row({ onRepair: null })).detail).not.toContain(repairButton);
+    const healthy = await row({ state: "active", unsatisfied: undefined });
+    expect(healthy.detail).not.toContain(repairButton);
   });
 });

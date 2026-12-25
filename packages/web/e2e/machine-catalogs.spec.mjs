@@ -297,9 +297,8 @@ test("the market writes a machine's server modules into this server's Project ta
   const only = page.locator('[data-plugin="office-only"]');
   await expect(only).toContainText("Office");
   await only.locator("[data-store-open]").click();
-  await page
-    .getByRole("button", { name: "Uninstall from server · office-only", exact: true })
-    .click();
+  await page.getByRole("button", { name: "More actions for office-only", exact: true }).click();
+  await page.getByRole("menuitem", { name: /^Uninstall from server/ }).click();
   const confirm = page.getByRole("dialog", {
     name: "Uninstall office-only from the server",
     exact: true,

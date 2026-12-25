@@ -23,6 +23,7 @@
 @source inline("*:min-h-0");
 @source inline("*:min-w-0");
 @source inline("*:w-full");
+@source inline("-bottom-1");
 @source inline("-bottom-12");
 @source inline("-bottom-px");
 @source inline("-left-12");
@@ -33,6 +34,7 @@
 @source inline("-mt-2.75");
 @source inline("-mt-4");
 @source inline("-mx-1");
+@source inline("-right-0.5");
 @source inline("-right-12");
 @source inline("-rotate-90");
 @source inline("-space-x-1.5");
@@ -108,7 +110,6 @@
 @source inline("[&>svg]:mx-auto");
 @source inline("[&>svg]:pointer-events-none");
 @source inline("[&>svg]:shrink-0");
-@source inline("[&>svg]:size-2");
 @source inline("[&>svg]:size-2.75");
 @source inline("[&>svg]:size-3");
 @source inline("[&>svg]:size-3.5");

@@ -22,7 +22,7 @@ describe("corner marks", () => {
   })
 
   it("sit in the corner that is asked for", () => {
-    expect(renderToStaticMarkup(<CornerMark corner="bottom-start" />)).toMatch(/start-0 bottom-0/)
+    expect(renderToStaticMarkup(<CornerMark corner="bottom-end" />)).toMatch(/end-0 bottom-0/)
   })
 })
 

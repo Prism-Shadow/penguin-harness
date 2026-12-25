@@ -6,7 +6,7 @@ Import from `@prismshadow/penguin-kit`: `CornerMark`, `CornerCount`, `CornerDot`
 
 ## Props
 
-- **CornerMark** `corner?: "bottom-end" | "bottom-start" | "top-end" | "top-start"`, `size?: "default" | "lg" | "sm"`, `on?: "box" | "row"`
+- **CornerMark** `corner?: "bottom-end" | "top-end"`, `on?: "box" | "row"`
 - **CornerCount** `count: number`, `max?: number`, `tone?: "attention" | "neutral"`
 - **CornerDot** `tone?: "attention" | "neutral"`, `on?: "icon" | "row"`
 
