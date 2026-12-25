@@ -78,7 +78,7 @@ Table
 └── TableFooter
 ```
 
-Row rules are drawn inside the cells, so a hover or selected fill never breaks the line. A `border-*` class on a `TableRow` doesn’t change the rule. To remove a row’s rule, add `*:shadow-none` to the row.
+Row rules are drawn inside the cells, so a hover or selected fill never breaks the line. A `border-*` class on a `TableRow` doesn’t change the rule. When the next row belongs to a row, such as a warning about it, set `joined` on it: no rule stands between the two.
 
 A `Button` in a `TableHead`, such as a sort control, takes the header’s font size and weight.
 

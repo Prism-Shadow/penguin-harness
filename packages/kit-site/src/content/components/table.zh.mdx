@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:8b643b2bbcd0 */}
+{/* en: sha256:5efbde7887b7 */}
 
 
 <ComponentPreview
@@ -81,7 +81,7 @@ Table
 └── TableFooter
 ```
 
-行的分隔线画在单元格里，所以悬停或选中的底色不会把线打断。给 `TableRow` 加 `border-*` class 不会改变分隔线。要去掉某一行的分隔线，给这一行加 `*:shadow-none`。
+行的分隔线画在单元格里，所以悬停或选中的底色不会把线打断。给 `TableRow` 加 `border-*` class 不会改变分隔线。下一行属于这一行时（例如关于它的一条警告），给这一行设置 `joined`，两行之间就没有分隔线。
 
 `TableHead` 里的 `Button`（比如排序按钮）沿用表头的字号和字重。
 

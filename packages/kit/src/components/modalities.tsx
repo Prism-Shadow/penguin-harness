@@ -46,7 +46,6 @@ function Modalities({
   ...props
 }: Omit<React.ComponentProps<"span">, "children"> & {
   kinds: readonly Modality[]
-  /** The names stand beside the tiles in words. */
   named?: boolean
 }) {
   const names = useModalityNames(kinds)

@@ -20,6 +20,7 @@
 @source inline("*:focus-visible:z-10");
 @source inline("*:min-h-0");
 @source inline("*:min-w-0");
+@source inline("*:shadow-none");
 @source inline("*:w-full");
 @source inline("-bottom-1");
 @source inline("-bottom-12");

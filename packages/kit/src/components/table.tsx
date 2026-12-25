@@ -72,15 +72,17 @@ function TableRow(p: React.ComponentProps<"tr"> & {
   drop?: "before" | "after" | undefined
   /** The row in the hand: how far it has followed the pointer, in px. It stands above the others. */
   dragBy?: number | undefined
+  /** The next row belongs to it: no rule between them. */
+  joined?: boolean
 }) {
-  const { className, drop, dragBy, style, ...props } = p
+  const { className, joined, drop, dragBy, style, ...props } = p
   const dragging = dragBy !== undefined
   return (
     <tr
       data-slot="table-row"
       data-drop={drop}
       data-dragging={dragging || undefined}
-      className={cn("pk-table-row has-aria-expanded:bg-muted/50", dragging && "relative z-raised", className)}
+      className={cn("pk-table-row has-aria-expanded:bg-muted/50", dragging && "relative z-raised", joined && "*:shadow-none", className)}
       style={dragging ? { ...style, transform: `translateY(${dragBy}px)` } : style}
       {...props}
     />
