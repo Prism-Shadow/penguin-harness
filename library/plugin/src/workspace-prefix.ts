@@ -12,6 +12,11 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
 
+/** `<root>/plugins`: the npm prefix this deployment installs plugins into. */
+export function pluginsPrefix(root: string): string {
+  return path.join(root, "plugins");
+}
+
 /** The workspace prefix's manifest for a program started from `entry`, or null when there is none. */
 export function workspacePrefixManifest(entry: string): string | null {
   if (path.resolve(entry).split(path.sep).includes("node_modules")) return null;

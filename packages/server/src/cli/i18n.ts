@@ -65,11 +65,12 @@ import {
   costEn,
   costZh,
 } from "@prismshadow/penguin-library-observability/cli/cost.messages";
-import { type PluginText, pluginEn, pluginZh } from "@prismshadow/penguin-library-plugin/cli";
 import { type OrgText, orgEn, orgZh } from "@prismshadow/penguin-library-organization/cli";
 
 import type { CliCommandMessages } from "@prismshadow/penguin-core/cli";
 import {
+  pluginEn,
+  pluginZh,
   serveEn,
   serveZh,
   updateEn,
@@ -78,6 +79,7 @@ import {
   versionZh,
   type ClientText,
   type InstallerSource,
+  type PluginText,
   type ServeText,
   type UpdateText,
   type VersionText,

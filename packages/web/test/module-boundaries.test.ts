@@ -49,6 +49,20 @@ const LIBRARY_ROOTS: Readonly<Record<string, string>> = (() => {
   return roots;
 })();
 
+/** WebUI delivery plugins (`plugins/webui/<name>/src/web/`) compiled into the Web App. */
+const WEBUI_ROOTS: Readonly<Record<string, string>> = (() => {
+  const webui = join(REPO_ROOT, "plugins", "webui");
+  if (!existsSync(webui)) return {};
+  const roots: Record<string, string> = {};
+  for (const entry of readdirSync(webui, { withFileTypes: true })) {
+    const web = join(webui, entry.name, "src", "web");
+    if (entry.isDirectory() && existsSync(web) && statSync(web).isDirectory()) {
+      roots[entry.name] = web;
+    }
+  }
+  return roots;
+})();
+
 /** Every `.ts`/`.tsx` under `dir`, as POSIX paths relative to it. */
 function sourceFiles(dir: string, rel = ""): string[] {
   const out: string[] = [];
@@ -249,9 +263,8 @@ function scanSrc(): Scan {
 /** The prefix that names a library web half's file in the findings, unambiguous against `src/`'s. */
 const libraryPrefix = (domain: string) => `library/${domain}/src/web/`;
 
-/** Applies the module rules to a library web half; its findings carry the {@link libraryPrefix}. */
-function scanLibrary(domain: string): Scan {
-  const root = LIBRARY_ROOTS[domain]!;
+/** Applies the module rules to an external web half; its findings carry `prefix`. */
+function scanExternalWeb(root: string, prefix: string): Scan {
   const isFile = (rel: string): boolean => {
     try {
       return statSync(join(root, rel)).isFile();
@@ -268,11 +281,15 @@ function scanLibrary(domain: string): Scan {
     isFile,
     libraryRules(root),
   );
-  const prefix = libraryPrefix(domain);
   return {
     violations: result.violations.map((line) => prefix + line),
     unresolved: result.unresolved.map((line) => prefix + line),
   };
+}
+
+/** Applies the module rules to a library web half; its findings carry the {@link libraryPrefix}. */
+function scanLibrary(domain: string): Scan {
+  return scanExternalWeb(LIBRARY_ROOTS[domain]!, libraryPrefix(domain));
 }
 
 function baseline(): string[] {
@@ -386,9 +403,13 @@ describe("module boundaries in packages/web/src and the library web halves", () 
   const actual = (() => {
     const src = scanSrc();
     const libraries = Object.keys(LIBRARY_ROOTS).map(scanLibrary);
+    const webui = Object.entries(WEBUI_ROOTS).map(([name, root]) =>
+      scanExternalWeb(root, `plugins/webui/${name}/src/web/`),
+    );
+    const all = [...libraries, ...webui];
     return {
-      violations: [...src.violations, ...libraries.flatMap((s) => s.violations)].sort(),
-      unresolved: [...src.unresolved, ...libraries.flatMap((s) => s.unresolved)].sort(),
+      violations: [...src.violations, ...all.flatMap((s) => s.violations)].sort(),
+      unresolved: [...src.unresolved, ...all.flatMap((s) => s.unresolved)].sort(),
     };
   })();
   const recorded = baseline();
@@ -402,7 +423,6 @@ describe("module boundaries in packages/web/src and the library web halves", () 
       "model",
       "observability",
       "organization",
-      "plugin",
       "project",
       "sandbox",
       "session",
@@ -412,6 +432,7 @@ describe("module boundaries in packages/web/src and the library web halves", () 
       "workbench",
       "workspace",
     ]);
+    expect(Object.keys(WEBUI_ROOTS).sort()).toEqual(["plugin"]);
   });
 
   it("resolves every relative import", () => {

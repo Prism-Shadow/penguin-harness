@@ -2,6 +2,8 @@
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
     "paths": {
+      "@penguinharness/plugin-webui": ["../../plugins/webui/plugin/src/index.ts"],
+      "@penguinharness/plugin-webui/*": ["../../plugins/webui/plugin/src/*"],
       "@prismshadow/penguin-hmr": ["../../packages/hmr/src/index.ts"],
       "@prismshadow/penguin-hmr/*": ["../../packages/hmr/src/*"],
       "@prismshadow/penguin-library-agent": ["../../library/agent/src/index.ts"],
@@ -39,6 +41,7 @@
       "@prismshadow/penguin-library-setting": ["../../library/setting/src/index.ts"],
       "@prismshadow/penguin-library-setting/*": ["../../library/setting/src/*"],
       "@prismshadow/penguin-library-terminal/*": ["../../library/terminal/src/*"],
+      "@prismshadow/penguin-library-toolchain/*": ["../../library/toolchain/src/*"],
       "@prismshadow/penguin-library-trace": ["../../library/trace/src/index.ts"],
       "@prismshadow/penguin-library-trace/*": ["../../library/trace/src/*"],
       "@prismshadow/penguin-library-workbench": ["../../library/workbench/src/index.ts"],

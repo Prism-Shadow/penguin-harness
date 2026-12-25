@@ -212,6 +212,14 @@ export default defineConfig({
         replacement: fileURLToPath(new URL("../../library/plugin/src", import.meta.url)),
       },
       {
+        find: "@penguinharness/plugin-webui",
+        replacement: fileURLToPath(new URL("../../plugins/webui/plugin/src", import.meta.url)),
+      },
+      {
+        find: "@prismshadow/penguin-library-toolchain",
+        replacement: fileURLToPath(new URL("../../library/toolchain/src", import.meta.url)),
+      },
+      {
         find: "@prismshadow/penguin-library-project",
         replacement: fileURLToPath(new URL("../../library/project/src", import.meta.url)),
       },

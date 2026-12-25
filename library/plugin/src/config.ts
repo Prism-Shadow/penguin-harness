@@ -48,7 +48,15 @@ import { maskApiKey } from "@prismshadow/penguin-library-http/mask";
 import { pluginHostFrom, pluginPackageDisplayOf, pluginPackageOf, pluginTitleOf } from "./host.js";
 import type { PluginPackageDisplay } from "./host.js";
 import { iconRef } from "@prismshadow/penguin-library-http/icon-response";
-import { addedRowsOf, cellFits, isRecord, resolveTable, ROW_ID, TABLE_ADDED, TABLE_ORDER } from "./config-table.js";
+import {
+  addedRowsOf,
+  cellFits,
+  isRecord,
+  resolveTable,
+  ROW_ID,
+  TABLE_ADDED,
+  TABLE_ORDER,
+} from "./config-table.js";
 export { isRecord, resolveTable, TABLE_ADDED, TABLE_ORDER };
 
 export type { PluginConfigField, PluginConfigNotice, PluginConfiguration } from "./types.js";

@@ -4,11 +4,8 @@ import {
   isRowCompatible,
   rowCompatible,
   type PluginRow,
-} from "@prismshadow/penguin-library-plugin/web";
-import {
-  marketRows,
-  type MachineMarketData,
-} from "@prismshadow/penguin-library-plugin/web/market-rows";
+} from "@penguinharness/plugin-webui/web";
+import { marketRows, type MachineMarketData } from "@penguinharness/plugin-webui/web/market-rows";
 import { matchLivePage } from "../src/web-app/match-live-page";
 import type { WebAppPage } from "../src/web-app/page-table";
 

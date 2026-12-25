@@ -1308,3 +1308,64 @@ export interface PluginConfigActionResponse {
   /** The groups as they stand after it ran: a setup that worked changes what the page says. */
   plugins: PluginConfigEntry[];
 }
+
+/** One plugin a Project lists (GET /api/projects/:projectId/plugins/installed). */
+export interface InstalledPlugin {
+  /** The package specifier as written in the file. */
+  specifier: string;
+  /** Whether the running process holds this package — its modules are in the tree. */
+  active: boolean;
+  /** Where the package came from: shipped with the build rather than fetched from npm. */
+  builtin: boolean;
+  /** Module names the package declares it adds. */
+  modules: string[];
+  /** Node names the package declares it stands in for. */
+  replaces: string[];
+  /** The prefix resolves this name through a link `penguin plugin link` parked. */
+  linked?: true;
+  /** The author directory the link points at (when `linked`). */
+  linkPath?: string;
+  /** Why the package is not running (only reported when `here`). */
+  error?: string;
+  /** Present when this build cannot fully run the package (only reported when `here`). */
+  unsatisfied?: Pick<UnsatisfiedPlugin, "disabled" | "reason">;
+  /** Listed in the shared `[plugins]` table: every machine runs it. */
+  everywhere: boolean;
+  /** The machines whose own `[plugins.<machineId>]` table lists it, by machine id. */
+  machines: string[];
+  /** Whether THIS server is asked to run it — shared, or listed for this server's own id. */
+  here: boolean;
+}
+
+/** What an install put on this server (POST …/plugins/installed and …/installed/archive). */
+export interface PluginInstallOutcome {
+  /** The package name npm installed — for a link, the name its package.json carries. */
+  name: string;
+  version: string | null;
+  /** It carries skills, a hook package or MCP servers: the library lists it, and nothing loads it. */
+  library: boolean;
+  /** It carries server modules: the Project's list loads it. */
+  modules: boolean;
+  /** The zip held the version already installed: nothing was installed. */
+  unchanged?: boolean;
+  /** Where the package came from, for an install by name or link. */
+  from?: "registry" | "link" | "channel" | "offline";
+}
+
+export interface InstalledPluginsResponse {
+  plugins: InstalledPlugin[];
+  /** After an install: what landed on this server. */
+  installed?: PluginInstallOutcome;
+  /** After an install: the App was still re-assembling when the answer stopped waiting. */
+  loading?: true;
+  /** Specifiers this build ships (installable without a download). */
+  shipped: string[];
+  /** The file the list lives in, named for the page that explains where to edit it by hand. */
+  file: string;
+  /** This server's own machine id — the key of its `[plugins.<machineId>]` table. */
+  machineId: string;
+  /** True when the App could not be re-assembled around a listed plugin and needs a restart. */
+  restartPending: boolean;
+  /** Every library plugin that ships server modules, as it stands on this server for this Project. */
+  modules?: PluginModuleStatus[];
+}

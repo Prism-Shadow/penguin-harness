@@ -29,7 +29,7 @@ import {
 } from "@prismshadow/penguin-core";
 import type { InstalledMcpServer } from "@prismshadow/penguin-core";
 import type { PluginUninstallResponse } from "./types.js";
-import type { PluginUninstallWorkbenches } from "./ports.js";
+import type { PluginUninstallWorkbenches } from "@prismshadow/penguin-library-http/plugin-ports";
 import type { PluginLibrary } from "./library-module.js";
 import { keptDataOn } from "./plugin-data.js";
 

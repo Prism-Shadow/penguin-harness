@@ -12,7 +12,7 @@ import { MachinesRepo } from "@prismshadow/penguin-library-machine/machine";
 import type { Config, Db, Hmr, Log } from "../hmr/capabilities.js";
 import { pluginBases } from "@prismshadow/penguin-library-plugin/loader";
 import type { AppData } from "@prismshadow/penguin-library-setting/app-data";
-import { AppSeeds, copyAppSeeds } from "@prismshadow/penguin-library-plugin/app-seeds";
+import { AppSeeds, copyAppSeeds } from "./app-seeds-impl.js";
 
 export {
   APP_SEEDS_SLOT,
@@ -21,7 +21,7 @@ export {
   type AppSeedData,
   type AppSeedsSlots,
   type SeedTarget,
-} from "@prismshadow/penguin-library-plugin/app-seeds";
+} from "./app-seeds-impl.js";
 
 @Component()
 export class HostAppSeeds implements AppSeeds {
