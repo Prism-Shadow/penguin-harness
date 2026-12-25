@@ -837,8 +837,8 @@ async function filmBesideGrown(page, side) {
   await page.waitForTimeout(1000);
   await film.send("Page.stopScreencast");
   await film.detach();
-  const reader = await page.context().newPage();
-  const read = await reader.evaluate(
+  // In the page itself, whose film is over: another page opened for it changes the size of the next.
+  const read = await page.evaluate(
     async ({ pictures, levels, width }) => {
       const frames = [];
       for (const data of pictures) {
@@ -865,8 +865,7 @@ async function filmBesideGrown(page, side) {
     },
     { pictures, levels, width: 1440 },
   );
-  await reader.close();
-  // The first picture can be one from before the marks, or of another size.
+  // The first picture can be one from before the marks.
   return read.slice(read.findIndex(({ card, bodyEnd }) => card !== null && bodyEnd !== null));
 }
 
