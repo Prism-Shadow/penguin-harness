@@ -1450,8 +1450,8 @@ export function ChatInput({
   const autoRecalledIds = useRef<Set<string>>(new Set());
   useEffect(() => {
     if (!onRecallSteering || busy || recallingId !== null) return;
-    // Oldest first, matching the order the user typed them.
-    const next = returnedSteering.find((p) => !autoRecalledIds.current.has(p.id));
+    // Newest first: each goes in front of what is there, so they stand in the order they were typed.
+    const next = returnedSteering.findLast((p) => !autoRecalledIds.current.has(p.id));
     if (!next) return;
     autoRecalledIds.current.add(next.id);
     void recallQueued(next.id, onRecallSteering);
