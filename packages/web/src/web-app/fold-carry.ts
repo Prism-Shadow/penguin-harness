@@ -548,6 +548,7 @@ export function carry(before: Snapshot, edge: Edge): Carried {
   const reaching = new Set<HTMLElement>();
   const grids: HTMLElement[] = [];
   const copies: HTMLElement[] = [];
+  const holders: HTMLElement[] = [];
   let goings: Going[] = [];
   /** With other columns than before, which have no room in the old width: such a table is laid out
    * once, with all its cells, and they are moved. */
@@ -634,6 +635,7 @@ export function carry(before: Snapshot, edge: Edge): Carried {
     for (const root of roots.filter((el) => el.matches(PAGE))) {
       const forms = reform(root, before, placeOf, before.forms, before.seen);
       copies.push(...forms.copies);
+      holders.push(...forms.holders);
       for (const table of forms.tables) tables.add(table);
       forms.fades.forEach(fadeOn);
     }
@@ -897,7 +899,7 @@ export function carry(before: Snapshot, edge: Edge): Carried {
       stop();
       joins.disconnect();
       for (const { running } of parts) running.cancel();
-      letGo(grids, copies);
+      letGo([...grids, ...holders], copies);
       for (const el of reaching) {
         el.removeAttribute("data-fold-reach");
         el.style.removeProperty("--fold-inset");

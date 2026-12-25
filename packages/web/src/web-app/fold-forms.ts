@@ -55,6 +55,9 @@ const IN_WHOLE: Form = {
 /** Null for one that was not drawn. One out of the window is left out. */
 export type Forms = ReadonlyMap<HTMLElement, Form | null>;
 
+/** Where things stood, and what was past the window's edge. */
+type Places = Map<HTMLElement, Place> & { away: ReadonlyMap<HTMLElement, Place> };
+
 const drawn = (el: Element) => el.getClientRects().length > 0;
 
 /**
@@ -63,12 +66,14 @@ const drawn = (el: Element) => el.getClientRects().length > 0;
  */
 function formOf(
   box: HTMLElement,
-  before: ReadonlyMap<HTMLElement, Place>,
+  before: Places,
   /** How far the page has gone: the copy goes with it. */
   along: number,
 ) {
   const at = before.get(box)!;
-  const holder = box.offsetParent as HTMLElement;
+  // Its place goes by this one all the way: a part on its way would become what it goes by.
+  const holder = box.parentElement!;
+  if (getComputedStyle(holder).position === "static") holder.style.position = "relative";
   const { left, top } = holder.getBoundingClientRect();
   const shown = [...box.querySelectorAll("tr")].filter((row) => before.has(row));
   if (shown.length === 0) return null;
@@ -80,6 +85,11 @@ function formOf(
     for (const child of node.childNodes)
       if (!(child instanceof HTMLElement)) copy.append(child.cloneNode(true));
       else if (before.has(child)) copy.append(cloneOf(child));
+      // Past the window's edge, in a row that is half in it: it gives the row its height.
+      else if (before.away.has(child) && child.closest("tr") !== child && child.closest("tr"))
+        copy.append(child.cloneNode(true));
+      // Empty: which cell is a row's last one tells its padding.
+      else if (child.matches("td, th")) copy.append(child.cloneNode(false));
     return copy;
   };
   const copy = copyOf(
@@ -137,15 +147,15 @@ export function readForms(pages: HTMLElement[], places: ReadonlyMap<HTMLElement,
 /**
  * Sees to what `root` has now and had not `before`, and the other way round. The copies are added to
  * `root`, and their places to `before`, so what carries a page (fold-carry.ts) carries them too.
- * `tables` are the ones it happened in.
+ * `tables` are the ones it happened in, `holders` what a list's copy goes by (`letGo` ends that).
  */
 export function reform(
   root: HTMLElement,
-  before: Map<HTMLElement, Place>,
+  before: Places,
   placeOf: (el: HTMLElement) => Place,
   forms: Forms,
   seen: ReadonlyMap<HTMLElement, Seen>,
-): { copies: HTMLElement[]; fades: Fade[]; tables: Element[] } {
+): { copies: HTMLElement[]; fades: Fade[]; tables: Element[]; holders: HTMLElement[] } {
   const origin = before.get(root)!;
   const fades: Fade[] = [];
   const whole: [HTMLElement, HTMLElement][] = [];
@@ -174,7 +184,8 @@ export function reform(
   // would look up the style of every cell, button and icon in the page again. The scroller cuts it.
   for (const [box, copy] of whole) box.before(copy);
   const wholes = whole.map(([, copy]) => copy);
-  const none = { copies: wholes, fades, tables: [] };
+  const holders = whole.map(([box]) => box.parentElement!);
+  const none = { copies: wholes, fades, tables: [], holders };
   const inWhole = (el: Element) => boxes.some((box) => box.contains(el));
   const here = (el: Element) => root.contains(el) && drawn(el);
   const own = [
@@ -248,5 +259,5 @@ export function reform(
   });
   root.append(...copies);
   const tables = [...coming, ...going].flatMap(([el]) => el.closest("table") ?? []);
-  return { copies: [...wholes, ...copies], fades, tables };
+  return { copies: [...wholes, ...copies], fades, tables, holders };
 }
