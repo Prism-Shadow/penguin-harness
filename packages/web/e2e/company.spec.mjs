@@ -439,11 +439,15 @@ test("company mode: create the organization, meet the CEO, see the board and the
   await siteInput.fill(`@${ORG}_ceo 站点频道成立，先出一版信息架构。`);
   await siteInput.press("Enter");
   await expect(page.getByText("站点频道成立").first()).toBeVisible();
-  const siteDay = await (
-    await page.request.get(api(`/organizations/${ORG}/channels/site/messages`))
-  ).json();
-  expect(siteDay.messages.some((m) => m.text.includes("站点频道成立"))).toBe(true);
-  expect(siteDay.messages.some((m) => m.mentions.includes(`agent:${ORG}_ceo`))).toBe(true);
+  // The text can be seen in the message box too, so the server is asked until it has it.
+  await expect
+    .poll(async () => {
+      const day = await (
+        await page.request.get(api(`/organizations/${ORG}/channels/site/messages`))
+      ).json();
+      return day.messages.find((m) => m.text.includes("站点频道成立"))?.mentions;
+    })
+    .toContain(`agent:${ORG}_ceo`);
 
   // An unsent draft stays with its channel: leaving does not lose it, another channel does not
   // inherit it, a reload keeps it, and sending is what ends it.
