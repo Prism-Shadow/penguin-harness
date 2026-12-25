@@ -27,7 +27,7 @@ import type {
   McpServerTestResponse,
 } from "../types.js";
 import type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
-import type { Config } from "@prismshadow/penguin-library-http/host-ports";
+import type { Config } from "@prismshadow/penguin-library-setting/config-service";
 import {
   badRequest,
   optionalString,

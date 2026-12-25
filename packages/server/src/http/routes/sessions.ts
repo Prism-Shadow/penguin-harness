@@ -217,7 +217,7 @@ import { skippedPaths } from "@prismshadow/penguin-library-http/skipped-paths";
 import type { FileReveal, WorkspaceFiles } from "../../mechanisms/workspace.js";
 import type { Machines } from "../../machines/service.js";
 import type { AgentConfig, AgentLifecycle } from "@prismshadow/penguin-library-agent/contract";
-import type { ConfigStore, Settings } from "@prismshadow/penguin-library-setting";
+import type { Settings } from "@prismshadow/penguin-library-setting";
 import type { LiveStreams } from "@prismshadow/penguin-library-auth/live-streams";
 import type { AgentApi } from "@prismshadow/penguin-library-agent-api";
 import type { Workbenches } from "@prismshadow/penguin-library-workbench";
@@ -2110,7 +2110,6 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
 })
 export class SessionApiRoutes {
   @Use() private readonly config!: Config;
-  @Use() private readonly configStore!: ConfigStore;
   @Use() private readonly channels!: Channels;
   @Use() private readonly manager!: ManagerIface;
   @Use() private readonly machines!: Machines;
@@ -2174,18 +2173,10 @@ export class SessionApiRoutes {
     const sessionsRepo = this.sessionsRepo;
     const channels = this.channels as ChannelHub;
     const uploads = new UploadStaging(path.join(this.config.root, "uploads"));
-    const store = this.configStore;
-    const rawConfig = this.config;
-    const sessionConfig = new Proxy(rawConfig, {
-      get(target, prop, receiver) {
-        if (prop === "previewOrigin") return store.getPreviewOrigin();
-        return Reflect.get(target, prop, receiver);
-      },
-    });
     const sessionsDeps = {
       agentConfigService,
       channels,
-      config: sessionConfig,
+      config: this.config,
       manager,
       messaging: this.messaging as MessagingBridge,
       previewTokens: this.previewTokens as PreviewTokenSigner,
@@ -2227,7 +2218,7 @@ export class SessionApiRoutes {
     this.modelOauthCallbackRoutes = modelOAuthCallbackRoutes(modelOAuthDeps);
     this.modelsRoutes = modelsRoutes({
       ...modelDeps,
-      penguinGoOrigin: this.configStore.getPenguinGoOrigin() ?? normalizePenguinGoOrigin(undefined),
+      penguinGoOrigin: this.config.getPenguinGoOrigin() ?? normalizePenguinGoOrigin(undefined),
       ...(this.toolModelBindings !== undefined
         ? { toolModelBindings: this.toolModelBindings }
         : {}),

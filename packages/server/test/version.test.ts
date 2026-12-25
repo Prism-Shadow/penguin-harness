@@ -40,7 +40,7 @@ import { fakeFetch } from "./fixtures/fetch.js";
 import type { FetchScript } from "./fixtures/fetch.js";
 import { apiClient, createTestApp, loginAdmin, provisionUser } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
-import type { ConfigStore } from "@prismshadow/penguin-library-setting/config-service";
+import type { Config } from "@prismshadow/penguin-library-setting/config-service";
 import { wire } from "@prismshadow/penguin-core/kernel";
 
 function releaseResponse(tag: string): Response {
@@ -64,12 +64,12 @@ function updateCheck(
   now: () => Date = () => new Date(),
 ) {
   const releases = fakeFetch(script);
-  const configStore = {
+  const config = {
     getUpdateCheckEnabled: () => opts.enabled ?? true,
-  } as unknown as ConfigStore;
+  } as unknown as Config;
   const service = wire(UpdateCheckService, {
     http: { fetch: releases.fetch },
-    configStore,
+    config,
     clock: { now },
   });
   return { service, calls: () => releases.calls.length, requests: releases.calls };

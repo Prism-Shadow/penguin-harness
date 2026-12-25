@@ -21,7 +21,7 @@
  */
 import { Hono } from "hono";
 import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
-import type { Config } from "@prismshadow/penguin-library-http/host-ports";
+import type { Config } from "./config-service.js";
 import { ensureInstallId } from "./install-id.js";
 
 /** What this route group reaches — bound by its module (the server's src/modules). */

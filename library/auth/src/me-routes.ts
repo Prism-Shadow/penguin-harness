@@ -34,7 +34,7 @@ import { cookieOptions, sessionCookieName } from "./middleware.js";
 import type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
 import { badRequest, readJson, requireString } from "@prismshadow/penguin-library-http/validate";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
-import type { Config } from "@prismshadow/penguin-library-http/host-ports";
+import type { BootstrapConfig } from "@prismshadow/penguin-library-http/host-ports";
 import type { Settings, UiPrefsStore } from "@prismshadow/penguin-library-setting";
 import type { StoredKeybindings } from "@prismshadow/penguin-library-setting/types";
 import type { BackgroundSettingsDto } from "./account-settings.js";
@@ -346,7 +346,7 @@ export interface FixedUploadLimits {
 /** What this route group reaches — bound by its module (the server's src/modules). */
 export interface MeRouteDeps {
   authService: Auth;
-  config: Pick<Config, "host" | "port" | "previewOrigin" | "trustProxy">;
+  config: Pick<BootstrapConfig, "host" | "port" | "previewOrigin" | "trustProxy">;
   prefsRepo: UiPrefsStore;
   draftsRepo: UserDraftsStore;
   backgroundImages: BackgroundImageStore;

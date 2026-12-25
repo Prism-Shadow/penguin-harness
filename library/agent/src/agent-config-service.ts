@@ -10,7 +10,10 @@
 import fs from "node:fs/promises";
 import { isMap, isScalar, parse as parseYaml } from "yaml";
 import type { Document } from "yaml";
-import { sharedConfigFileCoordinator } from "@prismshadow/penguin-library-setting/config-file-coordinator";
+import {
+  agentConfigFile,
+  agentVaultConfigFile,
+} from "@prismshadow/penguin-library-setting/config-file";
 import {
   AGENT_AUTHORS,
   agentAuthorOf,
@@ -375,8 +378,7 @@ export class AgentConfigService implements AgentConfig {
     agentId: string,
     author: AgentAuthor,
   ): Promise<boolean> {
-    return sharedConfigFileCoordinator(this.root).updateYamlDocument(
-      { kind: "agent", projectId, agentId },
+    return agentConfigFile(this.root, projectId, agentId).updateDocument(
       (doc) => {
         if (doc === null || !isMap(doc.contents) || doc.contents.has("author")) {
           return { result: false, changed: false };
@@ -418,16 +420,13 @@ export class AgentConfigService implements AgentConfig {
     agentId: string,
     config: NonNullable<AgentConfigUpdateRequest["config"]>,
   ): Promise<void> {
-    await sharedConfigFileCoordinator(this.root).updateYamlDocument(
-      { kind: "agent", projectId, agentId },
-      (doc) => {
-        if (doc === null) {
-          throw new HttpError(404, "agent_not_found", `Agent ${agentId} does not exist.`);
-        }
-        AgentConfigService.applyConfigFields(doc, config);
-        return { result: undefined, changed: true };
-      },
-    );
+    await agentConfigFile(this.root, projectId, agentId).updateDocument((doc) => {
+      if (doc === null) {
+        throw new HttpError(404, "agent_not_found", `Agent ${agentId} does not exist.`);
+      }
+      AgentConfigService.applyConfigFields(doc, config);
+      return { result: undefined, changed: true };
+    });
   }
 
   /** A config write's checks and edits on `doc`: each provided key is checked (400) and set. */
@@ -609,15 +608,12 @@ export class AgentConfigService implements AgentConfig {
       }
     }
 
-    await sharedConfigFileCoordinator(this.root).updateTable(
-      { kind: "agent-vault", projectId, agentId },
-      () => ({
-        table: nextVault,
-        result: undefined,
-        changed: true,
-        deleteFile: Object.keys(nextVault).length === 0,
-      }),
-    );
+    await agentVaultConfigFile(this.root, projectId, agentId).updateTable(() => ({
+      table: nextVault,
+      result: undefined,
+      changed: true,
+      deleteFile: Object.keys(nextVault).length === 0,
+    }));
     return this.getVault(projectId, agentId);
   }
 }

@@ -10,7 +10,6 @@ import { Hono } from "hono";
 import { Bind, Component, Use } from "@prismshadow/penguin-core/kernel";
 import type { ClassCtx, Json } from "@prismshadow/penguin-core/kernel";
 import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
-import type { ConfigStore } from "@prismshadow/penguin-library-setting";
 import type { Config, Log } from "../../hmr/capabilities.js";
 import {
   marketSource,
@@ -57,13 +56,12 @@ function reseed(parked: unknown): MarketSnapshot | null {
 })
 export class PluginMarketRoutes {
   @Use() private readonly config!: Config;
-  @Use() private readonly configStore!: ConfigStore;
   @Use() private readonly log!: Log;
   @Bind("PluginMarketRoutes.routes") routes!: Hono<AppEnv>;
   private source: MarketSource | null = null;
 
   setup(_ctx: ClassCtx, context: Json) {
-    const stored = this.configStore.getPluginMarketUrl();
+    const stored = this.config.getPluginMarketUrl();
     const url = stored !== undefined ? stored : resolvePluginMarketUrl(undefined);
     // The mirrors the plugin index fetches try after a source's own URL (Settings › Plugins).
     const proxy = () => indexMirrorRules();

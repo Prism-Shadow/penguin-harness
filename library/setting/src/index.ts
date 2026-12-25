@@ -28,8 +28,8 @@
  */
 export { Settings, UiPrefsStore } from "./setting.js";
 export {
+  Config,
   ConfigService,
-  ConfigStore,
   DEFAULT_AUTH_SESSION_TTL_MS,
   DEFAULT_AUTH_SESSION_RENEW_MS,
   PREVIEW_ORIGIN_KEY,
@@ -43,17 +43,23 @@ export {
   type RuntimeBootstrapView,
 } from "./config-service.js";
 export {
-  ConfigFileCoordinator,
+  ConfigFile,
+  TomlConfigFile,
+  YamlConfigFile,
   ConfigCorruptError,
   ConfigConflictError,
   ConfigValidationError,
-  sharedConfigFileCoordinator,
-  type ConfigFileScope,
+  projectConfigFile,
+  agentConfigFile,
+  agentVaultConfigFile,
+  orgConfigFile,
+  type ConfigFileOptions,
+  type TomlConfigFileOptions,
   type ConfigFileWatcher,
   type TableUpdateOutcome,
   type SectionUpdateOutcome,
   type YamlUpdateOutcome,
-} from "./config-file-coordinator.js";
+} from "./config-file.js";
 export {
   ALLOWED_SERVER_ENV_KEYS,
   REMOVED_SERVER_ENV_HINTS,

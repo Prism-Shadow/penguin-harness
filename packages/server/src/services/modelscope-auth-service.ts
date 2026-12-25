@@ -9,7 +9,7 @@
 import { Module, Provide, Use } from "@prismshadow/penguin-core/kernel";
 import { MODELSCOPE_PROVIDER_ID } from "@prismshadow/penguin-library-model/model-catalog/catalog";
 import { normalizeModelScopeBridgeUrl } from "../config.js";
-import type { ConfigStore } from "@prismshadow/penguin-library-setting";
+import type { Config } from "@prismshadow/penguin-library-setting";
 import type { ProjectConfigStore } from "@prismshadow/penguin-library-project";
 import type { ModelProviderAuthTokens } from "@prismshadow/penguin-library-model";
 import {
@@ -34,15 +34,14 @@ export type {
 /** Keep in-flight flows on the current bridge, like PlatformAuthProvider keeps them on Penguin Go. */
 @Module()
 export class ModelScopeAuthProvider {
-  @Use() private readonly configStore!: ConfigStore;
+  @Use() private readonly config!: Config;
   @Use() private readonly projectConfig!: ProjectConfigStore;
   @Use() private readonly providerAuthTokens!: ModelProviderAuthTokens;
   @Provide() auth!: ModelScopeAuth;
 
   setup() {
     this.auth = new ModelScopeAuthService({
-      bridgeUrl:
-        this.configStore.getModelScopeBridgeUrl() ?? normalizeModelScopeBridgeUrl(undefined),
+      bridgeUrl: this.config.getModelScopeBridgeUrl() ?? normalizeModelScopeBridgeUrl(undefined),
       applyCredential: async (projectId, credential, options) => {
         if (credential.refreshToken !== undefined) {
           return this.projectConfig.setGroupApiKeyWithProviderAuthToken(

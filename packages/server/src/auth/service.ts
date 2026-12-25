@@ -10,18 +10,18 @@ import type { AuthState, Clock } from "../hmr/capabilities.js";
 import type { Auth, AuthSessions, Users } from "@prismshadow/penguin-library-auth";
 import type { PasswordHasher } from "@prismshadow/penguin-library-auth/password";
 import { AuthService, InitialProjectProvisioner } from "@prismshadow/penguin-library-auth/service";
-import type { ConfigStore } from "@prismshadow/penguin-library-setting";
+import type { Config } from "@prismshadow/penguin-library-setting";
 
 export * from "@prismshadow/penguin-library-auth/service";
 
-/** The auth assembly: binds the service's ports through ConfigStore so auth stays source-agnostic. */
+/** The auth assembly: binds the service's ports through Config so auth stays source-agnostic. */
 @Module({ name: "AuthService" })
 export class AuthServiceProvider {
   @Use() private readonly users!: Users;
   @Use() private readonly authSessions!: AuthSessions;
   /** Process-scoped auth values; the RUNTIME holds it so a printed link survives a push. */
   @Use() private readonly state!: AuthState;
-  @Use() private readonly configStore!: ConfigStore;
+  @Use() private readonly config!: Config;
   @Use() private readonly clock!: Clock;
   @Use() private readonly hasher!: PasswordHasher;
   /** Provisions the initial Project at signup — the Project domain provides it. */
@@ -30,16 +30,16 @@ export class AuthServiceProvider {
   @Provide() auth!: Auth;
 
   setup() {
-    const store = this.configStore;
+    const cfg = this.config;
     const authConfig = {
       get seedAdminPassword() {
-        return store.getAuthConfig().seedAdminPassword;
+        return cfg.getAuthConfig().seedAdminPassword;
       },
       get authSessionTtlMs() {
-        return store.getAuthConfig().authSessionTtlMs;
+        return cfg.getAuthConfig().authSessionTtlMs;
       },
       get authSessionRenewMs() {
-        return store.getAuthConfig().authSessionRenewMs;
+        return cfg.getAuthConfig().authSessionRenewMs;
       },
     };
     this.service = Object.assign(new AuthService(), {

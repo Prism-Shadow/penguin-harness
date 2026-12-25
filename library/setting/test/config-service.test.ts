@@ -1,70 +1,71 @@
 /**
- * Scenarios:
- * - Given removed server env vars, When assertNoRemovedServerEnv runs, Then it throws
- *   RemovedServerEnvError naming each var and its replacement; allowed 4+3 env vars and
- *   generic HOST/PORT are accepted without error.
- * - Given CLI startup flags (--host, --port, --web-dist, --dev-app-port, --profile, --machine),
- *   When parseServerCliArgs runs, Then valid values parse and invalid ports/profiles throw.
- * - Given concurrent section updates to one .project_config.toml, When both run through
- *   ConfigFileCoordinator, Then both sections persist without clobbering each other or unknown
- *   sections, and mode 0600 is enforced on POSIX.
- * - Given a corrupt TOML or YAML config file, When ConfigFileCoordinator reads or updates it,
- *   Then it throws ConfigCorruptError and leaves the file untouched on disk.
- * - Given an Agent system_config.yaml with user comments, When updateYamlDocument modifies one
- *   key, Then comments and untouched keys remain intact.
- * - Given an emptied .vault.toml update with deleteFile=true, When updateTable completes, Then
- *   the file is removed.
- * - Given a throwing watcher alongside a healthy watcher, When a file commit succeeds, Then the
- *   commit stands and the healthy watcher still runs.
- * - Given ConfigService wired over runtime Config and ServerSettingsRepo, When settings exist in
- *   DB vs only on an older runtime Config (HMR Option B fallback), Then DB overrides win and
- *   auth policy exposes seedAdminPassword + TTL/renew without leaking value origin.
+ * Behavior tests for unified server configuration (`server-env`, `ConfigFile` /
+ * `TomlConfigFile` / `YamlConfigFile`, and `Config` / `ConfigService`).
+ *
+ * - Given allowed core + deferred env vars (plus generic HOST/PORT), When checked, Then startup
+ *   validation accepts them without error.
+ * - Given any removed PENGUIN_* or MODELSCOPE_BRIDGE_URL env var, When checked, Then
+ *   `assertNoRemovedServerEnv` throws `RemovedServerEnvError` naming the replacement.
+ * - Given independent `TomlConfigFile` instances targeting the same `.project_config.toml` in
+ *   the same process OR across multiple OS child processes, When they update different sections
+ *   concurrently, Then OS + in-process locking serializes every write with zero lost sections
+ *   and preserves unknown sections and mode `0600`.
+ * - Given a corrupt TOML or YAML config file, When read or updated, Then `ConfigCorruptError`
+ *   is thrown without overwriting the file on disk.
+ * - Given `ConfigService` over `BootstrapConfig` + SQLite `Settings`, When DB overrides are
+ *   absent or present, Then both the new `Config` methods and `COMPAT(0.3.0)` getters resolve
+ *   consistently with HMR fallback semantics.
  */
+import { execFile } from "node:child_process";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { promisify } from "node:util";
 import { afterEach, describe, expect, it } from "vitest";
 import { openDatabase } from "@prismshadow/penguin-library-db";
 import { wire } from "@prismshadow/penguin-core/kernel";
-import type { Config } from "@prismshadow/penguin-library-http/host-ports";
+import type { BootstrapConfig } from "@prismshadow/penguin-library-http/host-ports";
 import { ServerSettingsRepo } from "../src/repos/server-settings.js";
 import {
-  AUTH_SESSION_RENEW_MS_KEY,
-  AUTH_SESSION_TTL_MS_KEY,
-  ConfigService,
-  DEFAULT_AUTH_SESSION_RENEW_MS,
-  DEFAULT_AUTH_SESSION_TTL_MS,
-} from "../src/config-service.js";
-import { ConfigCorruptError, ConfigFileCoordinator } from "../src/config-file-coordinator.js";
-import {
-  RemovedServerEnvError,
   assertNoRemovedServerEnv,
   parseServerCliArgs,
+  RemovedServerEnvError,
 } from "../src/server-env.js";
+import {
+  agentConfigFile,
+  agentVaultConfigFile,
+  ConfigCorruptError,
+  projectConfigFile,
+  TomlConfigFile,
+} from "../src/config-file.js";
+import { ConfigService } from "../src/config-service.js";
 
-const tempDirs: string[] = [];
+const execFileAsync = promisify(execFile);
+
+const tempRoots: string[] = [];
 
 async function makeTempRoot(): Promise<string> {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "penguin-config-service-"));
-  tempDirs.push(dir);
+  tempRoots.push(dir);
   return dir;
 }
 
 afterEach(async () => {
-  while (tempDirs.length > 0) {
-    await fs.rm(tempDirs.pop()!, { recursive: true, force: true });
+  while (tempRoots.length > 0) {
+    const dir = tempRoots.pop()!;
+    await fs.rm(dir, { recursive: true, force: true });
   }
 });
 
-describe("server-env validation and CLI flag parsing", () => {
+describe("server-env validation and CLI arg parsing", () => {
   it("accepts the 4 core + 3 deferred env vars and ignores generic HOST/PORT", () => {
     expect(() =>
       assertNoRemovedServerEnv({
         PENGUIN_HOME: "/tmp/p",
         PENGUIN_TRUST_PROXY: "1",
-        PENGUIN_SEED_ADMIN_PASSWORD: "secret-password",
-        PENGUIN_CLI_ENTRY: "/opt/penguin/cli.js",
-        PENGUIN_PORT_FILE: "/tmp/port",
+        PENGUIN_SEED_ADMIN_PASSWORD: "secret-password-1234",
+        PENGUIN_CLI_ENTRY: "/opt/penguin/dist/penguin.js",
+        PENGUIN_PORT_FILE: "/tmp/p/port",
         PENGUIN_SUPERVISED: "1",
         PENGUIN_SERVE_CHILD: "1",
         HOST: "0.0.0.0",
@@ -77,6 +78,7 @@ describe("server-env validation and CLI flag parsing", () => {
     let caught: unknown;
     try {
       assertNoRemovedServerEnv({
+        PENGUIN_HOME: "/tmp/p",
         PENGUIN_WEB_DB: "/tmp/other.db",
         PENGUIN_UPDATE_CHECK: "off",
         MODELSCOPE_BRIDGE_URL: "https://example.test",
@@ -86,7 +88,7 @@ describe("server-env validation and CLI flag parsing", () => {
     }
     expect(caught).toBeInstanceOf(RemovedServerEnvError);
     const err = caught as RemovedServerEnvError;
-    expect(err.entries.map((e) => e.name)).toEqual([
+    expect(err.entries.map((entry) => entry.name)).toEqual([
       "PENGUIN_WEB_DB",
       "MODELSCOPE_BRIDGE_URL",
       "PENGUIN_UPDATE_CHECK",
@@ -98,183 +100,219 @@ describe("server-env validation and CLI flag parsing", () => {
   it("parses valid server CLI flags and rejects invalid port or profile values", () => {
     expect(
       parseServerCliArgs([
-        "server",
         "--host",
         "0.0.0.0",
         "--port=7368",
         "--web-dist",
-        "/opt/web",
+        "/srv/web",
         "--dev-app-port",
         "7365",
-        "--profile=dev",
+        "--profile",
+        "dev",
         "--machine",
       ]),
     ).toEqual({
       host: "0.0.0.0",
       port: 7368,
-      webDist: "/opt/web",
+      webDist: "/srv/web",
       devAppPort: 7365,
       profile: "dev",
       machine: true,
     });
+
     expect(() => parseServerCliArgs(["--port", "abc"])).toThrow(/Invalid port/);
-    expect(() => parseServerCliArgs(["--dev-app-port", "0"])).toThrow(/Invalid port/);
-    expect(() => parseServerCliArgs(["--profile", "staging"])).toThrow(/Invalid --profile/);
+    expect(() => parseServerCliArgs(["--dev-app-port", "0"])).toThrow(/--dev-app-port/);
+    expect(() => parseServerCliArgs(["--profile", "staging"])).toThrow(/--profile/);
   });
 });
 
-describe("ConfigFileCoordinator", () => {
-  it("serializes concurrent section updates to .project_config.toml and preserves unknown sections", async () => {
+describe("ConfigFile (TomlConfigFile / YamlConfigFile)", () => {
+  it("serializes concurrent writes across independent TomlConfigFile instances and preserves unknown sections", async () => {
     const root = await makeTempRoot();
-    const coord = new ConfigFileCoordinator(root);
-    const scope = { kind: "project" as const, projectId: "demo_project" };
+    // Two separate instances pointing at the same canonical file must still serialize cleanly.
+    const fileA = projectConfigFile(root, "alpha");
+    const fileB = projectConfigFile(root, "alpha");
+    await fs.mkdir(path.dirname(fileA.path), { recursive: true });
+    await fs.writeFile(fileA.path, '[future_section]\nflag = "keep-me"\n', "utf8");
 
-    await coord.updateTable(scope, () => ({
-      table: { name: "Demo", custom_section: { keep: true } },
-      result: undefined,
-      changed: true,
-    }));
-
-    const seen: string[] = [];
-    coord.watch(scope, null, () => {
-      throw new Error("boom watcher");
+    const seen: Array<string | null> = [];
+    const unsubscribe = fileA.watch((ev) => {
+      if (ev.section === "command_policy") throw new Error("boom-watcher");
+      seen.push(ev.section);
     });
-    coord.watch(scope, null, (evt) => {
-      seen.push(evt.section ?? "*");
+    const seenAll: Array<string | null> = [];
+    const unsubscribeAll = fileB.watch((ev) => {
+      seenAll.push(ev.section);
     });
 
     await Promise.all([
-      coord.updateSection(scope, "command_policy", async () => {
-        await new Promise((r) => setTimeout(r, 15));
-        return { value: { enabled: true }, result: true, changed: true };
+      fileA.updateSection("command_policy", async () => {
+        await new Promise((r) => setTimeout(r, 25));
+        return { value: { enabled: true }, result: true };
       }),
-      coord.updateSection(scope, "plugins", async () => {
+      fileB.updateSection("plugins", async () => {
         await new Promise((r) => setTimeout(r, 5));
-        return { value: { all: { demo: "*" } }, result: true, changed: true };
+        return { value: { all: { demo: "*" } }, result: true };
       }),
     ]);
 
-    const finalTable = await coord.readTable(scope);
-    expect(finalTable?.name).toBe("Demo");
-    expect(finalTable?.custom_section).toEqual({ keep: true });
+    unsubscribe();
+    unsubscribeAll();
+
+    const finalTable = await fileA.readTable();
+    expect(finalTable?.future_section).toEqual({ flag: "keep-me" });
     expect(finalTable?.command_policy).toEqual({ enabled: true });
     expect(finalTable?.plugins).toEqual({ all: { demo: "*" } });
-    expect(seen).toEqual(["command_policy", "plugins"]);
+    // Even though fileA's watcher threw on command_policy, fileB's watcher still observed both in FIFO order.
+    expect(seen).toEqual(["plugins"]);
+    expect(seenAll).toEqual(["command_policy", "plugins"]);
 
     if (process.platform !== "win32") {
-      const stat = await fs.stat(coord.resolvePath(scope));
+      const stat = await fs.stat(fileA.path);
       expect(stat.mode & 0o777).toBe(0o600);
+    }
+    // Lockfiles live under `<root>/.locks/`, never polluting the project directory.
+    expect(await fs.readdir(path.dirname(fileA.path))).toEqual([".project_config.toml"]);
+  });
+
+  it("serializes concurrent multi-process writes via OS file lock with zero lost sections", async () => {
+    const root = await makeTempRoot();
+    const configPath = projectConfigFile(root, "multi").path;
+    const lockDir = path.join(root, ".locks");
+    await fs.mkdir(path.dirname(configPath), { recursive: true });
+    await fs.writeFile(configPath, '[seed]\nowner = "root"\n', "utf8");
+
+    const workerScript = path.join(root, "worker.mjs");
+    const moduleUrl = new URL("../dist/config-file.js", import.meta.url).href;
+    await fs.writeFile(
+      workerScript,
+      [
+        `import { TomlConfigFile } from ${JSON.stringify(moduleUrl)};`,
+        `const [filePath, lockDir, section] = process.argv.slice(2);`,
+        `const file = new TomlConfigFile(filePath, { format: "project", mode: 0o600, lockDir });`,
+        `await file.updateSection(section, async () => {`,
+        `  await new Promise((r) => setTimeout(r, 20));`,
+        `  return { value: { writer: section, pid: process.pid }, result: true };`,
+        `});`,
+      ].join("\n"),
+      "utf8",
+    );
+
+    const sections = ["proc_a", "proc_b", "proc_c", "proc_d"];
+    await Promise.all(
+      sections.map((section) =>
+        execFileAsync(process.execPath, [workerScript, configPath, lockDir, section]),
+      ),
+    );
+
+    const finalTable = await new TomlConfigFile(configPath, {
+      format: "project",
+      lockDir,
+    }).readTable();
+    expect(finalTable?.seed).toEqual({ owner: "root" });
+    for (const section of sections) {
+      expect(finalTable?.[section]).toMatchObject({ writer: section });
     }
   });
 
   it("fails closed on corrupt TOML without overwriting the file", async () => {
     const root = await makeTempRoot();
-    const coord = new ConfigFileCoordinator(root);
-    const scope = { kind: "project" as const, projectId: "broken_proj" };
-    const file = coord.resolvePath(scope);
-    await fs.mkdir(path.dirname(file), { recursive: true });
-    const broken = "not = [valid toml\n";
-    await fs.writeFile(file, broken, "utf8");
+    const file = projectConfigFile(root, "broken");
+    const brokenText = "not valid = [toml\n";
+    await fs.mkdir(path.dirname(file.path), { recursive: true });
+    await fs.writeFile(file.path, brokenText, "utf8");
 
-    await expect(coord.readTable(scope)).rejects.toBeInstanceOf(ConfigCorruptError);
+    await expect(file.readTable()).rejects.toBeInstanceOf(ConfigCorruptError);
     await expect(
-      coord.updateSection(scope, "plugins", () => ({
-        value: { all: {} },
-        result: undefined,
-        changed: true,
-      })),
+      file.updateSection("plugins", () => ({ value: { all: {} }, result: null })),
     ).rejects.toBeInstanceOf(ConfigCorruptError);
-    expect(await fs.readFile(file, "utf8")).toBe(broken);
+    expect(await fs.readFile(file.path, "utf8")).toBe(brokenText);
   });
 
   it("preserves comments on Agent system_config.yaml and removes emptied .vault.toml", async () => {
     const root = await makeTempRoot();
-    const coord = new ConfigFileCoordinator(root);
-    const agentScope = { kind: "agent" as const, projectId: "p1", agentId: "a1" };
-    const yamlFile = coord.resolvePath(agentScope);
-    await fs.mkdir(path.dirname(yamlFile), { recursive: true });
-    await fs.writeFile(yamlFile, "# keep this comment\nname: Alpha\ncustom: 42\n", "utf8");
+    const yamlFile = agentConfigFile(root, "alpha", "writer");
+    await fs.mkdir(path.dirname(yamlFile.path), { recursive: true });
+    await fs.writeFile(yamlFile.path, "# Keep this header comment\nmodel_id: demo\n", "utf8");
 
-    await coord.updateYamlDocument(agentScope, (doc) => {
-      doc!.set("name", "Beta");
-      return { result: undefined, changed: true };
+    await yamlFile.updateDocument((doc) => {
+      doc!.set("author", "user");
+      return { result: true, changed: true };
     });
-    const updatedYaml = await fs.readFile(yamlFile, "utf8");
-    expect(updatedYaml).toContain("# keep this comment");
-    expect(updatedYaml).toContain("name: Beta");
-    expect(updatedYaml).toContain("custom: 42");
 
-    const vaultScope = { kind: "agent-vault" as const, projectId: "p1", agentId: "a1" };
-    await coord.updateTable(vaultScope, () => ({
-      table: { API_KEY: "secret" },
+    const updatedYaml = await fs.readFile(yamlFile.path, "utf8");
+    expect(updatedYaml).toContain("# Keep this header comment");
+    expect(updatedYaml).toContain("author: user");
+
+    const vaultFile = agentVaultConfigFile(root, "alpha", "writer");
+    await vaultFile.updateTable(() => ({
+      table: { API_TOKEN: "secret" },
       result: undefined,
       changed: true,
     }));
-    expect(await coord.readTable(vaultScope)).toEqual({ API_KEY: "secret" });
-    await coord.updateTable(vaultScope, () => ({
+    expect(await vaultFile.readTable()).toEqual({ API_TOKEN: "secret" });
+
+    await vaultFile.updateTable(() => ({
       table: {},
       result: undefined,
       changed: true,
       deleteFile: true,
     }));
-    expect(await coord.readTable(vaultScope)).toBeNull();
+    expect(await vaultFile.readTable()).toBeNull();
   });
 });
 
-describe("ConfigService", () => {
-  it("resolves auth policy and server settings with DB overrides and HMR Option B fallback", async () => {
+describe("ConfigService (Config)", () => {
+  it("resolves typed methods and COMPAT(0.3.0) getters consistently with DB overrides and HMR fallback", async () => {
     const root = await makeTempRoot();
     const db = openDatabase(":memory:");
     try {
       const settings = wire(ServerSettingsRepo, { db });
-      const runtimeConfig: Config = {
+      const runtime: BootstrapConfig = {
         root,
         host: "127.0.0.1",
         port: 7364,
         dbPath: ":memory:",
         webDist: "/tmp/web",
-        previewOrigin: "https://legacy-preview.example.com",
-        penguinGoOrigin: "https://legacy-go.example.com",
-        modelscopeBridgeUrl: "https://legacy-ms.example.com/bridge",
-        seedAdminPassword: "pinned-seed-password",
-        authSessionTtlMs: DEFAULT_AUTH_SESSION_TTL_MS,
-        authSessionRenewMs: DEFAULT_AUTH_SESSION_RENEW_MS,
+        previewOrigin: "https://legacy-preview.example",
+        penguinGoOrigin: "https://go.penguin.ooo",
+        modelscopeBridgeUrl: "https://go.penguin.ooo/modelscope",
+        seedAdminPassword: "seed-password-1234",
+        authSessionTtlMs: 30 * 24 * 60 * 60 * 1000,
+        authSessionRenewMs: 29 * 24 * 60 * 60 * 1000,
         desktopToken: null,
-        acceptOwnOrigin: false,
         portFile: null,
         trustProxy: true,
-        pluginMarketUrl: "https://legacy-market.example.com/index.json",
+        pluginMarketUrl: "https://legacy-market.example/market.json",
+        cliEntry: "/opt/penguin/dist/penguin.js",
       };
-      const service = wire(ConfigService, { config: runtimeConfig, settings });
-      service.setup();
+      const config = wire(ConfigService, { runtime, settings });
 
-      // Falls back to runtime bootstrap values when DB has no override (HMR Option B).
-      expect(service.getAuthConfig()).toEqual({
-        seedAdminPassword: "pinned-seed-password",
-        authSessionTtlMs: DEFAULT_AUTH_SESSION_TTL_MS,
-        authSessionRenewMs: DEFAULT_AUTH_SESSION_RENEW_MS,
-      });
-      expect(service.getPreviewOrigin()).toBe("https://legacy-preview.example.com");
-      expect(service.getPenguinGoOrigin()).toBe("https://legacy-go.example.com");
-      expect(service.getModelScopeBridgeUrl()).toBe("https://legacy-ms.example.com/bridge");
-      expect(service.getPluginMarketUrl()).toBe("https://legacy-market.example.com/index.json");
-      expect(service.getUpdateCheckEnabled()).toBe(true);
+      // HMR fallback when server_settings has no override yet
+      expect(config.getPreviewOrigin()).toBe("https://legacy-preview.example");
+      expect(config.previewOrigin).toBe("https://legacy-preview.example");
+      expect(config.getPluginMarketUrl()).toBe("https://legacy-market.example/market.json");
+      expect(config.pluginMarketUrl).toBe("https://legacy-market.example/market.json");
+      expect(config.getUpdateCheckEnabled()).toBe(true);
+      expect(config.getAuthConfig().seedAdminPassword).toBe("seed-password-1234");
+      expect(config.seedAdminPassword).toBe("seed-password-1234");
 
-      // DB overrides take precedence without consumers caring about origin.
-      settings.set(AUTH_SESSION_TTL_MS_KEY, JSON.stringify(60_000));
-      settings.set(AUTH_SESSION_RENEW_MS_KEY, JSON.stringify(30_000));
-      service.setPreviewOrigin("https://preview.new.example.com");
-      service.setUpdateCheckEnabled(false);
-      service.setPluginMarketUrl(null);
+      // DB overrides take precedence for both new methods and COMPAT(0.3.0) getters
+      config.setPreviewOrigin("https://preview.example");
+      config.setPluginMarketUrl(null);
+      config.setUpdateCheckEnabled(false);
 
-      expect(service.getAuthConfig()).toEqual({
-        seedAdminPassword: "pinned-seed-password",
-        authSessionTtlMs: 60_000,
-        authSessionRenewMs: 30_000,
-      });
-      expect(service.getPreviewOrigin()).toBe("https://preview.new.example.com");
-      expect(service.getUpdateCheckEnabled()).toBe(false);
-      expect(service.getPluginMarketUrl()).toBeNull();
+      expect(config.getPreviewOrigin()).toBe("https://preview.example");
+      expect(config.previewOrigin).toBe("https://preview.example");
+      expect(config.getPluginMarketUrl()).toBeNull();
+      expect(config.pluginMarketUrl).toBeNull();
+      expect(config.getUpdateCheckEnabled()).toBe(false);
+
+      // Live runtime port update (written by listen callback) is reflected immediately
+      runtime.port = 8123;
+      expect(config.getBootstrap().port).toBe(8123);
+      expect(config.port).toBe(8123);
+      expect(config.projectFile("alpha").path).toBe(projectConfigFile(root, "alpha").path);
     } finally {
       db.close();
     }

@@ -17,7 +17,7 @@ import { cookieOptions, sessionCookieName, sessionCookies } from "./middleware.j
 import type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
 import { readJson, requireString } from "@prismshadow/penguin-library-http/validate";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
-import type { Config } from "@prismshadow/penguin-library-http/host-ports";
+import type { BootstrapConfig } from "@prismshadow/penguin-library-http/host-ports";
 import type { Auth, UserInfo } from "./auth.js";
 
 /** POST /api/auth/login's body. */
@@ -34,7 +34,7 @@ export interface AuthResponse {
 /** What the group reaches: the service and the cookie settings. */
 export interface AuthRouteDeps {
   authService: Auth;
-  config: Pick<Config, "trustProxy">;
+  config: Pick<BootstrapConfig, "trustProxy">;
 }
 
 export function authRoutes(deps: AuthRouteDeps): Hono<AppEnv> {

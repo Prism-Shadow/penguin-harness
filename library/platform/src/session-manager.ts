@@ -181,7 +181,8 @@ import type { SandboxSettings } from "@prismshadow/penguin-core/plugin";
 import type { SessionSource } from "@prismshadow/amsp";
 import type { ListingView } from "@prismshadow/penguin-library-trace/listing";
 import type { AuthState } from "./ports.js";
-import type { Channels, Clock, Config, Log } from "@prismshadow/penguin-library-http/host-ports";
+import type { Channels, Clock, Log } from "@prismshadow/penguin-library-http/host-ports";
+import type { Config } from "@prismshadow/penguin-library-setting/config-service";
 import type {
   SessionCategory,
   SessionCategoryCounts,

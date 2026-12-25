@@ -19,9 +19,9 @@ import { Hono } from "hono";
 import type { AppEnv } from "@prismshadow/penguin-library-http";
 import { handleError, HttpError } from "@prismshadow/penguin-library-http/errors";
 import type {
+  BootstrapConfig,
   Channels,
   Clock,
-  Config,
   Log,
   Paths,
 } from "@prismshadow/penguin-library-http/host-ports";
@@ -229,7 +229,7 @@ export async function makeWorkbenchApp(opts: {
   const access = new StubAccess(projects);
   const root = await makeTempRoot();
 
-  const config: Config = {
+  const config: BootstrapConfig = {
     root,
     host: "127.0.0.1",
     port: 0,

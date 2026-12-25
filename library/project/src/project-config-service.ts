@@ -171,7 +171,7 @@ import { migrateSeededPricesOnce } from "./seeded-price-migration.js";
 import { migrateImageInputFlagsOnce } from "./image-input-migration.js";
 import { platformStatesModalityPrices, withLocalModalityTables } from "./platform-price-guard.js";
 import type { ProjectDataMigrations } from "@prismshadow/penguin-library-setting";
-import { sharedConfigFileCoordinator } from "@prismshadow/penguin-library-setting/config-file-coordinator";
+import { projectConfigFile } from "@prismshadow/penguin-library-setting/config-file";
 import { presetProjectConfig } from "./project-config-seed.js";
 import { AUDIO_PROBE_PROMPT, AUDIO_PROBE_WAV, classifyAudioProbe } from "./audio-detect.js";
 import {
@@ -1109,14 +1109,15 @@ export class ProjectConfigService implements ProjectConfigStore {
   }
 
   /**
-   * Writes the whole object to disk through the shared {@link ConfigFileCoordinator}:
-   * serialized per canonical file, mode 0600, and atomically replaced with CAS conflict guard.
+   * Writes the whole object to disk through {@link projectConfigFile}:
+   * serialized in-process and across OS processes, mode 0600, and atomically replaced with CAS guard.
    */
   async writeRaw(projectId: string, data: RawTable): Promise<void> {
-    await sharedConfigFileCoordinator(this.root).updateTable(
-      { kind: "project", projectId },
-      () => ({ table: data, result: undefined, changed: true }),
-    );
+    await projectConfigFile(this.root, projectId).updateTable(() => ({
+      table: data,
+      result: undefined,
+      changed: true,
+    }));
     // Every service write funnels through here: invalidate synchronously so the next
     // read re-parses (external writers are caught by readTable's stat instead).
     this.cache.delete(projectId);

@@ -105,10 +105,15 @@ export interface CliLaunchSettings {
 }
 
 /**
- * The process configuration object — one per process; the listen callback writes the real port into it.
+ * The process bootstrap configuration object published by the runtime (`platform.config`)
+ * — one per process; the listen callback writes the real bound port into it.
+ *
+ * Business modules consume the unified `Config` interface from
+ * `@prismshadow/penguin-library-setting/config-service`; only `ConfigService` and the
+ * runtime's `ConfigPaths` consume `BootstrapConfig` directly.
  */
 @Interface()
-export abstract class Config {
+export abstract class BootstrapConfig {
   /** Local data root directory (shared with the SDK/CLI). */
   abstract root: string;
   /** HTTP listen address and port (defaults to 127.0.0.1:7364, deliberately avoiding common ports like 3000/8080). */

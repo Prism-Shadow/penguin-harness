@@ -28,7 +28,7 @@ import { newAuthRuntimeState } from "@prismshadow/penguin-library-auth/runtime-s
 import {
   Channels,
   Clock,
-  Config,
+  BootstrapConfig,
   Db,
   HmrControl,
   Log,
@@ -43,6 +43,7 @@ import type { PlatformApi } from "./platform.js";
 
 /** The control object the entry built (hmrMain): `current()` and `upgrade()`. */
 export type HmrControlApi = HmrControlOf<PlatformApi>;
+import { Config } from "@prismshadow/penguin-library-setting/config-service";
 import type { DesktopService } from "@prismshadow/penguin-library-setting/desktop-service";
 import { Interface, Component, Module, Provide, Use } from "@prismshadow/penguin-core/kernel";
 
@@ -426,7 +427,18 @@ export function claimHmrCapabilities(resources: Resources): HmrClaim {
  * Runtime* providers below are the compile-time proof that the claimed objects still
  * satisfy the published classes.
  */
-export { Channels, Clock, Config, Db, HmrControl, Log, Paths, Proxy, ResourceGroups };
+export {
+  BootstrapConfig,
+  Channels,
+  Clock,
+  Config,
+  Db,
+  HmrControl,
+  Log,
+  Paths,
+  Proxy,
+  ResourceGroups,
+};
 
 /** One SSE channel (the class in runtime/channel.ts satisfies this). */
 export type ChannelApi = Pick<
@@ -512,7 +524,7 @@ export type Replacements = ReadonlyArray<readonly [ModuleClass, object]>;
  */
 @Module()
 export class RuntimeConfig {
-  @Provide() config!: Config;
+  @Provide() config!: BootstrapConfig;
   constructor(private readonly caps: HmrCapabilities) {}
   setup() {
     this.config = this.caps.config;
@@ -615,7 +627,7 @@ export class SystemClock implements Clock {
 /** The data root, read off the config. */
 @Component()
 export class ConfigPaths implements Paths {
-  @Use() private readonly config!: Config;
+  @Use() private readonly config!: BootstrapConfig;
   get root(): string {
     return this.config.root;
   }

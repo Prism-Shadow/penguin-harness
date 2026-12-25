@@ -26,7 +26,7 @@ import {
   AuthState,
   Channels,
   Clock,
-  Config,
+  BootstrapConfig,
   Db,
   Desktop,
   Hmr,
@@ -377,7 +377,7 @@ export class Startup {
     RootDataLayout,
   ],
   exports: [
-    Config,
+    BootstrapConfig,
     Db,
     Channels,
     ServerIdentity,

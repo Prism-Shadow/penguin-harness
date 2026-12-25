@@ -20,7 +20,7 @@
     "src/app-data.ts",
     "src/cli",
     "src/command-routes.ts",
-    "src/config-file-coordinator.ts",
+    "src/config-file.ts",
     "src/config-service.ts",
     "src/desktop-routes.ts",
     "src/install-id.ts",
@@ -64,9 +64,9 @@
       "types": "./dist/command-routes.d.ts",
       "import": "./dist/command-routes.js"
     },
-    "./config-file-coordinator": {
-      "types": "./dist/config-file-coordinator.d.ts",
-      "import": "./dist/config-file-coordinator.js"
+    "./config-file": {
+      "types": "./dist/config-file.d.ts",
+      "import": "./dist/config-file.js"
     },
     "./config-service": {
       "types": "./dist/config-service.d.ts",
@@ -234,6 +234,7 @@
     "@prismshadow/penguin-library-db": "workspace:*",
     "@prismshadow/penguin-library-http": "workspace:*",
     "@prismshadow/penguin-theme-pack": "workspace:*",
+    "fs-native-extensions": "1.6.0",
     "hono": "4.13.24",
     "smol-toml": "^1.9.1",
     "yaml": "^2.5.0"

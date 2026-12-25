@@ -113,7 +113,7 @@ import {
 } from "@prismshadow/penguin-library-session/runtime/title-generator";
 import { AdminService } from "@prismshadow/penguin-library-auth/admin-service";
 import { DesktopService } from "@prismshadow/penguin-library-setting/desktop-service";
-import type { ConfigStore } from "@prismshadow/penguin-library-setting/config-service";
+import type { Config } from "@prismshadow/penguin-library-setting/config-service";
 import { DesktopLink, publishDesktopLink } from "@prismshadow/penguin-library-setting/desktop-link";
 import { wireShellUpdatePort } from "@prismshadow/penguin-library-setting/desktop-update-port";
 import { AgentService } from "./services/agent-service.js";
@@ -516,7 +516,7 @@ export function createApp(boot: ServerBoot): Hono<AppEnv> {
   const errors = current(() => boot.tree.api<Errors>("ObservabilityModule", "Errors"));
   const log = platformLog(boot.hmr);
   const settings = current(() => boot.tree.api<Settings>("SettingsModule", "Settings"));
-  const configStore = current(() => boot.tree.api<ConfigStore>("ConfigService", "ConfigStore"));
+  const config = current(() => boot.tree.api<Config>("ConfigService", "Config"));
   const access = current(() => boot.tree.api<Access>("ProjectsModule", "Access"));
   const authService = current(() => boot.tree.api<Auth>("IdentityModule", "Auth"));
   const http = current(() => boot.tree.api<Partial<Pick<Http, "ownOrigin">>>("ApiModule", "Http"));
@@ -589,7 +589,7 @@ export function createApp(boot: ServerBoot): Hono<AppEnv> {
   const loopbackRoles = loopbackHostRoles(deps.config.host);
   if (loopbackRoles) {
     app.use("*", async (c, next) => {
-      if (configStore().getPreviewOrigin()) {
+      if (config().getPreviewOrigin()) {
         await next();
         return;
       }

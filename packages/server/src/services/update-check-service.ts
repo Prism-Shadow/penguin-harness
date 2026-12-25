@@ -29,7 +29,6 @@ import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import type { Hono } from "hono";
 import type { ClassCtx, Opaque } from "@prismshadow/penguin-core/kernel";
 import { versionRoutes } from "@prismshadow/penguin-library-setting/version-routes";
-import type { ConfigStore } from "@prismshadow/penguin-library-setting";
 import type { Clock, Config } from "../hmr/capabilities.js";
 import { processRestart } from "./process-restart.js";
 import { versionReport } from "../version-report.js";
@@ -65,12 +64,12 @@ export class GlobalFetch implements HttpFetch {
 export class UpdateCheckService implements UpdateCheck {
   @Use() private readonly http!: HttpFetch;
   @Use() private readonly clock!: Clock;
-  @Use() private readonly configStore?: ConfigStore;
+  @Use() private readonly config?: Config;
   private cached: { response: UpdateCheckResponse; expiresAt: number } | null = null;
   private inflight: Promise<UpdateCheckResponse> | null = null;
 
   async check(force = false): Promise<UpdateCheckResponse> {
-    if (this.configStore !== undefined && !this.configStore.getUpdateCheckEnabled()) {
+    if (this.config !== undefined && !this.config.getUpdateCheckEnabled()) {
       return {
         currentVersion: VERSION,
         buildDate: BUILD_DATE,

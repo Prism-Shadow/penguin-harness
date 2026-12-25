@@ -1,19 +1,20 @@
-# Unified ConfigService and server environment variable cleanup
+# Unified Config service, ConfigFile locking, and server environment variable cleanup
 
 - **Date:** 2026-12-25
 - **Type:** refactor
-- **Scope:** `library/setting`, `server`, `cli`, `desktop`, `library/project`
+- **Scope:** `library/setting`, `library/http`, `server`, `cli`, `desktop`
 - **Breaking:** yes — Removed legacy server configuration environment variables; server startup exits with an error when any removed `PENGUIN_*` or `MODELSCOPE_BRIDGE_URL` variable is set.
 
 [Chinese](2026-12-25-config-service.zh.md)
 
-Added a unified `ConfigService` (`ConfigStore`) and `ConfigFileCoordinator` in `@prismshadow/penguin-library-setting`, routed canonical scoped configuration file writes through one per-file serialized coordinator, and reduced server environment variables to the core bootstrap set.
+Added a unified `Config` (`ConfigService`) contract and OS-locked `ConfigFile` / `TomlConfigFile` / `YamlConfigFile` abstractions in `@prismshadow/penguin-library-setting`, routed canonical scoped configuration file writes through them, and reduced server environment variables to the core bootstrap set.
 
 ## Details
 
-- Added `ConfigFileCoordinator` (`@prismshadow/penguin-library-setting/config-file-coordinator`) to serialize in-process read-modify-write mutations per canonicalized path, enforce cross-process atomic temp-file writes with content-hash compare-and-swap retries, fail closed on corrupt TOML/YAML, preserve unknown sections and YAML comments, apply mode `0600` on secret-bearing files (`.project_config.toml` and `.vault.toml`), and isolate post-commit watcher errors.
-- Routed `.project_config.toml`, `system_config.yaml`, and `.vault.toml` updates in `library/project`, `library/plugin`, and `library/agent` through `sharedConfigFileCoordinator(root)`.
-- Added `ConfigStore` and `ConfigService` (`@prismshadow/penguin-library-setting/config-service`) as a sibling module in `@prismshadow/penguin-library-setting` and migrated `AuthServiceProvider`, `UpdateCheckService`, `PluginMarketRoutes`, `PlatformAuthProvider`, `ModelScopeAuthProvider`, `MeRoutes`, `SessionApiRoutes`, and `app.ts` to read server configuration through `ConfigStore`.
+- Added `ConfigFile`, `TomlConfigFile`, and `YamlConfigFile` (`@prismshadow/penguin-library-setting/config-file`) with canonical-path in-process FIFO serialization, OS-level cross-process exclusive file locking via `fs-native-extensions` (`waitForLock` / `unlock`) on dedicated `<root>/.locks/<hash>.lock` files, same-directory atomic temp-file writes with SHA-256 compare-and-swap retries against external editors, fail-closed corruption handling, unknown-section and YAML-comment preservation, mode `0600` on secret-bearing files (`.project_config.toml` and `.vault.toml`), and error-isolated watchers.
+- Routed `.project_config.toml`, `system_config.yaml`, and `.vault.toml` updates in `library/project`, `library/plugin`, and `library/agent` through `projectConfigFile`, `agentConfigFile`, and `agentVaultConfigFile`.
+- Renamed the runtime host-port interface in `library/http/src/host-ports.ts` to `BootstrapConfig`, promoted `Config` (`ConfigService`, `@prismshadow/penguin-library-setting/config-service`) to own `penguin#Config` as a sibling module in `@prismshadow/penguin-library-setting`, and retained legacy flat `ServerConfig` fields on `Config` as `COMPAT(0.3.0)` getters.
+- Migrated `AuthServiceProvider`, `UpdateCheckService`, `PluginMarketRoutes`, `PlatformAuthProvider`, `ModelScopeAuthProvider`, `MeRoutes`, `SessionApiRoutes`, and `app.ts` to read server configuration through `Config`.
 - Added server startup validation (`assertNoRemovedServerEnv`) and CLI flag parsing (`--host`, `--port`, `--web-dist`, `--dev-app-port`, `--profile`, `--machine`) across `packages/server`, `packages/cli`, `packages/desktop`, `library/machine`, `Dockerfile`, `docker/compose.yaml`, and standalone release launchers (`scripts/launchers/penguin` and `scripts/launchers/penguin.cmd`).
 - Retained the four core server environment variables (`PENGUIN_HOME`, `PENGUIN_TRUST_PROXY`, `PENGUIN_SEED_ADMIN_PASSWORD`, `PENGUIN_CLI_ENTRY`) and three deferred internal IPC variables marked with `TODO(env-cleanup)` (`PENGUIN_PORT_FILE`, `PENGUIN_SUPERVISED`, `PENGUIN_SERVE_CHILD`).
 - Updated `library/toolchain/src/gen-ifaces/type-projector.ts` to deduplicate pnpm hardlinked workspace declaration files by device and inode.

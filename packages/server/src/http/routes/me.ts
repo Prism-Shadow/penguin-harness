@@ -36,7 +36,7 @@ import type {
   BackgroundImageStore,
   UserDraftsStore,
 } from "@prismshadow/penguin-library-auth";
-import type { ConfigStore, Settings, UiPrefsStore } from "@prismshadow/penguin-library-setting";
+import type { Settings, UiPrefsStore } from "@prismshadow/penguin-library-setting";
 import { meRoutes } from "@prismshadow/penguin-library-auth/me-routes";
 import type { OwnedPref } from "@prismshadow/penguin-library-auth/me-routes";
 import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
@@ -77,7 +77,6 @@ export interface MeRoutesSlots {
 })
 export class MeRoutes {
   @Use() private readonly config!: Config;
-  @Use() private readonly configStore!: ConfigStore;
   @Use() private readonly auth!: Auth;
   @Use() private readonly prefs!: UiPrefsStore;
   @Use() private readonly drafts!: UserDraftsStore;
@@ -90,25 +89,9 @@ export class MeRoutes {
       key: c.data.key as string,
       message: c.data.message as string,
     }));
-    const store = this.configStore;
-    const rawConfig = this.config;
-    const configView = {
-      get host() {
-        return rawConfig.host;
-      },
-      get port() {
-        return rawConfig.port;
-      },
-      get trustProxy() {
-        return rawConfig.trustProxy;
-      },
-      get previewOrigin() {
-        return store.getPreviewOrigin();
-      },
-    };
     this.routes = meRoutes({
       authService: this.auth,
-      config: configView,
+      config: this.config,
       prefsRepo: this.prefs,
       draftsRepo: this.drafts,
       backgroundImages: this.backgroundImages,

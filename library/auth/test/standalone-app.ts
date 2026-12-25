@@ -22,7 +22,7 @@ import { wire } from "@prismshadow/penguin-core/kernel";
 import { openDatabase } from "@prismshadow/penguin-library-db";
 import { SCOPE_SCHEMA_SQL, ScopeNodesRepo } from "@prismshadow/penguin-library-scope";
 import { handleError } from "@prismshadow/penguin-library-http/errors";
-import type { Config } from "@prismshadow/penguin-library-http/host-ports";
+import type { BootstrapConfig } from "@prismshadow/penguin-library-http/host-ports";
 import { originRule } from "@prismshadow/penguin-library-http/public-origin";
 import {
   authMiddleware,
@@ -89,7 +89,7 @@ export interface AuthTestConfig {
 
 /** The config object satisfies the auth service's AuthConfig and the routes' Config picks. */
 export type AuthTestConfigCapability = AuthTestConfig &
-  Pick<Config, "host" | "port" | "previewOrigin" | "trustProxy">;
+  Pick<BootstrapConfig, "host" | "port" | "previewOrigin" | "trustProxy">;
 
 export interface AuthTestAppOptions {
   /** Frozen clock (the sweeping/renewal/backoff cases move `now` by closing over a mutable). */
