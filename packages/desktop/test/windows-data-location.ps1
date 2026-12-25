@@ -25,6 +25,14 @@ try {
   $env:PENGUIN_HOME = $null
   Run '' $true
   if (Test-Path -LiteralPath $pointer) { throw 'Default setup wrote a pointer.' }
+  & {
+    $env:PH_SETUP_DATA = ''
+    $ErrorActionPreference = 'Continue'
+    $uncLog = & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $setup -Action Check -UserProfile $userRoot -DefaultDesktop $desktop -ProgramDirectory '\\server\share\penguinharness' 2>&1
+    if ($LASTEXITCODE -ne 0) { throw "UNC program directory was rejected: $uncLog" }
+    $uncRootLog = & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $setup -Action Check -UserProfile $userRoot -DefaultDesktop $desktop -ProgramDirectory '\\server\share' 2>&1
+    if ($LASTEXITCODE -eq 0) { throw "Bare UNC share root was accepted: $uncRootLog" }
+  }
   [void][IO.Directory]::CreateDirectory($destination)
   $unrelated = Join-Path $destination 'unrelated.txt'
   [IO.File]::WriteAllText($unrelated,'other files')
