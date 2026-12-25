@@ -17,3 +17,9 @@ One file for each rule: a person reads it as a page, a program reads its head an
 3. Run it over sound pages, and over our own screens (`packages/ui-gallery/e2e/design-rules.spec.mjs`). It speaks to people first, `look.mjs --design`, and to Agents only once it is silent on every sound page: an Agent repairs what it is told, so a false alarm costs more than a miss.
 
 The rules about source code are records of their own in `../src/rules`.
+
+## What an Agent is told when its page loads
+
+What a page made of the kit draws by hand although the kit has the part: `../src/hints.ts`. The server looks for it after it has answered the load, so nobody who opens the page waits, and it refuses nothing. Ten lines at most, fields, selects and buttons first, each with the part to write instead. Until 2026-12-25 such findings went to people only; the owner then ruled that the pages Agents write get a lint of their own.
+
+A kind of finding is told once it is silent on pages really written with the kit. It is a false alarm when the kit has no fitting part or the line names the wrong one: one in ten at most. Held back so far: a changed size or frame of a kit part, colours, drawings, and lengths off the scale.

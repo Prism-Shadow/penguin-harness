@@ -15,15 +15,19 @@
  * - Given a thread with nothing to do for a while, then it ends, and the next job gets another.
  * - Given a workbench without output of this server, when asked to, then a thread is got ready for
  *   it and the build uses that one; given output that is kept, or no thread, then nothing starts.
+ * - Given a page made of the kit, when hints are asked for behind a build, then the build is answered
+ *   first and the thread finds what is found here.
  */
 import { spawn } from "node:child_process";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { compilerIdentity } from "@prismshadow/penguin-library-http/typescript";
 import { buildWorkbenchCompiler } from "../../../scripts/workbench-compiler.mjs";
 import { buildRecordsDir, WorkbenchBuilds, type BuildsHost } from "../src/builds.js";
 import { COMPILE_WORKER_FILE, CompilerThread, type ThreadJob } from "../src/compiler-thread.js";
+import { findHints } from "../src/page-hints.js";
 import { readFolderSource } from "../src/store.js";
 import { agentWith, hostFor, index } from "./builds-fixture.js";
 
@@ -59,6 +63,44 @@ describe("the compile thread", { timeout: 120_000 }, () => {
       (err: Error) => err.message,
     );
   };
+
+  it("finds a page's hints behind the build that was asked for first", async () => {
+    const page =
+      'import { Card } from "@prismshadow/penguin-kit";\nexport const App = () => <Card><button>Save</button></Card>;\n';
+    const job = { pages: [{ path: "ui/app.tsx", text: page }], components: ["Button", "Card"] };
+    const at = await agentWith(index("first"), made);
+    const host = hostFor(at.root, {});
+    const { folder, source } = (await readFolderSource(at.dir, "desk"))!;
+    const thread = new CompilerThread(worker(), () => ({
+      compiler: compilerIdentity(null).file,
+      platform: host.platform(),
+      keys: host.keys,
+    }));
+    const order: string[] = [];
+    try {
+      const built = thread
+        .run({
+          folder,
+          source: new Map(source.map((file) => [file.rel, file.body])),
+          questions: [],
+          nodeTypes: null,
+          web: host.web(),
+          now: host.now(),
+        })
+        .then(
+          () => order.push("built"),
+          (err: Error) => order.push(err.message),
+        );
+      const hints = await thread.hints(job);
+      order.push("hints");
+      await built;
+      expect(order).toEqual(["built", "hints"]);
+      expect(hints).toEqual(findHints(job));
+      expect(hints[0]).toMatch(/^1\. ui\/app\.tsx:2: <button> made by hand\./);
+    } finally {
+      thread.close();
+    }
+  });
 
   it("gives what compiling here gives, mistakes included", async () => {
     const sources = [
@@ -141,6 +183,7 @@ await import("./${COMPILE_WORKER_FILE}");
     const again = new WorkbenchBuilds(hostFor(first.root, { thread: () => file }));
     await again.warm(it);
     // One never opened, or not since an update, beside one that was is not waited for.
+    const record = path.join(buildRecordsDir(first.root), "desk.json");
     const old = path.join(buildRecordsDir(first.root), "old.json");
     await fs.writeFile(old, JSON.stringify({ key: "", code: "older", pages: false, files: {} }));
     await fs.utimes(old, new Date(0), new Date(0));
@@ -150,13 +193,48 @@ await import("./${COMPILE_WORKER_FILE}");
     await new Promise((resolve) => setTimeout(resolve, 1_000));
     expect(await started()).toBe("s");
 
-    // An update: the same workbench, built by other code.
-    const updated = new WorkbenchBuilds(
-      hostFor(first.root, { thread: () => file, codeFile: file }),
+    // Nor for one the app came with that nobody has opened yet; one from before the update counts.
+    const { revision } = (await readFolderSource(first.dir, "desk"))!.folder;
+    const packedDir = path.join(shipped, "workbench-builds");
+    await fs.mkdir(packedDir);
+    await fs.writeFile(path.join(packedDir, "one.json"), JSON.stringify({ revision }));
+    const installed = new WorkbenchBuilds(
+      hostFor(first.root, { thread: () => file, codeFile: path.join(shipped, "server.js") }),
     );
-    open.push(updated);
-    await updated.warm(it);
+    await installed.warm([{ agentDir: first.root, id: "never", dir: first.dir }]);
+    await new Promise((resolve) => setTimeout(resolve, 1_000));
+    expect(await started()).toBe("s");
+
+    // What came with the app, though just taken, leaves the others' compiler to be readied.
+    const came = path.join(buildRecordsDir(first.root), "came.json");
+    const { code } = JSON.parse(await fs.readFile(record, "utf8")) as { code: string };
+    await fs.writeFile(
+      came,
+      JSON.stringify({ key: "", code, packed: true, pages: false, files: {} }),
+    );
+    const packed = [{ agentDir: first.root, id: "came" }];
+    await again.warm(packed);
+    await new Promise((resolve) => setTimeout(resolve, 1_000));
+    expect(await started()).toBe("s");
+    open.push(again);
+    await again.warm([...packed, { agentDir: first.root, id: "old" }]);
     await vi.waitFor(async () => expect(await started()).toBe("ss"), 30_000);
+
+    // Another server with the same compile thread: nothing to do. With another one: ready again.
+    const codeFile = path.join(shipped, "server.js");
+    await fs.writeFile(codeFile, "v2");
+    const updated = (thread: string) => {
+      const builds = new WorkbenchBuilds(hostFor(first.root, { thread: () => thread, codeFile }));
+      open.push(builds);
+      return builds.warm(it);
+    };
+    await updated(file);
+    await new Promise((resolve) => setTimeout(resolve, 1_000));
+    expect(await started()).toBe("ss");
+    const other = path.join(shipped, "says-too.mjs");
+    await fs.writeFile(other, `${await fs.readFile(file, "utf8")}// v2\n`);
+    await updated(other);
+    await vi.waitFor(async () => expect(await started()).toBe("sss"), 30_000);
   });
 
   it.runIf(process.platform === "darwin")("takes a thread where no process starts", async () => {
@@ -331,6 +409,48 @@ else process.send(up);
     expect(hangs).toMatch(/^compiling took longer than .* and was stopped; reload to try again$/);
     expect([b, c]).toMatchObject([{ name: "b" }, { name: "c" }]);
     expect(order).toEqual(["hangs", "b", "c"]);
+  });
+
+  it("still gets the compiler ready after looking for hints", async () => {
+    const file = path.join(dir, "orders.mjs");
+    const seen = path.join(dir, "orders");
+    await fs.writeFile(
+      file,
+      `import { appendFileSync } from "node:fs";
+import { parentPort } from "node:worker_threads";
+const answer = (message) => (parentPort ? parentPort.postMessage(message) : process.send(message));
+answer({ ready: true });
+(parentPort ?? process).on("message", (order) => {
+  if ("nodeTypes" in order) appendFileSync(${JSON.stringify(seen)}, "ready ");
+  if ("hints" in order) answer({ id: order.id, output: [] });
+});
+`,
+    );
+    const thread = new CompilerThread(file, () => ({}) as never, { apart });
+    threads.push(thread);
+    expect(await thread.hints({ pages: [], components: [] })).toEqual([]);
+    thread.warm(null);
+    await expect
+      .poll(() => fs.readFile(seen, "utf8").catch(() => ""), { timeout: 30_000 })
+      .toBe("ready ");
+  });
+
+  it("gives up looking for hints in words of its own", async () => {
+    const file = path.join(dir, "silent.mjs");
+    await fs.writeFile(
+      file,
+      `import { parentPort } from "node:worker_threads";
+const up = { ready: true };
+if (parentPort) parentPort.postMessage(up);
+else process.send(up);
+(parentPort ?? process).on("message", () => undefined);
+`,
+    );
+    const thread = new CompilerThread(file, () => ({}) as never, { apart, limitMs: 3_000 });
+    threads.push(thread);
+    await expect(thread.hints({ pages: [], components: [] })).rejects.toThrow(
+      "looking for them took longer than 3 seconds",
+    );
   });
 
   it("is got ready ahead, and ends when nothing comes", async () => {

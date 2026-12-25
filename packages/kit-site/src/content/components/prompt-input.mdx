@@ -39,7 +39,7 @@ import {
 </PromptInput>
 ```
 
-`onSubmit` gets `{ text, files }`. When it returns or its promise resolves, the text and files are cleared. If you control the text with `value`, clear it yourself.
+`onSubmit` gets `{ text, files }`. When it returns or its promise resolves, the text and files are cleared, or kept if the result is `false`. If you control the text with `value`, clear it yourself.
 
 ## Composition
 
@@ -190,7 +190,7 @@ The form. Accepts every `<form>` prop except `onSubmit`, which takes the message
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
-| `onSubmit` | `(message: { text: string; files: File[] }, event) => void \| Promise<void>` | - | Called on Enter or the submit button. Not called when there is no text and no file. |
+| `onSubmit` | `(message: { text: string; files: File[] }, event) => void \| boolean \| Promise<void \| boolean>` | - | Called on Enter or the submit button. Not called when there is no text and no file. Return or resolve `false` to keep the text and the files, such as when the message was not sent. |
 | `accept` | `string` | - | File types the dialog, paste and drop accept, as in `<input accept>`. |
 | `multiple` | `boolean` | `true` | Whether more than one file can be staged. |
 | `maxFiles` | `number` | - | The most files that can be staged. |

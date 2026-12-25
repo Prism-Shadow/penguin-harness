@@ -24,6 +24,7 @@
 @source inline("-bottom-12");
 @source inline("-bottom-px");
 @source inline("-left-12");
+@source inline("-mb-(--card-spacing)");
 @source inline("-ml-4");
 @source inline("-ms-2");
 @source inline("-mt-1");
@@ -99,7 +100,9 @@
 @source inline("[&>svg]:mx-auto");
 @source inline("[&>svg]:pointer-events-none");
 @source inline("[&>svg]:shrink-0");
+@source inline("[&>svg]:size-3");
 @source inline("[&>svg]:size-3.5");
+@source inline("[&>svg]:size-4");
 @source inline("[&>svg]:text-muted-foreground");
 @source inline("[&>svg]:w-2.5");
 @source inline("[&>svg]:w-3");
@@ -155,6 +158,7 @@
 @source inline("[overflow-clip-margin:--spacing(0.5)]");
 @source inline("[scrollbar-gutter:stable]");
 @source inline("absolute");
+@source inline("active:bg-accent-pressed");
 @source inline("active:cursor-grabbing");
 @source inline("after:-inset-2");
 @source inline("after:-inset-x-3");
@@ -232,10 +236,12 @@
 @source inline("border-b");
 @source inline("border-border");
 @source inline("border-collapse");
+@source inline("border-control-edge");
 @source inline("border-dashed");
 @source inline("border-foreground/20");
 @source inline("border-l");
 @source inline("border-primary");
+@source inline("border-t");
 @source inline("border-transparent");
 @source inline("border-x");
 @source inline("bottom-0");
@@ -338,6 +344,7 @@
 @source inline("data-behind:opacity-0");
 @source inline("data-closed:overflow-hidden");
 @source inline("data-disabled:cursor-not-allowed");
+@source inline("data-disabled:not-data-pressed:text-muted-foreground");
 @source inline("data-disabled:opacity-50");
 @source inline("data-disabled:pointer-events-none");
 @source inline("data-ending-style:data-nested-drawer-swiping:duration-[calc(var(--drawer-swipe-strength)*var(--duration-drawer-exit))]");
@@ -517,11 +524,15 @@
 @source inline("group-data-[type=checkbox]/questionnaire-choice:hidden");
 @source inline("group-data-[type=radio]/questionnaire-choice:hidden");
 @source inline("group-data-[type=radio]/questionnaire-choice:rounded-full");
+@source inline("group-data-[variant=destructive]/progress:bg-destructive");
+@source inline("group-data-[variant=success]/progress:bg-success");
+@source inline("group-data-[variant=warning]/progress:bg-warning");
 @source inline("group-data-checked/questionnaire-choice:opacity-100");
 @source inline("group-data-copied/button:opacity-0");
 @source inline("group-data-copied/button:opacity-100");
 @source inline("group-data-copied/button:scale-100");
 @source inline("group-data-copied/button:scale-50");
+@source inline("group-data-disabled/option:border-border");
 @source inline("group-data-horizontal/toggle-group:data-[spacing=0]:data-[variant=outline]:border-l-0");
 @source inline("group-data-horizontal/toggle-group:data-[spacing=0]:data-[variant=outline]:first:border-l");
 @source inline("group-data-nested-drawer-open/drawer-popup:opacity-0");
@@ -529,6 +540,9 @@
 @source inline("group-data-open/list-detail:block");
 @source inline("group-data-over/dock-drop:bg-ring/15");
 @source inline("group-data-over/dock-drop:border-ring");
+@source inline("group-data-pressed/option:bg-primary");
+@source inline("group-data-pressed/option:border-primary");
+@source inline("group-data-pressed/option:text-primary-foreground");
 @source inline("group-data-swiping/drawer-popup:select-none");
 @source inline("group-data-vertical/toggle-group:data-[spacing=0]:data-[variant=outline]:border-t-0");
 @source inline("group-data-vertical/toggle-group:data-[spacing=0]:data-[variant=outline]:first:border-t");
@@ -547,6 +561,7 @@
 @source inline("h-2");
 @source inline("h-2.5");
 @source inline("h-40");
+@source inline("h-6");
 @source inline("h-80");
 @source inline("h-9");
 @source inline("h-auto");
@@ -564,7 +579,7 @@
 @source inline("has-disabled:opacity-50");
 @source inline("has-disabled:pointer-events-none");
 @source inline("hidden");
-@source inline("hover:bg-muted");
+@source inline("hover:bg-accent");
 @source inline("hover:group-data-[collapsible=offcanvas]:bg-sidebar");
 @source inline("hover:text-foreground");
 @source inline("in-[a]:cursor-pointer");
@@ -610,6 +625,7 @@
 @source inline("justify-self-start");
 @source inline("justify-start");
 @source inline("last:mt-0");
+@source inline("leading-5");
 @source inline("leading-none");
 @source inline("leading-normal");
 @source inline("leading-relaxed");
@@ -694,6 +710,7 @@
 @source inline("my-1");
 @source inline("my-auto");
 @source inline("no-scrollbar");
+@source inline("not-aria-pressed:hover:bg-muted");
 @source inline("nth-last-2:-mt-1");
 @source inline("object-contain");
 @source inline("object-cover");
@@ -782,9 +799,11 @@
 @source inline("rounded-r-(--cell-radius)");
 @source inline("rounded-sm");
 @source inline("rounded-xl");
+@source inline("rounded-xs");
 @source inline("row-start-1");
 @source inline("rtl:**:[.rdp-button\_next>svg]:rotate-180");
 @source inline("rtl:**:[.rdp-button\_previous>svg]:rotate-180");
+@source inline("rtl:-scale-x-100");
 @source inline("rtl:-translate-x-1/2");
 @source inline("rtl:origin-right");
 @source inline("rtl:translate-x-(--progress-offset)");
@@ -818,6 +837,8 @@
 @source inline("sidebar-icon:overflow-hidden");
 @source inline("size-(--cell-size)");
 @source inline("size-0");
+@source inline("size-1.5");
+@source inline("size-16");
 @source inline("size-2.5");
 @source inline("size-4");
 @source inline("size-40");
@@ -847,6 +868,9 @@
 @source inline("sr-only");
 @source inline("start-0");
 @source inline("sticky");
+@source inline("stroke-border");
+@source inline("stroke-muted-foreground");
+@source inline("stroke-ring");
 @source inline("supports-[-webkit-touch-callout:none]:absolute");
 @source inline("tabular-nums");
 @source inline("text-[0.8rem]");
@@ -856,6 +880,7 @@
 @source inline("text-balance");
 @source inline("text-card-foreground");
 @source inline("text-center");
+@source inline("text-chart-1");
 @source inline("text-current");
 @source inline("text-destructive");
 @source inline("text-end");
@@ -875,6 +900,7 @@
 @source inline("text-sidebar-foreground");
 @source inline("text-sm");
 @source inline("text-start");
+@source inline("text-transparent");
 @source inline("text-xs");
 @source inline("top-0");
 @source inline("top-1/2");

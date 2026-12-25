@@ -1,0 +1,32 @@
+---
+title: Sparkline
+description: How one figure moved lately, as a line with no axis.
+descriptionZh: "一个数值近期的变化，画成一条没有坐标轴的线。"
+base: base
+component: true
+---
+
+<ComponentPreview name="sparkline-demo" />
+
+It belongs under a [Stat](/docs/components/stat)’s value. It fills the width it gets and draws the values against each other, not against zero. When people have to read figures off it, use a [Chart](/docs/components/chart).
+
+## Installation
+
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
+
+## Usage
+
+```tsx showLineNumbers
+import { Sparkline } from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<Sparkline values={[20, 24, 40, 38, 42]} label="Processor, the last 5 readings" />
+```
+
+## API Reference
+
+| Prop     | Type                | Default | Description                              |
+| -------- | ------------------- | ------- | ---------------------------------------- |
+| `values` | `readonly number[]` | -       | The readings, oldest first.              |
+| `label`  | `string`            | -       | What the line shows, for screen readers. |

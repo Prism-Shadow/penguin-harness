@@ -11,7 +11,7 @@ Import from `@prismshadow/penguin-kit`: `ModelSelector`, `ModelSelectorTrigger`,
 - **ModelSelectorContent** `anchor?`, `align?: "center" | "end" | "start"`, `alignOffset?: OffsetFunction | number`, `side?: "bottom" | "inline-end" | "inline-start" | "left" | "right" | "top"`, `sideOffset?: OffsetFunction | number`, `collisionPadding?`, `collisionAvoidance?: SideFlipMode | SideShiftMode`, `initialFocus?`, `finalFocus?`, `animateSize?: boolean`, `title?: string`, `commandProps?`
 - **ModelSelectorDialog** `title?: string`, `variant?: "default" | "search"`, `modal?: "trap-focus" | boolean`, `disablePointerDismissal?: boolean`, `onOpenChangeComplete?: (open: boolean) => void`, `triggerId?: string`, `defaultTriggerId?: string`, `description?: string`, `showCloseButton?: boolean`, `value?: string`, `defaultValue?: string`, `onValueChange?: (value: string) => void`, `open?: boolean`, `defaultOpen?: boolean`, `onOpenChange?: (open: boolean) => void`
 - **ModelSelectorItem** `indicator?: boolean`
-- **ModelSelectorLogo** `provider: string`, `src?: string`
+- **ModelSelectorLogo** `provider: string`, `src?: string`, `mark?: ModelSelectorLogoMark`
 - **ModelSelectorName** `wrap?: boolean`
 
 ## Usage

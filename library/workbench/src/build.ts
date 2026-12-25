@@ -41,7 +41,7 @@ export interface BuildOutput {
 
 /**
  * Parses the declarations every workbench is checked against, which is most of a first build, so
- * that the next one finds them kept. It checks nothing and writes nothing.
+ * that the next one finds them kept. It checks no workbench and writes nothing.
  */
 export function parseDeclarations(ts: TypeScript, nodeTypes: string | null): void {
   for (const options of [codeOptions(ts, nodeTypes), pageOptions(ts)]) {
@@ -55,7 +55,8 @@ export function parseDeclarations(ts: TypeScript, nodeTypes: string | null): voi
       file === empty
         ? ts.createSourceFile(file, "export {};", version)
         : getSourceFile.call(host, file, version, ...rest);
-    ts.createProgram([empty], options, host);
+    // Checking the empty file binds the declarations, which stays with them.
+    ts.getPreEmitDiagnostics(ts.createProgram([empty], options, host));
   }
 }
 

@@ -54,6 +54,7 @@ export function createMainChatView(
     onMoveFolder,
     onDraftTextChange,
     outsideWords,
+    takeOver,
     boxText,
     alreadySent,
     sendWaiting,
@@ -244,6 +245,7 @@ export function createMainChatView(
       initialText={boxText()}
       onTextChange={onDraftTextChange}
       outsideWords={outsideWords}
+      onTakeOver={takeOver}
       alreadySent={alreadySent}
       sendWaiting={sendWaiting}
       sendChecking={sendChecking}
