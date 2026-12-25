@@ -436,12 +436,7 @@ function AppMenuRow({
             <Spinner className="size-3" />
           </FadeMark>
           <FadeMark show={failed} className="absolute -end-1 -top-1 flex">
-            {/* The waiting mark's colour (web's WorkMark): the tone alone is too pale on a light ground. */}
-            <LineIcon
-              icon={TriangleAlertIcon}
-              box={10}
-              className="text-[color-mix(in_oklab,var(--warning)_50%,var(--foreground))]"
-            />
+            <LineIcon icon={TriangleAlertIcon} box={10} className="text-warning-mark" />
           </FadeMark>
         </span>
       }
