@@ -447,15 +447,7 @@ describe("hiring, leaving and creating beside the Agents page", () => {
     });
     await mountAgentApp(h(HireBeside), { route: "/list", at: "/list" });
     await waitFor(() => cardOf("acme_ceo") !== undefined);
-    // The new-Agent half, which the dialog may already be on.
-    // The source is the kit's Segmented: each option a radio.
-    await click(
-      [...document.querySelectorAll('[role="radio"]')].find(
-        (r) => r.textContent?.trim() === en.company.chart.hireNew,
-      )!,
-    );
-    await type(field(en.company.chart.agentId), "writer");
-    await type(field(en.company.chart.employeeTitle), "Docs engineer");
+    await type(field(en.company.chart.employeeName), "Writer");
     await click(buttonIn(topDialog(), en.company.chart.hire));
 
     await waitFor(() => cardOf("writer") !== undefined);
