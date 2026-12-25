@@ -5450,6 +5450,18 @@
     --sidebar-row-width: 0px;
   }
 
+  /* What stands at a row's end beside it, an action or a count, in a `SidebarOpenOnly`: on the row's
+     line. */
+  [data-icon-cell] ~ [data-only="open"] > :is(.pk-sidebar-menu-action, .pk-sidebar-menu-badge) {
+    top: calc(var(--spacing) * 0.75);
+  }
+
+  /* A row without an icon there starts its text where the others' labels do. */
+  [data-sidebar-layout="expanded"] .pk-sidebar-menu-button-size-compact:not([data-icon-cell]) {
+    gap: calc(var(--spacing) * 4.25 - 0.5rem);
+    padding-inline-start: calc(var(--spacing) * 3.25 - 0.5rem);
+  }
+
   /* On a phone the sidebar is a sheet, which is never folded. */
   [data-only="rail"]:not([data-slot="sidebar-column"] *) {
     display: none;

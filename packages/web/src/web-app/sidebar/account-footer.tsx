@@ -28,8 +28,8 @@ import {
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
-  SidebarOpenOnly,
   SidebarRailOnly,
+  SidebarSplitRow,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
@@ -219,7 +219,11 @@ export const SidebarAccountFooter = memo(function SidebarAccountFooter({
   const hint = say(leads ?? (folded ? S.nav.account : null), note);
   return (
     <SidebarFooter className="relative gap-1">
-      <SidebarRailOnly ref={rail} className="sidebar-foot-rail">
+      {/* On the way the buttons of the open foot are seen going there: these take the press at once. */}
+      <SidebarRailOnly
+        ref={rail}
+        className="sidebar-foot-rail pointer-events-auto absolute start-2 bottom-[calc(100%-(--spacing(1.5)))] w-[calc(var(--sidebar-width-icon)-(--spacing(4)))]"
+      >
         <SidebarMenu compact>
           {footButtons(true, waiting).map((button) => (
             <SidebarMenuItem key={button.key}>{button}</SidebarMenuItem>
@@ -227,7 +231,10 @@ export const SidebarAccountFooter = memo(function SidebarAccountFooter({
         </SidebarMenu>
       </SidebarRailOnly>
       <SidebarUpdate />
-      <div className="sidebar-foot">
+      <SidebarSplitRow
+        className="[--sidebar-row-actions:--spacing(24)]"
+        actions={footButtons(false, waiting)}
+      >
         <UserMenu
           alone={alone}
           iconsShown={iconsShown}
@@ -252,8 +259,7 @@ export const SidebarAccountFooter = memo(function SidebarAccountFooter({
             <Mark key={id} />
           ))}
         </UserMenu>
-        <SidebarOpenOnly>{footButtons(false, waiting)}</SidebarOpenOnly>
-      </div>
+      </SidebarSplitRow>
     </SidebarFooter>
   );
 });

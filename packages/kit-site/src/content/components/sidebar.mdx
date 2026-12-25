@@ -607,7 +607,9 @@ To keep every icon where it is while the sidebar folds, use one column in both s
 - **`SidebarContent keepRows`:** its rows with an `icon` stay in the folded sidebar.
 - **`SidebarOpenOnly`:** shown while the sidebar is open, and out of the keyboard's reach while it is folded. Set `list` for a list of thousands of rows.
 - **`SidebarRailOnly`:** shown while it is folded, such as a count that moves to the icon's corner.
+- **`SidebarSearch`:** a `SearchInput` as a row. Folded, its magnifier opens the sidebar with the field focused.
+- **`SidebarSplitRow`:** a row with buttons beside it in `actions`. Set `--sidebar-row-actions` to the room they take if there is more than one.
 
-Pass a row's icon as `icon`, not as a child, and give the row a tooltip for the folded state. For a row that is no button, such as a search field, use `SidebarMenuIcon`.
+Pass a row's icon as `icon`, not as a child, and give the row a tooltip for the folded state. For a row that is no button, use `SidebarMenuIcon`.
 
 If you animate the fold yourself, set `data-folding` on the column while it moves: both kinds of parts are then drawn, and you can fade them.

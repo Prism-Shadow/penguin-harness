@@ -22,7 +22,7 @@ const LATE = 0.5;
 /** The top row's button that shows and hides the sidebar. */
 const TOGGLE = ".shell-nav-line [data-sidebar-toggle]";
 /** The foot's buttons, which stand in another place in each state. */
-const FOOT = ".sidebar-foot > [data-only], .sidebar-foot-rail";
+const FOOT = '[data-slot="sidebar-split-row"] > [data-only], .sidebar-foot-rail';
 const LISTS = '.pk-sidebar-container [data-slot="sidebar-content"]';
 
 const reducedMotion = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;

@@ -1,7 +1,8 @@
 "use client"
 
-import { PanelLeftIcon } from "lucide-react"
+import { PanelLeftIcon, SearchIcon } from "lucide-react"
 import * as React from "react"
+import { flushSync } from "react-dom"
 import { mergeProps } from "@base-ui/react/merge-props"
 import { useRender } from "@base-ui/react/use-render"
 import { cva, type VariantProps } from "class-variance-authority"
@@ -16,6 +17,7 @@ import { useKitStrings } from "./kit-provider"
 import { useIsMobile } from "../hooks/use-mobile"
 import { Button } from "./button"
 import { Input } from "./input"
+import { SearchInput } from "./search-input"
 import { Separator } from "./separator"
 import {
   Sheet,
@@ -750,6 +752,84 @@ function SidebarMenuIcon({ className, ...props }: React.ComponentProps<"span">) 
   )
 }
 
+/**
+ * A row with buttons of its own at its end, beside it and not in it: the account's row with Help and
+ * Settings. `--sidebar-row-actions` is the room they take, one button's by default. While the sidebar
+ * folds the edge passes over both, and folded only the row's icon is left.
+ */
+function SidebarSplitRow({
+  actions,
+  className,
+  children,
+  ...props
+}: React.ComponentProps<"div"> & {
+  /** The buttons. `children` is the row, a `SidebarMenuButton` with an `icon`. */
+  actions: React.ReactNode
+}) {
+  return (
+    <div
+      data-slot="sidebar-split-row"
+      className={cn("relative [--sidebar-row-end:var(--sidebar-row-actions,--spacing(8))]", className)}
+      {...props}
+    >
+      <div className="w-[calc(100%-var(--sidebar-row-end))] in-data-[slot=sidebar-column]:w-[min(100%,var(--sidebar-row-width))] in-data-[slot=sidebar-column]:[--sidebar-row-width:calc(var(--sidebar-width)-(--spacing(4))-var(--sidebar-row-end))]">
+        {children}
+      </div>
+      <SidebarOpenOnly className="absolute inset-y-0 end-0 flex items-center gap-1 opacity-100 in-data-[slot=sidebar-column]:start-[calc(var(--sidebar-width)-(--spacing(3))-var(--sidebar-row-end))] in-data-[slot=sidebar-column]:end-auto in-data-[slot=sidebar-column]:w-auto">
+        {actions}
+      </SidebarOpenOnly>
+    </div>
+  )
+}
+
+/**
+ * A `SearchInput` as a row of the sidebar. Its magnifier stands in the rows' icon column and stays as
+ * the sidebar folds; folded, a press on it opens the sidebar and puts the caret in the field.
+ */
+function SidebarSearch({
+  className,
+  icon = <SearchIcon aria-hidden />,
+  ref,
+  ...props
+}: Omit<React.ComponentProps<typeof SearchInput>, "size">) {
+  const t = useKitStrings()
+  const { isMobile, state, setOpen } = useSidebar()
+  const field = React.useRef<HTMLInputElement>(null)
+  const setField = useComposedRefs(field, ref)
+  const label = props["aria-label"] ?? t.search
+  return (
+    <div
+      data-slot="sidebar-search"
+      className={cn("relative h-6.5 in-data-folding:overflow-clip in-data-folding:rounded-md", className)}
+    >
+      <SidebarOpenOnly className="in-data-[slot=sidebar-column]:w-[max(100%,var(--sidebar-row-width))]">
+        <SearchInput
+          {...props}
+          ref={setField}
+          size="sm"
+          icon={null}
+          className="h-6.5 [--search-input-start:calc(--spacing(7.5)-1px)] max-md:[--search-input-start:calc(--spacing(4)+1rem-1px)]"
+        />
+      </SidebarOpenOnly>
+      {state === "collapsed" && !isMobile && (
+        <SidebarMenuButton
+          size="compact"
+          className="absolute inset-0"
+          aria-label={label}
+          tooltip={label}
+          onClick={() => {
+            flushSync(() => setOpen(true))
+            field.current?.focus()
+          }}
+        />
+      )}
+      <SidebarMenuIcon className="pointer-events-none absolute start-0 top-0 text-muted-foreground peer-hover/menu-button:text-inherit">
+        {icon}
+      </SidebarMenuIcon>
+    </div>
+  )
+}
+
 function SidebarMenuButton(
   allProps: useRender.ComponentProps<"button"> &
     React.ComponentProps<"button"> & {
@@ -1198,7 +1278,9 @@ export {
   SidebarProvider,
   SidebarRail,
   SidebarRailOnly,
+  SidebarSearch,
   SidebarSeparator,
+  SidebarSplitRow,
   SidebarTrigger,
   useSidebar,
   sidebarMenuButtonVariants,

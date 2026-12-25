@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:48788a457212 */}
+{/* en: sha256:482f94831974 */}
 
 
 import { ExternalLinkIcon } from "lucide-react"
@@ -609,7 +609,9 @@ export function AppSidebar() {
 - **`SidebarContent keepRows`：** 带 `icon` 的行在收起后仍然留着。
 - **`SidebarOpenOnly`：** 只在展开时显示，收起后键盘也到不了。列表有几千行时加上 `list`。
 - **`SidebarRailOnly`：** 只在收起时显示，例如移到图标角上的计数。
+- **`SidebarSearch`：** 作为一行的 `SearchInput`。收起后点击放大镜，侧边栏展开，光标进入搜索框。
+- **`SidebarSplitRow`：** 旁边带按钮的一行，按钮写在 `actions` 里。按钮不止一个时，把 `--sidebar-row-actions` 设为它们占用的宽度。
 
-行的图标用 `icon` 传入，不要写成子元素，并给每一行加上收起时用的工具提示。不是按钮的行（例如搜索框）用 `SidebarMenuIcon`。
+行的图标用 `icon` 传入，不要写成子元素，并给每一行加上收起时用的工具提示。不是按钮的行用 `SidebarMenuIcon`。
 
 如果收起的动画由你自己来做，就在动画期间给这一列加上 `data-folding`：两种部件此时都会画出来，你可以让它们淡入淡出。

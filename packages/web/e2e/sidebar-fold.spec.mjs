@@ -71,7 +71,10 @@ function installRecorder() {
     for (const cell of document.querySelectorAll(
       '[data-slot="sidebar-container"] [data-slot="sidebar-menu-icon"]',
     ))
-      add(`sidebar: ${cell.closest("a, button, .sidebar-search")?.textContent}`, drawing(cell));
+      add(
+        `sidebar: ${cell.closest('a, button, [data-slot="sidebar-search"]')?.textContent}`,
+        drawing(cell),
+      );
     for (const control of bar()?.querySelectorAll(
       ':is([data-slot="chat-header-actions"], [data-slot="page-header-actions"]) :is(button, a)',
     ) ?? [])
@@ -1099,14 +1102,16 @@ test("in a low window a company's lists take the room of the foot's icons", asyn
     await expect(page.locator(".ui-shell[data-folding]")).toHaveCount(0);
     await expect(icons, size).toBeHidden();
     const [list, row, account] = await Promise.all(
-      [page.locator(".main-lists"), channel, page.locator(".sidebar-foot > [data-icon-cell]")].map(
-        (part) => part.boundingBox(),
-      ),
+      [
+        page.locator(".main-lists"),
+        channel,
+        page.locator('[data-slot="sidebar-split-row"] [data-icon-cell]'),
+      ].map((part) => part.boundingBox()),
     );
     expect(list.height, size).toBeGreaterThan(row.height * 2.5);
     expect(list.y + list.height, size).toBeLessThanOrEqual(account.y + 1);
     // What the icons open is in the account's menu.
-    await page.locator(".sidebar-foot > [data-icon-cell]").click();
+    await page.locator('[data-slot="sidebar-split-row"] [data-icon-cell]').click();
     for (const name of ["帮助", "已归档对话", "设置"])
       await expect(page.getByRole("menuitem", { name }).first(), size).toBeVisible();
     await page.keyboard.press("Escape");
