@@ -9,11 +9,17 @@
  *   be given them stores them beside its own, and is given them later.
  * - Given the message was sent there, only what was typed here since is left, in the box and
  *   stored, and it is another draft.
+ * - Given letters typed for the conversation after its page had read the draft (type-ahead.ts), when
+ *   its box takes them over in the middle of a word and the person types on, then each letter is
+ *   there once.
+ * - Given an Enter among them, its words are sent once. Given another device's words in between,
+ *   they stay.
+ * - Given a message taken back while the page is out of sight, its words are there once.
  * - Given New chat opened from an older copy of the draft, opening it and picking an option
  *   replaces no word, and the box shows them.
  */
-import { afterEach, describe, expect, it } from "vitest";
-import { createElement as h } from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { Activity, createElement as h, useEffect, useRef, useState } from "react";
 import {
   draftKey,
   loadDraft,
@@ -26,6 +32,8 @@ import {
   parkActiveDraft,
 } from "@prismshadow/penguin-library-session/web/chat/draft-sessions";
 import type { SentDraft } from "@prismshadow/penguin-library-session/web/chat/sent-draft";
+import { HeldDraft } from "@prismshadow/penguin-library-session/web/chat/session-box-draft";
+import { holdTyping, useTypeAhead } from "@prismshadow/penguin-library-session/web/chat/type-ahead";
 import { useSessionDraft } from "@prismshadow/penguin-library-session/web/chat/use-session-draft";
 import { S } from "@prismshadow/penguin-web/internal";
 import { ADMIN_ME } from "@prismshadow/penguin-web/test-helpers/admin-settings";
@@ -63,6 +71,7 @@ const elsewhere = (key: string, text: string | null) =>
 afterEach(async () => {
   await unmountAll();
   localStorage.clear();
+  vi.unstubAllGlobals();
 });
 
 describe("a conversation's box", () => {
@@ -125,6 +134,128 @@ describe("a conversation's box", () => {
     typed("hello xy", false);
     await elsewhere(KEY, null);
     expect([box.text, stored()]).toEqual(["xy", "xy"]);
+  });
+
+  /** The page has read its draft, a stand-in is typed in, and then the box is there. */
+  async function changeOfPage(first: string) {
+    vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {} }));
+    const held = new HeldDraft(KEY);
+    if (first !== "") held.save(first);
+    draftWorld();
+    let draft: ReturnType<typeof useSessionDraft> | undefined;
+    let arrive: (() => void) | undefined;
+    /** The draft that each message went out of, as it was stored for it. */
+    const sent: string[] = [];
+    const Box = () => {
+      const [text, setText] = useState(first);
+      const box = useRef<HTMLTextAreaElement>(null);
+      const root = useRef<HTMLDivElement>(null);
+      const send = () => {
+        window.dispatchEvent(new Event("pagehide"));
+        sent.push(stored());
+      };
+      const now = useRef({ isEmpty: true, send, takeOver: draft!.takeOver });
+      const put = (text: string) => {
+        setText(text);
+        draft!.onTextChange(text);
+      };
+      useEffect(() => {
+        draft!.outside.attach((text) => (setText(text), true));
+      }, []);
+      useTypeAhead(box, root, "session-a", put, now);
+      return h("div", { ref: root }, h("textarea", { ref: box, value: text, onChange: () => {} }));
+    };
+    const Page = () => {
+      draft = useSessionDraft("session-a");
+      const [isHere, setHere] = useState(false);
+      arrive = () => setHere(true);
+      return isHere ? h(Box) : null;
+    };
+    await mountInWorld(h(Page));
+    await waitFor(() => draft !== undefined);
+    const home = document.createElement("textarea");
+    document.body.append(home);
+    home.focus();
+    holdTyping(home, "session-a", first, held);
+    home.remove();
+    const waiting = document.querySelector<HTMLTextAreaElement>("textarea[data-next-message]")!;
+    return {
+      sent,
+      waiting,
+      /** Typed in the stand-in. */
+      ahead: (text: string) => {
+        waiting.value = text;
+        waiting.dispatchEvent(new Event("input", { bubbles: true }));
+      },
+      arrive: async () => {
+        await run(() => arrive!());
+        await waitFor(() => !waiting.isConnected);
+      },
+      /** Typed in the box, and saved. */
+      typed: async (text: string) => {
+        await run(() => draft!.onTextChange(text));
+        await run(() => void window.dispatchEvent(new Event("pagehide")));
+        return [draft!.typed(), stored()];
+      },
+    };
+  }
+
+  it.each(["", "abc def "])("goes on from letters typed before it was there: %j", async (first) => {
+    const { ahead, arrive, typed } = await changeOfPage(first);
+    ahead(`${first}g`);
+    await arrive();
+    expect(await typed(`${first}ghi jkl`)).toEqual([`${first}ghi jkl`, `${first}ghi jkl`]);
+  });
+
+  it("keeps what another device wrote before it was there", async () => {
+    const { ahead, arrive, typed } = await changeOfPage("abc");
+    ahead("abcd");
+    // The page has not heard of it yet: the store alone has the words.
+    const { id } = loadDraft(KEY);
+    saveDraft(KEY, { ...(id !== undefined && { id }), text: "abcd\nfrom the phone" });
+    ahead("abcde");
+    expect(stored()).toBe("abcde\nfrom the phone");
+    await arrive();
+    const both = "abcdef\nfrom the phone";
+    expect(await typed("abcdef")).toEqual([both, both]);
+  });
+
+  it.each(["", "one"])("sends the words of an Enter once (stored at first: %j)", async (first) => {
+    const { ahead, arrive, sent, waiting } = await changeOfPage(first);
+    ahead("one");
+    waiting.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", cancelable: true }));
+    ahead("two");
+    expect(stored()).toBe("one\ntwo");
+    await arrive();
+    expect(sent).toEqual(["one"]);
+    await run(() => void window.dispatchEvent(new Event("pagehide")));
+    expect(stored().match(/one/g)).toHaveLength(1);
+    expect(stored().match(/two/g)).toHaveLength(1);
+  });
+
+  it("has a message taken back while it was out of sight once", async () => {
+    draftWorld();
+    let draft: ReturnType<typeof useSessionDraft> | undefined;
+    let show: ((isOn: boolean) => void) | undefined;
+    const Page = () => {
+      draft = useSessionDraft("session-a");
+      return null;
+    };
+    const Tab = () => {
+      const [isOn, setOn] = useState(true);
+      show = setOn;
+      return h(Activity, { mode: isOn ? "visible" : "hidden", children: h(Page) });
+    };
+    await mountInWorld(h(Tab));
+    await waitFor(() => draft !== undefined);
+    await run(() => show!(false));
+    await run(() => draft!.onTextChange("taken back"));
+    expect(stored()).toBe("taken back");
+    await run(() => show!(true));
+    // The box is given the same words, and is typed in.
+    await run(() => draft!.onTextChange("taken backwards"));
+    await run(() => void window.dispatchEvent(new Event("pagehide")));
+    expect([draft!.typed(), stored()]).toEqual(["taken backwards", "taken backwards"]);
   });
 
   it("empties with it, and is another draft then", async () => {
