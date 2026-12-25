@@ -19,10 +19,12 @@
  *   page is told, so the page's move to the new desk session is not held by the leave guard.
  * - A new ticket (library/organization/src/web/company/tickets-page.tsx) checks its title and its slug's
  *   rule when Create is pressed (always pressable), each problem said under its field.
- * - Hire is always pressable: on an empty form it names the missing id and title under their
- *   fields and hires nothing. A hire writes at once, the employee's name with it; a new Agent whose picked plugin runs a
- *   stdio MCP server asks first, showing the command it runs on this server, and the question's
- *   own Hire hires. Every Agent of the Project but the system Agent can be hired as it is.
+ * - Hire is always pressable: on an empty form it asks for the name and hires nothing. A new
+ *   employee takes only a name: the id is made from it, and the rest stands under Details, which
+ *   opens when the id typed there is refused. A thinking level picked there is written to the new
+ *   Agent; when that fails, the hire stands. A hire writes at once; a new Agent whose picked plugin
+ *   runs a stdio MCP server asks first, showing the command it runs on this server, and the
+ *   question's own Hire hires. Every Agent of the Project but the system Agent can be hired as it is.
  * - An employee's edit sends only the fields that changed, a budget only when it is one, and Esc
  *   asks before a typed name is dropped. It writes the money that was typed, whatever currency the
  *   reader changes to meanwhile; a manager who is gone is asked for anew; and a name that was saved
@@ -553,6 +555,7 @@ describe("hiring", () => {
   async function openHire() {
     const network = companyServer();
     const onHired = vi.fn();
+    const onClose = vi.fn();
     await mountInCompany(
       h(HireDialog, {
         open: true,
@@ -560,21 +563,23 @@ describe("hiring", () => {
         orgId: "acme",
         manager: CEO,
         employees: [CEO],
-        onClose: () => {},
+        onClose,
         onHired,
       }),
     );
-    // The new-Agent half opens: the Project has no Agent left to hire.
-    await waitFor(() => document.body.textContent?.includes(en.company.chart.agentIdHint) === true);
     await waitFor(() => network.requests.some((r) => r.path === "/api/plugins"));
-    return { network, onHired };
+    return { network, onHired, onClose };
   }
 
-  /** The employee's name box: the second "Name", after the new Agent's own. */
-  const employeeName = () =>
-    [...document.querySelectorAll<HTMLInputElement>("input")].filter((f) =>
-      [...(f.labels ?? [])].some((l) => l.textContent?.startsWith(en.company.chart.employeeName)),
-    )[1]!;
+  /** The kit's Select takes a pick that began with a press on the option. */
+  async function pick(box: Element, label: string) {
+    await click(box);
+    const option = [...document.querySelectorAll('[role="option"]')].find(
+      (o) => o.textContent === label,
+    )!;
+    await run(() => option.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true })));
+    await click(option);
+  }
 
   it("offers every Agent but the system Agent to hire as it is", async () => {
     const network = companyServer([SYSTEM_AGENT, { agentId: "scout", name: "Scout" }]);
@@ -591,18 +596,16 @@ describe("hiring", () => {
     );
     await waitFor(() => network.requests.some((r) => r.path === "/api/projects/p1/agents"));
     // The source is the kit's Segmented: each option a radio.
-    const existing = [...document.querySelectorAll('[role="radio"]')].find(
-      (r) => r.textContent?.trim() === en.company.chart.hireExisting,
-    );
-    await click(existing!);
-    // The Agent field is the kit's Combobox: its input shows the picked Agent once the list
-    // has landed, and a click opens its listbox.
-    const agentField = () =>
-      [...document.querySelectorAll<HTMLInputElement>('input[role="combobox"]')].find(
-        (b) => b.value === "Scout (scout)",
+    const existing = () =>
+      [...document.querySelectorAll('[role="radio"]')].find(
+        (r) => r.textContent?.trim() === en.company.chart.hireExisting,
       );
-    await waitFor(() => agentField() !== undefined);
-    await click(agentField()!);
+    await waitFor(() => existing() !== undefined);
+    await click(existing()!);
+    // Nobody is picked beforehand: Hire asks for the Agent, and a click opens the list.
+    await click(button(en.company.chart.hire));
+    expect(topDialog().textContent).toContain(en.company.chart.agentRequired);
+    await click(document.querySelector('input[role="combobox"]')!);
     const options = () =>
       [...document.querySelectorAll('[role="listbox"] [role="option"]')].map((o) =>
         o.textContent?.trim(),
@@ -610,39 +613,101 @@ describe("hiring", () => {
     expect(options()).toEqual(["Scout (scout)"]);
   });
 
-  it("checks on Hire: an empty form names the id and the title, and hires nothing", async () => {
+  it("asks on Hire for the name alone, and hires nothing without it", async () => {
     const { network, onHired } = await openHire();
+    // The Project has no Agent to pick, so there is nothing to choose between.
+    expect(document.querySelector('[role="radio"]')).toBeNull();
+    expect(document.body.textContent).not.toContain(en.company.chart.agentIdHint);
     expect(button(en.company.chart.hire).disabled).toBe(false);
     await click(button(en.company.chart.hire));
-    expect(document.body.textContent).toContain(en.company.chart.agentIdRequired);
-    expect(document.body.textContent).toContain(en.company.chart.titleRequired);
+    expect(document.body.textContent).toContain(en.company.chart.hireNameRequired);
     expect(hires(network)).toEqual([]);
     expect(onHired).not.toHaveBeenCalled();
-    await type(field(en.company.chart.employeeTitle), "Docs engineer");
-    expect(document.body.textContent).not.toContain(en.company.chart.titleRequired);
+    await type(field(en.company.chart.employeeName), "Wren");
+    expect(document.body.textContent).not.toContain(en.company.chart.hireNameRequired);
   });
 
-  it("hires at once, the employee's name with it, when nothing picked runs a command here", async () => {
-    const { network, onHired } = await openHire();
-    await type(field(en.company.chart.agentId), "writer");
-    await type(employeeName(), "Wren");
-    await type(field(en.company.chart.employeeTitle), "Docs engineer");
+  it("hires at once with a name alone, for the manager it was opened on", async () => {
+    const { network, onHired, onClose } = await openHire();
+    await type(field(en.company.chart.employeeName), "Wren Writer");
     await click(button(en.company.chart.hire));
     await waitFor(() => onHired.mock.calls.length === 1);
     expect(hires(network).map((r) => r.body)).toEqual([
       {
-        name: "Wren",
-        title: "Docs engineer",
+        title: en.company.chart.defaultTitle,
         reportsTo: "ceo",
-        newAgent: { agentId: "writer", plugins: ["agent-company", "agent-development"] },
+        newAgent: {
+          agentId: "wren_writer",
+          name: "Wren Writer",
+          plugins: ["agent-company", "agent-development"],
+        },
       },
     ]);
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(network.requests.filter((r) => r.method === "PUT")).toEqual([]);
+  });
+
+  it("sends what Details holds, and the hire stands when the thinking level is refused", async () => {
+    const { network, onHired } = await openHire();
+    await type(field(en.company.chart.employeeName), "Wren");
+    await click(button(en.semanticId.details));
+    await type(field(en.company.chart.employeeTitle), "Docs engineer");
+    await type(field(en.company.chart.duties), "Keeps the guide true");
+    await type(field(en.company.chart.agentId), "docs_wren");
+    const levelBox = () =>
+      [...topDialog().querySelectorAll<HTMLButtonElement>('[data-slot="select-trigger"]')].at(-1)!;
+    await waitFor(() => !levelBox().disabled);
+    await pick(levelBox(), en.chat.thinkingLevelNames.high!);
+    await click(button(en.company.chart.hire));
+    await waitFor(() => onHired.mock.calls.length === 1);
+    expect(hires(network).map((r) => r.body)).toEqual([
+      {
+        title: "Docs engineer",
+        reportsTo: "ceo",
+        duties: "Keeps the guide true",
+        newAgent: {
+          agentId: "docs_wren",
+          name: "Wren",
+          description: "Keeps the guide true",
+          plugins: ["agent-company", "agent-development"],
+        },
+      },
+    ]);
+    // The server of these cases answers the hire with "writer", and takes no level.
+    expect(network.requests.filter((r) => r.method === "PUT").map((r) => [r.path, r.body])).toEqual(
+      [["/api/projects/p1/agents/writer/config", { config: { model: { thinkingLevel: "high" } } }]],
+    );
+  });
+
+  it("opens Details on a refused id that was typed, and tries the next one for a made id", async () => {
+    const { network, onHired } = await openHire();
+    const answered = fetch;
+    vi.stubGlobal("fetch", async (input: string | URL, init: RequestInit = {}) => {
+      const response = await answered(input, init);
+      if (init.method !== "POST" || !String(input).endsWith("/employees")) return response;
+      const { newAgent } = JSON.parse(String(init.body)) as { newAgent: { agentId: string } };
+      return ["wren", "docs_wren"].includes(newAgent.agentId)
+        ? apiError(409, "agent_exists")
+        : response;
+    });
+    await type(field(en.company.chart.employeeName), "Wren");
+    await click(button(en.semanticId.details));
+    await type(field(en.company.chart.agentId), "docs_wren");
+    await click(button(en.company.chart.hire));
+    await waitFor(() => field(en.company.chart.agentId).getAttribute("aria-invalid") === "true");
+    expect(onHired).not.toHaveBeenCalled();
+    await type(field(en.company.chart.agentId), "");
+    await click(button(en.company.chart.hire));
+    await waitFor(() => onHired.mock.calls.length === 1);
+    expect(
+      hires(network).map((r) => (r.body as { newAgent: { agentId: string } }).newAgent.agentId),
+    ).toEqual(["docs_wren", "wren", "wren_2"]);
   });
 
   it("asks before a new Agent whose picked plugin runs a stdio server is hired, and the question's Hire hires", async () => {
     const { network, onHired } = await openHire();
-    await type(field(en.company.chart.agentId), "writer");
-    await type(field(en.company.chart.employeeTitle), "Docs engineer");
+    await type(field(en.company.chart.employeeName), "Writer");
+    await click(button(en.semanticId.details));
     await click(button(en.company.chart.plugins));
     const row = [...document.querySelectorAll('[role="checkbox"]')].find((b) =>
       b.closest('[role="listitem"]')?.textContent?.includes("mail"),

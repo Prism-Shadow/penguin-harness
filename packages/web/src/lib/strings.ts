@@ -8035,7 +8035,7 @@ export const zh = {
       stepCeoTitle: "和 CEO 谈使命",
       stepCeoBody: "打开 CEO 的工位会话，确认使命，让它提出组织结构与首批工单。",
       stepHireTitle: "招募员工",
-      stepHireBody: "在组织图里为 CEO 招募下属：选已有 Agent 或新建一个，给头衔与预算。",
+      stepHireBody: "在组织图里招募：给新员工起个名字即可，也可以选已有 Agent。",
       stepScheduleTitle: "安排日程",
       stepScheduleBody: "在日历里为员工安排巡检：到点即向它的工位会话发送提示词。",
       goToChart: "去组织图",
@@ -8077,8 +8077,6 @@ export const zh = {
       employeeName: "名字",
       employeeNameHint: (agentId: string) =>
         `大家在这个组织里怎么称呼这位员工，可以是中文；和 id（${agentId}）一样可以用在 @ 后面。两位员工同名时，会各自带上 id 作备注。留空则用 Agent 自己的名字。`,
-      employeeNameHireHint:
-        "大家在这个组织里怎么称呼这位员工，可以是中文；和 id 一样可以用在 @ 后面。留空则用 Agent 自己的名字。",
       renewDesk: "换工位",
       leave: "离任",
       /** An entry whose Agent no longer exists: the card's flag, and the chart's notice when it is the CEO. */
@@ -8088,27 +8086,28 @@ export const zh = {
       /** Hire dialog. */
       hireTitle: (manager: string): string => `为 ${manager} 招募下属`,
       hireSource: "来源",
-      hireExisting: "选择已有 Agent",
-      hireNew: "新建 Agent",
+      hireExisting: "已有 Agent",
+      hireNew: "新建员工",
+      /** Under the empty name, after Hire. */
+      hireNameRequired: "请给新员工起个名字。",
       agent: "Agent",
-      pickAgent: "选择 Agent…",
       noAgentsLeft: "本 Project 没有可招募的 Agent",
       agentSearch: "搜索 Agent",
       agentNoMatch: "没有匹配的 Agent",
       agentId: "Agent id",
       agentIdHint: "2~64 位：小写字母开头，仅小写字母、数字与下划线",
-      agentName: "名称",
-      agentNameHint: "留空则使用 Agent id",
-      agentDescription: "描述",
       plugins: "插件",
       pluginsHint: "缺省安装 agent-company（组织流程）与 agent-development（开发技能）",
       pluginsPlaceholder: "未选择插件",
       pluginsPicked: (n: number): string => `已选 ${n} 个插件`,
       pluginsEmpty: "插件库暂无可安装的插件",
       employeeTitle: "头衔",
-      employeeTitlePlaceholder: "例如：文档工程师",
+      /** The title of somebody hired without one. */
+      defaultTitle: "员工",
       duties: "职责",
       dutiesHint: "写进组织图，员工每次工作轮都会读到",
+      /** In the empty box of a hire: what applies then. */
+      dutiesEmpty: "留空则只按头衔工作",
       workspace: "工作区",
       workspaceHint: "公共工作区下的子目录（`.` 为整个公共工作区），或一个已存在的绝对路径",
       budget: "月预算",
@@ -8116,6 +8115,9 @@ export const zh = {
       /** The confirmation a new Agent's picked plugin with a stdio MCP server asks for before the hire: the question; the commands follow it. */
       hireStdioQuestion: (name: string): string => `招募 ${name}？`,
       hired: (name: string): string => `已招募 ${name}`,
+      /** Hired, but the thinking level picked in the same form was not written. */
+      hiredWithoutLevel: (name: string, reason: string): string =>
+        `已招募 ${name}，但思考等级没有保存：${reason}`,
       /** Budget / reporting line / desk renewal / leave dialogs. */
       reportsToCycle: "不能汇报给自己或自己的下属",
       renewDeskTitle: (name: string): string => `为 ${name} 换工位`,
@@ -8123,8 +8125,6 @@ export const zh = {
       workspaceInvalid: "工作区无效：需要是公共工作区下的子目录，或一个已存在的绝对路径。",
       /** Under an empty required field, after Hire or Renew: what to put there. */
       agentRequired: "请选择要聘用的 Agent。",
-      agentIdRequired: "请为新 Agent 填写 id，例如 docs_writer。",
-      titleRequired: "请填写这个职位的头衔，例如 技术写作。",
       workspaceRequired: "请填写工作区；要用公共工作区本身，填一个点（.）即可。",
       renewed: "已换到新的工位会话",
       leaveConfirm: (name: string): string =>
@@ -8136,9 +8136,7 @@ export const zh = {
       detached: "上级不在组织图中",
       detachedNotice: (n: number): string =>
         `${n} 位员工的汇报线接不到 CEO：上级已离开组织，或汇报线成环。编辑这些员工，重新选择上级。`,
-      /** Hire and edit dialogs: the two sections, the current value, and the field hints. */
-      hireAgentSection: "Agent",
-      hirePositionSection: "职位",
+      /** Hire and edit dialogs: the field hints. */
       agentHint: "只列出本 Project 中尚未加入组织的 Agent",
       clearBudget: "设为不限",
       manager: "上级",

@@ -99,7 +99,7 @@ export function OrgChartPage() {
   /** Why the last read failed; it stands until one succeeds. */
   const [failed, setFailed] = useState<{ cause: unknown } | null>(null);
   const [tickets, setTickets] = useState<readonly OrgTicketItem[]>([]);
-  /** Whom a hire is for: a person from their own menu, or the company (`choose`) from the bar. */
+  /** Whom a hire reports to: the person whose menu asked, or the CEO for one from the bar (`choose`). */
   const [hireFor, setHireFor] = useState<{ manager: OrgEmployeeItem; choose: boolean } | null>(
     null,
   );
@@ -357,7 +357,6 @@ export function OrgChartPage() {
             employees={chart.employees}
             onClose={() => setHireFor(null)}
             onHired={() => {
-              setHireFor(null);
               void load();
               void company.reloadOrganizations();
             }}
