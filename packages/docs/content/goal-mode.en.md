@@ -166,9 +166,9 @@ While the goal rests, the goal line above the composer reads **resting**, names 
 
 Four things wake a resting goal:
 
-- **Some of the work reports its end.** The report starts a new round, with a message that restates the objective, your updates, the time and the Tokens used, and names the work that is still running.
+- **Some of the work reports its end.** The report starts a new round, with a message that restates the objective, your updates, the time and the Tokens used, and names the work that is still running, which is what another rest would wait for.
 - **The work ends without a report,** for example because you stopped the subagent. A new round starts, and the goal is told that the outcome is unknown.
-- **You write.** A Task answers your message. If the work is still running when it ends, the goal rests again unless the model decides otherwise, and no round is counted. A scheduled prompt is answered the same way, but is not kept as an [update](#your-messages).
+- **You write.** A Task answers your message. If the work is still running when it ends, the goal rests again unless the model decides otherwise, and no round is counted. If some of the work has ended by then, the next round starts. A scheduled prompt is answered the same way, but is not kept as an [update](#your-messages).
 - **The deadline arrives.** One wrap-up round runs.
 
 ### Your messages

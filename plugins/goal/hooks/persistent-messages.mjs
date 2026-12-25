@@ -13,8 +13,22 @@ function duration(ms) {
   return `${s}s`;
 }
 
+/** The pieces of `work` that are not among what is `running`. */
+export const endedOf = (work, running) =>
+  work.filter((w) => !running.some((r) => r.kind === w.kind && r.id === w.id));
+
 /** One line per piece of background work, as every message lists it. */
 const workLines = (work) => work.map((w) => `- ${w.kind} ${w.id}: ${w.label}`);
+
+/** What still runs, in a message that opens with work that has ended. Set well apart from that work: a model that takes one for the other rests on something that never ends. */
+const stillRunningLines = (work) =>
+  work.length === 0
+    ? []
+    : [
+        "",
+        "Other background work is still running. If you rest now, the goal waits for this alone:",
+        ...workLines(work),
+      ];
 
 function objectiveLines(goal, firstRound) {
   if (firstRound) {
@@ -82,7 +96,8 @@ const REST_LINES = [
   "Resting: when all that is left is to wait for background work — a command or a subagent",
   "that is still running — set `status` to `resting` and end your turn. The goal then makes no",
   "model request until some of that work ends, the user writes, or the deadline arrives, and",
-  "the result arrives as a message on its own. Start work you will wait for with",
+  "the result arrives as a message on its own, also from a command that a foreground call left",
+  "running and that you would otherwise have to poll. Start work you will wait for with",
   "`run_in_background: true`, and do not poll it. To wait for something outside this Session,",
   "start a `sleep` of a sensible length in the background, rest on it, and check when it ends.",
   "Do not rest on a service you started on purpose and are not waiting for.",
@@ -141,31 +156,33 @@ export function roundMessage(goal, goalFile, now, { firstRound = false, note = [
 /** What a message to a Task that is no round is about: the user's message it answers, somebody else's (a schedule's prompt), or a compaction in the middle of the answer. */
 const ABOUT = {
   update: [
-    "waiting for the background work listed below, and the message above arrived while it",
-    "waits. Answer it. What the user writes is also recorded as an update to the goal (see the",
-    "updates below), so it applies to the rest of the goal.",
+    "The message above arrived meanwhile: answer it. What the user writes is also recorded as an",
+    "update to the goal (see the updates below), so it applies to the rest of the goal.",
   ],
   other: [
-    "waiting for the background work listed below, and the message above arrived while it",
-    "waits. It is not from the user and changes nothing about the goal: answer it on its own.",
+    "The message above arrived meanwhile. It is not from the user and changes nothing about the goal:",
+    "answer it on its own.",
   ],
-  compacted: [
-    "waiting for the background work listed below. The context was just compacted: finish",
-    "answering the message this turn began with.",
-  ],
+  compacted: ["The context was just compacted: finish answering the message this turn began with."],
 };
 
-/** The message behind one that arrived while the goal rests on `waiting`, or said again to the Task that answers it: answer it, then rest again. */
-export function interjectionMessage(goal, goalFile, now, { waiting, about }) {
+/** The message behind one that arrived while the goal rests, or said again to the Task that answers it: answer it, then rest again if the awaited work is still among what is `running`. */
+export function interjectionMessage(goal, goalFile, now, { running, about }) {
+  const ended = endedOf(goal.awaiting, running);
   return [
-    "This message was sent automatically by goal mode. The persistent goal is resting: it is",
+    "This message was sent automatically by goal mode. The persistent goal is resting.",
     ...ABOUT[about],
     "",
     "Waiting for:",
-    ...workLines(waiting),
+    ...workLines(
+      goal.awaiting.map((w) =>
+        ended.includes(w) ? { ...w, label: `${w.label} (no longer running)` } : w,
+      ),
+    ),
     "",
-    "If that work is still running once you have answered, end your turn and leave `status`",
-    "as `resting`: the goal rests again and makes no request until the work ends.",
+    "Once you have answered, end your turn and leave `status` as `resting`. If all of that work",
+    "is still running then, the goal rests again and makes no request until some of it ends.",
+    "Otherwise the next round starts.",
     ...(about === "update"
       ? [
           "You may act on the update now if it calls for it; set `status` to `active` only if there",
@@ -206,7 +223,8 @@ export function wrapUpMessage(goal, goalFile, now, { duringTask = false } = {}) 
           "Use this final round to wrap up: reply with the evidence so far, what remains, and why",
           "the goal is stopping.",
         ]),
-    "The system cuts the turn off after a few more model requests.",
+    "Do not go on with the objective instead: the system cuts the turn off after a few more model",
+    "requests, and the user would then be left without that reply.",
     `The system ends the goal as \`${ending}\` when the turn ends, whatever \`status\` says short of`,
     "`complete` or `blocked`. Background work the goal started keeps running, but it will no",
     "longer report. Do not set status to `complete` unless the objective, updates included, is",
@@ -216,13 +234,18 @@ export function wrapUpMessage(goal, goalFile, now, { duringTask = false } = {}) 
 
 /** What the first Task after a goal that the user stopped, or that broke off, carries behind its own input: nothing else has told the model that it is over. */
 export function endedMessage(goal) {
-  const how = goal.status === "cancelled" ? "the user stopped it" : "its run was cut off";
+  // When it broke off is not known: after a restart the ending is only written now.
+  const how =
+    goal.status === "cancelled"
+      ? `The user stopped it at ${goal.ended_at}.`
+      : "Its run was cut off.";
   return [
     "This message was sent automatically by goal mode. The persistent goal has ended as",
-    `\`${goal.status}\`: ${how}. Respond to the message above on its own. It may be something the goal`,
-    "was waiting for, but do not go on with the goal unless that message, or the user later, asks",
-    "you to. Background work the goal started may still be running and no longer reports: check on",
-    "it yourself if its result is needed.",
+    `\`${goal.status}\`. ${how}`,
+    "Respond to the message above on its own. It may be something the goal was waiting for, but do",
+    "not go on with the goal unless that message, or the user later, asks you to. Background work",
+    "the goal started may still be running and no longer reports: check on it yourself if its",
+    "result is needed.",
   ].join("\n");
 }
 
@@ -231,9 +254,13 @@ export const isGoalMessage = (text) => /^Goal file: /m.test(text);
 
 /** What the next round opens with when the last one asked for something the goal could not do, or did nothing. */
 export const NOTES = {
-  restEnded: [
-    "The background work the goal was waiting for is no longer running; if it reported an outcome,",
-    "that is in the conversation. Continue toward the objective.",
+  restEnded: (ended, running) => [
+    "Background work the goal was waiting for is no longer running. If it reported an outcome, that",
+    "is in the conversation or follows this message; if not, check what it left behind:",
+    ...workLines(ended),
+    "",
+    "Continue toward the objective.",
+    ...stillRunningLines(running),
   ],
   restRefused: [
     "You set `status` to `resting`, but no background work that will report its end is running, so",
@@ -257,40 +284,44 @@ export const NOTES = {
     "If all that is left is to wait for it, set `status` to `resting` and end your turn",
     "instead of polling it or replying that you are waiting.",
   ],
-  compacted: [
+  compacted: (running) => [
     "The context was just compacted. This restates the goal for the turn you are in; carry on",
     "with it.",
+    ...(running.length > 0 ? ["", ...NOTES.stillRunning(running)] : []),
   ],
 };
 
-/** What a woken round opens with: why the rest ended, what still runs, what does not any more, and whether a message of the user's waits above (`answer`). */
-export function wakeNote({ cause, awaited, stillRunning, idle, answer }) {
-  const gone = awaited.filter((w) => !stillRunning.some((s) => s.kind === w.kind && s.id === w.id));
+/** What a woken round opens with: why the rest ended, what does not run any more, what still does, and whether a message of the user's waits above (`answer`). */
+export function wakeNote({ cause, awaited, running, idle, answer }) {
+  const ended = endedOf(awaited, running);
   const opening =
     cause === "lost"
       ? [
-          "Background work the goal was waiting for ended without a report, so its outcome is",
-          "unknown; someone may have stopped it. Check what it left behind and decide the next step:",
-          ...workLines(gone),
+          "Background work the goal was waiting for has ended without a report. Someone may have",
+          "stopped it. Its outcome is unknown, and no report of it will come:",
+          ...workLines(ended),
+          "",
+          "Check what it left behind, then decide the next step. A process it had started may still",
+          "be running, but will not report to you either.",
         ]
       : [
           "Background work the goal was waiting for has reported; its outcome is in the message",
           "above. Continue toward the objective.",
-          ...(awaited.length > 1 && gone.length > 1
+          ...(ended.length > 1
             ? [
+                "",
                 "No longer running (one without a report above was stopped before it had a result):",
-                ...workLines(gone),
+                ...workLines(ended),
               ]
             : []),
         ];
   return [
     ...opening,
-    ...(answer ? ["The message above arrived meanwhile: answer it as well."] : []),
-    ...(stillRunning.length > 0
-      ? ["Still running, and its result will arrive on its own:", ...workLines(stillRunning)]
-      : []),
+    ...(answer ? ["", "The message above arrived meanwhile: answer it as well."] : []),
+    ...stillRunningLines(running),
     ...(idle
       ? [
+          "",
           "The goal rested by itself because you ended several turns without acting while work was",
           "running. Set `status` to `resting` yourself when you are only waiting.",
         ]

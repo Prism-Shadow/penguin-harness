@@ -39,7 +39,7 @@
 //   "cut_off" — the host is about to stop a Task that went on past its wrap-up for `limit`; no
 //               context.
 //   "restate" — the context was compacted. `context` is the goal again, the user's messages of
-//               this Task included.
+//               this Task included; `background_work` as for "wake".
 //   With "limit" and "restate", `tokens_used` is what the goal has used by now, this Task included.
 import path from "node:path";
 import {
@@ -152,8 +152,10 @@ function tell(goal) {
     case "restate": {
       const trace = String(input.trace_path || "");
       const sessionId = String(input.session_id || "");
-      const records = trace ? readTaskRecords(trace, sessionId, readTrace(trace)) : [];
-      const message = restate(goal, goalFile, now, used, records);
+      const message = restate(goal, goalFile, now, used, {
+        taskRecords: trace ? readTaskRecords(trace, sessionId, readTrace(trace)) : [],
+        work: backgroundWorkOf(input.background_work),
+      });
       saveRecord(scratchpadDir, goal);
       return message;
     }

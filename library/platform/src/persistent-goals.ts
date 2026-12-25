@@ -198,6 +198,10 @@ function hasLostWork(entry: RuntimeEntry): boolean {
   );
 }
 
+/** The Session's live background work as the plugin's scripts take it: their extras are scalars. */
+const workOf = (entry: RuntimeEntry): string =>
+  JSON.stringify(entry.session.listBackgroundWork?.() ?? []);
+
 const now = (): string => new Date().toISOString();
 
 /** What the host follows of the Task a persistent goal is running in, from the main Session's records. */
@@ -292,15 +296,14 @@ export class PersistentGoals {
       await this.end(entry, "abandon");
       return this.withEnding(entry, input);
     }
-    const { session } = entry;
     const message = await this.ask(
       entry,
       "wake",
       {
         // The user can be quicker than the wake that the loss of the awaited work is about to cause.
         cause: cause === "user" && known && hasLostWork(entry) ? "lost" : cause,
-        background_work: JSON.stringify(session.listBackgroundWork?.() ?? []),
-        reports_pending: session.hasPendingBackgroundNotices?.() ?? false,
+        background_work: workOf(entry),
+        reports_pending: entry.session.hasPendingBackgroundNotices?.() ?? false,
       },
       userWordsOf(input),
     );
@@ -529,7 +532,7 @@ export class PersistentGoals {
       task.told = true;
       await this.follows(entry);
     } else if (compacted && !task.queued) {
-      message = await this.ask(entry, "restate", used);
+      message = await this.ask(entry, "restate", { background_work: workOf(entry), ...used });
     } else return;
     if (message) task.queued = entry.session.steer([userText(message, "harness")]);
   }

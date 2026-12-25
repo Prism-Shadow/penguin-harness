@@ -114,7 +114,8 @@ export function modelView(record) {
     budget: record.budget,
     started_at: record.started_at,
     deadline: record.deadline,
-    awaiting: record.awaiting,
+    // In a round it is empty, and would read as if nothing ran in the background.
+    ...(record.status === "resting" ? { awaiting: record.awaiting } : {}),
     ...(record.ended ? { ended: true } : {}),
   };
 }

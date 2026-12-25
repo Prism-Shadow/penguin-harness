@@ -6,6 +6,7 @@
 import { MAX_ROUNDS, isRoundInput, readRoundRecords, stopReasonOf } from "./lib.mjs";
 import {
   NOTES,
+  endedOf,
   interjectionMessage,
   isGoalMessage,
   roundMessage,
@@ -197,13 +198,17 @@ function nextRound(goal, goalFile, now, note) {
   return roundMessage(goal, goalFile, now, { note });
 }
 
-/** What the next round is told first, by what the model asked for and what is running. */
-function roundNote(goal, asked, running) {
-  if (asked === "resting") return goal.awaiting.length > 0 ? NOTES.restEnded : NOTES.restRefused;
+/** What the next round is told first, by what the model asked for, what is running, and which work of a rest has ended. */
+function roundNote(goal, asked, running, ended) {
+  if (ended.length === 0 && asked === "resting") return NOTES.restRefused;
   return [
     ...(LIVE.has(asked) ? [] : NOTES.statusReset),
     ...(goal.idle_rounds >= IDLE_ROUNDS ? NOTES.idle(goal.idle_rounds) : []),
-    ...(running.length > 0 ? NOTES.stillRunning(running) : []),
+    ...(ended.length > 0
+      ? NOTES.restEnded(ended, running)
+      : running.length > 0
+        ? NOTES.stillRunning(running)
+        : []),
   ];
 }
 
@@ -211,7 +216,8 @@ function roundNote(goal, asked, running) {
  * The decision at the end of a Task (PRFC-0032, first match wins): the model's `complete` or
  * `blocked` → that ending; the user's stop → cancelled; a wrap-up just ran → the limit's ending;
  * any other cutoff → aborted; the round cap → aborted; a limit reached → one wrap-up round;
- * work running and the model resting (or idle for IDLE_ROUNDS) → rest; otherwise the next round.
+ * work running and the model resting (or idle for IDLE_ROUNDS) → rest, unless work of the rest
+ * this Task answered a message in has ended; otherwise the next round.
  *
  * `asked` is the `status` the model left in GOAL.json (null = nothing readable), `taskRecords`
  * the Task's Trace records, `work` the Session's live background work. Returns the hook's answer.
@@ -249,13 +255,18 @@ export function decide(goal, goalFile, now, { asked, taskRecords, work }) {
 
   goal.idle_rounds = asked === "resting" || acted(taskRecords) ? 0 : goal.idle_rounds + 1;
   const running = awaitable(work);
-  if (running.length > 0 && (asked === "resting" || goal.idle_rounds >= IDLE_ROUNDS)) {
+  // A report that came while the goal answered a message, or a loss, ends the rest as it would
+  // have without the message. The status says `resting` since before it: going by that, the goal
+  // could rest on for good on something else that runs, a service for example.
+  const ended = endedOf(goal.awaiting, running);
+  const rests = asked === "resting" || goal.idle_rounds >= IDLE_ROUNDS;
+  if (rests && running.length > 0 && ended.length === 0) {
     goal.status = "resting";
     goal.awaiting = running;
     return stopAnswer(goal, `resting · waiting for ${running.length} · round ${goal.round}`);
   }
 
-  const input = nextRound(goal, goalFile, now, roundNote(goal, asked, running));
+  const input = nextRound(goal, goalFile, now, roundNote(goal, asked, running, ended));
   return {
     decision: "continue",
     input,
@@ -281,11 +292,10 @@ export function decide(goal, goalFile, now, { asked, taskRecords, work }) {
  */
 export function wake(goal, goalFile, now, { cause, text, work, reportsPending }) {
   if (text) goal.updates.push({ at: now.toISOString(), text });
-  const live = awaitable(work);
-  const keys = new Set(live.map(workKey));
-  const waiting = goal.awaiting.filter((w) => keys.has(workKey(w)));
+  const running = awaitable(work);
+  const waiting = endedOf(goal.awaiting, running).length < goal.awaiting.length;
   // Before any limit: the page has shown this goal as over since the server came back.
-  if (cause === "user" && waiting.length === 0 && !reportsPending) {
+  if (cause === "user" && !waiting && !reportsPending) {
     endGoal(goal, "aborted", now);
     return null;
   }
@@ -295,7 +305,7 @@ export function wake(goal, goalFile, now, { cause, text, work, reportsPending })
     const note = wakeNote({
       cause,
       awaited: goal.awaiting,
-      stillRunning: live,
+      running,
       idle: goal.idle_rounds >= IDLE_ROUNDS,
       answer: Boolean(text),
     });
@@ -303,21 +313,18 @@ export function wake(goal, goalFile, now, { cause, text, work, reportsPending })
     return nextRound(goal, goalFile, now, note);
   }
   if (!text) goal.own.at(-1).to = now.toISOString();
-  // With none left running, a report of what ended is on its way into this Task.
-  return interjectionMessage(goal, goalFile, now, {
-    waiting: waiting.length > 0 ? waiting : goal.awaiting,
-    about: text ? "update" : "other",
-  });
+  return interjectionMessage(goal, goalFile, now, { running, about: text ? "update" : "other" });
 }
 
-/** What a running Task is told. `used` is what the goal has used by now: the record counts a Task's Tokens when it ends. */
-function taskMessage(goal, goalFile, now, used) {
+/** What a running Task is told. `used` is what the goal has used by now: the record counts a Task's Tokens when it ends. `work` is the live background work. */
+function taskMessage(goal, goalFile, now, used, work = []) {
   const current = { ...goal, tokens_used: used };
   if (goal.wrap_up) return wrapUpMessage(current, goalFile, now, { duringTask: true });
+  const running = awaitable(work);
   // At rest the Task answers a message, and is no round.
   return goal.status === "resting"
-    ? interjectionMessage(current, goalFile, now, { waiting: goal.awaiting, about: "compacted" })
-    : roundMessage(current, goalFile, now, { note: NOTES.compacted });
+    ? interjectionMessage(current, goalFile, now, { running, about: "compacted" })
+    : roundMessage(current, goalFile, now, { note: NOTES.compacted(running) });
 }
 
 /** A limit was reached while a Task runs: the rest of that Task is the wrap-up. Returns what to tell it. */
@@ -328,7 +335,7 @@ export function limitDuringTask(goal, goalFile, now, used, limit) {
 }
 
 /** A compaction inside a Task took the goal's message, and the user's, out of the context: what to tell the Task again. */
-export function restate(goal, goalFile, now, used, taskRecords) {
+export function restate(goal, goalFile, now, used, { taskRecords, work }) {
   recordUpdates(goal, taskRecords);
-  return taskMessage(goal, goalFile, now, used);
+  return taskMessage(goal, goalFile, now, used, work);
 }

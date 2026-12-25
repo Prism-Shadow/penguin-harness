@@ -20,6 +20,9 @@
  * - `resting` with nothing running is refused: the next round says why.
  * - `active` with work running gets the next round, which lists that work; after three rounds
  *   without a tool call the goal rests by itself, and the round that ends the rest says so.
+ * - When some of the work a goal rests on ends while it answers a message, with a report or
+ *   without, the next round starts, also when other work still runs: `resting` was asked for
+ *   before that. The round names the work, and may rest on what is left.
  *
  * The file the model edits:
  * - Rewritten from what the message showed, emptied, no longer JSON or holding a status the model
@@ -36,7 +39,8 @@
  *   the model's file is left alone meanwhile. A goal the model has already ended is not touched.
  * - A Task the host cuts off past its wrap-up ends the goal as the limit, not as `cancelled`.
  * - After a compaction the Task is told the goal again, with the messages it has received so far,
- *   each recorded once; after a limit it is told to wrap up again.
+ *   each recorded once, and what still runs; after a limit it is told to wrap up again. In an
+ *   answer at rest it is told of the rest, and which of the awaited work no longer runs.
  * - The usage in either message is what the goal has used by then, the running Task included,
  *   which still counts once when it ends.
  *
@@ -44,8 +48,9 @@
  * - A report starts a new round that restates the updates and names the work that still runs.
  * - Work that reports more than once under one id (a subagent sent a follow-up) wakes each rest
  *   on it: every report is a new outcome.
- * - Work that ended without a report starts a new round that says its outcome is unknown; a
- *   message of the user's that found it so is an update, and the round is told to answer it.
+ * - Work that ended without a report starts a new round that says its outcome is unknown, apart
+ *   from the work that still runs; a message of the user's that found it so is an update, and the
+ *   round is told to answer it.
  * - A user message is recorded as an update; the goal stays resting, the round does not move,
  *   and the Task that answers it rests again.
  * - Somebody else's message, such as a schedule's prompt, is no update, and what its Task starts
@@ -216,9 +221,12 @@ async function task(body: unknown[], records: unknown[] = []): Promise<void> {
 /** A goal resting on candidate A's evaluation, after one round. */
 async function restingOnA(): Promise<void> {
   start();
+  // What is awaited is the rest's: in a round the model is shown no empty list of it.
+  expect(await readJson(goalFile)).not.toHaveProperty("awaiting");
   await ask("resting");
   await task([usage(100), toolCall(), requestEnd()]);
   expect(stop([evalA]).output?.status).toBe("resting");
+  expect(await readJson(goalFile)).toMatchObject({ awaiting: [{ id: "proc-a" }] });
 }
 
 describe("starting a persistent goal", () => {
@@ -343,6 +351,33 @@ describe("the decision at the end of a Task", () => {
     });
     expect(wake({ cause: "report" }).context).toContain("The goal rested by itself");
   });
+
+  it.each([
+    ["reported into the answer", "resting", [report(reviewer)]],
+    ["was lost during the answer", "resting", []],
+    ["was lost, and the rest withdrawn", "active", []],
+  ])(
+    "a rest is over when some of its work %s, though other work runs",
+    async (_case, status, records) => {
+      start();
+      await ask("resting");
+      await task([usage(10), toolCall(), requestEnd()]);
+      stop([reviewer, devServer]);
+      const background_work = JSON.stringify([reviewer, devServer]);
+      wake({ cause: "user", prompt: "how is it going?", background_work });
+      await ask(status);
+      await task([usage(10), toolCall(), ...records, requestEnd()]);
+      const answer = stop([devServer]);
+      expect(answer).toMatchObject({ decision: "continue", output: { round: 2 } });
+      expect(answer.input).toMatch(
+        /no longer running[^]*- subagent sub-1: [^]*still running[^\n]*\n- command proc-dev: /,
+      );
+      // Told what is left, the round may rest on that.
+      await ask("resting");
+      await task([usage(10), requestEnd()]);
+      expect(stop([devServer]).output).toMatchObject({ status: "resting", round: 2 });
+    },
+  );
 });
 
 describe("the file the model edits", () => {
@@ -455,7 +490,8 @@ describe("while a Task runs", () => {
     start({ time_limit: 3600 });
     const rule = steering("use fewer tokens");
     await task([usage(10), rule]);
-    const { context } = tell("restate");
+    const { context } = tell("restate", { background_work: JSON.stringify([evalA]) });
+    expect(context).toContain("still running:\n- command proc-a: python eval.py A");
     expect(context).toContain("improve validation accuracy");
     expect(context).toContain("1. use fewer tokens");
     expect(context).toContain("`resting`");
@@ -475,11 +511,13 @@ describe("while a Task runs", () => {
     await restingOnA();
     wake({ cause: "user", prompt: "how is it going?", background_work: JSON.stringify([evalA]) });
     await task([usage(10)]);
-    const { context } = tell("restate");
+    const { context } = tell("restate", { background_work: JSON.stringify([evalA]) });
     expect(context).toContain("The persistent goal is resting");
     expect(context).toContain("The context was just compacted");
     expect(context).toContain("1. how is it going?");
     expect(context).not.toContain("work toward the objective until it");
+    expect(context).toContain("- command proc-a: python eval.py A\n");
+    expect(tell("restate").context).toContain("python eval.py A (no longer running)\n");
   });
 
   it("after a compaction behind a limit the Task is told to wrap up again", async () => {
@@ -547,11 +585,15 @@ describe("re-entry of a resting goal", () => {
     expect(await readGoal()).toMatchObject({ status: "active", round: 3 });
   });
 
-  it("work that ended without a report starts a new round that says its outcome is unknown", async () => {
-    await restingOnA();
-    const answer = wake({ cause: "lost" });
-    expect(answer.context).toContain("ended without a report");
-    expect(answer.context).toContain("- command proc-a: python eval.py A");
+  it("work that ended without a report starts a new round that says its outcome is unknown, apart from what still runs", async () => {
+    start();
+    await ask("resting");
+    await task([usage(10), toolCall(), requestEnd()]);
+    stop([reviewer, devServer]);
+    const answer = wake({ cause: "lost", background_work: JSON.stringify([devServer]) });
+    expect(answer.context).toMatch(
+      /ended without a report[^]*- subagent sub-1: [^\n]*\n\n[^]*\n\n[^\n]*still running[^\n]*\n- command proc-dev: /,
+    );
     expect(await readGoal()).toMatchObject({ status: "active", round: 2 });
   });
 
@@ -700,7 +742,11 @@ describe("re-entry of a resting goal", () => {
     await task([usage(10), requestEnd()]);
     expect(stop([evalA])).toEqual({});
     expect(await readGoal()).toMatchObject({ status: ending, round: 1 });
-    expect(tell("ended").context).toContain(`has ended as\n\`${ending}\``);
+    const { context } = tell("ended");
+    expect(context).toContain(`has ended as\n\`${ending}\``);
+    // When a goal broke off is not known: after a restart its ending is only written now.
+    const at = String((await readGoal()).ended_at);
+    expect(context!.includes(at)).toBe(ending === "cancelled");
     expect(tell("ended")).toEqual({});
   });
 

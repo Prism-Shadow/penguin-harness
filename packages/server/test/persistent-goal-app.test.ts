@@ -267,7 +267,7 @@ it.each([
     expect(said).toContain(`${failed} the earlier draft\``);
     expect(said.includes(`${failed} candidate A\``)).toBe(since === "message");
     // The last goal's ending is what is told: the user's stop, or nothing after the model's own.
-    expect(said.includes("the user stopped it.")).toBe(since !== "goal");
+    expect(said.includes("The user stopped it at ")).toBe(since !== "goal");
   },
 );
 

@@ -13,6 +13,9 @@
  *   follow-up), each of its reports wakes a new round.
  * - Given a goal that rests on a subagent the user stops, the goal goes on, told that the
  *   outcome is unknown.
+ * - Given a goal that rests on a subagent and a server, and answers a message, the next round
+ *   starts when the subagent reports into that answer, and when the user stops it meanwhile: the
+ *   goal does not rest on with the server alone.
  * - Given a resting goal the user stops, it ends as `cancelled` without a model request, and the
  *   evaluation finishing later starts nothing, also when the user had just stopped the
  *   evaluation as well.
@@ -128,7 +131,31 @@ describe("persistent goals between runs", { timeout: 30_000 }, () => {
     await waitFor(() => goal.manager.abortTask(child!.sessionId), 20_000);
     await goal.ended();
     expect(goal.requests).toHaveLength(3);
-    expect(goal.requests[2]).toContain("ended without a report, so its outcome is");
+    expect(goal.requests[2]).toContain("ended without a report");
+    expect(goal.states.at(-1)).toMatchObject({ status: "complete", rounds: 2 });
+  });
+
+  it.each([
+    ["reports into the answer", "The candidate holds up."],
+    ["is stopped during the answer", "check what it left behind"],
+  ])("goes on when the subagent %s, though a server still runs", async (how, told) => {
+    goal.script.push({ reply: command("sleep 600", { run_in_background: true }) });
+    await goal.rest(review);
+    goal.script.push(
+      { reply: command("while [ ! -f go ]; do sleep 0.02; done") },
+      { reply: "The review is still running." },
+      { reply: "The review is over; done.", status: "complete" },
+    );
+    await goal.say("How is it going?");
+    await waitFor(() => goal.requests.length === 4, 20_000);
+    const running = () => goal.manager.subagentsOf(goal.row.sessionId).filter((s) => s.running);
+    if (how.startsWith("reports")) goal.answerReview(0);
+    else await waitFor(() => goal.manager.abortTask(running()[0]!.sessionId), 20_000);
+    await waitFor(() => running().length === 0, 20_000);
+    await fs.writeFile(path.join(goal.workspace, "go"), "");
+    await goal.ended();
+    expect(goal.requests).toHaveLength(6);
+    expect(goal.requests[5]).toContain(told);
     expect(goal.states.at(-1)).toMatchObject({ status: "complete", rounds: 2 });
   });
 
@@ -172,7 +199,7 @@ describe("persistent goals between runs", { timeout: 30_000 }, () => {
     await waitFor(() => goal.requests.length === 5, 20_000);
     await goal.idle();
     expect(goal.requests[4]).toMatch(
-      /\[background_task_done\][\s\S]*earlier work is done[\s\S]*the user stopped it\./,
+      /\[background_task_done\][\s\S]*earlier work is done[\s\S]*The user stopped it at /,
     );
     expect(goal.requests[4]!.match(/Background command finished/g)).toHaveLength(1);
     expect(await goal.record()).toMatchObject({ status: "cancelled", round: 1 });
@@ -249,7 +276,7 @@ describe("persistent goals between runs", { timeout: 30_000 }, () => {
     // Two messages of the goal's in the conversation: the first round's, and that it is over.
     const told = (text: string) => text.split("sent automatically by goal mode").length - 1;
     expect(told(goal.requests[2]!)).toBe(2);
-    expect(goal.requests[2]).toContain("its run was cut off.");
+    expect(goal.requests[2]).toContain("Its run was cut off.");
 
     await goal.say("are you there?");
     await goal.idle();

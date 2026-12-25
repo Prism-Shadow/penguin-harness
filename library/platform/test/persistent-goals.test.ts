@@ -204,8 +204,10 @@ describe("persistent goals in the session manager", () => {
       case "limit":
         await write({ status: "wrapping_up", wrap_up: limit });
         return { context: `limit: ${String(limit)}` };
-      case "restate":
-        return { context: "the goal again" };
+      case "restate": {
+        const work = JSON.parse(String(extras.background_work)) as unknown[];
+        return { context: `the goal again, ${work.length} at work` };
+      }
       case "cancel":
       case "abandon":
         await write({
@@ -284,7 +286,7 @@ describe("persistent goals in the session manager", () => {
       listBackgroundWork: () =>
         [...(working ? [EVAL] : []), ...others].map((w) => ({ ...w, reports: true })),
       hasPendingInput: () => unfinished,
-      hasOutstandingBackgroundWork: () => working || notices.length > 0,
+      hasOutstandingBackgroundWork: () => working || others.length > 0 || notices.length > 0,
       reportBackgroundWork: (refs) => void reportsAskedOf.push(...refs.map((ref) => ref.id)),
       silenceBackgroundWork: (which) => {
         silenced.push(which);
@@ -478,7 +480,7 @@ describe("persistent goals in the session manager", () => {
       runs.push(() => decides("stop", { status: "resting", awaiting: [EVAL, server] }));
       runs.push(async function* () {
         notices.splice(0);
-        yield* decides("stop", { status: "resting", awaiting: [server] });
+        yield* ends("complete");
       });
       await start();
       await quiet();
@@ -655,14 +657,14 @@ describe("persistent goals in the session manager", () => {
       runs.push(async function* () {
         yield* request(1);
         yield* compaction();
-        expect(steered).toEqual(["the goal again"]);
+        expect(steered).toEqual(["the goal again, 1 at work"]);
         yield* request(0);
         yield* compaction();
         yield* ends("complete");
       });
       await start();
       await idle();
-      expect(steered).toEqual(["the goal again"]);
+      expect(steered).toHaveLength(1);
       expect(states().at(-1)).toMatchObject({ status: "complete" });
     });
 
@@ -676,7 +678,7 @@ describe("persistent goals in the session manager", () => {
       });
       await start();
       await idle();
-      expect(steered).toEqual(["the goal again"]);
+      expect(steered).toEqual(["the goal again, 1 at work"]);
     });
 
     it.each([
