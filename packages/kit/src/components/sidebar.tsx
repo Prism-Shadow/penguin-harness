@@ -646,7 +646,7 @@ function SidebarMenuItem(allProps: React.ComponentProps<"li">) {
       data-sidebar="menu-item"
       data-has-action={hasAction ? "" : undefined}
       data-has-badge={hasBadge ? "" : undefined}
-      className={cn("group/menu-item relative", className)}
+      className={cn("group/menu-item relative has-[:focus-visible]:[--menu-item-focused:1]", className)}
       {...props}
     >
       {children}
@@ -802,7 +802,7 @@ function SidebarMenuAction(
         className: cn(
           "pk-sidebar-menu-action flex items-center justify-center outline-hidden transition-transform sidebar-icon:hidden after:absolute after:inset-[calc(50%-12px)] [&>svg]:shrink-0",
           showOnHover &&
-            "group-has-[:focus-visible]/menu-item:opacity-100 group-hover/menu-item:opacity-100 peer-data-active/menu-button:text-sidebar-accent-foreground aria-expanded:opacity-100 pointer-coarse:opacity-100 md:opacity-0",
+            "group-hover/menu-item:opacity-100 peer-data-active/menu-button:text-sidebar-accent-foreground aria-expanded:opacity-100 pointer-coarse:opacity-100 md:opacity-[var(--menu-item-focused,0)]",
           className
         ),
       },

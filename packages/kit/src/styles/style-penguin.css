@@ -1638,13 +1638,18 @@
      `data-disabled` on the Field. Only the field's direct control counts, so a disabled control
      deeper in (a choice card's inner field) dims its own field once and no other label. A Field
      marked `data-disabled="true"` already dims its label and title (below).
-     The dimmed parts are named by class: after a `:has()`, `[data-slot=…]` makes the browser restyle
-     every element with a data-slot on the page whenever anything on it is added or removed. */
-  .pk-field:not([data-disabled="true"]):has(
-      > :is([data-slot="checkbox"], [data-slot="switch"], [data-slot="radio-group-item"])[data-disabled],
-      > :is(input, textarea, select, button):disabled
-    )
-    > :is(.pk-field-label, .pk-field-title, .pk-field-label-row, .pk-field-content) {
+     The control stands before the text or after it. */
+  .pk-field:not([data-disabled="true"])
+    > :is([data-slot="checkbox"], [data-slot="switch"], [data-slot="radio-group-item"])[data-disabled]
+    ~ :is(.pk-field-label, .pk-field-title, .pk-field-label-row, .pk-field-content),
+  .pk-field:not([data-disabled="true"])
+    > :is(input, textarea, select, button):disabled
+    ~ :is(.pk-field-label, .pk-field-title, .pk-field-label-row, .pk-field-content),
+  .pk-field:not([data-disabled="true"])
+    > :is(.pk-field-label, .pk-field-title, .pk-field-label-row, .pk-field-content):has(
+      ~ :is([data-slot="checkbox"], [data-slot="switch"], [data-slot="radio-group-item"])[data-disabled],
+      ~ :is(input, textarea, select, button):disabled
+    ) {
     opacity: 0.5;
   }
 
@@ -4260,13 +4265,22 @@
     color: var(--muted-foreground);
   }
 
-  /* A list's own rows are inset; the band around it stays even on both sides. */
-  .pk-prompt-input:not([data-inline]) .pk-prompt-input-header:has([data-slot="command"]) {
-    padding-inline: calc(var(--spacing) * 2 - 1px);
+  /* The expand button's room at the end of what stands beside it. */
+  .pk-prompt-input:not([data-inline]) > .pk-prompt-input-group:has(> .pk-prompt-input-expand) {
+    --expand-room: calc(var(--spacing) * 11);
   }
 
-  .pk-prompt-input:not([data-inline]) > .pk-prompt-input-group:has(> .pk-prompt-input-expand) :is(.pk-prompt-input-textarea, .pk-prompt-input-header) {
-    padding-inline-end: calc(var(--spacing) * 11);
+  .pk-prompt-input:not([data-inline]) > .pk-prompt-input-group .pk-prompt-input-textarea {
+    padding-inline-end: var(--expand-room, calc(var(--spacing) * 3));
+  }
+
+  .pk-prompt-input:not([data-inline]) > .pk-prompt-input-group .pk-prompt-input-header {
+    padding-inline-end: var(--expand-room, calc(var(--spacing) * 2));
+  }
+
+  /* A list's own rows are inset; the band around it stays even on both sides. */
+  .pk-prompt-input:not([data-inline]) .pk-prompt-input-header:has([data-slot="command"]) {
+    padding-inline: calc(var(--spacing) * 2 - 1px) var(--expand-room, calc(var(--spacing) * 2 - 1px));
   }
 
   /* One line: the footer's start (the "+"), the text, the expand button and the footer's end (the
@@ -6310,8 +6324,9 @@
   /* On hover the card takes the accent wash; the muted shapes in it take it too, so they keep
      their step (DN). Pressed, the card's darker wash already leaves them above it. */
   @media (hover: hover) {
-    .pk-entity-card:has(.pk-entity-card-link):hover:not(:active) :is(.pk-entity-card-media-variant-icon, .pk-badge-variant-secondary) {
-      box-shadow: inset 0 0 0 100vmax var(--accent);
+    .pk-entity-card:hover:not(:active) :is(.pk-entity-card-media-variant-icon, .pk-badge-variant-secondary) {
+      --tw-inset-shadow: inset 0 0 0 100vmax var(--pk-wash, transparent);
+      box-shadow: var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow);
     }
   }
 
@@ -6327,15 +6342,15 @@
     @apply flex-wrap content-between;
   }
 
-  .pk-entity-card-orientation-horizontal:has(> .pk-entity-card-actions) > .pk-entity-card-content {
+  .pk-entity-card-orientation-horizontal > .pk-entity-card-content:has(~ .pk-entity-card-actions) {
     @apply min-w-[min(14rem,100%)];
   }
 
-  .pk-entity-card-orientation-horizontal:has(> .pk-entity-card-actions):has(> .pk-entity-card-media-variant-icon) > .pk-entity-card-content {
+  .pk-entity-card-orientation-horizontal > .pk-entity-card-media-variant-icon ~ .pk-entity-card-content:has(~ .pk-entity-card-actions) {
     @apply min-w-[min(14rem,100%-var(--spacing)*13)];
   }
 
-  .pk-entity-card-orientation-horizontal:has(> .pk-entity-card-actions):has(> .pk-entity-card-media-variant-image) > .pk-entity-card-content {
+  .pk-entity-card-orientation-horizontal > .pk-entity-card-media-variant-image ~ .pk-entity-card-content:has(~ .pk-entity-card-actions) {
     @apply min-w-[min(14rem,100%-var(--spacing)*19)];
   }
 
