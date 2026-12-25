@@ -25,6 +25,9 @@
  * - Every key drawn in a menu is the key that menu answers to.
  * - A menu opened while a person writes gives the message box its focus back as it closes, on a key,
  *   on Escape and on a press beside it: what is typed next is in the message.
+ * - The menu of a conversation that was just clicked stays as that conversation comes on screen, and
+ *   the letter pressed next is the menu's, not the message box's, also before the menu has the focus.
+ *   Closed with Escape, it gives the keyboard to that conversation's message box.
  * - What is typed without a pause after New chat was pressed in a folder's menu, opened by a
  *   right-click or from "…", with the mouse or its key, is in the new chat's box, every letter in
  *   order, and the conversation that was left keeps its draft as it was.
@@ -618,52 +621,83 @@ test("a letter pressed as soon as a menu is there is the menu's, on a busy machi
   await expect(message).toBeFocused();
 });
 
-test("a letter is the menu's when its conversation comes on screen as the menu opens", async ({
-  page,
-}) => {
-  const socket = await watchSocket(page);
-  let arrive;
-  const history = new Promise((resolve) => (arrive = resolve));
-  // Its message box is there before its messages.
-  socket.slowDown((call) => (call.path.includes(ids[QUIET]) ? history.then(() => 0) : 0));
-  await page.addInitScript(() => {
-    const { focus } = HTMLElement.prototype;
-    // A menu gets the focus a frame after it opens, which can be long on a busy machine.
-    const late = (window.__late = []);
-    HTMLElement.prototype.focus = function (options) {
-      if (this.getAttribute("role") !== "menu" || window.__late === null) focus.call(this, options);
-      else late.push(() => this.isConnected && focus.call(this, options));
-    };
-    window.__goOn = () => {
-      window.__late = null;
-      for (const run of late) run();
-    };
-  });
+/**
+ * Clicks a conversation and right-clicks it when it has been asked for and is not there yet. Returns
+ * its message box, once it is there, with the menu still open.
+ */
+async function rightClickOnItsWay(page) {
   await openApp(page);
   await page.goto(`${BASE}/chat/${ids[REPLIED]}`);
   await expect(page.getByRole("textbox", { name: "Message" })).toBeFocused();
+  const box = page
+    .locator(`[data-workspace-page="chat:${ids[QUIET]}"][data-pane] textarea`)
+    .first();
   const row = chat(page, QUIET);
-  // Right-clicked in the moment after the click.
-  await row.evaluate((el) => {
+  await row.evaluate((el, id) => {
     const { x, y } = el.getBoundingClientRect();
     const init = { bubbles: true, cancelable: true, button: 2, clientX: x + 60, clientY: y + 12 };
-    const open = () => {
-      window.__before = document.activeElement.matches("[data-next-message]");
-      el.dispatchEvent(new MouseEvent("contextmenu", init));
+    const { pushState } = history;
+    history.pushState = function (...args) {
+      history.pushState = pushState;
+      pushState.apply(this, args);
+      setTimeout(() => {
+        const there = `[data-workspace-page="chat:${id}"][data-pane]`;
+        window.__isEarly = document.querySelector(there) === null;
+        el.dispatchEvent(new MouseEvent("contextmenu", init));
+      });
     };
-    window.addEventListener("click", () => setTimeout(open), { once: true });
-  });
+  }, ids[QUIET]);
   await row.click();
-  const box = page.locator(`[data-workspace-page="chat:${ids[QUIET]}"][data-pane] textarea`);
-  await expect(box.first()).toBeVisible();
-  expect(await page.evaluate(() => window.__before)).toBe(true);
-  await expect(openMenu(page)).toHaveCount(1);
+  await expect(box).toBeVisible();
+  expect(await page.evaluate(() => window.__isEarly)).toBe(true);
   await page.waitForTimeout(500);
+  await expect(openMenu(page)).toHaveCount(1);
+  return box;
+}
+
+test("the menu of a conversation just clicked stays as the conversation comes on screen", async ({
+  page,
+}) => {
+  await rightClickOnItsWay(page);
   await page.keyboard.press("a");
-  arrive();
-  await page.evaluate(() => window.__goOn());
-  await expect(page.getByRole("button", { name: "Undo" })).toBeVisible();
   await expect(chat(page, QUIET)).toHaveCount(0);
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(chat(page, QUIET)).toBeVisible();
+});
+
+test("the menu of a conversation just clicked gives the keyboard to its message box", async ({
+  page,
+}) => {
+  const box = await rightClickOnItsWay(page);
+  await page.keyboard.press("Escape");
+  await expect(openMenu(page)).toHaveCount(0);
+  await expect(box).toBeFocused();
+  await page.keyboard.type("Low tide");
+  await expect(box).toHaveValue("Low tide");
+  await box.fill("");
+});
+
+test("a letter is the menu's when the conversation comes before the menu has the focus", async ({
+  page,
+}) => {
+  // A menu gets the focus a frame after it opens, which can be long on a busy machine.
+  await page.addInitScript(() => {
+    const { focus } = HTMLElement.prototype;
+    let late = [];
+    HTMLElement.prototype.focus = function (options) {
+      if (late === null || this.getAttribute("role") !== "menu") focus.call(this, options);
+      else late.push(() => this.isConnected && focus.call(this, options));
+    };
+    window.__goOn = () => {
+      for (const run of late) run();
+      late = null;
+    };
+  });
+  const box = await rightClickOnItsWay(page);
+  await page.keyboard.press("a");
+  await page.evaluate(() => window.__goOn());
+  await expect(chat(page, QUIET)).toHaveCount(0);
+  await expect(box).toHaveValue("");
   await page.getByRole("button", { name: "Undo" }).click();
   await expect(chat(page, QUIET)).toBeVisible();
 });

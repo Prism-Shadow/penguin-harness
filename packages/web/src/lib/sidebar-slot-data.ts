@@ -16,7 +16,7 @@ export interface SidebarModeData {
   /** The mode's name on the mode switch, in English and in Chinese. */
   title: string;
   titleZh: string;
-  /** The rail toggle's glyph: a name in the UI package's icon registry (`ICONS`). */
+  /** The rail toggle's icon, by name (`RegistryIcon`). */
   icon: string;
   /** Its place on the mode switch, after the default mode, ascending. */
   order: number;

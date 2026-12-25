@@ -1,6 +1,6 @@
 /**
  * The problem report for a failed model request — what the conversation's 「[详情]」 opens: the
- * UI package's report (`ErrorReport`), filled with what the transcript knows of the request.
+ * app's problem report (`ErrorReport`), filled with what the transcript knows of the request.
  *
  * Its facts are what a maintainer needs to tell a provider's outage from a defect here: what
  * happened (the attempts so far), the error code and the request's status, the HTTP
@@ -13,7 +13,7 @@
  * A provider's failure is not usually PenguinHarness's defect, so its dialog keeps a title, a
  * lead and a main button of its own in place of the kit's (request-failure-dialog.tsx).
  */
-import type { ErrorReport, ReportFact } from "@prismshadow/penguin-ui";
+import type { ErrorReport, ReportFact } from "@prismshadow/penguin-web/internal";
 import type { LockedSettings } from "./failure-help";
 import { httpStatusOf, requestIdOf } from "./provider-error";
 

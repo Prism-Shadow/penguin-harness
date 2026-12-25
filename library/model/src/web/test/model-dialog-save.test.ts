@@ -78,6 +78,7 @@ import {
   MULTIMODAL_TOOLS_PACKAGE,
   type ToolBinding,
   type ToolBindingUpdate,
+  notifyModelsChanged,
   setActiveStrings,
   zh,
   en,
@@ -161,6 +162,7 @@ function modelsServer(
 ) {
   let table: ModelsResponse = { providers: {}, models };
   let refuse = false;
+  let reads = 0;
   const puts: ModelsUpdateRequest[] = [];
   /** Every binding change asked for (PATCH models/tool-bindings), as sent. */
   const patches: ToolBindingUpdate[] = [];
@@ -193,7 +195,12 @@ function modelsServer(
     if (req.path === "/api/projects") return json({ projects: [PROJECT] });
     if (req.path === "/api/projects/p1/agents") return json({ agents: [] });
     if (req.path === "/api/projects/p1/usage/model-totals") return json({ totals: [] });
-    if (req.path === "/api/projects/p1/models" && req.method === "GET") return json(table);
+    if (req.path === "/api/projects/p1/models" && req.method === "GET") {
+      reads += 1;
+      // A page that reads in a circle would never let its test end: it gets no more answers.
+      if (reads > 30) return new Promise<never>(() => {});
+      return json(table);
+    }
     if (req.path === "/api/projects/p1/models/test" && req.method === "POST") {
       tests.push((req.body as { modelId: string }).modelId);
       testBodies.push(req.body as ModelTestRequest);
@@ -249,6 +256,12 @@ function modelsServer(
     return apiError(404, "not_found");
   });
   return {
+    /** How often the table was asked for. */
+    reads: () => reads,
+    /** Somebody else changed the table. */
+    become: (next: ModelInfo[]) => {
+      table = { providers: {}, models: next };
+    },
     puts,
     patches,
     tests,
@@ -306,7 +319,7 @@ const mountModelsPage = (at = "/models") =>
 async function openModelsPage(models?: ModelInfo[], listing?: Listing, bindings?: ToolBinding[]) {
   const server = modelsServer(models, listing, bindings);
   await mountModelsPage();
-  // Searching force-opens every matching group, so the cards are on screen.
+  // A search shows its matches from every provider, one table each.
   await waitFor(
     () => document.querySelector(`input[placeholder="${en.models.searchPlaceholder}"]`) !== null,
   );
@@ -332,12 +345,6 @@ const protocolMenu = () =>
 /** Whether a button is held: disabled, or (one that keeps its tooltip reachable) aria-disabled. */
 const held = (b: HTMLButtonElement) => b.disabled || b.getAttribute("aria-disabled") === "true";
 
-/** The add-group dialog's create / import choice named `name` (a kit Segmented item). */
-const segment = (name: string) =>
-  [...document.querySelectorAll<HTMLElement>('[role="radio"]')].find(
-    (r) => r.textContent?.trim() === name,
-  )!;
-
 /** Esc as a keyboard sends it: from the focused element, which is where the kit's dialogs hear it. */
 async function pressEscape() {
   const focused = document.activeElement;
@@ -357,10 +364,25 @@ async function pickProtocol(protocol: string) {
   await click(row!);
 }
 
-/** Runs one of a group's actions: its "⋯" menu, then the row named `verb`. */
+/** Leaves the search for one provider of the list, which is unfolded where it is not in view. */
+async function openProvider(id: string) {
+  await type(searchBox(), "");
+  const entry = () => document.querySelector<HTMLElement>(`[data-group="${id}"] button`);
+  if (entry() === null) await click(document.querySelector<HTMLElement>('[data-slot="fold"]')!);
+  await click(entry()!);
+}
+
+/** Runs one of a provider's actions: its "⋯" menu, then the row named `verb`. */
 async function groupAction(verb: string, provider: string) {
+  await openProvider(provider);
   await click(button(`${en.models.moreActions} ${providerInfo(provider)!.label}`));
   await click(menuItem(verb));
+}
+
+/** The add dialog for an endpoint, from its way in the header's menu. */
+async function openAddProvider() {
+  await click(button(en.models.addProvider));
+  await click(menuItem(en.models.addProviderForm));
 }
 
 /** The add-group dialog in import mode for group `acme`, its endpoint filled in, the protocol picked. */
@@ -368,9 +390,8 @@ async function openImport(listing: Listing) {
   const server = await openModelsPage(undefined, listing);
   // The entry is hidden while searching: the list it would extend is being filtered.
   await type(searchBox(), "");
-  await click(button(en.models.addGroup));
+  await openAddProvider();
   await type(field(en.models.groupNameLabel), "acme");
-  await click(segment(en.models.groupModeImport));
   await type(field(en.models.apiKey), "sk-acme");
   await type(field(en.models.baseUrl), "https://acme.example/v1");
   await pickProtocol("openai-chat");
@@ -602,13 +623,42 @@ describe("the model config dialog", () => {
     const fold = button(en.models.details);
     expect(fold.getAttribute("aria-expanded")).toBe("false");
 
-    // Custom holds no base URL for its models, so a new one needs its own: the field is folded.
+    // Custom holds no base URL for its models, so a new one needs its own: the field is in view.
     await type(field(en.models.modelId), "nova-2");
-    expect(fold.getAttribute("aria-expanded")).toBe("false");
+    // One price without the other two is wrong, and in the fold.
+    await type(field(en.models.priceOutput), "1");
     await click(button(en.models.addAction));
-    expect(fold.getAttribute("aria-expanded")).toBe("true");
     expect(document.body.textContent).toContain(en.models.baseUrlRequired);
+    expect(fold.getAttribute("aria-expanded")).toBe("true");
     expect(server.puts).toHaveLength(0);
+  });
+
+  it("opens the folded Details when Save finds a price by modality wrong", async () => {
+    const server = await openModelsPage();
+    await editAtlas();
+    const fold = button(en.models.details);
+    await click(fold);
+    await click(button(en.models.modalityPricesToggle));
+    await type(field(`${en.models.modalityImage} · ${en.models.bucketOutput}`), ".");
+    await click(fold);
+    expect(fold.getAttribute("aria-expanded")).toBe("false");
+    await click(button(en.common.save));
+    expect(fold.getAttribute("aria-expanded")).toBe("true");
+    expect(document.body.textContent).toContain(en.models.pricingInvalid);
+    expect(server.puts).toHaveLength(0);
+  });
+
+  it("reads the table once when it changed elsewhere, and the defaults follow it", async () => {
+    const server = await openModelsPage();
+    await type(searchBox(), "");
+    await click(button(en.models.defaultsEntry));
+    await waitFor(() => document.querySelector('[data-default-row="chat"]') !== null);
+    const before = server.reads();
+    server.become([]);
+    await run(() => notifyModelsChanged("p1"));
+    await waitFor(() => document.body.textContent!.includes(en.defaultModels.nothing));
+    await run(() => new Promise((done) => setTimeout(done, 50)));
+    expect(server.reads()).toBe(before + 1);
   });
 
   it("asks before Esc or Cancel drop an edit, and closes an untouched dialog at once", async () => {
@@ -652,13 +702,14 @@ describe("the model config dialog", () => {
       output: 1,
     });
   });
-  it("checks the group name on Confirm, and asks before Esc drops a typed one", async () => {
+  it("checks the name on Next, and asks before Esc drops a typed one", async () => {
     await openModelsPage();
     // The entry is hidden while searching: the list it would extend is being filtered.
     await type(document.querySelector(`input[placeholder="${en.models.searchPlaceholder}"]`)!, "");
-    await click(button(en.models.addGroup));
-    expect(button(en.common.confirm).disabled).toBe(false);
-    await click(button(en.common.confirm));
+    await click(button(en.models.addProvider));
+    await click(menuItem(en.models.addProviderNames));
+    expect(button(en.models.groupNext).disabled).toBe(false);
+    await click(button(en.models.groupNext));
     expect(document.body.textContent).toContain(en.models.groupNameRequired);
     expect(dialogs()).toHaveLength(1);
     await type(field(en.models.groupNameLabel), "custom");
@@ -812,7 +863,8 @@ describe("the model config dialog", () => {
       [binding("s2t", parakeet), binding("t2v", reel)],
     );
     const tagsOf = (name: string) => card(name)!.closest("[data-model]")!.textContent ?? "";
-    await groupAction(en.models.speedTest, "custom");
+    await openProvider("custom");
+    await click(button(en.models.speedTest));
     await click(button(en.models.speedTestStart));
     await waitFor(() => tagsOf("Parakeet").includes("820ms") && tagsOf("Atlas").includes("600ms"));
 
@@ -823,9 +875,8 @@ describe("the model config dialog", () => {
   it("checks a blank base URL on Fetch, and says so under the field that asks for one", async () => {
     const server = await openModelsPage();
     await type(searchBox(), "");
-    await click(button(en.models.addGroup));
+    await openAddProvider();
     await type(field(en.models.groupNameLabel), "acme");
-    await click(segment(en.models.groupModeImport));
     const url = field(en.models.baseUrl);
     expect(url.getAttribute("placeholder")).toBe(en.models.baseUrlExample);
     expect(document.body.textContent).not.toContain(en.models.baseUrlRequired);
@@ -848,9 +899,8 @@ describe("the model config dialog", () => {
     const baseUrl = "https://acme.example/api/google";
     server.respondToDetection({ detected: "google-genai", baseUrl, probes: [] });
     await type(searchBox(), "");
-    await click(button(en.models.addGroup));
+    await openAddProvider();
     await type(field(en.models.groupNameLabel), "acme");
-    await click(segment(en.models.groupModeImport));
     await type(field(en.models.apiKey), "sk-acme");
     await type(field(en.models.baseUrl), `${baseUrl}/v1beta/models`);
     await click(button(en.models.detectProtocol));

@@ -134,6 +134,8 @@ describe("the kept output of a Workbench", { timeout: 180_000 }, () => {
     const dir = path.join(home, "workbench-builds");
     const web = { kind: "dir" as const, dir: await webDistWithUiRuntime(home) };
     const log: string[] = [];
+    /** For each build, whether hints about its page are still to be looked for. */
+    const asks: boolean[] = [];
     async function opens(
       at: { root: string; dir: string },
       over: Partial<BuildsHost> = {},
@@ -154,6 +156,7 @@ describe("the kept output of a Workbench", { timeout: 180_000 }, () => {
       ).mock;
       const read = (await readFolderSource(at.dir, "desk"))!;
       const build = await builds.build(at.root, read.folder, read.source, [], fresh);
+      asks.push(build.hints !== undefined);
       const { said } = (await build.load()) as { said: string };
       await build.commit();
       return { said, compiled: calls.length > 0, revision: read.folder.revision };
@@ -162,6 +165,7 @@ describe("the kept output of a Workbench", { timeout: 180_000 }, () => {
       dir,
       web,
       log,
+      asks,
       codeFile,
       opens,
       packed: (at: { root: string; dir: string }) => opens(at, { packing: { into: dir } }),
@@ -237,6 +241,11 @@ export const card = <Card title="Orders" className="w-1/2 sm:w-full" />;
     expect(first).toEqual({ said: "kit", compiled: false });
     expect(await written(here, revision)).toEqual(await written(packing, revision));
     expect(await has(here, kit)).toBe(true);
+
+    // Hints are for who writes the page: an app as it was packed has none looked for, now or later.
+    await app.opens(here);
+    await app.opens(packing);
+    expect(app.asks).toEqual([true, false, false, false, true]);
 
     const thread = () => path.join(shipped, COMPILE_WORKER_FILE);
     const from = path.join(app.dir, "../by-thread");

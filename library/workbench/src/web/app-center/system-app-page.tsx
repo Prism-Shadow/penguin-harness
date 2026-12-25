@@ -14,7 +14,6 @@
  */
 import { useMemo } from "react";
 import { useNavigate, useParams } from "react-router";
-import type { PaletteAction } from "@prismshadow/penguin-ui";
 import {
   Empty,
   EmptyContent,
@@ -29,6 +28,7 @@ import {
   PageFrame,
   useEscapeLeaves,
   usePaletteActions,
+  type PaletteAction,
   useShortcutLabel,
   localizedText,
   S,
@@ -39,8 +39,7 @@ import {
   useLocale,
   rememberProject,
 } from "@prismshadow/penguin-web/internal";
-import { FullPage, WorkbenchExitBall } from "../workbenches";
-import { AppOpening } from "../workbenches/app-opening";
+import { AppOpening, FullPage, WorkbenchExitBall } from "../workbenches";
 
 export function SystemAppPage() {
   const params = useParams();

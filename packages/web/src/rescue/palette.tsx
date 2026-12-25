@@ -16,7 +16,7 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import type { ReactNode } from "react";
 import type { HostCommand, HostCommandOffer } from "@prismshadow/penguin-server/api";
-import { toastInfo, type PaletteAction } from "@prismshadow/penguin-ui";
+import { toastInfo } from "@prismshadow/penguin-ui";
 import {
   AppWindowIcon,
   CodeIcon,
@@ -35,7 +35,7 @@ import type { KubaiIconComponent } from "kubai-icons-react";
 import * as api from "../api/endpoints";
 import { toastApiError } from "../lib/toast-api-error";
 import { setSafeMode, useSafeMode } from "./safe-mode";
-import { useAddedPaletteActions } from "../lib/palette-actions";
+import { type PaletteAction, useAddedPaletteActions } from "../lib/palette-actions";
 import { offersNewWindow } from "../lib/desktop-window";
 import { onCommand } from "../lib/shortcuts/dispatcher";
 import { S } from "../lib/strings";

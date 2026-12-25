@@ -27,12 +27,13 @@ const imageVariants = cva("pk-image relative overflow-hidden", {
 /**
  * A picture in a frame that holds its place while it loads (a quiet pulse) and says so when it
  * fails, instead of a broken-image icon. Size the frame with `className` (`aspect-video w-full`,
- * `size-24`); the picture covers it, or fits inside it with `object-contain`. `alt` is required:
+ * `size-24`); the picture covers it, or with `fit="contain"` shows whole inside it. `alt` is required:
  * pass `alt=""` for a picture that only decorates.
  */
 function Image({
   className,
   variant = "default",
+  fit = "cover",
   src,
   alt,
   onLoad,
@@ -42,6 +43,8 @@ function Image({
 }: Omit<React.ComponentProps<"img">, "alt"> &
   VariantProps<typeof imageVariants> & {
     alt: string
+    /** `cover` fills the frame and cuts the edges; `contain` shows the whole picture. */
+    fit?: "cover" | "contain"
   }) {
   const t = useKitStrings()
   const [state, setState] = React.useState<LoadState>("loading")
@@ -79,7 +82,7 @@ function Image({
             setState("error")
             onError?.(event)
           }}
-          className="pk-image-img size-full"
+          className={cn("pk-image-img size-full", fit === "contain" && "object-contain")}
           {...props}
         />
       )}
