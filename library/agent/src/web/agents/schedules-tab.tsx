@@ -1,37 +1,19 @@
 /**
- * Agent settings page "Schedule" tab over agent_state/schedule/*.toml, composed as a settings
- * page: the enable switch as a settings row and the template Alert, then the tasks with the
- * create button (ScheduleCreate) beside their heading, drawn as in the chat's own panel
- * (ScheduleRow). With no task, the everyday-schedule suggestions stand in their place; files that
- * failed to parse are a destructive Alert under the list; the prompt FieldSet closes the tab.
- * Readable by any member; toggle/edit/delete are owner-only — PUT has whole-file
- * replace semantics, so toggling also resends every field and only flips `enabled`.
+ * An Agent's scheduled tasks (agent_state/schedule/*.toml): the switch that tells the model it may
+ * manage them, the tasks as in the chat's own panel (ScheduleRow) with the button that makes one at
+ * their foot, files that could not be read, and folded at the end what the model is told. With no
+ * task, everyday schedules to start from.
  *
- * Prompt-injection controls (usePromptInjection): the schedules.enabled switch, the
- * {{SCHEDULES}}-placeholder alert and the editable schedules.prompt section, mirroring the
- * Memory tab — owner-only, like the list edits. The prompt teaches the model to manage
- * task files itself; the toggle never stops the server from firing configured tasks.
+ * Any member reads them; only an owner changes one. A write replaces the whole file, so a switch on
+ * a row resends every field. The switch at the top never stops the server from running a task.
  */
 import { useCallback, useEffect, useState } from "react";
 import type {
   ScheduleItem,
   SchedulesResponse,
 } from "@prismshadow/penguin-library-session/schedules";
-import {
-  Alert,
-  AlertDescription,
-  AlertTitle,
-  Badge,
-  InsetGroupContent,
-  Section,
-  SectionAction,
-  SectionContent,
-  SectionHeader,
-  SectionTitle,
-} from "@prismshadow/penguin-kit";
+import { Alert, AlertDescription, AlertTitle, toast } from "@prismshadow/penguin-kit";
 import { TriangleAlertIcon } from "lucide-react";
-import { toastSuccess } from "@prismshadow/penguin-ui";
-
 import * as api from "@prismshadow/penguin-web/internal";
 import {
   S,
@@ -51,7 +33,13 @@ import {
   taskTitle,
   toggleBody,
 } from "@prismshadow/penguin-web/internal-hub";
-import { ConfirmDialog, HelpFold, Loading } from "./kit-parts";
+import { ConfirmDialog, Loading } from "./kit-parts";
+import {
+  SettingsBlock,
+  SettingsCard,
+  SettingsRow,
+  sentences,
+} from "@prismshadow/penguin-library-setting/web/settings-kit";
 import { usePromptInjection } from "./prompt-injection-controls";
 import { useAgentListReload } from "./use-agent-list-reload";
 
@@ -139,7 +127,7 @@ export function SchedulesTab({
             schedules: now.schedules.map((one) => (one.name === saved.name ? saved : one)),
           },
       );
-      toastSuccess(item.enabled ? S.schedule.toastDisabled : S.schedule.toastEnabled);
+      toast.success(item.enabled ? S.schedule.toastDisabled : S.schedule.toastEnabled);
       await load();
     } catch (e) {
       toastApiError(e);
@@ -176,12 +164,6 @@ export function SchedulesTab({
 
   return (
     <div className="flex flex-col gap-6">
-      {/* Tab-level description: the tab bar carries the title, so there is none to anchor a "?" to. */}
-      <HelpFold label={S.agent.tabSchedules}>
-        {S.schedule.desc}
-        {!isOwner && <span className="mt-1.5 block">{S.schedule.readOnlyHint}</span>}
-      </HelpFold>
-
       {failed !== null && (
         <ReadFailed
           title={data === null ? S.readFailed.schedules : S.readFailed.stale}
@@ -197,62 +179,49 @@ export function SchedulesTab({
           {toggleCard}
           {alertStrip}
 
-          <Section>
-            <SectionHeader>
-              <SectionTitle render={<h2 />} className="gap-2">
-                {S.schedule.panelTitle}
-                {schedules.length > 0 && (
-                  <Badge variant="secondary" className="tabular-nums">
-                    {schedules.length}
-                  </Badge>
-                )}
-              </SectionTitle>
-              {/* The AI path and the form side by side; a member, who cannot write files here,
-                  gets the AI button alone — asking the agent is a message, not a write. */}
-              <SectionAction>
-                <ScheduleCreate
-                  onAi={() => openAi("")}
-                  {...(isOwner ? { onManual: () => setForm({ editing: null }) } : {})}
-                />
-              </SectionAction>
-            </SectionHeader>
-            <SectionContent className="flex flex-col gap-4">
-              {schedules.length === 0 ? (
-                // Nothing yet: the everyday schedules, each opening the AI dialog with its prompt filled in.
-                <ScheduleSuggestions mode="agent" onPick={openAi} />
-              ) : (
-                <InsetGroupContent aria-label={S.schedule.panelTitle}>
-                  {schedules.map((item) => (
-                    <ScheduleRow
-                      key={item.name}
-                      item={item}
-                      owner={isOwner}
-                      busy={busy}
-                      onToggle={() => void toggle(item)}
-                      onEdit={() => setForm({ editing: item })}
-                      onDelete={() => setDeleting(item)}
-                    />
-                  ))}
-                </InsetGroupContent>
-              )}
+          <SettingsCard
+            title={S.schedule.panelTitle}
+            footnote={sentences(S.schedule.desc, !isOwner && S.schedule.readOnlyHint)}
+          >
+            {schedules.length === 0 && <SettingsRow label={S.schedule.empty} />}
+            {schedules.map((item) => (
+              <ScheduleRow
+                key={item.name}
+                item={item}
+                owner={isOwner}
+                busy={busy}
+                onToggle={() => void toggle(item)}
+                onEdit={() => setForm({ editing: item })}
+                onDelete={() => setDeleting(item)}
+              />
+            ))}
+            {/* A member, who cannot write files here, asks the agent: that is a message, not a write. */}
+            <SettingsBlock>
+              <ScheduleCreate
+                variant="outline"
+                onAi={() => openAi("")}
+                {...(isOwner ? { onManual: () => setForm({ editing: null }) } : {})}
+              />
+            </SettingsBlock>
+          </SettingsCard>
+          {/* Nothing yet: the everyday schedules, each opening the AI dialog with its prompt filled in. */}
+          {schedules.length === 0 && <ScheduleSuggestions mode="agent" onPick={openAi} />}
 
-              {invalidFiles.length > 0 && (
-                <Alert variant="destructive">
-                  <TriangleAlertIcon aria-hidden />
-                  <AlertTitle>{S.schedule.invalidFiles}</AlertTitle>
-                  <AlertDescription>
-                    <ul className="flex flex-col gap-1 font-mono text-xs">
-                      {invalidFiles.map((f) => (
-                        <li key={f.name} className="break-all">
-                          {f.name}: {f.error}
-                        </li>
-                      ))}
-                    </ul>
-                  </AlertDescription>
-                </Alert>
-              )}
-            </SectionContent>
-          </Section>
+          {invalidFiles.length > 0 && (
+            <Alert variant="destructive">
+              <TriangleAlertIcon aria-hidden />
+              <AlertTitle>{S.schedule.invalidFiles}</AlertTitle>
+              <AlertDescription>
+                <ul className="flex flex-col gap-1 font-mono text-xs">
+                  {invalidFiles.map((f) => (
+                    <li key={f.name} className="break-all">
+                      {f.name}: {f.error}
+                    </li>
+                  ))}
+                </ul>
+              </AlertDescription>
+            </Alert>
+          )}
 
           {promptSection}
         </>
