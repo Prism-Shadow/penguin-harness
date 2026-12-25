@@ -320,7 +320,7 @@ const npmCandidates = (): { candidates: readonly NpmCandidate[]; notes: readonly
  * the process started (into a directory already on its PATH) is then found by the next
  * operation without a restart.
  */
-let npmCommandCache: NpmCommand | null = null;
+let npmCommandCache: NpmCandidate | null = null;
 
 /** Where npm was looked for and not found, as the sentences an error names. */
 export type NpmSearch = { found: true } | { found: false; notes: readonly string[] };
@@ -335,7 +335,7 @@ export function locateNpm(): NpmSearch {
   return { found: true };
 }
 
-function resolveNpmCommand(): NpmCommand {
+function resolveNpmCommand(): NpmCandidate {
   const search = locateNpm();
   if (!search.found) {
     const missing = new PluginInstallError(
