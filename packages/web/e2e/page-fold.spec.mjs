@@ -515,7 +515,9 @@ const NOTICE_GONE = (line) => /个插件来源仍在加载.* is gone$/.test(line
 const FLOWS = [
   "conversation",
   "right dock",
+  "both docks",
   "agents",
+  "agent",
   "app center",
   "tasks",
   "settings",
