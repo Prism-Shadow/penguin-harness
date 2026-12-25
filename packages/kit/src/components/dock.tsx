@@ -61,6 +61,7 @@ function Dock({
   defaultOpen = true,
   onOpenChange,
   topRow = false,
+  appear = false,
   children,
   ref,
   ...props
@@ -72,6 +73,8 @@ function Dock({
   onOpenChange?: (open: boolean) => void
   /** Its header is a part of the window's top row, `--shell-row` high (`AppShell variant="panes"`). */
   topRow?: boolean
+  /** It opens from nothing when it is added to a page that is already there. */
+  appear?: boolean
 }) {
   const [openState, setOpenState] = React.useState(defaultOpen)
   const open = openProp ?? openState
@@ -94,6 +97,7 @@ function Dock({
         data-side={side}
         data-state={open ? "open" : "closed"}
         data-on-top-row={topRow ? "" : undefined}
+        data-appear={appear || undefined}
         inert={!open}
         aria-hidden={open ? undefined : true}
         className={cn(
@@ -207,6 +211,7 @@ function DockTab({
   value,
   onClose,
   closeLabel,
+  action,
   onKeyDown,
   ...props
 }: TabsPrimitive.Tab.Props & {
@@ -214,6 +219,8 @@ function DockTab({
   onClose?: () => void
   /** The close button's tooltip; "Close <the tab's text>" by default. */
   closeLabel?: string
+  /** A `DockTabAction` before the close button. */
+  action?: React.ReactNode
 }) {
   const t = useKitStrings()
   // The tab's name: its text, beside any icon.
@@ -319,22 +326,33 @@ function DockTab({
           typeof child === "string" ? <span className="min-w-0 truncate">{child}</span> : child
         )}
       </TabsPrimitive.Tab>
+      {action}
       {onClose && (
-        <button
-          type="button"
-          tabIndex={-1}
-          aria-hidden
-          data-slot="dock-tab-close"
-          aria-label={label}
-          title={label}
-          onMouseDown={(event) => event.preventDefault()}
-          onClick={() => close(true)}
-          className="pk-dock-tab-close"
-        >
+        <DockTabAction data-slot="dock-tab-close" label={label} onClick={() => close(true)}>
           <XIcon />
-        </button>
+        </DockTabAction>
       )}
     </div>
+  )
+}
+
+/**
+ * A small button on a tab, beside its close button: mute a page's sound. Like that one it is for the
+ * pointer alone, so offer the same thing elsewhere for the keyboard, such as in the tab's menu.
+ */
+function DockTabAction({ className, label, ...props }: React.ComponentProps<"button"> & { label: string }) {
+  return (
+    <button
+      type="button"
+      tabIndex={-1}
+      aria-hidden
+      data-slot="dock-tab-action"
+      aria-label={label}
+      title={label}
+      onMouseDown={(event) => event.preventDefault()}
+      className={cn("pk-dock-tab-action", className)}
+      {...props}
+    />
   )
 }
 
@@ -573,6 +591,7 @@ export {
   DockHeader,
   DockTabList,
   DockTab,
+  DockTabAction,
   DockActions,
   DockSubBar,
   DockContent,

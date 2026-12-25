@@ -131,7 +131,12 @@ export async function shellPages(page, user, password) {
     { name: "right dock", path: chats[1], ready: TOOLBAR, enter: dock("right") },
     { name: "bottom dock", path: chats[2], ready: TOOLBAR, enter: dock("bottom") },
     { name: "agents", path: "/agents", ready: HEADER },
-    { name: "agent", path: "/agents/default_agent", ready: HEADER },
+    // Its name stands in the page, under a trail on the bar.
+    {
+      name: "agent",
+      path: "/agents/default_agent",
+      ready: '[data-slot="settings-hero-title"]',
+    },
     { name: "app center", path: "/apps", ready: HEADER },
     { name: "app window", path: "/benchmark", ready: `[data-window] iframe, ${HEADER}` },
     { name: "terminals", path: "/session-tools/terminal", ready: HEADER },
@@ -272,6 +277,12 @@ export async function eachShellPage(
         for (let entry = waiting.shift(); entry !== undefined; entry = waiting.shift()) {
           // One page that does not open is told with the rest, once they have been seen.
           try {
+            // The visit before may have left the frame narrow, where a page's title stands elsewhere.
+            if (framed)
+              await app.evaluate(
+                (to) => (window.frameElement.style.width = `${to}px`),
+                viewport.width,
+              );
             await openShellPage(app, entry, { inApp });
             inApp = true;
             await visit(app, entry);

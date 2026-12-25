@@ -19,7 +19,9 @@
  * writes nothing: it fails unless that server opens every one of them from the output it was packed
  * with. An output that no longer fits is no error to a server, which then compiles. Name the server
  * and the web files of the finished app (`<app>/dist/server.js <app>/web-dist`): electron-builder
- * changes files while it packs them, so what was built beside the app says nothing about it.
+ * changes files while it packs them, so what was built beside the app says nothing about it. The app
+ * is opened from a copy outside this checkout, as an installed one lies: inside a checkout the server
+ * takes the plugins of the checkout, not the app's (workspacePluginRoot in penguin-core).
  */
 import { spawn } from "node:child_process";
 import fs from "node:fs";
@@ -32,7 +34,7 @@ const { values, positionals } = parseArgs({
   allowPositionals: true,
   options: { out: { type: "string" }, check: { type: "boolean" } },
 });
-const [serverFile, webDist] = positionals.map((arg) => path.resolve(arg));
+let [serverFile, webDist] = positionals.map((arg) => path.resolve(arg));
 if (serverFile === undefined || webDist === undefined) {
   console.error(
     "usage: node scripts/prebuild-workbenches.mjs <server.js> <web dist> [--out <dir> | --check]",
@@ -46,6 +48,27 @@ const cache = path.resolve(
 );
 if (!values.check) fs.rmSync(out, { recursive: true, force: true });
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "penguin-prebuild-"));
+/** The copy of the app that is checked. */
+let installed = null;
+const tidy = () => {
+  for (const dir of [root, installed]) if (dir) fs.rmSync(dir, { recursive: true, force: true });
+};
+if (values.check) {
+  const app = path.resolve(path.dirname(serverFile), "..");
+  const inApp = [serverFile, webDist].map((file) => path.relative(app, file));
+  if (inApp[1].startsWith("..")) {
+    fs.rmSync(root, { recursive: true });
+    console.error(`[prebuild-workbenches] ${webDist} is not in the app ${app}`);
+    process.exit(2);
+  }
+  installed = fs.mkdtempSync(path.join(os.tmpdir(), "penguin-installed-"));
+  fs.cpSync(app, installed, {
+    recursive: true,
+    verbatimSymlinks: true,
+    mode: fs.constants.COPYFILE_FICLONE,
+  });
+  [serverFile, webDist] = inApp.map((file) => path.join(installed, file));
+}
 const home = path.join(root, "home");
 fs.mkdirSync(home);
 const packed = path.join(root, "packed");
@@ -84,7 +107,7 @@ const exited = new Promise((resolve) => server.once("exit", resolve));
 for (const signal of ["SIGINT", "SIGTERM"]) {
   process.once(signal, () => {
     server.kill("SIGKILL");
-    fs.rmSync(root, { recursive: true, force: true });
+    tidy();
     process.exit(1);
   });
 }
@@ -160,5 +183,5 @@ try {
   const late = setTimeout(() => server.kill("SIGKILL"), 20_000);
   await exited;
   clearTimeout(late);
-  fs.rmSync(root, { recursive: true, force: true });
+  tidy();
 }

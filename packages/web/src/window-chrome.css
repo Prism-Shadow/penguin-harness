@@ -284,9 +284,9 @@ body {
       --fold var(--duration-spring-spatial-default) var(--ease-spring-spatial-default),
       clip-path var(--duration-spring-spatial-fast) var(--ease-spring-spatial-fast);
   }
-  /* Put on the page as it opens (dock-frame.tsx). */
+  /* Put on the page as it opens (the Dock's `appear`). */
   @starting-style {
-    .ui-shell .pk-dock[data-side="right"][class*="starting:w-0"] .pk-dock-header {
+    .ui-shell .pk-dock[data-side="right"][data-appear] .pk-dock-header {
       clip-path: inset(-100vh calc(100% + var(--cut)) -100vh -100vw);
     }
   }
@@ -422,7 +422,7 @@ body {
     margin-inline-start: calc(var(--shell-bar-start) - var(--sidebar-width-icon));
   }
   /* With the sidebar hidden a conversation's title has more room: it starts at the row's buttons. The bar
-     that is asked for its width (`@container/session-toolbar`) has that room too, so the figures of
+     that is asked for its width (`@container/chat-header`) has that room too, so the figures of
      a run stand there as soon as they fit; what is in the bar stays where the row's rules put it. */
   .ui-shell[data-page-beside="window"] [data-session-toolbar] {
     --title-start: max(var(--sidebar-width-icon), var(--shell-nav-end));
@@ -460,7 +460,7 @@ body {
         calc(var(--spacing) * 2 * var(--find-line, 0));
     }
   }
-  @container session-toolbar (width < 65.06rem) {
+  @container chat-header (width < 65.06rem) {
     :root:not([data-window-controls]) .ui-shell [data-find-open] {
       &::before,
       > * {
@@ -468,7 +468,7 @@ body {
       }
     }
   }
-  @container session-toolbar (width < 61.06rem) {
+  @container chat-header (width < 61.06rem) {
     :root[data-window-controls]:not([data-window-platform="mac"]) .ui-shell [data-find-open] {
       &::before,
       > * {
@@ -476,7 +476,7 @@ body {
       }
     }
   }
-  @container session-toolbar (width < 56.56rem) {
+  @container chat-header (width < 56.56rem) {
     :root[data-window-platform="mac"] .ui-shell [data-find-open] {
       &::before,
       > * {
@@ -535,7 +535,7 @@ body {
     inset-inline-start: calc(var(--sidebar-width-icon) - var(--shell-bar-start));
   }
   /* With the sidebar open. With it hidden, see `--find-line`. */
-  @container session-toolbar (width < 48rem) {
+  @container chat-header (width < 48rem) {
     .ui-shell [data-top-row][data-find-open]::before {
       --row-rule: 1;
     }
@@ -722,7 +722,7 @@ body {
   padding-inline-end: calc(var(--spacing) * 2);
 }
 /* An open find bar's own line has the same inset at both ends. */
-@container session-toolbar (width < 48rem) {
+@container chat-header (width < 48rem) {
   .ui-shell [data-session-toolbar] > [data-find-slot] {
     margin-inline-end: calc(var(--spacing) * 2);
   }

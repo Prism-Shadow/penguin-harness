@@ -2,13 +2,14 @@
 
 A panel at the bottom or end of the page, with closable tabs and a size people drag.
 
-Import from `@prismshadow/penguin-kit`: `Dock`, `DockHeader`, `DockTabList`, `DockTab`, `DockActions`, `DockSubBar`, `DockContent`, `DockClose`, `DockResizeHandle`, `DockDropTarget`, `useDock`.
+Import from `@prismshadow/penguin-kit`: `Dock`, `DockHeader`, `DockTabList`, `DockTab`, `DockTabAction`, `DockActions`, `DockSubBar`, `DockContent`, `DockClose`, `DockResizeHandle`, `DockDropTarget`, `useDock`.
 
 ## Props
 
-- **Dock** `defaultValue?: any`, `value?: any`, `onValueChange?: (value: any) => void`, `side?: "bottom" | "right"`, `open?: boolean`, `defaultOpen?: boolean`, `onOpenChange?: (open: boolean) => void`, `topRow?: boolean`
+- **Dock** `defaultValue?: any`, `value?: any`, `onValueChange?: (value: any) => void`, `side?: "bottom" | "right"`, `open?: boolean`, `defaultOpen?: boolean`, `onOpenChange?: (open: boolean) => void`, `topRow?: boolean`, `appear?: boolean`
 - **DockTabList** `activateOnFocus?: boolean`, `loopFocus?: boolean`
-- **DockTab** `value: any`, `disabled?: boolean`, `onClose?: () => void`, `closeLabel?: string`
+- **DockTab** `value: any`, `disabled?: boolean`, `onClose?: () => void`, `closeLabel?: string`, `action?`
+- **DockTabAction** `label: string`
 - **DockSubBar** `size?: "default" | "sm"`
 - **DockContent** `value: any`, `keepMounted?: boolean`
 - **DockClose** `focusableWhenDisabled?: boolean`, `variant?: "default" | "destructive" | "field" | "ghost" | "link" | "outline" | "secondary"`, `size?: "default" | "icon" | "icon-lg" | "icon-sm" | "icon-xs" | "lg" | "sm" | "xs"`, `unchanged?: boolean`

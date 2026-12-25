@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:ae78fca7bdda */}
+{/* en: sha256:4c0d6dee599d */}
 
 <ComponentPreview
   name="confirmation-demo"
@@ -69,6 +69,7 @@ Confirmation
 ├── ConfirmationCaption
 ├── ConfirmationTitle
 ├── ConfirmationDescription
+├── ConfirmationWarning
 ├── ConfirmationRequest
 ├── ConfirmationScope
 │   └── ConfirmationScopeItem
@@ -104,6 +105,15 @@ ConfirmationQueue
 
 要显示这条规则会匹配哪些命令，就在 `ConfirmationRequest` 里放一个 [Permission Rule](/docs/components/permission-rule)。
 
+### 提醒 \{#warning\}
+
+`ConfirmationWarning` 写出用户决定之前必须知道的事，比如路径在工作区之外。把它放在标题正下方、调用内容之上。批准一次修改时，用带 `exact` 的 [Diff](/docs/components/diff#exact) 展示，只展示一次。
+
+<ComponentPreview
+  name="confirmation-warning"
+  previewClassName="h-auto"
+/>
+
 ### 队列 \{#queue\}
 
 Agent 连续请求多次时，用 `ConfirmationQueue` 包住这些确认。按 J 和 K 在仍在等待的确认之间移动，按 Y 或 N 做决定。`ConfirmationQueueNext` 是一个跳到下一条的按钮。
@@ -115,11 +125,15 @@ Agent 连续请求多次时，用 `ConfirmationQueue` 包住这些确认。按 J
 
 ### 在任何地方都能用的按键 \{#keys-from-anywhere\}
 
-要让按键在任何地方都能用，就在应用里绑定它们，并通过 `shortcut` 逐个传给操作按钮（`["⌃", "⌘", "Y"]`）。按键要带修饰键，比如 ⌃⌘Y，这样打字永远不会做出决定。多个确认同时等待时，只给按键会回答的那一个设置 `shortcutsLive`。
+要让按键在任何地方都能用，就在应用里绑定它们，并通过 `shortcut` 逐个传给操作按钮（`["⌃", "⌘", "Y"]`）。它们显示在按钮的提示里。
+
+按键要带修饰键，比如 ⌃⌘Y，这样打字永远不会做出决定。多个确认同时等待时，只给按键会回答的那一个设置 `shortcutsLive`。
 
 ### 配合工具调用 \{#with-a-tool-call\}
 
-把确认放在工具调用下方、它的折叠部分之外。在标题上方用 `ConfirmationCaption` 写出工具的名称，比如「运行命令」，标题则说明要批准的是什么。见 [Tool](/docs/components/tool#approval)。
+把确认放在工具调用下方、它的折叠部分之外，标题用人的说法提问，比如「允许修改 release-plan.md？」。没有说出是哪个工具时，在它上方用 `ConfirmationCaption` 写出工具的名称。
+
+见 [Tool](/docs/components/tool#approval)。
 
 ## 行为 \{#behavior\}
 
@@ -137,7 +151,7 @@ Agent 连续请求多次时，用 `ConfirmationQueue` 包住这些确认。按 J
 | --- | --- | --- | --- |
 | `state` | 工具状态 | `"approval-requested"` | 工具调用的状态。 |
 | `approval` | `{ id?: string; approved?: boolean; reason?: string }` | `{}` | AI SDK 的审批记录。 |
-| `shortcutsLive` | `boolean` | `true` | 按键现在是否回答这个确认，包括操作按钮的 `shortcut`，以及焦点在确认内时的字母。不回答时，按钮上的 `shortcut` 变淡。 |
+| `shortcutsLive` | `boolean` | `true` | 按键现在是否回答这个确认，包括操作按钮的 `shortcut`，以及焦点在确认内时的字母。不回答时，提示里的 `shortcut` 变淡。 |
 
 ### ConfirmationRequest、ConfirmationActions \{#confirmationrequest-confirmationactions\}
 
@@ -150,7 +164,7 @@ Agent 连续请求多次时，用 `ConfirmationQueue` 包住这些确认。按 J
 | 属性 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
 | `decision` | `"allow" \| "deny"` | | 绑定 Y（允许）或 N（拒绝），按键可用时显示在按钮上。拒绝按钮默认为 `variant="outline"`。 |
-| `shortcut` | `readonly string[] \| null` | | 应用为这个回答绑定的按键，按应用的写法逐个给出（`["⌃", "⌘", "Y"]`）。它代替字母显示，在触摸屏上隐藏。 |
+| `shortcut` | `readonly string[] \| null` | | 应用为这个回答绑定的按键，按应用的写法逐个给出（`["⌃", "⌘", "Y"]`）。它代替字母，显示在按钮的提示里。 |
 
 ### ConfirmationScope \{#confirmationscope\}
 
@@ -175,6 +189,10 @@ Agent 连续请求多次时，用 `ConfirmationQueue` 包住这些确认。按 J
 ### ConfirmationCaption \{#confirmationcaption\}
 
 标题上方一行弱化的小字，写出发起询问的工具，比如「运行命令」或「推送」。有了它，标题就用人的说法说明要批准的是什么，不必再重复一遍工具的名称。
+
+### ConfirmationWarning \{#confirmationwarning\}
+
+警告图标旁的一句话，只在调用等待时显示。
 
 ### ConfirmationTitle、ConfirmationDescription、ConfirmationAccepted、ConfirmationRejected \{#confirmationtitle-confirmationdescription-confirmationaccepted-confirmationrejected\}
 

@@ -141,6 +141,38 @@ function AttachmentDescription({
   )
 }
 
+/**
+ * How far a picture's upload is, over the picture itself, whose card has no line of words. Without
+ * `value` it draws nothing and only says `label`, as while the picture is made ready.
+ */
+function AttachmentProgress({
+  className,
+  value,
+  label,
+  ...props
+}: React.ComponentProps<"span"> & {
+  /** Per cent, 0 to 100. */
+  value?: number
+  /** What a screen reader hears: "Uploading, 40%". */
+  label: string
+}) {
+  return (
+    <span
+      data-slot="attachment-progress"
+      role="status"
+      className={cn(
+        "absolute inset-0 grid place-content-center rounded-[inherit] font-medium tabular-nums",
+        value !== undefined && "bg-background/70",
+        className
+      )}
+      {...props}
+    >
+      <span aria-hidden="true">{value !== undefined && `${Math.round(value)}%`}</span>
+      <span className="sr-only">{label}</span>
+    </span>
+  )
+}
+
 const AttachmentActions = part("div", "pk-attachment-actions", "flex shrink-0 items-center")
 
 function AttachmentAction({
@@ -236,6 +268,7 @@ export {
   AttachmentGroup,
   AttachmentMedia,
   AttachmentContent,
+  AttachmentProgress,
   AttachmentTitle,
   AttachmentDescription,
   AttachmentActions,

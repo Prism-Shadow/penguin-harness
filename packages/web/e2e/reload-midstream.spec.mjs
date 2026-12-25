@@ -60,6 +60,11 @@ async function openToolOutput(page) {
     .filter({ hasText: /运行中|运行完毕/ })
     .first();
   await expect(group).toBeVisible();
+  // The account's display may come after the page: until then the group is drawn, and folded, as Compact.
+  await expect(page.locator("[data-step-view]").first()).toHaveAttribute(
+    "data-step-view",
+    "standard",
+  );
   if ((await group.textContent())?.includes("运行中")) {
     await group.click(); // toggle → marks the group user-toggled
     await group.click(); // toggle back → deliberately kept open, survives turn end
@@ -82,7 +87,7 @@ async function startSlowToolRun(page, sessionId) {
   await ta.waitFor();
   await ta.fill("slow stream test");
   await page.getByRole("button", { name: "发送" }).click();
-  await expect(page.getByText("执行命令").first()).toBeVisible();
+  await expect(page.locator('[data-slot="confirmation-title"]')).toHaveText("允许运行这条命令？");
   await answer(page.getByRole("button", { name: "允许" }));
   const outputPre = await openToolOutput(page);
   await expect(outputPre).toContainText("line 3");

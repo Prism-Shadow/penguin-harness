@@ -177,15 +177,36 @@ test("opens the installed workbenches without navigating away from the homepage"
         .poll(() => editor.locator("body").evaluate(() => window.bento?.read()?.slides?.length))
         .toBe(4);
     } else if (app === "images") {
-      const image = workbench.locator("#stage img");
+      const image = workbench.getByRole("img", { name: "Penguin app icon" }).first();
       await expect
         .poll(() => image.evaluate((el) => el.complete && el.naturalWidth))
         .toBeGreaterThan(0);
-      await workbench.locator("#ideas button").first().click();
-      await expect(workbench.locator("#prompt")).not.toHaveValue("");
+      await expect(image).toBeVisible();
+      // Offered only where the Project has an image model, as the demo's has.
+      await expect(workbench.getByRole("button", { name: "Use as reference" })).toBeVisible();
+      const prompt = workbench.getByRole("textbox", { name: "Describe the image" });
+      await expect(prompt).toHaveValue("Penguin app icon");
+      await prompt.fill("A lighthouse at dusk");
+      await expect(prompt).toHaveValue("A lighthouse at dusk");
     } else {
       await workbench.getByRole("button", { name: /earlier conversation/ }).click();
       await expect(workbench.getByRole("log")).toContainText("sidebar");
+    }
+    if (app === "images" || app === "support") {
+      // Made of the component kit: what they say doesn't tell whether the kit's styles are there.
+      await expect(workbench.locator("html")).toHaveClass(/\bstyle-penguin\b/);
+      await expect(workbench.locator('[data-slot="prompt-input-group"]')).not.toHaveCSS(
+        "border-radius",
+        "0px",
+      );
+      // And the page's own classes: the message box stands at the foot of a page of full height.
+      await expect
+        .poll(() =>
+          workbench
+            .locator('[data-slot="prompt-input"]')
+            .evaluate((box) => window.innerHeight - box.getBoundingClientRect().bottom),
+        )
+        .toBeLessThan(48);
     }
     await expect(page.getByRole("button", { name: "Play demo", exact: true })).toBeVisible();
     await catalog.click();

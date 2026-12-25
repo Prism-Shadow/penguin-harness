@@ -49,6 +49,7 @@ import {
 } from "../../../scripts/page-runtime.mjs";
 import { optimizeSurely } from "../../../scripts/tailwind-optimize.mjs";
 import { dropDeadDeclarations, dropUnreadTailwindVariables } from "./dedupe-declarations.mjs";
+import { leanTypes } from "./lean-types.mjs";
 import { optimizeBlinkSelectors } from "./optimize-selectors.mjs";
 
 const KIT = fileURLToPath(new URL("..", import.meta.url));
@@ -505,7 +506,7 @@ async function buildTypes() {
   const modules = path.join(OUT, TYPES_DIR, "node_modules");
   const own = path.join(modules, KIT_NAME);
   mkdirSync(own, { recursive: true });
-  const text = read(path.join(TYPES, "index.d.ts"));
+  const text = leanTypes(ts, read(path.join(TYPES, "index.d.ts")));
   writeFileSync(path.join(own, "index.d.ts"), text);
   const manifest = {
     name: KIT_NAME,

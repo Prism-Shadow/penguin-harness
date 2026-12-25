@@ -47,6 +47,9 @@ function switchOf(label: string): HTMLElement {
 
 const SESSION = "session-2026-10-15-21-07-10-1ecd53be";
 
+/** What the list calls the machine's task: what it does. */
+const TITLE = "Summarise yesterday on the box.";
+
 const task = (name: string, prompt: string): ScheduleItem => ({
   name,
   prompt,
@@ -77,11 +80,12 @@ const session = {
   archived: false,
 } as SessionInfo;
 
-async function openPanel() {
+async function openPanel(more: ScheduleItem[] = []) {
   const server = agentServer(agentConfig(), {
     machines: [{ machineId: MACHINE, alias: "box", agents: [AGENT_ID] }],
     schedules: [
-      { machineId: MACHINE, item: task("standup", "Summarise yesterday on the box.") },
+      { machineId: MACHINE, item: task("standup", TITLE) },
+      ...more.map((item) => ({ machineId: MACHINE, item })),
       // This server's task under the same conversation id: another server's file entirely.
       { item: task("local-only", "Not this conversation's.") },
     ],
@@ -93,7 +97,7 @@ async function openPanel() {
       at: `/chat/${SESSION}`,
     },
   );
-  await waitFor(() => document.body.textContent?.includes("standup") === true);
+  await waitFor(() => document.body.textContent?.includes("Summarise yesterday") === true);
   return server;
 }
 
@@ -109,12 +113,12 @@ describe("the scheduled-tasks panel of a conversation on a machine", () => {
 
   it("lists the machine's task for the conversation, and not this server's", async () => {
     await openPanel();
-    expect(document.body.textContent).not.toContain("local-only");
+    expect(document.body.textContent).not.toContain("Not this conversation");
   });
 
   it("writes the switch on the machine, leaving this server's tasks as they were", async () => {
     const server = await openPanel();
-    await click(switchOf(en.schedule.disable));
+    await click(switchOf(en.agent.scheduleSwitch(TITLE)));
     await waitFor(() => toMachine("/schedules/standup", server).length === 1);
     expect(server.writes("/schedules/standup").every((r) => r.machine === MACHINE)).toBe(true);
     expect(server.machineSchedules(MACHINE).find((s) => s.name === "standup")?.enabled).toBe(false);
@@ -123,7 +127,7 @@ describe("the scheduled-tasks panel of a conversation on a machine", () => {
 
   it("saves an edit from the row menu on the machine", async () => {
     const server = await openPanel();
-    await click(button(en.schedule.rowActions));
+    await click(button(en.agent.scheduleRowActions(TITLE)));
     await click(menuItem(en.common.edit));
     await waitFor(() => dialogs().length === 1);
     await type(fieldIn(topDialog(), en.schedule.prompt), "Summarise the week on the box.");
@@ -135,9 +139,36 @@ describe("the scheduled-tasks panel of a conversation on a machine", () => {
     );
   });
 
+  it("edits a task that opens a new chat each time without tying it to this one", async () => {
+    const { sessionId: _, ...unbound } = task("nightly", "Sweep the logs.");
+    const server = await openPanel([unbound]);
+    await click(button(en.agent.scheduleRowActions("Sweep the logs.")));
+    await click(menuItem(en.common.edit));
+    await waitFor(() => dialogs().length === 1);
+    await type(fieldIn(topDialog(), en.schedule.prompt), "Sweep the old logs.");
+    await click(buttonIn(topDialog(), en.common.save));
+    await waitFor(() => dialogs().length === 0);
+    const saved = server.machineSchedules(MACHINE).find((s) => s.name === "nightly");
+    expect(saved?.prompt).toBe("Sweep the old logs.");
+    expect(saved?.sessionId).toBeUndefined();
+  });
+
+  it("keeps the button to create one while a filter leaves nothing", async () => {
+    await openPanel(
+      [1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => task(`more-${n}`, `Look at buoy ${n}.`)),
+    );
+    const paused = [...document.querySelectorAll('[data-slot="segmented-item"]')].find(
+      (item) => item.textContent === en.schedule.filterPaused,
+    )!;
+    await click(paused);
+    await waitFor(() => document.body.textContent?.includes(en.schedule.panelNoMatch) === true);
+    expect(document.querySelectorAll('[role="switch"]')).toHaveLength(0);
+    expect(button(en.schedule.addTitle)).toBeDefined();
+  });
+
   it("deletes a task from the row menu on the machine, once confirmed", async () => {
     const server = await openPanel();
-    await click(button(en.schedule.rowActions));
+    await click(button(en.agent.scheduleRowActions(TITLE)));
     await click(menuItem(en.common.delete));
     await waitFor(() => dialogs().length === 1);
     await click(buttonIn(topDialog(), en.common.delete));
