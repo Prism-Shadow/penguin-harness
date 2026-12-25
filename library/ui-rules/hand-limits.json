@@ -121,7 +121,7 @@
     "page-background": 1,
     "px-text": 1,
     "repeat": 4,
-    "resized": 2,
+    "resized": 1,
     "size": 1
   },
   "packages/kit-site/src/cards": {
@@ -160,7 +160,7 @@
     "reach": 14,
     "reduced-motion": 2,
     "repeat": 31,
-    "resized": 40,
+    "resized": 16,
     "size": 49,
     "small-text": 4,
     "svg": 4,
