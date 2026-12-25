@@ -72,8 +72,10 @@ import {
   CardFooter,
   CardHeader,
   CardTitle,
+  Field,
+  FieldGroup,
+  FieldLabel,
   Input,
-  Label,
 } from "@prismshadow/penguin-kit"
 
 export default function CardDemo() {
@@ -88,21 +90,21 @@ export default function CardDemo() {
       </CardHeader>
       <CardContent>
         <form>
-          <div className="flex flex-col gap-6">
-            <div className="grid gap-2">
-              <Label htmlFor="machine-name">Machine name</Label>
+          <FieldGroup>
+            <Field>
+              <FieldLabel htmlFor="machine-name">Machine name</FieldLabel>
               <Input id="machine-name" placeholder="build-box-03" required />
-            </div>
-            <div className="grid gap-2">
-              <Label htmlFor="machine-address">Address</Label>
+            </Field>
+            <Field>
+              <FieldLabel htmlFor="machine-address">Address</FieldLabel>
               <Input
                 id="machine-address"
                 className="font-mono"
                 placeholder="10.0.4.12"
                 required
               />
-            </div>
-          </div>
+            </Field>
+          </FieldGroup>
         </form>
       </CardContent>
       <CardFooter className="flex-col gap-2">
