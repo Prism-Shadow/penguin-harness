@@ -61,8 +61,13 @@ const NOTES = /\.(md|markdown|txt)$/i;
 function reachOf({ args }) {
   const given = argumentsOf(args);
   if (NOTES.test(given.file_path)) return JSON.stringify(given.file_path);
-  if (typeof given.command !== "string") return args;
-  return JSON.stringify({ ...given, command: withoutNotes(given.command) });
+  // The harness takes a command under either name, and models use both.
+  const named = ["cmd", "command"].filter((key) => typeof given[key] === "string");
+  if (named.length === 0) return args;
+  return JSON.stringify({
+    ...given,
+    ...Object.fromEntries(named.map((key) => [key, withoutNotes(given[key])])),
+  });
 }
 /** A command without the text that it writes into notes, as in `cat > notes.md <<'EOF'`. */
 function withoutNotes(command) {

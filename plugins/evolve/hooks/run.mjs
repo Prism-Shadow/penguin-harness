@@ -259,6 +259,7 @@ export function goOn(run) {
   ])
     delete run[key];
   run.status = "running";
+  run.crew_before = run.crew?.length ?? 0;
   startAfresh(run);
   const c = run.cases[run.at ?? 0];
   if (c.limit) searchOn(run, c);
@@ -311,7 +312,7 @@ export function advance(run) {
     return stopRun(run, "the user stopped one of its subagents");
   if (nobodyWaits(run)) return fail(run, "its subagents did not wait for their part");
   if (goesNowhere(run))
-    return fail(run, "its subagents were started again and again without a part");
+    return fail(run, "its subagents were started again and again without getting further");
   const refused = run.crew?.find((w) => w.state === "called" && w.refused);
   if (refused) return fail(run, `a subagent could not be started (${refused.refused})`);
   try {
