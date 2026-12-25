@@ -76,7 +76,7 @@
     @apply motion-modal;
   }
 
-  :is(.pk-alert-dialog-overlay, .pk-dialog-overlay, .pk-sheet-overlay, .pk-image-lightbox-overlay) {
+  :is(.pk-alert-dialog-overlay, .pk-sheet-overlay, .pk-image-lightbox-overlay) {
     @apply motion-scrim;
   }
 
@@ -1262,7 +1262,7 @@
 
   /* MARK: Dialog */
   .pk-dialog-overlay {
-    @apply bg-overlay;
+    @apply bg-overlay motion-scrim;
   }
 
   .pk-dialog-content {
