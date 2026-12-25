@@ -1209,7 +1209,6 @@ function Market({
    */
   const libraryUnread =
     agentsLoading ||
-    agentsFailure !== null ||
     targets.some((t) => t.machine === null && unknown.has(t.key) && !unreadable.has(t.key));
   // Said once, it holds in this Project: an Agent that joins later (made in another window or by an
   // Agent) is read behind the list, which neither goes back to placeholders nor closes what is open.
@@ -1749,7 +1748,8 @@ function Market({
       pending:
         (row.module !== undefined && modulesPendingFor(row)) ||
         (row.library !== undefined && libraryPending),
-      locating: libraryPending,
+      locating: libraryPending || agentsFailure !== null,
+      ...(agentsFailure !== null ? { agentsUnread: S.listFailed.agents } : {}),
       canQuickStart: live && !!current,
       isAdmin,
       isOwner,
