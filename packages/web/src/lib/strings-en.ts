@@ -2294,15 +2294,15 @@ export const en: Strings = {
    * an Agent's, an organization's and a channel's.
    */
   semanticId: {
-    /**
-     * The id field's generate button — its label says who proposes the id, its tooltip says
-     * what the proposal is derived from — and the clause the hint appends for it. The clause
-     * carries its own leading separator: what joins two clauses is punctuation, and
-     * punctuation belongs to the language.
-     */
+    /** The fold a create dialog keeps the id in: left empty, the id is made from the name. */
+    details: "Details",
+    /** Said when the dialog was closed while the request ran, and the thing was created all the same. */
+    createdAnyway: (name: string): string => `“${name}” was created`,
+    /** Said when it failed after the dialog was closed. */
+    notCreated: (name: string, reason: string): string => `“${name}” was not created: ${reason}`,
+    /** The button beside the box: who proposes the id; its tooltip says from what. */
     generateIdLabel: "Generate with AI",
     generateId: "Generate an id from the name",
-    idGenerateHint: "; you can also generate one from the display name",
     /** What the field says about the id a proposal just filled in (see id-suggest-notice.ts). */
     idSuggest: {
       /** Under an id transliterated from the name: quiet, because nothing went wrong. */
@@ -2439,10 +2439,7 @@ export const en: Strings = {
     idPrefixHint:
       "The id is prefixed with your username and a hyphen; append lowercase letters, digits or underscores; cannot be changed later",
     displayName: "Display name",
-    /** Create dialog only: leaving the name empty falls back to the id. In Project settings the saved name cannot be blanked. */
-    displayNameHint: "Leave empty to use the Project id as the name",
-    /** Under an empty id, after Create. */
-    idRequired: "Enter an id, or generate one from the display name.",
+    nameRequired: "Enter a name for the Project.",
     settings: "Project settings",
     settingsTitle: "Project settings",
     members: "Members",
@@ -2602,11 +2599,7 @@ export const en: Strings = {
     id: "Agent ID",
     idHint:
       "2–64 chars: a lowercase letter first, then lowercase letters, digits or _; can’t be changed",
-    /** Under an empty id, after Create. */
-    idRequired: "Enter an ID, or generate one from the name.",
-    /** The id field's generation clause: none, since the Generate button beside the box says it. */
-    idGenerateHint: "",
-    nameHint: "Leave empty to use the Agent ID as the name",
+    nameRequired: "Enter a name for the Agent.",
     description: "Description",
     createPlugins: "Plugins",
     createPluginsPlaceholder: "No plugins selected",
@@ -3275,7 +3268,8 @@ export const en: Strings = {
       `Delete the provider “${label}”? ${n === 1 ? "Its 1 model and its" : `Its ${n} models and their`} API key configuration will be removed.`,
     groupDeleted: (n: number): string =>
       `Provider deleted (${n === 1 ? "1 model" : `${n} models`})`,
-    searchPlaceholder: "Search models or providers",
+    searchPlaceholder: "Search models",
+    searchLabel: "Search models or providers",
     noSearchResults: "No matching models",
     syncNewPresets: "Add new models",
     syncNewPresetsHint:
@@ -7435,7 +7429,6 @@ Example: Optimize the current app's interface so complete beginners with no tech
   /** Company mode: the organization switcher and dialogs, and the six organization pages. */
   company: {
     /** Under an empty required field, after Create or Save: what to put there. */
-    orgIdRequired: "Enter an id for the organization, or generate one from the display name.",
     nameRequired: "Enter a name for the organization.",
     missionRequired: "Write the organization's mission: what it is there to get done.",
     timezoneRequired: "Enter an IANA timezone, such as Asia/Shanghai.",
@@ -7476,9 +7469,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
     orgId: "Organization id",
     orgIdHint: "2–64 characters: a lowercase letter, then lowercase letters, digits or underscores",
     orgIdInfo:
-      "The organization id is also its directory name and cannot change once created. Select Generate with AI to derive one from the display name or the mission.",
+      "The organization id is also its directory name and cannot change once created. It is made from the display name unless you type one.",
     displayName: "Display name",
-    displayNameHint: "Leave empty to use the organization id",
     mission: "Mission",
     missionHint:
       "One sentence on why this organization exists; the CEO's first session starts from it",
@@ -8124,7 +8116,6 @@ Example: Optimize the current app's interface so complete beginners with no tech
       createTitle: "New channel",
       creating: "Creating…",
       created: "Channel created",
-      ownId: "Set your own channel id",
       idField: "Channel id",
       /** Save pressed with the channel's name emptied. */
       nameRequired: "Enter a name for the channel.",

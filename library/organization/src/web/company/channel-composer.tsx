@@ -69,9 +69,7 @@ import {
   currentPlatform,
   isSendShortcut,
   refusePastedFiles,
-  useOutsideWords,
   useSendShortcut,
-  type OutsideWords,
 } from "@prismshadow/penguin-web/internal";
 
 import { PrincipalChip } from "./shared";
@@ -140,7 +138,6 @@ export function ChannelComposer({
   names,
   initialText = "",
   onTextChange,
-  outsideWords,
   onSend,
 }: {
   /** The channel's name, which the box's hint addresses. */
@@ -151,8 +148,6 @@ export function ChannelComposer({
   initialText?: string;
   /** Every change of the box's text, the clearing after a send included. */
   onTextChange?: (text: string) => void;
-  /** What other devices and windows write into the same draft. */
-  outsideWords?: OutsideWords;
   /** Sends the draft; resolves true once it is in the stream (the draft is then cleared). */
   onSend: (text: string) => Promise<boolean>;
 }) {
@@ -256,17 +251,6 @@ export function ChannelComposer({
       inputRef.current?.setSelectionRange(at, at);
     }
   }, [draft]);
-
-  const outside = useOutsideWords(outsideWords, inputRef, {
-    leaving: sending,
-    show: (next) => {
-      setDraftState({ text: next, mentions: [] });
-      setCaret(next.length);
-    },
-    // A picked mention reads another way here than in the stored text, whose places don't fit
-    // then. The words stay stored, and stand in the box when the channel is opened again.
-    canShow: (next) => next === "" || draft.mentions.length === 0,
-  });
 
   /** Takes an edit's result; a text that differs from what the box shows is written back, caret included. */
   const takeEdit = (result: { draft: MentionDraft; caret: number }, shown: string) => {
@@ -477,12 +461,10 @@ export function ChannelComposer({
             }}
             onCompositionStart={() => {
               composingFrom.current = draft;
-              outside.composition.onCompositionStart();
             }}
             onCompositionEnd={(e) => {
               const base = composingFrom.current;
               composingFrom.current = null;
-              outside.composition.onCompositionEnd();
               if (base === null) return;
               const el = e.currentTarget;
               takeEdit(draftApplyEdit(base, el.value, el.selectionEnd), el.value);

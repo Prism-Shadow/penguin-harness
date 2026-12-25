@@ -71,7 +71,10 @@ function installRecorder() {
     for (const cell of document.querySelectorAll(
       '[data-slot="sidebar-container"] [data-slot="sidebar-menu-icon"]',
     ))
-      add(`sidebar: ${cell.closest("a, button, .sidebar-search")?.textContent}`, drawing(cell));
+      add(
+        `sidebar: ${cell.closest('a, button, [data-slot="sidebar-search"]')?.textContent}`,
+        drawing(cell),
+      );
     for (const control of bar()?.querySelectorAll(
       ':is([data-slot="chat-header-actions"], [data-slot="page-header-actions"]) :is(button, a)',
     ) ?? [])
@@ -1002,6 +1005,20 @@ test("a folded channel shows that messages wait beside its icon, which stays who
   expect(seen.dot).toBeGreaterThan(4);
   expect(seen.over).toBeLessThan(0.3);
   expect(seen.cut).toBeLessThan(0);
+  // A finger's row is taller: the dot stays with the drawing, which is in its middle.
+  const gaps = await row.evaluate((el) => {
+    const gap = () => {
+      const icon = el.querySelector('[data-slot="sidebar-menu-icon"]');
+      const dot = icon.querySelector("[data-corner-dot]").getBoundingClientRect();
+      return icon.querySelector("svg").getBoundingClientRect().top - dot.top;
+    };
+    const usual = gap();
+    el.style.height = "44px";
+    const tall = gap();
+    el.style.height = "";
+    return { usual, tall };
+  });
+  expect(Math.abs(gaps.tall - gaps.usual)).toBeLessThanOrEqual(0.5);
   await expect(row).toHaveAccessibleName(/3/);
   // Said where it is, so the sidebar's button does not say it again.
   await expect(page.locator("[data-sidebar-toggle] [data-corner-dot]")).toHaveCount(0);
@@ -1102,14 +1119,16 @@ test("in a low window a company's lists take the room of the foot's icons", asyn
     await expect(page.locator(".ui-shell[data-folding]")).toHaveCount(0);
     await expect(icons, size).toBeHidden();
     const [list, row, account] = await Promise.all(
-      [page.locator(".main-lists"), channel, page.locator(".sidebar-foot > [data-icon-cell]")].map(
-        (part) => part.boundingBox(),
-      ),
+      [
+        page.locator(".main-lists"),
+        channel,
+        page.locator('[data-slot="sidebar-split-row"] [data-icon-cell]'),
+      ].map((part) => part.boundingBox()),
     );
     expect(list.height, size).toBeGreaterThan(row.height * 2.5);
     expect(list.y + list.height, size).toBeLessThanOrEqual(account.y + 1);
     // What the icons open is in the account's menu.
-    await page.locator(".sidebar-foot > [data-icon-cell]").click();
+    await page.locator('[data-slot="sidebar-split-row"] [data-icon-cell]').click();
     for (const name of ["帮助", "已归档对话", "设置"])
       await expect(page.getByRole("menuitem", { name }).first(), size).toBeVisible();
     await page.keyboard.press("Escape");

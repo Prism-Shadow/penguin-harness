@@ -2,11 +2,12 @@
 /**
  * The dialog of a new channel (library/organization/src/web/company/channel-dialogs.tsx), which asks for the name alone.
  *
- * - Given only a name, when Create is pressed, then the id is made from it and the channel with it.
- * - Given the id takes long, when Cancel is pressed meanwhile, then the dialog closes and no
- *   channel is made, also when the id comes later, or while the question about the typed name stands.
- *   Kept instead, the form can be sent again.
- * - Given somebody took the made id meanwhile, then the id stands in its field, with the reason.
+ * - Given only a name, when Create is pressed, then the channel is made at once with an id from it;
+ *   no model is asked.
+ * - Given the channel takes long, when Cancel is pressed meanwhile, then the dialog closes, and whoever
+ *   opened it is told that nobody is there any more to be taken to it.
+ * - Given somebody has the made id, then the next number is taken. A typed one that is refused keeps
+ *   standing in its field, with the reason.
  */
 import { afterEach, expect, it, vi } from "vitest";
 import { createElement as h } from "react";
@@ -29,7 +30,6 @@ import { apiError, json, stubFetch } from "./helpers/fetch";
 
 afterEach(unmountAll);
 
-const SUGGEST = "/api/projects/p1/suggest-id";
 const CHANNELS = "/api/projects/p1/organizations/acme/channels";
 
 async function open() {
@@ -54,66 +54,51 @@ async function open() {
   return { onClose, onCreated };
 }
 
-it("makes the id from the name", async () => {
+it("makes the id from the name, without asking a model", async () => {
+  const net = stubFetch(() => json({ channelId: "ch_release_notes" }));
+  const { onCreated } = await open();
+  await click(button(S.common.create));
+  await waitFor(() => onCreated.mock.calls.length > 0);
+  expect(onCreated.mock.calls[0]![1]).toBe(false);
+  expect(net.requests.map((r) => [r.path, r.body])).toEqual([
+    [CHANNELS, { channelId: "ch_release_notes", name: "Release notes" }],
+  ]);
+});
+
+it("can be left while the channel is being made", async () => {
+  let answer = (_: Response) => {};
+  stubFetch(() => new Promise((resolve) => (answer = resolve)));
+  const { onClose, onCreated } = await open();
+  await click(button(S.common.create));
+  await click(button(S.common.cancel));
+  expect(hasButton(S.common.discard)).toBe(false);
+  expect(onClose).toHaveBeenCalledTimes(1);
+  await run(() => answer(json({ channelId: "ch_release_notes" })));
+  expect(onCreated).toHaveBeenCalledWith({ channelId: "ch_release_notes" }, true);
+});
+
+it("takes the next number where somebody has the made id", async () => {
   const net = stubFetch((req) =>
-    req.path === SUGGEST ? json({ id: "release_notes" }) : json({ channelId: "release_notes" }),
+    (req.body as { channelId: string }).channelId === "ch_release_notes"
+      ? apiError(409, "channel_exists")
+      : json({ channelId: "ch_release_notes_2" }),
   );
   const { onCreated } = await open();
   await click(button(S.common.create));
   await waitFor(() => onCreated.mock.calls.length > 0);
-  expect(net.requests.find((r) => r.path === CHANNELS)?.body).toEqual({
-    channelId: "release_notes",
-    name: "Release notes",
-  });
+  expect(net.requests.map((r) => (r.body as { channelId: string }).channelId)).toEqual([
+    "ch_release_notes",
+    "ch_release_notes_2",
+  ]);
 });
 
-it("can be left while the id is being made", async () => {
-  let answer = (_: Response) => {};
-  const net = stubFetch((req) =>
-    req.path === SUGGEST ? new Promise((resolve) => (answer = resolve)) : json({}),
-  );
-  const { onClose, onCreated } = await open();
-  await click(button(S.common.create));
-  await click(button(S.common.cancel));
-  // The typed name is asked about first, as in every form.
-  if (hasButton(S.common.discard)) await click(button(S.common.discard));
-  expect(onClose).toHaveBeenCalled();
-  await run(() => answer(json({ id: "release_notes" })));
-  expect(net.requests.some((r) => r.path === CHANNELS)).toBe(false);
-  expect(onCreated).not.toHaveBeenCalled();
-});
-
-it("makes nothing while it asks whether to leave", async () => {
-  const answers: ((response: Response) => void)[] = [];
-  const net = stubFetch((req) =>
-    req.path === SUGGEST
-      ? new Promise((resolve) => answers.push(resolve))
-      : json({ channelId: "release_notes" }),
-  );
-  const { onClose, onCreated } = await open();
-  await click(button(S.common.create));
-  await click(button(S.common.cancel));
-  await run(() => answers[0]!(json({ id: "release_notes" })));
-  expect(net.requests.some((r) => r.path === CHANNELS)).toBe(false);
-
-  await click(button(S.common.keepEditing));
-  await click(button(S.common.create));
-  await click(button(S.common.cancel));
-  await click(button(S.common.discard));
-  await run(() => answers[1]!(json({ id: "release_notes" })));
-  expect(onClose).toHaveBeenCalledTimes(1);
-  expect(net.requests.some((r) => r.path === CHANNELS)).toBe(false);
-  expect(onCreated).not.toHaveBeenCalled();
-});
-
-it("shows the made id where it is refused", async () => {
-  stubFetch((req) =>
-    req.path === SUGGEST ? json({ id: "release_notes" }) : apiError(409, "channel_exists"),
-  );
+it("shows a typed id with the reason where it is refused", async () => {
+  const net = stubFetch(() => apiError(409, "channel_exists"));
   await open();
+  await click(button(S.semanticId.details));
+  await type(field(S.company.channels.idField), "notes");
   await click(button(S.common.create));
   await waitFor(() => document.querySelector("[aria-invalid=true]") !== null);
-  expect(document.querySelector<HTMLInputElement>("[aria-invalid=true]")!.value).toBe(
-    "release_notes",
-  );
+  expect(document.querySelector<HTMLInputElement>("[aria-invalid=true]")!.value).toBe("notes");
+  expect(net.requests).toHaveLength(1);
 });

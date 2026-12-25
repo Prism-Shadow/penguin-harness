@@ -76,7 +76,6 @@ import { usageRecordsModalities } from "./steps/2026-12-09-usage-records-modalit
 import { modelOffPeak } from "./steps/2026-12-14-model-off-peak.js";
 import { sessionsParent } from "./steps/2026-12-22-sessions-parent.js";
 import { queuedMessages } from "./steps/2026-12-22-queued-messages.js";
-import { userDraftStates } from "./steps/2026-12-24-user-draft-states.js";
 import { userFonts } from "./steps/2026-12-24-user-fonts.js";
 
 export type { Migration } from "./migration.js";
@@ -120,7 +119,6 @@ export const MIGRATIONS: readonly Migration[] = [
   sessionsParent,
   queuedMessages,
   userFonts,
-  userDraftStates,
 ];
 
 /**

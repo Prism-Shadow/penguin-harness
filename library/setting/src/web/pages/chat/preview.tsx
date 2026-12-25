@@ -115,7 +115,7 @@ const Conversation = memo(function Conversation({
   return (
     <div
       className={cn(
-        "relative flex min-w-0 flex-1 flex-col gap-3 px-4 pb-3 @[34rem]:px-[5.5rem]",
+        "relative flex min-w-0 flex-1 flex-col gap-3 px-4 pb-3 @xl:px-20",
         !wallpaper && "bg-background",
       )}
     >
@@ -127,7 +127,7 @@ const Conversation = memo(function Conversation({
         style={{ "--scroll-fade-t": "calc(var(--spacing) * 8)" } as CSSProperties}
       >
         {/* On a narrow page the text ends before the round button's handle. */}
-        <div className="shrink-0 pt-4 @max-[34rem]:pe-6">
+        <div className="shrink-0 pt-4 @max-xl:pe-6">
           <Transcript />
         </div>
       </div>
@@ -139,10 +139,10 @@ const Conversation = memo(function Conversation({
         )}
       >
         {/* As in a chat: beside the text where there is room, else in its handle at the edge. */}
-        <span className="hidden @[34rem]:contents">
+        <span className="hidden @xl:contents">
           <RoundButton tucked={false} />
         </span>
-        <span className="contents @[34rem]:hidden">
+        <span className="contents @xl:hidden">
           <RoundButton tucked />
         </span>
       </div>
@@ -161,7 +161,7 @@ export function ChatPreview({
   ball: boolean;
 }) {
   return (
-    <PreviewWindow label={label} slot="chat-preview" className="h-[25rem]">
+    <PreviewWindow label={label} slot="chat-preview" className="h-90">
       {(wallpaper) => <Conversation wallpaper={wallpaper} sendKey={sendKey} ball={ball} />}
     </PreviewWindow>
   );

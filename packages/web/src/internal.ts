@@ -20,9 +20,6 @@
 
 // Top-of-file leaf bindings read at module evaluation time by moved session modules:
 export * from "./lib/account-sync/cache";
-export { BoxDraft, type ShowText } from "./lib/account-sync/box-draft";
-export { joinText } from "@prismshadow/penguin-server/api";
-export type { Leaving } from "./lib/account-sync/draft-sync";
 export { documentGrammar, renderDocumentFence } from "./lib/document-grammar";
 export { A2uiActionsProvider, type A2uiActions } from "./reply-cards/actions";
 export { AppCrashBoundary } from "./lib/app-crash-boundary";
@@ -94,6 +91,7 @@ export { ReadFailed, useFocusAround } from "./components/ui/read-failed";
 export * from "./lib/protocol-client-types";
 export * from "./lib/read-store";
 export * from "./lib/running-apps";
+export * from "./lib/pinyin";
 export * from "./lib/semantic-id";
 export * from "./lib/sidebar-contributions";
 export * from "./lib/skill-use";
@@ -475,8 +473,6 @@ export * from "./state/user-events";
 // Additional leaf bindings consumed by library/{messaging,observability,plugin,setting}:
 export * from "./components/account/change-password-dialog";
 export * from "./lib/account-sync/theme-packs";
-export { forgetDraft, isDraftKnown, leaveDraft, messageOut } from "./lib/account-sync/sync";
-export { useOutsideWords, type OutsideWords } from "./lib/use-outside-words";
 export * from "./lib/amsp/user-events";
 export * from "./lib/file-path";
 export * from "./lib/module-gate";

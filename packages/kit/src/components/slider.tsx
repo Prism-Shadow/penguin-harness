@@ -35,6 +35,7 @@ function Slider({
   getAriaLabel,
   getAriaValueText,
   "aria-valuetext": ariaValueText,
+  scrollsPage = false,
   ...props
 }: SliderPrimitive.Root.Props & {
   /** Names each thumb by index; defaults to the slider's own `aria-label`, numbered when there are several thumbs. */
@@ -42,6 +43,11 @@ function Slider({
   /** Each thumb's value as read aloud ("0:42 / 3:10"); `aria-valuetext` on the slider is handed to its thumb too. */
   getAriaValueText?: (formattedValue: string, value: number, index: number) => string
   "aria-valuetext"?: string
+  /**
+   * A finger may scroll the page over the slider, across its direction. The press has set a value by
+   * then, and the browser ends it with `pointercancel`: put the value back there.
+   */
+  scrollsPage?: boolean
 }) {
   const _values = Array.isArray(value)
     ? value
@@ -83,7 +89,10 @@ function Slider({
             e.currentTarget.removeAttribute("data-focus-visible")
           }
         }}
-        className="pk-slider relative flex w-full touch-none items-center select-none data-disabled:opacity-50 data-vertical:h-full data-vertical:w-auto data-vertical:flex-col"
+        className={cn(
+          "pk-slider relative flex w-full items-center select-none data-disabled:opacity-50 data-vertical:h-full data-vertical:w-auto data-vertical:flex-col",
+          scrollsPage ? "touch-pan-y data-vertical:touch-pan-x" : "touch-none"
+        )}
       >
         <SliderPrimitive.Track
           data-slot="slider-track"

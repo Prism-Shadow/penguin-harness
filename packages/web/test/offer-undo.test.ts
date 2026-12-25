@@ -96,6 +96,59 @@ describe("offerUndo", () => {
     expect(document.body.textContent).toContain("Third.");
   });
 
+  describe("with a line that comes later", () => {
+    const [first, second] = [vi.fn(), vi.fn()];
+    let withdraw = () => {};
+    beforeEach(async () => {
+      first.mockClear();
+      second.mockClear();
+      await say("First.", first);
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+      act(() => void (withdraw = offerUndo("Second.", second, { after: 300 })));
+      expect(document.body.textContent).toContain("First.");
+    });
+    afterEach(() => void vi.useRealTimers());
+
+    it("undoes the newest at once by the shortcut, and leaves the one before it", async () => {
+      await press();
+      expect(second).toHaveBeenCalledTimes(1);
+      expect(first).not.toHaveBeenCalled();
+      await act(async () => vi.advanceTimersByTime(1000));
+      expect(document.body.textContent).toContain("First.");
+      expect(document.body.textContent).not.toContain("Second.");
+    });
+
+    it("draws it with the next press, so the button undoes the newest too", async () => {
+      await act(async () => {
+        button()[0]!.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+      });
+      expect(document.body.textContent).toContain("Second.");
+      await act(async () => button()[0]!.click());
+      expect(second).toHaveBeenCalledTimes(1);
+      expect(first).not.toHaveBeenCalled();
+    });
+
+    it("draws it by itself, once, and undoes a still later offer before it", async () => {
+      await act(async () => vi.advanceTimersByTime(300));
+      expect(document.body.textContent).toContain("Second.");
+      const third = vi.fn();
+      await act(async () => void offerUndo("Third.", third));
+      await press();
+      await press();
+      expect([third, second, first].map((undo) => undo.mock.calls.length)).toEqual([1, 1, 0]);
+    });
+
+    it("never draws one withdrawn before its line came", async () => {
+      await act(async () => withdraw());
+      await act(async () => vi.advanceTimersByTime(1000));
+      expect(document.body.textContent).toContain("First.");
+      expect(document.body.textContent).not.toContain("Second.");
+      await press();
+      expect(first).toHaveBeenCalledTimes(1);
+      expect(second).not.toHaveBeenCalled();
+    });
+  });
+
   it("ends them all with the line", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
     const [first, second] = [vi.fn(), vi.fn()];

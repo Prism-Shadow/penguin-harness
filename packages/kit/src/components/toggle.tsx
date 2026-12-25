@@ -32,12 +32,21 @@ function Toggle({
   className,
   variant = "default",
   size = "default",
+  filled = false,
   ...props
-}: TogglePrimitive.Props & VariantProps<typeof toggleVariants>) {
+}: TogglePrimitive.Props &
+  VariantProps<typeof toggleVariants> & {
+    /** Pressed, its outline icon is filled: a pin, a star. */
+    filled?: boolean
+  }) {
   return (
     <TogglePrimitive
       data-slot="toggle"
-      className={cn(toggleVariants({ variant, size, className }))}
+      className={cn(
+        toggleVariants({ variant, size }),
+        filled && "[&_svg]:transition-[fill] aria-pressed:[&_svg]:fill-current",
+        className
+      )}
       {...props}
     />
   )
