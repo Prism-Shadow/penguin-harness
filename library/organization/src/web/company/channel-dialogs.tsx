@@ -179,7 +179,7 @@ function FormDialog({
 }
 
 /** What the id field says about what was typed, in the reader's language. */
-function idProblemText(problem: Exclude<ChannelIdProblem, "required">): string {
+function idProblemText(problem: ChannelIdProblem): string {
   if (problem === "reserved") return S.company.channels.idReserved;
   if (problem === "taken") return S.company.channels.idTaken;
   return S.company.channels.idHint;
@@ -225,8 +225,7 @@ function NewChannelForm({
   const ids = useSemanticId({ typed: channelId, name, kind: "channel", taken });
   const id = channelId.trim();
   // The id is made from the name; a typed one is checked.
-  const found = channelIdProblem(id, taken);
-  const problem = found === "required" ? null : found;
+  const problem = channelIdProblem(id, taken);
   const nameMissing = name.trim() === "" && id === "";
   // Checked on Create (the kit's Forms pattern); after the first press, as the id changes.
   const [submitted, setSubmitted] = useState(false);
