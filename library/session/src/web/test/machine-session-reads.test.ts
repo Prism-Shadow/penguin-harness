@@ -21,6 +21,8 @@
  *   as soon as the server says it is connected.
  * - Given the page leaving the machine's workspace and returning to it, the machine's last
  *   answer is offered at once while it is asked again.
+ * - Given the window focused again, the machine is asked again: the same models render nothing,
+ *   models edited meanwhile are offered.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createElement as h } from "react";
@@ -370,7 +372,9 @@ describe("the models a page on a machine offers", () => {
   }
 
   async function visit(modules: Modules, machineId: string | null) {
+    let renders = 0;
     function Probe({ machine }: { machine: string | null }) {
+      renders += 1;
       const offered = modules.models.useMachineModels(PROJECT, machine);
       return h("p", null, offered === null ? "—" : offered.models.map((m) => m.modelId).join(","));
     }
@@ -388,6 +392,7 @@ describe("the models a page on a machine offers", () => {
     await settle();
     return {
       text: () => mounted.container.textContent,
+      renders: () => renders,
       move: async (machine: string | null) => {
         await mounted.rerender(tree(machine));
         await settle();
@@ -439,5 +444,23 @@ describe("the models a page on a machine offers", () => {
     await s.release();
     expect(page.text()).toBe("m-2");
     expect(modelReads(s.fetch.requests)).toHaveLength(2);
+  });
+
+  it("asks again on window focus, rendering only when the models moved", async () => {
+    const s = server();
+    const modules = await fresh();
+    const page = await visit(modules, MACHINE);
+    const focus = async () => {
+      window.dispatchEvent(new Event("focus"));
+      await settle();
+    };
+    const before = page.renders();
+    await focus();
+    expect(modelReads(s.fetch.requests)).toHaveLength(2);
+    expect(page.renders()).toBe(before);
+
+    s.state.models = models("m-2");
+    await focus();
+    expect(page.text()).toBe("m-2");
   });
 });

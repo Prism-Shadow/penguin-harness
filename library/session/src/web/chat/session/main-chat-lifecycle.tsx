@@ -7,7 +7,7 @@ import {
   latestConversation,
   machineForSession,
   noteSessionSeen,
-  onModelsChanged,
+  onModelsStale,
   scoped,
   toastApiError,
   withoutOrgSessions,
@@ -71,6 +71,7 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
     bumpUsageStamp,
     setCredentialGuide,
     infoOpen,
+    models,
     setModels,
     processes,
     setProcesses,
@@ -240,9 +241,8 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
   // Re-read on focus as well as on an Agent switch: the threshold is edited on another page, so
   // the value this composer holds can go stale under it. Routing to the settings page and back
   // remounts this page and refetches anyway; the focus listener covers the other tab editing the
-  // same Agent. (`models` has no such refresh — a model entry is not edited mid-conversation the
-  // way a threshold is, and it already listens for its own change event.) The listener starts the
-  // read itself rather than bumping state: see agent-config-refresh.ts for what that saves.
+  // same Agent. The listener starts the read itself rather than bumping state: see
+  // agent-config-refresh.ts for what that saves.
   const agentConfigRefresher = useRef<AgentConfigRefresher | null>(null);
   useEffect(() => {
     if (!projectId || !selectedAgentId) return;
@@ -842,30 +842,25 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
     };
   }, [projectId]);
 
-  // Refetch model metadata in place (without blanking `models` first) when the Project's model
-  // table changes in this tab (`onModelsChanged`), via SSE (`credentials_updated`), or on window
-  // focus so an edited `contextWindow` updates the composer gauge immediately.
+  // Re-read the models in place (without blanking `models` first) when the Project's model table
+  // changes and on window focus, so an edited `contextWindow` moves the composer gauge without a
+  // reload. The listener starts the read itself and an unchanged answer is dropped, so a
+  // focus renders nothing: see agent-config-refresh.ts for what that saves.
+  const modelsRef = useRef(models);
+  modelsRef.current = models;
   useEffect(() => {
     if (!projectId) return;
-    let cancelled = false;
-    const refreshModels = () => {
-      api
-        .getModels(projectId, null)
-        .then((res) => {
-          if (!cancelled) setModels(scoped(projectId, res));
-        })
-        .catch(() => undefined);
-    };
-    const stopModelsChanged = onModelsChanged((changedId) => {
-      if (changedId === projectId) refreshModels();
-    });
-    window.addEventListener("penguin-credentials-updated", refreshModels);
-    window.addEventListener("focus", refreshModels);
+    const refresher = createAgentConfigRefresher(
+      () => api.getModels(projectId, null),
+      (res) => {
+        if (JSON.stringify(modelsRef.current) === JSON.stringify(res)) return;
+        setModels(scoped(projectId, res));
+      },
+    );
+    const stop = onModelsStale(projectId, (changed) => refresher.refresh(changed));
     return () => {
-      cancelled = true;
-      stopModelsChanged();
-      window.removeEventListener("penguin-credentials-updated", refreshModels);
-      window.removeEventListener("focus", refreshModels);
+      stop();
+      refresher.dispose();
     };
   }, [projectId]);
 
