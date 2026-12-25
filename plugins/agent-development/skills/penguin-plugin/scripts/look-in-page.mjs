@@ -21,9 +21,10 @@ export function inPage() {
       el.checkVisibility({ opacityProperty: true, visibilityProperty: true })
     );
   };
-  // Kept for screen readers and hidden from the eye: a clipped box of a pixel around the words.
+  // Kept for screen readers and hidden from the eye: a clipped box of a pixel around the words. A
+  // formula's copy lies a dozen elements inside it.
   const forReaders = (el) => {
-    for (let e = el, n = 0; e && n < 4; e = e.parentElement, n++) {
+    for (let e = el, n = 0; e && n < 16; e = e.parentElement, n++) {
       const s = style(e);
       const box = e.getBoundingClientRect();
       if (s.position === "absolute" && (box.width <= 1.5 || box.height <= 1.5)) return true;
@@ -69,19 +70,16 @@ export function inPage() {
     }
     return false;
   };
-  /** What clipping ancestors leave of a box, and whether a scroll brings the rest. */
-  const left = (el, box) => {
-    const r = {
-      l: box.left,
-      t: box.top,
-      r: box.right,
-      b: box.bottom,
-      scrollX: false,
-      scrollY: false,
-    };
-    for (let e = el.parentElement; e && e !== document.documentElement; e = e.parentElement) {
+  /**
+   * What clipping ancestors leave of a box, and whether a scroll brings the rest. `kept` is what is
+   * left by those that no scroll moves: the ones inside the nearest box that scrolls that way. The
+   * walk starts at `from`: the element itself for its own words, its parent for its whole box.
+   */
+  const left = (el, box, from = el.parentElement) => {
+    const all = { l: box.left, t: box.top, r: box.right, b: box.bottom };
+    const r = { ...all, scrollX: false, scrollY: false, kept: { ...all }, cutter: null };
+    for (let e = from; e && e !== document.documentElement; e = e.parentElement) {
       const s = style(e);
-      if (s.position === "fixed") break;
       if (e === document.body && s.overflowX === "visible") break;
       const q = e.getBoundingClientRect();
       if (/auto|scroll/.test(s.overflowX) && e.scrollWidth > e.clientWidth + 1) r.scrollX = true;
@@ -89,11 +87,15 @@ export function inPage() {
       if (s.overflowX !== "visible") {
         r.l = Math.max(r.l, q.left);
         r.r = Math.min(r.r, q.right);
+        if (!r.scrollX) [r.kept.l, r.kept.r] = [r.l, r.r];
       }
       if (s.overflowY !== "visible") {
+        if (!r.scrollY && (q.bottom < r.b || q.top > r.t)) r.cutter = e;
         r.t = Math.max(r.t, q.top);
         r.b = Math.min(r.b, q.bottom);
+        if (!r.scrollY) [r.kept.t, r.kept.b] = [r.t, r.b];
       }
+      if (s.position === "fixed") break;
     }
     return r;
   };
@@ -264,6 +266,131 @@ export function inPage() {
     });
   };
 
+  /** A figure by itself, with its currency or unit: “$1,219.00”, “-3”, “12 %”. */
+  const figure = (text) =>
+    /^[^\p{L}\d]{0,3}\p{L}{0,3}[^\p{L}\d]{0,3}\d[\d\s,.]*[^\d]{0,3}$/u.test(text);
+  const SUM = /^(合计|总计|总价|总额|小计|应付|(grand |sub)?total|sum\b)/i;
+  /** The nearest box round an element that can be scrolled sideways now, itself included. */
+  const slider = (el) => {
+    for (let e = el; e && e !== document.body; e = e.parentElement)
+      if (/auto|scroll/.test(style(e).overflowX) && e.scrollWidth > e.clientWidth + 1) return e;
+    return null;
+  };
+  /** How far a box reaches beyond what its slider shows without a scroll. */
+  const beyond = (box, frame) => {
+    const from = frame.getBoundingClientRect().left + frame.clientLeft;
+    return Math.max(box.right - from - frame.clientWidth, from - box.left);
+  };
+  /** The sum a figure belongs to: the row or the line that begins with “Total”. */
+  const sumOf = (el, frame) => {
+    for (let e = el, n = 0; e && e !== frame && n < 6; e = e.parentElement, n++) {
+      const said = words(e);
+      if (said.length > 60) return false;
+      if (SUM.test(said)) return true;
+    }
+    return false;
+  };
+  /**
+   * A table that slides sideways only because of one or two columns of words, which could wrap: the
+   * widest of them. One with many columns, or whose figures alone need the room, is meant to slide.
+   */
+  const pushedBy = (table, frame) => {
+    const rows = [...table.rows].filter((row) => shown(row) && row.cells.length > 1);
+    const most = Math.max(0, ...rows.map((row) => row.cells.length));
+    const full = rows.filter((row) => row.cells.length === most);
+    if (full.length < 2) return null;
+    const spare = full[0].cells;
+    const columns = [...spare].map((head, i) => {
+      const cells = full.slice(1).map((row) => row.cells[i]);
+      const worded = cells.filter(
+        (c) => /\p{L}{2}/u.test(words(c)) && !figure(words(c)) && !c.querySelector(CONTROL),
+      );
+      const wide = head.getBoundingClientRect().width;
+      const need = parseFloat(style(head).fontSize) * 10;
+      return { head, wide, spare: worded.length * 2 > cells.length ? Math.max(0, wide - need) : 0 };
+    });
+    const over = table.getBoundingClientRect().width - frame.clientWidth;
+    const two = columns.toSorted((a, b) => b.spare - a.spare).slice(0, 2);
+    return two[0].spare + (two[1]?.spare ?? 0) >= over ? two[0] : null;
+  };
+  /** The box with sides one can see that a line of text stands in, when nothing clips it before. */
+  const cardOf = (el, walls) => {
+    for (let e = el; e && e !== document.body && e !== top(); e = e.parentElement) {
+      const s = style(e);
+      if (s.overflowX !== "visible" || s.overflowY !== "visible") return null;
+      if (!walls.has(e))
+        walls.set(e, s.display !== "inline" && s.display !== "contents" && wall(e));
+      const q = e.getBoundingClientRect();
+      const free = /absolute|fixed/.test(s.position);
+      if (walls.get(e)) {
+        const p = e.parentElement.getBoundingClientRect();
+        // The filled part of a bar: its label may be longer than the part.
+        const part = Math.abs(p.left - q.left) < 3 && Math.abs(p.height - q.height) < 3;
+        if (part && p.width > q.width + 2) continue;
+        return q.width < 48 || q.height < 16 || (free && q.height < 40) ? null : { e, q };
+      }
+      if (free) return null;
+    }
+    return null;
+  };
+  /** Moves with the window or lies over the page on purpose. */
+  const layered = (el, common) => {
+    for (let e = el; e && e !== common; e = e.parentElement)
+      if (
+        /fixed|sticky/.test(style(e).position) ||
+        e.matches("[role=menu],[role=listbox],[role=tooltip],[role=dialog],[popover],dialog")
+      )
+        return true;
+    return false;
+  };
+  /** Of two lines whose boxes meet: whether both are painted there, so neither can be read. */
+  const mingled = (a, b, meet) => {
+    let common = a.el;
+    while (!common.contains(b.el)) common = common.parentElement;
+    if (layered(a.el, common) || layered(b.el, common)) return false;
+    const places = [];
+    for (let e = a.el; e; e = e.parentElement) places.push([e, e.scrollLeft, e.scrollTop]);
+    const was = a.el.getBoundingClientRect();
+    if (meet.y < 0 || meet.y >= innerHeight || meet.x < 0 || meet.x >= innerWidth)
+      a.el.scrollIntoView({ block: "center", inline: "nearest", behavior: "instant" });
+    const now = a.el.getBoundingClientRect();
+    const pile = document.elementsFromPoint(
+      meet.x + now.left - was.left,
+      meet.y + now.top - was.top,
+    );
+    for (const [e, x, y] of places) [e.scrollLeft, e.scrollTop] = [x, y];
+    const [i, j] = [a, b].map(({ el }) => pile.indexOf(el)).sort((x, y) => x - y);
+    if (i < 0) return false;
+    return !pile
+      .slice(i, j)
+      .some(
+        (e) => rgba(style(e).backgroundColor)[3] * opacity(e) > 0.5 || /^img$/i.test(e.tagName),
+      );
+  };
+  /** The lines that lie over another one, the first of each pair of elements. */
+  const mingle = (all) => {
+    const found = [];
+    const met = new Set();
+    const byTop = all.toSorted((a, b) => a.t - b.t);
+    for (let i = 0; i < byTop.length; i++)
+      for (let j = i + 1; j < byTop.length && byTop[j].t < byTop[i].b; j++) {
+        const [a, b] = [byTop[i], byTop[j]];
+        if (a.el === b.el || met.has(a.el) || met.has(b.el)) continue;
+        const wide = Math.min(a.r, b.r) - Math.max(a.l, b.l);
+        const high = Math.min(a.b, b.b) - Math.max(a.t, b.t);
+        if (wide < 4 || high < 0.4 * Math.min(a.b - a.t, b.b - b.t)) continue;
+        const meet = { x: Math.max(a.l, b.l) + wide / 2, y: Math.max(a.t, b.t) + high / 2 };
+        if (!mingled(a, b, meet)) continue;
+        met.add(a.el).add(b.el);
+        found.push({ a, b, wide });
+      }
+    return found;
+  };
+  /** Shows a part on purpose, and has a button for the rest. */
+  const opens = (box) =>
+    style(box).maskImage !== "none" ||
+    [...(box.parentElement?.querySelectorAll("[aria-expanded], summary") ?? [])].some(shown);
+
   /** What a script keeps moving, found out once. */
   const restless = new WeakSet();
   let focused = null;
@@ -408,34 +535,106 @@ export function inPage() {
             el,
             `ends ${Math.round(over)} px outside the page at ${innerWidth} px${sideways > 1 ? ", and the whole page scrolls sideways" : ""}. Let it shrink (\`min-width: 0; max-width: 100%\`) or its row wrap.`,
           );
-        } else if (box.right - rest.r > 4 && !rest.scrollX && rest.r > rest.l)
+        } else if (box.right - rest.kept.r > 4 && rest.kept.r > rest.kept.l)
           add(
             "cut",
             el,
-            `is cut ${Math.round(box.right - rest.r)} px short by the box around it at ${innerWidth} px. Let the row wrap or scroll.`,
+            `is cut ${Math.round(box.right - rest.kept.r)} px short by the box around it at ${innerWidth} px. Let the row wrap or scroll.`,
           );
       }
       const drawn = new Set();
+      const walls = new Map();
+      const placed = [];
       for (const { el, box, text } of lines()) {
+        const rest = left(el, box, el);
+        const hidden = el.closest('[aria-hidden="true"]');
+        if (!hidden && !(el instanceof SVGElement) && rest.r - rest.l > 2 && rest.b - rest.t > 2)
+          placed.push({ el, text, l: rest.l, t: rest.t, r: rest.r, b: rest.b });
         if ([...outside].some((o) => o.contains(el)) || drawn.has(el) || shortened(el)) continue;
-        const rest = left(el, box);
-        if (rest.scrollX) continue;
-        if (box.right > innerWidth + 1.5) {
+        const tell = (kind, said) => {
           drawn.add(el);
-          add(
+          add(kind, el, said);
+        };
+        const { kept } = rest;
+        const gone = box.bottom - kept.b;
+        const frame = rest.scrollX ? slider(el) : null;
+        const away = frame ? beyond(box, frame) : 0;
+        if (box.right > innerWidth + 1.5 && !rest.scrollX)
+          tell(
             "outside",
-            el,
             `runs ${Math.round(box.right - innerWidth)} px outside the page at ${innerWidth} px. Let it wrap: \`min-width: 0; overflow-wrap: anywhere\`.`,
           );
-        } else if (box.right - rest.r > 2 && text.length > 1) {
-          drawn.add(el);
-          add(
+        else if (box.right - kept.r > 2 && text.length > 1)
+          tell(
             "cut",
-            el,
-            `is cut ${Math.round(box.right - rest.r)} px short at ${innerWidth} px. Let it wrap, or shorten it with \`text-overflow: ellipsis\`.`,
+            `is cut ${Math.round(box.right - kept.r)} px short at ${innerWidth} px. ${el instanceof SVGElement ? "Give the drawing more room at that side, or fewer labels." : "Let it wrap, or shorten it with \`text-overflow: ellipsis\`."}`,
           );
+        else if (kept.l - box.left > 2 && box.right > kept.l + 2 && text.length > 1)
+          tell(
+            "cut",
+            `loses its first ${Math.round(kept.l - box.left)} px at ${innerWidth} px. Let it wrap, or give it the room.`,
+          );
+        else if (
+          !hidden &&
+          text.length > 1 &&
+          gone > 0.35 * box.height &&
+          (gone < 0.9 * box.height || el.getBoundingClientRect().top < kept.b - box.height) &&
+          !opens(rest.cutter)
+        )
+          tell(
+            "cut",
+            `loses ${gone < 0.9 * box.height ? "part of a line" : "its last lines"} at ${innerWidth} px: the box round it is too low, and it doesn't scroll. Let the box grow with its text.`,
+          );
+        else if (
+          away > 2 &&
+          figure(text) &&
+          style(frame).scrollSnapType === "none" &&
+          sumOf(el, frame)
+        )
+          tell(
+            "unseen",
+            `is a total, and ${away >= box.width ? "all" : `${Math.round(away)} px`} of it is out of sight at ${innerWidth} px until one scrolls its box sideways (${frame.scrollWidth} px in ${frame.clientWidth}). Let long words wrap (\`overflow-wrap: anywhere\`), or stack the row on a small screen.`,
+          );
+        else if (
+          frame &&
+          box.width > frame.clientWidth + 2 &&
+          !el.closest("pre, code, table, [contenteditable]") &&
+          !/^pre/.test(style(el).whiteSpace)
+        )
+          tell(
+            "unseen",
+            `is one line of ${Math.round(box.width)} px in a box of ${frame.clientWidth} px at ${innerWidth} px, so its end is out of sight until one scrolls sideways. Let it wrap: \`overflow-wrap: anywhere\`.`,
+          );
+        else if (!(el instanceof SVGElement)) {
+          const card = cardOf(el, walls);
+          if (!card) continue;
+          const side = Math.max(box.right - card.q.right, card.q.left - box.left);
+          const below = (box.top + box.bottom) / 2 - card.q.bottom;
+          if (side > 2 || below > 0)
+            tell(
+              "card",
+              `reaches ${side > 2 ? `${Math.round(side)} px` : `${Math.round(box.bottom - card.q.bottom)} px at the bottom`} out of the box it stands in, ${name(card.e).replace(/ “[^]*$/, "")}, at ${innerWidth} px. ${side > 2 ? "Let it wrap: \`min-width: 0; overflow-wrap: anywhere\`." : "Let the box grow with its text: no fixed height."}`,
+            );
         }
       }
+      // On a phone a table may slide; in a wide window there is room for a few columns.
+      for (const table of innerWidth < 1000 ? [] : top().querySelectorAll("table")) {
+        const frame = shown(table) && slider(table);
+        if (!frame || [...drawn].some((el) => table.contains(el))) continue;
+        const column = pushedBy(table, frame);
+        if (column)
+          add(
+            "unseen",
+            table,
+            `is ${Math.round(table.getBoundingClientRect().width)} px wide in a box of ${frame.clientWidth} px at ${innerWidth} px, so its last columns are out of sight, though it would fit: the column “${words(column.head).slice(0, 20)}” takes ${Math.round(column.wide)} px. Let its words wrap: \`white-space: normal; overflow-wrap: anywhere\`.`,
+          );
+      }
+      for (const { a, b, wide } of mingle(placed.slice(0, 3000)))
+        add(
+          "over",
+          a.el,
+          `and ${name(b.el)} lie over each other for ${Math.round(wide)} px at ${innerWidth} px, so neither can be read. Give each its own room: let the row wrap, and place neither by hand.`,
+        );
       for (const el of new Set([...lines()].map((l) => l.el))) {
         const value = torn(el);
         if (value)
