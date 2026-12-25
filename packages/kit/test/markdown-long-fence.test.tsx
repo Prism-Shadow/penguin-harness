@@ -40,6 +40,8 @@ const FENCES: Record<string, string> = {
   "with a title": '```ts title="a.ts" {1,3} &amp; \\*\nconst b',
   "without a language": "```\nconst b",
   tildes: "~~~~js `x`\nconst b\n~~~\n~~~~",
+  "a line separator before a fence": "~~~\n\u2028~~~",
+  "a paragraph separator before a fence": "```ts\na\u2029```",
   "an empty first line": "```ts\n\n\nconst b\n\n```",
   "only empty lines": "```ts\n\n\n```",
   "closed at once": "```ts\n```",

@@ -637,7 +637,8 @@ const FENCE_LINE = /^(`{3,}|~{3,})([^\n]*)\n/
  */
 function cutFence(source: string) {
   const [first = "", fence = "", info = ""] = FENCE_LINE.exec(source) ?? []
-  if (!first || (fence[0] === "`" && info.includes("`")) || /[\r\0]/.test(source)) return null
+  // The last two end a line for the search below, not for Markdown.
+  if (!first || (fence[0] === "`" && info.includes("`")) || /[\r\0\u2028\u2029]/.test(source)) return null
   const rest = source.slice(first.length)
   const close = new RegExp(`^ {0,3}${fence[0]}{${fence.length},}[ \\t]*$`, "m").exec(rest)
   // What follows a closed fence is Markdown again.
