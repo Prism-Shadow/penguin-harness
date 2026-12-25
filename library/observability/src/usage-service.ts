@@ -38,6 +38,7 @@ import type {
   UsageSeriesPoint,
   UsageToolRow,
   ErrorLog,
+  Errors,
   UsageQueries,
   UsageClock,
   UsageStore,
@@ -124,6 +125,8 @@ function refKey(provider: string, modelId: string): string {
 export class UsageService implements UsageQueries {
   @Use() private readonly usage!: UsageStore;
   @Use() private readonly errors!: ErrorLog;
+  /** The recorder, for what its dedup dropped (counted in memory); absent in a tree that stands one in without it. */
+  @Use() private readonly recorder?: Errors;
   @Use() private readonly projectConfig!: ProjectConfigStore;
   @Use() private readonly clock!: UsageClock;
   /** The platform schedules Penguin Go's sync stored; optional for narrow service tests. */
@@ -411,12 +414,22 @@ export class UsageService implements UsageQueries {
       ...(q.fromTs !== undefined ? { fromTs: q.fromTs } : {}),
       ...(q.toTs !== undefined ? { toTs: q.toTs } : {}),
       ...(q.kind !== undefined ? { kind: q.kind } : {}),
+      ...(q.sessionId !== undefined ? { sessionId: q.sessionId } : {}),
+      ...(q.requestId !== undefined ? { requestId: q.requestId } : {}),
       ...(q.includeGlobalErrors === true ? { includeGlobal: true } : {}),
     };
+    const suppressed = (
+      this.recorder?.suppressed({
+        projectId,
+        ...(q.includeGlobalErrors === true ? { includeGlobal: true } : {}),
+        ...(q.sessionId !== undefined ? { sessionId: q.sessionId } : {}),
+      }) ?? []
+    ).map(({ source, code, sessionId, count }) => ({ source, code, sessionId, count }));
     return {
       items: this.errors.recent(projectId, f, q.limit, q.offset, q.utcOffsetMinutes),
       total: this.errors.summary(projectId, f).total,
       rows: this.errors.rowCount(projectId, f, q.utcOffsetMinutes),
+      suppressed,
     };
   }
 
