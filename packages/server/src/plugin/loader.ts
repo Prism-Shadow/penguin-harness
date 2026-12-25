@@ -45,6 +45,7 @@ import type {
   Resources,
 } from "@prismshadow/penguin-core/kernel";
 import { moduleDefOf, parseManifest } from "@prismshadow/penguin-core/kernel";
+import { pluginBases as libraryPluginBases } from "@prismshadow/penguin-library-plugin/loader";
 import {
   activatePlugins,
   currentGenerationDir,
@@ -260,11 +261,12 @@ export function specifierFault(specifier: string): string | null {
   return `'${specifier}' is not a package name: a plugin is named by its package, never by a subpath, a URL or a version range`;
 }
 
-/** Where a package name is looked up: the current generation, or nowhere before the first activation. */
-export function pluginBases(root: string | undefined): PluginBase[] {
-  if (root === undefined || root === "") return [];
+/** Where a package name is looked up: the registry's bases (see library-plugin's loader), plus this deployment's current generation. */
+export function pluginBases(root: string | undefined, assetsDir?: string | null): PluginBase[] {
+  const bases = libraryPluginBases(root, assetsDir ?? null);
+  if (root === undefined || root === "") return bases;
   const dir = currentGenerationDir(root);
-  return dir === null ? [] : [{ file: path.join(dir, "package.json"), builtin: false }];
+  return dir === null ? bases : [...bases, { file: path.join(dir, "package.json"), builtin: false }];
 }
 
 /**

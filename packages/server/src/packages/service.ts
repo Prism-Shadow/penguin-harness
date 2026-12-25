@@ -45,7 +45,7 @@ import {
   packageFromTree,
   parsePackage,
 } from "./format.js";
-import { migrateWorkbenches } from "../workbenches/migrate.js";
+import { migrateWorkbenches } from "@prismshadow/penguin-library-workbench/migrate";
 import { fetchSource, parseSource, type SourceKind } from "./sources.js";
 import { GhCli, GhError } from "./gh.js";
 
