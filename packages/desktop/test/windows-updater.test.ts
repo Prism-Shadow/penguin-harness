@@ -279,4 +279,22 @@ describe.skipIf(process.platform !== "win32")("Windows NSIS updater wiring", () 
     await installed.promise;
     expect(updater.installations).toHaveLength(1);
   });
+
+  it("dispatches installer launch errors and allows retrying quitAndInstall", async () => {
+    trust(true);
+    const { updater } = await fixture();
+    await updater.downloadUpdate();
+    const failed = new Promise<Error>((resolve) => updater.once("error", resolve));
+    updater.onInstallation = () => {
+      throw new Error("spawn EACCES");
+    };
+    updater.quitAndInstall();
+    const error = await failed;
+    expect(error.message).toContain("spawn EACCES");
+    const retried = deferred();
+    updater.onInstallation = retried.resolve;
+    updater.quitAndInstall();
+    await retried.promise;
+    expect(updater.installations).toHaveLength(2);
+  });
 });

@@ -237,15 +237,23 @@ function reannounceStatus(): void {
  * Web-driven steps report through the status the modal reads.
  */
 function reportUpdaterError(err: Error, step: "check" | "download" | "install"): void {
+  const verificationFailure = err instanceof WindowsUpdateVerificationError;
   if (step === "install") {
-    downloadedVersion = null;
+    if (verificationFailure) downloadedVersion = null;
     // The windows are closed and the servers stopped for a swap that is not coming.
     if (installPrepared) {
       installPrepared = false;
       installGate?.restore();
     }
   }
-  emitStatus({ kind: step === "install" ? "download-invalidated" : "error", message: err.message });
+  emitStatus({
+    kind: step === "install" && verificationFailure ? "download-invalidated" : "error",
+    message: err.message,
+  });
+  if (step === "install" && !verificationFailure) {
+    // Keep a valid downloaded installer selectable and settle the page's armed restart.
+    reannounceStatus();
+  }
   const native =
     step === "check" ? manualCheckInFlight : step === "install" ? nativeInstall : nativeDownload;
   nativeInstall = false;
@@ -259,7 +267,9 @@ function reportUpdaterError(err: Error, step: "check" | "download" | "install"):
         step === "check"
           ? "Could not check for updates."
           : step === "install"
-            ? "Could not verify the update."
+            ? verificationFailure
+              ? "Could not verify the update."
+              : "Could not install the update."
             : "Could not download the update.",
       detail: `${err.message}\n\nYou can always download the latest release manually.`,
       buttons: ["Open Releases", "OK"],
@@ -461,7 +471,7 @@ export function initUpdater(getWindow: () => BrowserWindow | null): void {
   });
   autoUpdater.on("error", (err: Error) => {
     log(`error: ${err.message}`);
-    if (err instanceof WindowsUpdateVerificationError) {
+    if (err instanceof WindowsUpdateVerificationError || installPrepared) {
       reportUpdaterError(err, "install");
       return;
     }

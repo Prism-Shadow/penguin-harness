@@ -679,6 +679,7 @@ function openInSystem(target: string): void {
  * launch, and the macOS Dock.
  */
 function showMainWindow(): void {
+  if (quitting || draining) return;
   if (win === null) {
     if (appOrigin !== null) createWindow(`${appOrigin}/`);
     return;
@@ -696,6 +697,7 @@ function showMainWindow(): void {
  * only to abort it a tick later, with the aborted load's rejection going unhandled.
  */
 function navigateMainWindow(target: string): void {
+  if (quitting || draining) return;
   if (appOrigin === null) {
     showMainWindow();
     return;
