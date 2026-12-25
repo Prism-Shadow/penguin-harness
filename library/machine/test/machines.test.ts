@@ -38,7 +38,7 @@ import {
 } from "../src/install-server.js";
 import { askpassPlan, passwordEnv } from "../src/transport/login.js";
 import { explainSshFailure, sshFailureText } from "../src/ssh-failure.js";
-import { SshPasswords, passwordProblem } from "../src/ssh-passwords.js";
+import { SshPasswords, askpassScript, passwordProblem } from "../src/ssh-passwords.js";
 
 const RELEASE = remoteLayoutFor("release");
 const DEV = remoteLayoutFor("dev");
@@ -78,6 +78,57 @@ describe("the stored passwords", () => {
       expect(passwordProblem("fine")).toBeNull();
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("hardens Windows askpass.cmd against prompt injection and empty prompts", () => {
+    const script = askpassScript("win32");
+    expect(script.name).toBe("askpass.cmd");
+    expect(script.text).not.toContain("%~1");
+    expect(script.text).not.toContain("%1");
+    expect(script.text).toContain("chcp 65001 >nul 2>&1");
+    expect(script.text).toContain('set "question=!cmdcmdline!"');
+    expect(script.text).toContain('set "question=!question:*askpass.cmd=!"');
+    expect(script.text).toContain("if defined question (");
+    expect(script.text).toContain("exit /b 0");
+
+    if (process.platform === "win32") {
+      const root = fs.mkdtempSync(path.join(os.tmpdir(), "penguin-askpass-win-"));
+      try {
+        const store = new SshPasswords(root, "win32");
+        const helper = store.askpass();
+        const secret = 'p&w!|<>%"';
+        const env = { ...process.env, PENGUIN_SSH_PASSWORD: secret };
+        const normal = spawnSync("cmd.exe", ["/d", "/c", helper, "user@host's password: "], {
+          env,
+          encoding: "utf8",
+        });
+        expect(normal.status).toBe(0);
+        expect(normal.stdout.trim()).toBe(secret);
+
+        const empty = spawnSync("cmd.exe", ["/d", "/c", helper], { env, encoding: "utf8" });
+        expect(empty.status).toBe(0);
+        expect(empty.stdout.trim()).toBe(secret);
+
+        const marker = path.join(root, "injected.txt");
+        const hostile = spawnSync(
+          "cmd.exe",
+          ["/d", "/s", "/c", `""${helper}" evil^"^&echo^>^"${marker}^""`],
+          { env, encoding: "utf8", windowsVerbatimArguments: true },
+        );
+        expect(hostile.status).toBe(0);
+        expect(fs.existsSync(marker)).toBe(false);
+
+        const hostKey = spawnSync(
+          "cmd.exe",
+          ["/d", "/c", helper, "Are you sure you want to continue connecting (yes/no)? "],
+          { env, encoding: "utf8" },
+        );
+        expect(hostKey.status).toBe(1);
+        expect(hostKey.stdout.trim()).toBe("");
+      } finally {
+        fs.rmSync(root, { recursive: true, force: true });
+      }
     }
   });
 });
