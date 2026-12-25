@@ -3262,6 +3262,34 @@
     @apply text-muted-foreground h-10 px-2 text-left align-middle text-13 font-medium whitespace-nowrap [&:has([role=checkbox])]:pr-0;
   }
 
+  /* A part's heading is a title in the page's ink. Over a later part it stands clear of the rows
+     above it, and is no row of its own: no fill under the pointer. */
+  .pk-table-group-head {
+    @apply h-8 px-2 pb-1.5 text-start align-bottom text-sm font-medium whitespace-nowrap;
+  }
+
+  .pk-table-body .pk-table-group-head {
+    @apply h-14;
+  }
+
+  .pk-table-row:has(> .pk-table-group-head) {
+    @apply hover:bg-transparent;
+  }
+
+  .pk-table[data-size=lg] {
+    :is(.pk-table-head, .pk-table-cell, .pk-table-group-head) {
+      @apply px-1.5 first:ps-3 last:pe-3;
+    }
+
+    .pk-table-cell {
+      @apply h-10.5 py-1.5;
+    }
+
+    .pk-table-head {
+      @apply h-8 pb-1.5 align-bottom font-normal;
+    }
+  }
+
   /* A control in a header cell (a sort button) is set in the header's own type and ink: it adds an
      icon and a hover fill, never a second size or colour beside the plain labels. */
   .pk-table-head :where([data-slot='button']) {
@@ -6503,7 +6531,7 @@
   /* The title's row has the height of the controls beside it, so the title is at one height on
      every page: with actions or none, with a description or none. */
   .pk-page-header-title {
-    @apply text-pretty wrap-anywhere min-h-8 gap-x-2 gap-y-1 text-xl leading-tight font-semibold group-data-[size=sm]/page-header:min-h-7 group-data-[size=sm]/page-header:text-base group-data-[size=sm]/page-header:leading-snug;
+    @apply text-pretty wrap-anywhere min-h-8 gap-x-2 gap-y-1 text-xl leading-tight font-semibold group-data-[size=md]/page-header:min-h-0 group-data-[size=sm]/page-header:min-h-7 group-data-[size=sm]/page-header:text-base group-data-[size=sm]/page-header:leading-snug;
   }
 
   .pk-page-header-description {
@@ -6833,6 +6861,31 @@
     @apply px-3 py-2;
   }
 
+  /* MARK: Modalities */
+  /* A hue for each, from the kinds: a wash of it under an icon mixed toward ink, which keeps 4.5:1. */
+  .pk-modality {
+    @apply inline-flex size-5.5 shrink-0 items-center justify-center rounded-md [&_svg]:size-3.25;
+    --hue: var(--kind-1);
+    background: color-mix(in oklab, var(--hue) 14%, transparent);
+    color: color-mix(in oklab, var(--hue) 70%, var(--foreground));
+
+    &[data-modality=image] {
+      --hue: var(--kind-7);
+    }
+
+    &[data-modality=video] {
+      --hue: var(--kind-6);
+    }
+
+    &[data-modality=audio] {
+      --hue: var(--kind-4);
+    }
+
+    &[data-modality=file] {
+      --hue: var(--kind-5);
+    }
+  }
+
   /* MARK: Meta Line */
   :is(.pk-meta-line, .pk-timeline-time, .pk-stepper-description) {
     @apply text-muted-foreground text-xs;
@@ -7049,6 +7102,20 @@
 
   .pk-stat-variant-outline .pk-stat-description {
     @apply mt-4;
+  }
+
+  /* Facts about one thing: they are read as words, so the value is a step over the text, not a figure
+     to see from afar, and what it means stands right under it. */
+  .pk-stat-size-sm {
+    @apply gap-1 rounded-xl px-3.5 py-3;
+
+    .pk-stat-value {
+      @apply min-h-7 items-center text-xl leading-7 font-normal;
+    }
+
+    .pk-stat-description {
+      @apply mt-0 text-xs;
+    }
   }
 
   /* Chips update while a run streams: tabular figures keep a row of them from jittering. */

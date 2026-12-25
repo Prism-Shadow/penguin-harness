@@ -115,6 +115,14 @@ In an [InsetGroup](/docs/components/inset-group), the first and the last column 
 
 <ComponentPreview name="table-open" />
 
+## Parts
+
+To divide a table by what its rows are, give each part a `TableBody` and head it with a `TableGroupHead`. The first part’s heading stands in the head row, in place of the first column’s name, so the columns are named once. Each later part starts with a row that holds only its `TableGroupHead`, with the `colSpan` of the whole table.
+
+`size="lg"` on the `Table` is for a table that is the page’s list, without a card around it: the rows are taller, and their fill has room at both edges.
+
+<ComponentPreview name="table-groups" />
+
 ## Data Table
 
 You can use the `<Table />` component to build more complex data tables. Combine it with [@tanstack/react-table](https://tanstack.com/table/latest) to create tables with sorting, filtering and pagination.

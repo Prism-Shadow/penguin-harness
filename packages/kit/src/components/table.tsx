@@ -8,7 +8,9 @@ import { useScrollFocusable } from "../lib/scroll"
 import { useComposedRefs } from "../lib/text"
 import { cn } from "../lib/utils"
 
-function Table({ className, getScrollLabel, ...props }: React.ComponentProps<"table"> & {
+/** `size="lg"` is for a table that is a page's list: taller rows, and room at both edges for their fill. */
+function Table({ className, getScrollLabel, size = "default", ...props }: React.ComponentProps<"table"> & {
+  size?: "default" | "lg"
   /** A name for the focusable scroll box, read only when columns overflow. */
   getScrollLabel?: (container: HTMLDivElement) => string
 }) {
@@ -18,6 +20,7 @@ function Table({ className, getScrollLabel, ...props }: React.ComponentProps<"ta
     <div ref={containerRef} data-slot="table-container" className="pk-table-container">
       <table
         data-slot="table"
+        data-size={size}
         className={cn("pk-table", className)}
         {...props}
       />
@@ -95,6 +98,23 @@ function TableHead(p: React.ComponentProps<"th">) {
   )
 }
 
+/**
+ * The heading of a part of the table, as the first cell of a row: in the head row it stands in place
+ * of the first column's name, and over a later part it is a row of its own in that part's `TableBody`,
+ * with the `colSpan` of the whole table. The columns are then named once, over the first part.
+ */
+function TableGroupHead(p: React.ComponentProps<"th">) {
+  const { className, ...props } = p
+  return (
+    <th
+      data-slot="table-group-head"
+      scope={props.colSpan === undefined ? "col" : "rowgroup"}
+      className={cn("pk-table-group-head", className)}
+      {...props}
+    />
+  )
+}
+
 function TableCell(p: React.ComponentProps<"td"> & {
   /**
    * For what people type, a name or a title: it wraps, and a word longer than the column breaks, so
@@ -151,6 +171,7 @@ export {
   TableBody,
   TableFooter,
   TableHead,
+  TableGroupHead,
   TableRow,
   TableCell,
   TableRowButton,

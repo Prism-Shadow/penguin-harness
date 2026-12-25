@@ -1,0 +1,49 @@
+---
+title: Modalities
+description: "What a model reads or makes, as small coloured tiles: text, images, video, audio, files."
+descriptionZh: "用彩色小方块表示模型能读取或生成的内容：文字、图片、视频、音频、文件。"
+base: base
+component: true
+---
+
+<ComponentPreview name="modalities-demo" />
+
+Each modality has its icon and its color, the same everywhere. The tiles stand in one order, whatever order `kinds` has.
+
+## Installation
+
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
+
+## Usage
+
+```tsx showLineNumbers
+import { Modalities } from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<Modalities kinds={["image", "audio"]} />
+```
+
+One tooltip over the tiles names them all, and a screen reader reads the same names. Leave out what goes without saying: in a list of chat models, every one reads text.
+
+In a table row that opens something, give it `className="relative"`, so it lies above the row’s button.
+
+## With names
+
+Where there is room, write the names beside the tiles. `useModalityNames` gives them in the kit’s language. Set `named` on the tiles then: they are only a picture, with no tooltip.
+
+<ComponentPreview name="modalities-named" />
+
+## API Reference
+
+### Modalities
+
+| Prop        | Type                                                      | Default | Description                                     |
+| ----------- | --------------------------------------------------------- | ------- | ----------------------------------------------- |
+| `kinds`     | `("text" \| "image" \| "video" \| "audio" \| "file")[]` | -       | What to show. With none, nothing is drawn.      |
+| `named`     | `boolean`                                                 | `false` | The names stand beside the tiles in words.      |
+| `className` | `string`                                                  | -       | Additional classes to apply to the row of tiles. |
+
+### useModalityNames
+
+`useModalityNames(kinds)` returns the names as one text, in the order of the tiles.

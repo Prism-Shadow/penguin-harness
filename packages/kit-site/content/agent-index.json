@@ -44,6 +44,7 @@
         { "meet": "columns of data, wider than a phone too", "parts": ["table"], "flow": "long-content" },
         { "meet": "many rows to sort, filter and page through", "parts": ["data-table", "pagination"], "flow": "search-and-filter" },
         { "meet": "label and value pairs, short facts", "parts": ["description-list", "meta-line", "icon-text"] },
+        { "meet": "what a model reads and makes: text, pictures, sound", "parts": ["modalities"] },
         { "meet": "one figure with its change", "parts": ["stat", "sparkline", "animated-number"] },
         { "meet": "figures over time or parts of a whole", "parts": ["chart", "usage-bar"] },
         { "meet": "one subject in a box", "parts": ["card", "entity-card"] },

@@ -1,0 +1,51 @@
+---
+title: Modalities
+description: "What a model reads or makes, as small coloured tiles: text, images, video, audio, files."
+descriptionZh: "用彩色小方块表示模型能读取或生成的内容：文字、图片、视频、音频、文件。"
+base: base
+component: true
+---
+
+{/* en: sha256:9dad7755b74f */}
+
+<ComponentPreview name="modalities-demo" />
+
+每种内容有自己的图标和颜色，在哪里都一样。不管 `kinds` 里怎么排，方块的顺序是固定的。
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含该组件。组件库的配置见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx showLineNumbers
+import { Modalities } from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<Modalities kinds={["image", "audio"]} />
+```
+
+一个工具提示列出所有方块的名称，屏幕阅读器读出的也是这些名称。不言自明的不用写：对话模型都能读文字。
+
+放在可打开的表格行里时，加上 `className="relative"`，让它在整行按钮的上面。
+
+## 带名称 \{#with-names\}
+
+有地方时，把名称写在方块旁边。`useModalityNames` 按组件库的语言给出名称。这时给方块设置 `named`：它们只是图示，没有工具提示。
+
+<ComponentPreview name="modalities-named" />
+
+## API 参考 \{#api-reference\}
+
+### Modalities
+
+| 属性        | 类型                                                      | 默认值  | 说明                               |
+| ----------- | --------------------------------------------------------- | ------- | ---------------------------------- |
+| `kinds`     | `("text" \| "image" \| "video" \| "audio" \| "file")[]` | -       | 要显示的内容。为空时什么都不画。   |
+| `named`     | `boolean`                                                 | `false` | 名称已经写在方块旁边。             |
+| `className` | `string`                                                  | -       | 加在这排方块上的类名。             |
+
+### useModalityNames
+
+`useModalityNames(kinds)` 返回一段文字，名称的顺序与方块相同。

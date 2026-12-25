@@ -77,6 +77,14 @@ interface KitStrings {
   // Joins the items of a list read aloud, with the language's own punctuation: ", " in English,
   // 「，」 in Chinese.
   listSeparator: string
+  // Joins names on screen: ", " in English, 「、」 in Chinese.
+  nameSeparator: string
+  // What a model takes in or gives back (Modalities).
+  modalityText: string
+  modalityImage: string
+  modalityVideo: string
+  modalityAudio: string
+  modalityFile: string
   // A UsageBar's name with its parts read out; `{label}` and `{parts}` are replaced.
   usageBarSummary: string
   // actions & forms build-out
@@ -391,6 +399,12 @@ const en: KitStrings = {
   removeItem: "Remove {label}",
   closeItem: "Close {label}",
   listSeparator: ", ",
+  nameSeparator: ", ",
+  modalityText: "Text",
+  modalityImage: "Images",
+  modalityVideo: "Video",
+  modalityAudio: "Audio",
+  modalityFile: "Files",
   usageBarSummary: "{label}: {parts}",
   // actions & forms build-out
   search: "Search",
@@ -614,6 +628,12 @@ const zh: KitStrings = {
   removeItem: "移除「{label}」",
   closeItem: "关闭「{label}」",
   listSeparator: "，",
+  nameSeparator: "、",
+  modalityText: "文字",
+  modalityImage: "图片",
+  modalityVideo: "视频",
+  modalityAudio: "音频",
+  modalityFile: "文件",
   usageBarSummary: "{label}：{parts}",
   // actions & forms build-out
   search: "搜索",

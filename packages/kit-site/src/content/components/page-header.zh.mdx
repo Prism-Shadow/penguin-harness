@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:8f112d9474d3 */}
+{/* en: sha256:65be820c8846 */}
 
 <ComponentPreview name="page-header-demo" />
 
@@ -82,6 +82,8 @@ PageFrame
 
 在对话框、卡片或面板里用 `size="sm"`，并给标题加上 `render={<h2 />}`。
 
+`size="md"` 的标题和页面标题一样大，并且留在原处，放在 `PageBar` 里也是这样。旁边列表里打开的那一项，或者一个大对话框讲的那件事，用它做头部。
+
 <ComponentPreview name="page-header-size" />
 
 ### 横向滚动区 \{#sideways-scroller\}
@@ -134,7 +136,7 @@ PageFrame
 
 | 属性 | 类型 | 默认值 |
 | ------ | ------------------- | ----------- |
-| `size` | `"default" \| "sm"` | `"default"` |
+| `size` | `"default" \| "md" \| "sm"` | `"default"` |
 
 接受 `header` 的属性。
 

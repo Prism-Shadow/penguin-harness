@@ -121,6 +121,7 @@ The server sets up stylesheet, fonts, theme, language, tooltips and the place fo
 - columns of data, wider than a phone too: table; flow `long-content`
 - many rows to sort, filter and page through: data-table, pagination; flow `search-and-filter`
 - label and value pairs, short facts: description-list, meta-line, icon-text
+- what a model reads and makes: text, pictures, sound: modalities
 - one figure with its change: stat, sparkline, animated-number
 - figures over time or parts of a whole: chart, usage-bar
 - one subject in a box: card, entity-card

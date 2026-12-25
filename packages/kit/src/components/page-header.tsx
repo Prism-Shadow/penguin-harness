@@ -161,14 +161,15 @@ function PageBar({
 /**
  * The head of a page: its title (the page's one `h1`), a line under it, the page's own actions at
  * the end, and, for a page about one thing (an agent, a model, a plugin), that thing's mark before
- * the title. Inside a `PageBar` it stands in that bar. `size="sm"` is one step down, for the head of a
- * dialog or a panel about one thing; give its title `render={<h2 />}`.
+ * the title. Inside a `PageBar` it stands in that bar. The other sizes stay where they are, for one
+ * thing inside a page, a dialog or a panel: `size="md"` keeps the page's title size, `size="sm"` is one
+ * step down. Give their title `render={<h2 />}`.
  */
 function PageHeader({
   className,
   size = "default",
   ...props
-}: React.ComponentProps<"header"> & { size?: "default" | "sm" }) {
+}: React.ComponentProps<"header"> & { size?: "default" | "md" | "sm" }) {
   const bar = React.useContext(PageBarContext)
   const [intro, setIntro] = React.useState<HTMLElement | null>(null)
   // Kept as the page goes out of sight, so that its description comes back with it.
