@@ -64,6 +64,7 @@ import {
   FieldContent,
   FieldDescription,
   FieldLabel,
+  Link,
   Spinner,
   Tooltip,
   TooltipContent,
@@ -1569,9 +1570,9 @@ function HoldersLine({ names, onInstall }: { names: readonly string[]; onInstall
     <div className="flex flex-wrap items-center gap-x-3 text-muted-foreground">
       <span data-holders="">{S.plugins.market.installedOn(listed, names.length)}</span>
       {onInstall !== undefined && (
-        <Button size="sm" variant="link" onClick={onInstall}>
+        <Link variant="standalone" render={<button type="button" onClick={onInstall} />}>
           {S.plugins.market.installOnAnother}
-        </Button>
+        </Link>
       )}
     </div>
   );

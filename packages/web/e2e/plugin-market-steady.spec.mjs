@@ -10,6 +10,7 @@
  *   Retry asks the server to read the source again.
  * - A package for another system stands under a heading that says so, with that system as its line
  *   and nothing to press.
+ * - On a phone a row's button stands beside its name, and under it at the largest text.
  */
 import { test, expect } from "@playwright/test";
 import { ADMIN_ID, ADMIN_PASSWORD, login } from "./auth.mjs";
@@ -115,4 +116,20 @@ test("what a slow source brings, and what a failed one says, moves no row of the
   await page.getByRole("tab").first().click();
   await expect(group("offers").locator(row("aa-late-letters"))).toBeAttached();
   await expect(group("later")).toHaveCount(0);
+
+  // On a phone a row's button stands beside its name; under it only at the largest text.
+  await page.setViewportSize({ width: 390, height: 844 });
+  const offer = group("offers").locator(row("early-letters"));
+  const under = async () => {
+    const [name, button] = await Promise.all([
+      offer.locator("[data-store-open]").evaluate((el) => el.getBoundingClientRect().toJSON()),
+      offer.locator("[data-market-action]").evaluate((el) => el.getBoundingClientRect().toJSON()),
+    ]);
+    return button.top > name.bottom;
+  };
+  await expect.poll(under).toBe(false);
+  await setAccountPrefs(page.request, { lang: "en", textSize: "xl" });
+  await page.reload();
+  await expect(offer).toBeVisible({ timeout: 60_000 });
+  await expect.poll(under).toBe(true);
 });

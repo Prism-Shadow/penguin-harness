@@ -220,7 +220,7 @@ export function MarketPluginCard({
         {metaLine}
         {progress}
       </ItemContent>
-      <ItemActions>
+      <ItemActions compact={state === null}>
         {state !== null && <StateBadge {...state} />}
         {main}
       </ItemActions>
