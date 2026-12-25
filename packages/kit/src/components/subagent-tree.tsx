@@ -153,7 +153,7 @@ function SubagentTreeRow({
       ? items
       : [
           ...items.slice(0, first),
-          <span key="subagent-tree-name" data-slot="subagent-tree-name" className="pk-subagent-tree-name flex">
+          <span key="subagent-tree-name" data-slot="subagent-tree-name" data-tree-name="" className="pk-subagent-tree-name flex">
             {items.slice(first, last + 1)}
           </span>,
           ...items.slice(last + 1),

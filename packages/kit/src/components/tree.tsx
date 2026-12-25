@@ -25,6 +25,8 @@ interface TreeItemContextValue {
   branch: boolean
   expanded: boolean
   disabled: boolean
+  /** Room for a chevron, which an item that never folds doesn't need. */
+  chevron: boolean
 }
 
 const TreeItemContext = React.createContext<TreeItemContextValue | null>(null)
@@ -192,8 +194,11 @@ function Tree({
           const now = Date.now()
           t.text = now - t.at < 500 ? t.text + event.key.toLowerCase() : event.key.toLowerCase()
           t.at = now
-          const label = (el: HTMLElement) =>
-            el.querySelector('[data-slot="tree-item-label"]')?.textContent?.trim().toLowerCase() ?? ""
+          // A row that holds more than its name (an avatar, a status) marks the name.
+          const label = (el: HTMLElement) => {
+            const row = el.querySelector(":scope > [data-tree-row]")
+            return (row?.querySelector("[data-tree-name]") ?? row)?.textContent?.trim().toLowerCase() ?? ""
+          }
           const ordered = [...items.slice(index + (t.text.length > 1 ? 0 : 1)), ...items.slice(0, index + 1)]
           focusItem(ordered.find((el) => label(el).startsWith(t.text)))
         } else handled = false
@@ -249,7 +254,10 @@ function TreeItem({
   /** Identifies the item in `value` and `expanded`. */
   value: string
   disabled?: boolean
-  /** A branch even before it has a `TreeGroup` (children that load when it opens). */
+  /**
+   * A branch even before it has a `TreeGroup` (children that load when it opens). `false` in a tree
+   * that is always open: no chevron and no room for one; give each `TreeGroup` `open`.
+   */
   branch?: boolean
 }) {
   const tree = useTree()
@@ -258,8 +266,8 @@ function TreeItem({
   const expanded = isBranch && tree.isExpanded(value)
   const selected = tree.selected === value
   const item = React.useMemo(
-    () => ({ value, depth, branch: isBranch, expanded, disabled }),
-    [value, depth, isBranch, expanded, disabled]
+    () => ({ value, depth, branch: isBranch, expanded, disabled, chevron: branch !== false }),
+    [value, depth, isBranch, expanded, disabled, branch]
   )
   return (
     <TreeItemContext.Provider value={item}>
@@ -302,6 +310,7 @@ function TreeItemLabel({
   return (
     <div
       data-slot="tree-item-label"
+      data-tree-row=""
       data-drop-target={dropTarget ? "" : undefined}
       className={cn("pk-tree-item-label flex min-w-0 items-center", className)}
       style={{ "--tree-depth": item.depth, ...style } as React.CSSProperties}
@@ -314,9 +323,11 @@ function TreeItemLabel({
       }}
       {...props}
     >
-      <span data-slot="tree-item-indicator" aria-hidden="true" className="pk-tree-item-indicator flex shrink-0 items-center justify-center">
-        {item.branch ? <ChevronRightIcon /> : null}
-      </span>
+      {item.chevron && (
+        <span data-slot="tree-item-indicator" aria-hidden="true" className="pk-tree-item-indicator flex shrink-0 items-center justify-center">
+          {item.branch ? <ChevronRightIcon /> : null}
+        </span>
+      )}
       {children}
     </div>
   )

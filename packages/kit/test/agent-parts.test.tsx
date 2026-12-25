@@ -12,7 +12,7 @@ import {
   SubagentTreeMeta,
   SubagentTreeRow,
 } from "../src/components/subagent-tree"
-import { SubagentChip, SubagentChipDescription, SubagentChipMeta, SubagentChipName } from "../src/components/subagent-chip"
+import { SubagentChip, SubagentChipAvatar, SubagentChipDescription, SubagentChipMeta, SubagentChipName } from "../src/components/subagent-chip"
 import { Status, StatusIcon } from "../src/components/status"
 import { TreeGroup } from "../src/components/tree"
 
@@ -132,6 +132,27 @@ describe("SubagentTree", () => {
     expect(items[2].textContent).toContain("B, Completed")
   })
 
+  it("goes to the next agent whose name starts with the letter typed, whatever stands before it", () => {
+    const el = render(
+      <SubagentTree>
+        {["alpha", "beta", "gamma"].map((name) => (
+          <SubagentTreeItem key={name} value={name} status="running">
+            <SubagentTreeRow>
+              <SubagentChipAvatar>B</SubagentChipAvatar>
+              <SubagentChipName>{name}</SubagentChipName>
+            </SubagentTreeRow>
+          </SubagentTreeItem>
+        ))}
+      </SubagentTree>
+    )
+    const items = el.querySelectorAll<HTMLElement>('[role="treeitem"]')
+    act(() => {
+      items[0].focus()
+      items[0].dispatchEvent(new KeyboardEvent("keydown", { key: "g", bubbles: true, cancelable: true }))
+    })
+    expect(document.activeElement).toBe(items[2])
+  })
+
   it("stays open with no chevron, so pressing a parent only selects it", () => {
     const onValueChange = vi.fn()
     const el = render(
@@ -142,7 +163,7 @@ describe("SubagentTree", () => {
             <SubagentChipDescription>Plan the trip</SubagentChipDescription>
           </SubagentTreeRow>
           <TreeGroup open>
-            <SubagentTreeItem value="fixer">
+            <SubagentTreeItem value="fixer" branch={false}>
               <SubagentTreeRow>Fixer</SubagentTreeRow>
             </SubagentTreeItem>
           </TreeGroup>
@@ -151,7 +172,7 @@ describe("SubagentTree", () => {
     )
     const lead = el.querySelector<HTMLElement>('[role="treeitem"]')!
     expect(lead.hasAttribute("aria-expanded")).toBe(false)
-    expect(lead.querySelector(".lucide-chevron-right")).toBeNull()
+    expect(lead.querySelector('[data-slot="subagent-tree-row"] > [data-slot="tree-item-indicator"]')).toBeNull()
     act(() => el.querySelector<HTMLElement>('[data-slot="subagent-tree-row"]')!.click())
     expect(onValueChange).toHaveBeenCalledWith("lead")
     expect(el.querySelectorAll('[role="treeitem"]')).toHaveLength(2)

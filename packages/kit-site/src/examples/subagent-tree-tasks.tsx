@@ -18,7 +18,7 @@ export function SubagentTreeTasks() {
   const [open, setOpen] = React.useState("research")
   return (
     <SubagentTree value={open} onValueChange={setOpen} className="w-full max-w-sm">
-      <SubagentTreeItem value="lead" status="running" branch={false}>
+      <SubagentTreeItem branch={false} value="lead" status="running">
         <SubagentTreeRow>
           <SubagentChipAvatar>
             <AgentAvatar id="agent_supervisor" size="sm" />
@@ -26,7 +26,7 @@ export function SubagentTreeTasks() {
           <SubagentChipName>Lead</SubagentChipName>
         </SubagentTreeRow>
         <TreeGroup open>
-          <SubagentTreeItem value="research" status="done">
+          <SubagentTreeItem branch={false} value="research" status="done">
             <SubagentTreeRow>
               <SubagentChipAvatar>
                 <AgentAvatar id="agent_researcher" size="sm" />
@@ -36,7 +36,7 @@ export function SubagentTreeTasks() {
               <SubagentTreeMeta>1m 4s</SubagentTreeMeta>
             </SubagentTreeRow>
           </SubagentTreeItem>
-          <SubagentTreeItem value="fix-1" status="running">
+          <SubagentTreeItem branch={false} value="fix-1" status="running">
             <SubagentTreeRow>
               <SubagentChipAvatar>
                 <AgentAvatar id="agent_coder" size="sm" />
@@ -45,7 +45,7 @@ export function SubagentTreeTasks() {
               <SubagentTreeMeta>42s</SubagentTreeMeta>
             </SubagentTreeRow>
           </SubagentTreeItem>
-          <SubagentTreeItem value="fix-2" status="waiting">
+          <SubagentTreeItem branch={false} value="fix-2" status="waiting">
             <SubagentTreeRow>
               <SubagentChipAvatar>
                 <AgentAvatar id="agent_coder" size="sm" />
