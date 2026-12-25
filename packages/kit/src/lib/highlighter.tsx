@@ -4,6 +4,8 @@ import * as React from "react"
 // shows its plain lines in the same monospace box, and the colours arrive without a layout shift.
 import type { GrammarState, HighlighterCore, ThemeRegistration } from "shiki/core"
 
+import { beginsWith } from "./begins-with"
+
 // Add the languages you need. Each one loads the first time it is used.
 const languages = {
   bash: () => import("shiki/langs/shellscript.mjs"),
@@ -250,7 +252,7 @@ const hashed: { code: string; h: number }[] = []
 const LONG_CODE = 2000
 
 function hashCode(s: string): string {
-  const at = s.length < LONG_CODE ? -1 : hashed.findIndex(({ code }) => s.startsWith(code))
+  const at = s.length < LONG_CODE ? -1 : hashed.findIndex(({ code }) => beginsWith(s, code))
   let h = hashed[at]?.h ?? 2166136261
   for (let i = hashed[at]?.code.length ?? 0; i < s.length; i++) {
     h ^= s.charCodeAt(i)
@@ -308,7 +310,7 @@ export function colouredStart(lang: string, code: string): ColouredCode | undefi
   let best: ColouredCode | undefined
   for (const entry of recent) {
     if (entry.lang !== lang || entry.code.length <= (best?.code.length ?? 0)) continue
-    if (code.startsWith(entry.code)) best = entry
+    if (beginsWith(code, entry.code)) best = entry
   }
   return best
 }
