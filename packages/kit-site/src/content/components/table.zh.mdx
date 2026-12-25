@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:12297ac3a066 */}
+{/* en: sha256:ac7298c252e8 */}
 
 
 <ComponentPreview
@@ -97,11 +97,29 @@ Table
 
 <ComponentPreview name="table-actions" />
 
+## 可打开的行 \{#rows-that-open\}
+
+把这一行的名称放进 `TableRowButton`。它盖住整行，按哪里都能打开，焦点环也围着整行。
+
+链接用 `render={<a href="…" />}`。行内其他能按或能悬停的东西加上 `relative`，让它在按钮上面。
+
+放在 [InsetGroup](/docs/components/inset-group) 里时，首列和末列会保持分组的内边距。
+
+<ComponentPreview name="table-open" />
+
 ## 数据表格 \{#data-table\}
 
 可以用 `<Table />` 组件搭建更复杂的数据表格。配合 [@tanstack/react-table](https://tanstack.com/table/latest)，就能做出带排序、筛选和分页的表格。
 
 更多内容见 [Data Table](/docs/components/data-table) 文档。
+
+### 拖动行 \{#row-dragging\}
+
+拖动一行时，在它将落到其旁边的 `TableRow` 上设置 `drop="before"` 或 `drop="after"`。提示线画在两行之间的分隔线上，各行不会移动。给正在拖动的那一行设置 `dragBy`，值是它跟随指针移动的像素距离，它会浮在其他行上方。
+
+### 选中的列 \{#chosen-column\}
+
+在某一列的 `TableHead` 和各个 `TableCell` 上设置 `data-state="selected"`，给选中的列加上底色。
 
 ### 滚动区域名称 \{#scroll-labels\}
 

@@ -33,6 +33,7 @@ import {
 import {
   ControlIcon,
   LineIcon,
+  leaveRunningPages,
   S,
   projectDisplayName,
   useOpenCreateProject,
@@ -99,7 +100,9 @@ export const ProjectSwitcher = memo(function ProjectSwitcher({ modes }: { modes?
           <DropdownMenuLabel>{S.project.switcher}</DropdownMenuLabel>
           <DropdownMenuRadioGroup
             value={currentProject?.projectId ?? ""}
-            onValueChange={(projectId: string) => setCurrentProjectId(projectId)}
+            onValueChange={(projectId: string) =>
+              void leaveRunningPages(() => setCurrentProjectId(projectId), projectId)
+            }
           >
             {projects.map((p) => (
               <DropdownMenuRadioItem key={p.projectId} value={p.projectId} closeOnClick>

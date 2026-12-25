@@ -5,41 +5,35 @@
  * The reader's own stays in the account while another shows, until they remove it. Each gesture
  * applies at once; a write the browser refuses keeps what was there and says so under the pictures.
  */
+import { useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import {
-  useId,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type KeyboardEvent,
-  type ReactNode,
-} from "react";
-import {
+  AlignmentPicker,
   Button,
+  FieldError,
   FileUpload,
   FileUploadTrigger,
-  RadioGroup,
-  RadioGroupItem,
+  PictureChoice,
+  PictureChoiceAdd,
+  PictureChoiceLabel,
+  PictureChoiceMedia,
+  PictureChoices,
   Segmented,
   SegmentedItem,
   Slider,
-  cn,
 } from "@prismshadow/penguin-kit";
 import {
   S,
   BACKGROUND_MODES,
-  BACKGROUND_POSITIONS,
   BUILTIN_BACKGROUNDS,
   builtinBackgroundUrl,
   useBackground,
   type BackgroundPicture,
-  type BackgroundPosition,
 } from "@prismshadow/penguin-web/internal";
 import {
   BACKGROUND_FILE_TYPES,
   BACKGROUND_MAX_BYTES,
   backgroundImageFromFile,
 } from "./lib/background-image";
-import { PictureChoice, PictureChoices, PlusTile } from "./picture-choice";
 import { SettingsBlock, SettingsCard, SettingsRow, sentences } from "./settings-kit";
 import { BlendIcon, CrosshairIcon, ExpandIcon } from "kubai-icons-react/line";
 import { BanIcon } from "lucide-react";
@@ -151,40 +145,46 @@ export function BackgroundControls({
             ref={tiles}
             className="grid grid-cols-[repeat(auto-fill,minmax(min(5.5rem,40%),1fr))] gap-3"
           >
-            <PictureChoices<BackgroundPicture>
+            <PictureChoices
               value={next ?? shown}
-              onChange={(picture) => void show(picture)}
-              labelledBy={ids.title}
-              describedBy={ids.info}
+              onValueChange={(picture) => void show(picture)}
+              aria-labelledby={ids.title}
+              aria-describedby={ids.info}
               className="contents"
             >
-              <PictureChoice value="none" name={words.none} className={cn(TILE, "bg-background")}>
-                <BanIcon className="absolute inset-0 m-auto size-5 text-muted-foreground" />
+              <PictureChoice value="none">
+                <PictureChoiceMedia className={TILE}>
+                  <BanIcon className="absolute inset-0 m-auto size-5 text-muted-foreground" />
+                </PictureChoiceMedia>
+                <PictureChoiceLabel>{words.none}</PictureChoiceLabel>
               </PictureChoice>
               {BUILTIN_BACKGROUNDS.map((name) => (
-                <PictureChoice key={name} value={name} name={words.builtin[name]} className={TILE}>
-                  <img
-                    src={builtinBackgroundUrl(name, "small")}
-                    alt=""
-                    className="size-full object-cover"
-                  />
+                <PictureChoice key={name} value={name}>
+                  <PictureChoiceMedia className={TILE}>
+                    <img
+                      src={builtinBackgroundUrl(name, "small")}
+                      alt=""
+                      className="size-full object-cover"
+                    />
+                  </PictureChoiceMedia>
+                  <PictureChoiceLabel>{words.builtin[name]}</PictureChoiceLabel>
                 </PictureChoice>
               ))}
               {own !== null && (
-                <PictureChoice value="own" name={words.own} className={TILE}>
-                  <img src={own} alt="" className="size-full object-cover" />
+                <PictureChoice value="own">
+                  <PictureChoiceMedia className={TILE}>
+                    <img src={own} alt="" className="size-full object-cover" />
+                  </PictureChoiceMedia>
+                  <PictureChoiceLabel>{words.own}</PictureChoiceLabel>
                 </PictureChoice>
               )}
             </PictureChoices>
-            <FileUploadTrigger render={<PlusTile picture={TILE} busy={busy} />}>
+            <FileUploadTrigger render={<PictureChoiceAdd busy={busy} />}>
+              <PictureChoiceMedia className={TILE} />
               {busy ? words.loading : own === null ? words.choose : words.replace}
             </FileUploadTrigger>
           </div>
-          {error !== null && (
-            <p role="alert" className="pt-3 text-sm text-destructive">
-              {error}
-            </p>
-          )}
+          <FieldError className="pt-3">{error}</FieldError>
           <div className="flex flex-wrap items-center justify-between gap-x-3 pt-3">
             <p id={ids.info} className="min-w-0 text-xs text-pretty text-muted-foreground">
               {sentences(words.info, words.formats)}
@@ -266,9 +266,11 @@ export function BackgroundControls({
             labelId="background-position"
             status={words.positions[settings.position]}
           >
-            <Places
+            <AlignmentPicker
+              aria-labelledby="background-position"
               value={settings.position}
-              onChange={(position) => commit(() => setSettings({ ...settings, position }))}
+              onValueChange={(position) => commit(() => setSettings({ ...settings, position }))}
+              getLabel={(position) => words.positions[position]}
             />
           </SettingsRow>
         )}
@@ -278,52 +280,3 @@ export function BackgroundControls({
 }
 
 const TILE = "aspect-[8/5] h-auto";
-
-/** Where the picture lies: nine points in the window's own arrangement. Up and down go by a row. */
-function Places({
-  value,
-  onChange,
-}: {
-  value: BackgroundPosition;
-  onChange: (next: BackgroundPosition) => void;
-}) {
-  const box = useRef<HTMLDivElement>(null);
-  const byRow = (event: KeyboardEvent) => {
-    const rows = event.key === "ArrowDown" ? 1 : event.key === "ArrowUp" ? -1 : 0;
-    if (rows === 0) return;
-    event.preventDefault();
-    event.stopPropagation();
-    const at = BACKGROUND_POSITIONS.indexOf(value) + rows * 3;
-    const to = BACKGROUND_POSITIONS[at];
-    if (to === undefined) return;
-    onChange(to);
-    box.current?.querySelectorAll<HTMLElement>("[role=radio]")[at]?.focus();
-  };
-  return (
-    <div ref={box} onKeyDownCapture={byRow} className="rounded-lg bg-muted p-1">
-      <RadioGroup
-        aria-labelledby="background-position"
-        value={value}
-        onValueChange={(next) => onChange(next as BackgroundPosition)}
-        className="grid grid-cols-[repeat(3,2rem)] gap-0"
-      >
-        {BACKGROUND_POSITIONS.map((position) => (
-          <label
-            key={position}
-            className="group/place relative flex h-6 items-center justify-center pointer-coarse:h-8"
-          >
-            <RadioGroupItem
-              value={position}
-              aria-label={S.settings.background.positions[position]}
-              className="absolute inset-0 aspect-auto size-full rounded-md opacity-0 after:hidden"
-            />
-            <span
-              aria-hidden
-              className="size-1.5 rounded-full bg-muted-foreground outline-ring group-hover/place:bg-foreground peer-focus-visible:outline-2 peer-focus-visible:outline-offset-4 peer-data-checked:size-3 peer-data-checked:bg-primary"
-            />
-          </label>
-        ))}
-      </RadioGroup>
-    </div>
-  );
-}

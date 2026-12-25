@@ -15,15 +15,19 @@
  * - Given a thread with nothing to do for a while, then it ends, and the next job gets another.
  * - Given a workbench without output of this server, when asked to, then a thread is got ready for
  *   it and the build uses that one; given output that is kept, or no thread, then nothing starts.
+ * - Given a page made of the kit, when hints are asked for behind a build, then the build is answered
+ *   first and the thread finds what is found here.
  */
 import { spawn } from "node:child_process";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { compilerIdentity } from "@prismshadow/penguin-library-http/typescript";
 import { buildWorkbenchCompiler } from "../../../scripts/workbench-compiler.mjs";
 import { buildRecordsDir, WorkbenchBuilds, type BuildsHost } from "../src/builds.js";
 import { COMPILE_WORKER_FILE, CompilerThread, type ThreadJob } from "../src/compiler-thread.js";
+import { findHints } from "../src/page-hints.js";
 import { readFolderSource } from "../src/store.js";
 import { agentWith, hostFor, index } from "./builds-fixture.js";
 
@@ -60,6 +64,44 @@ describe("the compile thread", { timeout: 120_000 }, () => {
     );
   };
 
+  it("finds a page's hints behind the build that was asked for first", async () => {
+    const page =
+      'import { Card } from "@prismshadow/penguin-kit";\nexport const App = () => <Card><button>Save</button></Card>;\n';
+    const job = { pages: [{ path: "ui/app.tsx", text: page }], components: ["Button", "Card"] };
+    const at = await agentWith(index("first"), made);
+    const host = hostFor(at.root, {});
+    const { folder, source } = (await readFolderSource(at.dir, "desk"))!;
+    const thread = new CompilerThread(worker(), () => ({
+      compiler: compilerIdentity(null).file,
+      platform: host.platform(),
+      keys: host.keys,
+    }));
+    const order: string[] = [];
+    try {
+      const built = thread
+        .run({
+          folder,
+          source: new Map(source.map((file) => [file.rel, file.body])),
+          questions: [],
+          nodeTypes: null,
+          web: host.web(),
+          now: host.now(),
+        })
+        .then(
+          () => order.push("built"),
+          (err: Error) => order.push(err.message),
+        );
+      const hints = await thread.hints(job);
+      order.push("hints");
+      await built;
+      expect(order).toEqual(["built", "hints"]);
+      expect(hints).toEqual(findHints(job));
+      expect(hints[0]).toMatch(/^1\. ui\/app\.tsx:2: <button> made by hand\./);
+    } finally {
+      thread.close();
+    }
+  });
+
   it("gives what compiling here gives, mistakes included", async () => {
     const sources = [
       index("whole"),
@@ -90,12 +132,15 @@ describe("the compile thread", { timeout: 120_000 }, () => {
     const { build } = await bench(index("busy"), { thread: worker });
     let turns = 0;
     const other = setInterval(() => turns++, 1);
-    const before = performance.eventLoopUtilization();
+    const [here, all] = [process.threadCpuUsage(), process.cpuUsage()];
     await build();
-    const { active, idle } = performance.eventLoopUtilization(before);
+    const spent = (used: NodeJS.CpuUsage) => used.user + used.system;
+    // Processor time: on a busy machine the event loop counts the wait for its turn as work.
+    const own = spent(process.threadCpuUsage(here));
+    const together = spent(process.cpuUsage(all));
     clearInterval(other);
     expect(turns).toBeGreaterThan(5);
-    expect(idle).toBeGreaterThan(active);
+    expect(own).toBeLessThan(together / 2);
   });
 
   it("ends a compile with the server, and keeps nothing of it", async () => {
@@ -367,6 +412,48 @@ else process.send(up);
     expect(hangs).toMatch(/^compiling took longer than .* and was stopped; reload to try again$/);
     expect([b, c]).toMatchObject([{ name: "b" }, { name: "c" }]);
     expect(order).toEqual(["hangs", "b", "c"]);
+  });
+
+  it("still gets the compiler ready after looking for hints", async () => {
+    const file = path.join(dir, "orders.mjs");
+    const seen = path.join(dir, "orders");
+    await fs.writeFile(
+      file,
+      `import { appendFileSync } from "node:fs";
+import { parentPort } from "node:worker_threads";
+const answer = (message) => (parentPort ? parentPort.postMessage(message) : process.send(message));
+answer({ ready: true });
+(parentPort ?? process).on("message", (order) => {
+  if ("nodeTypes" in order) appendFileSync(${JSON.stringify(seen)}, "ready ");
+  if ("hints" in order) answer({ id: order.id, output: [] });
+});
+`,
+    );
+    const thread = new CompilerThread(file, () => ({}) as never, { apart });
+    threads.push(thread);
+    expect(await thread.hints({ pages: [], components: [] })).toEqual([]);
+    thread.warm(null);
+    await expect
+      .poll(() => fs.readFile(seen, "utf8").catch(() => ""), { timeout: 30_000 })
+      .toBe("ready ");
+  });
+
+  it("gives up looking for hints in words of its own", async () => {
+    const file = path.join(dir, "silent.mjs");
+    await fs.writeFile(
+      file,
+      `import { parentPort } from "node:worker_threads";
+const up = { ready: true };
+if (parentPort) parentPort.postMessage(up);
+else process.send(up);
+(parentPort ?? process).on("message", () => undefined);
+`,
+    );
+    const thread = new CompilerThread(file, () => ({}) as never, { apart, limitMs: 3_000 });
+    threads.push(thread);
+    await expect(thread.hints({ pages: [], components: [] })).rejects.toThrow(
+      "looking for them took longer than 3 seconds",
+    );
   });
 
   it("is got ready ahead, and ends when nothing comes", async () => {

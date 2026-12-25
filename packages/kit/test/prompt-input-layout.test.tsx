@@ -328,3 +328,32 @@ describe("the details under the box", () => {
     expect(laidOut).toHaveBeenCalledTimes(2)
   })
 })
+
+describe("a message that was not sent", () => {
+  async function submit(answer: void | boolean | Promise<void | boolean>) {
+    show(
+      <PromptInput
+        defaultFiles={[new File(["x"], "tide-table.txt", { type: "text/plain" })]}
+        onSubmit={() => answer}
+      >
+        <Staged />
+        <PromptInputBody>
+          <PromptInputTextarea defaultValue="Add the tide table" />
+        </PromptInputBody>
+      </PromptInput>
+    )
+    await act(async () => form().requestSubmit())
+    return { text: text().value, staged: host!.querySelector("output")!.textContent }
+  }
+  function Staged() {
+    return <output>{usePromptInput().files.length}</output>
+  }
+
+  it.each([[false], [Promise.resolve(false)]])("keeps its text and its files", async (answer) => {
+    expect(await submit(answer)).toEqual({ text: "Add the tide table", staged: "1" })
+  })
+
+  it.each([[undefined], [true], [Promise.resolve()]])("goes when it was sent", async (answer) => {
+    expect(await submit(answer)).toEqual({ text: "", staged: "0" })
+  })
+})

@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:4eba339e01c9 */}
+{/* en: sha256:675b3d41f31e */}
 
 
 <ComponentPreview name="stat-demo" />
@@ -54,7 +54,7 @@ StatGroup
 
 `StatGroup` 尽量多放几列，每列至少 12rem 宽。设置 `--stat-min` 可以修改这个宽度。
 
-设了 `columns` 后，各个 Stat 平分这一行：最多这么多等宽的列，某一列会窄于 `--stat-min`（这时为 9rem）时就减少列数。这样四个方块在手机上排成 2 乘 2 的网格。
+设了 `columns` 后，各个 Stat 平分这一行：最多这么多等宽的列，某一列会窄于 `--stat-min`（这时为 9rem）时就减少列数。这样四个方块在手机上排成 2 乘 2 的网格，六个则每行两个。
 
 间距是 `--stat-gap`，默认 16px。要改间距就设这个变量，不要用 `gap-*` class，列宽才会跟着变。
 
@@ -73,6 +73,8 @@ StatGroup
 ## 大号 \{#large\}
 
 `size="lg"` 用在页面要回答的那一个数字上，例如近 7 天花了多少钱。一个页面只用一次。和什么相比，可以用 `StatUnit` 写在数字后面。
+
+这里的 `StatAction` 可以放切换页面内容的分段控件：它和标签在同一行，Stat 窄于 31rem 时移到文字下面。标签只用两三个词，两者才放得下。
 
 <ComponentPreview name="stat-large" />
 
@@ -123,7 +125,7 @@ StatGroup
 
 ### StatAction
 
-Stat 右上角的徽标或按钮。
+Stat 右上角的徽标或按钮。`size="lg"` 时可以放页面的分段控件。
 
 ### StatDescription
 

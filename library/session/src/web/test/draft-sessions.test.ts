@@ -5,8 +5,8 @@
  * - Parking moves a typed active draft into the list, leaving only the model carry-over in
  *   the active slot; an untyped draft parks nothing, and an AI-composed prompt is dropped
  *   rather than parked. The newest parked draft sorts first.
- * - An entry updates in place, and one that is gone is listed again for words alone; removing is
- *   idempotent and the stored key goes with the last entry.
+ * - An entry updates in place (unknown ids change nothing); removing is idempotent and the
+ *   stored key goes with the last entry.
  * - Corrupted storage reads as an empty list, malformed entries dropped field by field.
  * - A parked draft is titled by its first non-empty line, trimmed and capped.
  */
@@ -96,7 +96,7 @@ describe("parkActiveDraft", () => {
 });
 
 describe("saveDraftSession / removeDraftSession", () => {
-  it("updates an entry's content in place, and lists words again whose entry is gone", () => {
+  it("updates an entry's content in place and is a no-op for unknown ids", () => {
     const s = memoryStorage();
     saveDraft(draftKey("u-save", "proj"), { text: "v1" }, s);
     const id = parkActiveDraft("u-save", "proj", s)!;
@@ -105,12 +105,9 @@ describe("saveDraftSession / removeDraftSession", () => {
     const entry = getDraftSession("u-save", "proj", id, s)!;
     expect(entry.draft.text).toBe("v2 edited");
     expect(entry.savedAt).toBe(savedAt); // edits don't reorder the list
-    // Sent or deleted elsewhere: what its box holds beyond that nobody took away.
-    const gone = () => getDraftSession("u-save", "proj", "draft-deadbeef", s)?.draft.text;
-    saveDraftSession("u-save", "proj", "draft-deadbeef", { text: "" }, s);
-    expect(gone()).toBeUndefined();
-    saveDraftSession("u-save", "proj", "draft-deadbeef", { text: "typed since" }, s);
-    expect(gone()).toBe("typed since");
+    // Unknown id (deleted elsewhere): nothing is created.
+    saveDraftSession("u-save", "proj", "draft-deadbeef", { text: "ghost" }, s);
+    expect(getDraftSession("u-save", "proj", "draft-deadbeef", s)).toBeNull();
   });
 
   it("removes entries idempotently and clears the storage key when the list empties", () => {

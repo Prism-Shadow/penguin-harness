@@ -108,8 +108,7 @@ export async function watchSocket(page, { forwardPath } = {}) {
         const call = {
           id: frame.id,
           method: frame.call.method,
-          // A message says after the "?" which draft it leaves; the specs ask for the path.
-          path: frame.call.path.replace(/\?draft=.*/, ""),
+          path: frame.call.path,
           body: frame.call.body,
         };
         if (frame.call.headers?.accept === "text/event-stream") {

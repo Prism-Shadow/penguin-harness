@@ -623,11 +623,14 @@ test("a page runs to the window's bottom, with one hairline under the bar at res
   const frame = page.locator(".pk-page-frame:visible");
   await expect(frame.locator("button").first()).toBeVisible();
   await page.waitForTimeout(600);
-  // Long enough to scroll, whatever the page holds here.
+  // As long at every width, so the case measures the window and not the page: beside the sidebar a
+  // row of the page's own may take one line more.
   await frame.evaluate((el) => {
+    const content = el.firstElementChild;
+    for (const own of content.children) own.style.display = "none";
     const more = document.createElement("div");
-    more.style.height = "900px";
-    el.firstElementChild.append(more);
+    more.style.height = "1800px";
+    content.append(more);
   });
   const row = await page.evaluate(() => window.__fold.sample().contentTop);
   /** Whether the line's pixel differs from the one over it, at the window's start and end. */

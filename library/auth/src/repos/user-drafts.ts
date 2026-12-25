@@ -1,106 +1,91 @@
 /**
- * The user_drafts, user_parked_drafts and user_draft_states tables: each user's unsent drafts, by
- * key. What a key may be, who may write over what and how many are kept is the workspace domain's
- * (account-drafts.ts); this only stores the rows, one user's at a time, and forgets them with their
- * Session, Project or Agent.
+ * user_drafts table repo: each user's unsent drafts, by key. What a key may be and how large a
+ * draft may grow is services/user-drafts.ts; this only stores, bounds and forgets rows.
  */
 import { Component, Use } from "@prismshadow/penguin-core/kernel";
 import type { Db } from "@prismshadow/penguin-library-db";
-import type { DraftRows, DraftStateRow, DraftTable, UserDraftsStore } from "../account-data.js";
+import type { DraftWrite, StoredDraft, UserDraftsStore } from "../account-data.js";
 
-const TABLES: Record<DraftTable, string> = {
-  drafts: "user_drafts",
-  parked: "user_parked_drafts",
-};
-
-const STATE = "chain, number, mark, words, over, tries_json AS triesJson";
+/**
+ * What another version of this table kept in the row of an emptied draft: JSON's own null. No draft
+ * is written as that, so such a row is none, and goes with the account's next write.
+ */
+const EMPTIED = "null";
 
 @Component()
 export class UserDraftsRepo implements UserDraftsStore {
   @Use() private readonly db!: Db;
 
-  change<T>(userId: string, work: (rows: DraftRows) => T): T {
+  list(userId: string): StoredDraft[] {
+    const rows = this.db
+      .prepare(
+        `SELECT draft_key, value_json FROM user_drafts
+         WHERE user_id = ? AND value_json <> ? ORDER BY draft_key`,
+      )
+      .all(userId, EMPTIED) as { draft_key: string; value_json: string }[];
+    return rows.map((r) => ({ key: r.draft_key, valueJson: r.value_json }));
+  }
+
+  apply(
+    userId: string,
+    writes: readonly DraftWrite[],
+    bounds: { maxCount: number; maxChars: number },
+  ): void {
+    const now = new Date().toISOString();
     this.db.exec("BEGIN IMMEDIATE");
     try {
-      const result = work(this.rowsOf(userId));
+      // First, so that they never cost a draft its place in evict.
+      this.db
+        .prepare("DELETE FROM user_drafts WHERE user_id = ? AND value_json = ?")
+        .run(userId, EMPTIED);
+      const upsert = this.db.prepare(
+        `INSERT INTO user_drafts (user_id, draft_key, session_id, project_id, value_json, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?)
+         ON CONFLICT(user_id, draft_key) DO UPDATE SET
+           session_id = excluded.session_id,
+           project_id = excluded.project_id,
+           value_json = excluded.value_json,
+           updated_at = excluded.updated_at`,
+      );
+      const remove = this.db.prepare("DELETE FROM user_drafts WHERE user_id = ? AND draft_key = ?");
+      for (const w of writes) {
+        if (w.valueJson === null) remove.run(userId, w.key);
+        else upsert.run(userId, w.key, w.sessionId, w.projectId, w.valueJson, now);
+      }
+      this.evict(userId, new Set(writes.map((w) => w.key)), bounds);
       this.db.exec("COMMIT");
-      return result;
     } catch (err) {
       this.db.exec("ROLLBACK");
       throw err;
     }
   }
 
-  private rowsOf(userId: string): DraftRows {
-    const { db } = this;
-    const now = new Date().toISOString();
-    return {
-      get: (table, key) => {
-        const row = db
-          .prepare(`SELECT value_json FROM ${TABLES[table]} WHERE user_id = ? AND draft_key = ?`)
-          .get(userId, key) as { value_json: string } | undefined;
-        return row?.value_json ?? null;
-      },
-      list: (table, prefix = "") =>
-        db
-          .prepare(
-            `SELECT draft_key AS key, value_json AS valueJson FROM ${TABLES[table]}
-             WHERE user_id = ? AND substr(draft_key, 1, ?) = ? ORDER BY draft_key`,
-          )
-          .all(userId, prefix.length, prefix) as { key: string; valueJson: string }[],
-      sizes: () =>
-        db
-          .prepare(
-            `SELECT 'drafts' AS "table", draft_key AS key, LENGTH(value_json) AS chars, updated_at
-             FROM user_drafts WHERE user_id = ?1
-             UNION ALL
-             SELECT 'parked', draft_key, LENGTH(value_json), updated_at
-             FROM user_parked_drafts WHERE user_id = ?1
-             ORDER BY updated_at ASC, key ASC`,
-          )
-          .all(userId) as { table: DraftTable; key: string; chars: number }[],
-      put: (table, key, { sessionId, projectId }, valueJson) => {
-        db.prepare(
-          `INSERT INTO ${TABLES[table]} (user_id, draft_key, session_id, project_id, value_json, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?)
-           ON CONFLICT(user_id, draft_key) DO UPDATE SET
-             session_id = excluded.session_id,
-             project_id = excluded.project_id,
-             value_json = excluded.value_json,
-             updated_at = excluded.updated_at`,
-        ).run(userId, key, sessionId, projectId, valueJson, now);
-      },
-      remove: (table, key) => {
-        db.prepare(`DELETE FROM ${TABLES[table]} WHERE user_id = ? AND draft_key = ?`).run(
-          userId,
-          key,
-        );
-      },
-      state: (key) =>
-        (db
-          .prepare(`SELECT ${STATE} FROM user_draft_states WHERE user_id = ? AND draft_key = ?`)
-          .get(userId, key) as DraftStateRow | undefined) ?? null,
-      states: () =>
-        db
-          .prepare(
-            `SELECT draft_key AS key, ${STATE} FROM user_draft_states
-             WHERE user_id = ? ORDER BY updated_at DESC, draft_key`,
-          )
-          .all(userId) as unknown as (DraftStateRow & { key: string })[],
-      putState: (key, { chain, number, mark, words, over, triesJson }) => {
-        db.prepare(
-          `INSERT OR REPLACE INTO user_draft_states
-             (user_id, draft_key, chain, number, mark, words, over, tries_json, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        ).run(userId, key, chain, number, mark, words, over, triesJson, now);
-      },
-      removeState: (key) => {
-        db.prepare("DELETE FROM user_draft_states WHERE user_id = ? AND draft_key = ?").run(
-          userId,
-          key,
-        );
-      },
-    };
+  /**
+   * Drops the least recently written drafts until the user is within both bounds. The drafts
+   * this write just touched are never dropped: what a browser has just saved must be there when
+   * it reads back.
+   */
+  private evict(
+    userId: string,
+    keep: ReadonlySet<string>,
+    bounds: { maxCount: number; maxChars: number },
+  ): void {
+    const rows = this.db
+      .prepare(
+        `SELECT draft_key, LENGTH(value_json) AS chars FROM user_drafts
+         WHERE user_id = ? ORDER BY updated_at ASC, draft_key ASC`,
+      )
+      .all(userId) as { draft_key: string; chars: number }[];
+    let count = rows.length;
+    let chars = rows.reduce((sum, r) => sum + r.chars, 0);
+    const remove = this.db.prepare("DELETE FROM user_drafts WHERE user_id = ? AND draft_key = ?");
+    for (const row of rows) {
+      if (count <= bounds.maxCount && chars <= bounds.maxChars) return;
+      if (keep.has(row.draft_key)) continue;
+      remove.run(userId, row.draft_key);
+      count -= 1;
+      chars -= row.chars;
+    }
   }
 
   deleteBySession(sessionId: string): void {
@@ -116,7 +101,6 @@ export class UserDraftsRepo implements UserDraftsStore {
            OR session_id IN (SELECT session_id FROM sessions WHERE project_id = ?)`,
       )
       .run(projectId, projectId);
-    this.db.prepare("DELETE FROM user_parked_drafts WHERE project_id = ?").run(projectId);
   }
 
   deleteByAgent(projectId: string, agentId: string): void {

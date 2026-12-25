@@ -10,11 +10,17 @@ const REMOVE = "backspace"
  * AZERTY get the letter printed on the key), else the key's place on the board (so it holds with a
  * Chinese input method on, or on a Cyrillic layout).
  */
-function pressedKey(event: React.KeyboardEvent) {
+function pressedKey(event: { key: string; code: string }) {
   const key = event.key.toLowerCase()
   if (/^[a-z0-9]$/.test(key)) return key
   if (key === "delete") return REMOVE
   return /^Key[A-Z]$/.test(event.code) ? event.code.slice(3).toLowerCase() : key
+}
+
+/** The entry of `menu` that a press runs by its `hotkey`. */
+function entryOf(menu: Element, event: { key: string; code: string }) {
+  const key = pressedKey(event)
+  return [...menu.querySelectorAll<HTMLElement>("[data-hotkey]")].find((entry) => entry.dataset.hotkey === key)
 }
 
 // A menu's `onKeyDownCapture`: a press of an entry's `hotkey` runs that entry, before Base UI's
@@ -26,10 +32,7 @@ function runMenuHotkey(event: React.KeyboardEvent<HTMLElement>) {
   const target = event.target as HTMLElement
   if (event.metaKey || event.ctrlKey || event.altKey) return
   if (!menu.contains(target) || target.closest("input, textarea, [contenteditable]")) return
-  const key = pressedKey(event)
-  const item = [...menu.querySelectorAll<HTMLElement>("[data-hotkey]")].find(
-    (entry) => entry.dataset.hotkey === key
-  )
+  const item = entryOf(menu, event)
   if (!item) return
   event.preventDefault()
   event.stopPropagation()
@@ -68,4 +71,4 @@ function MenuHotkey({ hotkey, className }: { hotkey: string; className: string }
   )
 }
 
-export { MenuHotkey, hotkeyProps, runMenuHotkey }
+export { MenuHotkey, entryOf, hotkeyProps, runMenuHotkey }
