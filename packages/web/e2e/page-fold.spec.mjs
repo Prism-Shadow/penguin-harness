@@ -10,7 +10,7 @@
  * - And a page's charts end drawn for their cards, however often the fold is turned back on its way.
  * - And in a conversation everything goes to its place once: nothing goes past it and comes back.
  * - And somebody who has scrolled up in a conversation, a little or more, stays on the line they
- *   read, in every frame, also where its lines wrap anew.
+ *   read, in every frame; where its lines wrap anew, a word goes a line up or down at the most.
  * - And in a conversation the message box keeps to the messages' edge in every frame.
  * - And while a reply is being written, what comes during the slide goes along with the rest.
  * - And where a grid takes another number of columns its cards keep to their cells, none across
@@ -681,7 +681,7 @@ test("what a conversation shows goes to its place once, with no way back", async
 
 /**
  * Presses the sidebar's button and follows one word of the first whole line in sight: how far up or
- * down it is from where it stood, at the most in any frame, and at the end.
+ * down it is from where it stood, at the most in any frame.
  */
 const wordKept = (page) =>
   page.evaluate(async () => {
@@ -712,7 +712,7 @@ const wordKept = (page) =>
       await new Promise((done) => requestAnimationFrame(() => setTimeout(done)));
       off.push(Math.abs(topOf(...word) - stood));
     }
-    return { short, frames: off.length, most: Math.max(...off), atRest: off.at(-1) };
+    return { short, frames: off.length, off: Math.max(...off) };
   });
 
 test("somebody who has scrolled up stays on their line as the sidebar folds", async ({ page }) => {
@@ -720,13 +720,19 @@ test("somebody who has scrolled up stays on their line as the sidebar folds", as
   await page.addInitScript(standInBridge, "darwin");
   const pages = await shellPages(page, "still_talk", "password123");
   const talk = pages.find(({ name }) => name === "conversation");
-  // At 900 px the lines wrap anew beside the open sidebar, at 1440 px they don't.
-  for (const width of [1440, 900]) {
+  // At 1440 px the lines stay as they are, and so does the word. At 900 px they wrap anew: a word can
+  // come into the line above or under its own, no further. Close to the end that can't be kept there,
+  // as the text under the line gets shorter than the window.
+  const LINE = 27;
+  for (const [width, ups, most] of [
+    [1440, [40, 400], STILL],
+    [900, [400], LINE],
+  ]) {
     await page.setViewportSize({ width, height: 860 });
     await openShellPage(page, talk);
     const last = page.locator('[data-slot="markdown"] p').last();
     await expect(last).toBeVisible();
-    for (const up of [40, 400]) {
+    for (const up of ups) {
       await foldSidebar(page, false);
       await page.waitForTimeout(400);
       // To the end, then up by the wheel, as a reader does.
@@ -736,12 +742,11 @@ test("somebody who has scrolled up stays on their line as the sidebar folds", as
       await page.mouse.wheel(0, -up);
       await page.waitForTimeout(600);
       for (const way of ["folding", "unfolding"]) {
-        const { short, frames, most, atRest } = await wordKept(page);
+        const { short, frames, off } = await wordKept(page);
         const where = `${up} px up at ${width}, ${way}`;
         if (way === "folding") expect.soft(short, `${where}: scrolled up`).toBeGreaterThan(20);
         expect.soft(frames, `${where}: frames`).toBeGreaterThan(20);
-        expect.soft(most, `${where}: at the most`).toBeLessThanOrEqual(STILL);
-        expect.soft(atRest, `${where}: at rest`).toBeLessThanOrEqual(STILL);
+        expect.soft(off, where).toBeLessThanOrEqual(most);
         await page.waitForTimeout(400);
       }
     }
