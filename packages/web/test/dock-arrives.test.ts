@@ -20,7 +20,11 @@ const arriving = [...css.matchAll(/@starting-style\s*\{\s*([^{]+?)\s*\{/g)]
 it("finds the header of a dock that appears, and of no other", async () => {
   expect(arriving).toHaveLength(1);
   const dock = (appear: boolean) =>
-    h("div", { className: "ui-shell" }, h(Dock, { side: "right", open: true, appear }, h(DockHeader)));
+    h(
+      "div",
+      { className: "ui-shell" },
+      h(Dock, { side: "right", open: true, appear }, h(DockHeader)),
+    );
   await mount(dock(true));
   expect(document.querySelectorAll(arriving[0]!)).toHaveLength(1);
   await unmountAll();
