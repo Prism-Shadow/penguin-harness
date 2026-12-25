@@ -320,7 +320,12 @@ function ModelTableRow({
                     </span>
                   ))}
                 </div>
-                <span className={cn("text-xs text-muted-foreground tabular-nums", NARROW)}>
+                <span
+                  className={cn(
+                    "shrink-0 text-xs whitespace-nowrap text-muted-foreground tabular-nums",
+                    NARROW,
+                  )}
+                >
                   {context}
                 </span>
               </div>

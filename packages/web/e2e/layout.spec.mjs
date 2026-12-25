@@ -130,6 +130,11 @@ test("layout: en draft + context gauge + mobile models", async ({ page }) => {
           contextWindow: 200000,
           pricing: { cacheRead: 1, cacheWrite: 5, output: 10 },
         },
+        {
+          provider: "custom",
+          modelId: "house-model-with-a-long-id-that-nobody-shortened-20261201",
+          contextWindow: 200000,
+        },
         { provider: "openai", modelId: "gpt-5.5", apiKey: "sk-mock2" },
         { provider: "google", modelId: "gemini-3.1-pro-preview" },
       ],
@@ -267,6 +272,16 @@ test("layout: en draft + context gauge + mobile models", async ({ page }) => {
     .getByRole("button", { name: "claude-4-8", exact: true });
   await expect(model).toBeVisible();
   await fits("a provider's models");
+  // Beside an id that takes two lines, the context keeps to one: it shrank and broke in "200" and "K".
+  const context = page
+    .locator('[data-model="custom/house-model-with-a-long-id-that-nobody-shortened-20261201"]')
+    .getByText("200K", { exact: true })
+    .filter({ visible: true });
+  const short = page
+    .locator('[data-model="custom/claude-4-8"]')
+    .getByText("200K", { exact: true })
+    .filter({ visible: true });
+  expect((await context.boundingBox()).height).toBe((await short.boundingBox()).height);
 
   // --- Model dialog: no field may invite the browser's saved login. The dialog's fields are
   // unowned (no <form>), so the browser groups them with the rest of the page and picks a
