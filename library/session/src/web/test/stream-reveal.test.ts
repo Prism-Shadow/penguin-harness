@@ -17,7 +17,7 @@ import {
   nextStreamStyle,
   readStreamStyle,
 } from "../chat/stream/stream-style";
-import type { StreamReveal } from "@prismshadow/penguin-kit";
+import type { StreamReveal } from "@prismshadow/penguin-kit/themes";
 import {
   LeftMidway,
   MAX_ARRIVALS,
