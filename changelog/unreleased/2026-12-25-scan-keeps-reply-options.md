@@ -3,6 +3,7 @@
 - **Date:** 2026-12-25
 - **Type:** fix
 - **Scope:** `messaging`, `web`
+- **PR:** [#2493](https://github.com/Prism-Shadow/penguin-harness/pull/2493)
 
 [中文](2026-12-25-scan-keeps-reply-options.zh.md)
 
