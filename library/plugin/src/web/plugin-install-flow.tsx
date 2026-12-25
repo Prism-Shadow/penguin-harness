@@ -114,22 +114,22 @@ export function InstallFailureNote({
         </span>
       </span>
       {onOpenSources !== undefined && (
-        <Button variant="link" size="sm" className="h-auto px-0" onClick={onOpenSources}>
+        <Button variant="link" size="sm" onClick={onOpenSources}>
           {words.sourcesSettings}
         </Button>
       )}
       {onConfigureWithAi !== undefined && (
-        <Button variant="link" size="sm" className="h-auto px-0" onClick={onConfigureWithAi}>
+        <Button variant="link" size="sm" onClick={onConfigureWithAi}>
           {words.configureWithAi}
         </Button>
       )}
       {onImportFile !== undefined && (
-        <Button variant="link" size="sm" className="h-auto px-0" onClick={onImportFile}>
+        <Button variant="link" size="sm" onClick={onImportFile}>
           {words.importFromFile}
         </Button>
       )}
       {onDismiss !== undefined && (
-        <Button variant="link" size="sm" className="h-auto px-0" onClick={onDismiss}>
+        <Button variant="link" size="sm" onClick={onDismiss}>
           {words.dismiss}
         </Button>
       )}

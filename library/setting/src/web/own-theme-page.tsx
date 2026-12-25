@@ -160,7 +160,7 @@ function Covered({ text, onUncover }: { text: string; onUncover: () => void }) {
   return (
     <>
       {text}{" "}
-      <Button variant="link" size="xs" className="h-auto p-0 align-baseline" onClick={onUncover}>
+      <Button variant="link" size="xs" className="align-baseline" onClick={onUncover}>
         {S.settings.customize.uncover}
       </Button>
     </>
@@ -414,7 +414,7 @@ export function OwnThemePage() {
             ref={key === "text" ? adjustText : undefined}
             variant="link"
             size="xs"
-            className="h-auto p-0 align-baseline"
+            className="align-baseline"
             onClick={() => adjust(key)}
           >
             {words.adjust}
