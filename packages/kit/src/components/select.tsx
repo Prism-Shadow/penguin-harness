@@ -93,7 +93,7 @@ function SelectContent({
   const position = usePopupPlacement({ align, alignOffset, side }, collisionPadding)
   const alignItemWithTrigger = position.footprint === undefined && alignItemWithTriggerProp
   const popupRef = React.useRef<HTMLDivElement>(null)
-  const focus = useCloseFocus(popupRef, (by) => goalOf(finalFocus, by), true)
+  const focus = useCloseFocus(popupRef, (by) => goalOf(finalFocus, by))
   return (
     <PagePortal>
       <SelectPrimitive.Positioner

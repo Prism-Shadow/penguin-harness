@@ -334,20 +334,16 @@ function useReturnFocus(
 // The same for what hangs on a control and holds the focus, but is no window and no menu: a popover, a
 // select's list, a combobox. `goal` says where the focus goes: to an element, to what opened it (`true`),
 // or to nothing. It is asked as the popup starts to close, and again only for one that left the page in
-// one step. A control with a list is what a form goes on from (`toControl`), as a browser's own is; a
-// popover goes back to whoever was writing.
+// one step. A control with a list is what a form goes on from, as a browser's own is; a popover goes back
+// to whoever was writing (`backFromPopover`).
 //
 // What a press has given the focus to keeps it, and so does a window that an entry opened.
-function useCloseFocus(popup: React.RefObject<HTMLElement | null>, goal: FocusRule, toControl = false) {
+function useCloseFocus(popup: React.RefObject<HTMLElement | null>, goal: FocusRule) {
   const control = React.useRef<Stand | null>(null)
   const isDone = React.useRef(false)
   const isPageLeft = useMenuLeft()
   const latest = React.useRef(goal)
   latest.current = goal
-  const comesFrom = React.useCallback(
-    (el: Element | null) => (toControl ? null : el && origins.get(el)?.()) ?? control.current,
-    [toControl]
-  )
   const giveBack = React.useCallback(() => {
     const el = popup.current
     if (!el || isPageLeft()) return
@@ -358,28 +354,28 @@ function useCloseFocus(popup: React.RefObject<HTMLElement | null>, goal: FocusRu
     // After the commit: in it, the field of a window that an entry opens may get the focus.
     queueMicrotask(() => {
       if (isPageLeft() || (el.isConnected && !el.hasAttribute("data-closed"))) return
-      const from = comesFrom(el)
+      const from = control.current
       const at = document.activeElement
       const isInside = !!portal?.contains(at)
       if (!isInside && at !== from?.path[0] && taken()) return void (isDone.current = true)
       const to = latest.current(used as Parameters<FocusRule>[0])
       if (to instanceof HTMLElement) to.focus({ preventScroll: true })
-      // Base UI knows the button, and gives it the focus once the popup has gone.
-      else if (to && !from) return
+      // Drawn anew since, or none: Base UI knows the button, and gives it the focus once the popup has gone.
+      else if (to && !from?.path[0]?.isConnected) return
       else if (to) back({ ...from!, pressed: false })
       // Nobody gets it, and the popup keeps no key either. Tab goes on from its button.
       else if (isInside && from?.path[0]?.isConnected) giveFocus({ ...from, pressed: true })
       else if (isInside) (at as HTMLElement).blur()
       isDone.current = true
     })
-  }, [popup, isPageLeft, comesFrom])
+  }, [popup, isPageLeft])
   return {
     render: (props: React.ComponentProps<"div">, state: { open: boolean }) => (
       <ClosingPopup {...props} open={state.open} {...{ popup, control, isDone, giveBack }} />
     ),
     finalFocus: ((by) => {
       const el = popup.current
-      const isTaken = taken(el?.closest(PORTAL)) && document.activeElement !== comesFrom(el)?.path[0]
+      const isTaken = taken(el?.closest(PORTAL)) && document.activeElement !== control.current?.path[0]
       return !isDone.current && !isTaken && latest.current(by)
     }) as FocusRule,
   }
@@ -392,6 +388,7 @@ function ClosingPopup({
   isDone,
   giveBack,
   onFocus,
+  onKeyDownCapture,
   ...props
 }: React.ComponentProps<"div"> & {
   open: boolean
@@ -408,13 +405,22 @@ function ClosingPopup({
     isDone.current = false
     control.current = null
   }, [open, control, isDone, giveBack])
+  // The control says that it is open, but no longer in the step that closes the popup; and the page may
+  // draw it anew meanwhile. So it is asked for with each key.
+  const find = () => {
+    const button = open && popup.current && controlOf(popup.current)
+    if (button) control.current = standOf(button)
+  }
   return (
     <div
       {...props}
-      // The control says that it is open, but no longer in the step that closes the popup.
       onFocus={(event) => {
+        find()
         onFocus?.(event)
-        if (open && popup.current) control.current ??= standOf(controlOf(popup.current))
+      }}
+      onKeyDownCapture={(event) => {
+        find()
+        onKeyDownCapture?.(event)
       }}
     />
   )

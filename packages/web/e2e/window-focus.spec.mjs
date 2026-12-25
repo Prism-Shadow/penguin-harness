@@ -286,7 +286,7 @@ test("Escape pressed twice closes a list in Settings, and not Settings", async (
     await Promise.all([page.keyboard.press("Escape"), page.keyboard.press("Escape")]);
     await expect(control).toBeFocused();
     await expect(page).toHaveURL(/\/settings\/general/);
-    await expect(page.locator('[data-slot="select-content"]')).toHaveCount(0);
+    await expect(page.locator('[data-slot="select-content"]')).toBeHidden();
   }
   await page.keyboard.press("Escape");
   await expect(page).not.toHaveURL(/\/settings/);

@@ -262,10 +262,46 @@ describe("a popover", () => {
       expect(isInside()).toBe(true)
     }, 4000)
     await keyboard(by("entry"))
-    expect(document.activeElement).toBe(by("field"))
+    // The window takes it a frame after it has opened, and keeps it past the end of the popover's fade.
+    await vi.waitFor(() => expect(document.activeElement).toBe(by("field")), 4000)
     await new Promise((done) => setTimeout(done, 300))
     await settle()
     expect(document.activeElement).toBe(by("field"))
+    await key("Escape")
+    expect(document.activeElement).toBe(by("opens"))
+  })
+
+  it("goes back to its button also when that was drawn anew while it was open", async () => {
+    let redraw = () => {}
+    function Page() {
+      const [round, next] = React.useReducer((n: number) => n + 1, 0)
+      redraw = next
+      return (
+        <>
+          <button id="older">Older</button>
+          <Popover>
+            <PopoverTrigger key={round} id="opens">
+              Period
+            </PopoverTrigger>
+            <PopoverContent>
+              <button id="inside">Previous</button>
+            </PopoverContent>
+          </Popover>
+        </>
+      )
+    }
+    await React.act(async () => root.render(<Page />))
+    await React.act(async () => by("older").focus())
+    await keyboard(by("opens"))
+    await vi.waitFor(async () => {
+      await settle()
+      expect(isInside()).toBe(true)
+    }, 4000)
+    const was = by("opens")
+    await React.act(async () => redraw())
+    await settle()
+    expect(by("opens")).not.toBe(was)
+    expect(isInside(), "it is still open").toBe(true)
     await key("Escape")
     expect(document.activeElement).toBe(by("opens"))
   })
@@ -283,6 +319,34 @@ describe("a popover", () => {
     await key("Escape")
     expect(document.activeElement).toBe(document.body)
   })
+})
+
+it("a select with a place of its own gives the focus there at once", async () => {
+  const box = React.createRef<HTMLTextAreaElement>()
+  await React.act(async () =>
+    root.render(
+      <>
+        <textarea id="message" ref={box} />
+        <Select items={[{ value: "Oslo", label: "Oslo" }]}>
+          <SelectTrigger id="opens">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent finalFocus={box}>
+            <SelectItem value="Oslo">Oslo</SelectItem>
+          </SelectContent>
+        </Select>
+      </>
+    )
+  )
+  await React.act(async () => by("message").focus())
+  await mouse(by("opens"))
+  await vi.waitFor(async () => {
+    await settle()
+    expect(isInside()).toBe(true)
+  }, 4000)
+  await key("Escape")
+  expect(popup(), "it still fades").not.toBeNull()
+  expect(document.activeElement).toBe(by("message"))
 })
 
 it("a list under its field takes nothing from the field, nor the key that is held in it", async () => {

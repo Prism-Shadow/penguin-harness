@@ -10,7 +10,7 @@ links:
   api: https://base-ui.com/react/components/select#api-reference
 ---
 
-{/* en: sha256:6d2506a9423e */}
+{/* en: sha256:1448e526fb1b */}
 
 <ComponentPreview name="select-demo" />
 
@@ -56,6 +56,8 @@ const items = [
 </Select>
 ```
 
+关闭时，焦点回到它自己的触发器。消息框旁边的选择器请用 [Popover](/docs/components/popover)，它会把焦点还给消息框。
+
 ## 组合 \{#composition\}
 
 用下面的结构搭建 `Select`：
@@ -99,6 +101,12 @@ Select
 在设置行里用 `variant="plain"`：去掉边框，把值和上下箭头放在行尾，与其他行的开关和按钮对齐。
 
 <ComponentPreview name="select-plain" />
+
+## 关闭后的焦点 \{#focus-after-closing\}
+
+列表一开始关闭，焦点就回到触发器，即使之前正在某个输入框里写字也是如此：和浏览器自带的选择框一样，填表时从这个控件接着往下走。搜索框在列表里的 [Combobox](/docs/components/combobox) 也是这样。
+
+要让焦点去别处，给 `SelectContent` 的 `finalFocus` 传一个 ref。
 
 ## 禁用 \{#disabled\}
 

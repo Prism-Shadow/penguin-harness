@@ -77,6 +77,16 @@ Change a setting or two in place, without leaving the page.
 
 **This differs from shadcn/ui.** A popover that holds a `Calendar` opens with focus on the selected day, or today, so the arrow keys work at once. Other popovers focus their first control. To focus something else, pass `initialFocus` a ref; pass `false` to keep focus on the trigger.
 
+## Focus After Closing
+
+**This differs from shadcn/ui.** Focus moves as the popover starts to close, so a key pressed right after Escape is not lost.
+
+- Somebody was writing in a field when it opened: that field has the focus again, and they write on.
+- A key opened it from its trigger: the trigger has it.
+- The mouse opened it, and nobody was writing: nothing has it. Space would open the popover again.
+
+This makes a popover the part for a picker beside a message box. A [Select](/docs/components/select) gives the focus to its own trigger. To send it somewhere else, pass `finalFocus` a ref.
+
 ## Changing Size
 
 A popover whose content grows or shrinks while it is open (a section that expands, a step that swaps) can glide to its new height instead of jumping: set `animateSize` on `PopoverContent`. The content is laid out at its final size at once; only the box moves.

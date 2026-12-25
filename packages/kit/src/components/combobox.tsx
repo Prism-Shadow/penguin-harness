@@ -145,8 +145,7 @@ function ComboboxContent({
   const focus = useCloseFocus(
     popupRef,
     (by) =>
-      finalFocus === undefined ? !!popupRef.current?.contains(document.activeElement) : goalOf(finalFocus, by),
-    true
+      finalFocus === undefined ? !!popupRef.current?.contains(document.activeElement) : goalOf(finalFocus, by)
   )
   return (
     <PagePortal>
