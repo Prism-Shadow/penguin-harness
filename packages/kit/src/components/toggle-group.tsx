@@ -4,6 +4,7 @@ import * as React from "react"
 import { Toggle as TogglePrimitive } from "@base-ui/react/toggle"
 import { ToggleGroup as ToggleGroupPrimitive } from "@base-ui/react/toggle-group"
 import { type VariantProps } from "class-variance-authority"
+import { useFollowed } from "../lib/controlled"
 import { cn } from "../lib/utils"
 
 import { toggleVariants } from "./toggle"
@@ -20,19 +21,12 @@ const ToggleGroupContext = React.createContext<
   orientation: "horizontal",
 })
 
-function ToggleGroup({
-  className,
-  variant,
-  size,
-  spacing = 2,
-  orientation = "horizontal",
-  children,
-  ...props
-}: ToggleGroupPrimitive.Props &
+function ToggleGroup(given: ToggleGroupPrimitive.Props &
   VariantProps<typeof toggleVariants> & {
     spacing?: number
     orientation?: "horizontal" | "vertical"
   }) {
+  const { className, variant, size, spacing = 2, orientation = "horizontal", children, ...props } = useFollowed(given, "value", [])
   return (
     <ToggleGroupPrimitive
       data-slot="toggle-group"

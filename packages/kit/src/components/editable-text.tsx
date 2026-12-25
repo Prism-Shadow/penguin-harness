@@ -2,6 +2,7 @@
 
 import * as React from "react"
 import { PencilIcon } from "lucide-react"
+import { useShown } from "../lib/controlled"
 import { useSwapAnimation } from "../lib/presence"
 import { useComposedRefs } from "../lib/text"
 import { cn } from "../lib/utils"
@@ -48,7 +49,7 @@ function EditableText({
 }) {
   const t = useKitStrings()
   const [inner, setInner] = React.useState(defaultValue ?? "")
-  const current = value !== undefined ? value : inner
+  const current = useShown(value, inner, defaultValue ?? "")
   const [innerEditing, setInnerEditing] = React.useState(defaultEditing)
   const isEditing = editing !== undefined ? editing : innerEditing
   const [draft, setDraft] = React.useState(current)

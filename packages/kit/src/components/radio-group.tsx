@@ -2,9 +2,11 @@
 
 import { Radio as RadioPrimitive } from "@base-ui/react/radio"
 import { RadioGroup as RadioGroupPrimitive } from "@base-ui/react/radio-group"
+import { useFollowed } from "../lib/controlled"
 import { cn } from "../lib/utils"
 
-function RadioGroup({ className, ...props }: RadioGroupPrimitive.Props) {
+function RadioGroup(given: RadioGroupPrimitive.Props) {
+  const { className, ...props } = useFollowed(given, "value", null)
   return (
     <RadioGroupPrimitive
       data-slot="radio-group"

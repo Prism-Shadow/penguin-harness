@@ -2,6 +2,7 @@
 
 import { Toggle as TogglePrimitive } from "@base-ui/react/toggle"
 import { cva, type VariantProps } from "class-variance-authority"
+import { useFollowed } from "../lib/controlled"
 import { cn } from "../lib/utils"
 
 const toggleVariants = cva(
@@ -30,17 +31,12 @@ const toggleVariants = cva(
   }
 )
 
-function Toggle({
-  className,
-  variant = "default",
-  size = "default",
-  filled = false,
-  ...props
-}: TogglePrimitive.Props &
+function Toggle(given: TogglePrimitive.Props &
   VariantProps<typeof toggleVariants> & {
     /** Pressed, its outline icon is filled: a pin, a star. */
     filled?: boolean
   }) {
+  const { className, variant = "default", size = "default", filled = false, ...props } = useFollowed(given, "pressed", false)
   return (
     <TogglePrimitive
       data-slot="toggle"

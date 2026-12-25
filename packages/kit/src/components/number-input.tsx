@@ -3,6 +3,7 @@
 import * as React from "react"
 import { NumberField as NumberFieldPrimitive } from "@base-ui/react/number-field"
 import { MinusIcon, PlusIcon } from "lucide-react"
+import { useFollowed } from "../lib/controlled"
 import { cn } from "../lib/utils"
 
 import { useKitStrings } from "./kit-provider"
@@ -35,17 +36,13 @@ function NumberInput({
   placeholder?: string
 }) {
   const [inputId, setInputId] = React.useState<string>()
-  // Base UI decides on the first render whether it follows `value`, and `undefined` means never.
-  // A form that starts empty passes just that, and the box then keeps showing what was typed last.
-  const followed =
-    "value" in props && props.value === undefined && props.defaultValue === undefined ? { value: null } : null
+  const followed = useFollowed(props, "value", null)
   const ids = React.useMemo(() => ({ id: inputId, setId: setInputId }), [inputId])
   return (
     <NumberInputIdContext.Provider value={ids}>
     <NumberFieldPrimitive.Root
       data-slot="number-input"
       className={cn("pk-number-input flex w-full min-w-0 flex-col gap-1", className)}
-      {...props}
       {...followed}
     >
       {children ?? (

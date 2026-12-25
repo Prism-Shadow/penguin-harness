@@ -38,6 +38,9 @@ function Tabs({
   useSwapAnimation(root, value === undefined ? own : value, { height: true, fade: false })
   return (
     <TabsPrimitive.Root
+      // Without a value it opens the first tab, says so, and never follows a value again: another
+      // root does once one is given.
+      key={value === undefined ? "own" : "given"}
       ref={useComposedRefs(ref, root)}
       value={value}
       defaultValue={defaultValue}

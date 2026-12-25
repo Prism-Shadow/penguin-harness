@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:378ce6079885 */}
+{/* en: sha256:5eb3199717db */}
 
 <ComponentPreview name="number-input-demo" />
 
@@ -30,7 +30,7 @@ import {
 <NumberInput defaultValue={50} min={1} max={100} aria-label="Max turns" />
 ```
 
-基于 Base UI 的 [Number Field](https://base-ui.com/react/components/number-field)。值是数字，为空时是 `null`。`↑` 和 `↓` 按 `step` 增减；按住 `Shift`（或按 `PageUp`、`PageDown`）按 `largeStep`，按住 `Alt` 按 `smallStep`。
+基于 Base UI 的 [Number Field](https://base-ui.com/react/components/number-field)。值是数字，为空时是 `null`，不要用 `undefined`。`↑` 和 `↓` 按 `step` 增减；按住 `Shift`（或按 `PageUp`、`PageDown`）按 `largeStep`，按住 `Alt` 按 `smallStep`。
 
 要自己排列各部件，把它们作为子元素传入。给 `NumberInputInput` 设置 `FieldLabel htmlFor` 指向的 `id`。
 

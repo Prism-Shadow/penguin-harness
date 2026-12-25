@@ -3,6 +3,7 @@
 import { CheckIcon, ChevronDownIcon, XIcon } from "lucide-react"
 import * as React from "react"
 import { Combobox as ComboboxPrimitive } from "@base-ui/react"
+import { useFollowed } from "../lib/controlled"
 import { incrementFlag } from "../lib/dom-flag"
 import { closesWithPage, closingPopupOfPage, portalOfPage } from "../lib/page-overlays"
 import { goalOf, useCloseFocus } from "../lib/return-focus"
@@ -19,7 +20,12 @@ import {
   InputGroupInput,
 } from "./input-group"
 
-const Combobox = closesWithPage(ComboboxPrimitive.Root)
+const ComboboxRoot = closesWithPage(ComboboxPrimitive.Root)
+function Combobox<Value, Multiple extends boolean | undefined = false, Item = Value>(
+  props: ComboboxPrimitive.Root.Props<Value, Multiple, Item>
+) {
+  return <ComboboxRoot {...useFollowed(props, "value", props.multiple ? [] : null)} />
+}
 const PagePortal = portalOfPage(ComboboxPrimitive.Portal)
 const PagePopup = closingPopupOfPage(ComboboxPrimitive.Popup)
 

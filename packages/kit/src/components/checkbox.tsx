@@ -2,10 +2,12 @@
 
 import { CheckIcon, MinusIcon } from "lucide-react"
 import { Checkbox as CheckboxPrimitive } from "@base-ui/react/checkbox"
+import { useFollowed } from "../lib/controlled"
 import { cn } from "../lib/utils"
 
 
-function Checkbox({ className, ...props }: CheckboxPrimitive.Root.Props) {
+function Checkbox(given: CheckboxPrimitive.Root.Props) {
+  const { className, ...props } = useFollowed(given, "checked", false)
   return (
     <CheckboxPrimitive.Root
       data-slot="checkbox"

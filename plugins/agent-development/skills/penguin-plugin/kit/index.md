@@ -14,7 +14,7 @@ and copy `../starts/<start>/` for a whole page.
 
 **Things people enter**
 
-- any form: labels, hints, errors: field, input, textarea, label; flow `forms`
+- any form: labels, hints, errors; an empty field holds `null`, a text `""`, never `undefined`: field, input, textarea, label; flow `forms`
 - typed words that would be lost on leaving: unsaved-changes
 - a number, an amount, a count: number-input
 - a day, a span of days, a time: date-picker, calendar

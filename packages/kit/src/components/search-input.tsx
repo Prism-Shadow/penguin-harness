@@ -2,6 +2,7 @@
 
 import * as React from "react"
 import { SearchIcon, XIcon } from "lucide-react"
+import { useShown } from "../lib/controlled"
 import { cn } from "../lib/utils"
 
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "./input-group"
@@ -43,7 +44,7 @@ function SearchInput({
 }) {
   const t = useKitStrings()
   const [inner, setInner] = React.useState(defaultValue ?? "")
-  const current = value !== undefined ? value : inner
+  const current = useShown(value, inner, defaultValue ?? "")
   const input = React.useRef<HTMLInputElement | null>(null)
   const setRef = React.useCallback(
     (el: HTMLInputElement | null) => {

@@ -2,6 +2,7 @@
 
 import { MinusIcon } from "lucide-react"
 import * as React from "react"
+import { useShown } from "../lib/controlled"
 import { cn } from "../lib/utils"
 import { OTPInput, OTPInputContext } from "input-otp"
 
@@ -21,7 +22,7 @@ function InputOTP({
   const [inner, setInner] = React.useState(() =>
     defaultValue == null ? "" : String(defaultValue)
   )
-  const value = valueProp ?? inner
+  const value = useShown(valueProp, inner, defaultValue == null ? "" : String(defaultValue))
   return (
     <OTPInput
       data-slot="input-otp"
