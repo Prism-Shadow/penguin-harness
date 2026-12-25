@@ -23,6 +23,8 @@ routing table — MMSP owns routing and the environment-key rule.
   price too: `presetModelEntries()` writes the list (a scheduled row's peak) price, and
   `presetPromotions()` stores the fraction beside it, which the cost center applies when it prices
   usage. A lapsed promotion is one field to delete, with the rate to return to still on the row.
+  Where the seller names the last day, write it as `discountThrough`: the catalog then stops
+  billing and seeding the fraction by itself. A Project that stored the fraction keeps it.
 - A **time-based** tier is an `offPeakDiscount` schedule instead, and it is never baked into a
   Project. The row stores its peak price, and the cost center decides the tier from each usage
   record's own `ts` — the aggregation splits by tier before pricing. Deciding it at read time
