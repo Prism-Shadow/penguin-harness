@@ -299,15 +299,26 @@ test("a history opened in the picture's place is not there again on the next nar
   const past = frame.getByRole("navigation", { name: "历史记录" });
   const picture = frame.getByRole("img", { name: "灯塔 2" }).and(frame.locator("main img"));
   await expect(picture).toBeVisible({ timeout: 60_000 });
-  // The page beside the sidebar is narrow, and the window still has its top row.
-  expect(await frame.locator("main").evaluate(() => window.innerWidth)).toBeLessThan(768);
+  // Beside the sidebar the page is narrow, and the window still has its top row.
+  const drawn = (width) =>
+    expect
+      .poll(() =>
+        frame.locator("body").evaluate(async () => {
+          for (let n = 0; n < 2; n++) await new Promise((next) => requestAnimationFrame(next));
+          return window.innerWidth < 768 ? "narrow" : "wide";
+        }),
+      )
+      .toBe(width);
+  await drawn("narrow");
   const row = page.locator('[data-slot="page-bar-row"]').filter({ visible: true });
   await row.getByRole("button", { name: "历史记录" }).click();
   await expect(past).toBeVisible();
   await expect(picture).toBeHidden();
   await page.setViewportSize({ width: 1440, height: 860 });
+  await drawn("wide");
   await expect(picture).toBeVisible();
   await page.setViewportSize({ width: 900, height: 860 });
+  await drawn("narrow");
   await expect(picture).toBeVisible();
   await expect(words(frame)).toBeVisible();
   await expect(past).toBeHidden();
