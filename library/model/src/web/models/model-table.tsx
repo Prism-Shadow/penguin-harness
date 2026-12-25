@@ -71,7 +71,9 @@ export interface ModelRowFacts {
 /** A part of the table, with its heading. */
 export interface ModelTablePart {
   id: string;
-  title: ReactNode;
+  name: string;
+  /** How its heading looks, where that is more than the name. */
+  title?: ReactNode;
   rows: readonly RowState[];
   /** The provider's stored connection: what a row's blank fields follow. */
   group: ProviderConnectionDto | undefined;
@@ -86,6 +88,8 @@ const TONE: Record<SpeedTone, string> = {
   red: "text-destructive",
 };
 
+/** Beside the readings of a speed test the context steps aside, for the names' sake. */
+const BESIDE_SPEED = "@max-3xl/models:hidden";
 /** Where the columns fold into two lines a row, and what stands only there. */
 const WIDE = "@max-xl/models:hidden";
 const NARROW = "@xl/models:hidden";
@@ -131,14 +135,16 @@ export function ModelTable({
           <TableRow>
             <TableGroupHead>
               <span className="flex items-baseline justify-between gap-3">
-                {shown[0]?.title}
+                {/* A cell under it is a model's name, in every part: the first part's own name is its body's. */}
+                <span className="sr-only">{S.models.columns.model}</span>
+                <span aria-hidden>{shown[0] && (shown[0].title ?? shown[0].name)}</span>
                 <span className={cn("text-xs font-normal text-muted-foreground", NARROW)}>
                   {S.models.columns.price}
                 </span>
               </span>
             </TableGroupHead>
             <TableHead className={cn("min-w-22", WIDE)}>{S.models.columns.reads}</TableHead>
-            <TableHead className={cn("min-w-16 text-end", WIDE)}>
+            <TableHead className={cn("min-w-16 text-end", speed ? BESIDE_SPEED : WIDE)}>
               {S.models.columns.context}
             </TableHead>
             {speed && (
@@ -150,10 +156,14 @@ export function ModelTable({
           </TableRow>
         </TableHeader>
         {shown.map((part, at) => (
-          <TableBody key={part.id} data-part={part.id}>
+          <TableBody
+            key={part.id}
+            data-part={part.id}
+            aria-label={at === 0 ? part.name : undefined}
+          >
             {at > 0 && (
               <TableRow>
-                <TableGroupHead colSpan={columns}>{part.title}</TableGroupHead>
+                <TableGroupHead colSpan={columns}>{part.title ?? part.name}</TableGroupHead>
               </TableRow>
             )}
             {part.rows.map((row, i) => (
@@ -332,7 +342,9 @@ function ModelTableRow({
           </div>
         </TableCell>
         <TableCell className={WIDE}>{tiles}</TableCell>
-        <TableCell className={cn("text-end text-muted-foreground tabular-nums", WIDE)}>
+        <TableCell
+          className={cn("text-end text-muted-foreground tabular-nums", speed ? BESIDE_SPEED : WIDE)}
+        >
           {context ?? <span className="sr-only">{S.models.cardContextUnknown}</span>}
         </TableCell>
         {speed && (

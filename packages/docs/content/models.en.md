@@ -150,7 +150,7 @@ Select the model's card to open **Model settings**. Saved models show **Vision**
 
 The API key, base URL and protocol stay in view. The context window, **Max output tokens**, prices, **Fast mode** and **Thinking levels** sit in **Details**, collapsed by default each time the dialog opens. An API key or base URL the model leaves to its group reads "Leave blank to use the group's setting", without the group's value. An API key with nothing to fall back on, meaning no key of its own, no group key that reaches it and no environment variable the server sets, reads "Enter an API key", or "Leave blank to use no API key" for a model its client calls without a key (vLLM, a self-hosted MMSP server).
 
-Changing **Model ID** or **Group** renames the entry; its credential and its default or proxy vision role move with it. **Delete model** removes the model's configuration and API key.
+Changing **Model ID** or **Group** renames the entry; its credential and its role as default or vision model move with it. **Delete model** removes the model's configuration and API key.
 
 ## Create a model group with AI
 
@@ -321,15 +321,15 @@ The first model added to a table without a default becomes the default automatic
 
 **Default model settings** also holds the models used for the multimodal jobs (text generation, image generation, image understanding, video generation, speech recognition and speech synthesis) and, in a quieter group, the tools (web search and reading a web page). Each picker lists only the models that can do that job. Project settings › **Multimodal models** shows the same rows. In the settings of a model that cannot chat, such as a speech, search or image model, **Use model** chooses it for every job it can do, after you confirm, and names the ones it took; once it is used for all of them, the button reads **Stop using model**.
 
-A card's **Default** tag marks the default chat model. Its **In use** tag marks a model chosen for a multimodal job or a tool; hover the tag to see which. A chat model can carry both. The proxy vision model has its own tag.
+A card's **Default** tag marks the default chat model. Its **In use** tag marks a model chosen for a multimodal job or a tool; hover the tag to see which. A chat model can carry both. The vision model has its own tag.
 
-### Set the proxy vision model
+### Set the vision model
 
-A model without vision cannot see images. When it reads an image with `read_file`, a proxy vision model describes the image for it. There is none by default.
+A model without vision cannot see images. When it reads an image with `read_file`, a vision model describes the image for it. There is none by default.
 
 In **Default model settings** or Project settings › **Multimodal models**, choose the model for **Image understanding**. Only models with **Vision support** on are listed.
 
-The proxy vision role is cleared when that model is deleted or its vision is turned off. For a model with `vision = false`, such as `deepseek-v4-pro`, the text-only member of the DeepSeek group, images from the conversation are saved to the Session scratchpad and handed over as a file path in the text. `read_file` passes an image to the proxy vision model for a description instead of returning it. See [Tools & Approval](/tools).
+The vision model's role is cleared when that model is deleted or its vision is turned off. For a model with `vision = false`, such as `deepseek-v4-pro`, the text-only member of the DeepSeek group, images from the conversation are saved to the Session scratchpad and handed over as a file path in the text. `read_file` passes an image to the vision model for a description instead of returning it. See [Tools & Approval](/tools).
 
 ## Test a connection
 
@@ -367,7 +367,7 @@ Adding:
 - adds the catalog's presets the Project does not have, deleted ones included and retired rows excepted (see [Preset models](#preset-models)). An added model carries the catalog's facts, and a protocol or endpoint only where its own differs from its group's in the catalog, as in a new Project: a group you pointed at a proxy takes its new models along. Where the group's settings lack a field, because you cleared it or an upgrade could not move it there, the added model stores the catalog's value for that field itself, so it never falls to the client's default endpoint or protocol with the group key;
 - writes a built-in group's settings from the catalog only when the Project has neither models nor settings for that group, as for a group new to the catalog;
 - writes the promotions of the added models;
-- never changes a model the Project already has: its prices, context window, vision flag, display name, protocol and promotion may be your own edits. Models and groups you added, existing group settings, API keys and the default and proxy vision models are left alone as well.
+- never changes a model the Project already has: its prices, context window, vision flag, display name, protocol and promotion may be your own edits. Models and groups you added, existing group settings, API keys and the default and vision models are left alone as well.
 
 A catalog correction to a model the Project already has, such as a new price or context window, therefore reaches it only through **Restore defaults** or by editing the model.
 
@@ -377,7 +377,7 @@ A catalog correction to a model the Project already has, such as a new price or 
 - Every model that is not a preset is deleted: the models you added, in any group, and those an earlier version added that the catalog has since dropped, retired rows included. Groups you created are deleted with their settings and key.
 - Built-in groups' settings return to the catalog's base URL and protocol: **Custom**'s base URL is cleared, and **vLLM**'s goes back to `http://127.0.0.1:8000/v1`.
 - Promotions return to the catalog's.
-- As in a new Project, no default model and no proxy vision model are set.
+- As in a new Project, no default model and no vision model are set.
 - The API keys of built-in groups and of preset models stay where they are. A built-in group with no group key gets one when every model in it that holds a key, deleted ones included, holds the same one and the group key would reach all of them; the models drop their copies. Other keys on deleted models go with them.
 - Penguin Go is reset like every other group, so the models the platform added beyond the presets and the platform's promotions go too. **Sync models** in the group's **Connected** menu brings them back; see [The Penguin Go group](#the-penguin-go-group).
 - Usage recorded on a deleted model that new Projects were once given as their default, such as `deepseek-v4-flash` and `deepseek-v4-flash-vision-exp`, stays priced: the catalog keeps its list price for that. The cost center reports usage on any other deleted model as uncosted, as it does after you delete a model yourself.
@@ -472,7 +472,7 @@ Two things the switch cannot check for you:
 
 An entry that stores `fast_mode = true` on a model that cannot serve it keeps its switch in the dialog, marked unsupported, so you can always turn it off.
 
-The connection test sends the dialog's current fast-mode state, so **Test connection** shows a fast-mode rejection before you save. Background requests, such as Session title generation and `read_file`'s proxy vision reads, never use fast mode. Only the conversation's own requests do.
+The connection test sends the dialog's current fast-mode state, so **Test connection** shows a fast-mode rejection before you save. Background requests, such as Session title generation and the images the vision model reads for `read_file`, never use fast mode. Only the conversation's own requests do.
 
 ## Connect a local or self-hosted endpoint
 
@@ -683,7 +683,7 @@ Each `ModelEntry` has these fields:
 | `pricing` | Three price buckets (unit `usd_per_mtok`, USD per million tokens): `cache_read` / `cache_write` / `output` |
 | `api_key` / `base_url` | The model's own key and endpoint, both optional; when blank, the model uses its group's (the key only when it reaches the model's endpoint), then its client's environment variables: the key with no base URL or the client's default endpoint, the base URL with none (see [Set API keys](#set-api-keys)) |
 
-The file also holds `default_model`, optionally `vision_model`, the proxy vision model, and each group's settings in `[providers.<group>]` (see [Group settings](#group-settings) and [Project config](/configuration#project-config)). A new Project's file already holds the settings of every built-in group the catalog gives an endpoint or protocol. File shape (illustrative):
+The file also holds `default_model`, optionally `vision_model`, the vision model, and each group's settings in `[providers.<group>]` (see [Group settings](#group-settings) and [Project config](/configuration#project-config)). A new Project's file already holds the settings of every built-in group the catalog gives an endpoint or protocol. File shape (illustrative):
 
 ```toml
 default_model = { provider = "deepseek", model_id = "deepseek-flash" }

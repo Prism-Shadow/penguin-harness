@@ -125,6 +125,8 @@ export function ProviderPane({
           </PageHeaderDescription>
         </PageHeaderContent>
         <div className="flex items-center gap-1">
+          {/* Its row gives way to connecting: a balance pinned beside the user name is unpinned here. */}
+          {connect && balance}
           {onStopSpeedTest && (
             <Button
               size="sm"

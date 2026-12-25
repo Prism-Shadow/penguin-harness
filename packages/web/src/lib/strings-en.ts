@@ -3179,6 +3179,7 @@ export const en: Strings = {
     allMatches: "All results",
     /** The table's columns. */
     columns: {
+      model: "Model",
       reads: "Also reads",
       context: "Context",
       speed: "Speed",
@@ -3190,6 +3191,7 @@ export const en: Strings = {
       speech: "Text to speech",
       video: "Video generation",
       transcription: "Speech recognition",
+      embedding: "Embedding",
       web: "Web search and reading",
       other: "Other",
     },
@@ -3201,6 +3203,7 @@ export const en: Strings = {
       priceAlone: "Price",
       context: "Context",
       maxOutput: "Max output",
+      usedAlone: "Tokens used so far",
       unknown: "Unknown",
       listPrice: (figures: string) => `List price ${figures}`,
       cacheHit: (price: string) => `Cache hits ${price}`,
@@ -3460,7 +3463,7 @@ export const en: Strings = {
     detectAudioOk: "This model accepts audio. Audio input is on.",
     detectAudioNo: "This connection does not accept audio. Audio input is off.",
     detectAudioFailed: "Could not check audio support. The audio input setting is unchanged.",
-    visionOffProxyHint: "Images are read via the vision proxy model",
+    visionOffProxyHint: "The vision model reads the images",
     thinkingLevels: "Thinking levels",
     thinkingLevelsInfo:
       "The thinking-level pickers in chat and settings list only the levels selected here. The choices are the levels this model actually tells apart on its current protocol; selecting all of them means no override. Stored levels are untouched and requests go out as before.",
@@ -3717,9 +3720,9 @@ export const en: Strings = {
     },
     envBaseUrlNote: (defaultBaseUrl: string, envBaseUrlKey: string): string =>
       `Requests go to ${defaultBaseUrl}, or to ${envBaseUrlKey} when it is set`,
-    confirmVisionModelTitle: "Set as proxy vision model",
+    confirmVisionModelTitle: "Set as vision model",
     confirmVisionModel: (name: string): string =>
-      `Make "${name}" the proxy vision model? Models without vision will read images through it when they call read_file, and penguin tools i2t runs on it.`,
+      `Make "${name}" the vision model? Models without vision will read images through it when they call read_file, and penguin tools i2t runs on it.`,
     addAction: "Add",
     confirmCancelPromotionTitle: "Cancel promotion",
     confirmCancelPromotion: (name: string, pct: number): string =>

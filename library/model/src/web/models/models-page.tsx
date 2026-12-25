@@ -1019,8 +1019,8 @@ export function ModelsPage() {
     row ? usageTargets(rowRef(row), toolBindings.bindings, locale) : [];
   /** Edit target: paired reference of an existing row. */
   const [editing, setEditing] = useState<ModelRefDto | null>(null);
-  /** The dialog was asked for over the model's price (modelPricePath). */
-  const [editingPrice, setEditingPrice] = useState(false);
+  /** What the dialog was asked for from elsewhere: the model's settings (modelEditPath) or its price (modelPricePath). */
+  const [editingAt, setEditingAt] = useState<"key" | "price" | null>(null);
   /**
    * Whether the dialog about to open should already have moved its row into the custom
    * group: set by a card's "move to custom group" action, which is a shortcut into the
@@ -1345,7 +1345,7 @@ export function ModelsPage() {
     setSearchParams(next, { replace: true });
     setEditingMovedToCustom(false);
     setEditing({ provider: editProvider, modelId: editModel });
-    setEditingPrice(searchParams.has(EDIT_PRICE_PARAM));
+    setEditingAt(searchParams.has(EDIT_PRICE_PARAM) ? "price" : "key");
   }, [editProvider, editModel, rows, searchParams, setSearchParams]);
 
   // The model picker's 「配置密钥」: open on the provider, once.
@@ -1486,7 +1486,7 @@ export function ModelsPage() {
     editing !== null ? rows?.find((r) => sameModelRef(rowRef(r), editing)) : undefined;
   const closeModelDialog = () => {
     setEditing(null);
-    setEditingPrice(false);
+    setEditingAt(null);
     setEditingMovedToCustom(false);
     setAddingTo(null);
   };
@@ -1719,7 +1719,7 @@ export function ModelsPage() {
         table={table(
           byKind(group.rows).map(({ kind, rows }) => ({
             id: kind,
-            title: S.models.kinds[kind],
+            name: S.models.kinds[kind],
             rows,
             group: connection,
             answered: answered(group.rows),
@@ -1881,6 +1881,7 @@ export function ModelsPage() {
               table(
                 found.map((group) => ({
                   id: group.provider.id,
+                  name: group.provider.label,
                   title: (
                     <span className="flex items-center gap-2">
                       <ProviderMark plain id={group.provider.id} label={group.provider.label} />
@@ -2148,7 +2149,7 @@ export function ModelsPage() {
             row={addingTo !== null ? null : (editingRow ?? null)}
             addProvider={addingTo ?? "custom"}
             movedToCustom={editingMovedToCustom}
-            atPrice={editingPrice}
+            openAt={editingAt}
             existingRefs={rows.map(rowRef)}
             providers={providers}
             detectedEnvKeys={envKeysDetected}
@@ -2883,7 +2884,7 @@ function ModelDialog({
   row,
   addProvider,
   movedToCustom,
-  atPrice,
+  openAt,
   existingRefs,
   providers,
   detectedEnvKeys,
@@ -2903,8 +2904,8 @@ function ModelDialog({
   addProvider: string;
   /** Edit mode: open with the row already moved into the custom group (a card's "move to custom group" action). */
   movedToCustom: boolean;
-  /** Edit mode: open with the details unfolded and the cursor in the first price. */
-  atPrice: boolean;
+  /** Edit mode: open with the details unfolded and the cursor in the key, or in the first price. */
+  openAt: "key" | "price" | null;
   existingRefs: ModelRefDto[];
   /** Every group's stored connection: what the form's blank fields follow, shown as placeholders. */
   providers: ProviderConnections;
@@ -2999,7 +3000,7 @@ function ModelDialog({
    */
   const [detailsOpen, setDetailsOpen] = useState(
     () =>
-      atPrice ||
+      openAt !== null ||
       movedToCustom ||
       // The warning and the way out stand in it.
       (row !== null &&
@@ -3968,6 +3969,7 @@ function ModelDialog({
         <div className="flex items-center gap-2">
           <PasswordInput
             id={idFor("key")}
+            autoFocus={openAt === "key"}
             value={form.apiKeyInput}
             disabled={!canEdit}
             onChange={(e) => set({ apiKeyInput: e.target.value, clearApiKey: false })}
@@ -4181,7 +4183,7 @@ function ModelDialog({
                   disabled={!canEdit}
                   aria-invalid={shownErrors[key] !== undefined || undefined}
                   aria-describedby={idFor("price-rule")}
-                  autoFocus={atPrice && key === "cacheRead"}
+                  autoFocus={openAt === "price" && key === "cacheRead"}
                   onChange={(e) => set({ [key]: decimalOnly(e.target.value) })}
                   className="text-right font-mono"
                 />

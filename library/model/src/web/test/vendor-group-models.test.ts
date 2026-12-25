@@ -52,7 +52,7 @@ const row = (patch: Partial<RowState>): RowState => ({
 const render = (patch: Partial<RowState>, owner = true) =>
   renderToStaticMarkup(
     createElement(ModelTable, {
-      parts: [{ id: "chat", title: S.models.kinds.chat, rows: [row(patch)], group: undefined }],
+      parts: [{ id: "chat", name: S.models.kinds.chat, rows: [row(patch)], group: undefined }],
       factsOf: () => ({ isDefault: false, isVisionModel: false, inUse: [] }),
       currency: "USD",
       hourTick: 0,

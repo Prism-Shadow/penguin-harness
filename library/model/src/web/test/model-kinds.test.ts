@@ -28,6 +28,7 @@ describe("modelKind", () => {
     ["video", row(["Text", "Image"], ["Video"], tool)],
     ["transcription", row(["Audio"], ["Text"], tool)],
     ["web", row(["Text"], ["Web"], tool)],
+    ["embedding", row(["Text"], ["Embed"], tool)],
     ["other", row(undefined, undefined, tool)],
     // The registry lacks it: what it is paid for says it.
     ["image", row(undefined, undefined, { ...tool, modalityPrices: { image: { output: 30 } } })],
@@ -48,6 +49,7 @@ it("reads images and hears as the row says, not as the registry does", () => {
   ]);
   expect(modelReads(row(["Text", "Image"], ["Video"], tool))).toEqual(["text", "image"]);
   expect(modelMakes(row(["Text"], ["Web"], tool))).toEqual(["text"]);
+  expect(modelMakes(row(["Text"], ["Embed"], tool))).toEqual(["embedding"]);
   const unlisted = { ...tool, modalityPrices: { image: { output: 30 } } };
   expect(modelMakes(row(undefined, undefined, unlisted))).toEqual(["image"]);
 });

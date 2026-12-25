@@ -88,7 +88,7 @@ import {
   ProjectProvider,
   ThemeProvider,
 } from "@prismshadow/penguin-web/internal";
-import { modelPricePath } from "@prismshadow/penguin-library-model/web/connect-link";
+import { modelEditPath, modelPricePath } from "@prismshadow/penguin-library-model/web/connect-link";
 import { ModelsPage } from "@prismshadow/penguin-library-model/web/models/models-page";
 import { ADMIN_ME } from "@prismshadow/penguin-web/test-helpers/admin-settings";
 import { apiError, json, stubFetch } from "@prismshadow/penguin-web/test-helpers/fetch";
@@ -741,6 +741,19 @@ describe("the model config dialog", () => {
     await mountModelsPage(modelPricePath("custom", "atlas-1"));
     await waitFor(() => dialogs().length === 1);
     expect(document.activeElement).toBe(field(en.models.priceCacheRead));
+  });
+
+  it("opens on the key from a refused request, and on the facts from the table", async () => {
+    modelsServer();
+    await mountModelsPage(modelEditPath("custom", "atlas-1"));
+    await waitFor(() => dialogs().length === 1);
+    expect(button(en.models.advanced).getAttribute("aria-expanded")).toBe("true");
+    expect(document.activeElement).toBe(field(en.models.apiKey));
+    await unmountAll();
+    await openModelsPage();
+    await click(card("Atlas")!);
+    await waitFor(() => dialogs().length === 1);
+    expect(button(en.models.advanced).getAttribute("aria-expanded")).toBe("false");
   });
 
   it("says on each price field that a model without prices is not costed", async () => {

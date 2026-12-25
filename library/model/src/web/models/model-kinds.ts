@@ -17,6 +17,7 @@ export const MODEL_KINDS = [
   "speech",
   "video",
   "transcription",
+  "embedding",
   "web",
   "other",
 ] as const;
@@ -31,6 +32,7 @@ const NAME: Record<string, Modality> = {
   Video: "video",
   Audio: "audio",
   File: "file",
+  Embed: "embedding",
   // Pages and search results are read as text.
   Web: "text",
 };
@@ -44,6 +46,7 @@ export function modelKind(row: KindRow): ModelKind {
     if (out.includes("Image")) return "image";
     if (out.includes("Video")) return "video";
     if (out.includes("Audio")) return "speech";
+    if (out.includes("Embed")) return "embedding";
     if (out.includes("Web")) return "web";
     return "other";
   }

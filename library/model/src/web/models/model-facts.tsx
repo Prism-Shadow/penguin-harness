@@ -25,7 +25,7 @@ import {
 } from "@prismshadow/penguin-kit";
 import { ArrowRightIcon } from "lucide-react";
 import { S, type Currency } from "@prismshadow/penguin-web/internal";
-import { modelHomepageUrl } from "../../model-catalog/index";
+import { catalogEntryFor, modelHomepageUrl } from "../../model-catalog/index";
 import { ModelMark } from "../brand-mark";
 import { modelMakes, modelReads, previewName } from "./model-kinds";
 import { PriceLine, SAVING, rowPrice } from "./model-price";
@@ -113,6 +113,12 @@ export function ModelFacts({
   const from = useModalityNames(reads);
   const to = useModalityNames(makes);
   const price = rowPrice(row, currency);
+  // What the provider's API says, else what the catalogue does; a cap of one's own says it too.
+  const longest =
+    row.maxOutputTokens ??
+    catalogEntryFor(row.provider, row.modelId)?.maxOutputTokens ??
+    (row.maxTokens === "" ? undefined : Number(row.maxTokens));
+  const used = formatTokenCount(usedTokens);
   return (
     <StatGroup columns={2} className="[--stat-gap:--spacing(2.5)]">
       <Fact
@@ -143,16 +149,20 @@ export function ModelFacts({
       </Fact>
       <Fact
         label={facts.context}
-        under={usedTokens > 0 && facts.used(formatTokenCount(usedTokens))}
+        under={longest !== undefined && usedTokens > 0 && facts.used(used)}
       >
         {row.contextWindow ? formatTokenCount(Number(row.contextWindow)) : undefined}
       </Fact>
-      <Fact
-        label={facts.maxOutput}
-        under={row.maxTokens !== "" && facts.ownCap(formatTokenCount(Number(row.maxTokens)))}
-      >
-        {row.maxOutputTokens === undefined ? undefined : formatTokenCount(row.maxOutputTokens)}
-      </Fact>
+      {longest === undefined ? (
+        <Fact label={facts.usedAlone}>{used}</Fact>
+      ) : (
+        <Fact
+          label={facts.maxOutput}
+          under={row.maxTokens !== "" && facts.ownCap(formatTokenCount(Number(row.maxTokens)))}
+        >
+          {formatTokenCount(longest)}
+        </Fact>
+      )}
     </StatGroup>
   );
 }

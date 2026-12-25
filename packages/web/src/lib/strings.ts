@@ -3380,6 +3380,7 @@ export const zh = {
     allMatches: "全部结果",
     /** The table's columns; the first is headed by what its models are for (`kinds`). */
     columns: {
+      model: "模型",
       reads: "还能读",
       context: "上下文",
       speed: "测速",
@@ -3392,6 +3393,7 @@ export const zh = {
       speech: "语音合成",
       video: "视频生成",
       transcription: "语音识别",
+      embedding: "嵌入",
       web: "网页搜索与读取",
       other: "其他",
     } satisfies Record<ModelKind, string>,
@@ -3405,6 +3407,8 @@ export const zh = {
       priceAlone: "价格",
       context: "上下文",
       maxOutput: "最大输出",
+      /** In place of the max output, where nobody knows it. */
+      usedAlone: "已用 Token",
       unknown: "未知",
       /** Under the price, while something is taken off it. */
       listPrice: (figures: string) => `原价 ${figures}`,
@@ -3694,7 +3698,7 @@ export const zh = {
     detectAudioNo: "当前连接不支持音频输入，已关闭此选项。",
     detectAudioFailed: "无法判断该模型是否接受音频输入，音频输入设置保持不变。",
     /** Shown only while the vision switch is OFF: images are then read via the configured vision proxy model (read_file hands them to it). */
-    visionOffProxyHint: "使用视觉代理模型读图",
+    visionOffProxyHint: "由视觉模型读图",
     /** Field label for the per-model thinking-level override in the dialog's details: which of the model's levels the thinking pickers list. */
     thinkingLevels: "思考等级",
     /** The override's meaning, behind the label's "?": it narrows the pickers and nothing else. */
@@ -4005,9 +4009,9 @@ export const zh = {
     } as Record<string, string | undefined>,
     envBaseUrlNote: (defaultBaseUrl: string, envBaseUrlKey: string): string =>
       `请求发往 ${defaultBaseUrl}；环境里设置了 ${envBaseUrlKey} 时改发往该地址`,
-    confirmVisionModelTitle: "设为视觉代理模型",
+    confirmVisionModelTitle: "设为视觉模型",
     confirmVisionModel: (name: string): string =>
-      `确定把「${name}」设为视觉代理模型？不支持图片的模型用 read_file 读图时将由它代读，penguin tools i2t 也使用它。`,
+      `确定把「${name}」设为视觉模型？不支持图片的模型用 read_file 读图时将由它代读，penguin tools i2t 也使用它。`,
     /** The add-model dialog's footer verb (the settings dialog's is the common Save). */
     addAction: "添加",
     /** A save that changes a promoted row's price or identity: the server then drops the promotion. */

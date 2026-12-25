@@ -275,6 +275,8 @@ test("layout: en draft + context gauge + mobile models", async ({ page }) => {
   // autocomplete="off" there. ---
   await model.click();
   const modelDialog = page.getByRole("dialog", { name: "claude-4-8" });
+  // It opens on what the model does and costs; its fields are in the fold under that.
+  await modelDialog.getByRole("button", { name: "Key, address and advanced settings" }).click();
   await expect(modelDialog.getByRole("textbox", { name: "API key" })).toBeVisible();
   const dialogFields = await modelDialog.locator("input").evaluateAll((inputs) =>
     inputs

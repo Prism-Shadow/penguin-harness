@@ -50,6 +50,7 @@
     "./web/models/protocol-path": "./src/web/models/protocol-path.ts",
     "./web/models/protocol-suffix": "./src/web/models/protocol-suffix.tsx",
     "./web/models/protocol-types": "./src/web/models/protocol-types.ts",
+    "./web/models/provider-pane": "./src/web/models/provider-pane.tsx",
     "./web/models/provider-settings-dialog": "./src/web/models/provider-settings-dialog.tsx",
     "./web/models/speed-test": "./src/web/models/speed-test.ts",
     ".": {

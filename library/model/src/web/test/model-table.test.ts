@@ -46,7 +46,7 @@ const table = (rows: RowState[], factsOf: () => ReturnType<typeof facts>, onOpen
     parts: [
       {
         id: "chat",
-        title: S.models.kinds.chat,
+        name: S.models.kinds.chat,
         rows,
         group: { provider: "custom", apiKeyMasked: "sk-1…9" } as never,
       },
@@ -123,7 +123,7 @@ it("names the columns once, over the first part, and heads the later ones", asyn
   };
   const parts = byKind([picture, ROW]).map(({ kind, rows }) => ({
     id: kind,
-    title: S.models.kinds[kind],
+    name: S.models.kinds[kind],
     rows,
     group: undefined,
   }));
@@ -137,7 +137,10 @@ it("names the columns once, over the first part, and heads the later ones", asyn
     }),
   );
   const heads = [...document.querySelectorAll('[data-slot="table-group-head"]')];
-  expect(heads[0]!.textContent).toContain(S.models.kinds.chat);
+  // A cell under the first heading is a model's name also in the later parts, so that is what it says.
+  expect(heads[0]!.querySelector("[aria-hidden]")!.textContent).toBe(S.models.kinds.chat);
+  expect(heads[0]!.querySelector(".sr-only")!.textContent).toBe(S.models.columns.model);
+  expect(document.querySelector("tbody")!.getAttribute("aria-label")).toBe(S.models.kinds.chat);
   expect(heads[1]!.textContent).toBe(S.models.kinds.image);
   expect(heads.map((th) => th.getAttribute("scope"))).toEqual(["col", "rowgroup"]);
   expect(document.querySelectorAll("thead")).toHaveLength(1);
