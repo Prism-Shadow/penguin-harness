@@ -225,9 +225,25 @@ function DocumentsFor({
   );
 }
 
-/** `null` is what an Agent cannot do. */
-const usageOf = ({ usage }: Footprint, user: "person" | "agent", locale: SiteLocale) =>
-  usage[user]?.[locale] ?? S.map.structure.byFeature.cannot;
+/** A way of use; one that leads from place to place goes on to a new line at its arrows only. */
+function Usage({
+  print,
+  user,
+  locale,
+}: {
+  print: Footprint;
+  user: "person" | "agent";
+  locale: SiteLocale;
+}) {
+  // `null` is what an Agent cannot do.
+  const way = print.usage[user]?.[locale] ?? S.map.structure.byFeature.cannot;
+  return way.split(" → ").map((step, index) => (
+    <Fragment key={step}>
+      {index > 0 && " "}
+      <span className="sf-step">{index > 0 ? `→ ${step}` : step}</span>
+    </Fragment>
+  ));
+}
 
 function Document({ print, reader }: { print: Footprint; reader: Reader }) {
   const words = S.map.structure.byFeature;
@@ -388,14 +404,14 @@ export function ByFeature({
                   </Count>
                   <Count value={print.data.length} label={words.label.data} />
                   <td role="cell" className="sf-usage">
-                    {usageOf(print, "person", locale)}
+                    <Usage print={print} user="person" locale={locale} />
                   </td>
                   <td
                     role="cell"
                     className="sf-usage"
                     data-none={print.usage.agent === null ? "" : undefined}
                   >
-                    {usageOf(print, "agent", locale)}
+                    <Usage print={print} user="agent" locale={locale} />
                   </td>
                   {READERS.map((reader) => (
                     <Document key={reader} print={print} reader={reader} />
@@ -412,7 +428,9 @@ export function ByFeature({
                             {(["person", "agent"] as const).map((user) => (
                               <div key={user}>
                                 <dt>{words.usedBy[user]}</dt>
-                                <dd>{usageOf(print, user, locale)}</dd>
+                                <dd>
+                                  <Usage print={print} user={user} locale={locale} />
+                                </dd>
                               </div>
                             ))}
                           </dl>
