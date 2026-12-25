@@ -153,16 +153,16 @@ describe("SubagentTree", () => {
     expect(document.activeElement).toBe(items[2])
   })
 
-  it("stays open with no chevron, so pressing a parent only selects it", () => {
+  it("stays open with no chevrons when it can't fold, so pressing a parent only selects it", () => {
     const onValueChange = vi.fn()
-    const el = render(
-      <SubagentTree onValueChange={onValueChange}>
-        <SubagentTreeItem value="lead" branch={false}>
+    const tree = (foldable: boolean) => (
+      <SubagentTree foldable={foldable} defaultExpanded={["lead"]} onValueChange={onValueChange}>
+        <SubagentTreeItem value="lead">
           <SubagentTreeRow>
             <SubagentChipName>Lead</SubagentChipName>
             <SubagentChipDescription>Plan the trip</SubagentChipDescription>
           </SubagentTreeRow>
-          <TreeGroup open>
+          <TreeGroup>
             <SubagentTreeItem value="fixer" branch={false}>
               <SubagentTreeRow>Fixer</SubagentTreeRow>
             </SubagentTreeItem>
@@ -170,12 +170,15 @@ describe("SubagentTree", () => {
         </SubagentTreeItem>
       </SubagentTree>
     )
-    const lead = el.querySelector<HTMLElement>('[role="treeitem"]')!
-    expect(lead.hasAttribute("aria-expanded")).toBe(false)
-    expect(lead.querySelector('[data-slot="subagent-tree-row"] > [data-slot="tree-item-indicator"]')).toBeNull()
+    const el = render(tree(false))
+    expect(el.querySelector("[aria-expanded]")).toBeNull()
+    expect(el.querySelector('[data-slot="tree-item-indicator"]')).toBeNull()
     act(() => el.querySelector<HTMLElement>('[data-slot="subagent-tree-row"]')!.click())
     expect(onValueChange).toHaveBeenCalledWith("lead")
     expect(el.querySelectorAll('[role="treeitem"]')).toHaveLength(2)
+    // Where branches fold, a leaf keeps the chevron's room, so names line up.
+    act(() => root!.unmount())
+    expect(render(tree(true)).querySelectorAll('[data-slot="tree-item-indicator"]')).toHaveLength(2)
   })
 
   it("drills in: Enter on a row selects that agent", () => {

@@ -13,6 +13,8 @@ interface TreeContextValue {
   setExpanded: (value: string, open: boolean) => void
   active: string | null
   setActive: (value: string) => void
+  /** Off: every group is open for good, with no chevrons. */
+  foldable: boolean
   /** Whether the tree has painted: a group mounted after that (children that loaded) grows in. */
   painted: React.RefObject<boolean>
 }
@@ -25,8 +27,6 @@ interface TreeItemContextValue {
   branch: boolean
   expanded: boolean
   disabled: boolean
-  /** Room for a chevron, which an item that never folds doesn't need. */
-  chevron: boolean
 }
 
 const TreeItemContext = React.createContext<TreeItemContextValue | null>(null)
@@ -58,6 +58,7 @@ function Tree({
   expanded: expandedProp,
   defaultExpanded = [],
   onExpandedChange,
+  foldable = true,
   className,
   onKeyDown,
   ref,
@@ -71,6 +72,11 @@ function Tree({
   expanded?: string[]
   defaultExpanded?: string[]
   onExpandedChange?: (expanded: string[]) => void
+  /**
+   * `false` for a tree that is always open: no chevrons and no room for them, and a press on a
+   * parent only selects it.
+   */
+  foldable?: boolean
 }) {
   const [selected, setSelected] = useControllableState(valueProp, defaultValue)
   const [expanded, setExpandedState] = useControllableState(expandedProp, defaultExpanded)
@@ -119,9 +125,10 @@ function Tree({
       setExpanded,
       active,
       setActive,
+      foldable,
       painted,
     }),
-    [selected, select, expandedSet, setExpanded, active]
+    [selected, select, expandedSet, setExpanded, active, foldable]
   )
 
   function focusItem(el: HTMLElement | undefined) {
@@ -254,20 +261,17 @@ function TreeItem({
   /** Identifies the item in `value` and `expanded`. */
   value: string
   disabled?: boolean
-  /**
-   * A branch even before it has a `TreeGroup` (children that load when it opens). `false` in a tree
-   * that is always open: no chevron and no room for one; give each `TreeGroup` `open`.
-   */
+  /** A branch even before it has a `TreeGroup` (children that load when it opens). */
   branch?: boolean
 }) {
   const tree = useTree()
   const depth = React.useContext(DepthContext)
-  const isBranch = branch ?? React.Children.toArray(props.children).some(isGroup)
+  const isBranch = tree.foldable && (branch ?? React.Children.toArray(props.children).some(isGroup))
   const expanded = isBranch && tree.isExpanded(value)
   const selected = tree.selected === value
   const item = React.useMemo(
-    () => ({ value, depth, branch: isBranch, expanded, disabled, chevron: branch !== false }),
-    [value, depth, isBranch, expanded, disabled, branch]
+    () => ({ value, depth, branch: isBranch, expanded, disabled }),
+    [value, depth, isBranch, expanded, disabled]
   )
   return (
     <TreeItemContext.Provider value={item}>
@@ -323,7 +327,7 @@ function TreeItemLabel({
       }}
       {...props}
     >
-      {item.chevron && (
+      {tree.foldable && (
         <span data-slot="tree-item-indicator" aria-hidden="true" className="pk-tree-item-indicator flex shrink-0 items-center justify-center">
           {item.branch ? <ChevronRightIcon /> : null}
         </span>
@@ -349,7 +353,7 @@ function TreeGroup(
   const tree = React.useContext(TreeContext)
   const item = React.useContext(TreeItemContext)
   const depth = React.useContext(DepthContext)
-  const requested = openProp ?? (item ? item.expanded : true)
+  const requested = openProp ?? (item && tree?.foldable !== false ? item.expanded : true)
   // A group that mounts open after the tree painted (children that just loaded) opens a moment
   // after it mounts, so it grows in like any other; groups there on load draw settled.
   const [late] = React.useState(() => tree?.painted.current ?? false)

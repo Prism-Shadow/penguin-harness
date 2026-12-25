@@ -6,7 +6,7 @@ Import from `@prismshadow/penguin-kit`: `SubagentTree`, `SubagentTreeItem`, `Sub
 
 ## Props
 
-- **SubagentTree** `value?: string`, `defaultValue?: string`, `onValueChange?: (value: string) => void`, `expanded?: string[]`, `defaultExpanded?: string[]`, `onExpandedChange?: (expanded: string[]) => void`
+- **SubagentTree** `value?: string`, `defaultValue?: string`, `onValueChange?: (value: string) => void`, `expanded?: string[]`, `defaultExpanded?: string[]`, `onExpandedChange?: (expanded: string[]) => void`, `foldable?: boolean`
 - **SubagentTreeItem** `disabled?: boolean`, `branch?: boolean`, `status?: "done" | "error" | "running" | "stopped" | "waiting"`
 - **SubagentTreeRow** `dropTarget?: boolean`, `statusLabel?`
 
@@ -74,16 +74,16 @@ import {
 export function SubagentTreeTasks() {
   const [open, setOpen] = React.useState("research")
   return (
-    <SubagentTree value={open} onValueChange={setOpen} className="w-full max-w-sm">
-      <SubagentTreeItem branch={false} value="lead" status="running">
+    <SubagentTree foldable={false} value={open} onValueChange={setOpen} className="w-full max-w-sm">
+      <SubagentTreeItem value="lead" status="running">
         <SubagentTreeRow>
           <SubagentChipAvatar>
             <AgentAvatar id="agent_supervisor" size="sm" />
           </SubagentChipAvatar>
           <SubagentChipName>Lead</SubagentChipName>
         </SubagentTreeRow>
-        <TreeGroup open>
-          <SubagentTreeItem branch={false} value="research" status="done">
+        <TreeGroup>
+          <SubagentTreeItem value="research" status="done">
             <SubagentTreeRow>
               <SubagentChipAvatar>
                 <AgentAvatar id="agent_researcher" size="sm" />
@@ -93,7 +93,7 @@ export function SubagentTreeTasks() {
               <SubagentTreeMeta>1m 4s</SubagentTreeMeta>
             </SubagentTreeRow>
           </SubagentTreeItem>
-          <SubagentTreeItem branch={false} value="fix-1" status="running">
+          <SubagentTreeItem value="fix-1" status="running">
             <SubagentTreeRow>
               <SubagentChipAvatar>
                 <AgentAvatar id="agent_coder" size="sm" />
@@ -102,7 +102,7 @@ export function SubagentTreeTasks() {
               <SubagentTreeMeta>42s</SubagentTreeMeta>
             </SubagentTreeRow>
           </SubagentTreeItem>
-          <SubagentTreeItem branch={false} value="fix-2" status="waiting">
+          <SubagentTreeItem value="fix-2" status="waiting">
             <SubagentTreeRow>
               <SubagentChipAvatar>
                 <AgentAvatar id="agent_coder" size="sm" />

@@ -69,9 +69,9 @@ The keys of [Tree](/docs/components/tree): one tab stop, arrows to move and open
 
 ### What each agent does
 
-Put a `SubagentChipDescription` after the name. It takes the room the name leaves, and only it is cut. When several agents share a name, make the task the name, so a narrow row still tells them apart.
+Put a `SubagentChipDescription` after the name. It takes the room the name leaves and is cut first, but its beginning always shows. When several agents share a name, make the task the name, so a narrow row still tells them apart.
 
-A tree that is always open has no chevrons, so a press on a parent never folds it: pass `branch={false}` to every item and `open` to every `TreeGroup`.
+A tree that is always open has no chevrons, so a press on a parent never folds it: pass `foldable={false}`.
 
 <ComponentPreview name="subagent-tree-tasks" previewClassName="h-auto" />
 

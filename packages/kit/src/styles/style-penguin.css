@@ -5318,9 +5318,10 @@
     @apply max-w-none shrink;
   }
 
-  /* What the agent does takes the room the name leaves, so only it is cut, at its end. */
+  /* What the agent does takes the room the name leaves and is cut first, but its beginning stays:
+     past that the name gives way too. */
   .pk-subagent-tree-row .pk-subagent-chip-description {
-    @apply grow basis-0;
+    @apply min-w-16 grow basis-0;
   }
 
   /* Figures and the status sit at the row's end: whichever comes first takes the free space. */
