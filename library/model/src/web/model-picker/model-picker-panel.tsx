@@ -41,6 +41,7 @@ import {
   Kbd,
   SearchInput,
   cn,
+  listboxField,
   useScrollFade,
 } from "@prismshadow/penguin-kit";
 import { S, rememberProject } from "@prismshadow/penguin-web/internal";
@@ -55,15 +56,14 @@ import {
   moveHighlight,
   pickerAction,
 } from "./model-picker-logic";
-import { MARK_TILE, PickerList, type PickerListHandle } from "./model-picker-list";
+import { PickerList, type PickerListHandle } from "./model-picker-list";
 import { ROW, type ModelPicker, type ModelPickerOptions } from "./use-model-picker";
 
 /**
  * The left side's ground and the quiet text on it: the sidebar's, one step darker than the list. In
  * dark a popup lies two planes above the sidebar, so there it is halfway between them.
  */
-const GROUND =
-  "bg-[light-dark(var(--sidebar),color-mix(in_oklab,var(--sidebar),var(--popover)))] [--muted-foreground:var(--sidebar-muted-foreground)]";
+const GROUND = "bg-sidebar/50 [--muted-foreground:var(--sidebar-muted-foreground)]";
 
 export interface ModelPickerPanelProps extends Omit<
   ModelPickerOptions,
@@ -114,7 +114,7 @@ export function ModelPickerPanel({
 
   if (!catalog.keyed) {
     return (
-      <Empty data-testid="model-picker-no-key-overlay" className="border-0">
+      <Empty data-testid="model-picker-no-key-overlay">
         <EmptyHeader>
           <EmptyMedia variant="icon">
             <KeyRoundIcon />
@@ -232,26 +232,18 @@ export function ModelPickerPanel({
         if (!(e.target instanceof HTMLInputElement)) e.preventDefault();
       }}
     >
-      <div className="@container/search flex shrink-0 items-center border-b pe-1.5">
+      <div className="@container/search flex shrink-0 items-center border-b ps-2 pe-1.5">
         <SearchInput
           ref={search}
-          // ui-allow raw-control: the list draws only its lines in sight, which the kit's Command cannot.
-          role="combobox"
-          aria-expanded
-          aria-controls={listId}
-          aria-autocomplete="list"
-          {...(active >= 0 ? { "aria-activedescendant": `${listId}-${active}` } : {})}
+          {...listboxField(listId, active >= 0 ? `${listId}-${active}` : undefined)}
           value={query}
           onValueChange={picker.setQuery}
           placeholder={S.modelPicker.search(total)}
           aria-label={S.modelPicker.search(total)}
           onKeyDown={onSearchKey}
-          className={cn(
-            "flex-1 rounded-none! border-0! bg-transparent! ps-2 shadow-none! ring-0! ring-offset-0!",
-            // On a phone the empty box says its words into the clear button's empty place.
-            "@max-sm/search:[&_input:placeholder-shown]:-me-8",
-            sheet ? "h-12!" : "h-11!",
-          )}
+          variant="plain"
+          size="lg"
+          className="flex-1"
         />
         {(sheet || solo) && manage && (
           <Button
@@ -264,7 +256,7 @@ export function ModelPickerPanel({
             <Settings2Icon />
             {/* The icon alone where the search box would cut its own words for it: on the smallest
                 phones, and with large text on the others. */}
-            <span className="@max-[19rem]/search:hidden">{S.modelPicker.manageShort}</span>
+            <span className="@max-xs/search:hidden">{S.modelPicker.manageShort}</span>
           </Button>
         )}
       </div>
@@ -343,8 +335,9 @@ export function ModelPickerPanel({
                 <Button
                   variant="ghost"
                   size="sm"
+                  align="start"
                   onClick={() => openModels()}
-                  className="w-full justify-start gap-2 px-2.5 text-muted-foreground hover:bg-sidebar-accent/50"
+                  className="gap-2 text-muted-foreground"
                 >
                   <span className="grid size-4.5 shrink-0 place-items-center">
                     <Settings2Icon />
@@ -441,15 +434,11 @@ const RailEntry = memo(function RailEntry({
       aria-controls={controls}
       tabIndex={chosen ? 0 : -1}
       onClick={() => onChoose(id)}
+      // Side by side in a sheet each is as wide as its words.
+      align={sheet ? "center" : "start"}
       className={cn(
-        "h-auto min-h-8 shrink-0 justify-start rounded-md px-2.5 text-start font-normal",
-        // Inside its edge: the row it stands in scrolls and would cut a ring around it.
-        "focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-0 focus-visible:ring-inset",
-        sheet ? "gap-1.5" : "w-full gap-2 whitespace-normal",
-        // Lit on a darker ground, as the sidebar's current row is.
-        chosen
-          ? "bg-sidebar-accent font-medium ring-1 ring-edge-soft ring-inset hover:bg-sidebar-accent"
-          : "hover:bg-sidebar-accent/50",
+        sheet ? "font-normal" : "gap-2",
+        chosen && "font-medium",
         count === 0 && "text-muted-foreground",
       )}
     >
@@ -458,11 +447,7 @@ const RailEntry = memo(function RailEntry({
           {id === ALL_VIEW ? <LayoutGridIcon /> : <KeyRoundIcon />}
         </span>
       ) : (
-        <ProviderMark
-          id={id}
-          label={label}
-          className={cn(MARK_TILE, count === 0 && "opacity-50")}
-        />
+        <ProviderMark id={id} label={label} tile className={cn(count === 0 && "opacity-50")} />
       )}
       <span className={cn("min-w-0", !sheet && "flex-1 py-1 leading-4.5 wrap-anywhere")}>
         {label}

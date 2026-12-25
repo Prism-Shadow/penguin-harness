@@ -146,16 +146,11 @@ export function ModelCatalogSelect({
       aria-label={`${words}, ${title}`}
       // The sheet of a narrow window is not the popover the trigger speaks for.
       aria-expanded={open}
+      caret={!plain}
       {...(plain ? { "data-shorten": "6" } : {})}
       // A form field takes its row's width; the kit's outline trigger draws it as the select
       // beside it (regular weight, ink value, the select's chevron and inset).
-      className={
-        form
-          ? "w-full justify-start"
-          : plain
-            ? "ms-auto max-w-96 [&_[data-slot=model-selector-caret]]:hidden"
-            : undefined
-      }
+      className={form ? "w-full justify-start" : plain ? "ms-auto max-w-96" : undefined}
     >
       {plain && !unset ? (
         <ModelWords

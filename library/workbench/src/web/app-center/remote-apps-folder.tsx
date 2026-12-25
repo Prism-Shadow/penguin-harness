@@ -59,7 +59,7 @@ function MachineSection({
         <p className="flex items-center gap-2 px-4 text-xs text-muted-foreground">
           {line}
           {machine.state === "failed" && (
-            <Button variant="link" size="sm" className="h-auto min-h-0 p-0" onClick={machine.retry}>
+            <Button variant="link" size="xs" onClick={machine.retry}>
               {S.common.retry}
             </Button>
           )}

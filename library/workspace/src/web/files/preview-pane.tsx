@@ -24,7 +24,6 @@
 import { useRef, type Key, type ReactNode, type Ref } from "react";
 import type { Components } from "react-markdown";
 import {
-  Button,
   CodeBlock,
   DocumentFrame,
   Empty,
@@ -133,7 +132,7 @@ export const PREVIEW_IMAGE =
 function ZoomableImage({ src, alt }: { src: string; alt: string }) {
   return (
     <ImageLightbox>
-      <ImageLightboxTrigger render={<Button variant="ghost" className="h-auto max-w-full p-0" />}>
+      <ImageLightboxTrigger render={<button type="button" className="block max-w-full" />}>
         <Image src={src} alt={alt} variant="outline" className={PREVIEW_IMAGE} />
       </ImageLightboxTrigger>
       <ImageLightboxContent src={src} alt={alt} />

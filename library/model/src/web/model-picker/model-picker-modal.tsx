@@ -130,7 +130,7 @@ function PickerFrame({
         side="bottom"
         showCloseButton={false}
         // The list says what it hides, so the sheet's own hint for that goes.
-        className="max-h-[88dvh] gap-0 overflow-hidden rounded-t-xl p-0 after:hidden"
+        className="max-h-[calc(100dvh-(--spacing(24)))] gap-0 overflow-hidden rounded-t-xl p-0 after:hidden"
         initialFocus={() => firstFocus("sheet-content")}
       >
         <SheetTitle className="sr-only">{title}</SheetTitle>
@@ -170,7 +170,7 @@ function PickerFrame({
           // Over or under its control with fewer lines, never beside it over what it belongs to.
           collisionAvoidance={{ side: "flip", fallbackAxisSide: "none" }}
           className={cn(
-            "max-h-(--available-height) max-w-[calc(100vw-2rem)] gap-0 overflow-hidden rounded-xl p-0",
+            "max-h-(--available-height) gap-0 overflow-hidden rounded-xl p-0",
             widthOf(frame),
           )}
         >
