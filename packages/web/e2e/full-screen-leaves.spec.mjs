@@ -23,9 +23,11 @@ const row = (page, key) =>
   page.getByRole("navigation", { name: "Apps", exact: true }).locator(`[data-app-row="${key}"]`);
 const sidebar = (page) => page.locator('[data-slot="sidebar-container"]');
 const ball = (page) => page.getByRole("button", { name: "Exit full screen", exact: true });
+/** Null as long as it has no box: a panel is told of its page before it has laid it out, and a poll
+ * goes on after a value, not after an error. */
 const box = async (locator) => {
-  const { x, y, width, height } = await locator.boundingBox();
-  return [x, y, width, height].map(Math.round);
+  const at = await locator.boundingBox();
+  return at && [at.x, at.y, at.width, at.height].map(Math.round);
 };
 async function fullScreen(page, key) {
   await row(page, key).click({ button: "right" });
@@ -96,6 +98,7 @@ test("the app runs on through full screen, and Escape leaves it", async ({ page 
   const inside = frame.contentFrame().locator("html");
   await inside.evaluate((node) => (node.dataset.e2eKept = "yes"));
   const before = await box(frame);
+  expect(before).not.toBeNull();
   await fullScreen(page, "penguin_support/support");
   await expect(page).toHaveURL(/\/app\/[^/]+\/penguin_support\/support/);
   await expect(inside).toHaveAttribute("data-e2e-kept", "yes");
@@ -150,7 +153,7 @@ test("from a panel it comes back to that panel, with the keyboard", async ({ pag
     let before;
     await expect(async () => {
       before = await box(app);
-      expect(before[2]).toBeGreaterThan(200);
+      expect(before?.[2] ?? 0).toBeGreaterThan(200);
       await page.waitForTimeout(600);
       expect(await box(app)).toEqual(before);
     }).toPass();
@@ -212,7 +215,7 @@ test("with the caret in a field of the app, it has the keyboard in its panel aga
   await page.goto(`/models?beside=${sessionId}`);
   await expect(slot(page, id)).toHaveAttribute("data-pane", "right");
   await fullScreen(page, "system_agent/models");
-  const field = slot(page, id).getByPlaceholder("ID, name, provider");
+  const field = slot(page, id).getByPlaceholder("Search models");
   await field.click();
   await expect(field).toBeFocused();
   await ball(page).click();

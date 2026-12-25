@@ -46,6 +46,7 @@
  *   shadow-16  menu, popover, select and combobox list, hover card, a dragged item
  *   shadow-28  docked sheet or drawer (light)
  *   shadow-64  dialog, alert dialog, command palette, sheet or drawer in dark
+ *   shadow-lift   what comes a little nearer under the pointer: one wide, faint shadow (a board card)
  *   shadow-sheet  the main pane: shadow-2's geometry on Fluent's Lighter colours (-soft)
  *
  * Steps 4, 16, 28 and 64 read an optional whole-shadow override (--pk-shadow-N) first, so a theme
@@ -60,6 +61,7 @@
   --shadow-16: var(--pk-shadow-16, 0 0 2px var(--shadow-ambient), 0 8px 16px var(--shadow-key));
   --shadow-28: var(--pk-shadow-28, 0 0 8px var(--shadow-ambient), 0 14px 28px var(--shadow-key));
   --shadow-64: var(--pk-shadow-64, 0 0 8px var(--shadow-ambient), 0 32px 64px var(--shadow-key));
+  --shadow-lift: 0 4px 20px color-mix(in srgb, var(--shadow-key) 36%, transparent);
   --shadow-sheet: 0 0 2px var(--shadow-ambient-soft), 0 1px 2px var(--shadow-key-soft);
   /* Tailwind's names, kept working as aliases (spelled out, not var(--shadow-N), so the colours
      resolve on the element). xs/2xs = 2, sm = 4, md = 16, lg = 28, xl/2xl = 64. */

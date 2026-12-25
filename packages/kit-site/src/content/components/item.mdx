@@ -112,6 +112,10 @@ Use `ItemGroup` to group related items together.
   previewClassName="h-96"
 />
 
+Set `flush` on a list without a frame that stands under a heading or a text. The rows' words and icons then stand on that edge, and the ground under the pointer reaches out past it. Leave it off for `outline` and `muted` Items, whose own edge stands under the heading, and for a group with a border.
+
+<ComponentPreview name="item-group-flush" />
+
 ## Header
 
 Use `ItemHeader` to add a header above the item content.
@@ -169,11 +173,21 @@ The main component for displaying content with media, title, description, and ac
 An `Item` that is one button as a whole. It takes `variant` and `size` from `Item` and all props of a `button`. For a row that leads to a page, render an `Item` as a link.
 
 ```tsx
-<ItemButton onClick={open}>
-  <ItemContent>
-    <ItemTitle>Fix the sign-in page</ItemTitle>
-  </ItemContent>
-</ItemButton>
+import {
+  ItemButton,
+  ItemContent,
+  ItemTitle,
+} from "@prismshadow/penguin-kit"
+
+export function TicketRow({ onOpen }: { onOpen: () => void }) {
+  return (
+    <ItemButton onClick={onOpen}>
+      <ItemContent>
+        <ItemTitle>Fix the sign-in page</ItemTitle>
+      </ItemContent>
+    </ItemButton>
+  )
+}
 ```
 
 ### ItemGroup
@@ -186,6 +200,11 @@ A container that groups related items together with consistent styling.
   <Item />
 </ItemGroup>
 ```
+
+| Prop        | Type      | Default |
+| ----------- | --------- | ------- |
+| `flush`     | `boolean` | `false` |
+| `className` | `string`  | -       |
 
 ### ItemSeparator
 
@@ -206,6 +225,9 @@ Use `ItemMedia` to display media content such as icons, images, or avatars.
 | Prop      | Type                             | Default     |
 | --------- | -------------------------------- | ----------- |
 | `variant` | `"default" \| "icon" \| "image"` | `"default"` |
+| `align`   | `"center"`                       | -           |
+
+Beside a description the media stands at the title's height. Set `align="center"` where the description is the row's only line.
 
 ```tsx
 <ItemMedia variant="icon">

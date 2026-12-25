@@ -230,7 +230,7 @@ export * from "./lib/brand-logo-image";
 export * from "./lib/clipboard";
 export { copyAndSay } from "./lib/copy-and-say";
 export { useCompany as useCompanyContext } from "./lib/company-context";
-export { confirmClose, setCloseGuard } from "./lib/dock-close-guard";
+export { confirmClose, endWhenAllowed, setCloseGuard } from "./lib/dock-close-guard";
 export {
   dockPanelDefinition,
   dockPanels,
@@ -411,7 +411,13 @@ export { forgetSession, noteSessionSeen, useSessionSeen, watchSession } from "./
 export * from "./lib/session-source-mark";
 export * from "./lib/session-workbenches";
 export { useEscapeLeaves } from "./lib/escape-leaves";
-export { focusFirstInvalid, inOpenDialog, kitLayerOpen } from "./lib/kit-layers";
+export {
+  focusFirstInvalid,
+  inOpenDialog,
+  kitLayerOpen,
+  kitMenuOpen,
+  menusClosed,
+} from "./lib/kit-layers";
 export * from "./lib/shortcuts/platform";
 export * from "./lib/shortcuts/use-keymap";
 export { saysTheSame } from "./lib/keep-rows";
@@ -445,6 +451,7 @@ export * from "./lib/company-nav";
 export * from "./lib/default-agent";
 export * from "./lib/frame-address";
 export * from "./lib/frame-audio";
+export * from "./lib/frame-unsaved";
 export * from "./lib/frame-context";
 export * from "./lib/frame-location";
 export * from "./lib/frame-messages";

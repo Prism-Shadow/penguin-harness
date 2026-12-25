@@ -14,16 +14,17 @@ import {
 // Secure editors let Bento initialize its room. HTTP editors open the same saved document
 // without a room; a template still gets its own new document id.
 it("keeps the saved deck intact when an HTTP editor opens without live sharing", () => {
-  const deck = { title: "Project review", docId: "original" };
+  const deck = { title: "Project review", docId: "original", slides: [] };
   expect(editorDocument(deck)).toEqual(deck);
   vi.stubGlobal("crypto", {});
   try {
     expect(editorDocument(deck)).toEqual({ ...deck, collab: { on: false } });
     expect(editorDocument({ ...deck, template: true })).toEqual({
       title: deck.title,
+      slides: [],
       collab: { on: false },
     });
-    expect(deck).toEqual({ title: "Project review", docId: "original" });
+    expect(deck).toEqual({ title: "Project review", docId: "original", slides: [] });
   } finally {
     vi.unstubAllGlobals();
   }

@@ -237,6 +237,24 @@ describe("a value with no keys of its own", () => {
   })
 })
 
+it("asks in one card where two prompts are mounted, whichever of them goes", async () => {
+  const view = (first: boolean) => (
+    <>
+      <Form stored={{ name: "a" }} onClose={() => {}} />
+      {first && <UnsavedChangesPrompt />}
+      <UnsavedChangesPrompt />
+    </>
+  )
+  await render(view(true))
+  await edit("b")
+  await act(async () => close())
+  expect(document.querySelectorAll("[data-unsaved-prompt]")).toHaveLength(1)
+  await render(view(false))
+  expect(document.querySelectorAll("[data-unsaved-prompt]")).toHaveLength(1)
+  await press("Keep editing")
+  expect(asking()).toBe(false)
+})
+
 it("joins a registry the app has already", async () => {
   const forms = new Map<symbol, string | null>()
   const theirs: UnsavedRegistry = {

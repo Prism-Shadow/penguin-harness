@@ -16,14 +16,19 @@ interface Page {
   focused: () => boolean;
   /** Told when the page is closed. */
   onClosed: Set<() => void>;
+  /** Nobody has been told yet where it is: it is just being drawn. */
+  isNew: boolean;
 }
 const pages = new Map<PageOverlays, Page>();
 let asked = false;
 
 /** Keeps `overlays` where `place` says its page is, until the page is closed: call the result then. */
-export function followPage(overlays: PageOverlays, page: Omit<Page, "onClosed">): () => void {
+export function followPage(
+  overlays: PageOverlays,
+  page: Omit<Page, "onClosed" | "isNew">,
+): () => void {
   const onClosed = new Set<() => void>();
-  pages.set(overlays, { ...page, onClosed });
+  pages.set(overlays, { ...page, onClosed, isNew: true });
   return () => {
     pages.delete(overlays);
     for (const closed of [...onClosed]) closed();
@@ -94,11 +99,13 @@ export function settleOverlays(): void {
   asked = true;
   queueMicrotask(() => {
     asked = false;
-    const moving = [...pages].flatMap(([overlays, { place }]) => {
-      const to = place();
-      return to === overlays.place ? [] : [{ overlays, to }];
+    const moving = [...pages].flatMap(([overlays, page]) => {
+      const { isNew } = page;
+      const to = page.place();
+      page.isNew = false;
+      return to === overlays.place ? [] : [{ overlays, to, isNew }];
     });
-    const move = () => moving.forEach(({ overlays, to }) => overlays.move(to));
+    const move = () => moving.forEach(({ overlays, to, isNew }) => overlays.move(to, isNew));
     // A dialog's own effects (its hold on the scroll and the keyboard) go in this same frame.
     if (moving.some(({ overlays }) => !overlays.isEmpty)) flushSync(move);
     else move();

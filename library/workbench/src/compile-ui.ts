@@ -134,7 +134,7 @@ export async function compileWorkbenchUi(
     roots.flatMap((rel) => ts.preProcessFile(text(rel)).importedFiles.map((f) => f.fileName)),
   );
   const kit = kitSpecifiers(manifest).some((name) => imported.has(name));
-  const typesDir = installUiTypes(dir, runtime, kit);
+  const { dir: typesDir, lookups } = installUiTypes(dir, runtime, kit);
   const typesReal = realOr(typesDir);
   const provided = [
     ...new Set([...Object.keys(manifest.kit?.imports ?? {}), ...Object.keys(manifest.imports)]),
@@ -159,17 +159,24 @@ export async function compileWorkbenchUi(
           redirected,
           ts.getModeForUsageLocation(source, literal, opts),
         );
+      const ours = (file: string) => inside(typesDir, file) || inside(typesReal, file);
       const declared = (found: ReturnType<typeof resolve>) => {
         const file = found.resolvedModule?.resolvedFileName;
-        return file !== undefined && (inside(typesDir, file) || inside(typesReal, file));
+        return file !== undefined && ours(file);
       };
       if (!inside(uiDir, containingFile)) {
         // The declarations' own imports (React's types reaching csstype) resolve among
         // themselves; a package they name but do not carry stays unresolved rather than being
         // looked for up the folder's own node_modules (`skipLibCheck` leaves it untyped).
+        const key = `${containingFile}\0${ts.getModeForUsageLocation(source, literal, opts)}\0${text}`;
+        const known = lookups.get(key);
+        if (known !== undefined) return known;
         const found = resolve(containingFile);
         const bare = !text.startsWith("./") && !text.startsWith("../");
-        return bare && !declared(found) ? { resolvedModule: undefined } : found;
+        const answer = bare && !declared(found) ? { resolvedModule: undefined } : found;
+        // Not for a declaration of the workbench's own that a page names: its neighbours come and go.
+        if (ours(containingFile)) lookups.set(key, answer);
+        return answer;
       }
       const refuse = (why: string) => {
         // The JSX runtime's import is the compiler's own and has no place in the file.

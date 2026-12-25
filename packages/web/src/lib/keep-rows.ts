@@ -13,6 +13,9 @@ export function saysTheSame(a: unknown, b: unknown): boolean {
   // A Map, a Date and their like keep what they say out of their keys.
   if (kind !== Object.prototype && kind !== Array.prototype) return false;
   if (Object.getPrototypeOf(b) !== kind) return false;
+  // The whole list goes through here for one row that changed: a walk over its keys is slow.
+  if (Array.isArray(a) && Array.isArray(b))
+    return a.length === b.length && a.every((value, i) => saysTheSame(value, b[i]));
   let more = 0;
   for (const key in a) {
     if (!(key in b) || !saysTheSame((a as Fields)[key], (b as Fields)[key])) return false;

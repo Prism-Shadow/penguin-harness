@@ -64,6 +64,8 @@ import {
   RowContextMenu,
   S,
   opensInOwnWindow,
+  dockPageKey,
+  endWhenAllowed,
   reloadPage,
   separateLabel,
   setAppMuted,
@@ -218,7 +220,7 @@ function AppsGroup({
       icon: <LineIcon icon={RotateCwIcon} />,
       group: "change",
       hotkey: MENU_KEY.reload,
-      onSelect: () => reloadPage(row.page.id),
+      onSelect: () => endWhenAllowed(dockPageKey(row.page.id), () => reloadPage(row.page.id)),
     },
     ...(act.audio !== null
       ? [
@@ -259,7 +261,7 @@ function AppsGroup({
         <SidebarOpenOnly className="flex h-8 min-w-0 items-center gap-1 pointer-coarse:h-10">
           <SidebarGroupLabel
             render={<CollapsibleTrigger />}
-            className="min-w-0 flex-1 gap-1 hover:bg-sidebar-accent/50 hover:text-sidebar-accent-foreground"
+            className="min-w-0 flex-1 gap-1"
           >
             <span className="truncate">{S.sidebarApps.title}</span>
             <LineIcon

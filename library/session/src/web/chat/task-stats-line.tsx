@@ -41,6 +41,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
   Button,
+  IconText,
   MessageFooter,
   CopyButton,
   Popover,
@@ -110,30 +111,16 @@ function Stat({
   from: keyof typeof FROM;
 }) {
   return (
-    <Tooltip>
-      <TooltipTrigger
-        render={
-          <span
-            aria-label={label}
-            className={cn(
-              "shrink-0 items-center gap-1 tabular-nums [&_svg]:size-3.5 [&_svg]:shrink-0",
-              FROM[from],
-            )}
-          />
-        }
-      >
-        {icon}
-        {compactValue !== undefined ? (
-          <>
-            <span className="sm:hidden">{compactValue}</span>
-            <span className="hidden sm:inline">{value}</span>
-          </>
-        ) : (
-          <span>{value}</span>
-        )}
-      </TooltipTrigger>
-      <TooltipContent>{label}</TooltipContent>
-    </Tooltip>
+    <IconText icon={icon} label={label} className={FROM[from]}>
+      {compactValue !== undefined ? (
+        <>
+          <span className="sm:hidden">{compactValue}</span>
+          <span className="hidden sm:inline">{value}</span>
+        </>
+      ) : (
+        value
+      )}
+    </IconText>
   );
 }
 

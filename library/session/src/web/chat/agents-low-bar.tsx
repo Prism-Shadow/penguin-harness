@@ -87,7 +87,7 @@ export function AgentsLowBar({
     return node.description !== null && shared.has(label) ? node.description : label;
   };
   const avatar = (node: TopologyNode) => (
-    <AgentAvatar id={node.agentId ?? node.sessionId} src={avatarFor(node)} size={16} />
+    <AgentAvatar id={node.agentId ?? node.sessionId} src={avatarFor(node)} size="xs" />
   );
   return (
     <DockSubBar size="sm" data-testid="agents-low-bar" className={cn("gap-1", SHOWN_WHEN_LOW)}>
