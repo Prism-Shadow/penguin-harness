@@ -906,6 +906,7 @@ Benchmark 接口属于[自进化工作台](/self-evolution-workbench)，由它�
 | --- | --- | --- |
 | GET | `/agents/:agentId/sessions` | 列出 Agent 的 Session 及运行状态，不论由哪个客户端创建；`excludeOrg=1` 则只要用户自己的那些 |
 | POST | `/agents/:agentId/sessions` | 创建 Session：`{modelId?, provider?, workspace?, approvalMode?, client?, source?}` → 201 `{session}` |
+| GET / POST | `/sessions/archive` | 统计 / 归档一个 Workspace 的 `active` Session（见下） |
 | GET | `/dirs?path=` | Workspace 选择器背后的服务器端目录浏览器 |
 | POST | `/dirs/access` | 桌面端：请 shell 以应用自身的身份读一次 macOS 拒绝的目录，让 macOS 询问用户：`{path}` → `{granted, packaged}` |
 | GET | `/dir-skills?path=` | 目录所带的 Skill，用于导入到新 Agent |
@@ -918,6 +919,7 @@ Benchmark 接口属于[自进化工作台](/self-evolution-workbench)，由它�
 - Session 列表接受可选查询参数。`limit` 和 `offset` 用于分页（`offset` 必须搭配 `limit`）。`category`（`active` 或 `archived`；`background` 返回 400）先过滤再分页；`workspaceGroup` 只保留一个 Workspace 的会话。`counts=1` 会在响应里附加 `counts`（整个列表按类别的总数，与取哪一页无关）、`workspaceCounts`（按 Workspace 路径统计的同类总数）、`workspaceLatest`（每个 Workspace 最新的 Session）和 `workspaceLatestActive`（每个 Workspace 最新的 `active` Session）。不带分页参数时，返回完整列表。
 - `order` 决定列表顺序：`created`（默认）按创建时间从新到旧；`activity` 按 `lastActiveAt` 从新到旧，时间相同时按 `sessionId` 降序，两者都按码点比较而非按区域设置排序。在 `order=activity` 下，`before=<lastActiveAt>,<sessionId>` 搭配 `limit` 以游标代替 `offset` 分页：只返回严格排在这个键之后的行，通常就是客户端已显示的最后一行。两页之间变为活跃的 Session 会移到游标之前，因此不会被再次返回，也不会让其他行漏掉。`before` 未搭配 `order=activity`、与 `offset` 同时出现、缺少 `limit`，或在第一个逗号处拆开后不是日期加合法 id，均返回 400。
 - `excludeOrg=1` 会把组织的工位会话、工单会话和子 Session 一并移出这一页以及 `counts=1` 的总数，这正是开发模式的列表所要的。取其他值返回 400。
+- `GET /sessions/archive?workspaceGroup=` 说明此刻归档一个 Workspace 会归档多少个 Session，不分 Agent：`{count, asOf}`。`POST /sessions/archive` 接受 `{workspaceGroup, until?}`，归档它们并返回 `{done, kept?}`，不会停止任何运行。把统计返回的 `asOf` 作为 `until` 传入时，此后创建或取消归档的 Session 不受影响，其 id 列在 `kept` 中。不带 `until` 则归档全部 `active` Session。
 - 创建时 `modelId` 和 `provider` 必须成对出现：要指定模型就传完整一对，两个都省略则使用 Project 的默认模型。只传一个返回 400。
 - 显式传入的 `workspace` 必须是已存在的目录，永远不会自动创建。省略时自动创建一个临时 Workspace。审批模式默认 `allow-all`。
 - `client` 是记录在数据行上的来源提示：CLI 发起的请求为 `"cli"`，默认 `"web"`。组织的工位会话和工单会话由服务器自己写入 `"org"`，Agent API 的运行新建的 Session 由服务器写入 `"api"`，这两个值客户端都不能发送。`excludeOrg` 用它剔除 `org` 行，Agent API 只延续 `api` 行；见 [Agent API](/agent-api#会话)。Trace 未记录 `source` 的 `"org"` 行（旧版本写下的，或尚未运行过的）读作 `company` 会话。

@@ -120,8 +120,8 @@ function queryOf(c: Context<AppEnv>): Record<string, unknown> {
   return c.req.query();
 }
 
-/** A filter's snapshot time: an ISO time, as the groups response's `asOf` gives it. */
-function parseUntil(raw: unknown): string {
+/** A list's snapshot time: an ISO time, as the answer that held the list gives it (`asOf`). */
+export function parseUntil(raw: unknown): string {
   if (typeof raw !== "string" || !Number.isFinite(Date.parse(raw))) {
     throw badRequest("until must be an ISO time.");
   }
