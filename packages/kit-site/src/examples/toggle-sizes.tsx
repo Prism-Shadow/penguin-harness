@@ -5,6 +5,9 @@ import { Toggle } from "@prismshadow/penguin-kit"
 export function ToggleSizes() {
   return (
     <div className="flex flex-wrap items-center gap-2">
+      <Toggle variant="outline" aria-label="Toggle extra small" size="xs">
+        Extra small
+      </Toggle>
       <Toggle variant="outline" aria-label="Toggle small" size="sm">
         Small
       </Toggle>
