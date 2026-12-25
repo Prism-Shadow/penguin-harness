@@ -112,7 +112,12 @@ class Fold {
     // leave a gap beside it, or lie over the sidebar. There all of it begins with the page.
     this.grown = [...this.shell.querySelectorAll(GROWN)].some((el) => el.checkVisibility());
     this.waits = edge !== null && this.carried === null && this.grown;
-    if (this.waits) for (const one of [edge!.animation, ...this.parts]) one.pause();
+    // Held at the start: a pause alone takes hold a frame later, with the edge on its way by then.
+    if (this.waits)
+      for (const one of [edge!.animation, ...this.parts]) {
+        one.pause();
+        one.currentTime = 0;
+      }
     if (this.late) this.carried?.hold();
     else if (edge !== null) this.carried?.turn(edge);
     // The first callback runs in the frame that answers the press, the second in the next. The page
@@ -134,6 +139,11 @@ class Fold {
     // window that was dragged on since: what that step moved is not the fold's to carry.
     if (this.beforeWidth !== window.innerWidth) this.before = null;
     const edge = this.edge;
+    if (this.waits) {
+      this.waits = false;
+      for (const one of [edge!.animation, ...this.parts])
+        one.startTime = document.timeline.currentTime;
+    }
     const at = edge === null ? null : edgeNow(edge);
     const left = at === null ? 0 : (at.now - at.to) / (at.from - at.to);
     if (edge === null || (this.grown && left < THERE)) return this.settle();
@@ -142,11 +152,6 @@ class Fold {
     this.carried?.end();
     this.shell.setAttribute("data-page-folding", "");
     this.place();
-    if (this.waits) {
-      this.waits = false;
-      for (const one of [edge.animation, ...this.parts])
-        one.startTime = document.timeline.currentTime;
-    }
     this.late = left < LATE && !this.grown;
     const way = this.late || at === null ? begunNow(edge) : at;
     this.carried = carry(before, way);

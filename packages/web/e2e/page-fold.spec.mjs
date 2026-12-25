@@ -648,9 +648,9 @@ test("a panel that has just made room for the sidebar comes back from the edge",
 
 /**
  * Presses the sidebar's button beside a panel in full screen, and again after `turnAt` ms, with the
- * machine `busy` for as many ms in the frame that answers that, and tells of each frame, as it was painted, where the card's edge stood, the panel's first tab and what its
- * body shows first, whether the tab is seen there, and where the panel and the last button of its
- * header ended.
+ * machine `busy` for as many ms in the frame that answers each. Tells of every frame, as it was
+ * painted, where the card's edge stood, the panel's first tab and what its body shows first, whether
+ * the tab is seen there, and where the panel and the last button of its header ended.
  */
 const foldBesideGrown = (page, side, turnAt, busy = 0) =>
   page.evaluate(
@@ -665,7 +665,19 @@ const foldBesideGrown = (page, side, turnAt, busy = 0) =>
         dock.querySelector("[data-dock-content]"),
         [...dock.querySelectorAll('[data-slot="dock-header"] button')].findLast(shown),
       ];
-      const press = () => document.querySelector('[data-slot="window-nav"] button').click();
+      const press = () => {
+        // Once the shell has turned: the page has its place in the frame after the next one.
+        const shell = new MutationObserver(() => {
+          shell.disconnect();
+          requestAnimationFrame(() => {
+            const until = performance.now() + busy;
+            while (performance.now() < until);
+          });
+        });
+        shell.observe(document.querySelector(".ui-shell"), { attributeFilter: ["data-sidebar"] });
+        // Between two frames, as a hand does: what a press starts has run on by the next one.
+        setTimeout(() => document.querySelector('[data-slot="window-nav"] button').click(), 4);
+      };
       const frames = [];
       // An observer tells the places of the frame itself: by the time it is read the app may have
       // put right what that frame still showed.
@@ -696,15 +708,6 @@ const foldBesideGrown = (page, side, turnAt, busy = 0) =>
         read();
         if (!turned && performance.now() - start >= turnAt) {
           turned = true;
-          // Once the shell has turned: the page has its place in the frame after the next one.
-          const shell = new MutationObserver(() => {
-            shell.disconnect();
-            requestAnimationFrame(() => {
-              const until = performance.now() + busy;
-              while (performance.now() < until);
-            });
-          });
-          shell.observe(document.querySelector(".ui-shell"), { attributeFilter: ["data-sidebar"] });
           press();
         }
       }
@@ -752,6 +755,8 @@ for (const [name, side, pick] of [
       ["unfolding", true],
       ["folding, turned back", false, 100],
       ["unfolding, turned back", true, 100],
+      ["folding on a busy machine", false, undefined, 70],
+      ["unfolding on a busy machine", true, undefined, 70],
       ["folding, turned back on a busy machine", false, 100, 70],
       ["unfolding, turned back on a busy machine", true, 100, 70],
     ]) {
