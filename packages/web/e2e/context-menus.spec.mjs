@@ -624,43 +624,48 @@ test("a letter is the menu's when its conversation comes on screen as the menu o
   const socket = await watchSocket(page);
   let arrive;
   const history = new Promise((resolve) => (arrive = resolve));
-  socket.slowDown((call) =>
-    call.path.startsWith(`/api/sessions/${ids[QUIET]}/history`) ? history.then(() => 0) : 0,
-  );
-  // The page's frames, one of which gives the menu the focus, wait as on a busy machine.
+  // Its message box is there before its messages.
+  socket.slowDown((call) => (call.path.includes(ids[QUIET]) ? history.then(() => 0) : 0));
   await page.addInitScript(() => {
-    const frame = window.requestAnimationFrame.bind(window);
-    const late = [];
-    window.__frames = {
-      wait: false,
-      go() {
-        this.wait = false;
-        for (const run of late.splice(0)) frame(run);
-      },
+    const { focus } = HTMLElement.prototype;
+    // A menu gets the focus a frame after it opens, which can be long on a busy machine.
+    const late = (window.__late = []);
+    HTMLElement.prototype.focus = function (options) {
+      if (this.getAttribute("role") !== "menu" || window.__late === null) focus.call(this, options);
+      else late.push(() => this.isConnected && focus.call(this, options));
     };
-    window.requestAnimationFrame = (run) =>
-      window.__frames.wait ? late.push(run) + 1e9 : frame(run);
+    window.__goOn = () => {
+      window.__late = null;
+      for (const run of late) run();
+    };
   });
   await openApp(page);
   await page.goto(`${BASE}/chat/${ids[REPLIED]}`);
   await expect(page.getByRole("textbox", { name: "Message" })).toBeFocused();
-  const { x, y } = await chat(page, QUIET).boundingBox();
-  await chat(page, QUIET).click();
-  await expect(page).toHaveURL(new RegExp(`/chat/${ids[QUIET]}`));
-  await expect(page.locator("textarea[data-next-message]")).toBeFocused();
-  await page.evaluate(() => (window.__frames.wait = true));
-  await page.mouse.click(x + 60, y + 12, { button: "right" });
+  const row = chat(page, QUIET);
+  // Right-clicked in the moment after the click.
+  await row.evaluate((el) => {
+    const { x, y } = el.getBoundingClientRect();
+    const init = { bubbles: true, cancelable: true, button: 2, clientX: x + 60, clientY: y + 12 };
+    const open = () => {
+      window.__before = document.activeElement.matches("[data-next-message]");
+      el.dispatchEvent(new MouseEvent("contextmenu", init));
+    };
+    window.addEventListener("click", () => setTimeout(open), { once: true });
+  });
+  await row.click();
+  const box = page.locator(`[data-workspace-page="chat:${ids[QUIET]}"][data-pane] textarea`);
+  await expect(box.first()).toBeVisible();
+  expect(await page.evaluate(() => window.__before)).toBe(true);
   await expect(openMenu(page)).toHaveCount(1);
-  arrive();
-  const box = page.locator('[data-pane] [data-slot="composer"] textarea');
-  await expect(box).toBeVisible();
   await page.waitForTimeout(500);
   await page.keyboard.press("a");
-  await page.evaluate(() => window.__frames.go());
-  await expect(chat(page, QUIET)).toHaveCount(0);
+  arrive();
+  await page.evaluate(() => window.__goOn());
   await expect(page.getByRole("button", { name: "Undo" })).toBeVisible();
-  // The conversation that was left for a new chat kept no letter.
-  await expect(box).toHaveValue("");
+  await expect(chat(page, QUIET)).toHaveCount(0);
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(chat(page, QUIET)).toBeVisible();
 });
 
 test("words typed at once after New chat in a folder's menu are in the new chat", async ({
