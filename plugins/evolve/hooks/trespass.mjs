@@ -1,16 +1,30 @@
 // Whether a subagent has read what was closed to it: another job's or try's folder, a run's state, the exams
-// beside the snapshots, or the finished result that this run has put into the Workspace meanwhile.
+// beside the snapshots, or a result that this run has put into the Workspace meanwhile.
 // It is read off the subagent's own Trace. Such work does not count and is done over.
 import fs from "node:fs";
 import path from "node:path";
 import { readText } from "./files.mjs";
 import { argumentsOf, readSession, toolCalls } from "./trace.mjs";
 
+/** Those who are to know no result of the task: who does it himself, and who says what a right one is. */
+const UNAWARE = new Set([
+  "work",
+  "trials",
+  "solve",
+  "key",
+  "agree",
+  "case",
+  "inputs",
+  "decide",
+  "read",
+  "moments",
+]);
+
 /** `jobs` is the folder all jobs lie in, `delivered` the files this run has handed over. */
 export function trespassed(run, job, jobs, delivered) {
   if (!job.session) return false;
   const calls = toolCalls(readSession(run.agent_dir, job.session));
-  if (job.kind === "work" && delivered.some((file) => hasRead(calls, file))) return true;
+  if (UNAWARE.has(job.kind) && delivered.some((file) => hasRead(calls, file))) return true;
   // What the same subagent did before this job was his own, too.
   const own = new Set(
     run.jobs
@@ -23,7 +37,7 @@ export function trespassed(run, job, jobs, delivered) {
   // Beside the conversation's own folder lie those of the people who do a task.
   const chats = path.resolve(jobs, "../../..");
   // A reader has only the result in hand; the material would tell him what is right.
-  if (job.kind === "read" && calls.some((call) => reachOf(call).includes(run.workspace)))
+  if (job.kind === "use" && calls.some((call) => reachOf(call).includes(run.workspace)))
     return true;
   return calls.some((call) => {
     const text = reachOf(call).replace(/\\+/g, "/");

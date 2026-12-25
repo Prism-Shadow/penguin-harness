@@ -183,7 +183,7 @@ async function goFurther() {
     if (fault && !run.corrected) {
       run.corrected = true;
       run.fault = fault;
-      goOn(`Self-Evolution Mode: in your last message ${fault}`, "correction");
+      goOn(`RSI Loop: in your last message ${fault}`, "correction");
     }
   } else if (!run.explained) {
     await allGone();

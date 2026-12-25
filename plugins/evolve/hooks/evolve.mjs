@@ -26,7 +26,7 @@ function undoText(agentDir, run) {
     const last = upgradeInUse(agentDir);
     return last
       ? `Nothing was undone: it was not said which upgrade is meant. The one in use took the Agent from version ${last.agent.from} to ${last.agent.to}, for the task “${last.request.slice(0, 80)}”. Ask the user whether to take that one back; only on a yes, run this command again with ${last.run} at its end.`
-      : "Nothing was undone: this Agent is not on a version that Self-Evolution Mode made. Tell the user so in one sentence.";
+      : "Nothing was undone: this Agent is not on a version that RSI Loop made. Tell the user so in one sentence.";
   }
   const done = undo(agentDir, run);
   if (done.refused) return `Nothing was undone: ${done.refused}. Tell the user so in one sentence.`;
@@ -48,7 +48,7 @@ function undoText(agentDir, run) {
  */
 function explain(run) {
   if (run.status === "done" || stoppedByUser(run))
-    return "Self-evolution run: it is over, as the user wished. Tell him in one short sentence that you have stopped, and end your turn; call nothing. What he has got from it comes with the next message, which you are asked for right away.";
+    return "RSI Loop: it is over, as the user wished. Tell him in one short sentence that you have stopped, and end your turn; call nothing. What he has got from it comes with the next message, which you are asked for right away.";
   run.explained = true;
   saveRun(run);
   return overText(run);
@@ -59,7 +59,7 @@ function runCommand(scratchpad, command, id) {
   const run = command === "begin" ? loadOffer(scratchpad, id) : loadRun(scratchpad);
   if (!run)
     throw new RunError(
-      "no run was prepared here; the user starts one by sending a message with Self-Evolution Mode on.",
+      "no run was prepared here; the user starts one by sending a message with RSI Loop on.",
     );
   if (command === "begin") {
     beginRun(run, readJson(path.join(scratchpad, "evolve", run.run, "setup.json")));

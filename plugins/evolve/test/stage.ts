@@ -75,12 +75,13 @@ export interface Job {
     | "lesson"
     | "judge"
     | "count"
+    | "read"
     | "inputs"
     | "decide"
     | "look"
     | "mend"
     | "moments"
-    | "read"
+    | "use"
     | "mark"
     | "second"
     | "veto";
@@ -155,7 +156,9 @@ export interface Script {
   /** Where a reviewer or a judge says it has its facts from. */
   source?: { source: string; ref: string };
   lesson?: { meta: Record<string, unknown>; text: string };
-  /** Files an answer comes with, by who wrote it and how many came before. */
+  /** What a fresh reader says he cannot carry out of a lesson, one list for each he is given. */
+  cannot?: { step: string; why: string }[][];
+  /** Files an answer comes with, by who wrote it (`with`: who had the lesson) and how many came before. */
   files?: (kind: string, nth: number) => Record<string, string>;
   /** Judges who first set the verdict on this check against their own reason; what they are told then. */
   slips?: { check: string; told: string[] };
@@ -267,6 +270,8 @@ export class Stage {
     written: 0,
     sub: 0,
     disputed: 0,
+    readers: 0,
+    slack: 0,
   };
 
   /** What a check command said last. */
@@ -356,21 +361,22 @@ export class Stage {
   }
 
   /** An answer of some quality, with what else the script gives it. */
-  private handIn(dir: string, kind: string, quality: number, script: Script) {
+  private handIn(dir: string, kind: string, quality: number, script: Script, author = kind) {
     const nth = this.counts.written++;
     const conclusion = script.concludes ? ` It is ${script.concludes(kind, nth)}.` : "";
     const by = kind === "optimize" ? " improved" : "";
     const text = `The answer, quality ${quality}${by}.${conclusion}\n${kind === "optimize" ? (script.adds ?? "") : ""}`;
     if (kind === "work") this.answer = text;
     else write(path.join(dir, "answer.md"), text);
-    for (const [name, text] of Object.entries(script.files?.(kind, nth) ?? {}))
+    for (const [name, text] of Object.entries(script.files?.(author, nth) ?? {}))
       write(path.join(dir, "files", name), text);
   }
 
   private byDefault({ dir, kind, lesson, task }: Job, script: Script) {
     if (kind === "work") {
       const without = task === 0 ? script.first : script.without?.[task - 1];
-      this.handIn(dir, kind, lesson === null ? (without ?? 8) : (script.with ?? 12), script);
+      const quality = lesson === null ? (without ?? 8) : (script.with ?? 12);
+      this.handIn(dir, kind, quality, script, lesson === null ? kind : "with");
     } else if (kind === "optimize") {
       const rounds = script.rounds ?? [12];
       const quality = rounds[Math.min(this.counts.rounds++, rounds.length - 1)]!;
@@ -428,7 +434,7 @@ export class Stage {
       const written = (script.moments ?? moments)(author);
       if (written === null) return;
       write(path.join(dir, "moments.json"), JSON.stringify({ moments: written }));
-    } else if (kind === "read") {
+    } else if (kind === "use") {
       // Of every sixteen situations a result handles as many as its quality says.
       const q = this.qualityOf(dir);
       const improved = read(path.join(dir, "answer.md"))!.includes("improved");
@@ -454,6 +460,9 @@ export class Stage {
       this.objects(dir);
     } else if (kind === "trials" && !script.trials) {
       write(path.join(dir, "trials.json"), JSON.stringify({ none: "nothing to run" }));
+    } else if (kind === "read") {
+      const cannot = script.cannot?.[this.counts.readers++] ?? [];
+      write(path.join(dir, "read.json"), JSON.stringify({ cannot }));
     } else if (kind === "trials") {
       const nth = script.guard && guardAuthor(dir);
       const trials = nth
@@ -545,6 +554,10 @@ export class Stage {
           sheet.unsupported[letter] = this.claims(path.join(dir, letter));
           if (sheet.steps) sheet.steps[letter] = this.steps(path.join(dir, letter));
         }
+        for (const row of Object.values<any>(sheet.wishes ?? {})) {
+          row[letter] = this.keeps(path.join(dir, letter));
+          row.why[letter] = row[letter] === 2 ? "all of it does" : "the last line does not";
+        }
         if (sheet.causes) sheet.causes[letter] = ["The dates were worked out in the head."];
       }
       if (sheet.ranking) {
@@ -612,7 +625,19 @@ export class Stage {
       for (const row of sheet.conclusions ?? [])
         row.says_it[letter] = text.includes(`It is ${row.value}.`);
     }
+    for (const row of Object.values<Record<string, any>>(sheet.wishes ?? {}))
+      for (const letter of Object.keys(row.why)) {
+        row[letter] = this.keeps(path.join(dir, letter));
+        row.why[letter] = "the last line does not";
+      }
     write(file, JSON.stringify(sheet));
+  }
+
+  /** How well an answer keeps a wish: less so with a line marked as loose, or as slack to every other judge. */
+  private keeps(dir: string) {
+    const answer = read(path.join(dir, "answer.md"))!;
+    const slack = /^Slack:/m.test(answer) && this.counts.slack++ % 2 === 0;
+    return /^Loose:/m.test(answer) || slack ? 1 : 2;
   }
 
   /** The way to the main figure is there unless an answer says that it dropped it. */
@@ -1038,8 +1063,8 @@ setTimeout(() => require("node:fs").appendFileSync(process.argv[2], process.argv
 
   /** The main Agent writes the standard and begins the run; returns what the command prints. */
   begin(setup: object = { context: "", criteria }) {
-    const { criteria: list, ...rest } = setup as { criteria: Record<string, unknown>[] };
-    const written = this.stage.scored ? { ...rest, criteria: asProgram(list) } : setup;
+    const given = { wishes: [], ...setup } as { criteria: Record<string, unknown>[] };
+    const written = this.stage.scored ? { ...given, criteria: asProgram(given.criteria) } : given;
     write(path.join(this.scratchpad, "evolve", this.offer, "setup.json"), JSON.stringify(written));
     return this.run("begin", this.offer);
   }

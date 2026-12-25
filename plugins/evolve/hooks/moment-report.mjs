@@ -1,6 +1,6 @@
 // What the user reads of a result that was measured by moments of its use. He hears of "situations":
 // how many the first result handles and how many the better one, counted by a script. No points.
-import { AHEAD, MARKERS, OPEN, READERS, SEALED } from "./moment-rule.mjs";
+import { AHEAD, isGain, MARKERS, OPEN, READERS, SEALED } from "./moment-rule.mjs";
 
 const total = ({ authors, asked }) => authors.length * asked;
 
@@ -29,11 +29,13 @@ const TEXT = {
       `In ${of} new situations the second version handles ${won} that the first does not, and fails in ${lost} that the first handles. That is not enough for a gain.`,
     vetoed: () =>
       "The second version handles more situations, but something in it is wrong or was ruled out by you, and it could not be put right. So it does not count.",
+    worse: (words) =>
+      `The second version handles more situations, but both readers found that it keeps to “${words}” less well than the first one. What you asked of the form comes before any gain, so it does not count.`,
     unchanged: () => "Working the first result over changed nothing in it.",
     lost: () => "The second version did not come about.",
     short: () => "Too few new situations could be written to tell a gain from chance.",
     confirmed: ({ from, to, of }) =>
-      `The gain is confirmed: of ${of} new situations the better version handles ${to}, the first one ${from}. Whether what worked here helps on other tasks, too, is being tried now.`,
+      `The gain is confirmed: of ${of} new situations the better version handles ${to}, the first one ${from}. The better result is yours. What worked is now tried on another task; that decides whether the Agent upgrades.`,
     gain: ({ from, to, of }) => `Of ${of} situations your result now handles ${to}, before ${from}`,
     improved: (gain, { from, to }) =>
       `**${gain}, and the Agent went from version ${from} to version ${to}.**`,
@@ -47,6 +49,7 @@ const TEXT = {
     refused: ({ won, lost }) =>
       `Right in ${won} more situations, wrong in ${lost} that the first gets right: not enough`,
     vetoedShort: () => "Something in it is wrong or was ruled out by you",
+    worseShort: (words) => `Both readers found that it keeps to “${words}” less well`,
     conclusionShort: () => "It comes to another conclusion than the one worked out separately",
     unchangedShort: () => "Handed back what was there already",
     how: () =>
@@ -65,10 +68,10 @@ const TEXT = {
     what: "做什么",
     steps: [
       [
-        "第一版",
+        "初版",
         `放进约 ${total(OPEN)} 个使用情境里检验；情境由别人根据你的消息和 Workspace 写成，写的时候还没有人见过结果`,
       ],
-      ["第二版", "只有第一版还有足够的提高余地时才做"],
+      ["第二版", "只有初版还有足够的提高余地时才做"],
       [
         "比较",
         `两版都放进约 ${total(SEALED)} 个新情境，做结果的人都没有见过这些情境；领先很少时算打平`,
@@ -76,29 +79,32 @@ const TEXT = {
       ["否决", "有说错的地方，或有你明确不要的内容"],
     ],
     first: ({ right, of, causes, begins }) =>
-      `第一版放进 ${of} 个使用情境里检验，能应对 ${right} 个。${causes ? `应对不了的例如：${causes}。` : ""}${begins ? "现在开始改进。" : ""}`,
+      `初版放进 ${of} 个使用情境里检验，能应对 ${right} 个。${causes ? `应对不了的例如：${causes}。` : ""}${begins ? "现在开始改进。" : ""}`,
     good: ({ right, of }) =>
-      `第一版放进 ${of} 个使用情境里检验，能应对 ${right} 个，所以不再做第二版，只检查有没有说错的地方。`,
+      `初版放进 ${of} 个使用情境里检验，能应对 ${right} 个，所以不再做第二版，只检查有没有说错的地方。`,
     tie: ({ won, lost, of }) =>
-      `在 ${of} 个新情境里，第二版多应对了 ${won} 个第一版应对不了的，也有 ${lost} 个第一版能应对、它却应对不了，还不足以算提高。`,
+      `在 ${of} 个新情境里，第二版多应对了 ${won} 个初版应对不了的，也有 ${lost} 个初版能应对、它却应对不了，还不足以算提高。`,
     vetoed: () =>
       "第二版能应对更多情境，但其中有说错的地方，或有你明确不要的内容，而且没能改对，所以不算提高。",
-    unchanged: () => "重新加工之后，第一版没有任何改动。",
+    worse: (words) =>
+      `第二版能应对更多情境，但两名读者都认为它不如初版符合你的要求「${words}」。你对形式的要求优先于任何提高，所以不算提高。`,
+    unchanged: () => "重新加工之后，初版没有任何改动。",
     lost: () => "第二版没有做出来。",
     short: () => "写出来的新情境太少，分不清是提高还是碰巧。",
     confirmed: ({ from, to, of }) =>
-      `提高已确认：${of} 个新情境里，更好的一版能应对 ${to} 个，第一版 ${from} 个。正在把有效的做法写成经验，并拿另一道题检验。`,
+      `提高已确认：${of} 个新情境里，更好的一版能应对 ${to} 个，初版 ${from} 个。更好的结果归你。接下来拿另一道题检验这次的做法，再决定 Agent 要不要升级。`,
     gain: ({ from, to, of }) => `${of} 个情境里，你的结果现在能应对 ${to} 个，初版 ${from} 个`,
     // The full stop stands outside: `。**` with a letter behind it does not close the bold.
-    improved: (gain, { from, to }) => `**${gain}，智能体从版本 ${from} 升级到版本 ${to}**。`,
-    better: (gain, { from }, why) => `**${gain}；智能体保持版本 ${from}，因为${why}**。`,
+    improved: (gain, { from, to }) => `**${gain}，Agent 从版本 ${from} 升级到版本 ${to}**。`,
+    better: (gain, { from }, why) => `**${gain}；Agent 保持版本 ${from}，因为${why}**。`,
     handover: (gain) => `**${gain}**。`,
     kept: ({ right, of }, { from }, corrected) =>
-      `**你的结果本来就很好：${of} 个情境里能应对 ${right} 个${corrected > 0 ? `，其中 ${corrected} 处说错的地方已经改正` : ""}；智能体保持版本 ${from}**。`,
+      `**你的结果本来就很好：${of} 个情境里能应对 ${right} 个${corrected > 0 ? `，其中 ${corrected} 处说错的地方已经改正` : ""}；Agent 保持版本 ${from}**。`,
     rolled_back: ({ from }) =>
-      `**没有哪个第二版被证明更好，所以以第一版结果为准，智能体保持版本 ${from}**。`,
+      `**没有哪个第二版被证明更好，所以以初版结果为准，Agent 保持版本 ${from}**。`,
     refused: ({ won, lost }) => `多应对 ${won} 个情境，也有 ${lost} 个初版能应对而它不能，还不够`,
     vetoedShort: () => "其中有说错的地方，或有你明确不要的内容",
+    worseShort: (words) => `两名读者都认为它不如初版符合「${words}」`,
     conclusionShort: () => "它得出的结论与另外独立算出的不同",
     unchangedShort: () => "交回的就是已有的一版",
     how: () =>
@@ -146,14 +152,14 @@ export const MOMENT_TITLES = {
 export const MOMENT_PARTS = {
   en: {
     moments: "Write moments in which the result is used",
-    read: "Say what you do, with only this in hand",
+    use: "Say what you do, with only this in hand",
     mark: "Say who gets it right",
     second: "Look once more at these sentences",
     veto: "Find what is false or was ruled out",
   },
   zh: {
     moments: "编写会用到这份结果的情境",
-    read: "只凭手里的东西，说出你会怎么做",
+    use: "只凭手里的东西，说出你会怎么做",
     mark: "判断谁做得对",
     second: "再看一遍这些句子",
     veto: "找出说错的或用户明确不要的地方",
@@ -182,8 +188,13 @@ const refusal = (c, round, t) =>
         : t.lost()
       : answerOn(c, round).left
         ? t.vetoed()
-        : t.tie(round.tally);
+        : wishLost(c, round)
+          ? t.worse(wishLost(c, round))
+          : t.tie(round.tally);
 const answerOn = (c, { step }) => c.confirmations.find((x) => x.step === step);
+/** The wish of the user's a version lost its gain to, in his words. */
+const wishLost = (c, { step, tally }) =>
+  isGain(tally) ? answerOn(c, { step }).worse?.[step]?.[0].words : undefined;
 
 /** What there is to tell by now of a result measured by moments. `causes` are sentences to choose from. */
 export function momentNews(run, c, causes) {
@@ -240,7 +251,14 @@ export function momentRefusals(c, lang) {
     if (!round || round.helped) return [];
     if (round.unchanged) return [[n, t.unchangedShort()]];
     const { left, conclusion } = answerOn(c, round);
-    const why = conclusion ? t.conclusionShort() : left ? t.vetoedShort() : t.refused(round.tally);
+    const wish = wishLost(c, round);
+    const why = conclusion
+      ? t.conclusionShort()
+      : left
+        ? t.vetoedShort()
+        : wish
+          ? t.worseShort(wish)
+          : t.refused(round.tally);
     return [[n, why]];
   });
 }

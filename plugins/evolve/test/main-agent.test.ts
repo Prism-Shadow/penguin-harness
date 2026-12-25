@@ -67,10 +67,10 @@ describe("the main Agent's part in a run", () => {
     expect(chat.asked).toBe(asked);
   });
 
-  it("begins with telling the user that he can go on talking", () => {
+  it("begins with telling the user how long it may take and that he can go on talking or stop it", () => {
     const chat = stage.session();
     chat.send(TASK);
-    expect(chat.begin()).toContain("he can keep talking to you");
+    expect(chat.begin()).toMatch(/more than half an hour\. You can keep talking, or stop it/);
   });
 
   it.each([

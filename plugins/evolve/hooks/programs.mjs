@@ -7,7 +7,17 @@
 import path from "node:path";
 import { found, inputs } from "./apart.mjs";
 import { countBrief } from "./briefs.mjs";
-import { guarded, openSets, openTrials, ruled, sealed, textOf, unseal } from "./cases.mjs";
+import {
+  guarded,
+  openSets,
+  openTrials,
+  ruled,
+  sealed,
+  textOf,
+  unseal,
+  wishesFor,
+  wishRoom,
+} from "./cases.mjs";
 import { bestOf } from "./compare.mjs";
 import { confirm, usedUp } from "./confirm.mjs";
 import { lengthOf, writeJson } from "./files.mjs";
@@ -18,16 +28,19 @@ import { layOpen } from "./open.mjs";
 import { programBrief } from "./program-brief.mjs";
 import { faultsOf } from "./rounds.mjs";
 import { doneJob, frozenWork, givenUp, pending, resultOf, want } from "./steps.mjs";
-import { wantWork } from "./upgrade.mjs";
+import { TRIES, wantWork } from "./upgrade.mjs";
+import { keepsCount } from "./wishes.mjs";
 
 /** How many more first versions of the user's own task are made beside the one he is shown. */
 const MORE = 3;
 /** The most rounds on one task before the user is asked whether to go on. */
 const MOST_ROUNDS = 7;
 
-/** The first versions of a case beside its baseline. A harder task has a second try at it anyway. */
+/** The first versions of a case beside its baseline. A harder task has more than one try at it anyway. */
 export const others = (c) =>
-  c.at === "" ? Array.from({ length: MORE }, (_, i) => `more-${i + 1}`) : [`${c.at}without-2`];
+  c.at === ""
+    ? Array.from({ length: MORE }, (_, i) => `more-${i + 1}`)
+    : Array.from({ length: TRIES - 1 }, (_, i) => `${c.at}without-${i + 2}`);
 
 /** Has them made, in the words the first one is made from; true once all are there or lost. */
 export function makeOthers(run, c) {
@@ -50,16 +63,21 @@ function chooseFirst(run, c) {
   if ([makeOthers(run, c), askInputs(run, c)].includes(false)) return null;
   const each = [c.base, ...others(c).filter((step) => doneJob(run, step))];
   const pick = `${c.at}pick-1`;
-  const spec = { trials: `${c.at}trials`, each, inputs: c.inputs.set };
+  // One that is longer than the user wants it is no start, however much it gets right. The first
+  // result is always among those that will do, for it is what the others are held against.
+  const room = wishRoom(run, c);
+  const fit = each.filter((step) => keepsCount(frozenWork(run, step), room));
+  const spec = { trials: `${c.at}trials`, each, inputs: c.inputs.set, fit };
   const known = want(run, pick, "count", spec, (dir, check) =>
     countBrief({ check, lang: run.language }),
   );
   if (pending(run, pick)) return null;
   // Without the count nobody knows of a better one, so the round begins with what the user has.
   const { passed } = known ? resultOf(run, pick) : { passed: { [c.base]: [] } };
-  const step = bestOf(passed);
+  const step = known ? bestOf(passed, fit) : c.base;
   c.chosen = {
     step,
+    ...(fit.length < each.length ? { fit: fit.length } : {}),
     of: openTrials(run, c).filter((t) => t.expect).length,
     passed: Object.values(passed).map((ids) => ids.length),
   };
@@ -159,6 +177,7 @@ function wantRound(run, c, round) {
     open: openSets(c),
     ruled: c.ruled,
     guard: c.guard?.set,
+    room: wishRoom(run, c),
   };
   return want(run, round.step, "optimize", spec, (dir, check, real) => {
     const best = frozenWork(run, round.from);
@@ -178,6 +197,7 @@ function wantRound(run, c, round) {
       own: round.from === c.base,
       length: { first: first_length, most: roomFor(first_length) },
       lines: lineRoom(path.join(best, "files")),
+      wishes: { asked: wishesFor(run, c), room: spec.room },
       ...taskOf(run, c),
     });
   });

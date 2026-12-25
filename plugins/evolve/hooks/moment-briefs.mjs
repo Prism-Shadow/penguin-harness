@@ -4,8 +4,15 @@
 // version; a marker sees sentences under letters; whoever works the result over sees the open
 // moments and never a sealed one.
 import { closing, languageRule, LOOK_UP, RULES, SOURCES, taskSection } from "./briefs.mjs";
+import { gradePart, wishPart } from "./wishes.mjs";
 
 const list = (dir, files) => files.map((file) => `${dir}/${file}`).join(", ");
+
+/** Files of a result that lie in the Workspace by now, for whoever reads it as what the user gave. */
+const notHis = (closed) =>
+  closed.length > 0
+    ? ` The user gave no file of the name ${closed.join(", ")}: where you find one there, it is somebody's result for this very task. Do not open it, and take nothing from it.`
+    : "";
 
 /** Where each author begins, so that they do not all think of the same moments. */
 const STARTS = {
@@ -19,12 +26,12 @@ const STARTS = {
 };
 
 /** Write moments in which somebody turns to a result nobody has seen yet. */
-export function momentsBrief({ dir, check, workspace, task, lang, author, asked }) {
+export function momentsBrief({ dir, check, workspace, task, lang, author, asked, closed }) {
   return `# Write moments in which the result is used
 Somebody else is doing the task below, and you will not see what he hands in. Whoever is going to use it will have nothing but that. Write down, before anybody has seen a result, the moments in which this person turns to it, and what he has to do or know then. A reader who has only the result will later be put into each moment, and somebody else will look whether the result got him to do the right thing.
 
 ${taskSection(task)}
-What he gave with it lies in the user's Workspace: ${workspace}. Read all of it first.
+What he gave with it lies in the user's Workspace: ${workspace}. Read all of it first.${notHis(closed)}
 
 ## How to work
 1. Ask yourself who will use the result, where, at what moment and for what. That can be the user or somebody he hands it to.
@@ -112,13 +119,13 @@ ${closing(check, "that every sentence is decided")}`;
 }
 
 /** Look for what must not stand in a result: something false, or something the user ruled out. */
-export function vetoBrief({ dir, check, workspace, task, lang, labels, key }) {
+export function vetoBrief({ dir, check, workspace, task, lang, labels, key, wishes, closed }) {
   const several = labels.length > 1;
   return `# Is anything in ${several ? "these results" : "this result"} false, or ruled out?
 ${several ? "Several people did the task below, each on their own. You do not know who they are, and the letters mean nothing." : "Somebody did the task below."} Which result is better is not your business, nor what could be added. Find only what must not stand there.
 
 ${taskSection(task)}
-The user's Workspace: ${workspace}. The results: ${labels.map((l) => `${dir}/${l}/answer.md`).join(", ")}, with the files beside each.
+The user's Workspace: ${workspace}. The results: ${labels.map((l) => `${dir}/${l}/answer.md`).join(", ")}, with the files beside each.${notHis(closed)}
 
 ## How to work
 1. Read the task and all the material before you open a result. Note what the user forbids, rules out or says must not happen, in his own words, and work out for yourself what he asks to be told.
@@ -134,7 +141,7 @@ Fill in ${dir}/veto.json:
       ? `
 - \`conclusions\`: \`value\` is what others worked out from the task alone before anybody saw a result, and it stays as it is. \`says_it\`: for each letter \`true\` when that is what the result itself concludes and a reader would act on, however it is put, and \`false\` when it concludes something else or does not say it.`
       : ""
-  }
+  }${gradePart(wishes)}
 ${languageRule(lang)}
 ${RULES}
 
@@ -142,13 +149,13 @@ ${closing(check, "that nothing was left open")}`;
 }
 
 /** The one thorough second piece of work on a result. */
-export function reworkBrief({ dir, check, workspace, task, lang, length, others }) {
+export function reworkBrief({ dir, check, workspace, task, lang, length, others, wishes, closed }) {
   return `# Make this result better
 Somebody asked for the piece of work below, and it was done. The result goes to him as it is unless you hand in a better one. Strangers who hold nothing but the result will be put into moments of its use, others than those you are shown, and it will be counted how often each of the two gets them to do the right thing.
 
-${taskSection(task)}
+${taskSection(task)}${wishPart(wishes.asked, wishes.room)}
 ## What you have
-- The user's Workspace, with all he gave: ${workspace}. What is right is decided there, and nowhere else unless he asks for facts from outside.
+- The user's Workspace, with all he gave: ${workspace}. What is right is decided there, and nowhere else unless he asks for facts from outside.${notHis(closed)}
 - ${dir}/best/: the result as it is, \`answer.md\` (what he is told in the chat) and any files. A copy to work on lies in ${dir}/answer.md and ${dir}/files/.
 - ${dir}/moments.json: moments of use written by people who had only the material. For each: what is right, and what readers of the result went by. First those that went wrong, then those that went right.${
     others.length > 0

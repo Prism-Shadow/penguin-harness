@@ -1,11 +1,12 @@
 // When a gain counts. The judge of a round has picked its winner himself, so two fresh ones look at
 // it again. Whoever asks often enough hears yes by chance: a run
 // may ask only a few times, never twice about the same result, and keeps every answer it got.
-import { isMeasured, measureOf, trialsNamed } from "./cases.mjs";
-import { judge, names } from "./judges.mjs";
+import { isMeasured, measureOf, trialsNamed, wishesFor } from "./cases.mjs";
+import { judge, names, safeFor } from "./judges.mjs";
 import { clear } from "./mend.mjs";
 import { FULL, gained, LITTLE, mean } from "./score.mjs";
 import { byKind, proven, tally } from "./tally.mjs";
+import { graded, keptWorse } from "./wishes.mjs";
 
 /** A gain this large is worth confirming at once; a smaller one gets another round first. */
 const CLEAR = 15;
@@ -25,13 +26,14 @@ export const moreConfirmations = (run) =>
 
 /**
  * Nothing scores above a result that has all the points. Where such a one was not confirmed, the
- * next that is as good, and ahead of the baseline, gets its own two judges.
+ * next that is as good, and ahead of the baseline, gets its own two judges. So does one as good as
+ * a result that lost its gain to a wish of the user's: it may be the one that keeps it.
  */
 export function asGoodAsRefuted(c, scores, step) {
   const best = scores[c.best.step].total;
   return (
     Boolean(c.refuted?.includes(c.best.step)) &&
-    FULL - best <= LITTLE &&
+    (FULL - best <= LITTLE || breaksWish(c, c.best.step)) &&
     scores[step].total >= best &&
     gained(c.standard, scores[c.base], scores[step]).better
   );
@@ -97,10 +99,33 @@ function preferred(criteria, { scores, ranking }, old, fresh, measured) {
   return measured && judged(fresh) >= judged(old);
 }
 
+/** By step, what the user asked of the form and both judges (`seen`, as `keptWorse` has them) find kept less well than in the first result. */
+export function worseIn(run, c, seen, steps) {
+  const wishes = graded(wishesFor(run, c));
+  return Object.fromEntries(
+    steps.flatMap((step) => {
+      const worse = keptWorse(wishes, seen, c.base, step).map(({ words, whys }) => ({
+        words,
+        whys: whys.filter(safeFor(run, c)),
+      }));
+      return worse.length > 0 ? [[step, worse]] : [];
+    }),
+  );
+}
+/** Whether two judges found that a result keeps a wish of the user's less well than the first one. */
+export const breaksWish = (c, step) => (c.confirmations ?? []).some((x) => x.worse?.[step]);
+/** The same wishes with their reasons, for whoever works on the result next. */
+export const brokenWishes = (c) =>
+  (c.confirmations ?? []).flatMap((x) =>
+    Object.values(x.worse ?? {}).flatMap((list) =>
+      list.map(({ words, whys }) => ({ asked: words, why_it_was_kept_less_well: whys })),
+    ),
+  );
+
 /**
  * Two fresh judges on the baseline and every round. True when both put the best result above the
  * baseline and would rather hand it over, the sealed trials prove it where there are some, and
- * nothing stands in it any more that was found wrong; null while that goes on, with `c.asking` set
+ * nothing stands in it any more that was found wrong or that keeps a wish of the user's less well; null while that goes on, with `c.asking` set
  * as long as what is learned from the result can still be of use.
  */
 export function confirm(run, c, { step = c.best.step, early = false } = {}) {
@@ -121,8 +146,15 @@ export function confirm(run, c, { step = c.best.step, early = false } = {}) {
   const counted = trials && tally(ids, passed(c.base), passed(step));
   // Whether a criterion that is measured has lost something is the tally's to say.
   const rest = criteria.map((k) => (k.trials ? { ...k, mandatory: false } : k));
+  const worse = worseIn(
+    run,
+    c,
+    sheets.map((s) => s.wish),
+    steps,
+  );
   const better =
     (!counted || proven(counted)) &&
+    !worse[step] &&
     sheets.every(
       (s) =>
         gained(rest, s.scores[c.base], s.scores[step]).better &&
@@ -156,6 +188,7 @@ export function confirm(run, c, { step = c.best.step, early = false } = {}) {
       ? { tally: counted, kinds: byKind(trialsNamed(run, trials), passed(c.base), passed(step)) }
       : {}),
     doubted,
+    ...(Object.keys(worse).length > 0 ? { worse } : {}),
     judges: c.confirmed.judges,
     scores: c.confirmed.scores,
   });

@@ -6,6 +6,7 @@ import path from "node:path";
 import { readJson, writeJson } from "./files.mjs";
 import { sentencesWith, wordsIn } from "./shown.mjs";
 import { wordsOnly } from "./trials.mjs";
+import { gradeSheet, readGrades } from "./wishes.mjs";
 
 const isText = (v) => typeof v === "string" && v.trim() !== "";
 const isRow = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
@@ -164,7 +165,7 @@ function readSecond(dir, ids) {
 // ---------------------------------------------------------------- what speaks against a result
 
 /** The sheet of somebody who looks for what is false or was ruled out, for every result he reads. */
-export const vetoSheet = (labels, key) => ({
+export const vetoSheet = (labels, key, wishes) => ({
   ...(key.length > 0
     ? {
         conclusions: key.map(({ what, value }) => ({
@@ -176,14 +177,16 @@ export const vetoSheet = (labels, key) => ({
     : {}),
   wrong: Object.fromEntries(labels.map((l) => [l, null])),
   ruled_out: Object.fromEntries(labels.map((l) => [l, null])),
+  ...(wishes.length > 0 ? { wishes: gradeSheet(wishes, labels) } : {}),
 });
 
 /**
  * Reads it: `{ marks, says }`, or `{ errors }`. Marks are passages by letter, each called wrong; a
  * passage that has what the user ruled out is one of them, with his words for the reason. `says`
- * is whether a result comes to every conclusion that was settled.
+ * is whether a result comes to every conclusion that was settled, `wishes` how well it keeps to what
+ * he asked of the form.
  */
-function readVeto(dir, { labels, key, task_text }, wrongSource) {
+function readVeto(dir, { labels, key, wishes, task_text }, wrongSource) {
   const sheet = readJson(path.join(dir, "veto.json"));
   if (!sheet) return { errors: ["veto.json is missing or is not valid JSON"] };
   const errors = [];
@@ -227,9 +230,12 @@ function readVeto(dir, { labels, key, task_text }, wrongSource) {
   const rows = key.map((_, i) => sheet.conclusions?.[i]?.says_it ?? {});
   if (rows.some((row) => labels.some((l) => typeof row[l] !== "boolean")))
     errors.push("conclusions: every `says_it` must be true or false for every letter");
+  const { grades, whys, errors: ungraded } = readGrades(sheet.wishes, wishes, labels);
+  errors.push(...ungraded);
   if (errors.length > 0) return { errors: told(errors) };
   return {
     marks,
+    wishes: { grades, whys },
     says: Object.fromEntries(labels.map((l) => [l, rows.every((row) => row[l])])),
   };
 }
@@ -240,7 +246,7 @@ export function momentReaders(wrongSource) {
   return {
     moments: (dir, job) =>
       asResult(readMoments(readJson(path.join(dir, "moments.json")), job.asked)),
-    read: (dir, job) => asResult(readSaid(dir, job.ids)),
+    use: (dir, job) => asResult(readSaid(dir, job.ids)),
     mark: (dir, job) => asResult(readMarks(dir, job.ids, job.letters)),
     second: (dir, job) => asResult(readSecond(dir, job.ids)),
     veto: (dir, job) => asResult(readVeto(dir, job, wrongSource)),

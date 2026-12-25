@@ -1,6 +1,7 @@
 // The written job of whoever improves a program. Unlike everybody else he sees trials: the open
 // part of the set, in full. What decides about his work is the sealed part, which he hears of.
 import { closing, languageRule, RULES, SOURCES, taskSection } from "./briefs.mjs";
+import { wishPart } from "./wishes.mjs";
 
 export function programBrief({
   dir,
@@ -13,11 +14,12 @@ export function programBrief({
   length,
   lines,
   guard,
+  wishes,
 }) {
   return `# Make this program better
 Several people did the task below, each on his own. The result that got most right when it was run is the one to mend. It lies here${own ? "" : ", and so does the first of all, which the user knows"}. Hand in a better one. It will then be run on many more inputs, which nobody has seen, beside the first result. It takes that one's place only if it gets clearly more of them right.
 
-${taskSection(task)}
+${taskSection(task)}${wishPart(wishes.asked, wishes.room)}
 ## What you have
 - ${dir}/best/: the result to start from, \`answer.md\` and its files. A copy to work on lies in ${dir}/answer.md and ${dir}/files/.${own ? "" : `\n- ${dir}/first/: the first result. What it gets right, yours has to get right, too.`}
 - ${dir}/trials.json: inputs with what must come out and the words of the task that decide it. Many of them are there because the several results did not agree on them. The ones you do not see are of the same kinds, in other words and with other figures.

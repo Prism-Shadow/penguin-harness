@@ -91,11 +91,16 @@ export function need(run, step, ...rest) {
   }
 }
 
-/** The files this run has put into the Workspace, as it froze them. */
-const deliveredFiles = (run) =>
-  run.best && run.best !== "base" && run.delivered
-    ? run.delivered.files.map((rel) => path.join(frozenWork(run, run.best), "files", rel))
-    : [];
+/** The files this run has put into the Workspace, as it froze them: of the first result, then of a better one. */
+const deliveredFiles = (run) => {
+  const from = (step, files) => files.map((rel) => path.join(frozenWork(run, step), "files", rel));
+  return [
+    ...(run.first && !run.first.taken ? from("base", run.first.files) : []),
+    ...(run.best && run.best !== "base" && run.delivered
+      ? from(run.best, run.delivered.files)
+      : []),
+  ];
+};
 
 /** Whoever does the task answers as he always does: with his last message, and the files he made. */
 function takeHome(run, job) {

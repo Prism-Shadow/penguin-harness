@@ -12,7 +12,7 @@ import { lookBrief, mendBrief, recheckBrief } from "./mend-briefs.mjs";
 import { falsePlaces, lookSheet, REST, stands } from "./places.mjs";
 import { wordsIn } from "./shown.mjs";
 import { doneJob, frozenWork, neutral, resultOf, want } from "./steps.mjs";
-import { textOf } from "./cases.mjs";
+import { textOf, wishRoom } from "./cases.mjs";
 
 /** The places judges call wrong in the frozen work of a step, by their marks in a confirmation. */
 export const wrongIn = (run, answer, step) =>
@@ -64,7 +64,7 @@ export function clear(run, c, n, answer) {
   if (!doneJob(run, mend) && !c.mending && !mendFits(run)) return over(left);
   // What was learned from it may rest on what is wrong, so nobody goes on with that.
   c.mending = true;
-  const correct = want(run, mend, "mend", specOf(c, wrong), (dir, check, real) => {
+  const correct = want(run, mend, "mend", specOf(run, c, wrong), (dir, check, real) => {
     copyWork(frozenWork(run, step), path.join(real, "before"));
     copyWork(frozenWork(run, step), real);
     return mendBrief({ dir, check, ...taskOf(run, c), places: named(wrong) });
@@ -78,9 +78,10 @@ export function clear(run, c, n, answer) {
 }
 
 const named = (places) => places.map(({ words, whys }, i) => ({ id: String(i + 1), words, whys }));
-const specOf = (c, places) => ({
+const specOf = (run, c, places) => ({
   places: places.map(({ sentences }) => ({ sentences })),
   task_text: textOf(c),
+  room: wishRoom(run, c),
 });
 
 /**

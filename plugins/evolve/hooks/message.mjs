@@ -23,12 +23,12 @@ const answer = (write) => {
 
 if (scratchpad && undo !== undefined) {
   answer((command) => [
-    "The user wants an upgrade of this Agent taken back that Self-Evolution Mode made.",
+    "The user wants an upgrade of this Agent taken back that RSI Loop made.",
     `Run \`${`${command} undo ${undo}`.trim()}\` and do what it prints. Do not change any file yourself.`,
   ]);
 } else if (running?.status === "running") {
   answer((command) => [
-    "Self-Evolution Mode: a run is already in progress in the background and goes on by itself.",
+    "RSI Loop: a run is already in progress in the background and goes on by itself.",
     `Where it is: ${phaseOf(running)}`,
     `If the message above says, in whatever words, that this work shall stop or that no more improving is wanted, run \`${command} stop\` before you answer and do what it prints: it ends the run and has the best result so far. Do not stop its subagents yourself.`,
     "Otherwise answer the message now, directly and yourself. Do not start a second run for it, and do not wait for the first one.",

@@ -24,7 +24,7 @@ import { readAgreed, readConclusions, readSays, readStandard, standardSheet } fr
 import { isProgram } from "./lines.mjs";
 import { momentReaders } from "./moment-sheets.mjs";
 import { checkList, keyLost, readCriteria } from "./score.mjs";
-import { behaviour, wordsIn } from "./shown.mjs";
+import { behaviour, sentencesWith, wordsIn } from "./shown.mjs";
 import { alikeIn } from "./variety.mjs";
 import {
   disputeSheet,
@@ -38,6 +38,7 @@ import {
   trialsFile,
   valued,
 } from "./trials.mjs";
+import { countErrors, gradeSheet, readGrades } from "./wishes.mjs";
 
 const PASSED = "passed.json";
 /** Whether the sentence for the user was asked for once more. */
@@ -455,6 +456,7 @@ async function openAnswers(dir, job) {
         }
       : {}),
     ...(wantsSteps(job) ? { steps: byLabel(job, { shown: null, where: "" }) } : {}),
+    ...(job.wishes?.length > 0 ? { wishes: gradeSheet(job.wishes, labels) } : {}),
   });
   if (job.labels && improves(job)) {
     const text = (label) => readText(path.join(dir, label, "answer.md")) ?? "";
@@ -508,7 +510,7 @@ async function countEach(dir, job) {
   const { list, printed } = job.inputs ? await printEach(dir, job, filesOf) : {};
   writeJson(countFile(dir, job), {
     passed,
-    ...(list ? { apart: apart(list, printed, bestOf(passed), job.each[0]) } : {}),
+    ...(list ? { apart: apart(list, printed, bestOf(passed, job.fit), job.each[0]) } : {}),
   });
 }
 
@@ -658,7 +660,7 @@ const readers = {
       errors.push("log.json: every entry of `faults` needs `fault` and `change`");
     const { first_length, task_text = "" } = readJson(path.join(dir, "job.json"));
     const answer = readText(path.join(dir, "answer.md")) ?? "";
-    errors.push(...tooLong(dir, first_length));
+    errors.push(...tooLong(dir, first_length), ...countErrors(dir, job.room));
     errors.push(...addedErrors(added, answer, wrongSource));
     const before = `${task_text}\n${readText(path.join(dir, "best", "answer.md")) ?? ""}`;
     const stray = Array.isArray(added) ? strayDates(added, answer, before) : [];
@@ -672,7 +674,7 @@ const readers = {
       result: {
         faults: rows.slice(0, 6),
         added,
-        ...(open ? { open: open.counts, objections: open.objections } : {}),
+        ...(open ? { open: open.counts, passed: open.passed, objections: open.objections } : {}),
         ...(open?.left ? { left: open.left } : {}),
         ...(open?.guard ? { guard: open.guard } : {}),
         ...(open?.shown ? { shown: open.shown } : {}),
@@ -772,6 +774,24 @@ const readers = {
     );
     return errors ? { errors } : { result: lesson };
   },
+  read(dir, job) {
+    const { cannot } = readJson(path.join(dir, "read.json")) ?? {};
+    if (!Array.isArray(cannot))
+      return { errors: ["read.json needs a list `cannot`, empty when every step can be done"] };
+    const errors = cannot.flatMap(({ step, why } = {}, i) => {
+      if (!isText(step) || !sentencesWith(job.text, step))
+        return [`cannot[${i}].step must be words of the text, copied exactly`];
+      if (!isText(why)) return [`cannot[${i}].why is empty`];
+      // It goes to the author of the lesson, who is not to know what it will be tried on.
+      return tells(why, [job.task_text], job.text)
+        ? [`cannot[${i}].why names a figure of the task; say it without one`]
+        : [];
+    });
+    if (errors.length > 0) return { errors };
+    return {
+      result: { cannot: cannot.map(({ step, why }) => ({ step: step.trim(), why: why.trim() })) },
+    };
+  },
   look(dir, job) {
     const { looked, errors } = readLook(
       readJson(path.join(dir, "look.json")),
@@ -800,6 +820,7 @@ const readers = {
       errors.push(
         `the answer had ${was} characters and now has ${now}. A correction takes about the room of what was wrong; ${MORE_ROOM} more at most`,
       );
+    errors.push(...countErrors(dir, job.room));
     if (errors.length > 0) return { errors };
     const files = filesApart(path.join(old, "files"), path.join(dir, "files"));
     const pages = pagesIn(log.added);
@@ -835,7 +856,8 @@ const readers = {
     const { errors: padded, spare } = readPassages(job, value.spare, verdicts, SPARE);
     const { errors: bare, unsupported } = readPassages(job, value.unsupported, verdicts, CLAIMS);
     const { errors: unseen, steps } = readSteps(job, value.steps);
-    errors.push(...more, ...padded, ...bare, ...unseen);
+    const { grades, whys, errors: ungraded } = readGrades(value.wishes, job.wishes ?? [], labels);
+    errors.push(...more, ...padded, ...bare, ...unseen, ...ungraded);
     if (errors.length > 0) return { errors };
     const why = Object.fromEntries(
       Object.entries(value.checks).map(([id, row]) => [
@@ -853,6 +875,7 @@ const readers = {
         ...(steps === undefined ? {} : { steps }),
         ...(job.causes ? { causes } : {}),
         ...(job.ranking ? { ranking } : {}),
+        ...(job.wishes?.length > 0 ? { wishes: { grades, whys } } : {}),
       },
     };
   },

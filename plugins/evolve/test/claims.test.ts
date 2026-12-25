@@ -152,7 +152,11 @@ describe("what the card says", () => {
     });
     const causes = prop(report, "causes");
     expect(causes).toHaveLength(1);
-    expect(causes[0]).toMatch(/^The limit was left out \(in \d+ test inputs\)$/);
+    expect(causes[0]).toMatch(
+      /^The limit was left out \(in (\d+) test inputs; \1 of them come out right now\)$/,
+    );
+    // That is what the tests show, and no more.
+    expect(report).toMatch(/\n\/>\n\nOther wordings of the same thing can still fail\.\n/);
   });
 
   it("is better about a text is not said where a judge doubts the place it rests on", () => {

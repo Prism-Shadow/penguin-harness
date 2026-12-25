@@ -166,9 +166,10 @@ describe("the limit of a run", () => {
     });
 
   it("leaves room for the lesson and its trial: a further round begins only if all of it still fits", () => {
-    // As a rule a round takes 330,000 of them, and the lesson with its trial 290,000.
-    expect(rounds(700_000)).toBe(2);
-    expect(rounds(500_000)).toBe(1);
+    // As a rule a round takes 330,000 of them, and the lesson with its trial 570,000. The
+    // tries without it, 220,000, are still to come.
+    expect(rounds(1_200_000)).toBe(2);
+    expect(rounds(800_000)).toBe(1);
   });
 });
 

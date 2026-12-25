@@ -15,7 +15,7 @@ import {
   stage,
   TASK,
 } from "./play";
-import { type Chat, factual, moments, type Script, stepOf } from "./stage";
+import { type Chat, criteria, factual, moments, type Script, stepOf } from "./stage";
 
 vi.setConfig(SLOW);
 onStage();
@@ -63,7 +63,7 @@ describe("a second version of a text", () => {
     [10, 5, true],
   ])("with %i situations won and %i lost: a gain is %s", (won, lost, gain) => {
     const report = stage.session().evolve(TASK, wins(won, lost));
-    expect(prop(report, "best")).toBe(gain ? "Round 1" : "First");
+    expect(prop(report, "best")).toBe(gain ? "Round 1" : "First try");
     expect(situations(report).passed).toEqual([40, 40 + won - lost]);
   });
 
@@ -112,7 +112,7 @@ describe("a second version of a text", () => {
       },
     });
     expect(seen).toEqual([expect.stringContaining("quality 12 improved")]);
-    expect(prop(chat.report(), "versions")).toEqual(["First", "Round 1", "Round 2"]);
+    expect(prop(chat.report(), "versions")).toEqual(["First try", "Round 1", "Round 2"]);
     expect(prop(chat.report(), "best")).toBe("Round 2");
   });
 
@@ -211,7 +211,7 @@ describe("a first text that is good already", () => {
     expect(above(report)).toContain("60 of 60 situations, and one wrong statement in it was");
     expect(last).toContain("The answer, quality 14. It is 60.");
     expect(last).not.toContain("the shop pays");
-    expect(prop(report, "best")).toBe("First");
+    expect(prop(report, "best")).toBe("First try");
     expect(done(chat, /^round/)).toBe(0);
   });
 });
@@ -234,7 +234,7 @@ describe("what speaks against a second version that handles more", () => {
 
   it("refuses the gain when it cannot be put right", () => {
     const report = stage.session().evolve(TASK, { ...BETTER, adds: FALSE, mendsBadly: true });
-    expect(prop(report, "best")).toBe("First");
+    expect(prop(report, "best")).toBe("First try");
     expect(situations(report).passed).toEqual([40, 60]);
     expect(prop(report, "rejected")[0].reason).toContain("wrong or was ruled out by you");
   });
@@ -250,9 +250,68 @@ describe("what speaks against a second version that handles more", () => {
       },
       { context: "", criteria: factual },
     );
-    expect(prop(report, "best")).toBe("First");
+    expect(prop(report, "best")).toBe("First try");
     expect(prop(report, "rejected")[0].reason).toContain("another conclusion");
     expect(above(report)).toContain("They get 60 back.");
+  });
+});
+
+describe("what the user asks of the form of a text", () => {
+  /** A run in which the second version has a line more; what its author was told and given. */
+  const asking = (wish: { words: string; count?: object }, line: string) => {
+    const seen = { told: "", brief: "" };
+    const chat = stage.session();
+    const report = chat.evolve(
+      `${TASK} ${wish.words}.`,
+      {
+        ...BETTER,
+        act: ({ kind, dir, brief }, cast) => {
+          if (kind !== "optimize" || seen.told) return;
+          fs.writeFileSync(
+            path.join(dir, "answer.md"),
+            `The answer, quality 12 improved.\n${line}`,
+          );
+          fs.writeFileSync(
+            path.join(dir, "log.json"),
+            JSON.stringify({ faults: [{ fault: "a", change: "b" }], added: [] }),
+          );
+          Object.assign(seen, { told: cast.check(dir).text, brief });
+          return seen.told.includes("OK");
+        },
+      },
+      { context: "", criteria, wishes: [wish] },
+    );
+    return { ...seen, report };
+  };
+  const child = { words: "Write it for a child" };
+
+  it("is shown with how the result will be tested, and told to whoever works it over", () => {
+    const { brief } = asking(child, "Loose: terms of the trade.");
+    const chat = stage.session("s2");
+    chat.send(`${TASK} ${child.words}.`);
+    expect(chat.begin({ context: "", criteria, wishes: [child] })).toContain(
+      "What you asked of the form comes before any gain: “Write it for a child”.",
+    );
+    expect(brief).toContain('- "Write it for a child"');
+  });
+
+  it("refuses a gain when both readers find it kept less well, and the user reads why", () => {
+    const { report } = asking(child, "Loose: terms of the trade.");
+    expect(prop(report, "best")).toBe("First try");
+    expect(situations(report).passed).toEqual([40, 60]);
+    expect(prop(report, "rejected")[0].reason).toContain("keeps to “Write it for a child” less");
+  });
+
+  it("lets a gain count when only one of them finds that", () => {
+    expect(prop(asking(child, "Slack: terms of the trade.").report, "best")).toBe("Round 1");
+  });
+
+  it("is counted by a script where it can be: a second version over the limit is sent back", () => {
+    const { told } = asking(
+      { words: "At most 6 words", count: { what: "words", most: 6 } },
+      "Two more.",
+    );
+    expect(told).toContain("The result has 7 words, the first one 4, and 6 is the most");
   });
 });
 
@@ -278,7 +337,7 @@ describe("who says whether a situation is handled", () => {
     stage.session().evolve(TASK, {
       ...BETTER,
       act: ({ kind, dir }) => {
-        if (kind !== "read") return;
+        if (kind !== "use") return;
         reads += 1;
         const all = everythingIn(dir);
         expect(all).not.toMatch(/What do we refund|pays sum/);
@@ -288,13 +347,33 @@ describe("who says whether a situation is handled", () => {
     expect(reads).toBe(9);
   });
 
+  it("wrote it without the first result, which lies in the Workspace by then: one who read that is replaced", () => {
+    const chat = stage.session();
+    const long = Array.from({ length: 6 }, (_, i) => `Row ${i} of the plan somebody made for him.`);
+    const briefs: string[] = [];
+    chat.evolve(TASK, {
+      ...BETTER,
+      files: () => ({ "plan.md": long.join("\n") }),
+      act: ({ kind, dir, brief }) => {
+        if (kind !== "moments" || !stepOf(dir).endsWith("-4")) return;
+        briefs.push(brief);
+        const worker = [...chat.working.values()].find((w) => w.dir === dir)!;
+        if (briefs.length === 1)
+          chat.childTrace(worker.session, `cat ${stage.workspace}/plan.md`, long.join("\n"));
+      },
+    });
+    expect(briefs).toHaveLength(2);
+    expect(briefs[0]).toContain("The user gave no file of the name plan.md");
+    expect(chat.event).toMatchObject({ outcome: "improved" });
+  });
+
   it("does not count when he read what the user gave", () => {
     const chat = stage.session();
     let looked = "";
     chat.evolve(TASK, {
       ...TIE,
       opens: (dir, kind) => {
-        if (kind !== "read" || looked) return;
+        if (kind !== "use" || looked) return;
         looked = stepOf(dir);
         const worker = [...chat.working.values()].find((w) => w.dir === dir)!;
         chat.childTrace(worker.session, `cat ${stage.workspace}/orders.csv`);

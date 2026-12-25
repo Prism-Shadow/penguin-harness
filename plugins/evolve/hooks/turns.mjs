@@ -2,7 +2,7 @@
 // subagents itself; what it says and starts is here, as finished facts. It is called only when
 // there is something to tell: the start, the first result, a new score, the report.
 import path from "node:path";
-import { allHome, hire, leaveOff, lostWork, wordsIn } from "./crew.mjs";
+import { allHome, hire, leaveOff, lostWork, triesWait, wordsIn } from "./crew.mjs";
 import { visiblePath } from "./files.mjs";
 import {
   answerText,
@@ -45,6 +45,9 @@ const TITLES = {
     rule: () => "Settle disputed tests",
     without: () => "Try a task the usual way",
     with: () => "Try a task the new way",
+    read: () => "Check that the new way can be followed",
+    recount: () => "Check the tests of the other task",
+    rework: () => "Check the tests of the other task",
     try: () => "Check whether the new way helps",
     ...MOMENT_TITLES.en,
   },
@@ -57,8 +60,8 @@ const TITLES = {
     key: () => "独立算出正确结论",
     agree: () => "裁定正确结论",
     case: () => "另出一道同类题",
-    review: () => "给第一版打分",
-    settle: () => "给第一版打分",
+    review: () => "给初版打分",
+    settle: () => "给初版打分",
     round: (n) => `第 ${n} 轮：改进结果`,
     score: (n) => `第 ${n} 轮：给结果打分`,
     confirm: () => "确认是否真的提高",
@@ -72,6 +75,9 @@ const TITLES = {
     rule: () => "裁定有分歧的测试",
     without: () => "用原来的做法试做一道题",
     with: () => "用新做法试做一道题",
+    read: () => "检查新做法能不能照着做",
+    recount: () => "核对另一道题的测试",
+    rework: () => "核对另一道题的测试",
     try: () => "检验新做法是否有帮助",
     ...MOMENT_TITLES.zh,
   },
@@ -91,6 +97,7 @@ const PARTS = {
     optimize: "Make the result better",
     judge: "Score the results blind",
     count: "Run the tests",
+    read: "Find out whether a text can be followed",
     inputs: "Write inputs for a program",
     decide: "Work out which output is right",
     lesson: "Write down what worked",
@@ -104,10 +111,11 @@ const PARTS = {
     key: "独立算出关键结论",
     agree: "裁定关键结论",
     case: "另出一道同类题",
-    review: "检查第一版结果",
+    review: "检查初版结果",
     optimize: "改进目前最好的结果",
     judge: "匿名给各版结果打分",
     count: "运行测试",
+    read: "看看一段说明能不能照着做",
     inputs: "为程序编写输入",
     decide: "算出哪种输出是对的",
     lesson: "把有效的做法写成经验",
@@ -140,11 +148,13 @@ const KINDS = {
   recheck: "look",
   try: "judge",
   pick: "count",
+  recount: "count",
+  rework: "solve",
   rule: "solve",
-  openread: "read",
+  openread: "use",
   openmark: "mark",
   opensecond: "second",
-  sealedread: "read",
+  sealedread: "use",
   sealedmark: "mark",
   sealedsecond: "second",
 };
@@ -212,10 +222,8 @@ export function turnOf(run, also = "") {
   const opening = run.told.length === 0;
   const now = untold.some((n) => n.result || n.handover);
   const open = opening || allHome(run) || now || lostWork(run);
-  if (open) {
-    hire(run);
-    delete run.due;
-  }
+  if (open || triesWait(run)) hire(run);
+  if (open) delete run.due;
   const called = (run.crew ?? []).filter((w) => w.state === "called");
   // One call after the other is slow, but no refusal.
   const begun = run.crew?.filter((w) => w.subagent).length ?? 0;
@@ -235,7 +243,7 @@ export function turnOf(run, also = "") {
   if (news.some((n) => n.handover))
     return {
       text: [
-        "Self-Evolution Mode: the next step.",
+        "RSI Loop: the next step.",
         ...(calls.length > 0
           ? [`First, before you write anything, ${start[0]}`, ...start.slice(1)]
           : []),
@@ -251,7 +259,7 @@ export function turnOf(run, also = "") {
   return {
     silent: !tell,
     text: [
-      "Self-Evolution Mode: the next step.",
+      "RSI Loop: the next step.",
       ...(calls.length > 0
         ? [
             tell ? `First, before you write anything, ${start[0]}` : `Now ${start[0]}`,
@@ -261,10 +269,12 @@ export function turnOf(run, also = "") {
       ...(calls.length > 0 && tell ? ["When all of them have started, write one message:"] : []),
       ...(opening
         ? [
-            "Show the user this table as it stands, and say in one sentence that the work has begun and that he can keep talking to you:",
+            "Show the user this table as it stands:",
             "",
             standardText(run),
             "",
+            "and below it tell him this, in his language and without leaving a part of it out:",
+            news[0].text,
           ]
         : []),
       ...(result
@@ -298,13 +308,19 @@ const exactly = (...parts) =>
   ].join("\n");
 
 /** Has the better result shown, with its card. That it was shown is seen by `handoverFault`. */
-function handoverText(run) {
+function handoverText(run, said = "") {
+  const [head, card] = reportText(run, "handover").split(/\n\n(?=<Evolution)/);
+  const whole = [answerText(run), head, card];
+  const there = whole.findIndex((part) => !flat(said).includes(flat(part)));
+  const left = whole.slice(Math.max(there, 0));
   Object.assign(run.handover, {
     asked: run.handover.asked + 1,
     at: run.handover.at ?? new Date().toISOString(),
   });
   return [
-    `Your message to the user now is the better result for his task, followed by its card. ${exactly(answerText(run), reportText(run, "handover"))}`,
+    left.length < whole.length
+      ? `Your last message broke off before its end. The user has what stood in it, so do not write that again. Write only the rest now. ${exactly(...left)}`
+      : `Your message to the user now is the better result for his task, followed by its card. ${exactly(...whole)}`,
     "That is your only message. End your turn with it; you are called when it is known whether the Agent goes up a version.",
   ].join("\n");
 }
@@ -322,13 +338,13 @@ function resultFile(run) {
 function endText(run) {
   const over = `The Agent was not changed. ${leaveOff(run)}`.trim();
   if (run.status === "stopped") {
-    return `Self-evolution run: it was stopped (${run.reason}). ${over} Tell the user in one sentence.`;
+    return `RSI Loop: it was stopped (${run.reason}). ${over} Tell the user in one sentence.`;
   }
   if (run.status !== "failed") {
     return run.reason ? `There is no run: ${run.reason}.` : "There is no run.";
   }
   const best = resultFile(run) ?? "do the task yourself";
-  return `Self-evolution run: it ended early, without a report: ${run.reason}. ${over} Tell the user this in one or two plain sentences, and give them the best answer there is: ${best}.`;
+  return `RSI Loop: it ended early, without a report: ${run.reason}. ${over} Tell the user this in one or two plain sentences, and give them the best answer there is: ${best}.`;
 }
 
 /**
@@ -347,7 +363,7 @@ export function plainText(run) {
     : file
       ? `Then give him the result for his task, word for word as it stands here: ${file}`
       : "Then do his task yourself.";
-  return `Self-Evolution Mode: ${over}. Write one message to the user. Say that in one plain sentence. ${result}`;
+  return `RSI Loop: ${over}. Write one message to the user. Say that in one plain sentence. ${result}`;
 }
 
 /** What the main Agent has to do when a run ended without a report. */
@@ -355,12 +371,12 @@ export function overText(run) {
   if (run.status !== "stopped" || !stoppedByUser(run)) return endText(run);
   // The first result may be in the chat already.
   const shown = !run.delivered || (run.best === "base" && run.told?.includes("result"));
-  return `Self-evolution run: it was stopped (${run.reason}), and the Agent was not changed. ${leaveOff(run)}Write one message to the user. ${exactly(...(shown ? [] : [answerText(run)]), stoppedText(run))}`;
+  return `RSI Loop: it was stopped (${run.reason}), and the Agent was not changed. ${leaveOff(run)}Write one message to the user. ${exactly(...(shown ? [] : [answerText(run)]), stoppedText(run))}`;
 }
 
 /** The last turn of a run: the report, behind the result where the user has not got it before. */
 export const lastTurn = (run) =>
-  `Self-Evolution Mode: the run is over. ${leaveOff(run)}${
+  `RSI Loop: the run is over. ${leaveOff(run)}${
     run.handover?.shown
       ? `Your message to the user now says what became of it. ${exactly(reportText(run))}`
       : `Your message to the user now is the result of his task, followed by the report. ${exactly(answerText(run), reportText(run))}`
@@ -417,9 +433,9 @@ export function handoverFault(run, saidSince) {
   }
   if (said.includes("<Evolution")) {
     handover.corrected = true;
-    return `Self-Evolution Mode: in your last message ${fault}`;
+    return `RSI Loop: in your last message ${fault}`;
   }
-  if (handover.asked < MOST_ASKED) return `Self-Evolution Mode: ${handoverText(run)}`;
+  if (handover.asked < MOST_ASKED) return `RSI Loop: ${handoverText(run, said)}`;
   handover.lost = true;
   return null;
 }

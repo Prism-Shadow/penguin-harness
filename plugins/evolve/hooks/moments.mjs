@@ -3,11 +3,13 @@
 // subagent works it over thoroughly, with the moments that went wrong in hand. Whether that is a gain
 // is decided on other moments, sealed from everybody who works on the result (moment-rule.mjs), and
 // two more readers can only refuse it: for a false statement, or for what the user ruled out.
+import fs from "node:fs";
 import path from "node:path";
-import { briefOf, freeze, textOf, trialsNamed } from "./cases.mjs";
-import { lengthOf, writeJson } from "./files.mjs";
+import { briefOf, freeze, textOf, trialsNamed, wishesFor, wishRoom } from "./cases.mjs";
+import { lengthOf, listFiles, writeJson } from "./files.mjs";
 import { copyWork, roomFor } from "./jobs.mjs";
 import { answerOf, sameWork } from "./judges.mjs";
+import { worseIn } from "./confirm.mjs";
 import { clear } from "./mend.mjs";
 import {
   markBrief,
@@ -53,12 +55,20 @@ import {
 import { tally } from "./tally.mjs";
 import { wordsOnly } from "./trials.mjs";
 import { distinct } from "./variety.mjs";
+import { graded } from "./wishes.mjs";
 
 /** The steps of several who do the same: `name-tag-1`, `name-tag-2` and so on. */
 export const seats = (name, tag, count) =>
   Array.from({ length: count }, (_, i) => `${name}-${tag}-${i + 1}`);
 
 // ---------------------------------------------------------------- the moments
+
+/** The first result's files as they may lie in the Workspace by now, but for those the user has himself. */
+const placed = (run, c) => {
+  if (!doneJob(run, c.base)) return [];
+  const his = (file) => !run.wrote?.[file] && fs.existsSync(path.join(run.workspace, file));
+  return listFiles(path.join(frozenWork(run, c.base), "files")).filter((file) => !his(file));
+};
 
 const SETS = {
   open: { ...OPEN, id: "o", least: 1 },
@@ -77,7 +87,7 @@ export function momentsOf(run, c, set) {
   const steps = authors.map((n) => `moments-${n}`);
   authors.forEach((author, i) =>
     want(run, steps[i], "moments", { asked }, (dir, check) =>
-      momentsBrief({ dir, check, author, asked, ...briefOf(run, c) }),
+      momentsBrief({ dir, check, author, asked, closed: placed(run, c), ...briefOf(run, c) }),
     ),
   );
   if (steps.some((step) => pending(run, step))) return null;
@@ -102,7 +112,7 @@ function read(run, set, tag, version, moments) {
   const ids = moments.map((m) => m.id);
   const steps = seats(`${set}read`, tag, READERS);
   for (const step of steps)
-    need(run, step, "read", { ids }, (dir, check, real) => {
+    need(run, step, "use", { ids }, (dir, check, real) => {
       copyWork(frozenWork(run, version), real, neutral(run));
       layParts(real, "said", readRows(moments, real));
       const files = partFiles("said", ids.length);
@@ -237,26 +247,37 @@ function tryFirst(run, c) {
 // ---------------------------------------------------------------- what can refuse a gain
 
 /**
- * What two readers hold against some versions, `{ doubted, says }` by step: passages that are false
- * or were ruled out, and whether the version comes to what was settled as the conclusion. Null while
- * they are at it, or while the conclusion is still being settled.
+ * What two readers hold against some versions, by step: `doubted`, passages that are false or were
+ * ruled out; `says`, whether the version comes to what was settled as the conclusion; `worse`, what
+ * the user asked of the form and both find kept less well than in the first result. Null while they
+ * are at it, or while the conclusion is still being settled.
  */
 function object(run, c, tag, versions) {
   if (!c.standard) return null;
   const key = (c.key?.conclusions ?? [])
     .filter((k) => !k.open)
     .map(({ what, value }) => ({ what, value }));
+  // With one version alone there is nothing to hold it against.
+  const wishes = versions.length > 1 ? graded(wishesFor(run, c)) : [];
   const steps = seats("veto", tag, CHECKERS);
   const order = ((run.orders ??= {})[`veto-${tag}`] ??= shuffled(versions));
   const placed = (i) => (i % 2 === 0 ? order : [...order].reverse());
   const labels = order.map((_, i) => LETTERS[i]);
   steps.forEach((step, i) =>
-    need(run, step, "veto", { labels, key, task_text: textOf(c) }, (dir, check, real) => {
+    need(run, step, "veto", { labels, key, wishes, task_text: textOf(c) }, (dir, check, real) => {
       labels.forEach((label, k) =>
         copyWork(frozenWork(run, placed(i)[k]), path.join(real, label), neutral(run)),
       );
-      writeJson(path.join(real, "veto.json"), vetoSheet(labels, key));
-      return vetoBrief({ dir, check, labels, key: key.length > 0, ...briefOf(run, c) });
+      writeJson(path.join(real, "veto.json"), vetoSheet(labels, key, wishes));
+      return vetoBrief({
+        dir,
+        check,
+        labels,
+        key: key.length > 0,
+        wishes,
+        closed: placed(run, c),
+        ...briefOf(run, c),
+      });
     }),
   );
   if (!steps.every((step) => doneJob(run, step))) return null;
@@ -268,6 +289,15 @@ function object(run, c, tag, versions) {
       sheets.flatMap((s, i) => s.marks[at(version, i)].map((m) => ({ ...m, by: i + 1 }))),
     ),
     says: each((version) => sheets.some((s, i) => s.says[at(version, i)])),
+    worse: worseIn(
+      run,
+      c,
+      sheets.map(({ wishes: { grades, whys } }, i) => (id, version) => ({
+        grade: grades[id][at(version, i)],
+        why: whys[id][at(version, i)],
+      })),
+      versions,
+    ),
   };
 }
 
@@ -292,7 +322,8 @@ const ROUNDS = 1;
 
 function wantRework(run, c, round) {
   const first_length = lengthOf(answerOf(run, c.base));
-  const spec = { first_length, task_text: textOf(c) };
+  const room = wishRoom(run, c);
+  const spec = { first_length, task_text: textOf(c), room };
   return want(run, round.step, "optimize", spec, (dir, check, real) => {
     copyWork(frozenWork(run, c.base), path.join(real, "best"));
     copyWork(frozenWork(run, c.base), real);
@@ -316,7 +347,16 @@ function wantRework(run, c, round) {
         return `others/${i + 1}/`;
       });
     const length = { first: first_length, most: roomFor(first_length) };
-    return reworkBrief({ dir, check, length, others, ...briefOf(run, c) });
+    const wishes = { asked: wishesFor(run, c), room };
+    return reworkBrief({
+      dir,
+      check,
+      length,
+      others,
+      wishes,
+      closed: placed(run, c),
+      ...briefOf(run, c),
+    });
   });
 }
 
@@ -350,21 +390,23 @@ function finishRound(run, c, round) {
     is,
   );
   const answer = { step: round.step, doubted: held.doubted };
+  const worse = held.worse[round.step];
   let found = {};
-  if (isGain(counted)) {
+  if (isGain(counted) && !worse) {
     // Another conclusion than the settled one is no sentence that somebody could put right.
     found = held.says[round.step]
       ? clear(run, c, round.n, answer)
       : { left: true, conclusion: true };
     if (found === null) return null;
   }
-  const helped = isGain(counted) && !found.left;
+  const helped = isGain(counted) && !worse && !found.left;
   c.says = held.says;
   (c.confirmations ??= []).push({
     ...answer,
     passed: helped,
     tally: counted,
     judges: [],
+    ...(worse ? { worse: held.worse } : {}),
     ...found,
   });
   const passed = { from: count(was), to: count(is) };

@@ -161,7 +161,7 @@ describe("a task on which no gain can be confirmed", () => {
     const before = stage.bytes();
     const report = stage.session().evolve(TASK, STUCK);
     expect(prop(report, "outcome")).toBe("rolled_back");
-    expect(report).toContain("No gain could be confirmed in this run");
+    expect(report).toContain("No better version was confirmed this time");
     expect(report).toContain("None of 7 rounds scored higher than the first result");
     expect(total(report)).toEqual(Array(8).fill(67));
     expect(buttons(report)).toContain("Keep improving");
@@ -204,7 +204,7 @@ describe("a task on which no gain can be confirmed", () => {
 
   it("begins no round that leaves no time for the trial of a lesson, and says how long it looked", () => {
     const report = begunAgo(50, STUCK);
-    expect(report).toMatch(/No gain could be confirmed within 5\d minutes/);
+    expect(report).toMatch(/No better version was confirmed within 5\d minutes/);
     expect(total(report)).toEqual([67, 67]);
   });
 

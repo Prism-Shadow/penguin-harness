@@ -12,6 +12,7 @@ import { newsOf } from "./report.mjs";
 import { briefOf, doneJob, givenUp } from "./steps.mjs";
 import { LEAST_SEALED } from "./tally.mjs";
 import { AUTHORS } from "./trials.mjs";
+import { TRIES } from "./upgrade.mjs";
 import {
   doneNotices,
   nothingRuns,
@@ -61,7 +62,11 @@ const fits = (step, name) =>
 /** Whether a step is behind the run or cannot come any more. */
 function past(run, name) {
   if (name.startsWith("*")) {
-    const step = run.tried_on && `${run.tried_on.at}${name.slice(1)}`;
+    const at = run.tried_on?.at;
+    const step = at !== undefined && `${at}${name.slice(1)}`;
+    // Both may have nothing to do: a trial that every try fails is no rule, and one text was read.
+    if (/^\*(recount|rework)-/.test(name) && run.sound?.[at]) return true;
+    if (/^\*read-/.test(name) && run.read) return true;
     return Boolean(run.check || (step && (doneJob(run, step) || givenUp(run, step))));
   }
   if (doneJob(run, name) || givenUp(run, name)) return true;
@@ -164,6 +169,9 @@ function wanted(run) {
         )
       : [];
   const [main, side, late] = [[], [], []];
+  const each = (of) => Array.from({ length: TRIES }, (_, i) => of(i + 1));
+  // Those who try the next task as it is. Before the first score of a program there is no room for them.
+  const plain = c?.first || !runs ? each((n) => steps(`${q}without-${n}`)) : [];
   // Whether the next message is the last one, so that the trial of the lesson is waited for. On the
   // user's own task a confirmed gain is worth a message before that.
   const asking = run.jobs.some((j) => /confirm-\d+-1$/.test(j.step) && !j.done_at);
@@ -173,7 +181,7 @@ function wanted(run) {
   // waited for, that score would not be told.
   if (!c?.first) {
     if (k === 0) main.push(steps("base"));
-    else main.push(steps(`case-${k}`), steps(`${p}without-1`), steps(`${p}without-2`));
+    else main.push(steps(`case-${k}`), ...each((n) => steps(`${p}without-${n}`)));
     for (const n of [1, 2]) main.push([...both(p, n), [`${p}review-${n}`]]);
     main.push([...settles(p), [`${p}settle`]]);
     // Whoever has made another version writes inputs on which they are compared.
@@ -217,13 +225,13 @@ function wanted(run) {
           ...(comparing && k > 0 ? [`${p}inputs-1`] : []),
           ...(comparing ? [`${p}decide-1`] : []),
           `${p}confirm-${m}-1`,
-          ...(k > 0 ? ["*try-1"] : []),
+          ...(k > 0 ? ["*try-1-1"] : []),
         ),
         steps(
           ...(comparing ? [`${p}decide-2`] : []),
           ...(sealing ? [`${p}dispute-${c.batches + 1}`] : []),
           `${p}confirm-${m}-2`,
-          ...(k > 0 && !measured ? ["*try-2"] : []),
+          ...(k > 0 ? ["*try-2-1"] : []),
         ),
       );
     // For the same reason whoever writes sealed trials then does a like part for the next task.
@@ -244,19 +252,24 @@ function wanted(run) {
     }
     if ((confirming || c.gain) && !learning) main.push(steps(`${p}lesson`));
     if (measured ? c.gain : confirming || c.gain) {
-      const tries = [steps("*with-1"), steps("*with-2")];
-      const checks = measured ? [steps("*try-1")] : [steps("*try-1"), steps("*try-2")];
-      if (last) main.push(...tries, ...checks);
+      const tries = each((n) => steps(`*with-${n}`));
+      // The first looks at the trials before he judges; he has seen neither the lesson nor a try.
+      const checks = measured
+        ? [steps("*recount-1", "*rework-1", "*try-1-1"), steps("*try-2-1")]
+        : ["*try-1-1", "*try-2-1", "*try-1-2", "*try-2-2"].map((name) => steps(name));
+      if (last) main.push(steps("*read-1"), ...tries, ...plain.splice(0), ...checks);
       else late.push(...tries);
     }
+    // He has nothing but the lesson and the task, so he can be nobody who has worked on either.
+    if ((confirming || c.gain) && !last) late.unshift(steps("*read-1"));
   }
-  const left = leftOver(run, [...main, ...side, ...late]);
+  const left = leftOver(run, [...main, ...side, ...plain, ...late]);
   if (!alone) {
     side.push([...steps(`case-${k + 1}`), ...guard(1)]);
     for (const n of [1, 2]) side.push([...guard(n + 1), ...both(q, n)]);
     side.push(settles(q));
   } else for (const n of [1, 2, 3]) side.push(guard(n));
-  side.push(steps(`${q}without-1`), steps(`${q}without-2`), ...late);
+  side.push(...plain, ...late);
   return [
     ...[...main, ...left].map((turns) => ({ turns, main: true })),
     ...side.map((turns) => ({ turns, main: last })),
@@ -274,11 +287,15 @@ function leftOver(run, crew) {
 }
 
 /**
- * With less room than asked for, those who would only wait must not keep out who can begin. The
- * crew of a program keeps its order.
+ * With less room than asked for, those who would only wait must not keep out who can begin: they
+ * would go home one after the other and be started again, with the one job that all wait for left
+ * lying. The crew of a program keeps its order, but for one that judges score, once its gain is
+ * confirmed: the task its lesson is tried on may still wait for somebody to settle it.
  */
 function inOrder(run, list) {
-  if (!byMoments(run.cases[0])) return list;
+  const c = run.cases[run.at ?? 0];
+  const judged = c?.gain && !isMeasured(c);
+  if (!byMoments(run.cases[0]) && !judged) return list;
   const ready = ({ turns }) =>
     turns.flat().some((name) => unassigned(run).some((j) => fits(j.step, name)));
   return [...list.filter(ready), ...list.filter((x) => !ready(x))];
@@ -333,8 +350,10 @@ const NO_ROOM = /too many background subagents/;
 function putOff(run, w) {
   const job = jobOf(run, w);
   if (job) delete job.worker;
-  Object.assign(w, { over: true, told: true, state: "put off", job: undefined });
+  Object.assign(w, { over: true, told: true, state: "put off", job: undefined, gone: gone(run) });
 }
+/** How many have gone home. */
+const gone = (run) => crewOf(run).filter((w) => w.over && w.state !== "put off").length;
 
 /** What the main Session's Trace says: who was started, who was refused, whose end was reported. */
 export function observe(run, records) {
@@ -465,6 +484,22 @@ export const lostWork = (run) =>
       !alive(run).some((w) => !w.dismissed && w.turns.flat().some((name) => fits(j.step, name))),
   );
 
+/** Whether tries at the next task stand ready that nobody at work will do. */
+const unmanned = (run) =>
+  Boolean(run.cases[run.at ?? 0]?.first) &&
+  run.jobs.some(
+    (j) => j.state === "issued" && !j.worker && /without-\d$/.test(j.step) && !taken(run, j.step),
+  );
+/**
+ * The same, with room for one more. They need nothing but its words, so no other step is waited for.
+ * Where the harness had no room for somebody, one of the others has to go home first.
+ */
+export const triesWait = (run) =>
+  run.status === "running" &&
+  alive(run).length < MOST_AT_ONCE &&
+  !crewOf(run).some((w) => w.state === "put off" && w.gone >= gone(run)) &&
+  unmanned(run);
+
 /**
  * Sends those who wait home when it is the main Agent's turn: the run is over, there is a new score
  * to tell, or there is a job that nobody who is left can do.
@@ -525,12 +560,18 @@ export function holdOf(run) {
   const all = atWork(run);
   const running = run.status === "running";
   const first = running ? all.filter((w) => w.for === "base") : [];
-  const others = all.filter((w) => !first.includes(w));
-  const awaited = others.filter((w) => w.main);
+  const rest = all.filter((w) => !first.includes(w));
+  const awaited = rest.filter((w) => w.main);
+  // Tries that nobody does wait for room: there is some as soon as those beside the next message are
+  // home, or anybody where the message waits for all of them.
+  const side = rest.filter((w) => !w.main);
+  const beside = !running || !unmanned(run) ? [] : side.length > 0 ? [side] : rest.map((w) => [w]);
+  const others = rest.filter((w) => !beside.flat().includes(w));
   const until = running && awaited.length > 0 ? awaited : others;
   const ids = (list) => list.map((w) => w.subagent);
   const holds = [
     { notices: ids(first), until: ids(first) },
+    ...beside.map((list) => ({ notices: ids(list), until: ids(list) })),
     { notices: ids(others), until: ids(until) },
   ].filter((h) => h.notices.length > 0);
   return holds.length > 0 ? { hold_notices: holds } : {};
