@@ -292,7 +292,7 @@ export class AuthenticatorService implements Authenticator {
   resetThrottle(principalId: string): void {
     const formatErr = (err: unknown): string => {
       try {
-        return err instanceof Error ? err.message : String(err);
+        return String(err instanceof Error ? err.message : err);
       } catch {
         return "unknown error";
       }

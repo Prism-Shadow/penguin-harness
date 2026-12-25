@@ -398,8 +398,18 @@ export function scheduleRoutes(deps: SchedulesRouteDeps): Hono<AppEnv> {
  * Who a save vouches for: the signed-in person, or null for the local API token — the credential
  * every Agent's shell holds, so an Agent's save makes nobody the schedule's creator.
  */
-function personOf(c: { var: { user: { userId: string }; sessionVia: string } }): string | null {
-  return c.var.sessionVia === "token" ? null : c.var.user.userId;
+function personOf(c: {
+  var: {
+    user: { userId: string };
+    sessionVia: string;
+    authContext?: AppEnv["Variables"]["authContext"];
+  };
+}): string | null {
+  const isLocalToken =
+    c.var.authContext !== undefined
+      ? c.var.authContext.verifierId === "local-api-token"
+      : c.var.sessionVia === "token";
+  return isLocalToken ? null : c.var.user.userId;
 }
 
 /**

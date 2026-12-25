@@ -86,7 +86,7 @@ export function sessionTokenHash(token: string): string {
 
 function safeErrorMessage(err: unknown): string {
   try {
-    return err instanceof Error ? err.message : String(err);
+    return String(err instanceof Error ? err.message : err);
   } catch {
     return "unknown error";
   }
@@ -135,6 +135,9 @@ export class AuthSessionsRepo implements AuthSessions {
     const tokenHash = sessionTokenHash(token);
     const createdAt = opts.now.toISOString();
     const expiresAt = new Date(opts.now.getTime() + ttlMs).toISOString();
+    if (opts.amr !== undefined && !Array.isArray(opts.amr)) {
+      throw new Error("AuthSessions.issue expects `amr` to be an array of canonical AMR tags.");
+    }
     const amr = opts.amr && opts.amr.length > 0 ? opts.amr : opts.via ? [opts.via] : null;
     if (amr === null) {
       throw new Error("AuthSessions.issue requires explicit `via` or non-empty `amr`.");
@@ -192,7 +195,13 @@ export class AuthSessionsRepo implements AuthSessions {
 
   /** Opportunistically clean up expired sessions (called during login/validation). Does not emit explicit revocation events. */
   deleteExpired(nowIso: string): void {
-    this.db.prepare("DELETE FROM auth_sessions WHERE expires_at <= ?").run(nowIso);
+    // Compare parsed instants via SQLite julianday() so offset-formatted timestamps (e.g. -02:00)
+    // are evaluated by UTC instant rather than raw string order.
+    this.db
+      .prepare(
+        "DELETE FROM auth_sessions WHERE julianday(expires_at) IS NOT NULL AND julianday(expires_at) <= julianday(?)",
+      )
+      .run(nowIso);
   }
 
   /** Clear all sessions for a user (forces re-login after an admin resets the password). */
@@ -202,16 +211,21 @@ export class AuthSessionsRepo implements AuthSessions {
   }
 
   /**
-   * Clear a user's sessions matching an exact decoded AMR tag (including legacy NULL -> "password").
-   * Used to end EVERY first-login session when a password is set.
+   * Clear a user's sessions matching an exact canonical AMR tag (including legacy NULL -> "password").
+   * Noncanonical rows (matching `decodeSessionAmr` returning `[]`) are excluded so revocation and
+   * decoding stay strictly aligned.
    */
   deleteByUserAndVia(userId: string, via: string): void {
     const tag = assertValidAmrTag(via);
     // SQLite GLOB is case-sensitive and `tag` is validated to [a-z0-9._-] (no GLOB metachars).
+    // Canonical list check mirrors `decodeSessionAmr`: only `[a-z0-9._,-]` chars, no leading/trailing/empty/non-alnum-start tags.
+    const canonical =
+      "(via NOT GLOB '*[^a-z0-9._,-]*' AND via GLOB '[a-z0-9]*' AND via NOT GLOB '*,' AND via NOT GLOB '*,[^a-z0-9]*')";
+    const matchTag = "(via = ? OR via GLOB ? OR via GLOB ? OR via GLOB ?)";
     const sql =
       tag === "password"
-        ? "DELETE FROM auth_sessions WHERE user_id = ? AND (via IS NULL OR via = ? OR via GLOB ? OR via GLOB ? OR via GLOB ?)"
-        : "DELETE FROM auth_sessions WHERE user_id = ? AND (via = ? OR via GLOB ? OR via GLOB ? OR via GLOB ?)";
+        ? `DELETE FROM auth_sessions WHERE user_id = ? AND (via IS NULL OR (${canonical} AND ${matchTag}))`
+        : `DELETE FROM auth_sessions WHERE user_id = ? AND (${canonical} AND ${matchTag})`;
     this.db.prepare(sql).run(userId, tag, `${tag},*`, `*,${tag}`, `*,${tag},*`);
     this.emitRevoked({ principalId: userId, factor: tag });
   }

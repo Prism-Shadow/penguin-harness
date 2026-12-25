@@ -182,16 +182,27 @@ export function authMiddleware(
     if (verified.sessionId !== undefined) {
       const sid = verified.sessionId;
       const pid = verified.principalId;
-      admittedLivenessChecks.set(c, () => authenticator.sessionIdIsLive(sid, pid));
+      admittedLivenessChecks.set(c, () => {
+        try {
+          return authenticator.sessionIdIsLive(sid, pid);
+        } catch {
+          return false;
+        }
+      });
     } else if (verified.verifierId !== undefined && bearer !== null) {
       const vid = verified.verifierId;
       const pid = verified.principalId;
       const rawBearer = bearer;
-      admittedLivenessChecks.set(
-        c,
-        () =>
-          authenticator.verifyRequest({ bearer: rawBearer, verifierId: vid })?.principalId === pid,
-      );
+      admittedLivenessChecks.set(c, () => {
+        try {
+          return (
+            authenticator.verifyRequest({ bearer: rawBearer, verifierId: vid })?.principalId ===
+              pid && users.findById(pid) !== null
+          );
+        } catch {
+          return false;
+        }
+      });
     }
     await next();
   };

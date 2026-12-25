@@ -26,6 +26,7 @@ import type {
   ProjectConfigStore,
   ProjectEvents,
 } from "@prismshadow/penguin-library-project";
+import { isLocalApiToken } from "@prismshadow/penguin-library-auth";
 import type { UserDraftsStore, Auth } from "@prismshadow/penguin-library-auth";
 import { containedFile } from "@prismshadow/penguin-library-http/contained-file";
 import fs from "node:fs/promises";
@@ -1337,7 +1338,7 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
     }
     // A person starting a run is who it acts for; the API token is an agent (or a tool) on
     // somebody's behalf, and leaves the Session's driver as it was.
-    const driver = c.var.sessionVia === "token" ? null : c.var.user.userId;
+    const driver = isLocalApiToken(c) ? null : c.var.user.userId;
     // Resolved per request from the admin settings, so a limit change applies to the very next
     // upload rather than at the next restart.
     const limits = toAttachmentLimits(deps.serverSettingsRepo.getAttachmentLimitsMb());
@@ -1485,7 +1486,7 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
         row.sessionId,
         input,
         recallStore(text, images, files, written, (body.audio as string[] | undefined) ?? []),
-        c.var.sessionVia === "token" ? undefined : c.var.user.userId,
+        isLocalApiToken(c) ? undefined : c.var.user.userId,
       );
     } catch (err) {
       // 409 (not running) or any other refusal: the files must not stay behind — the
@@ -1799,7 +1800,7 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
   // nothing_to_retry when nothing is held: a later message already resent that input.
   app.post("/:sessionId/retry", async (c) => {
     const row = resolveSession(c);
-    const driver = c.var.sessionVia === "token" ? null : c.var.user.userId;
+    const driver = isLocalApiToken(c) ? null : c.var.user.userId;
     if (driver !== null) deps.drivers?.note(row.sessionId, driver);
     const { sessionId } = await deps.manager.retryTask(row.sessionId, driver ?? undefined);
     if (driver !== null && sessionId !== row.sessionId) deps.drivers?.note(sessionId, driver);

@@ -292,7 +292,7 @@ export function builtinBrowserRoutes(
     projectId: string | undefined,
     named: string | undefined,
   ): Promise<string | null | undefined> => {
-    if (c.var.sessionVia === "token" || sessionId === undefined) return undefined;
+    if (isLocalApiToken(c) || sessionId === undefined) return undefined;
     const lookup = deps.sessionMachine;
     if (named === undefined) {
       const resources = deps.resourceAccess;
@@ -469,14 +469,14 @@ export function builtinBrowserRoutes(
     const url = optString(body, "url");
     const activate = optBool(body, "activate");
     // A person's link click; an agent's new tab is never a user's page.
-    const userPage = c.var.sessionVia !== "token" && optBool(body, "userPage") === true;
+    const userPage = !isLocalApiToken(c) && optBool(body, "userPage") === true;
     const sessionId = sessionIdOf(body);
-    const projectId = c.var.sessionVia === "token" ? undefined : optString(body, "projectId");
+    const projectId = isLocalApiToken(c) ? undefined : optString(body, "projectId");
     const machineId = await machineOfCall(
       c,
       sessionId,
       projectId,
-      c.var.sessionVia === "token" ? undefined : optString(body, "machineId"),
+      isLocalApiToken(c) ? undefined : optString(body, "machineId"),
     );
     if (machineId === null) throw sessionNotFound();
     if (machineId !== undefined) {
@@ -771,7 +771,7 @@ export function builtinBrowserRoutes(
     const result = await browser.importFrom(bodyActor(c, body), {
       sourceId,
       ...(sessionIdOf(body) !== undefined ? { sessionId: sessionIdOf(body)! } : {}),
-      ...(c.var.sessionVia !== "token" && typeof body.projectId === "string"
+      ...(!isLocalApiToken(c) && typeof body.projectId === "string"
         ? { projectId: body.projectId }
         : {}),
       ...(cookies !== undefined ? { cookies } : {}),
@@ -837,7 +837,7 @@ export function builtinBrowserRoutes(
     ) {
       throw badRequest('storages is a non-empty list of "cookies", "cache" and "storage".');
     }
-    const projectId = c.var.sessionVia === "token" ? undefined : optString(body, "projectId");
+    const projectId = isLocalApiToken(c) ? undefined : optString(body, "projectId");
     // A conversation on a machine clears its Project's partition here, as one on this server does.
     const machineId = await machineOfCall(c, sessionIdOf(body), projectId, undefined);
     if (machineId === null) throw sessionNotFound();
