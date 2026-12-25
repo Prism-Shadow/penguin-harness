@@ -134,6 +134,15 @@ describe("a Fold at the lower edge", () => {
     expect(at).toBe(70)
   })
 
+  it("holds to that half when the long content arrives after the opening", async () => {
+    at = 170
+    await press()
+    grow(60)
+    full = 1000
+    grow(1000)
+    expect(scrolled).toEqual([60, 40])
+  })
+
   it("keeps the whole head in view when the trigger stands lower in it", async () => {
     at = 80
     lower = 40
