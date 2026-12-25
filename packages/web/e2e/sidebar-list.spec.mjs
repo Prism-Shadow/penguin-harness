@@ -1180,7 +1180,7 @@ test("a conversation and a folder are put in order by hand, each drawn alone", a
   await page.mouse.up();
   expect(await ids()).toEqual([second, third, first]);
   // Let go while they still make it, it goes where it then stands.
-  await take(rows.nth(0), last);
+  await take(rows.nth(0), async () => (await last()) + 4);
   const dropped = folder.locator(`[data-session-id="${second}"]`);
   expect(await landing(dropped, () => page.mouse.up())).toBeLessThan(4);
   expect(await ids()).toEqual([third, first, second]);
