@@ -3122,6 +3122,9 @@ export const zh = {
       upstream_failed: "服务商没有返回余额",
       unsupported: "该分组不支持查询余额",
     } as Record<string, string | undefined>,
+    /** In place of balanceFailed: nothing was asked and nothing failed (`custom_base_url`). */
+    balanceOwnAddress: (label: string): string =>
+      `不查询余额：该分组的请求发往其他地址，而非 ${label}`,
     /** Appended when the vendor answered with an HTTP error. */
     balanceStatus: (status: number): string => `（HTTP ${status}）`,
     /** The balance menu's pin: keeps it beside the user name at the sidebar's bottom-left, one at a time. */

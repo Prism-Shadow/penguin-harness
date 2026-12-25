@@ -113,6 +113,28 @@ describe("what a balance reads as", () => {
     expect(view.title).toContain("401");
   });
 
+  it("a group on an address of its own is a dash with its own sentence: nothing failed, nothing is awaited", () => {
+    const view = balanceView(
+      {
+        loading: false,
+        answer: {
+          ok: false,
+          provider: "deepseek",
+          error: "custom_base_url",
+          message:
+            "The DeepSeek group's requests do not go to DeepSeek, so no balance was asked for.",
+          fetchedAt: reading.fetchedAt,
+        },
+      },
+      "DeepSeek",
+      "CNY",
+    );
+    expect(view.text).toBe("—");
+    expect(view.updated).toBe(S.models.balanceOwnAddress("DeepSeek"));
+    expect(view.title).toBe(view.updated);
+    expect(view.title).not.toContain(S.models.balanceFailed(""));
+  });
+
   it("a request that failed outright is a dash too; nothing read yet is not", () => {
     const failed = balanceView(
       { loading: false, requestError: "Network error" },
