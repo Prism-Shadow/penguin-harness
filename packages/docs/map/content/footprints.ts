@@ -68,6 +68,7 @@ export const footprints: Record<string, Footprint> = {
       ),
       ...under(WORKSPACE, "draft-shortcuts.ts", "drafts.ts", "user-drafts.ts"),
       "library/messaging/src/upload-staging.ts",
+      ...under("plugins", "goal", "plan"),
       ...under(DIALOGS, "chat-defaults-section.tsx", "dictation-polish-settings.tsx"),
       ...under(SETTING, "attachment-limits.ts", "web/uploads-section.tsx"),
       ...under(
