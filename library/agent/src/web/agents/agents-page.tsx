@@ -1110,7 +1110,7 @@ export function AgentsPage() {
         <div className="flex flex-col gap-3">
           <p>{S.agent.kernelUpdateConfirmBody}</p>
           <p>{S.todo.willTouch}</p>
-          <ItemGroup variant="outline" className="max-h-60">
+          <ItemGroup variant="outline" className="max-h-60 text-foreground">
             {(kernelTodo?.items ?? []).map((id) => {
               const agent = agents.find((a) => a.agentId === id);
               return (
