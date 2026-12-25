@@ -17,7 +17,7 @@ What you had typed on one device could vanish when you typed a letter into the s
 - Each draft in the sidebar is saved on its own. Parking, sending or deleting one no longer touches the others.
 - The box never changes while an input method is composing. The caret and the selection stay with their words. When words from elsewhere come in, undo starts anew: what you typed before that can no longer be undone.
 - If both sides changed the same word, both versions stay, one after the other.
-- Known limit: if you press New chat on one device while the same words are being sent on another one, the message goes out and the draft stays in the sidebar as well. This can take several seconds when the Agent is still loading.
+- If you press New chat on one device while the same draft is being sent on another one, the message goes out, and the draft doesn't stay in the sidebar. What you wrote after it does.
 - After the update, reload browser windows that were open before it. Such a window can still write over a draft. The desktop app starts all its windows anew by itself.
 - `PATCH /api/me/drafts` takes `browser` and `saves`, each naming the state of the draft it began at, and answers what became of each; `GET /api/me/drafts?browser=` lists the states as well. The event `drafts_changed` tells a user's pages which drafts have changed. Clients that send `drafts` alone save as before.
 - The database has two new tables, `user_parked_drafts` and `user_draft_states`. Earlier versions open the same data: a copy of the sidebar's drafts stays where they look for it.

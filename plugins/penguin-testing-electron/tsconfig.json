@@ -1,7 +1,9 @@
 {
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
-    "rootDir": "."
+    "rootDir": ".",
+    // Its callbacks run in the app's window (`waitForFunction`).
+    "lib": ["ES2023", "DOM"]
   },
   "include": ["src", "test"],
   "exclude": ["test/e2e/sample-plugin"]

@@ -283,9 +283,15 @@ function ModelSelectorShortcut(props: React.ComponentProps<typeof CommandShortcu
   return <CommandShortcut data-slot="model-selector-shortcut" {...props} />
 }
 
+/** A one-path logo in a 24 by 24 box, as Simple Icons draws them; without `color` it takes the text's. */
+interface ModelSelectorLogoMark {
+  path: string
+  color?: string | null
+}
+
 /**
- * A provider's mark. Pass the logo as `src` or as children (an SVG of your brand set); with
- * neither it draws one generic provider glyph (a box), the same for every provider without a
+ * A provider's mark. Pass the logo as `src`, as `mark` (the path of a one-colour logo) or as
+ * children (an SVG of your brand set); with none it draws one generic provider glyph (a box), the same for every provider without a
  * mark, and never a letter from the name.
  */
 function ModelSelectorLogo({
@@ -295,12 +301,7 @@ function ModelSelectorLogo({
   className,
   children,
   ...props
-}: React.ComponentProps<"span"> & {
-  provider: string
-  src?: string
-  /** The mark as an app page's SDK names it: one path on a 24 by 24 grid, in its colour or the text's. */
-  mark?: { path: string; color?: string | null }
-}) {
+}: React.ComponentProps<"span"> & { provider: string; src?: string; mark?: ModelSelectorLogoMark | null }) {
   return (
     <span
       data-slot="model-selector-logo"

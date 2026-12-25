@@ -5,21 +5,21 @@
  * model id begins with; an id of no known family is a model that never starts. The page
  * therefore marks a row that cannot route with the way out: moving it into a custom group,
  * where a protocol can be picked or detected. A protocol set on the group (its settings) routes
- * its models too, so the card judges the protocol a row is actually used with. (Which groups
+ * its models too, so the row judges the protocol a row is actually used with. (Which groups
  * offer an add-model entry point at all is the group header's, in model-group-header.test.ts.)
  *
  * - Given a hand-added id in a vendor group, the way out is a custom group; given a group
  *   protocol, a routable id, a blank id or a group that picks its protocol, there is none.
- * - Given such a row, its card warns, and offers the move to its owner only.
- * - Given a routable row, or a row outside a vendor group, its card is unmarked.
+ * - Given such a row, it warns, and offers the move to its owner only.
+ * - Given a routable row, or a row outside a vendor group, it is unmarked.
  *
- * vitest runs node-only here, so the card is rendered to static markup.
+ * vitest runs node-only here, so the table is rendered to static markup.
  */
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { ModelTable } from "@prismshadow/penguin-library-model/web/models/model-table";
 import {
-  ModelCard,
   unroutableFix,
   type RowState,
 } from "@prismshadow/penguin-library-model/web/models/models-page";
@@ -51,11 +51,11 @@ const row = (patch: Partial<RowState>): RowState => ({
 /** Owner by default: both ways out are offered, so a test asserting one is absent means it. */
 const render = (patch: Partial<RowState>, owner = true) =>
   renderToStaticMarkup(
-    createElement(ModelCard, {
-      row: row(patch),
-      currency: "USD" as const,
-      isDefault: false,
-      isVisionModel: false,
+    createElement(ModelTable, {
+      rows: [row(patch)],
+      group: undefined,
+      factsOf: () => ({ isDefault: false, isVisionModel: false, inUse: [], serves: [] }),
+      currency: "USD",
       hourTick: 0,
       onOpen: noop,
       onMoveToCustom: owner ? noop : undefined,
@@ -86,7 +86,7 @@ describe("unroutableFix", () => {
   });
 });
 
-describe("a card for a row its vendor group cannot route", () => {
+describe("a row its vendor group cannot route", () => {
   it("tells a hand-added model's owner to move it, and offers that action", () => {
     const html = render(HAND_ADDED);
     expect(html).toContain(S.models.vendorRowUnroutable);

@@ -1147,11 +1147,11 @@ test("duplicate workbenches show their Agent on desktop, in a folder, and on a p
       await expect(tile(id).getByRole("button")).toHaveAccessibleName(new RegExp(name));
       const badge = tile(id).locator("[data-workbench-owner]");
       if (name === "Blue") {
-        const picture = badge.locator("img");
+        const picture = badge.locator("[data-agent-avatar] img");
         await expect(picture).toHaveAttribute("src", /\/agents\/library_b\/avatar\?rev=/);
         await expect.poll(() => picture.evaluate((img) => img.naturalWidth)).toBe(1);
       } else {
-        await expect(badge.locator("svg").first()).toBeAttached();
+        await expect(badge.locator("[data-agent-avatar] svg").first()).toBeAttached();
         await expect(badge).toHaveText("");
       }
       await tile(id).getByRole("button").click();

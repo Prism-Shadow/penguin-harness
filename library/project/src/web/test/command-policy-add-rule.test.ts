@@ -101,6 +101,12 @@ describe("command policy: what a new rule does on a hit", () => {
 
   const dialogText = () => document.querySelector('[role="dialog"]')!.textContent!;
 
+  /** The row that reads as `title`. */
+  const rowOf = (title: string) =>
+    [...document.querySelectorAll('[data-slot="item"]')].find(
+      (row) => row.querySelector('[data-slot="item-title"]')?.textContent === title,
+    )?.textContent;
+
   it("Apply on an empty rule names its name and pattern under them, and adds nothing", async () => {
     const server = await openSecurityPage();
     await click(button(en.project.commandPolicyAddRule));
@@ -114,12 +120,10 @@ describe("command policy: what a new rule does on a hit", () => {
     expect(dialogText()).not.toContain(en.project.commandPolicyRuleNameRequired);
   });
 
-  it("a rule added as the editor opens is saved asking, and its row says it asks first", async () => {
+  it("a rule added as the editor opens is saved asking, and its row does not say it refuses", async () => {
     const server = await openSecurityPage();
-    expect(dialogText()).not.toContain(en.project.commandPolicyAskPill);
-
     await addRule("ask-deploy", "fly deploy", false);
-    expect(dialogText()).toContain(en.project.commandPolicyAskPill);
+    expect(rowOf("ask-deploy")).not.toContain(en.project.commandPolicyActionDeny);
     await click(button(en.common.save));
     await waitFor(() => server.policyPuts().length === 1);
 
@@ -135,7 +139,7 @@ describe("command policy: what a new rule does on a hit", () => {
   it("a rule switched to Deny is saved refusing, with no action stored", async () => {
     const server = await openSecurityPage();
     await addRule("no-curl", "curl ", true);
-    expect(dialogText()).not.toContain(en.project.commandPolicyAskPill);
+    expect(rowOf("no-curl")).toContain(en.project.commandPolicyActionDeny);
     await click(button(en.common.save));
     await waitFor(() => server.policyPuts().length === 1);
 
@@ -178,7 +182,7 @@ describe("command policy: what a new rule does on a hit", () => {
     await click(button(en.project.commandPolicyEditRuleNamed(FACTORY_RULE.name)));
     await type(field(en.project.commandPolicyRuleDesc), "Wipes the disk");
     await click(button(en.project.commandPolicyApplyRule));
-    expect(dialogText()).not.toContain(en.project.commandPolicyAskPill);
+    expect(rowOf("Wipes the disk")).toContain(en.project.commandPolicyActionDeny);
     await click(button(en.common.save));
     await waitFor(() => server.policyPuts().length === 1);
 

@@ -46,6 +46,7 @@ import {
   SidebarMenuAction,
   SidebarMenuButton,
   SidebarMenuItem,
+  SidebarOpenOnly,
   Spinner,
   Tooltip,
   TooltipContent,
@@ -56,7 +57,6 @@ import {
 import {
   LineIcon,
   ListIconButton,
-  OpenOnly,
   MENU_KEY,
   ROW_MENU_MARK,
   PAGE_DRAG_TYPE,
@@ -256,7 +256,7 @@ function AppsGroup({
       {/* No side padding of its own: its label and rows line up with the session list's
           headings and rows below, on the scroller's own inset. */}
       <SidebarGroup className="px-0 py-1">
-        <OpenOnly className="flex h-8 min-w-0 items-center gap-1 pointer-coarse:h-10">
+        <SidebarOpenOnly className="flex h-8 min-w-0 items-center gap-1 pointer-coarse:h-10">
           <SidebarGroupLabel
             render={<CollapsibleTrigger />}
             className="min-w-0 flex-1 gap-1 hover:bg-sidebar-accent/50 hover:text-sidebar-accent-foreground"
@@ -291,7 +291,7 @@ function AppsGroup({
           <ListIconButton label={S.sidebarApps.manage} onClick={() => go("/plugins")}>
             <LineIcon icon={SettingsIcon} />
           </ListIconButton>
-        </OpenOnly>
+        </SidebarOpenOnly>
         <CollapsibleContent>
           <SidebarGroupContent ref={list}>
             {/* An app opening adds its row: it fades in where it lands, and the rows below make
@@ -471,7 +471,7 @@ function AppMenuRow({
         {/* Open, no hover hint: the visible name is the title, and the accessible name carries the
             state and the Agent. Folded, the hint is the name. */}
         <ContextMenuTrigger render={button} />
-        <OpenOnly>
+        <SidebarOpenOnly>
           {audio !== null && (
             <Tooltip>
               <TooltipTrigger
@@ -499,7 +499,7 @@ function AppMenuRow({
             </TooltipTrigger>
             <TooltipContent>{S.common.close}</TooltipContent>
           </Tooltip>
-        </OpenOnly>
+        </SidebarOpenOnly>
       </MotionItem>
     </RowContextMenu>
   );

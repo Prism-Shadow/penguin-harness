@@ -4,9 +4,9 @@
  * on the app's leave guard: the open tab lives in `?tab=`, so every way off the tab is a
  * navigation the router holds while a form on it is dirty.
  *
- * - A dirty System Prompt tab asks before the tab strip switches tabs; "keep editing" leaves the
+ * - A dirty System Prompt tab asks before the trail leads back to the Agent's page; "keep editing" leaves the
  *   address and the typed text as they were, "discard" switches and the text is gone.
- * - It asks before Back to the Agents list, a sidebar link and the browser's Back too.
+ * - It asks before the trail's way to the Agents list, a sidebar link and the browser's Back too.
  * - A clean tab never asks — typing the stored text back included.
  * - A saved tab leaves without asking: Save writes at once, with no question first, and the
  *   stored answer becomes what the tab is compared with.
@@ -47,7 +47,15 @@ async function openTab(tab: string) {
   return { server, router };
 }
 
-const systemPrompt = () => field(en.agent.systemPrompt);
+const systemPrompt = () => field(en.agent.home.systemPromptLabel);
+/** The Save of the card that holds the system prompt: each text on the part has its own. */
+const savePrompt = () => {
+  const card = systemPrompt().closest('[data-slot="inset-group-content"]')!;
+  return [...card.querySelectorAll("button")].find((b) => b.textContent === en.common.save)!;
+};
+/** The trail's way back to the Agent's own page, and a row of that page that leads to a part. */
+const home = () => document.querySelector<HTMLElement>('a[href$="tab=overview"]')!;
+const row = (tab: string) => document.querySelector<HTMLElement>(`a[href$="tab=${tab}"]`)!;
 const promptOpen = () => hasButton(en.common.discard) && hasButton(en.common.keepEditing);
 
 describe("leaving a dirty Agent settings tab", () => {
@@ -57,10 +65,10 @@ describe("leaving a dirty Agent settings tab", () => {
     await unmountAll();
   });
 
-  it("asks before the tab strip switches, and keep editing leaves address and text", async () => {
+  it("asks before the trail leads back, and keep editing leaves address and text", async () => {
     const { router } = await openTab("prompt");
     await type(systemPrompt(), "You are a terse helper.");
-    await click(button(en.agent.tabRuntime));
+    await click(home());
     expect(promptOpen()).toBe(true);
     await click(button(en.common.keepEditing));
     expect(whereIs(router)).toBe(`${PAGE}?tab=prompt`);
@@ -68,19 +76,19 @@ describe("leaving a dirty Agent settings tab", () => {
     expect(hasUnsaved()).toBe(true);
   });
 
-  it("switches tabs on discard, and the typed text is gone", async () => {
+  it("goes back on discard, and the typed text is gone", async () => {
     const { router } = await openTab("prompt");
     await type(systemPrompt(), "You are a terse helper.");
-    await click(button(en.agent.tabRuntime));
+    await click(home());
     await click(button(en.common.discard));
-    expect(whereIs(router)).toBe(`${PAGE}?tab=runtime`);
+    expect(whereIs(router)).toBe(`${PAGE}?tab=overview`);
     expect(hasUnsaved()).toBe(false);
-    await click(button(en.agent.tabPrompt));
+    await click(row("prompt"));
     expect(systemPrompt().value).toBe(STORED_PROMPT);
   });
 
   it.each([
-    ["Back to the list", () => click(button(en.agent.backToList)), "/agents"],
+    ["the list", () => click(document.querySelector('a[href="/agents"]')!), "/agents"],
     ["a sidebar link", () => click(document.querySelector('a[href="/chat"]')!), "/chat"],
   ])("asks before %s, and goes once discard is chosen", async (_, leave, target) => {
     const { router } = await openTab("prompt");
@@ -106,25 +114,25 @@ describe("leaving a dirty Agent settings tab", () => {
     const { router } = await openTab("prompt");
     await type(systemPrompt(), "You are a terse helper.");
     await type(systemPrompt(), STORED_PROMPT);
-    await click(button(en.agent.tabRuntime));
+    await click(home());
     expect(promptOpen()).toBe(false);
-    expect(whereIs(router)).toBe(`${PAGE}?tab=runtime`);
+    expect(whereIs(router)).toBe(`${PAGE}?tab=overview`);
   });
 
   it("leaves a saved tab without asking: Save writes at once and becomes the baseline", async () => {
     const { server, router } = await openTab("prompt");
-    expect(button(en.common.save).disabled).toBe(true);
+    expect(savePrompt().disabled).toBe(true);
     await type(systemPrompt(), "You are a terse helper.");
-    await click(button(en.common.save));
+    await click(savePrompt());
     await waitFor(() => server.writes("/config").length === 1);
     expect(dialogs()).toEqual([]);
     expect(server.writes("/config")[0]!.body).toEqual({
       config: { systemPrompt: "You are a terse helper." },
     });
-    await waitFor(() => button(en.common.save).disabled);
-    await click(button(en.agent.tabRuntime));
+    await waitFor(() => savePrompt().disabled);
+    await click(home());
     expect(promptOpen()).toBe(false);
-    expect(whereIs(router)).toBe(`${PAGE}?tab=runtime`);
+    expect(whereIs(router)).toBe(`${PAGE}?tab=overview`);
   });
 
   it.each([
@@ -136,7 +144,7 @@ describe("leaving a dirty Agent settings tab", () => {
     const { router } = await openTab(tab);
     await waitFor(() => document.querySelector("textarea") !== null);
     await type(field(label), "Use them wisely.");
-    await click(button(en.agent.tabOverview));
+    await click(home());
     expect(promptOpen()).toBe(true);
     await click(button(en.common.keepEditing));
     expect(whereIs(router)).toBe(`${PAGE}?tab=${tab}`);
@@ -148,7 +156,7 @@ describe("leaving a dirty Agent settings tab", () => {
     await waitFor(() => hasButton(en.agent.apiNewKey));
     await click(button(en.agent.apiNewKey));
     await type(field(en.agent.apiKeyName), "ci-bot");
-    await click(button(en.agent.tabOverview));
+    await click(home());
     expect(promptOpen()).toBe(true);
     await click(button(en.common.keepEditing));
     expect(whereIs(router)).toBe(`${PAGE}?tab=api`);
@@ -156,7 +164,7 @@ describe("leaving a dirty Agent settings tab", () => {
     await click(button(en.common.cancel));
     expect(promptOpen()).toBe(false);
     expect(hasUnsaved()).toBe(false);
-    await click(button(en.agent.tabOverview));
+    await click(home());
     expect(whereIs(router)).toBe(`${PAGE}?tab=overview`);
   });
 });

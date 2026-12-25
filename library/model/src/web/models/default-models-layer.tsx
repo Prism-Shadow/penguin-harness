@@ -29,11 +29,11 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  InsetGroupContent,
   Item,
   ItemActions,
   ItemContent,
   ItemDescription,
-  ItemGroup,
   ItemMedia,
   ItemTitle,
   PageOverlaysProvider,
@@ -52,8 +52,8 @@ import {
   useProject,
 } from "@prismshadow/penguin-web/internal";
 import { ProjectDefaultModelsDialog } from "./default-models";
-import { connectPath } from "../connect-link";
-import { TOKENDANCE_PROVIDER_ID } from "./tokendance-banner";
+import { connectPath, setKeyPath } from "../connect-link";
+import { TOKENDANCE_PROVIDER_ID } from "./tokendance";
 import { ProviderMark } from "../brand-mark";
 
 /**
@@ -170,9 +170,9 @@ export function DefaultModelsLayer() {
   const label = (id: string) => MODEL_PROVIDERS.find((p) => p.id === id)?.label ?? id;
   return (
     <PageOverlaysProvider value={page}>
-      {/* The guide: a Dialog whose body is an ItemGroup, one Item per provider that hands the
+      {/* The guide: a Dialog whose body is one card, an Item per provider that hands the
           Project a key (its mark, its name and what connecting brings, its Connect), then the
-          other way out — a key typed on the Models page. "Later" closes it. */}
+          other way out — a key typed on the Models page, at a provider that takes one. "Later" closes it. */}
       <Dialog
         open={phase === "guide" && (onChat || anywhere)}
         onOpenChange={(next) => {
@@ -184,11 +184,11 @@ export function DefaultModelsLayer() {
             <DialogTitle>{S.defaultModels.guideTitle}</DialogTitle>
             <DialogDescription>{S.defaultModels.guideBody}</DialogDescription>
           </DialogHeader>
-          <ItemGroup className="gap-2">
-            {GUIDE_PROVIDERS.map((id) => (
-              <Item key={id} variant="outline" data-setup-provider={id}>
+          <InsetGroupContent>
+            {GUIDE_PROVIDERS.map((id, i) => (
+              <Item key={id} data-setup-provider={id}>
                 <ItemMedia>
-                  <ProviderMark id={id} label={label(id)} className="size-5" />
+                  <ProviderMark id={id} label={label(id)} />
                 </ItemMedia>
                 <ItemContent>
                   <ItemTitle>{label(id)}</ItemTitle>
@@ -199,23 +199,32 @@ export function DefaultModelsLayer() {
                   </ItemDescription>
                 </ItemContent>
                 <ItemActions>
-                  <Button size="sm" onClick={() => toModels(connectPath(id))}>
+                  {/* One main way; the others stay quiet. */}
+                  <Button
+                    size="sm"
+                    variant={i === 0 ? "default" : "outline"}
+                    onClick={() => toModels(connectPath(id))}
+                  >
                     {S.defaultModels.connect}
                   </Button>
                 </ItemActions>
               </Item>
             ))}
-            <Item variant="muted">
+            <Item>
               <ItemContent>
-                <ItemDescription>{S.defaultModels.keyText}</ItemDescription>
+                <ItemTitle>{S.defaultModels.keyText}</ItemTitle>
               </ItemContent>
               <ItemActions>
-                <Button size="sm" variant="outline" onClick={() => toModels("/models")}>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => toModels(setKeyPath("deepseek"))}
+                >
                   {S.defaultModels.keyAction}
                 </Button>
               </ItemActions>
             </Item>
-          </ItemGroup>
+          </InsetGroupContent>
           <DialogFooter>
             <DialogClose render={<Button variant="outline" />}>{S.defaultModels.later}</DialogClose>
           </DialogFooter>
@@ -230,6 +239,7 @@ export function DefaultModelsLayer() {
         open={phase === "dialog" && (onChat || anywhere)}
         {...(fromOnboarding ? { intro: S.defaultModels.introOnboarding } : {})}
         onClose={close}
+        onModelsPage={pathname === "/models" || pathname.startsWith("/models/")}
         onOpenModels={() => {
           close();
           void navigate("/models");
