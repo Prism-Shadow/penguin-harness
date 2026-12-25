@@ -25,7 +25,8 @@ export function PlaceholdersCard({
         <DescriptionList size="sm">
           {placeholders.map(([token, meaning]) => (
             <DescriptionListItem key={token}>
-              <DescriptionListTerm>{token}</DescriptionListTerm>
+              {/* As wide as the longest token: narrower, it would run into its meaning. */}
+              <DescriptionListTerm className="min-w-max">{token}</DescriptionListTerm>
               <DescriptionListDetails>{meaning}</DescriptionListDetails>
             </DescriptionListItem>
           ))}

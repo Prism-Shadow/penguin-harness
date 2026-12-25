@@ -323,10 +323,9 @@ export function AgentPluginRow({
 }) {
   // A version says something where another one waits; the detail names it for every plugin.
   const { installedVersion: from, libraryVersion: to } = entry;
+  const moves = entry.status === "update" || entry.status === "ahead";
   const change =
-    entry.status === "update" && from !== null && to !== null && from !== to
-      ? `v${from} → v${to}`
-      : undefined;
+    moves && from !== null && to !== null && from !== to ? `v${from} → v${to}` : undefined;
   return (
     <PartRow
       leading={

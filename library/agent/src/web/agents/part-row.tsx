@@ -228,9 +228,13 @@ export function PartGroup({
   children: ReactNode;
 }) {
   return (
-    <InsetGroupContent role="group" aria-label={label}>
+    <InsetGroupContent role="list" aria-label={label}>
       {children}
-      {shown(foot) && <SettingsBlock>{foot}</SettingsBlock>}
+      {shown(foot) && (
+        <div role="listitem">
+          <SettingsBlock>{foot}</SettingsBlock>
+        </div>
+      )}
     </InsetGroupContent>
   );
 }
