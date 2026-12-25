@@ -27,7 +27,6 @@ import type { ApproveFn, AmspRecord } from "@prismshadow/penguin-core";
 import { wire } from "@prismshadow/penguin-core/kernel";
 import { openDatabase } from "@prismshadow/penguin-library-db";
 import { SessionsRepo } from "@prismshadow/penguin-library-session/repos/sessions";
-import { ChannelHub } from "@prismshadow/penguin-library-session/runtime/channel";
 import { SessionManager } from "@prismshadow/penguin-library-platform/session-manager";
 import { SessionSources } from "@prismshadow/penguin-library-session/runtime/session-sources";
 import { adoptSession, fakeSession, uniqueSessionId } from "./fixtures/session.js";
@@ -186,10 +185,8 @@ it(
     const mock = await startMockLLM(() => "What should the preview do offline?");
     const db = openDatabase(":memory:");
     const sessions = wire(SessionsRepo, { db });
-    const channels = new ChannelHub();
     const manager = new SessionManager({
       sessions,
-      channels,
       sources: new SessionSources(),
       loader: { load: () => Promise.reject(new Error("unexpected cold load")) },
       recorder: { record: async () => {} },
@@ -242,7 +239,6 @@ it(
       expect(plain.at(-1)).toContain("Yes, it should work offline.");
     } finally {
       await manager.shutdown();
-      channels.dispose();
       db.close();
       await mock.close();
       await fs.rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });

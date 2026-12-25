@@ -27,7 +27,6 @@ import {
   type ScopeIds,
 } from "@prismshadow/penguin-library-scope";
 import type {
-  Channels,
   Clock,
   Config,
   Log,
@@ -270,15 +269,6 @@ export async function makeWorkbenchApp(opts: {
   const paths: Paths = { root };
   const clock: Clock = { now: () => new Date() };
   const log: Log = { line: () => undefined };
-  const channels: Channels = {
-    get: () => {
-      throw new Error("no channel in the standalone app");
-    },
-    peek: () => undefined,
-    broadcast: () => undefined,
-    dispose: () => undefined,
-    setActivityProbe: () => undefined,
-  };
   const hmr: WorkbenchHmr = { assetsDir: () => null, resolveWebSource: () => null };
   const agentIndex = new StubAgentIndex(projects);
   const agentConfig: AgentConfig = {
@@ -324,6 +314,9 @@ export async function makeWorkbenchApp(opts: {
     statusOf: () => "idle",
     isQuiescent: () => true,
     startTask: () => Promise.resolve({ sessionId: "", queued: false }),
+    subscribeSession: () => {
+      throw new Error("no session stream in the standalone app");
+    },
   };
   const engines: AgentStateEngines =
     opts.engines ?? new EngineChoice([], { root, log: () => undefined });
@@ -334,7 +327,6 @@ export async function makeWorkbenchApp(opts: {
     config,
     clock,
     log,
-    channels,
     members: new StubMembers(projects),
     projects,
     hmr,

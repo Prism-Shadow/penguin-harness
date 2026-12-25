@@ -40,8 +40,7 @@ import type { AmspRecord, TokenCounts } from "@prismshadow/penguin-core";
 import { openDatabase } from "@prismshadow/penguin-library-db";
 import { SessionsRepo } from "@prismshadow/penguin-library-session/repos/sessions";
 import type { SessionRow } from "@prismshadow/penguin-library-session/repos/sessions";
-import { ChannelHub } from "@prismshadow/penguin-library-session/runtime/channel";
-import type { ChannelEvent } from "@prismshadow/penguin-library-session/runtime/channel";
+import type { ChannelEvent } from "@prismshadow/penguin-library-session";
 import { SessionManager } from "../src/session-manager.js";
 import type { RuntimeSession } from "../src/session-manager.js";
 import { SessionSources } from "@prismshadow/penguin-library-session/runtime/session-sources";
@@ -95,16 +94,13 @@ function serverEvents(events: ChannelEvent[]) {
 describe("SessionManager.startGoal", () => {
   let db: DatabaseSync;
   let sessions: SessionsRepo;
-  let channels: ChannelHub;
 
   beforeEach(() => {
     db = openDatabase(":memory:");
     sessions = wire(SessionsRepo, { db: db });
     sessions.insert(ROW);
-    channels = new ChannelHub();
   });
   afterEach(() => {
-    channels.dispose();
     db.close();
   });
 
@@ -147,7 +143,6 @@ describe("SessionManager.startGoal", () => {
   ): SessionManager {
     return new SessionManager({
       sessions,
-      channels,
       sources: new SessionSources(),
       loader: {
         load: async () => {
@@ -174,7 +169,7 @@ describe("SessionManager.startGoal", () => {
     ]);
     const manager = makeManager(session);
     const events: ChannelEvent[] = [];
-    channels.get(ROW.sessionId).subscribe((e) => events.push(e));
+    manager.subscribeSession(ROW.sessionId, (e) => events.push(e));
 
     await manager.startGoal(ROW.sessionId, {
       messages: [userText(text)],
@@ -238,7 +233,7 @@ describe("SessionManager.startGoal", () => {
     const session = goalFakeSession(() => [goalHook("stop", "complete", 1, 10)]);
     const manager = makeManager(session);
     const events: ChannelEvent[] = [];
-    channels.get(ROW.sessionId).subscribe((e) => events.push(e));
+    manager.subscribeSession(ROW.sessionId, (e) => events.push(e));
 
     await manager.startGoal(ROW.sessionId, {
       messages: [userText("Match this mockup"), imageUrlMessage("data:image/png;base64,aGk=")],
@@ -268,7 +263,7 @@ describe("SessionManager.startGoal", () => {
     ]);
     const manager = makeManager(session);
     const events: ChannelEvent[] = [];
-    channels.get(ROW.sessionId).subscribe((e) => events.push(e));
+    manager.subscribeSession(ROW.sessionId, (e) => events.push(e));
     await manager.startGoal(ROW.sessionId, {
       messages: [userText("obj")],
       objective: "obj",
@@ -386,7 +381,7 @@ describe("SessionManager.startGoal", () => {
     };
     const manager = makeManager(session);
     const events: ChannelEvent[] = [];
-    channels.get(ROW.sessionId).subscribe((e) => events.push(e));
+    manager.subscribeSession(ROW.sessionId, (e) => events.push(e));
 
     await manager.startGoal(ROW.sessionId, {
       messages: [userText("obj")],
@@ -407,7 +402,7 @@ describe("SessionManager.startGoal", () => {
     ]);
     const manager = makeManager(session);
     const events: ChannelEvent[] = [];
-    channels.get(ROW.sessionId).subscribe((e) => events.push(e));
+    manager.subscribeSession(ROW.sessionId, (e) => events.push(e));
 
     await manager.startGoal(ROW.sessionId, {
       messages: [userText("obj")],

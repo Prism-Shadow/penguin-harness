@@ -166,7 +166,7 @@ describe("sse-stream", () => {
   });
 
   it("FD-2: mismatched Last-Event-ID epoch → resync_required first, then the task_state snapshot", async () => {
-    t.deps.channels.get(SID).publish(userText("old event"));
+    t.deps.manager.publishSessionEvent(SID, userText("old event"));
     const frames = await readSseFrames(
       await getStream({ "Last-Event-ID": "deadbeef-1" }), // guaranteed to differ from the current channel epoch
       2,
@@ -211,9 +211,8 @@ describe("sse-stream", () => {
     { carrier: "Last-Event-ID", open: (id: string) => getStream({ "Last-Event-ID": id }) },
     { carrier: "?lastEventId=", open: (id: string) => getStream({}, `?lastEventId=${id}`) },
   ])("FD-2: a buffered $carrier → later events, then the snapshot", async ({ open }) => {
-    const channel = t.deps.channels.get(SID);
-    const first = channel.publish(userText("m1"));
-    channel.publish(userText("m2"));
+    const first = t.deps.manager.publishSessionEvent(SID, userText("m1"));
+    t.deps.manager.publishSessionEvent(SID, userText("m2"));
     const frames = await readSseFrames(await open(first.id), 2);
     expect(frames[0]!.event).toBeUndefined(); // replayed AmspRecord
     expect((JSON.parse(frames[0]!.data) as { payload: { text: string } }).payload.text).toBe("m2");

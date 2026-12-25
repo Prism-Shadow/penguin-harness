@@ -20,8 +20,7 @@ import type { AmspRecord } from "@prismshadow/penguin-core";
 import { openDatabase } from "@prismshadow/penguin-library-db";
 import { SessionsRepo } from "@prismshadow/penguin-library-session/repos/sessions";
 import type { SessionRow } from "@prismshadow/penguin-library-session/repos/sessions";
-import { ChannelHub } from "@prismshadow/penguin-library-session/runtime/channel";
-import type { ChannelEvent } from "@prismshadow/penguin-library-session/runtime/channel";
+import type { ChannelEvent } from "@prismshadow/penguin-library-session";
 import { SessionManager } from "@prismshadow/penguin-library-platform/session-manager";
 import { SessionSources } from "@prismshadow/penguin-library-session/runtime/session-sources";
 import { makeTempRoot, removeTempRoot, waitFor } from "./helpers.js";
@@ -67,7 +66,6 @@ for (const { installed, legacy } of [
       let root: string;
       let mock: MockLLM;
       let db: DatabaseSync;
-      let channels: ChannelHub;
       let manager: SessionManager;
       let sessionId: string;
       let events: ChannelEvent[];
@@ -120,10 +118,8 @@ for (const { installed, legacy } of [
         db = openDatabase(":memory:");
         const sessions = wire(SessionsRepo, { db: db });
         sessions.insert(row);
-        channels = new ChannelHub();
         manager = new SessionManager({
           sessions,
-          channels,
           sources: new SessionSources(),
           loader: { load: () => Promise.reject(new Error("unexpected cold load")) },
           recorder: { record: async () => {} },
@@ -131,11 +127,10 @@ for (const { installed, legacy } of [
         });
         manager.adopt(row, session);
         events = [];
-        channels.get(sessionId).subscribe((e) => events.push(e));
+        manager.subscribeSession(sessionId, (e) => events.push(e));
       });
       afterEach(async () => {
         await manager.shutdown();
-        channels.dispose();
         db.close();
         await mock.close();
         await fs.rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });

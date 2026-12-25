@@ -10,8 +10,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { RuntimeSession } from "@prismshadow/penguin-library-platform/session-manager";
-import type { ChannelEvent } from "@prismshadow/penguin-library-session/runtime/channel";
-import { userChannelKey } from "@prismshadow/penguin-library-http/user-channel";
+import type { ChannelEvent } from "@prismshadow/penguin-library-session";
 import { fakeSession } from "./fixtures/session.js";
 import { apiClient, createTestApp, provisionUser, waitFor } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
@@ -83,9 +82,11 @@ describe("title generation over the web's HTTP path", () => {
     // the delivery the session list depends on: at first-Task time no tab has subscribed
     // to the brand-new session's own channel yet.
     const events: ChannelEvent[] = [];
-    t.deps.channels.get(sid).subscribe((e) => events.push(e));
+    t.deps.manager.subscribeSession(sid, (e) => events.push(e));
     const userEvents: ChannelEvent[] = [];
-    t.deps.channels.get(userChannelKey("titler")).subscribe((e) => userEvents.push(e));
+    t.deps.projectEvents.subscribeUser("titler", (e) =>
+      userEvents.push({ id: "", event: "server_event", data: JSON.stringify(e) }),
+    );
 
     // 2. First message, same body shape the Web composer sends.
     const res = await api.post(`/api/sessions/${sid}/tasks`, {

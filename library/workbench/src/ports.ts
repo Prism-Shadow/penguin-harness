@@ -119,6 +119,8 @@ export abstract class WorkbenchTaskRunner {
     input: AmspRecord[],
     opts?: { queueIfBusy?: boolean; driver?: string },
   ): Promise<{ sessionId: string; queued: boolean }>;
+  /** Subscribes to live events of a Session (`Sessions.subscribeSession`). */
+  abstract subscribeSession(sessionId: string, listener: (evt: ChannelEvent) => void): () => void;
 }
 
 /**

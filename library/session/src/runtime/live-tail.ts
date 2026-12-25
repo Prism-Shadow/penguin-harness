@@ -34,7 +34,7 @@ import type {
   AmspRecord,
   PartialModelPayload,
 } from "@prismshadow/penguin-core";
-import type { ChannelEvent } from "./channel.js";
+import type { ChannelEvent } from "../session.js";
 import { createHash } from "node:crypto";
 
 type PartialKind = PartialModelPayload["type"];

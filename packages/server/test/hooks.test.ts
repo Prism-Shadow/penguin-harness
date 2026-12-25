@@ -513,7 +513,7 @@ describe("hook packages in a conversation", { timeout: 30_000 }, () => {
     expect(res.status).toBe(201);
     const { session } = (await res.json()) as SessionCreateResponse;
     const events: ChannelEvent[] = [];
-    t.deps.channels.get(session.sessionId).subscribe((e) => events.push(e));
+    t.deps.manager.subscribeSession(session.sessionId, (e) => events.push(e));
     return { sessionId: session.sessionId, events };
   }
 

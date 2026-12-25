@@ -15,7 +15,6 @@ import { UsageRepo } from "../src/repos/usage.js";
 // db package's alias pattern), so the test runs the real ones; tsc does not follow — that
 // mapping would pull the server's runtime graph into this package's typecheck — and the
 // expect-error below pins exactly that, the alias being the test's own affair.
-import { ChannelHub } from "@prismshadow/penguin-library-session/runtime/channel";
 import { TitleGenerator } from "@prismshadow/penguin-library-session/runtime/title-generator";
 import { UsageRecorder } from "../src/usage-recorder.js";
 
@@ -23,7 +22,6 @@ it.each(["main", "child"])(
   "keeps the failed %s request when its title finishes first",
   async (kind) => {
     const db = openDatabase(":memory:");
-    const channels = new ChannelHub();
     const ctx = {
       projectId: "p",
       agentId: "a",
@@ -48,11 +46,13 @@ it.each(["main", "child"])(
     const model = new Promise<SessionTitleResult>((resolve) => (finishModel = resolve));
     let titleFinished!: () => void;
     const finished = new Promise<void>((resolve) => (titleFinished = resolve));
-    channels.get(titleCtx.sessionId).subscribe((event: { event?: string; data: string }) => {
-      if (event.event === "server_event" && JSON.parse(event.data).title === "Generated title")
-        titleFinished();
+    const titles = new TitleGenerator({
+      sessions,
+      publishSessionEvent: (sessionId, event) => {
+        if (sessionId === titleCtx.sessionId && event.title === "Generated title") titleFinished();
+      },
+      recorder,
     });
-    const titles = new TitleGenerator({ sessions, channels, recorder });
     const origin = (msg: ReturnType<typeof requestBegin> | ReturnType<typeof requestEnd>) =>
       kind === "child" ? withOrigin(msg, "child") : msg;
     try {
@@ -73,7 +73,6 @@ it.each(["main", "child"])(
         { status: "retryable", total: 0 },
       ]);
     } finally {
-      channels.dispose();
       db.close();
     }
   },

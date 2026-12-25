@@ -12,7 +12,7 @@
  * - `./repos` (and per-file) - the storing components.
  * - `./ports` - the ports the Project service takes: paths, preinstall plugins, app seeds.
  * - `./access` - the Access mechanism component.
- * - `./events` - the ProjectEvents component, publishing over a ProjectChannels port.
+ * - `./events` - the ProjectEvents component, maintaining per-user project event listeners.
  * - `./project-service` - the Project service and the ProjectRuns vocabulary.
  * - `./model-requests` - the project model request vocabulary and its component.
  * - `./project-config-service` - the ProjectConfigStore component (read, write, test, TOML seed).

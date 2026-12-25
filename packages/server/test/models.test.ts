@@ -3154,9 +3154,9 @@ describe("models update reaches loaded sessions (invalidation + live unlock)", (
 
     // Only the "live" session has an open channel (a subscribed tab); "cold" has none.
     const events: ChannelEvent[] = [];
-    t.deps.channels.get("models-sess-live").subscribe((e) => events.push(e));
+    t.deps.manager.subscribeSession("models-sess-live", (e) => events.push(e));
     const otherEvents: ChannelEvent[] = [];
-    t.deps.channels.get("other-sess").subscribe((e) => otherEvents.push(e));
+    t.deps.manager.subscribeSession("other-sess", (e) => otherEvents.push(e));
 
     expect((await putModels("sk-live-key-000222")).status).toBe(200);
 
@@ -3170,7 +3170,7 @@ describe("models update reaches loaded sessions (invalidation + live unlock)", (
         .filter((e) => e.event === "server_event")
         .map((e) => (JSON.parse(e.data) as { type: string }).type),
     ).not.toContain("credentials_updated");
-    expect(t.deps.channels.peek("models-sess-cold")).toBeUndefined();
+    expect(t.deps.manager.hasSessionStream("models-sess-cold")).toBe(false);
   });
 
   it("GET/PUT responses expose updatedAt (config file mtime) for the web's auth-dead gate", async () => {

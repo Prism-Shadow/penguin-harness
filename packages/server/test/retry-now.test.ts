@@ -120,7 +120,7 @@ describe("retry-now route", () => {
       { projectId: "retrier-default_project" },
     );
     const published: AmspRecord[] = [];
-    const unsubscribe = t.deps.channels.get(stopped).subscribe((evt) => {
+    const unsubscribe = t.deps.manager.subscribeSession(stopped, (evt) => {
       if (evt.event === undefined) published.push(JSON.parse(evt.data) as AmspRecord);
     });
 

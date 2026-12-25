@@ -539,7 +539,7 @@ describe("AMSP on the wire", () => {
     for (const door of [key, cookie]) {
       await door.until((f) => f.kind === "control" && f.control.kind === "ping");
     }
-    t.deps.channels.get(sessionId).publish(imageUrlMessage(`penguin-file:${name}`));
+    t.deps.manager.publishSessionEvent(sessionId, imageUrlMessage(`penguin-file:${name}`));
     for (const [door, base] of [
       [key, PREFIX],
       [cookie, "/api"],
@@ -601,10 +601,9 @@ describe("AMSP on the wire", () => {
     };
     const key = await open(await amsp(keys[A]!, `/sessions/${sessionId}/stream`));
     const cookie = await open(await admin.get(`/api/sessions/${sessionId}/amsp`));
-    const channel = t.deps.channels.get(sessionId);
-    channel.publish({ type: "task_state", state: "running" }, "server_event");
-    channel.publish(userText("published"));
-    channel.publish(taskBegin());
+    t.deps.manager.publishSessionEvent(sessionId, { type: "task_state", state: "running" }, "server_event");
+    t.deps.manager.publishSessionEvent(sessionId, userText("published"));
+    t.deps.manager.publishSessionEvent(sessionId, taskBegin());
     await key.readUntil('"task_begin"');
     await cookie.readUntil('"task_begin"');
     expect(cookie.text()).toBe(key.text());

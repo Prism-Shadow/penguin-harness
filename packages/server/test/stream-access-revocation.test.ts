@@ -77,7 +77,7 @@ describe("an open Session stream after its reader loses access", () => {
       await removeMember();
       await vi.advanceTimersByTimeAsync(HEARTBEAT_MS);
       const marker = "a record produced after the member was removed";
-      t.deps.channels.get(sid).publish(assistantText(marker));
+      t.deps.manager.publishSessionEvent(sid, assistantText(marker));
       expect(await untilTextOrEnd(member, marker)).not.toContain(marker);
       expect(await untilTextOrEnd(control, marker)).toContain(marker);
     } finally {
@@ -106,11 +106,11 @@ describe("an open Session stream after its reader loses access", () => {
       expect(frames).toContainEqual(expect.objectContaining({ event: "ping" }));
       await removeMember();
       await vi.advanceTimersByTimeAsync(HEARTBEAT_MS);
-      t.deps.channels.get(sid).publish(assistantText("after removal"));
+      t.deps.manager.publishSessionEvent(sid, assistantText("after removal"));
       await Promise.resolve();
       expect(JSON.stringify(frames)).not.toContain("after removal");
       expect(frames.at(-1)).toEqual({ id: 1, end: true, reason: "closed" });
-      expect(t.deps.channels.get(sid).subscriberCount).toBe(0);
+      expect(t.deps.manager.streamSubscriberCount(sid)).toBe(0);
     } finally {
       controller.abort();
       vi.useRealTimers();
@@ -137,7 +137,7 @@ describe("an open Session stream after its reader loses access", () => {
       expect((await admin.delete(`${base}/keys/${key.key.keyId}`)).status).toBe(204);
       await vi.advanceTimersByTimeAsync(HEARTBEAT_MS);
       const marker = "a record produced after the key was deleted";
-      t.deps.channels.get(sid).publish(assistantText(marker));
+      t.deps.manager.publishSessionEvent(sid, assistantText(marker));
       expect(await untilTextOrEnd(reader, marker)).not.toContain(marker);
     } finally {
       await reader.cancel();

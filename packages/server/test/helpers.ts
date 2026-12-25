@@ -22,6 +22,7 @@ import {
   type ServerHmrHost,
 } from "../src/hmr/platform.js";
 import type { ChannelHub } from "@prismshadow/penguin-library-session/runtime/channel";
+import type { ProjectEvents } from "@prismshadow/penguin-library-project";
 import type { DesktopService } from "@prismshadow/penguin-library-setting/desktop-service";
 import type { AuthService } from "../src/auth/service.js";
 import type { AdminService } from "@prismshadow/penguin-library-auth/admin-service";
@@ -271,6 +272,7 @@ export interface TestDeps {
   db: DatabaseSync;
   hmr: ServerHmrHost;
   channels: ChannelHub;
+  projectEvents: ProjectEvents;
   desktop: DesktopService | null;
   /** The host's message port as state — where a test puts the frame a shell would send. */
   shellFrames: ShellFrames;
@@ -319,6 +321,7 @@ export function flattenForTests(boot: ServerBoot): TestDeps {
     db: boot.db,
     hmr: boot.hmr,
     channels: boot.channels,
+    projectEvents: api("ProjectsModule", "ProjectEvents"),
     desktop: boot.desktop,
     shellFrames: boot.shellFrames,
     tree,

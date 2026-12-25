@@ -133,7 +133,7 @@ describe("model-oauth routes", () => {
     // A subscribed tab of this Project must be told the credentials changed.
     t.deps.sessionsRepo.insert(sessionRow("td-live", { projectId, workspace: t.root }));
     const events: ChannelEvent[] = [];
-    t.deps.channels.get("td-live").subscribe((e) => events.push(e));
+    t.deps.manager.subscribeSession("td-live", (e) => events.push(e));
 
     const cb = await owner.get(
       `${base()}/callback?flow=${encodeURIComponent(started.flowId)}&code=auth-code-1`,

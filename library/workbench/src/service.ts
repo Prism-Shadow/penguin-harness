@@ -61,7 +61,6 @@ import {
 } from "@prismshadow/penguin-library-scope";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import type {
-  Channels,
   Clock,
   Config,
   Log,
@@ -392,7 +391,6 @@ export class WorkbenchService implements Workbenches {
   @Use() private readonly config!: Config;
   @Use() private readonly clock!: Clock;
   @Use() private readonly log!: Log;
-  @Use() private readonly channels!: Channels;
   @Use() private readonly members!: WorkbenchMembers;
   @Use() private readonly projects!: WorkbenchProjects;
   @Use() private readonly hmr!: WorkbenchHmr;
@@ -1594,7 +1592,7 @@ export class WorkbenchService implements Workbenches {
       pageId = this.reservePageId(k);
       const root = await loadDefs(manifests, entry, pageId);
       const own = new WorkbenchSubscriptions({
-        channels: this.channels,
+        subscribeSession: (sessionId, listener) => this.runner.subscribeSession(sessionId, listener),
         statusOf: (sessionId) => this.runner.statusOf(sessionId),
         now: () => this.clock.now().getTime(),
         log: (line) => this.log.line(`[workbench ${folder.id}] ${line}`),

@@ -51,6 +51,7 @@ import { parseRunInput } from "./run-input.js";
 import { runStream } from "./run-stream.js";
 import type { RunStreamDeps } from "./run-stream.js";
 import { amspSessionStream } from "./session-stream.js";
+import { sessionStreamOf } from "../http/sse.js";
 
 export interface AmspRouteDeps
   extends
@@ -64,6 +65,7 @@ export interface AmspRouteDeps
     ApprovalsDeps["manager"] & {
       decideApproval(sessionId: string, toolCallId: string, decision: "allow" | "deny"): boolean;
       endQuiescenceWaits(sessionId: string): boolean;
+      replaySessionAfter: Parameters<typeof sessionStreamOf>[0]["replaySessionAfter"];
     };
 }
 
@@ -112,7 +114,7 @@ export function amspRoutes(deps: AmspRouteDeps): Hono<AppEnv> {
   app.get("/sessions/:sessionId/stream", (c) =>
     amspSessionStream(
       c,
-      deps.channels.get(c.var.amsp.session!.sessionId),
+      sessionStreamOf(deps.manager, c.var.amsp.session!.sessionId),
       { sessionId: c.var.amsp.session!.sessionId, imageBase: SESSIONS_BASE },
       {
         authorize: () => {

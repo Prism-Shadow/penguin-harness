@@ -15,7 +15,6 @@ import type { AmspRecord, SessionTitleResult } from "@prismshadow/penguin-core";
 import { openDatabase } from "@prismshadow/penguin-library-db";
 import { SessionsRepo } from "../src/repos/sessions.js";
 import type { SessionRow } from "../src/repos/sessions.js";
-import { ChannelHub } from "../src/runtime/channel.js";
 import type { ChannelEvent } from "@prismshadow/penguin-library-session";
 import { TitleGenerator, fallbackTitle } from "../src/runtime/title-generator.js";
 import type { UsageContext } from "@prismshadow/penguin-library-http/observability-ports";
@@ -74,13 +73,17 @@ function gatedSession(result: SessionTitleResult, calls: { count: number; args: 
 describe("title-generator", () => {
   let db: DatabaseSync;
   let sessions: SessionsRepo;
-  let channels: ChannelHub;
+  let sessionEvents: ChannelEvent[];
   let recorded: AmspRecord[];
 
   const makeGenerator = (): TitleGenerator =>
     new TitleGenerator({
       sessions,
-      channels,
+      publishSessionEvent: (sessionId, event) => {
+        if (sessionId === ROW.sessionId) {
+          sessionEvents.push({ id: "", event: "server_event", data: JSON.stringify(event) });
+        }
+      },
       recorder: {
         record: async (_ctx, msg) => {
           recorded.push(msg);
@@ -89,11 +92,7 @@ describe("title-generator", () => {
       log: () => {},
     });
 
-  const captureChannel = (): ChannelEvent[] => {
-    const events: ChannelEvent[] = [];
-    channels.get(ROW.sessionId).subscribe((e) => events.push(e));
-    return events;
-  };
+  const captureChannel = (): ChannelEvent[] => sessionEvents;
 
   const serverEvents = (events: ChannelEvent[]): { type: string; [k: string]: unknown }[] =>
     events
@@ -104,11 +103,10 @@ describe("title-generator", () => {
     db = openDatabase(":memory:");
     sessions = wire(SessionsRepo, { db: db });
     sessions.insert(ROW);
-    channels = new ChannelHub();
+    sessionEvents = [];
     recorded = [];
   });
   afterEach(() => {
-    channels.dispose();
     db.close();
   });
 

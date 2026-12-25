@@ -259,7 +259,6 @@ describe("messaging binding routes and bridge", () => {
       files: t.deps.workspaceFiles,
       root: t.root,
       attachmentLimits: () => toAttachmentLimits(t.deps.serverSettingsRepo.getAttachmentLimitsMb()),
-      channels: t.deps.channels,
       runner,
       connectors: [new FeishuConnector(fake)],
       errors: t.deps.errors,
@@ -917,7 +916,7 @@ describe("messaging binding routes and bridge", () => {
       release = resolve;
     });
     let requested = false;
-    const off = t.deps.channels.get(SID2).subscribe((evt) => {
+    const off = t.deps.manager.subscribeSession(SID2, (evt) => {
       const data = JSON.parse(evt.data) as { type?: string };
       if (evt.event === "server_event" && data.type === "approval_request") requested = true;
     });
@@ -1016,7 +1015,7 @@ describe("messaging binding routes and bridge", () => {
    */
   const countAssistantMessages = (): { seen: () => number; off: () => void } => {
     let seen = 0;
-    const off = t.deps.channels.get(SID2).subscribe((evt) => {
+    const off = t.deps.manager.subscribeSession(SID2, (evt) => {
       const msg = JSON.parse(evt.data) as { type?: string; payload?: { role?: string } };
       if (msg.type === "model_msg" && msg.payload?.role === "assistant") seen += 1;
     });
@@ -2929,6 +2928,7 @@ describe("messaging binding routes and bridge", () => {
       startTask: () => Promise.reject(new Error("the Session went away")),
       keepLoaded: () => {},
       preload: async () => {},
+      subscribeSession: () => () => {},
     });
     try {
       await stillborn.start();
@@ -2967,6 +2967,7 @@ describe("messaging binding routes and bridge", () => {
       preload: async (sid) => {
         calls.push(`${sid === SID ? "SID" : sid} preload`);
       },
+      subscribeSession: (sid, listener) => manager.subscribeSession(sid, listener),
     });
     try {
       // A server start: the enabled binding pins its Session and warms it before any message.
@@ -3320,7 +3321,6 @@ describe("a message carrying several files", () => {
       files: t.deps.workspaceFiles,
       root: t.root,
       attachmentLimits: () => LIMITS,
-      channels: t.deps.channels,
       runner: t.deps.manager,
       connectors: [connector],
       errors: t.deps.errors,

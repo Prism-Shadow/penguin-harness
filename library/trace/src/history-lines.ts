@@ -75,8 +75,8 @@ import {
 } from "./session-history.js";
 import { withImagesByReference } from "./trace-images.js";
 
-export type { HistorySessions, HistoryChannels } from "./session-history.js";
-import type { HistorySessions, HistoryChannels } from "./session-history.js";
+export type { HistorySessions } from "./session-history.js";
+import type { HistorySessions } from "./session-history.js";
 
 /** A machine-leg stream beats this often while it waits on credit or disk. */
 export const HISTORY_LINES_BEAT_MS = 5_000;
@@ -89,7 +89,6 @@ const NEWLINE = 0x0a;
 export interface HistoryLinesDeps {
   traces: Pick<Traces, "readHistoryWindow" | "historyTraceFiles">;
   manager: HistorySessions;
-  channels: HistoryChannels;
 }
 
 function positiveInt(raw: string, name: string, max: number): number {

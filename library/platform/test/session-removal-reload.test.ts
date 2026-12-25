@@ -7,7 +7,6 @@ import { Environment, toolCall, userText } from "@prismshadow/penguin-core";
 import { wire } from "@prismshadow/penguin-core/kernel";
 import { openDatabase } from "@prismshadow/penguin-library-db";
 import { SessionsRepo } from "@prismshadow/penguin-library-session/repos/sessions";
-import { ChannelHub } from "@prismshadow/penguin-library-session/runtime/channel";
 import { SessionSources } from "@prismshadow/penguin-library-session/runtime/session-sources";
 import { SessionManager } from "../src/session-manager.js";
 import { fakeSession, sessionRow } from "./fixtures/session.js";
@@ -25,7 +24,6 @@ it.each(["session", "agent", "project", "shutdown", "task", "reload-failure"] as
   async (scope) => {
     const db = openDatabase(":memory:");
     const sessions = wire(SessionsRepo, { db });
-    const channels = new ChannelHub();
     const row = sessionRow("session-reloaded-removal");
     sessions.insert(row);
     const started = gate(),
@@ -58,7 +56,6 @@ it.each(["session", "agent", "project", "shutdown", "task", "reload-failure"] as
     });
     const manager = new SessionManager({
       sessions,
-      channels,
       sources: new SessionSources(),
       loader: {
         load: async () => {
@@ -113,7 +110,6 @@ it.each(["session", "agent", "project", "shutdown", "task", "reload-failure"] as
       await env.dispose();
       await stopped.promise;
       await manager.shutdown();
-      channels.dispose();
       db.close();
     }
   },
@@ -122,7 +118,6 @@ it.each(["session", "agent", "project", "shutdown", "task", "reload-failure"] as
 it("waits for a retired runtime that finished its child and is already being cleaned up", async () => {
   const db = openDatabase(":memory:");
   const sessions = wire(SessionsRepo, { db });
-  const channels = new ChannelHub();
   const row = sessionRow("session-retired-cleanup");
   sessions.insert(row);
   const disposing = gate();
@@ -131,7 +126,6 @@ it("waits for a retired runtime that finished its child and is already being cle
   let cleanups = 0;
   const manager = new SessionManager({
     sessions,
-    channels,
     sources: new SessionSources(),
     loader: { load: async () => fakeSession(row.sessionId) },
     recorder: { record: async () => {} },
@@ -166,7 +160,6 @@ it("waits for a retired runtime that finished its child and is already being cle
   } finally {
     release.resolve();
     await manager.shutdown();
-    channels.dispose();
     db.close();
   }
 });
@@ -176,7 +169,6 @@ it.each([false, true])(
   async (reload) => {
     const db = openDatabase(":memory:");
     const sessions = wire(SessionsRepo, { db });
-    const channels = new ChannelHub();
     const row = sessionRow("session-parent-with-pending-revival");
     sessions.insert(row);
     const childId = "session-child-87654321";
@@ -224,7 +216,6 @@ it.each([false, true])(
     };
     const manager = new SessionManager({
       sessions,
-      channels,
       sources: new SessionSources(),
       traces: {
         ownedSubagents: async () => [
@@ -282,7 +273,6 @@ it.each([false, true])(
       releaseCleanup.resolve();
       await manager.shutdown();
       await env.dispose();
-      channels.dispose();
       db.close();
     }
   },

@@ -20,7 +20,7 @@
  * has sat idle with nothing published for {@link IDLE_RELEASE_MS} ends by itself, leaving the
  * channel to the hub's own idle reclaim.
  */
-import type { Channels } from "@prismshadow/penguin-library-http/host-ports";
+import type { ChannelEvent } from "@prismshadow/penguin-library-session";
 import { isAmspRecord } from "./ports.js";
 import type { WorkbenchRecord } from "./workbench.js";
 
@@ -30,7 +30,7 @@ export const IDLE_RELEASE_MS = 30 * 60 * 1000;
 const SWEEP_MS = 60 * 1000;
 
 export interface WorkbenchSubscriptionDeps {
-  channels: Pick<Channels, "get">;
+  subscribeSession(sessionId: string, listener: (evt: ChannelEvent) => void): () => void;
   /** The Session's run status; `idle` when no task runs. */
   statusOf(sessionId: string): string;
   /** Milliseconds since the epoch. */
@@ -95,7 +95,7 @@ export class WorkbenchSubscriptions {
       }
     };
     const sub: Subscription = { sessionId, lastSeen: this.deps.now(), end: () => {} };
-    const off = this.deps.channels.get(sessionId).subscribe((evt) => {
+    const off = this.deps.subscribeSession(sessionId, (evt) => {
       sub.lastSeen = this.deps.now();
       if (!isAmspRecord(evt)) return;
       const data = evt.data;

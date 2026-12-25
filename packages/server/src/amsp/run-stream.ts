@@ -37,7 +37,7 @@
 import { isValidId } from "@prismshadow/penguin-core";
 import type { Context } from "hono";
 import { streamSSE } from "hono/streaming";
-import type { Channels, Log } from "../hmr/capabilities.js";
+import type { Log } from "../hmr/capabilities.js";
 import { HEARTBEAT_MS } from "../http/sse.js";
 import { badRequest, readJson } from "../http/validate.js";
 import { RunCollector } from "@prismshadow/amsp";
@@ -67,12 +67,12 @@ export interface RunStreamDeps {
     | "activeCountForAgent"
     | "isQuiescent"
     | "watchQuiescence"
+    | "subscribeSession"
   >;
   sessionService: Pick<SessionService, "createSession">;
   sessions: Pick<SessionIndex, "findById">;
   agentApi: AgentApi;
   settings: Pick<Settings, "getAttachmentLimitsMb">;
-  channels: Pick<Channels, "get">;
   errors: Errors;
   log: Log;
   now: () => Date;
@@ -208,7 +208,7 @@ export async function runStream(
       slot.reservation.sessionId = sessionId;
     }
     if (keyId !== null) deps.agentApi.touchKey(keyId, deps.now().toISOString());
-    unsubscribe = deps.channels.get(sessionId).subscribe((evt) => inbox.push(evt));
+    unsubscribe = deps.manager.subscribeSession(sessionId, (evt) => inbox.push(evt));
     await deps.manager.startTask(sessionId, input);
   } catch (err) {
     unsubscribe();
