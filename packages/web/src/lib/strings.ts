@@ -5819,6 +5819,9 @@ export const zh = {
     newChatDefaultsWaiting: "正在读取 Project 的新对话默认值，读到后自动发送。",
     /** Composer's top band once they could not be read; with a Retry button. */
     newChatDefaultsFailed: "无法读取 Project 的新对话默认值，读到之前不会发送消息。",
+    /** The same two bands for the lists of Agents and models, which a first message needs as well. */
+    newChatListsWaiting: "正在读取 Agent 和模型，读到后自动发送。",
+    newChatListsFailed: "无法读取 Agent 或模型，读到之前不会发送消息。",
     /** Toast on send while an attachment is still being processed or uploaded. */
     attachmentsPending: "附件还在处理或上传，完成后再发送。",
     /** Toast on send while an attachment stopped on an error. */

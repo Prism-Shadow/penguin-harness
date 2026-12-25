@@ -724,6 +724,7 @@ export function ChatInput({
   agents,
   agentsRead,
   modelsRead,
+  modelsPending = false,
   agentsMachineId = null,
   machineId,
   currentAgentId,
@@ -961,6 +962,8 @@ export function ChatInput({
    */
   agentsRead?: ListRead | undefined;
   modelsRead?: ListRead | undefined;
+  /** No model is known yet, but one may be: a message may be sent, and `beforeSend` holds it. */
+  modelsPending?: boolean;
   /** The machine `agents` lives on, for their pictures; null (the default) for this server. */
   agentsMachineId?: string | null;
   /**
@@ -1214,7 +1217,7 @@ export function ChatInput({
     !running &&
     !compacting &&
     !busy &&
-    (!onChangeModel || models?.some((m) => sameModelRef(m, modelRef))) &&
+    (!onChangeModel || modelsPending || models?.some((m) => sameModelRef(m, modelRef))) &&
     (goalOn
       ? text.trim().length > 0 &&
         attachments.length === 0 &&

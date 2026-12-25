@@ -95,7 +95,7 @@ import type { AgentModelConfigDto } from "@prismshadow/penguin-library-agent/typ
 import type { TaskInputPart } from "@prismshadow/penguin-library-plugin/types";
 
 import { ChatInput } from "../chat-input";
-import type { ComposerControl } from "../chat-input";
+import type { ComposerControl, ListRead } from "../chat-input";
 import { goalPluginGate } from "../goal-plugin-gate";
 import {
   offered,
@@ -173,6 +173,7 @@ function saveAppliedRouteKey(field: RouteStateField, key: string): void {
 export function DraftView({
   projectId,
   models,
+  modelsRead,
   draftId,
   composerRef: pageComposerRef,
   onWorkspaceChange,
@@ -185,6 +186,8 @@ export function DraftView({
    * name a model that machine has.
    */
   models: ModelsResponse | null;
+  /** While `models` is null: whether it is being read or that failed, and how to read it again. */
+  modelsRead?: ListRead | undefined;
   /** Parked draft conversation id (`/chat/draft-…` — see draft-sessions.ts); absent = the ordinary active draft (`/chat/new`). */
   draftId?: string;
   /**
@@ -200,7 +203,13 @@ export function DraftView({
   const paneFocused = usePaneFocus();
   const navigate = useNavigate();
   const location = useLocation();
-  const { agents: localAgents, setCurrentAgentId, currentProject } = useProject();
+  const {
+    agents: localAgents,
+    agentsLoading,
+    reloadAgents,
+    setCurrentAgentId,
+    currentProject,
+  } = useProject();
   /**
    * Agents on the machine the workspace is on. They are per-server: a Session created on
    * another machine can only name an Agent that exists THERE, so offering this machine's
@@ -698,9 +707,9 @@ export function DraftView({
   }, [persistNow]);
 
   /**
-   * A message was sent before the Project's defaults were known: it stays in the box and goes out
-   * once they are (beforeSend below). Editing it, or going to choose another Agent or folder, takes
-   * that back.
+   * A message was sent before the Project's defaults, its Agents and its models were known: it
+   * stays in the box and goes out once they are (beforeSend below). Editing it, or going to choose
+   * another Agent or folder, takes that back.
    */
   const [sendWaiting, setSendWaiting] = useState(false);
 
@@ -982,19 +991,34 @@ export function DraftView({
     ],
   );
 
-  // The approval mode and the Workspace of the first message come from the Project's defaults, so
-  // it never goes out without them. Sending after a failed read reads them once more.
+  // The approval mode and the Workspace of the first message come from the Project's defaults, and
+  // the Session is created for an Agent and a model: it never goes out without them. Sending after
+  // a failed read reads them once more.
   const readDefaultsAgain = useCallback(() => {
     setDefaultsFailed(false);
     setDefaultsRound((n) => n + 1);
     reloadTarget();
   }, [reloadTarget]);
-  const beforeSend = useCallback(() => {
-    if (defaultsApplied) return true;
-    setSendWaiting(true);
+  const agentsFailed = workspaceMachine === null && localAgents.length === 0 && !agentsLoading;
+  const modelsFailed = models === null && modelsRead?.state === "failed";
+  const listsFailed = agentsFailed || modelsFailed;
+  const readAgain = () => {
     if (defaultsFailed) readDefaultsAgain();
+    if (agentsFailed) reloadAgents().catch(() => undefined);
+    if (modelsFailed) modelsRead.again();
+  };
+  /** The models are in and none of them is one to start with: the notices below say so. */
+  const noModel =
+    models !== null &&
+    modelInfo === undefined &&
+    defaultChatModel(models.models, models.defaultModel) === undefined;
+  const sendReady = defaultsApplied && agentId !== null && modelInfo !== undefined;
+  const beforeSend = () => {
+    if (sendReady) return true;
+    setSendWaiting(true);
+    readAgain();
     return false;
-  }, [defaultsApplied, defaultsFailed, readDefaultsAgain]);
+  };
 
   /**
    * The start dashboard's examples and shortcuts: a click FILLS the composer —
@@ -1017,11 +1041,10 @@ export function DraftView({
   const readComposerText = useCallback(() => textRef.current, []);
   useEffect(() => {
     if (!sendWaiting) return;
-    // The Agent may come from the defaults as well, one render after them.
-    if (defaultsApplied ? agentId === null : !defaultsFailed) return;
+    if (!sendReady && !defaultsFailed && !listsFailed && !noModel) return;
     setSendWaiting(false);
-    if (defaultsApplied) composerRef.current?.send();
-  }, [sendWaiting, defaultsFailed, defaultsApplied, agentId, composerRef]);
+    if (sendReady) composerRef.current?.send();
+  }, [sendWaiting, sendReady, defaultsFailed, listsFailed, noModel, composerRef]);
 
   useEffect(() => {
     onAgentChange?.(resolvedAgentId, workspaceMachine);
@@ -1041,32 +1064,40 @@ export function DraftView({
   // No default model, and none chosen for this chat: Send waits for one (ChatInput's canSend),
   // and the composer's top band says so, with the way to the Default model settings dialog for
   // the owner (a member is told whom to ask).
-  const noDefaultBanner = models &&
-    chatModels.length > 0 &&
-    !models.defaultModel &&
-    modelRef === null && (
-      <ComposerBanner
-        {...(currentProject?.role === "owner"
-          ? { action: { label: S.defaultModels.composerAction, onClick: requestDefaultModels } }
-          : {})}
-      >
-        {currentProject?.role === "owner"
-          ? S.defaultModels.composerNone
-          : S.defaultModels.composerNoneMember}
-      </ComposerBanner>
-    );
+  const noDefaultBanner = noModel && chatModels.length > 0 && modelRef === null && (
+    <ComposerBanner
+      {...(currentProject?.role === "owner"
+        ? { action: { label: S.defaultModels.composerAction, onClick: requestDefaultModels } }
+        : {})}
+    >
+      {currentProject?.role === "owner"
+        ? S.defaultModels.composerNone
+        : S.defaultModels.composerNoneMember}
+    </ComposerBanner>
+  );
 
-  const defaultsBanner = sendWaiting ? (
-    <ComposerBanner tone="info">{S.chat.newChatDefaultsWaiting}</ComposerBanner>
+  // On a machine out of reach the Agents do not come by themselves: then its state is the reason.
+  const machineReason =
+    agents.length > 0 || remoteLink === null || remoteLink === "unknown"
+      ? null
+      : remoteLink === "connected"
+        ? remoteAgentsFailure
+        : remoteAgentsEmpty(remoteLink, null);
+  const defaultsMissing = defaultsFailed && !defaultsApplied;
+  const readBanner = sendWaiting ? (
+    <ComposerBanner tone="info">
+      {!defaultsApplied
+        ? S.chat.newChatDefaultsWaiting
+        : (machineReason ?? S.chat.newChatListsWaiting)}
+    </ComposerBanner>
   ) : (
-    defaultsFailed &&
-    !defaultsApplied && (
-      <ComposerBanner action={{ label: S.common.retry, onClick: readDefaultsAgain }}>
-        {S.chat.newChatDefaultsFailed}
+    (defaultsMissing || listsFailed) && (
+      <ComposerBanner action={{ label: S.common.retry, onClick: readAgain }}>
+        {defaultsMissing ? S.chat.newChatDefaultsFailed : S.chat.newChatListsFailed}
       </ComposerBanner>
     )
   );
-  const banner = noDefaultBanner || defaultsBanner;
+  const banner = noDefaultBanner || readBanner;
 
   // The composer and the ownership pills under it, which the dashboard sets between its brand
   // and its examples.
@@ -1088,6 +1119,8 @@ export function DraftView({
         controlRef={composerRef}
         onSend={onSend}
         beforeSend={beforeSend}
+        // Until the effect that picks the default one has run, too: an Enter in that moment waits.
+        modelsPending={modelInfo === undefined && !noModel}
         onStop={async () => undefined}
         modelRef={modelRef}
         models={chatModels}
