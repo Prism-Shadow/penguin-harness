@@ -437,12 +437,15 @@ function readRisingRow() {
     seen.landed = Math.min(...others.map((row) => shownAt(title(row))));
     globalThis.seen = seen;
   };
-  globalThis.holdNextGlide = () => {
+  globalThis.holdNextGlide = (rising) => {
     Element.prototype.animate = function (keyframes, timing) {
       const animation = animate.call(this, keyframes, timing);
       // The rows' glides and what makes way for them, not a mark that comes or goes in a row.
       const moves = this.tagName === "LI" || keyframes?.[0]?.offset !== undefined;
-      if (moves && this.closest('li[data-sidebar="menu-item"]')) {
+      // Not before the row stands first: right after the page has come the list still settles.
+      const risen = () =>
+        document.querySelector('[data-testid="session-row"]')?.dataset.sessionId === rising;
+      if (moves && this.closest('li[data-sidebar="menu-item"]') && risen()) {
         animation.pause();
         // Once all of them have started, and before anything else in the list moves.
         if (held.push(animation) === 1) queueMicrotask(read);
@@ -467,24 +470,13 @@ for (const ground of ["its own colour", "a wallpaper", "the window's material"])
     await page.goto(`/app.html?${query}`);
     const composer = page.locator("textarea[data-slot=prompt-input-textarea]");
     await composer.fill("One more thing");
-    // The rows that stood in while the list was read fade out first, and they are no glide.
-    await expect(page.locator('[data-session-id="s-mcp-setup"]').first()).toBeVisible();
-    const moving = () =>
-      page.evaluate(
-        () =>
-          document
-            .querySelector('[data-slot="sidebar"]')
-            .getAnimations({ subtree: true })
-            .filter((a) => a.effect.target.tagName === "LI").length,
-      );
-    await expect.poll(moving).toBe(0);
     await page.evaluate((material) => {
       if (material) document.documentElement.setAttribute("data-vibrancy", "");
       // As if a row on the way were the open one.
       const rows = [...document.querySelectorAll('[data-testid="session-row"]')];
       const rising = rows.findIndex((row) => row.dataset.sessionId === "s-mcp-setup");
       rows[rising - 2].setAttribute("data-active", "");
-      globalThis.holdNextGlide();
+      globalThis.holdNextGlide("s-mcp-setup");
     }, ground === "the window's material");
     await composer.press("Enter");
     // It rises when its answer has ended, which streams for about ten seconds.
