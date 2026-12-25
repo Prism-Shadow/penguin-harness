@@ -3,7 +3,7 @@
  * Agent can do and holds, one row a part with how it stands, its last conversations, its cost, and
  * under Advanced what changes the Agent as a whole. A row opens its part (`?tab=`).
  */
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import type {
   AgentAuthor,
@@ -73,12 +73,27 @@ const day = (ago: number): string => {
   return at.toLocaleDateString("sv-SE");
 };
 
+/** Facts joined by " · ": a line ends only between two of them, never inside "3 updates". */
+function Facts({ text }: { text: string }) {
+  const facts = text.split(" · ");
+  return facts.map((fact, i) => (
+    <Fragment key={i}>
+      <span className="whitespace-nowrap">{i < facts.length - 1 ? `${fact}\u00a0·` : fact}</span>
+      {i < facts.length - 1 && " "}
+    </Fragment>
+  ));
+}
+
 /** A row's value, and what it says in a card too narrow to show the whole on one line. */
 function ByRoom({ whole, short }: { whole: string; short: string }) {
   return (
     <>
-      <span className="@max-md:hidden">{whole}</span>
-      <span className="@md:hidden">{short}</span>
+      <span className="@max-md:hidden">
+        <Facts text={whole} />
+      </span>
+      <span className="@md:hidden">
+        <Facts text={short} />
+      </span>
     </>
   );
 }
@@ -148,15 +163,15 @@ export function AgentHome({
   /** Holds the room of a value of the Agents' list until that is read: then it comes, and no row moves. */
   const coming = <Skeleton className="w-14">0</Skeleton>;
   const plugins = summary ? (
-    <span className="whitespace-nowrap">
-      {T.pluginsHint(
+    <Facts
+      text={T.pluginsHint(
         summary.pluginCount,
         summary.skillCount,
         summary.hookCount,
         summary.workbenchCount,
         summary.pluginUpdates.length,
       )}
-    </span>
+    />
   ) : (
     coming
   );
@@ -219,7 +234,7 @@ export function AgentHome({
           "tools",
           WrenchIcon,
           S.agent.tabTools,
-          T.toolsHint(config.toolsBuiltin.length, config.mcpServers.length),
+          <Facts text={T.toolsHint(config.toolsBuiltin.length, config.mcpServers.length)} />,
         )}
         {row("plugins", BlocksIcon, S.agent.tabPlugins, plugins)}
         {row(
