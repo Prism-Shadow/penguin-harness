@@ -4,8 +4,14 @@
  * kind starts checked on each opening; the confirm stays disabled while none is.
  */
 import { useEffect, useId, useState } from "react";
-import { Checkbox, ConfirmDialog, Field, FieldGroup, FieldLabel } from "@prismshadow/penguin-kit";
-import { toastSuccess } from "@prismshadow/penguin-ui";
+import {
+  Checkbox,
+  ConfirmDialog,
+  Field,
+  FieldGroup,
+  FieldLabel,
+  toast,
+} from "@prismshadow/penguin-kit";
 import * as api from "./api";
 import type { BuiltinBrowserStorage } from "./api";
 import { apiErrorText, toastApiError } from "@prismshadow/penguin-web-plugin";
@@ -59,7 +65,7 @@ export function ClearDataDialog({ open, onClose }: { open: boolean; onClose: () 
           ...(projectId === null ? {} : { projectId }),
         });
       if (chosen.has("history")) await api.clearBuiltinBrowserHistory();
-      toastSuccess(S.builtinBrowser.clearDone);
+      toast.success(S.builtinBrowser.clearDone);
       onClose();
     } catch (err) {
       toastApiError(err, { text: S.builtinBrowser.clearFailed(apiErrorText(err)) });

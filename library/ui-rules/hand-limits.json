@@ -41,27 +41,23 @@
     "twin": 1
   },
   "library/session": {
-    "box": 1,
     "color": 2,
     "excused-box": 2,
     "excused-raw-control": 1,
     "excused-size": 1,
     "excused-svg": 1,
-    "frame": 5,
+    "frame": 4,
     "resized": 11,
-    "svg": 1,
     "twin": 3
   },
   "library/setting": {
-    "box": 2,
     "excused-box": 9,
     "excused-color": 1,
     "excused-frame": 3,
-    "excused-role": 2,
     "excused-size": 13,
     "excused-width": 5,
-    "frame": 4,
-    "resized": 5
+    "frame": 1,
+    "resized": 3
   },
   "library/terminal": {
     "frame": 2
@@ -77,11 +73,11 @@
     "svg": 1
   },
   "library/workspace": {
+    "frame": 1,
+    "resized": 2,
     "excused-forced": 2,
     "excused-reach": 3,
-    "excused-width": 4,
-    "frame": 1,
-    "resized": 2
+    "excused-width": 4
   },
   "packages/desktop": {
     "css": 7,
@@ -91,9 +87,9 @@
     "excused-forced": 8,
     "excused-resized": 1,
     "excused-shadow": 2,
-    "excused-size": 17,
+    "excused-size": 16,
     "resized": 2,
-    "size": 6,
+    "size": 2,
     "width": 10
   },
   "packages/kit-site": {
@@ -171,23 +167,21 @@
     "width": 4
   },
   "packages/web": {
-    "css": 74,
-    "excused-box": 1,
+    "css": 10,
+    "excused-css": 52,
     "excused-raw-control": 1,
-    "excused-size": 1,
     "forced": 5,
     "frame": 2,
     "resized": 7,
-    "size": 1
+    "size": 1,
+    "excused-box": 1,
+    "excused-size": 1
   },
   "plugins/browser-automation": {
     "css": 6,
+    "frame": 1,
     "excused-box": 1,
-    "excused-svg": 1,
-    "frame": 1
-  },
-  "plugins/storage": {
-    "frame": 2
+    "excused-svg": 1
   },
   "plugins/use-bento-slides": {
     "css": 17,

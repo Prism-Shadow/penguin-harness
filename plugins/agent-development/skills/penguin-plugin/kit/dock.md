@@ -6,7 +6,7 @@ Import from `@prismshadow/penguin-kit`: `Dock`, `DockHeader`, `DockTabList`, `Do
 
 ## Props
 
-- **Dock** `defaultValue?: any`, `value?: any`, `onValueChange?: (value: any) => void`, `side?: "bottom" | "right"`, `open?: boolean`, `defaultOpen?: boolean`, `onOpenChange?: (open: boolean) => void`, `appear?: boolean`
+- **Dock** `defaultValue?: any`, `value?: any`, `onValueChange?: (value: any) => void`, `side?: "bottom" | "right"`, `open?: boolean`, `defaultOpen?: boolean`, `onOpenChange?: (open: boolean) => void`, `topRow?: boolean`, `appear?: boolean`
 - **DockTabList** `activateOnFocus?: boolean`, `loopFocus?: boolean`
 - **DockTab** `value: any`, `disabled?: boolean`, `onClose?: () => void`, `closeLabel?: string`, `action?`
 - **DockTabAction** `label: string`

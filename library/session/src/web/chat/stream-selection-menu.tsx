@@ -38,7 +38,6 @@ import {
 } from "react";
 
 import { DropdownMenu, DropdownMenuContent } from "@prismshadow/penguin-kit";
-import { isLongPressPointer } from "@prismshadow/penguin-ui";
 import {
   ROW_MENU_WIDTH,
   RowMenuItems,
@@ -53,6 +52,7 @@ import {
   streamMenuContent,
   useAuth,
   currentPlatform,
+  isLongPressPointer,
 } from "@prismshadow/penguin-web/internal";
 import type { ChatItem, ComposerReference } from "@prismshadow/penguin-web/internal";
 

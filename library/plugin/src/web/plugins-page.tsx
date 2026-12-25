@@ -130,8 +130,8 @@ import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
+  toast,
 } from "@prismshadow/penguin-kit";
-import { toastSuccess } from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
 import {
   MachinePicker,
@@ -884,9 +884,9 @@ function Market({
       if (quiet) {
         // The guide's run says how it went.
       } else if (install && next.loading === true) {
-        toastSuccess(S.plugins.installModel.loadingToast(specifier));
+        toast.success(S.plugins.installModel.loadingToast(specifier));
       } else if (install && next.installed?.from === "offline") {
-        toastSuccess(S.plugins.installModel.offlineToast(specifier));
+        toast.success(S.plugins.installModel.offlineToast(specifier));
       } else if (install && row?.error !== undefined) {
         toastFailure(
           toldFailure(S.plugins.deploymentFailedToast(specifier, row.error), {
@@ -896,7 +896,7 @@ function Market({
           }),
         );
       } else {
-        toastSuccess(install ? S.plugins.deploymentInstalledToast(specifier) : S.common.saved);
+        toast.success(install ? S.plugins.deploymentInstalledToast(specifier) : S.common.saved);
       }
       return { ok: true, response: next };
     } catch (e) {
@@ -1111,7 +1111,7 @@ function Market({
     if (projectId === null || row.module === undefined) return;
     try {
       await api.askPluginPackage(projectId, row.module.specifier, currentAgent?.agentId ?? null);
-      toastSuccess(S.plugins.installModel.requestedToast(row.name));
+      toast.success(S.plugins.installModel.requestedToast(row.name));
     } catch (e) {
       toastApiError(e);
       throw e;
@@ -1353,7 +1353,7 @@ function Market({
             ),
           );
         } else {
-          toastSuccess(
+          toast.success(
             `${S.plugins.uninstalledToast(plugin.name, agentName)}${S.agent.takesEffectSuffix}`,
           );
         }
@@ -1385,7 +1385,7 @@ function Market({
       ),
     );
     const failed = results.find((r): r is PromiseRejectedResult => r.status === "rejected");
-    if (!failed) toastSuccess(S.plugins.updatedToast(titleOf(name), keys.length));
+    if (!failed) toast.success(S.plugins.updatedToast(titleOf(name), keys.length));
     else toastApiError(failed.reason);
     // The outdated marks and the nav badge are both read off `AgentSummary.pluginUpdates`,
     // which this page's install map does not feed: without reloading the Agent list the dot
@@ -1423,7 +1423,7 @@ function Market({
       ),
     );
     const outcome = bulkOutcome(labels, results);
-    if (outcome.allOk) toastSuccess(S.todo.bulkDone(outcome.ok));
+    if (outcome.allOk) toast.success(S.todo.bulkDone(outcome.ok));
     else {
       const failure = firstFailure(results);
       toastApiError(failure, {

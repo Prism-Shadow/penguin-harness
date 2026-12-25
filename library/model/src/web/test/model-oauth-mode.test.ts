@@ -32,6 +32,7 @@ import type {
 } from "@prismshadow/penguin-server/api";
 import { providerInfo } from "@prismshadow/penguin-server/model-catalog";
 import { toastStore } from "@prismshadow/penguin-ui";
+import { hearToasts } from "@prismshadow/penguin-web/test-helpers/toasts";
 import {
   setActiveStrings,
   zh,
@@ -150,11 +151,14 @@ async function openConnectDialog(opened: Parameters<typeof modelsServer>[0]) {
   return server;
 }
 
+let said: ReturnType<typeof hearToasts>;
+
 beforeAll(() => setActiveStrings(en));
 afterAll(() => setActiveStrings(zh));
 beforeEach(() => {
   localStorage.setItem("penguin.lang", "en");
   toastStore.setState({ items: [] });
+  said = hearToasts();
   vi.stubGlobal("matchMedia", (query: string) => ({
     matches: false,
     media: query,
@@ -165,6 +169,7 @@ beforeEach(() => {
 afterEach(async () => {
   vi.useRealTimers();
   await unmountAll();
+  vi.restoreAllMocks();
   localStorage.clear();
 });
 
@@ -287,7 +292,8 @@ describe("the key-authorization dialog's outcome", () => {
     expect(document.body.textContent).toContain(report());
     expect(dialogButtons()).toContain(en.common.close);
     expect(dialogButtons()).not.toContain(en.common.cancel);
-    expect(toastStore.getState().items).toEqual([]);
+    // Its own toasts, and those of a failed request, which go the older way.
+    expect([...said, ...toastStore.getState().items]).toEqual([]);
   };
 
   it("reports a redeemed code in the dialog, naming the provider and the server's count", async () => {

@@ -37,6 +37,7 @@ import {
   unmountAll,
   waitFor,
 } from "@prismshadow/penguin-web/test-helpers/dom";
+import { toasts } from "@prismshadow/penguin-web/test-helpers/agent-plugins";
 
 const info = (id: string, name: string): WorkbenchInfo => ({
   id,
@@ -55,13 +56,6 @@ const ZIP_BASE64 = Buffer.from(ZIP).toString("base64");
 const ARCHIVE = `/api/projects/${PROJECT_ID}/agents/${AGENT_ID}/workbenches/archive`;
 
 const GPU: FakeMachine = { machineId: "gpu1", alias: "gpu-box", agents: [AGENT_ID] };
-
-/** The toasts on screen, by kind. */
-const toasts = (kind: "success" | "error") =>
-  toastStore
-    .getState()
-    .items.filter((item) => item.kind === kind)
-    .map((item) => item.text);
 
 /**
  * The tab with Support listed; `imported` is what an upload installs, `machine` where the Agent

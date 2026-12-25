@@ -26,7 +26,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { act, createElement as h, useState } from "react";
 import { useNavigate } from "react-router";
-import { hasUnsaved } from "@prismshadow/penguin-ui";
+import { hasUnsaved } from "@prismshadow/penguin-kit";
 import { setActiveStrings, zh, en } from "@prismshadow/penguin-web/internal";
 import { CreateAgentDialog } from "@prismshadow/penguin-library-agent/web/agents/create-agent-dialog";
 import type {

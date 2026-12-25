@@ -17,8 +17,7 @@
  */
 import { useState } from "react";
 
-import { AgentAvatar, FieldLegend, FieldSet } from "@prismshadow/penguin-kit";
-import { toastError, toastSuccess } from "@prismshadow/penguin-ui";
+import { AgentAvatar, FieldLegend, FieldSet, toast } from "@prismshadow/penguin-kit";
 import * as api from "@prismshadow/penguin-web/internal";
 import { AvatarPicker, S, toastApiError } from "@prismshadow/penguin-web/internal";
 /**
@@ -61,7 +60,7 @@ export function AgentAvatarField({
       toastApiError(e);
       return;
     }
-    toastSuccess(S.common.saved);
+    toast.success(S.common.saved);
     await onChanged();
   };
 
@@ -79,7 +78,7 @@ export function AgentAvatarField({
           run={run}
           save={save}
           onError={(message) => {
-            if (message !== null) toastError(message);
+            if (message !== null) toast.error(message);
           }}
         />
       </div>

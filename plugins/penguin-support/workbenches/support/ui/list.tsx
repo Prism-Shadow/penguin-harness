@@ -185,33 +185,29 @@ export function List({
                 {name && <InsetGroupLabel>{name}</InsetGroupLabel>}
                 <InsetGroupContent role="list" aria-label={name ?? copy.allTickets}>
                   {items.map((ticket) => (
-                    <div key={ticket.id} role="listitem">
-                      <Item
-                        className="flex-nowrap text-start"
-                        render={
-                          <button
-                            type="button"
-                            ref={ticket.id === left ? back : null}
-                            onClick={() => go(`/q/${ticket.id}`)}
-                          />
-                        }
-                      >
-                        <ItemContent className="min-w-0">
-                          <ItemTitle className="wrap-anywhere">
-                            {ticket.title || ticket.messages[0]?.text}
-                          </ItemTitle>
-                          <Differs ticket={ticket} copy={copy} />
-                        </ItemContent>
-                        <ItemContent>
-                          <time
-                            dateTime={ticket.updatedAt}
-                            className="text-xs text-muted-foreground"
-                          >
-                            {when(ticket.updatedAt, language)}
-                          </time>
-                        </ItemContent>
-                      </Item>
-                    </div>
+                    <Item
+                      key={ticket.id}
+                      className="flex-nowrap text-start"
+                      render={
+                        <button
+                          type="button"
+                          ref={ticket.id === left ? back : null}
+                          onClick={() => go(`/q/${ticket.id}`)}
+                        />
+                      }
+                    >
+                      <ItemContent className="min-w-0">
+                        <ItemTitle className="wrap-anywhere">
+                          {ticket.title || ticket.messages[0]?.text}
+                        </ItemTitle>
+                        <Differs ticket={ticket} copy={copy} />
+                      </ItemContent>
+                      <ItemContent>
+                        <time dateTime={ticket.updatedAt} className="text-xs text-muted-foreground">
+                          {when(ticket.updatedAt, language)}
+                        </time>
+                      </ItemContent>
+                    </Item>
                   ))}
                 </InsetGroupContent>
               </InsetGroup>

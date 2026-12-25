@@ -128,13 +128,13 @@ test("Ctrl+F scopes to the focused area, Ctrl+Shift+F searches them all", async 
 
   // The hits are registered as CSS highlights — the DOM the markdown rendered is untouched.
   const highlights = await page.evaluate(() => Array.from(CSS.highlights.keys()));
-  expect(highlights).toContain("penguin-find");
-  expect(highlights).toContain("penguin-find-current");
+  expect(highlights).toContain("pk-find");
+  expect(highlights).toContain("pk-find-current");
   // The colours are the root's and reach the text by inheritance: a hit is painted, and the current
   // one stronger than the rest.
   const washes = await page.evaluate(() =>
-    ["penguin-find", "penguin-find-current", "penguin-find-unstyled"].map((name) => {
-      const hit = [...(CSS.highlights.get(name) ?? CSS.highlights.get("penguin-find"))][0];
+    ["pk-find", "pk-find-current", "pk-find-unstyled"].map((name) => {
+      const hit = [...(CSS.highlights.get(name) ?? CSS.highlights.get("pk-find"))][0];
       const text = hit.startContainer.parentElement;
       return getComputedStyle(text, `::highlight(${name})`).backgroundColor;
     }),
@@ -169,9 +169,7 @@ test("Ctrl+F scopes to the focused area, Ctrl+Shift+F searches them all", async 
   // Escape closes it, and the paint goes with it.
   await page.keyboard.press("Escape");
   await expect(bar).toHaveCount(0);
-  expect(await page.evaluate(() => Array.from(CSS.highlights.keys()))).not.toContain(
-    "penguin-find",
-  );
+  expect(await page.evaluate(() => Array.from(CSS.highlights.keys()))).not.toContain("pk-find");
 
   // --- Ctrl+Shift+F: every region at once, as a list. ---
   await page.keyboard.press("ControlOrMeta+Shift+f");

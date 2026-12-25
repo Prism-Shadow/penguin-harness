@@ -12,7 +12,6 @@ import {
   takePrefetchedTextPreview,
 } from "@prismshadow/penguin-library-workspace/web/files/files-prefetch";
 import { useElementWidth } from "@prismshadow/penguin-library-workspace/web/files/frame";
-import { useLiveSize } from "@prismshadow/penguin-ui";
 import {
   dockBodyWidthFor,
   dockWidthFor,
@@ -27,6 +26,7 @@ import {
   filesApi,
   filesScopeKey,
   setNativeBrowserForTest,
+  useLiveSize,
 } from "@prismshadow/penguin-web/internal";
 import { ADMIN_ME } from "@prismshadow/penguin-web/test-helpers/admin-settings";
 import { mount, unmountAll, waitFor } from "@prismshadow/penguin-web/test-helpers/dom";
@@ -442,6 +442,12 @@ describe("a drag of the panel's edge", () => {
         }
       });
     await drag(700);
+    // The reader still settles once after its text is there (its outline); the drag begins after that.
+    let before: number;
+    do {
+      before = commits;
+      await drag(700);
+    } while (commits !== before);
     commits = 0;
     for (let px = 699; px >= 640; px -= 1) await drag(px);
     expect(commits).toBe(0);

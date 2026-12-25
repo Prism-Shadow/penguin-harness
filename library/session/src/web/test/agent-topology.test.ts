@@ -72,18 +72,13 @@ import {
   agentIdFromRunSubagentArgs,
   extractTopology,
   extractTopologyForChild,
-  GAP_X,
-  GAP_Y,
   latestTaskHasSubagent,
   latestTaskStart,
-  layoutTopology,
   modelAtOrigin,
   modelTaskStartCount,
-  NODE_H,
-  NODE_W,
-  PAD,
   resolveAgentLabel,
   shortSessionId,
+  subagentsByParent,
   taskStartCount,
 } from "@prismshadow/penguin-library-session/web/chat/agent-topology";
 
@@ -977,8 +972,8 @@ describe("identity helpers", () => {
   });
 });
 
-describe("layoutTopology", () => {
-  const tree = () => {
+describe("subagentsByParent", () => {
+  it("puts each subagent under the one that started it, in order, and a stray one under the root", () => {
     const m = createStreamModel();
     pushMessage(m, userText("go"));
     spawnChild(m, "t1", "child1");
@@ -989,58 +984,16 @@ describe("layoutTopology", () => {
     pushMessage(m, withOrigin(approvalDecision("allow", "s1"), "child1"));
     pushMessage(m, withOrigin(withOrigin(assistantText("gc"), "gc1"), "child1"));
     spawnChild(m, "t2", "child2");
-    return extractTopology(m, "root", true); // root -> child1 -> gc1, root -> child2
-  };
-
-  it("is deterministic (same tree, same layout)", () => {
-    // Frozen clock: the fixture's node stamps (startedMs/elapsedMs) come from the wall clock and
-    // message timestamps, so two separately BUILT trees only match with time stopped — the
-    // layout itself is a pure function of the nodes.
-    vi.useFakeTimers();
-    try {
-      vi.setSystemTime(new Date("2026-07-25T10:00:00.000Z"));
-      expect(layoutTopology(tree())).toEqual(layoutTopology(tree()));
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
-  it("columns follow depth, leaves take successive rows, and a parent centers on its children", () => {
-    const layout = layoutTopology(tree());
-    const at = (id: string) => layout.nodes.find((p) => p.node.sessionId === id)!;
-    const colX = (depth: number) => PAD + depth * (NODE_W + GAP_X);
-    expect(at("root").x).toBe(colX(0));
-    expect(at("child1").x).toBe(colX(1));
-    expect(at("child2").x).toBe(colX(1));
-    expect(at("gc1").x).toBe(colX(2));
-    // Leaves in DFS order: gc1 row 0, child2 row 1; child1 centers on its only child; root centers between its two children.
-    expect(at("gc1").y).toBe(PAD);
-    expect(at("child2").y).toBe(PAD + (NODE_H + GAP_Y));
-    expect(at("child1").y).toBe(at("gc1").y);
-    expect(at("root").y).toBe((at("child1").y + at("child2").y) / 2);
-    // Canvas hugs the tree: 3 columns wide, 2 leaf rows tall.
-    expect(layout.width).toBe(PAD * 2 + 3 * NODE_W + 2 * GAP_X);
-    expect(layout.height).toBe(PAD * 2 + 2 * NODE_H + GAP_Y);
-  });
-
-  it("draws a straight edge between aligned nodes and an orthogonal elbow otherwise", () => {
-    const layout = layoutTopology(tree());
-    const edge = (to: string) => layout.edges.find((e) => e.toId === to)!;
-    expect(layout.edges).toHaveLength(3);
-    // child1 -> gc1 share a midline: single horizontal segment.
-    expect(edge("gc1").path).toMatch(/^M \S+ \S+ H \S+$/);
-    // root -> child2 offset rows: H mid, V to the child's midline, H into the box.
-    expect(edge("child2").path).toMatch(/^M \S+ \S+ H \S+ V \S+ H \S+$/);
-    expect(edge("child2").fromId).toBe("root");
-  });
-
-  it("lays out a lone root without edges", () => {
-    const m = createStreamModel();
-    pushMessage(m, userText("solo"));
-    const layout = layoutTopology(extractTopology(m, "root", false));
-    expect(layout.nodes).toHaveLength(1);
-    expect(layout.edges).toHaveLength(0);
-    expect(layout.height).toBe(PAD * 2 + NODE_H);
+    const nodes = extractTopology(m, "root", true);
+    const ids = (from: typeof nodes, id: string) =>
+      subagentsByParent(from)
+        .get(id)
+        ?.map((node) => node.sessionId);
+    expect(ids(nodes, "root")).toEqual(["child1", "child2"]);
+    expect(ids(nodes, "child1")).toEqual(["gc1"]);
+    expect(ids(nodes, "gc1")).toBeUndefined();
+    const stray = nodes.filter((node) => node.sessionId !== "child1");
+    expect(ids(stray, "root")).toEqual(["gc1", "child2"]);
   });
 });
 

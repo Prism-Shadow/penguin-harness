@@ -589,7 +589,6 @@
 @source inline("group-data-swiping/drawer-popup:select-none");
 @source inline("group-data-vertical/toggle-group:data-[spacing=0]:data-[variant=outline]:border-t-0");
 @source inline("group-data-vertical/toggle-group:data-[spacing=0]:data-[variant=outline]:first:border-t");
-@source inline("group-has-[:focus-visible]/menu-item:opacity-100");
 @source inline("group-hover/menu-item:opacity-100");
 @source inline("group-hover/point:bg-foreground");
 @source inline("grow");
@@ -614,6 +613,7 @@
 @source inline("h-max");
 @source inline("h-px");
 @source inline("h-svh");
+@source inline("has-[:focus-visible]:[--menu-item-focused:1]");
 @source inline("has-[>[data-slot=select-group]]:p-0");
 @source inline("has-[>a,>button]:hover:bg-muted/50");
 @source inline("has-[select:disabled]:opacity-50");
@@ -726,7 +726,7 @@
 @source inline("md:block");
 @source inline("md:flex");
 @source inline("md:flex-row");
-@source inline("md:opacity-0");
+@source inline("md:opacity-[var(--menu-item-focused,0)]");
 @source inline("me-1");
 @source inline("min-h-0");
 @source inline("min-h-11");

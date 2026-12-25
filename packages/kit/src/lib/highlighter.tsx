@@ -291,12 +291,12 @@ function setCachedHighlight(key: string, lines: React.ReactNode[]) {
   highlightedCache.set(key, lines)
 }
 
-/** A code and its coloured lines. */
+// A code and its coloured lines.
 export interface ColouredCode {
   lang: string
   code: string
   lines: React.ReactNode[]
-  /** The worker's grammars they were coloured with (highlight.worker.ts), none for the page's own. */
+  // The worker's grammars they were coloured with (highlight.worker.ts), none for the page's own.
   grammars?: number
 }
 
@@ -305,7 +305,7 @@ const RECENT_LIMIT = 24
 // goes on from its own, also in a view that mounts again.
 const recent: ColouredCode[] = []
 
-/** The longest coloured text that `code` goes on from. */
+// The longest coloured text that `code` goes on from.
 export function colouredStart(lang: string, code: string): ColouredCode | undefined {
   let best: ColouredCode | undefined
   for (const entry of recent) {

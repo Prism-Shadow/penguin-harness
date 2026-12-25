@@ -60,6 +60,7 @@ function Dock({
   open: openProp,
   defaultOpen = true,
   onOpenChange,
+  topRow = false,
   appear = false,
   children,
   ref,
@@ -70,6 +71,8 @@ function Dock({
   open?: boolean
   defaultOpen?: boolean
   onOpenChange?: (open: boolean) => void
+  /** Its header is a part of the window's top row, `--shell-row` high (`AppShell variant="panes"`). */
+  topRow?: boolean
   /** It opens from nothing when it is added to a page that is already there. */
   appear?: boolean
 }) {
@@ -93,6 +96,7 @@ function Dock({
         data-slot="dock"
         data-side={side}
         data-state={open ? "open" : "closed"}
+        data-on-top-row={topRow ? "" : undefined}
         data-appear={appear || undefined}
         inert={!open}
         aria-hidden={open ? undefined : true}

@@ -9,6 +9,7 @@ import { cva, type VariantProps } from "class-variance-authority"
 import { hasChildElement, incrementFlag, useAncestorFlag } from "../lib/dom-flag"
 import { useResizeHandle } from "../lib/resize-handle"
 import { useScrollFade } from "../lib/scroll"
+import { SidebarContext, type SidebarContextProps } from "../lib/sidebar-context"
 import { truncateText, useComposedRefs, useOverflowTitle } from "../lib/text"
 import { cn } from "../lib/utils"
 import { useIndicator } from "../lib/indicator"
@@ -39,19 +40,6 @@ const SIDEBAR_WIDTH = "16rem"
 const SIDEBAR_WIDTH_MOBILE = "18rem"
 const SIDEBAR_WIDTH_ICON = "3rem"
 const SIDEBAR_KEYBOARD_SHORTCUT = "b"
-
-type SidebarContextProps = {
-  state: "expanded" | "collapsed"
-  open: boolean
-  setOpen: (open: boolean) => void
-  openMobile: boolean
-  setOpenMobile: (open: boolean) => void
-  isMobile: boolean
-  toggleSidebar: () => void
-}
-
-/** For the kit's own parts; an app reads `useSidebar`. */
-export const SidebarContext = React.createContext<SidebarContextProps | null>(null)
 
 /** Whether the sidebar is collapsed on screen, for what asks at an event: it stays the same object,
  * so reading it renders nothing as the sidebar collapses. */
@@ -709,7 +697,7 @@ function SidebarMenuItem(allProps: React.ComponentProps<"li">) {
       data-sidebar="menu-item"
       data-has-action={hasAction ? "" : undefined}
       data-has-badge={hasBadge ? "" : undefined}
-      className={cn("group/menu-item relative", className)}
+      className={cn("group/menu-item relative has-[:focus-visible]:[--menu-item-focused:1]", className)}
       {...props}
     >
       {children}
@@ -943,7 +931,7 @@ function SidebarMenuAction(
         className: cn(
           "pk-sidebar-menu-action flex items-center justify-center outline-hidden transition-transform sidebar-icon:hidden after:absolute after:inset-[calc(50%-var(--spacing-click)/2)] [&>svg]:shrink-0",
           showOnHover &&
-            "group-has-[:focus-visible]/menu-item:opacity-100 group-hover/menu-item:opacity-100 peer-data-active/menu-button:text-sidebar-accent-foreground aria-expanded:opacity-100 pointer-coarse:opacity-100 md:opacity-0",
+            "group-hover/menu-item:opacity-100 peer-data-active/menu-button:text-sidebar-accent-foreground aria-expanded:opacity-100 pointer-coarse:opacity-100 md:opacity-[var(--menu-item-focused,0)]",
           className
         ),
       },

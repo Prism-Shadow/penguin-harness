@@ -120,8 +120,6 @@ export const ALLOWED = [
   // Not Settings: a page of a plugin is told ("通知页面"), and the settings of another product.
   { file: "packages/docs/content/skills.zh.md", text: "用 `penguin:title-row-press` 通知页面" },
   { file: "plugins/use-bento-slides/", text: "under Settings → Skills" },
-  // An open fault: the helper this Skill tells of still opens Settings as the dialog it was.
-  { file: "plugins/penguin-testing-electron/", text: "Settings dialog" },
   // For who writes the code: what a reader's choice there does to it.
   { file: "library/ui-rules/src/rules/type.ts", text: "in Settings" },
   // What a released version was called then.

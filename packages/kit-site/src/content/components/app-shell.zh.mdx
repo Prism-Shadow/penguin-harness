@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:95025d1af2b5 */}
+{/* en: sha256:5e08132e96c3 */}
 
 <ComponentPreview name="app-shell-demo" type="block" />
 
@@ -103,7 +103,9 @@ SidebarProvider
 
 <ComponentPreview name="app-shell-panes" type="block" />
 
-在 `AppShellBody` 的最前面放一个 `AppShellSurface`，在 `Sidebar` 后面再放一个带 `whole` 的。在外壳上用 `--shell-row` 给出顶栏的高度，侧边栏从它下面开始。`--shell-line` 是这些线的颜色，Dock 的边线也可以用它。
+在 `AppShellBody` 的最前面放一个 `AppShellSurface`，在 `Sidebar` 后面再放一个带 `whole` 的。在外壳上用 `--shell-row` 给出顶栏的高度，侧边栏从它下面开始。`--shell-line` 是这些线的颜色，Dock 的边线也用它。
+
+右侧 [Dock](/docs/components/dock) 的顶部就是这一行的末尾时，给它加上 `topRow`。窗口在那里放了自己的按钮等内容时，用 `--dock-end` 给出它们的宽度，Dock 的顶部会在它们之前结束。
 
 窗口用了用户自己的背景图时，给外壳加上 `data-wallpaper`：页面变成透明，图片就是它的表面。
 

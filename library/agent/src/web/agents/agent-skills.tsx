@@ -23,7 +23,7 @@
 import { useState } from "react";
 import type { ReactNode } from "react";
 import type { SkillMetadataItem } from "@prismshadow/penguin-library-plugin/types";
-import { toastSuccess } from "@prismshadow/penguin-ui";
+import { toast } from "@prismshadow/penguin-kit";
 import * as api from "@prismshadow/penguin-web/internal";
 import {
   S,
@@ -96,7 +96,9 @@ export function useSkillRows({
     setBusy(true);
     try {
       await api.removeAgentSkill(projectId, agentId, removing, machineId);
-      toastSuccess(`${S.skills.uninstalledToast(removing, agentName)}${S.agent.takesEffectSuffix}`);
+      toast.success(
+        `${S.skills.uninstalledToast(removing, agentName)}${S.agent.takesEffectSuffix}`,
+      );
       await onChanged();
     } catch (e) {
       toastApiError(e);

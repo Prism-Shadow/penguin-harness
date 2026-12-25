@@ -14,6 +14,7 @@ import { rawError } from "./errors.js";
 import { drawnIcon, emojiIcon, letterIcon } from "./icons.js";
 import { fixedWidth, pageBackground, rawLayer, windowWidth } from "./layout.js";
 import { fixedDuration, reducedMotion, transitionAll } from "./motion.js";
+import { hasAround } from "./search.js";
 import { fixedFont, pixelText, smallText } from "./type.js";
 
 export const RULES: readonly Rule[] = [
@@ -35,6 +36,7 @@ export const RULES: readonly Rule[] = [
   imageText,
   ringLine,
   transitionAll,
+  hasAround,
   kitClass,
   fixedDuration,
   windowWidth,

@@ -1717,6 +1717,8 @@
      (DESIGN.md §Focus and state). */
   .pk-field {
     @apply gap-2;
+
+    --opacity: 1;
   }
 
   /* Side by side, a label alone centres on its control. Only a description or an error under it,
@@ -1783,14 +1785,16 @@
      `data-disabled` on the Field. Only the field's direct control counts, so a disabled control
      deeper in (a choice card's inner field) dims its own field once and no other label. A Field
      marked `data-disabled="true"` already dims its label and title (below).
-     The dimmed parts are named by class: after a `:has()`, `[data-slot=…]` makes the browser restyle
-     every element with a data-slot on the page whenever anything on it is added or removed. */
+     Each field says it for itself, so an inner field doesn't take its outer one's. */
   .pk-field:not([data-disabled="true"]):has(
       > :is([data-slot="checkbox"], [data-slot="switch"], [data-slot="radio-group-item"])[data-disabled],
       > :is(input, textarea, select, button):disabled
-    )
-    > :is(.pk-field-label, .pk-field-title, .pk-field-label-row, .pk-field-content) {
-    opacity: 0.5;
+    ) {
+    --opacity: 0.5;
+  }
+
+  .pk-field > :is(.pk-field-label, .pk-field-title, .pk-field-label-row, .pk-field-content) {
+    opacity: var(--opacity);
   }
 
   .pk-field-label {
@@ -1867,14 +1871,12 @@
      The row's own controls lie above the stretched title and keep their own hover. */
   .pk-item:has(.pk-item-link) {
     @apply relative isolate hover:bg-accent;
+
+    --z: 10;
   }
 
   .pk-item:has(.pk-item-link:active) {
     @apply bg-accent-pressed;
-  }
-
-  .pk-item:has(.pk-item-link) > .pk-item-actions {
-    @apply relative z-10;
   }
 
   /* MARK: Glide Highlight */
@@ -1984,6 +1986,7 @@
      column, left of the title they belong to. Beside the text the margin is empty space. */
   .pk-item-actions {
     @apply ms-auto gap-2;
+    z-index: var(--z);
   }
 
   .pk-item-header {
@@ -3511,11 +3514,12 @@
   }
 
   .pk-input-group-addon-align-inline-start {
-    @apply pl-2 has-[>button]:ml-[-0.3rem] has-[>kbd]:ml-[-0.15rem];
+    @apply pl-2 has-[>button]:pl-[calc(--spacing(2)-0.3rem)] has-[>kbd]:pl-[calc(--spacing(2)-0.15rem)];
   }
 
+  /* Less room, not a margin out of the field: a page as wide as the field could be moved by it. */
   .pk-input-group-addon-align-inline-end {
-    @apply pr-2 has-[>button]:mr-[-0.3rem] has-[>kbd]:mr-[-0.15rem];
+    @apply pr-2 has-[>button]:pr-[calc(--spacing(2)-0.3rem)] has-[>kbd]:pr-[calc(--spacing(2)-0.15rem)];
   }
 
   .pk-input-group-addon-align-block-start {
@@ -4033,13 +4037,13 @@
     @apply rounded-[inherit] group-data-[has-header]/code-block:rounded-t-none group-data-[has-footer]/code-block:rounded-b-none outline-none px-4 py-4 leading-relaxed group-data-[has-header]/code-block:pt-2 group-data-[has-footer]/code-block:pb-2 group-data-[size=sm]/code-block:px-2.5 group-data-[size=sm]/code-block:py-2.5 group-data-[size=sm]/code-block:group-data-[has-header]/code-block:pt-1.5;
   }
 
-  .pk-code-block-line {
-    @apply -mx-4 px-4 in-data-numbered:gap-x-3 before:min-w-6 before:text-end before:text-muted-foreground after:start-1 after:text-muted-foreground group-data-[size=sm]/code-block:-mx-2.5 group-data-[size=sm]/code-block:px-2.5;
+  /* A group is as wide as its lines, which reach into the well's padding: it clips what it draws. */
+  .pk-code-block-line, .pk-code-block-group {
+    @apply -mx-4 px-4 group-data-[size=sm]/code-block:-mx-2.5 group-data-[size=sm]/code-block:px-2.5;
   }
 
-  /* As wide as its lines, which reach into the well's padding: a group clips what it draws. */
-  .pk-code-block-group {
-    @apply -mx-4 px-4 group-data-[size=sm]/code-block:-mx-2.5 group-data-[size=sm]/code-block:px-2.5;
+  .pk-code-block-line {
+    @apply in-data-numbered:gap-x-3 before:min-w-6 before:text-end before:text-muted-foreground after:start-1 after:text-muted-foreground;
   }
 
   /* The code-highlight step, not muted: on the light code well muted is a shade apart. */
@@ -4163,6 +4167,8 @@
 
   .pk-segmented[data-wrap] {
     @apply w-full grid-flow-row grid-cols-[repeat(var(--cols),minmax(0,1fr))] whitespace-normal;
+    /* All its rows, also in a column that has too little room: a height of its size would let them out. */
+    min-height: max-content;
   }
 
   /* Beside a label in a row, the label asks for 12rem. Where that and the options do not fit one
@@ -4589,6 +4595,7 @@
      it, room for a focus ring), and the text's own inset is all the room under it. */
   .pk-prompt-input-header {
     @apply px-2 pt-2 pb-0 gap-2;
+    padding-inline-end: var(--inset-end, calc(var(--spacing) * 2));
   }
 
   /* The 3-unit inset above the text is a transparent top border, not padding: a border sits
@@ -4596,6 +4603,7 @@
      up into the composer's rounded top. At rest the first line sits where padding put it. */
   .pk-prompt-input-textarea {
     @apply min-h-14 max-h-44 overflow-y-auto px-3 pt-0 pb-1 leading-relaxed;
+    padding-inline-end: var(--inset-end, calc(var(--spacing) * 3));
     border-top: calc(var(--spacing) * 3) solid transparent;
 
     /* The Textarea's focus and invalid edge colours must not paint the inset. */
@@ -4740,7 +4748,7 @@
     & .pk-prompt-input-textarea {
       min-height: 0 !important;
       border-top-width: calc(var(--spacing) * 5.5 - 0.5lh - 1px);
-      padding-inline: calc(var(--spacing) * 4 - 1px);
+      padding-inline: calc(var(--spacing) * 4 - 1px) var(--inset-end, calc(var(--spacing) * 4 - 1px));
     }
   }
 
@@ -4752,13 +4760,14 @@
     color: var(--muted-foreground);
   }
 
-  /* A list's own rows are inset; the band around it stays even on both sides. */
-  .pk-prompt-input:not([data-inline]) .pk-prompt-input-header:has([data-slot="command"]) {
-    padding-inline: calc(var(--spacing) * 2 - 1px);
+  /* The expand button's room at the end of what stands beside it. */
+  .pk-prompt-input:not([data-inline]) > .pk-prompt-input-group:has(> .pk-prompt-input-expand) {
+    --inset-end: calc(var(--spacing) * 11);
   }
 
-  .pk-prompt-input:not([data-inline]) > .pk-prompt-input-group:has(> .pk-prompt-input-expand) :is(.pk-prompt-input-textarea, .pk-prompt-input-header) {
-    padding-inline-end: calc(var(--spacing) * 11);
+  /* A list's own rows are inset; the band around it stays even on both sides. */
+  .pk-prompt-input:not([data-inline]) .pk-prompt-input-header:has([data-slot="command"]) {
+    padding-inline: calc(var(--spacing) * 2 - 1px) var(--inset-end, calc(var(--spacing) * 2 - 1px));
   }
 
   /* One line: the footer's start (the "+"), the text, the expand button and the footer's end (the
@@ -5599,6 +5608,12 @@
     @apply max-w-none shrink;
   }
 
+  /* What the agent does takes the room the name leaves and is cut first, but its beginning stays:
+     past that the name gives way too. */
+  .pk-subagent-tree-row .pk-subagent-chip-description {
+    @apply shrink-0 grow basis-16;
+  }
+
   /* Figures and the status sit at the row's end: whichever comes first takes the free space. */
   .pk-subagent-tree-meta {
     @apply ms-auto ps-2 text-end text-xs text-muted-foreground;
@@ -6290,11 +6305,51 @@
      `px-(--dock-gutter)`. */
   .pk-dock {
     --dock-gutter: --spacing(3);
-    @apply relative flex shrink-0 flex-col overflow-clip data-[side=bottom]:h-(--dock-size) data-[side=bottom]:w-full data-[side=right]:h-full data-[side=right]:w-(--dock-size) data-[state=closed]:data-[side=bottom]:h-0 data-[state=closed]:data-[side=right]:w-0 max-dock:data-[side=right]:absolute max-dock:data-[side=right]:inset-y-0 max-dock:data-[side=right]:end-0 max-dock:data-[side=right]:z-20 max-dock:data-[side=right]:max-w-full bg-inherit transition-[width,height] duration-(--duration-spring-spatial-default) ease-(--ease-spring-spatial-default) data-[state=closed]:duration-(--duration-spring-spatial-fast) data-[state=closed]:ease-(--ease-spring-spatial-fast) data-[side=bottom]:border-t data-[side=right]:border-l data-[state=closed]:border-0 data-resizing:transition-none max-dock:data-[side=right]:bg-sidebar max-dock:data-[side=right]:shadow-lg max-dock:data-[state=closed]:shadow-none;
+    /* A shell names the line of what stands in it (`AppShell variant="panes"`). */
+    border-color: var(--shell-line, var(--border));
+    @apply relative flex shrink-0 flex-col overflow-clip bg-inherit data-[side=bottom]:h-(--dock-size) data-[side=bottom]:w-full data-[side=right]:h-full data-[side=right]:w-(--dock-size) data-[state=closed]:data-[side=bottom]:h-0 data-[state=closed]:data-[side=right]:w-0 max-dock:data-[side=right]:absolute max-dock:data-[side=right]:inset-y-0 max-dock:data-[side=right]:end-0 max-dock:data-[side=right]:z-20 max-dock:data-[side=right]:max-w-full transition-[width,height] duration-(--duration-spring-spatial-default) ease-(--ease-spring-spatial-default) data-[state=closed]:duration-(--duration-spring-spatial-fast) data-[state=closed]:ease-(--ease-spring-spatial-fast) data-[side=bottom]:border-t data-[side=right]:border-l data-[state=closed]:border-0 data-resizing:transition-none max-dock:data-[side=right]:bg-sidebar max-dock:data-[side=right]:shadow-lg max-dock:data-[state=closed]:shadow-none;
 
     /* Cut at its edge but for the 3px the resize handle reaches out over it. */
     &[data-state="open"] {
       overflow-clip-margin: 3px;
+    }
+  }
+
+  @media (width >= 48rem) {
+    /* The same by a path: a clip on one axis has no margin, and one on both shows what the box has not
+       opened to yet. Not while its content stands over the page (`data-fullscreen`), which a path
+       would cut as well. */
+    .pk-dock[data-state="open"]:not([data-fullscreen]) {
+      overflow: visible;
+      clip-path: inset(0 -3px 0);
+
+      &[data-side="bottom"] {
+        clip-path: inset(-3px 0 0);
+      }
+    }
+
+    /* `topRow`: the header is a part of the window's top row, whose line runs on under it, so the
+       dock's own line starts there. */
+    .pk-dock[data-on-top-row] {
+      border-inline-start: 0;
+
+      &[data-state="open"]:not([data-fullscreen])::before {
+        content: "";
+        position: absolute;
+        z-index: var(--layer-sticky, 10);
+        pointer-events: none;
+        inset-block: var(--shell-row, 0px) 0;
+        inset-inline-start: 0;
+        width: 1px;
+        background-color: var(--shell-line, var(--border));
+      }
+
+      & .pk-dock-header {
+        --pane-header-height: var(--shell-row);
+        border-block-end-width: 0;
+        /* Clear of what the window has at the end of that row. */
+        padding-inline-end: calc(var(--dock-end, 0px) + var(--spacing) * 0.75);
+      }
     }
   }
 
@@ -7226,8 +7281,9 @@
   /* On hover the card takes the accent wash; the muted shapes in it take it too, so they keep
      their step (DN). Pressed, the card's darker wash already leaves them above it. */
   @media (hover: hover) {
-    .pk-entity-card:has(.pk-entity-card-link):hover:not(:active) :is(.pk-entity-card-media-variant-icon, .pk-badge-variant-secondary) {
-      box-shadow: inset 0 0 0 100vmax var(--accent);
+    .pk-entity-card:hover:not(:active) :is(.pk-entity-card-media-variant-icon, .pk-badge-variant-secondary) {
+      --tw-inset-shadow: inset 0 0 0 100vmax var(--pk-wash, transparent);
+      box-shadow: var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow);
     }
   }
 
@@ -7243,17 +7299,17 @@
     @apply flex-wrap content-between;
   }
 
-  .pk-entity-card-orientation-horizontal:has(> .pk-entity-card-actions) > .pk-entity-card-content {
-    /* ui-allow hand-size: room for the words, in rem as their size is */
-    @apply min-w-[min(14rem,100%)];
+  .pk-entity-card-orientation-horizontal > .pk-entity-card-content:has(~ .pk-entity-card-actions) {
+    /* Room for the words, in rem as their size is */
+    @apply min-w-[min(14rem,100%-var(--media-w,0px))];
   }
 
-  .pk-entity-card-orientation-horizontal:has(> .pk-entity-card-actions):has(> .pk-entity-card-media-variant-icon) > .pk-entity-card-content {
-    @apply min-w-[min(14rem,100%-var(--spacing)*13)];
+  .pk-entity-card-media-variant-icon ~ .pk-entity-card-content {
+    --media-w: calc(var(--spacing) * 13);
   }
 
-  .pk-entity-card-orientation-horizontal:has(> .pk-entity-card-actions):has(> .pk-entity-card-media-variant-image) > .pk-entity-card-content {
-    @apply min-w-[min(14rem,100%-var(--spacing)*19)];
+  .pk-entity-card-media-variant-image ~ .pk-entity-card-content {
+    --media-w: calc(var(--spacing) * 19);
   }
 
   .pk-entity-card-orientation-horizontal > .pk-entity-card-actions {
@@ -8326,11 +8382,18 @@
      in both modes. It shows while paused, on hover and while a control has focus. */
   .pk-video {
     /* Held at a small clip's own size (`w-fit`), it keeps the room its controls need. */
-    @apply min-w-[min(100%,--spacing(60))] rounded-xl bg-media-surface text-media-ink;
+    @apply min-w-[min(100%,--spacing(60))] rounded-xl border bg-media-surface bg-clip-padding text-media-ink;
+
+    /* Its line tells a white picture from a white page; the whole screen needs none. */
+    &:fullscreen {
+      @apply rounded-none border-0;
+    }
   }
 
+  /* The shade is whole behind the bar, then fades: over a white picture the text and the marks keep
+     4.5:1, the track 3:1, against the shade and against the part already played. */
   .pk-video-controls {
-    @apply gap-1 bg-linear-to-t from-media-surface/70 to-transparent px-2 pt-6 pb-1.5 text-xs text-media-ink opacity-0 transition-opacity group-hover/video:opacity-100 group-focus-within/video:opacity-100 group-data-paused/video:opacity-100 pointer-coarse:opacity-100 group-data-[status=error]/video:hidden;
+    @apply gap-1 bg-linear-to-t from-media-surface/80 from-65% to-transparent px-2 pt-8 pb-1.5 text-xs text-media-ink opacity-0 transition-opacity group-hover/video:opacity-100 group-focus-within/video:opacity-100 group-data-paused/video:opacity-100 pointer-coarse:opacity-100 group-data-[status=error]/video:hidden;
   }
 
   .pk-video-button {
@@ -8338,11 +8401,11 @@
   }
 
   .pk-video-time {
-    @apply px-1 text-media-ink/90;
+    @apply px-1;
   }
 
   .pk-video-seek {
-    @apply mx-1 **:data-[slot=slider-track]:bg-media-ink/25 **:data-[slot=slider-range]:bg-media-ink **:data-[slot=slider-thumb]:border-media-ink **:data-[slot=slider-thumb]:bg-media-ink;
+    @apply mx-1 **:data-[slot=slider-track]:bg-media-ink/40 **:data-[slot=slider-range]:bg-media-ink **:data-[slot=slider-thumb]:border-media-ink **:data-[slot=slider-thumb]:bg-media-ink;
   }
 
   .pk-video-error {

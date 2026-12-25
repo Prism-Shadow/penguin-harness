@@ -316,11 +316,9 @@ const CodeGroups = React.memo(function CodeGroups({ lines, start }: CodeRangePro
   ))
 }, isSameRange(10 * GROUP))
 
-/**
- * Many lines, in groups. While a long code is written only its last group is drawn again, and the
- * browser skips the groups out of view. Each of those holds its place: its lines' height, and the
- * width of its longest line, so the block scrolls as far sideways as before.
- */
+// Many lines, in groups. While a long code is written only its last group is drawn again, and the
+// browser skips the groups out of view. Each of those holds its place: its lines' height, and the
+// width of its longest line, so the block scrolls as far sideways as before.
 function CodeBlockLines({ lines }: { lines: readonly React.ReactNode[] }) {
   return startsOf(0, lines.length, 10 * GROUP).map((start) => <CodeGroups key={start} lines={lines} start={start} />)
 }

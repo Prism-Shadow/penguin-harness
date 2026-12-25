@@ -578,7 +578,7 @@ export function PluginsSection({
             (machine !== null || initialMachine !== null) &&
             loadError === null &&
             cards.length === 0 && (
-              <Empty className="border">
+              <Empty variant="outline">
                 <EmptyHeader>
                   <EmptyMedia variant="icon">
                     <PackageIcon />
@@ -600,7 +600,7 @@ export function PluginsSection({
             )}
           {/* A host page with no group to draw says so, where its cards would be. */}
           {sourcesPage && loadError === null && cards.length === 0 && (
-            <Empty className="border">
+            <Empty variant="outline">
               <EmptyHeader>
                 <EmptyMedia variant="icon">
                   <PackageIcon />

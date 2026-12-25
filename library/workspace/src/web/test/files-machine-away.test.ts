@@ -55,6 +55,7 @@ import {
 } from "@prismshadow/penguin-web/test-helpers/dom";
 import { apiError, json, stubFetch } from "@prismshadow/penguin-web/test-helpers/fetch";
 import { SignedIn } from "@prismshadow/penguin-web/test-helpers/signed-in";
+import { hearToasts } from "@prismshadow/penguin-web/test-helpers/toasts";
 
 const MACHINE = "box";
 const ALIAS = "studio";
@@ -202,10 +203,16 @@ const cover = () =>
   document.querySelector('[data-slot="covered-pane"] > [data-slot="cover"]')?.textContent ?? "";
 /** Anything that says the read failed, in the panel or as a toast. */
 const failureSaid = () => (document.body.textContent ?? "").includes(S.errors.byCode.not_connected);
-const toasts = () => toastStore.getState().items;
+/** The kinds of the toasts so far: the kit's, and the failures `toastApiError` says. */
+let heard: ReturnType<typeof hearToasts>;
+const toasts = () => [
+  ...heard.map(([kind]) => kind),
+  ...toastStore.getState().items.map((item) => item.kind),
+];
 const editor = () => document.querySelector<HTMLTextAreaElement>("textarea[aria-label]");
 
 beforeEach(async () => {
+  heard = hearToasts();
   toastStore.setState({ items: [] });
   await setDown(false);
 });
@@ -307,7 +314,7 @@ describe("the Files panel while its machine is out of reach", () => {
     await waitFor(() => row("logs") !== null);
     await click(row("logs")!);
     await waitFor(() => toasts().length > 0);
-    expect(toasts().map((t) => t.kind)).toEqual(["error"]);
+    expect(toasts()).toEqual(["error"]);
     expect(covered()).toBe(false);
     await unmountAll();
 
@@ -346,7 +353,7 @@ describe("the Files panel while its machine is out of reach", () => {
     await waitFor(() => editor() === null);
     expect(files.text()).toBe("first line, edited while it drops\n");
     expect(failureSaid()).toBe(false);
-    expect(toasts().filter((t) => t.kind === "error")).toEqual([]);
+    expect(toasts()).not.toContain("error");
   });
 });
 

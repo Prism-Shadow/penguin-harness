@@ -41,12 +41,15 @@
     scrollbar-gutter: auto !important;
     padding-right: var(--page-bar);
 
+    /* ui-allow has-around: asked only while a dialog or a menu covers the page and holds its room */
     & :is([data-slot="toast-viewport"], [data-slot="floating-panel-content"][data-placement$="right"]) {
       margin-right: var(--page-bar);
     }
+    /* ui-allow has-around: asked only while a dialog or a menu covers the page and holds its room */
     & :is([data-slot="dialog-content"], [data-slot="alert-dialog-content"]) {
       margin-left: calc(var(--page-bar) / -2);
     }
+    /* ui-allow has-around: asked only while a dialog or a menu covers the page and holds its room */
     & [data-slot="image-lightbox-content"] {
       right: var(--page-bar);
     }
@@ -89,6 +92,7 @@
   ) {
     display: none;
   }
+  /* ui-allow has-around: asked only on paper, where nothing arrives any more */
   body:has(> * [data-open]:is([data-slot="dialog-content"]:not(.pk-command-dialog), [data-slot="alert-dialog-content"], [data-slot="sheet-content"], [data-slot="drawer-popup"], [data-slot="image-lightbox-content"]))
     > :not(:has([data-open]:is([data-slot="dialog-content"]:not(.pk-command-dialog), [data-slot="alert-dialog-content"], [data-slot="sheet-content"], [data-slot="drawer-popup"], [data-slot="image-lightbox-content"]))) {
     display: none;

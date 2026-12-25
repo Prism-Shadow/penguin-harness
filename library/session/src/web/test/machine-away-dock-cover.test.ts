@@ -20,7 +20,7 @@
 import { SquareIcon } from "lucide-react";
 import { createElement as h, useEffect, useSyncExternalStore } from "react";
 import { MemoryRouter } from "react-router";
-import { toastStore } from "@prismshadow/penguin-ui";
+import { hearToasts } from "@prismshadow/penguin-web/test-helpers/toasts";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { MachineInfo, MachinesResponse } from "@prismshadow/penguin-library-machine/contract";
 import type { HistoryStreamHandlers, HistoryStreamQuery } from "@prismshadow/penguin-web/internal";
@@ -253,7 +253,7 @@ describe("the dock of a conversation on a machine the hub cannot reach", () => {
         { status: 503 },
       );
     });
-    toastStore.setState({ items: [] });
+    const toasts = hearToasts();
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     const scope = { projectId: "p", machineId: MACHINE, agentId: "a", sessionId: SESSION };
 
@@ -266,14 +266,14 @@ describe("the dock of a conversation on a machine the hub cannot reach", () => {
     expect(coverWords()).toContain(cover.dockNote);
     expect(await createShell(scope)).toBe(false);
     expect(posts).toHaveLength(1);
-    expect(toastStore.getState().items).toEqual([]);
+    expect(toasts).toEqual([]);
 
     account.machines = [machine({ connection: { pid: 2 } })];
     await ui.rerender(h(ConversationDock));
     await settle();
     expect(coverWords()).toBe("");
     expect(await createShell(scope)).toBe(false);
-    const said = toastStore.getState().items.map((item) => item.text);
+    const said = toasts.map(([, text]) => text);
     expect(said).toEqual([`${S.terminal.createFailed}: ${S.errors.byCode.not_connected}`]);
     expect(said[0]).not.toMatch(/\/api\/|[{}]|box/);
   });

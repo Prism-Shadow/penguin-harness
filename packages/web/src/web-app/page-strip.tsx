@@ -1,5 +1,5 @@
 /**
- * The strip under the header: the one place for a notice about the whole app that comes and goes on
+ * The strip under the header: the one place for a notice about the whole app that comes or goes on
  * its own (PenguinHarness out of reach, server-away-notice.tsx), while somebody reads or is about to
  * press something. So it moves nothing: it lies over the page, right under the header of the
  * conversation in front, or of the page, and is as wide as that.
@@ -11,6 +11,8 @@
  * (`--shell-strip`, window-chrome.css).
  *
  * One strip at a time: whatever else uses it stays away while the server does (useServerReach).
+ * That is what the app only learns once it is on screen: a config file that cannot be read
+ * (project-config-notice.tsx), then the host's suggestion (host-command-notice.tsx).
  */
 import {
   useLayoutEffect,
@@ -34,23 +36,38 @@ const OWN_ROW = "--shell-strip";
 const CARD = '[data-slot="shell-card"]';
 /** How far the strip may reach into what follows the air: its rule on the next box's edge. */
 const TOUCH = 2;
+/** The most it leaves free under the head, where the air has more than the strip needs. */
+const GAP = 2;
+/** What an icon draws, wherever in it. */
+const SHAPES = "svg :is(path, circle, ellipse, rect, line, polyline, polygon)";
 
 const onScreen = (el: HTMLElement) =>
   el.checkVisibility?.({ visibilityProperty: true }) ?? el.isConnected;
+
+const wordsOf = (el: Element) => {
+  const words = document.createRange();
+  words.selectNodeContents(el);
+  return words.getBoundingClientRect();
+};
+
+/** Where a shape ends with its outline, half of which lies outside the box the browser gives. */
+function shapeFoot(shape: SVGGraphicsElement): number {
+  const { width, height, bottom } = shape.getBoundingClientRect();
+  // What an icon only defines (a gradient, a mask) is drawn nowhere.
+  if (width + height === 0) return -Infinity;
+  const { stroke, strokeWidth } = getComputedStyle(shape);
+  if (stroke === "none") return bottom;
+  return bottom + ((parseFloat(strokeWidth) || 0) * (shape.getScreenCTM?.()?.d ?? 1)) / 2;
+}
 
 /**
  * Where what a page's head draws ends: under it may be padding of its own, where nothing is drawn.
  * An icon may stand in a box without height, so its shapes are asked too.
  */
 function footOf(head: HTMLElement): number {
-  const held = document.createRange();
-  held.selectNodeContents(head);
-  const drawn = [held, ...head.querySelectorAll("svg > *, img")].map((it) =>
-    it.getBoundingClientRect(),
-  );
-  // What an icon only defines (a gradient) is drawn nowhere: it says 0, the window's top.
-  const seen = drawn.filter(({ width, height }) => width + height > 0);
-  return Math.max(...seen.map(({ bottom }) => bottom));
+  const pictures = [...head.querySelectorAll("img")].map((it) => it.getBoundingClientRect().bottom);
+  const shapes = [...head.querySelectorAll<SVGGraphicsElement>(SHAPES)].map(shapeFoot);
+  return Math.max(wordsOf(head).bottom, ...pictures, ...shapes);
 }
 
 /**
@@ -63,7 +80,9 @@ function contentTop(box: Element): number {
   if (parseFloat(borderTopWidth) > 0 || !/^(transparent|rgba\(.*, 0\))?$/.test(backgroundColor))
     return top;
   const first = [...box.children].find((child) => child.getBoundingClientRect().height > 1);
-  const inner = first === undefined ? top : contentTop(first) + box.scrollTop;
+  // Words begin a little under the top of their line.
+  const words = first === undefined && box.textContent !== "" ? wordsOf(box).top : top;
+  const inner = first === undefined ? words : contentTop(first) + box.scrollTop;
   return Math.max(top + parseFloat(paddingTop), inner);
 }
 
@@ -99,6 +118,7 @@ function hang(strip: HTMLElement, anchor: HTMLElement, area: HTMLElement): void 
   const conversation = find(CONVERSATION);
   let header = conversation === undefined ? find(PAGE_HEAD) : undefined;
   let foot = 0;
+  let gap = 0;
   if (header !== undefined) {
     const ends = footOf(header);
     foot = Math.max(ends, rowsEnd);
@@ -108,6 +128,8 @@ function hang(strip: HTMLElement, anchor: HTMLElement, area: HTMLElement): void 
     const had = onRow ? parseFloat(area.style.getPropertyValue(OWN_ROW)) || 0 : 0;
     const air = airUnder(header, onRow ? foot : ends, area) - had;
     if (air < height - TOUCH) header = undefined;
+    // Free of the head's icon and of what follows; right under a row it stays flush.
+    else if (foot > rowsEnd) gap = Math.min(GAP, Math.max(0, air - height));
   }
   const own = conversation === undefined && header === undefined;
   if (own && rows.length > 0) area.style.setProperty(OWN_ROW, `${height}px`);
@@ -125,7 +147,7 @@ function hang(strip: HTMLElement, anchor: HTMLElement, area: HTMLElement): void 
   strip.style.width = `${column.right - left}px`;
   // Never over the rows: a new conversation has no header, and begins behind them. A header that is
   // scrolled off takes the strip up with it, as far as the page's top edge.
-  const under = conversation ? column.top : header ? foot : from.top;
+  const under = conversation ? column.top : header ? foot + gap : from.top;
   const top = Math.max(under, rowsEnd, from.top);
   strip.style.top = `${top - from.top}px`;
   strip.toggleAttribute("data-topmost", !!card?.height && top <= card.top + 1);

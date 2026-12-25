@@ -62,8 +62,9 @@ import {
   hasNativeResizeObserver,
   isNarrowLayout,
   treeWidthCss,
+  LiveSize,
+  useLiveSize,
 } from "@prismshadow/penguin-web/internal";
-import { LiveSize, useLiveSize } from "@prismshadow/penguin-ui";
 import { reducedMotion, timing, useChildPresence, useSwapFade } from "../motion";
 
 /**

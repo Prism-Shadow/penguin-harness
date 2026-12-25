@@ -1,15 +1,15 @@
 /**
  * Guard: every Markdown renderer in the Web App and the shared UI package uses the one shared
- * plugin pipeline (the UI package's prose/markdown-plugins.ts). A renderer that quietly dropped it
+ * plugin pipeline of its side (packages/web/src/lib/markdown/markdown-plugins.ts, and the UI
+ * package's prose/markdown-plugins.ts for the sites). A renderer that quietly dropped it
  * would still render Markdown, so no behaviour test fails; only its math and its URL boundaries go
- * wrong, on one surface. How the pipeline renders is the UI package's own suite
- * (packages/ui/test/prose-math.test.ts). The rule is held over every source file rather than a
+ * wrong, on one surface. How the pipeline renders is held by its own suites
+ * (markdown-math.test.ts, and packages/ui/test/prose-math.test.ts). The rule is held over every source file rather than a
  * list of known renderers, so a new renderer is covered the moment it is written.
  *
- * - Every `<ReactMarkdown>` is given both shared plugin lists, taken from the shared module (the
- *   package's own module inside the UI package, the package entry in the Web App).
- * - No source file imports the underlying remark/rehype plugins itself, other than the two shared
- *   modules: the chat pipeline and the public sites' lists (site-markdown-plugins.ts, kept apart
+ * - Every `<ReactMarkdown>` is given both shared plugin lists, taken from its side's module.
+ * - No source file imports the underlying remark/rehype plugins itself, other than the shared
+ *   modules: the chat pipeline of each side and the public sites' lists (site-markdown-plugins.ts, kept apart
  *   so the site entry never loads the chat dialect).
  */
 import { describe, expect, it } from "vitest";
@@ -17,6 +17,7 @@ import { expectEveryRootScanned, scanSources } from "./helpers/roots";
 
 const SCAN = scanSources([".ts", ".tsx"]);
 const SHARED_MODULES = new Set([
+  "packages/web/src/lib/markdown/markdown-plugins.ts",
   "packages/ui/src/components/content/prose/markdown-plugins.ts",
   "packages/ui/src/components/content/prose/site-markdown-plugins.ts",
 ]);
@@ -24,7 +25,7 @@ const SHARED_MODULES = new Set([
 /** Where a renderer in each root takes the lists from. */
 const HOME: Record<string, string> = {
   ui: 'from "./markdown-plugins"',
-  web: 'from "@prismshadow/penguin-ui"',
+  web: 'markdown/markdown-plugins"',
 };
 
 describe("the Markdown pipeline every renderer shares", () => {

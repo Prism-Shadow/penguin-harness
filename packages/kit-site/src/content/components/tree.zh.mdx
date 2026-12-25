@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:e2b80abe725c */}
+{/* en: sha256:25ae527d954a */}
 
 
 <ComponentPreview name="tree-demo" />
@@ -74,6 +74,7 @@ Tree
 | `expanded`         | `string[]`                     | -       | 展开的分支。与 `onExpandedChange` 一起传入。 |
 | `defaultExpanded`  | `string[]`                     | `[]`    | 初始展开的分支。                    |
 | `onExpandedChange` | `(expanded: string[]) => void` | -       | 分支展开或收起时调用。          |
+| `foldable`         | `boolean`                      | `true`  | 传 `false` 时所有分组始终展开，不画箭头，点击父节点只会选中它。 |
 | `aria-label`       | `string`                       | -       | 树的无障碍名称。                    |
 
 ### TreeItem

@@ -18,7 +18,7 @@
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 // Non-visual helpers: the app's toasts, the shared Escape stack and the level sampler.
-import { toastError, toastInfo, useEscLayer } from "@prismshadow/penguin-ui";
+import { toast } from "@prismshadow/penguin-kit";
 import {
   S,
   apiErrorText,
@@ -26,6 +26,7 @@ import {
   getVoicePolish,
   polishTranscript,
   transcribeRecording,
+  useEscLayer,
 } from "@prismshadow/penguin-web/internal";
 
 import { canRecordSpeech, captureSpeech, recordingData } from "./recording";
@@ -89,7 +90,7 @@ export function useDictation({
   async function record() {
     if (!scope?.active || !canDictate || job.current) return;
     if (!canRecordSpeech()) {
-      toastError(S.voice.unsupported);
+      toast.error(S.voice.unsupported);
       return;
     }
     scope.stop();
@@ -108,7 +109,7 @@ export function useDictation({
       finish.current = null;
       setMicrophone(null);
       if (!blob.size) {
-        toastInfo(S.voice.empty);
+        toast.info(S.voice.empty);
         return;
       }
       setPhase("transcribing");
@@ -124,7 +125,7 @@ export function useDictation({
       task.signal.throwIfAborted();
       let text = result.text?.trim();
       if (!text) {
-        toastInfo(S.voice.empty);
+        toast.info(S.voice.empty);
         return;
       }
       const polish = await getVoicePolish(scope.projectId, scope.server, task.signal).catch(
@@ -146,7 +147,7 @@ export function useDictation({
           text = polished.text.trim();
         } catch (e) {
           if (task.signal.aborted) throw e;
-          toastInfo(S.voice.original);
+          toast.info(S.voice.original);
         }
       }
       task.signal.throwIfAborted();
@@ -155,7 +156,7 @@ export function useDictation({
       if (!task.signal.aborted) {
         const denied =
           e instanceof DOMException && (e.name === "NotAllowedError" || e.name === "SecurityError");
-        toastError(
+        toast.error(
           denied
             ? S.voice.denied
             : e instanceof RangeError

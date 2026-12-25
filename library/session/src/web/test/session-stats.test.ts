@@ -17,7 +17,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { DEFAULT_UI_STRINGS } from "@prismshadow/penguin-ui";
+import { kitStrings } from "@prismshadow/penguin-kit";
 import {
   TokenPartsRows,
   type UsageParts,
@@ -96,13 +96,15 @@ const lastElementOf = (li: MarkupElement): MarkupElement | undefined =>
     ?.children.filter((c): c is MarkupElement => typeof c !== "string")
     .at(-1);
 
+const moreInfo = (subject: string) => kitStrings.en.moreInfoAbout.replace("{subject}", subject);
+
 describe("the details card's statistics", () => {
   it('ends each total — Total Tokens, Cost, Elapsed — with a "?" of its own', () => {
     const [tokens, cost, elapsed] = list({ usage: USAGE });
 
-    expect(hintsIn(tokens!)).toEqual([DEFAULT_UI_STRINGS.moreInfoAbout(S.chat.statTotalTokens)]);
-    expect(hintsIn(cost!)).toEqual([DEFAULT_UI_STRINGS.moreInfoAbout(S.common.cost)]);
-    expect(hintsIn(elapsed!)).toEqual([DEFAULT_UI_STRINGS.moreInfoAbout(S.chat.statElapsed)]);
+    expect(hintsIn(tokens!)).toEqual([moreInfo(S.chat.statTotalTokens)]);
+    expect(hintsIn(cost!)).toEqual([moreInfo(S.common.cost)]);
+    expect(hintsIn(elapsed!)).toEqual([moreInfo(S.chat.statElapsed)]);
     for (const li of [tokens!, cost!, elapsed!]) expect(lastElementOf(li)?.tag).toBe("button");
   });
 

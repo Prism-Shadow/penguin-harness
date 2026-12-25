@@ -30,8 +30,8 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
   Spinner,
+  toast,
 } from "@prismshadow/penguin-kit";
-import { toastSuccess } from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
 import { S, toastApiError, MENU_KEY } from "@prismshadow/penguin-web/internal";
 import { connectedMenuItems } from "./group-header";
@@ -198,7 +198,7 @@ export async function disconnectGroup(
       clearApiKey: true,
     });
     host.adopt(res);
-    toastSuccess(S.models.disconnected(provider.label));
+    toast.success(S.models.disconnected(provider.label));
   } catch (e) {
     toastApiError(e);
   } finally {

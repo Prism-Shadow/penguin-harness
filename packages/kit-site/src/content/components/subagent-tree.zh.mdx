@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:21267779489b */}
+{/* en: sha256:ff1b5f6d5394 */}
 
 
 <ComponentPreview
@@ -58,7 +58,7 @@ import {
 SubagentTree
 └── SubagentTreeItem
     ├── SubagentTreeRow
-    │   ├── SubagentChipAvatar, SubagentChipName, SubagentChipTag
+    │   ├── SubagentChipAvatar, SubagentChipName, SubagentChipTag, SubagentChipDescription
     │   └── SubagentTreeMeta
     └── TreeGroup
         └── SubagentTreeItem
@@ -67,6 +67,16 @@ SubagentTree
 ## 键盘 \{#keyboard\}
 
 按键与 [Tree](/docs/components/tree) 相同：只占一个 Tab 停留点，方向键移动和展开，Enter 选中。
+
+## 示例 \{#examples\}
+
+### 每个 Agent 在做什么 \{#what-each-agent-does\}
+
+在名字后面放一个 `SubagentChipDescription`。它占用名字之外的空间，放不下时先截断它，但开头始终可见。几个 Agent 同名时，用任务作为名字，这样行很窄时也能分清。
+
+始终展开的树没有箭头，点击父节点不会把它收起：传入 `foldable={false}`。
+
+<ComponentPreview name="subagent-tree-tasks" previewClassName="h-auto" />
 
 ## API 参考 \{#api-reference\}
 

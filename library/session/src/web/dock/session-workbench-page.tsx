@@ -39,8 +39,8 @@ import {
   SearchInput,
   Spinner,
   cn,
+  toast,
 } from "@prismshadow/penguin-kit";
-import { toastInfo } from "@prismshadow/penguin-ui";
 import {
   PageIdentity,
   S,
@@ -649,7 +649,7 @@ function SessionPicker({
       void listSessionResourceCounts(resource, project, row.machineId).then(
         (counts) => {
           if (!counts[row.session.sessionId])
-            toastInfo(
+            toast.info(
               S.dock.nothingOpen[resource].gone(row.session.title || row.session.sessionId),
             );
         },

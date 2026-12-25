@@ -10,8 +10,8 @@
  * leaving withdraws the question.
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { toastError, toastInfo, useEscLayer } from "@prismshadow/penguin-ui";
-import { S } from "@prismshadow/penguin-web/internal";
+import { toast } from "@prismshadow/penguin-kit";
+import { S, useEscLayer } from "@prismshadow/penguin-web/internal";
 import { RECORDING_MAX_SECONDS, recordingFileName } from "../audio-clips";
 import { silenceClips } from "../audio-tile";
 import { canRecordSpeech, captureSpeech, recordsPcm } from "./recording";
@@ -68,7 +68,7 @@ export function useClipRecording({
     if (phase !== "recording") return;
     const full = window.setTimeout(() => {
       finish.current?.();
-      toastInfo(S.chat.recordingFull);
+      toast.info(S.chat.recordingFull);
     }, RECORDING_MAX_SECONDS * 1000);
     return () => window.clearTimeout(full);
   }, [phase]);
@@ -76,7 +76,7 @@ export function useClipRecording({
   const start = async () => {
     if (job.current) return;
     if (!canRecordSpeech() || !recordsPcm()) {
-      toastError(S.voice.unsupported);
+      toast.error(S.voice.unsupported);
       return;
     }
     // Nothing the page plays goes into the recording.
@@ -95,7 +95,7 @@ export function useClipRecording({
       });
       task.signal.throwIfAborted();
       if (!blob.size) {
-        toastInfo(S.chat.recordingSilent);
+        toast.info(S.chat.recordingSilent);
         return;
       }
       if (!blob.type.startsWith("audio/wav")) throw new Error("recording_failed");
@@ -104,7 +104,7 @@ export function useClipRecording({
       if (!task.signal.aborted) {
         const denied =
           e instanceof DOMException && (e.name === "NotAllowedError" || e.name === "SecurityError");
-        toastError(
+        toast.error(
           denied
             ? S.chat.recordDenied
             : e instanceof RangeError

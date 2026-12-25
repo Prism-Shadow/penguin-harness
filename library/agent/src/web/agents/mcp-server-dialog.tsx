@@ -47,10 +47,12 @@ import {
   SelectValue,
   Spinner,
   Textarea,
+  toast,
+  useFormDraft,
+  useGuardedClose,
 } from "@prismshadow/penguin-kit";
 import { CircleAlertIcon, KeyRoundIcon, PlugIcon } from "lucide-react";
 import type { Failure } from "@prismshadow/penguin-web/internal";
-import { toastSuccess, useFormDraft, useGuardedClose } from "@prismshadow/penguin-ui";
 
 import * as api from "@prismshadow/penguin-web/internal";
 import {
@@ -295,7 +297,7 @@ export function McpServerDialog({
     setSaveFirst(false);
     try {
       const res = await api.testAgentMcpServer(projectId, agentId, tested.server, machineId);
-      if (res.ok) toastSuccess(S.agent.mcpTestOk(res.tools?.length ?? 0, res.latencyMs));
+      if (res.ok) toast.success(S.agent.mcpTestOk(res.tools?.length ?? 0, res.latencyMs));
       else if (res.saveFirst === true) setSaveFirst(true);
       // The report carries the server's words masked: a stdio child can print its command
       // line, a URL or an environment value.

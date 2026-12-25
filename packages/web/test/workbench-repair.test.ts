@@ -70,6 +70,7 @@ import {
 } from "./helpers/dom";
 import { SignedIn } from "./helpers/signed-in";
 import { WorkspaceWindows } from "./helpers/workspace-windows";
+import { hearToasts } from "./helpers/toasts";
 
 const TS2688 = [
   "error TS2688: Cannot find type definition file for 'node'.",
@@ -186,9 +187,11 @@ const statusLine = () =>
 const sessionWrites = (server: ReturnType<typeof agentServer>) =>
   server.writes().filter((request) => request.path.includes("/sessions"));
 
+let heard: ReturnType<typeof hearToasts>;
 beforeEach(() => {
   localStorage.clear();
   toastStore.setState({ items: [] });
+  heard = hearToasts();
 });
 afterEach(async () => {
   await unmountAll();
@@ -248,7 +251,7 @@ describe("the window of a workbench whose files do not load", () => {
     const before = whereIs(router);
     await click(button(en.plugins.repair));
     await click(button(en.plugins.repairOpen));
-    expect(toastStore.getState().items.map((t) => t.text)).toContain(en.plugins.repairNoAgent);
+    expect(heard).toEqual([["error", en.plugins.repairNoAgent]]);
     expect(whereIs(router)).toBe(before);
     expect(dialogs()).toEqual([]);
   });
@@ -319,7 +322,7 @@ describe("Fix with AI for a workbench on a machine", () => {
     await click(buttonIn(topDialog(), en.plugins.repairOpen));
     await waitFor(() => toastStore.getState().items.length > 0);
     const toasts = toastStore.getState().items;
-    expect(toasts.map((t) => t.text)).not.toContain(en.plugins.repairNoAgent);
+    expect(heard).toEqual([]);
     const failed = toasts.find((t) => t.kind === "error");
     expect(failed?.report).toBeDefined();
     expect(whereIs(router)).toBe(`/agents/${AGENT_ID}?tab=workbenches&machine=${GPU.machineId}`);

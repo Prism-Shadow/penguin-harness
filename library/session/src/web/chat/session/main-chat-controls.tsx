@@ -1,6 +1,6 @@
 import { useCallback, useEffect } from "react";
 import type { ModelRefDto } from "@prismshadow/penguin-server/api";
-import { toastError, toastInfo, toastSuccess } from "@prismshadow/penguin-ui";
+import { toast } from "@prismshadow/penguin-kit";
 import { S, api, onPluginConfigSaved, toastApiError } from "@prismshadow/penguin-web/internal";
 import {
   compactionTally,
@@ -116,7 +116,7 @@ export function useMainChatControls(scope: ReturnType<typeof useMainChatComposer
       baseline: compactionTally(stream.model.items),
     };
     setThinkingSwitch(staged);
-    toastInfo(S.chat.thinkingSwitchCompacting);
+    toast.info(S.chat.thinkingSwitchCompacting);
     void runCompaction().then((ok) => {
       // Refused (the toast already said why, e.g. nothing to compact): no compaction will
       // ever settle, so hand the pick to the watcher below to release — the user asked to
@@ -142,9 +142,9 @@ export function useMainChatControls(scope: ReturnType<typeof useMainChatComposer
     setThinkingSwitch(null);
     applyTurnThinkingLevel(next.level);
     if (next.notice === "compacted") {
-      toastSuccess(S.chat.thinkingSwitchApplied(sessionLevelName(next.level)));
+      toast.success(S.chat.thinkingSwitchApplied(sessionLevelName(next.level)));
     } else if (next.notice === "compaction-failed") {
-      toastError(S.chat.thinkingSwitchCompactFailed);
+      toast.error(S.chat.thinkingSwitchCompactFailed);
     }
     // notice "none": the compaction never started and runCompaction already said why.
     // The items are read from the model per run; `version` is the change signal.
@@ -215,13 +215,13 @@ export function useMainChatControls(scope: ReturnType<typeof useMainChatComposer
       if (ask.resend) resendOn(ask.to);
       if ("session" in res) {
         applySessionRow(res.session);
-        toastSuccess(S.chat.modelSwitchInSessionApplied(to));
+        toast.success(S.chat.modelSwitchInSessionApplied(to));
         await syncHealedSessionId(selected.sessionId, res.session.sessionId);
         return;
       }
       // Only a switch that compacts may say so; one that continues from a held summary runs
       // no compaction and must not promise one.
-      toastInfo(
+      toast.info(
         ask.shape === "compact"
           ? S.chat.modelSwitchInSessionStarted(from, to)
           : S.chat.modelSwitchInSessionSwitching(to),

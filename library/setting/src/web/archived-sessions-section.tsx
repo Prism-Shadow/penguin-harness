@@ -320,7 +320,7 @@ export function ArchivedSessionsSection() {
         {state.groups === null ? (
           <WaitingRows rows={4} />
         ) : state.groups.length === 0 ? (
-          <Empty className="border">
+          <Empty variant="outline">
             <EmptyHeader>
               <EmptyMedia variant="icon">
                 <ArchiveIcon />

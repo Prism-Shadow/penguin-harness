@@ -11,6 +11,7 @@
  * - Given the plugins an Agent has, only they are listed, and a search also finds the others.
  * - Given any width from 1440 to 390, no part runs past the pane, and what ends a row ends at the
  *   card's own line, beside the text.
+ * - Given a phone, the two ways to import a workbench stand inside the box they are chosen in.
  */
 import { readFile } from "node:fs/promises";
 import { test, expect } from "@playwright/test";
@@ -198,4 +199,22 @@ test("every part keeps to the pane, and its rows to the card's line", async ({ p
         .toEqual({ wrong: [], past: 0 });
     }
   }
+});
+
+test("on a phone both ways to import stand inside their box", async ({ page }) => {
+  await setAccountPrefs(page.request, { lang: "en" });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(part("workbenches"));
+  await page.getByRole("button", { name: "Import workbench" }).click();
+  const box = page.getByRole("dialog").locator('[data-slot="segmented"]').first();
+  await expect(box.getByRole("radio")).toHaveCount(2);
+  await expect
+    .poll(() =>
+      box.evaluate((el) => {
+        const end = el.getBoundingClientRect().bottom;
+        const options = [...el.querySelectorAll('[data-slot="segmented-item"]')];
+        return Math.max(...options.map((option) => option.getBoundingClientRect().bottom)) <= end;
+      }),
+    )
+    .toBe(true);
 });

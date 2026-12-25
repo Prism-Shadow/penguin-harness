@@ -3,9 +3,9 @@
 import * as React from "react"
 import { hasChildElement } from "../lib/dom-flag"
 import { useDrawnScrollbars } from "../lib/drawn-scrollbars"
+import { SidebarContext } from "../lib/sidebar-context"
 import { cn } from "../lib/utils"
 import { useKitStrings } from "./kit-provider"
-import { SidebarContext } from "./sidebar"
 
 // Nothing here is fixed or transformed, so menus and dialogs opened from the columns are never
 // trapped under a stacking context.

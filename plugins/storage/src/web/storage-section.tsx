@@ -306,7 +306,7 @@ function OldCount({ count, waiting }: { count: number | undefined; waiting: bool
 /** The first read failed: nothing is known yet, so its reason and a retry stand in the card's place. */
 function LoadFailure({ reason, onRetry }: { reason: string; onRetry: () => void }) {
   return (
-    <Empty className="min-h-40 border">
+    <Empty variant="outline" className="min-h-40">
       <EmptyHeader>
         <EmptyDescription role="alert">{S.storage.loadFailed(reason)}</EmptyDescription>
       </EmptyHeader>

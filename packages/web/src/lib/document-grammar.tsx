@@ -1,5 +1,9 @@
 import type { MarkdownFence, MarkdownPipeline } from "@prismshadow/penguin-kit";
-import { REHYPE_PLUGINS, REMARK_PLUGINS, STREAMING_REHYPE_PLUGINS } from "@prismshadow/penguin-ui";
+import {
+  REHYPE_PLUGINS,
+  REMARK_PLUGINS,
+  STREAMING_REHYPE_PLUGINS,
+} from "./markdown/markdown-plugins";
 import { ReplyCardBlock } from "../reply-cards/reply-card";
 
 /** Keep the grammar used by channels, including guarded dollars and the table cell classifier. */

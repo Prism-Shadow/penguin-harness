@@ -23,12 +23,8 @@ import ReactMarkdown from "react-markdown";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DocumentReader, Markdown } from "@prismshadow/penguin-kit";
-import {
-  REHYPE_PLUGINS,
-  REMARK_PLUGINS,
-  UiStringsProvider,
-  useMarkdownReader,
-} from "@prismshadow/penguin-ui";
+import { REHYPE_PLUGINS, REMARK_PLUGINS } from "../src/lib/markdown/markdown-plugins";
+import { useMarkdownReader } from "../src/lib/reading/markdown-reader";
 import { FileDocument } from "@prismshadow/penguin-library-workspace/web/files/reader-tools";
 import { PathCapsulesProvider } from "@prismshadow/penguin-library-organization/web";
 import { ReplyMarkdown } from "@prismshadow/penguin-library-session/web/chat/reply-markdown";
@@ -361,18 +357,8 @@ describe("documentGrammar streaming and settled DOM parity", () => {
     }
     const fileMount = mountDom(React.createElement("div"));
     const wholeMount = mountDom(React.createElement("div"));
-    await fileMount.rerender(
-      React.createElement(UiStringsProvider, {
-        strings: uiStringsFor("en"),
-        children: React.createElement(FileReaderHarness),
-      }),
-    );
-    await wholeMount.rerender(
-      React.createElement(UiStringsProvider, {
-        strings: uiStringsFor("en"),
-        children: React.createElement(WholeReaderHarness),
-      }),
-    );
+    await fileMount.rerender(React.createElement(FileReaderHarness));
+    await wholeMount.rerender(React.createElement(WholeReaderHarness));
     const fileMd = fileMount.container.querySelector('[data-slot="markdown"]')!;
     const wholeMd = wholeMount.container.querySelector('[data-slot="markdown"]')!;
     expect(fileMd.innerHTML).toBe(wholeMd.innerHTML);
