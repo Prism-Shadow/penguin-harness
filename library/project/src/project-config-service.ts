@@ -166,7 +166,10 @@ import type {
   PlatformModelCatalog,
 } from "@prismshadow/penguin-library-model/platform-auth-flow";
 import { detectModelProtocol } from "./protocol-detect.js";
-import { supportsChatAudio } from "@prismshadow/penguin-library-model/model-modalities";
+import {
+  modelModalities,
+  supportsChatAudio,
+} from "@prismshadow/penguin-library-model/model-modalities";
 import { testToolModel } from "@prismshadow/penguin-library-model/tool-model-test";
 import {
   modelThinkingLevels,
@@ -2021,6 +2024,9 @@ export class ProjectConfigService implements ProjectConfigStore {
           typeof m.audio_input === "boolean"
             ? m.audio_input
             : supportsChatAudio(modelId, eff.clientType, eff.baseUrl);
+        // What the registry says goes in and comes out, for the lists that show it.
+        const { input, output } = modelModalities(modelId, eff.clientType, eff.baseUrl);
+        const maxOutputTokens = optNum(m.max_output_tokens);
         // Display name: the explicit TOML field (user-edited) takes priority, then the built-in
         // catalog's label (a name, never sent anywhere). An empty string is not the same as an
         // absent field — absent means "inherit whatever the catalog calls this model", empty
@@ -2074,6 +2080,8 @@ export class ProjectConfigService implements ProjectConfigStore {
           ...(clientType ? { clientType } : {}),
           ...(vision !== undefined ? { vision } : {}),
           ...(audio ? { audio } : {}),
+          ...(input !== undefined && output !== undefined ? { modalities: { input, output } } : {}),
+          ...(maxOutputTokens !== undefined ? { maxOutputTokens } : {}),
           ...(maxTokens !== undefined ? { maxTokens } : {}),
           ...(fastMode !== undefined ? { fastMode } : {}),
           ...(thinkingLevels !== undefined ? { thinkingLevels } : {}),

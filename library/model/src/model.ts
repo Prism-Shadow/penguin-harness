@@ -130,6 +130,17 @@ export interface ModelInfo {
   /** Read-only chat capability of this connection. Only reported when supported (PRFC-0041). */
   audio?: boolean;
   /**
+   * What MMSP's registry says the model takes in and gives back on this connection (`Text`, `Image`,
+   * `Video`, `Audio`, `Web` …). Read-only, and never a user's choice: `vision` and `audio` are.
+   * Absent where the registry does not list the model.
+   */
+  modalities?: { input: string[]; output: string[] };
+  /**
+   * The model's own output-token limit as the row stores it (`max_output_tokens`, written from the
+   * catalog or the platform). Read-only here: the user's own cap is `maxTokens`.
+   */
+  maxOutputTokens?: number;
+  /**
    * Per-model max output tokens (TOML `max_tokens` annotation; user-only, never preset by the
    * built-in catalog): when set it wins over the Agent's `system_config.model.max_tokens`;
    * unset = inherit the Agent value. Either way each request is still clamped to the row's
