@@ -17,7 +17,7 @@
  * every program for want of `lib.*.d.ts`. So a compiler is taken only when the library files
  * the server reads lie beside its entry; one without them is passed over for the next place.
  */
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -93,6 +93,30 @@ export function compilerFile(bases: readonly (() => string)[]): string {
   }
   throw unavailable(tried);
 }
+
+/**
+ * Which compiler a program here is checked with, told from its files and without loading it
+ * (nine megabytes of source to parse): its entry, and a text that differs when the compiler
+ * does. Throws {@link TypeScriptUnavailable} like {@link loadTypeScript}.
+ */
+export function compilerIdentity(assets: string | null = null): { file: string; id: string } {
+  const file = compilerFile(compilerBases(assets));
+  return { file, id: `${versionOf(path.join(path.dirname(file), ".."))}:${statSync(file).size}` };
+}
+
+/** The declarations {@link nodeTypesRoot} answers, as a text that differs when they do. */
+export function nodeTypesIdentity(root: string | null): string {
+  if (root === null) return "none";
+  const manifest = path.join(root, "node", "package.json");
+  const undici = createRequire(manifest).resolve("undici-types/package.json");
+  return `${versionOf(path.dirname(manifest))}:${versionOf(path.dirname(undici))}`;
+}
+
+const versionOf = (dir: string): string =>
+  String(
+    (JSON.parse(readFileSync(path.join(dir, "package.json"), "utf8")) as { version?: unknown })
+      .version,
+  );
 
 async function resolveAndImport(assets: string | null): Promise<TypeScript> {
   const tried: string[] = [];

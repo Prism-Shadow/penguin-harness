@@ -179,6 +179,14 @@ function revisionOf(files: readonly SourceFile[]): string {
 
 /** Reads one workbench folder; null when it is not a workbench (no package.json). */
 export async function readFolder(dir: string, id: string): Promise<WorkbenchFolder | null> {
+  return (await readFolderSource(dir, id))?.folder ?? null;
+}
+
+/** {@link readFolder}, with the very bytes the revision was taken from. */
+export async function readFolderSource(
+  dir: string,
+  id: string,
+): Promise<{ folder: WorkbenchFolder; source: SourceFile[] } | null> {
   let raw: string;
   try {
     raw = await fs.readFile(path.join(dir, "package.json"), "utf8");
@@ -199,7 +207,7 @@ export async function readFolder(dir: string, id: string): Promise<WorkbenchFold
   const ui = source
     .filter((f) => f.rel.startsWith(`${UI_DIR}/`))
     .map((f) => ({ ...f, rel: f.rel.slice(UI_DIR.length + 1) }));
-  return {
+  const folder: WorkbenchFolder = {
     id,
     dir,
     files,
@@ -224,22 +232,26 @@ export async function readFolder(dir: string, id: string): Promise<WorkbenchFold
         .icon,
     ),
   };
+  return { folder, source };
 }
 
 const READ_AGAIN_MS = [50, 100, 200];
 
 /**
- * {@link readFolder} for a load: a file being saved can be away for a moment, so what could not
- * be read is read again before it is taken for missing.
+ * {@link readFolderSource} for a load: a file being saved can be away for a moment, so what could
+ * not be read is read again before it is taken for missing.
  */
-export async function readSettledFolder(dir: string, id: string): Promise<WorkbenchFolder | null> {
-  let folder = await readFolder(dir, id);
+export async function readSettledSource(
+  dir: string,
+  id: string,
+): Promise<{ folder: WorkbenchFolder; source: SourceFile[] } | null> {
+  let read = await readFolderSource(dir, id);
   for (const wait of READ_AGAIN_MS) {
-    if (folder !== null && folder.unread.length === 0) break;
+    if (read !== null && read.folder.unread.length === 0) break;
     await new Promise((resolve) => setTimeout(resolve, wait));
-    folder = await readFolder(dir, id);
+    read = await readFolderSource(dir, id);
   }
-  return folder;
+  return read;
 }
 
 /**
