@@ -405,7 +405,7 @@ test("the dialog of a page in a dock goes and comes with that page", async ({ pa
   const dock = page.getByTestId("dock").filter({ visible: true });
   await dock.getByRole("button", { name: /^应用中心/ }).click();
   await pane(page, APPS).locator('li[data-app="system_agent/models"] > button').first().click();
-  await pane(page, MODELS).getByRole("button", { name: "更多操作" }).click();
+  await pane(page, MODELS).getByRole("button", { name: "更多操作", exact: true }).click();
   await page.getByRole("button", { name: "添加 Provider" }).click();
   await page.getByRole("menuitem", { name: /填写地址和密钥/ }).click();
   await expect(dialog(page)).toBeVisible();
