@@ -86,7 +86,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import fs from "node:fs/promises";
 import path from "node:path";
-import { agentStateDir } from "@prismshadow/penguin-core";
+import { agentDir, agentStateDir } from "@prismshadow/penguin-core";
 import type {
   AppCenterLayoutResponse,
   AppCenterResponse,
@@ -743,10 +743,29 @@ describe("the App Center", { timeout: 30_000 }, () => {
 
   it("ends as asked last when a hidden workbench is shown again before the answer", async () => {
     const { dir, flip } = await flippable("flip");
+    const agent = agentDir(t.root, PROJECT, DEFAULTED);
+    const realpath = fs.realpath;
     for (let round = 0; round < 2; round++) {
-      const hidden = owner.patch(flip, { show: false });
-      const shown = owner.patch(flip, { show: true });
-      expect([(await hidden).status, (await shown).status]).toEqual([200, 200]);
+      // A slow disk: the first switch finds its Agent only after the second one has found it.
+      let release = () => {};
+      const held = new Promise<void>((resolve) => (release = resolve));
+      let reads = 0;
+      vi.spyOn(fs, "realpath").mockImplementation((async (asked: string) => {
+        const nth = asked === agent ? ++reads : 0;
+        if (nth === 1) await held;
+        const found = await realpath(asked);
+        if (nth === 2) setTimeout(release, 200);
+        return found;
+      }) as typeof fs.realpath);
+      try {
+        const hidden = owner.patch(flip, { show: false });
+        await vi.waitFor(() => expect(reads).toBe(1), { timeout: 60_000, interval: 1 });
+        const shown = owner.patch(flip, { show: true });
+        expect([(await hidden).status, (await shown).status]).toEqual([200, 200]);
+      } finally {
+        release();
+        vi.restoreAllMocks();
+      }
       const written = JSON.parse(await fs.readFile(path.join(dir, "package.json"), "utf8"));
       expect(written.penguin.appCenter).toEqual({ show: true });
       expect(await ids()).toContain(`${DEFAULTED}/flip`);
