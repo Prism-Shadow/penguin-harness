@@ -435,7 +435,7 @@ const talk: MapNodeInput[] = [
     "talk",
     t("A2UI", "A2UI"),
     t(
-      "回答里直接有选项、表单和图表，点一点就能回。",
+      "回答里直接有选项、表单和图表，点选就行，少打字。",
       "Answers with choices to click, forms and charts.",
     ),
     {
