@@ -516,7 +516,15 @@ export function createApp(boot: ServerBoot): Hono<AppEnv> {
   const errors = current(() => boot.tree.api<Errors>("ObservabilityModule", "Errors"));
   const log = platformLog(boot.hmr);
   const settings = current(() => boot.tree.api<Settings>("SettingsModule", "Settings"));
-  const config = current(() => boot.tree.api<Config>("ConfigService", "Config"));
+  // ConfigService may be absent in an older hot-restored platform tree; resolve optionally per
+  // generation and fall back to bootstrap config instead of failing startup.
+  const effectivePreviewOrigin = (): string | null => {
+    try {
+      return boot.tree.api<Config>("ConfigService", "Config").previewOrigin;
+    } catch {
+      return boot.config.previewOrigin;
+    }
+  };
   const access = current(() => boot.tree.api<Access>("ProjectsModule", "Access"));
   const authService = current(() => boot.tree.api<Auth>("IdentityModule", "Auth"));
   const http = current(() => boot.tree.api<Partial<Pick<Http, "ownOrigin">>>("ApiModule", "Http"));
@@ -589,7 +597,7 @@ export function createApp(boot: ServerBoot): Hono<AppEnv> {
   const loopbackRoles = loopbackHostRoles(deps.config.host);
   if (loopbackRoles) {
     app.use("*", async (c, next) => {
-      if (config().get("preview_origin")) {
+      if (effectivePreviewOrigin() !== null) {
         await next();
         return;
       }

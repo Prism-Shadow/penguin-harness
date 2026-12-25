@@ -275,6 +275,42 @@ describe("ConfigFile (TomlConfigFile / YamlConfigFile)", () => {
     }));
     expect(await vaultFile.readTable()).toBeNull();
   });
+
+  it("rejects dotted descent into existing scalars or arrays and respects followSymlinks=false", async () => {
+    const root = await makeTempRoot();
+    const tomlFile = new TomlConfigFile(path.join(root, "config.toml"), {
+      lockDir: configLockDir(root),
+    });
+    await tomlFile.updateTable(() => ({
+      table: { models: [{ name: "a" }], scalar: "keep" },
+      result: undefined,
+    }));
+
+    await expect(tomlFile.update("models.0.name", "b")).rejects.toBeInstanceOf(
+      ConfigValidationError,
+    );
+    await expect(tomlFile.update("scalar.child", "b")).rejects.toBeInstanceOf(
+      ConfigValidationError,
+    );
+    expect(await tomlFile.readTable()).toEqual({ models: [{ name: "a" }], scalar: "keep" });
+
+    if (process.platform !== "win32") {
+      const target = path.join(root, "shared-template.toml");
+      const link = path.join(root, "org_config.toml");
+      await fs.writeFile(target, 'name = "template"\n', "utf8");
+      await fs.symlink(target, link);
+
+      const noFollow = new TomlConfigFile(link, {
+        lockDir: configLockDir(root),
+        followSymlinks: false,
+      });
+      await noFollow.update("name", "local-override");
+
+      expect((await fs.lstat(link)).isSymbolicLink()).toBe(false);
+      expect(await fs.readFile(target, "utf8")).toBe('name = "template"\n');
+      expect(noFollow.get("name")).toBe("local-override");
+    }
+  });
 });
 
 describe("ConfigService (Scope-driven Config)", () => {
@@ -363,10 +399,19 @@ describe("ConfigService (Scope-driven Config)", () => {
       expect(config.previewOrigin).toBe("https://preview.example");
       expect(config.pluginMarketUrl).toBeNull();
 
-      // Live runtime port update is reflected immediately
+      // Live runtime port update is reflected immediately, and bootstrap keys reject persisted updates
       runtime.port = 8123;
       expect(config.get("port")).toBe(8123);
       expect(config.port).toBe(8123);
+      await expect(config.update("port", 9999)).rejects.toBeInstanceOf(ConfigValidationError);
+
+      // Invalid or non-string preview_origin normalizes safely to null
+      await config.update("preview_origin", "not a url");
+      expect(config.get("preview_origin")).toBeNull();
+      expect(config.previewOrigin).toBeNull();
+      await config.update("preview_origin", true);
+      expect(config.get("preview_origin")).toBeNull();
+      expect(config.previewOrigin).toBeNull();
 
       unsub();
       unmountAgent();

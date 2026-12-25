@@ -42,10 +42,10 @@ MOCK_PID=$!
 echo "== start server =="
 # PENGUIN_SEED_ADMIN_PASSWORD pins the otherwise-random seeded admin password to the
 # constant the specs use (ADMIN_PASSWORD in auth.mjs).
-PENGUIN_HOME="$DATA" PORT=$SRV_PORT HOST=127.0.0.1 PENGUIN_WEB_DB="$DATA/web.db" \
-  PENGUIN_WEB_DIST="$ROOT/packages/web/dist" \
+PENGUIN_HOME="$DATA" \
   PENGUIN_SEED_ADMIN_PASSWORD=penguin-2026 \
-  node --import "$HERE/mock-penguin-go.mjs" "$ROOT/packages/server/dist/index.js" &
+  node --import "$HERE/mock-penguin-go.mjs" "$ROOT/packages/server/dist/index.js" \
+    --host 127.0.0.1 --port "$SRV_PORT" --web-dist "$ROOT/packages/web/dist" &
 SRV_PID=$!
 
 echo "== wait for server =="

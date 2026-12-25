@@ -4,6 +4,7 @@
  * @prismshadow/penguin-library-organization — this file only binds the ports the library
  * declares (the deps seam the runtime runs through) and keeps the module node.
  */
+import { isValidId } from "@prismshadow/penguin-core";
 import { Module, Provide, Use } from "@prismshadow/penguin-core/kernel";
 import type { ClassCtx } from "@prismshadow/penguin-core/kernel";
 import type { Channels, Clock, Config, Log } from "../../hmr/capabilities.js";
@@ -71,7 +72,13 @@ export class OrganizationModule {
   @Provide() orgScheduler!: OrgScheduler;
   setup({ effect }: ClassCtx) {
     const unmountOrgConfig = this.config.mount((scope) => {
-      if (scope.length === 4 && scope[0] === "projects" && scope[2] === "orgs") {
+      if (
+        scope.length === 4 &&
+        scope[0] === "projects" &&
+        scope[2] === "orgs" &&
+        isValidId(scope[1]!) &&
+        isValidId(scope[3]!)
+      ) {
         return orgConfigFile(this.config.root, scope[1]!, scope[3]!);
       }
       return null;

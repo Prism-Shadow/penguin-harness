@@ -612,10 +612,8 @@ export class AgentConfigService implements AgentConfig {
     req: VaultUpdateRequest,
   ): Promise<VaultResponse> {
     await this.requireExists(projectId, agentId);
-    const prev = await loadAgentVault(this.root, projectId, agentId);
 
     const seen = new Set<string>();
-    const nextVault: Record<string, string> = {};
     for (const entry of req.entries) {
       if (!isValidVaultKey(entry.key)) {
         throw badRequest(
@@ -626,29 +624,48 @@ export class AgentConfigService implements AgentConfig {
         throw badRequest(`entries contains a duplicate key: ${entry.key}.`);
       }
       seen.add(entry.key);
-      const prevValue = prev[entry.key];
-      if (entry.value !== undefined) {
+      if (entry.value !== undefined && entry.value.length > VAULT_VALUE_MAX_LENGTH) {
         // Values are injected into the child process environment: an oversized value would
         // make exec spawn fail (E2BIG), so we reject it on write (same limit as core).
-        if (entry.value.length > VAULT_VALUE_MAX_LENGTH) {
-          throw badRequest(
-            `Vault value too long: ${entry.key} (limit ${VAULT_VALUE_MAX_LENGTH} characters).`,
-          );
-        }
-        nextVault[entry.key] = entry.value;
-      } else if (prevValue !== undefined) {
-        nextVault[entry.key] = prevValue;
-      } else {
-        throw badRequest(`New key ${entry.key} must provide a value.`);
+        throw badRequest(
+          `Vault value too long: ${entry.key} (limit ${VAULT_VALUE_MAX_LENGTH} characters).`,
+        );
       }
     }
 
-    await agentVaultConfigFile(this.root, projectId, agentId).updateTable(() => ({
-      table: nextVault,
-      result: undefined,
-      changed: true,
-      deleteFile: Object.keys(nextVault).length === 0,
-    }));
+    const vaultFile = agentVaultConfigFile(this.root, projectId, agentId);
+    if (req.entries.length === 0) {
+      // Removing the vault requires no prior read (still works if the file is unreadable).
+      await vaultFile.updateRaw(() => ({ text: null, result: undefined }));
+      return this.getVault(projectId, agentId);
+    }
+
+    // Resolve omitted values inside the OS lock against the current on-disk table so a
+    // masked PUT never reverts a concurrent secret rotation.
+    await vaultFile.updateTable((current) => {
+      const prev: Record<string, string> = {};
+      if (current !== null) {
+        for (const [k, v] of Object.entries(current)) {
+          if (typeof v === "string" && isValidVaultKey(k)) prev[k] = v;
+        }
+      }
+      const nextVault: Record<string, string> = {};
+      for (const entry of req.entries) {
+        if (entry.value !== undefined) {
+          nextVault[entry.key] = entry.value;
+        } else if (prev[entry.key] !== undefined) {
+          nextVault[entry.key] = prev[entry.key]!;
+        } else {
+          throw badRequest(`New key ${entry.key} must provide a value.`);
+        }
+      }
+      return {
+        table: nextVault,
+        result: undefined,
+        changed: true,
+        deleteFile: Object.keys(nextVault).length === 0,
+      };
+    });
     return this.getVault(projectId, agentId);
   }
 }

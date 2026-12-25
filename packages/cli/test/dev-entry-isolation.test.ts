@@ -47,6 +47,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { DEFAULT_SERVER_PORT } from "@prismshadow/penguin-core";
+import { defaultServePort, defaultServeProfile } from "../src/commands/serve.js";
 
 const cliDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const repoRoot = path.resolve(cliDir, "..", "..");
@@ -126,8 +127,11 @@ describe("dev entry point isolation (ports and data roots)", () => {
     expect(devServerPort).toBeDefined();
   });
 
-  it("dev:server does not collide with the installed default server port", () => {
-    expect(devServerPort).not.toBe(DEFAULT_SERVER_PORT);
+  it("dev:server and dev CLI ports are pairwise disjoint from each other and the installed default", () => {
+    const devCliPort = defaultServePort(expandHome(devCli!.PENGUIN_HOME!));
+    expect(new Set([DEFAULT_SERVER_PORT, devServerPort, devCliPort]).size).toBe(3);
+    expect(defaultServeProfile(expandHome(devCli!.PENGUIN_HOME!))).toBe("dev");
+    expect(defaultServeProfile(installedRoot)).toBeUndefined();
   });
 
   it("no two simultaneously runnable server entries share a data root", () => {

@@ -813,7 +813,11 @@ describe("startServerCommand", () => {
   });
 
   it("prints the launched pid, and nothing else reads as one", () => {
-    expect(startServerCommand(7371, DEV).endsWith("& echo $!")).toBe(true);
+    const command = startServerCommand(7371, DEV);
+    expect(command).toContain("server --help");
+    expect(command).toContain("& echo $!; else ");
+    expect(command.endsWith("& echo $!; fi")).toBe(true);
+    expect(command).toContain("PENGUIN_PROFILE=dev PENGUIN_MACHINE=1");
     expect(launchedPid("4242\n")).toBe(4242);
     expect(launchedPid("Welcome to build-box!\n4242\n")).toBe(4242);
     expect(launchedPid("")).toBeNull();
@@ -1001,16 +1005,20 @@ describe("startRemoteServer", () => {
 });
 
 describe("remote layout", () => {
-  it("is the release installation unless the server CLI options specify dev", () => {
+  it("is the release installation unless the server CLI options specify dev (with older-host env fallback)", () => {
     const cliOptionsKey = Symbol.for("penguin.server.cliOptions");
     const store = globalThis as Record<symbol, { profile?: string } | undefined>;
     const prev = store[cliOptionsKey];
     try {
+      // Older host without the CLI-options symbol falls back to launch env.
       delete store[cliOptionsKey];
       expect(profileFromEnv({})).toBe("release");
+      expect(profileFromEnv({ PENGUIN_PROFILE: "dev" })).toBe("dev");
+      // New host publishing CLI options ignores removed PENGUIN_PROFILE env.
+      store[cliOptionsKey] = {};
       expect(profileFromEnv({ PENGUIN_PROFILE: "dev" })).toBe("release");
       store[cliOptionsKey] = { profile: "release" };
-      expect(profileFromEnv({})).toBe("release");
+      expect(profileFromEnv({ PENGUIN_PROFILE: "dev" })).toBe("release");
       store[cliOptionsKey] = { profile: "dev" };
       expect(profileFromEnv({})).toBe("dev");
       store[cliOptionsKey] = { profile: "anything-else" };

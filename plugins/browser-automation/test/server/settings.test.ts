@@ -91,4 +91,18 @@ describe("SettingsStore", () => {
     ]);
     expect(await store.read()).toEqual({ homepage: "https://third.test/" });
   });
+
+  it("does not let legacy migration overwrite a concurrent acknowledged write", async () => {
+    const file = legacySettingsFile(root);
+    await fs.mkdir(path.dirname(file), { recursive: true });
+    await fs.writeFile(file, JSON.stringify({ homepage: "https://legacy.test/" }));
+    const settings = memoryBrowserSettingsPort();
+    const store = new SettingsStore(settings, file);
+    const [, written] = await Promise.all([
+      store.read(),
+      store.write({ homepage: "https://new.test/" }),
+    ]);
+    expect(written).toEqual({ homepage: "https://new.test/" });
+    expect(await store.read()).toEqual({ homepage: "https://new.test/" });
+  });
 });

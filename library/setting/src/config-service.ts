@@ -63,6 +63,33 @@ export interface ScopedConfig {
 }
 
 const ROOT_SCOPE: ConfigScope = Object.freeze([]);
+const BOOTSTRAP_ONLY_KEYS = new Set([
+  "root",
+  "host",
+  "port",
+  "web_dist",
+  "trust_proxy",
+  "seed_admin_password",
+  "cli_entry",
+  "port_file",
+  "profile",
+  "machine",
+]);
+
+function normalizeHttpOrigin(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  if (trimmed === "") return null;
+  try {
+    const url = new URL(trimmed);
+    if ((url.protocol !== "http:" && url.protocol !== "https:") || url.host === "") {
+      return null;
+    }
+    return url.origin;
+  } catch {
+    return null;
+  }
+}
 
 function normalizeScope(scope?: ConfigScope): ConfigScope {
   return scope === undefined || scope.length === 0 ? ROOT_SCOPE : [...scope];
@@ -234,14 +261,18 @@ export class ConfigService implements Config {
   }
 
   private readRootValue(key: string): unknown {
-    const stored = parseStoredValue(this.settings.get(key));
-    if (stored !== undefined) {
-      if (typeof stored === "string" && stored.trim() === "") {
-        return readBootstrapFallback(this.runtime, key);
-      }
-      return stored;
+    if (BOOTSTRAP_ONLY_KEYS.has(key)) {
+      return readBootstrapFallback(this.runtime, key);
     }
-    return readBootstrapFallback(this.runtime, key);
+    const stored = parseStoredValue(this.settings.get(key));
+    const raw =
+      stored !== undefined && !(typeof stored === "string" && stored.trim() === "")
+        ? stored
+        : readBootstrapFallback(this.runtime, key);
+    if (key === "preview_origin") {
+      return normalizeHttpOrigin(raw);
+    }
+    return raw;
   }
 
   private emitChange(scope: ConfigScope, key: string | null): void {
@@ -282,6 +313,11 @@ export class ConfigService implements Config {
   async update(key: string, value: unknown, scope?: ConfigScope): Promise<void> {
     const target = normalizeScope(scope);
     if (target.length === 0) {
+      if (BOOTSTRAP_ONLY_KEYS.has(key)) {
+        throw new ConfigValidationError(
+          `Cannot update startup-only config key "${key}" at runtime.`,
+        );
+      }
       // `undefined` resets a server_settings override back to empty/default.
       this.settings.set(key, value === undefined ? JSON.stringify("") : JSON.stringify(value));
       // `settings.watch` emits when wired via `setup()`; emit directly if `setup()` was skipped.
@@ -358,8 +394,7 @@ export class ConfigService implements Config {
   }
 
   get previewOrigin(): string | null {
-    const value = this.get("preview_origin");
-    return typeof value === "string" ? value : null;
+    return normalizeHttpOrigin(this.get("preview_origin"));
   }
 
   get penguinGoOrigin(): string | undefined {

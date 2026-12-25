@@ -2,13 +2,17 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import path from "node:path";
 import { Command } from "commander";
 import {
+  DEFAULT_DEV_CLI_PORT,
   DEFAULT_HOST,
   DEFAULT_PORT,
   browserCommand,
   appPagePath,
   browserUrl,
   cliEntryFor,
+  defaultServePort,
+  defaultServeProfile,
   describeReadinessFailure,
+  devCliDataRoot,
   registerServerCommand,
   registerWebCommand,
   resolvePort,
@@ -31,6 +35,15 @@ describe("resolvePort (CLI option > default; ignores removed PORT env)", () => {
     expect(() => resolvePort("3.14", undefined)).toThrow();
     expect(() => resolvePort("-1", undefined)).toThrow();
     expect(() => resolvePort("65536", undefined)).toThrow();
+  });
+  it("uses the dev CLI default port (7369) and dev profile on ~/.penguin/dev-data-cli, overridable by explicit flags", () => {
+    const devRoot = devCliDataRoot();
+    expect(defaultServePort(devRoot)).toBe(DEFAULT_DEV_CLI_PORT);
+    expect(defaultServeProfile(devRoot)).toBe("dev");
+    expect(resolvePort(undefined, undefined, defaultServePort(devRoot))).toBe(DEFAULT_DEV_CLI_PORT);
+    expect(resolvePort("9000", undefined, defaultServePort(devRoot))).toBe(9000);
+    expect(defaultServePort("/tmp/other-root")).toBe(DEFAULT_PORT);
+    expect(defaultServeProfile("/tmp/other-root")).toBeUndefined();
   });
 });
 

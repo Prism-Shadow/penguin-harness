@@ -273,7 +273,9 @@ export class BuiltinBrowserRoutes {
     const cliOpts = (globalThis as Record<symbol, { machine?: boolean } | undefined>)[
       Symbol.for("penguin.server.cliOptions")
     ];
-    const machine = port === null && cliOpts?.machine === true;
+    const machine =
+      port === null &&
+      (cliOpts !== undefined ? cliOpts.machine === true : process.env.PENGUIN_MACHINE === "1");
     const store = new BrowserExtensionsRepo(this.db as unknown as DatabaseSync);
     const prefs = backendPrefs(this.prefs);
     const manager = this.manager;

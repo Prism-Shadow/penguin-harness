@@ -283,9 +283,12 @@ export function startServerCommand(port: number, layout: RemoteLayout): string {
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error(`bad port ${port}`);
   const root = layout.dataRoot.posix;
   // --host is PINNED to loopback: this side only ever reaches it as a channel inside the ssh
-  // session. `--profile` and `--machine` pass the instance profile and machine role explicitly.
+  // session. Detect whether the installed remote CLI supports `--machine`/`--profile` before
+  // starting so restarting an older remote server never strands the machine.
   const penguin = remotePenguin("linux", layout);
-  return `mkdir -p "${root}" && nohup ${penguin} server --host 127.0.0.1 --port ${port} --profile ${layout.profile} --machine >> "${root}/server.log" 2>&1 < /dev/null & echo $!`;
+  const modern = `nohup ${penguin} server --host 127.0.0.1 --port ${port} --profile ${layout.profile} --machine >> "${root}/server.log" 2>&1 < /dev/null & echo $!`;
+  const legacy = `nohup env PENGUIN_PROFILE=${layout.profile} PENGUIN_MACHINE=1 ${penguin.replace(/^env /, "")} server --host 127.0.0.1 --port ${port} >> "${root}/server.log" 2>&1 < /dev/null & echo $!`;
+  return `mkdir -p "${root}" && if ${penguin} server --help 2>&1 | grep -q -- --machine; then ${modern}; else ${legacy}; fi`;
 }
 
 /** The pid startServerCommand printed; null when the output holds none. */

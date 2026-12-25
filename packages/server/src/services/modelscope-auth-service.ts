@@ -42,8 +42,9 @@ export class ModelScopeAuthProvider {
   setup() {
     const configured = this.config.get("modelscope_bridge_url");
     this.auth = new ModelScopeAuthService({
-      bridgeUrl:
-        typeof configured === "string" ? configured : normalizeModelScopeBridgeUrl(undefined),
+      bridgeUrl: normalizeModelScopeBridgeUrl(
+        typeof configured === "string" ? configured : undefined,
+      ),
       applyCredential: async (projectId, credential, options) => {
         if (credential.refreshToken !== undefined) {
           return this.projectConfig.setGroupApiKeyWithProviderAuthToken(

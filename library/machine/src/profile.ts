@@ -10,10 +10,17 @@ export type Profile = "release" | "dev";
 
 const CLI_OPTIONS_SYMBOL = Symbol.for("penguin.server.cliOptions");
 
-/** Reads the active server profile (`--profile dev` selects dev; anything else is release). */
-export function profileFromEnv(_env?: NodeJS.ProcessEnv): Profile {
+/**
+ * Reads the active server profile (`--profile dev` selects dev; anything else is release).
+ * When hot-pushed onto an older host that did not publish `CLI_OPTIONS_SYMBOL`, falls back to
+ * `env.PENGUIN_PROFILE` so dev-profile machines keep their `.penguin-dev` layout.
+ */
+export function profileFromEnv(env?: NodeJS.ProcessEnv): Profile {
   const stored = (globalThis as Record<symbol, { profile?: unknown } | undefined>)[
     CLI_OPTIONS_SYMBOL
   ];
-  return stored?.profile === "dev" ? "dev" : "release";
+  if (stored !== undefined) {
+    return stored.profile === "dev" ? "dev" : "release";
+  }
+  return (env ?? process.env).PENGUIN_PROFILE?.trim() === "dev" ? "dev" : "release";
 }

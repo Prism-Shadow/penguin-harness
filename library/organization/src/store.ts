@@ -6,7 +6,7 @@
  */
 import fs from "node:fs/promises";
 import path from "node:path";
-import { atomicWriteFile } from "@prismshadow/penguin-core";
+import { atomicWriteFile, isValidId } from "@prismshadow/penguin-core";
 import {
   TomlConfigFile,
   YamlConfigFile,
@@ -141,41 +141,56 @@ export class HandbookPathRefused extends Error {
 /** Where deleted organizations go, under a Project's `organizations/`. */
 export const TRASH_DIR = ".trash";
 
+function assertOrgScopeIds(projectId: string, orgId: string): void {
+  if (!isValidId(projectId) || !isValidId(orgId)) {
+    throw new Error(`Invalid organization scope id: projectId=${projectId}, orgId=${orgId}`);
+  }
+}
+
 /** Canonical `Config` scope path for an organization (`["projects", projectId, "orgs", orgId]`). */
 export function orgScope(projectId: string, orgId: string): ConfigScope {
+  assertOrgScopeIds(projectId, orgId);
   return ["projects", projectId, "orgs", orgId];
 }
 
-/** OS-locked `TomlConfigFile` for `<project>/organizations/<orgId>/org_config.toml`. */
+/** OS-locked `TomlConfigFile` for `<project>/organizations/<orgId>/org_config.toml` (no-follow). */
 export function orgConfigFile(root: string, projectId: string, orgId: string): TomlConfigFile {
+  assertOrgScopeIds(projectId, orgId);
   return new TomlConfigFile(orgConfigPath(orgDir(root, projectId, orgId)), {
     lockDir: configLockDir(root),
+    followSymlinks: false,
   });
 }
 
-/** OS-locked `YamlConfigFile` for `<project>/organizations/<orgId>/org_chart.yaml`. */
+/** OS-locked `YamlConfigFile` for `<project>/organizations/<orgId>/org_chart.yaml` (no-follow). */
 export function orgChartFile(root: string, projectId: string, orgId: string): YamlConfigFile {
+  assertOrgScopeIds(projectId, orgId);
   return new YamlConfigFile(orgChartPath(orgDir(root, projectId, orgId)), {
     lockDir: configLockDir(root),
+    followSymlinks: false,
   });
 }
 
-/** OS-locked `TomlConfigFile` for `<project>/organizations/<orgId>/desks.toml`. */
+/** OS-locked `TomlConfigFile` for `<project>/organizations/<orgId>/desks.toml` (no-follow). */
 export function orgDesksFile(root: string, projectId: string, orgId: string): TomlConfigFile {
+  assertOrgScopeIds(projectId, orgId);
   return new TomlConfigFile(desksPath(orgDir(root, projectId, orgId)), {
     lockDir: configLockDir(root),
+    followSymlinks: false,
   });
 }
 
-/** OS-locked `TomlConfigFile` for `<project>/organizations/<orgId>/channels/<channelId>/channel.toml`. */
+/** OS-locked `TomlConfigFile` for `<project>/organizations/<orgId>/channels/<channelId>/channel.toml` (no-follow). */
 export function orgChannelConfigFile(
   root: string,
   projectId: string,
   orgId: string,
   channelId: string,
 ): TomlConfigFile {
+  assertOrgScopeIds(projectId, orgId);
   return new TomlConfigFile(channelConfigPath(orgDir(root, projectId, orgId), channelId), {
     lockDir: configLockDir(root),
+    followSymlinks: false,
   });
 }
 
@@ -270,6 +285,7 @@ export class OrgStore {
   async writeConfig(dir: string, cfg: OrgConfig): Promise<void> {
     await new TomlConfigFile(orgConfigPath(dir), {
       lockDir: configLockDir(this.root),
+      followSymlinks: false,
     }).updateRaw(() => ({
       text: serializeOrgConfig(cfg),
       result: undefined,
@@ -284,6 +300,7 @@ export class OrgStore {
   async writeChart(dir: string, chart: OrgChart): Promise<void> {
     await new YamlConfigFile(orgChartPath(dir), {
       lockDir: configLockDir(this.root),
+      followSymlinks: false,
     }).updateRaw(() => ({
       text: serializeOrgChart(chart),
       result: undefined,
@@ -301,6 +318,7 @@ export class OrgStore {
   async writeDesks(dir: string, desks: Desks): Promise<void> {
     await new TomlConfigFile(desksPath(dir), {
       lockDir: configLockDir(this.root),
+      followSymlinks: false,
     }).updateRaw(() => ({
       text: serializeDesks(desks),
       result: undefined,
@@ -568,6 +586,7 @@ export class OrgStore {
   async writeChannel(dir: string, channelId: string, cfg: ChannelConfig): Promise<void> {
     await new TomlConfigFile(channelConfigPath(dir, channelId), {
       lockDir: configLockDir(this.root),
+      followSymlinks: false,
     }).updateRaw(() => ({
       text: serializeChannelConfig(cfg),
       result: undefined,

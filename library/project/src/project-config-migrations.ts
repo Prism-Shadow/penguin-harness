@@ -63,13 +63,17 @@ export function isPenguinGoEndpoint(value: unknown, extraOrigin?: string | null)
  * changelog/0.2.15/2026-10-12-backward-compatibility.md and
  * changelog/0.2.17/2026-10-15-backward-compatibility.md. The `endpoint` path stays.
  */
-export function migratePenguinGoRoutes(table: Record<string, unknown>, endpoint?: string): number {
+export function migratePenguinGoRoutes(
+  table: Record<string, unknown>,
+  endpoint?: string,
+  trustedOrigin?: string | null,
+): number {
   if (!Array.isArray(table.models)) return 0;
   const providers = isTable(table.providers) ? table.providers : {};
   const groupValue = providers[PENGUIN_GO_PROVIDER_ID];
   const group = isTable(groupValue) ? groupValue : {};
   const nextRoute = (base: unknown, client: unknown): string | undefined => {
-    if (!isPenguinGoEndpoint(base)) return undefined;
+    if (!isPenguinGoEndpoint(base, trustedOrigin)) return undefined;
     if (
       endpoint === undefined &&
       client === "mmsp" &&
@@ -93,7 +97,7 @@ export function migratePenguinGoRoutes(table: Record<string, unknown>, endpoint?
     }
     if (
       groupRoute !== undefined &&
-      !isPenguinGoEndpoint(base) &&
+      !isPenguinGoEndpoint(base, trustedOrigin) &&
       value.client_type === undefined &&
       group.client_type !== undefined &&
       group.client_type !== "mmsp"

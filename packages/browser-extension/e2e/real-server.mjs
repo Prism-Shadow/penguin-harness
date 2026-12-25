@@ -52,18 +52,26 @@ export async function startRealServer({ repoRoot }) {
   const data = mkdtempSync(path.join(tmpdir(), "penguin-ext-e2e-root-"));
   const port = await freePort();
   const output = [];
-  const child = spawn(process.execPath, [path.join(repoRoot, "packages/server/dist/index.js")], {
-    env: {
-      ...cleanEnv(),
-      PENGUIN_HOME: data,
-      PORT: String(port),
-      HOST: "127.0.0.1",
-      PENGUIN_WEB_DB: path.join(data, "web.db"),
-      PENGUIN_WEB_DIST: path.join(repoRoot, "packages/web/dist"),
-      PENGUIN_SEED_ADMIN_PASSWORD: ADMIN_PASSWORD,
+  const child = spawn(
+    process.execPath,
+    [
+      path.join(repoRoot, "packages/server/dist/index.js"),
+      "--host",
+      "127.0.0.1",
+      "--port",
+      String(port),
+      "--web-dist",
+      path.join(repoRoot, "packages/web/dist"),
+    ],
+    {
+      env: {
+        ...cleanEnv(),
+        PENGUIN_HOME: data,
+        PENGUIN_SEED_ADMIN_PASSWORD: ADMIN_PASSWORD,
+      },
+      stdio: ["ignore", "pipe", "pipe"],
     },
-    stdio: ["ignore", "pipe", "pipe"],
-  });
+  );
   const keep = (chunk) => {
     output.push(...String(chunk).split("\n"));
     if (output.length > 400) output.splice(0, output.length - 400);

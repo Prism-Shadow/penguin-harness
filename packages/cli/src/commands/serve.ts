@@ -27,6 +27,7 @@
  */
 import { spawn } from "node:child_process";
 import type { ChildProcess } from "node:child_process";
+import os from "node:os";
 import path from "node:path";
 import {
   DEFAULT_SERVER_PORT,
@@ -59,16 +60,42 @@ export type ReadinessResult = { ready: true } | { ready: false; failure: Readine
 
 /** Default service port — core's DEFAULT_SERVER_PORT (7364), the single source of truth. */
 export const DEFAULT_PORT = DEFAULT_SERVER_PORT;
+/** Default port for the checkout dev CLI (`~/.penguin/dev-data-cli`), disjoint from 7364 and 7368. */
+export const DEFAULT_DEV_CLI_PORT = 7369;
 /** Default service listen host. */
 export const DEFAULT_HOST = "127.0.0.1";
 
+/** Returns the checkout dev CLI data root (`~/.penguin/dev-data-cli`). */
+export function devCliDataRoot(): string {
+  return path.join(os.homedir(), ".penguin", "dev-data-cli");
+}
+
+/** True when running against the checkout dev CLI data root (`~/.penguin/dev-data-cli`). */
+export function isDevCliRoot(root: string = resolveRoot()): boolean {
+  return path.resolve(root) === path.resolve(devCliDataRoot());
+}
+
+/** Default listen port for `root`: 7369 on the checkout dev CLI root, otherwise 7364. */
+export function defaultServePort(root: string = resolveRoot()): number {
+  return isDevCliRoot(root) ? DEFAULT_DEV_CLI_PORT : DEFAULT_PORT;
+}
+
+/** Default server profile for `root`: `"dev"` on the checkout dev CLI root, otherwise release. */
+export function defaultServeProfile(root: string = resolveRoot()): ServerProfile | undefined {
+  return isDevCliRoot(root) ? "dev" : undefined;
+}
+
 /**
- * Resolves the listen port from the `--port` CLI option, defaulting to 7364.
+ * Resolves the listen port from the `--port` CLI option, defaulting to `fallback` (7364).
  * Throws if not an integer or out of the 0-65535 range. Exported for unit tests.
  */
-export function resolvePort(option: string | undefined, _env?: string | undefined): number {
+export function resolvePort(
+  option: string | undefined,
+  _env?: string | undefined,
+  fallback: number = DEFAULT_PORT,
+): number {
   const raw = option;
-  if (raw === undefined || raw === "") return DEFAULT_PORT;
+  if (raw === undefined || raw === "") return fallback;
   const port = Number(raw);
   if (!Number.isInteger(port) || port < 0 || port > 65535) {
     throw new Error(`Invalid port "${raw}". Use an integer between 0 and 65535.`);
@@ -222,7 +249,8 @@ async function startServer(
   opts: ServeOptions,
   t: CliMessages,
 ): Promise<{ host: string; port: number }> {
-  const port = resolvePort(opts.port);
+  const root = resolveRoot();
+  const port = resolvePort(opts.port, undefined, defaultServePort(root));
   const host = opts.host ?? DEFAULT_HOST;
   let devAppPort: number | undefined;
   if (opts.devAppPort !== undefined && opts.devAppPort !== "") {
@@ -233,7 +261,7 @@ async function startServer(
       );
     }
   }
-  let profile: ServerProfile | undefined;
+  let profile: ServerProfile | undefined = defaultServeProfile(root);
   if (opts.profile !== undefined && opts.profile !== "") {
     if (opts.profile !== "release" && opts.profile !== "dev") {
       throw new Error(`Invalid --profile "${opts.profile}". Expected "release" or "dev".`);
@@ -429,33 +457,42 @@ export function registerWebCommand(web: Command, t: CliMessages): void {
   web
     .option("--port <port>", t.serve.port)
     .option("--host <host>", t.serve.host)
+    .option("--profile <profile>", "Runtime profile (release or dev)")
     .option("--no-open", t.serve.noOpen)
     .option("--app <spec>", t.serve.app)
-    .action(async (opts: { port?: string; host?: string; open: boolean; app?: string }) => {
-      // Resolved first so a malformed spec fails before anything starts.
-      const page = opts.app === undefined ? "" : appPagePath(opts.app);
-      const existing = await existingInstanceUrl();
-      if (existing !== null) {
-        process.stdout.write(t.webAlreadyRunning(existing) + "\n");
-        // Nothing is printed when attaching to a server that is already up: a server with
-        // no admin password yet prints a first-login LINK, and that link's token lives only
-        // in the running server's memory — this terminal cannot reproduce it, and should
-        // not. Its own console has it; restarting reissues it.
-        if (opts.open) openBrowser(existing + page);
-        return;
-      }
-      const { host, port } = await startServer(opts, t);
-      const url = browserUrl(host, port);
-      const readiness = await waitForReady(url);
-      if (!readiness.ready) {
-        process.stderr.write(
-          `${t.webProbeFailed(url, readiness.failure.detail, readiness.failure.kind, port)}\n`,
-        );
-        return;
-      }
-      process.stdout.write(`${t.webReady(url + page)}\n`);
-      if (opts.open) openBrowser(url + page);
-    });
+    .action(
+      async (opts: {
+        port?: string;
+        host?: string;
+        profile?: string;
+        open: boolean;
+        app?: string;
+      }) => {
+        // Resolved first so a malformed spec fails before anything starts.
+        const page = opts.app === undefined ? "" : appPagePath(opts.app);
+        const existing = await existingInstanceUrl();
+        if (existing !== null) {
+          process.stdout.write(t.webAlreadyRunning(existing) + "\n");
+          // Nothing is printed when attaching to a server that is already up: a server with
+          // no admin password yet prints a first-login LINK, and that link's token lives only
+          // in the running server's memory — this terminal cannot reproduce it, and should
+          // not. Its own console has it; restarting reissues it.
+          if (opts.open) openBrowser(existing + page);
+          return;
+        }
+        const { host, port } = await startServer(opts, t);
+        const url = browserUrl(host, port);
+        const readiness = await waitForReady(url);
+        if (!readiness.ready) {
+          process.stderr.write(
+            `${t.webProbeFailed(url, readiness.failure.detail, readiness.failure.kind, port)}\n`,
+          );
+          return;
+        }
+        process.stdout.write(`${t.webReady(url + page)}\n`);
+        if (opts.open) openBrowser(url + page);
+      },
+    );
 }
 
 /** `penguin server`. */

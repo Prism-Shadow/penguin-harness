@@ -6,7 +6,7 @@
  * rather than a plugin-private JSON file, so across a hot swap both generations read the same
  * backing store without per-plugin file sprawl. If a legacy `<root>/builtin-browser/settings.json`
  * exists on disk from an older build and `server_settings` has no row yet, it is migrated once
- * into `Settings` and removed.
+ * into `Settings` (serialized with writes so an acknowledged PUT is never overwritten) and removed.
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -60,9 +60,10 @@ function parseStoredHomepage(raw: string): string | null {
 }
 
 export class SettingsStore {
-  /** Writes run one after another, so the one asked for last is the one the store keeps. */
+  /** Writes and one-time legacy migration serialize on one queue so a PUT is never clobbered. */
   private writing: Promise<unknown> = Promise.resolve();
   private legacyChecked = false;
+  private migrating: Promise<BuiltinBrowserSettings> | null = null;
 
   constructor(
     private readonly settings: BuiltinBrowserSettingsPort,
@@ -76,32 +77,50 @@ export class SettingsStore {
       return { homepage: parseStoredHomepage(raw) };
     }
     if (this.legacyFile !== undefined && !this.legacyChecked) {
-      this.legacyChecked = true;
-      const migrated = await this.migrateLegacyFile(this.legacyFile);
-      if (migrated !== undefined) {
-        return { homepage: migrated };
+      if (this.migrating === null) {
+        const file = this.legacyFile;
+        const job = this.writing.then(() => this.migrateLegacyFile(file));
+        this.writing = job.catch(() => undefined);
+        this.migrating = job.finally(() => {
+          if (this.migrating === job) this.migrating = null;
+        });
       }
+      return this.migrating;
     }
     return { homepage: null };
   }
 
-  private async migrateLegacyFile(file: string): Promise<string | null | undefined> {
+  private async migrateLegacyFile(file: string): Promise<BuiltinBrowserSettings> {
+    const existingBefore = this.settings.get(BUILTIN_BROWSER_HOMEPAGE_KEY);
+    if (existingBefore !== null) {
+      this.legacyChecked = true;
+      return { homepage: parseStoredHomepage(existingBefore) };
+    }
     let parsed: unknown;
     try {
       parsed = JSON.parse(await fs.promises.readFile(file, "utf8"));
     } catch (err) {
+      this.legacyChecked = true;
       if ((err as NodeJS.ErrnoException).code !== "ENOENT") {
         this.log(
           `builtin browser: the settings could not be read, using the defaults: ${String(err)}`,
         );
       }
-      return undefined;
+      const after = this.settings.get(BUILTIN_BROWSER_HOMEPAGE_KEY);
+      return { homepage: after !== null ? parseStoredHomepage(after) : null };
+    }
+    this.legacyChecked = true;
+    // Re-check inside the serialized queue in case a concurrent PUT already wrote a value.
+    const existingAfter = this.settings.get(BUILTIN_BROWSER_HOMEPAGE_KEY);
+    if (existingAfter !== null) {
+      await fs.promises.rm(file, { force: true }).catch(() => undefined);
+      return { homepage: parseStoredHomepage(existingAfter) };
     }
     const fields = typeof parsed === "object" && parsed !== null ? parsed : {};
     const homepage = storedHomepage((fields as { homepage?: unknown }).homepage);
     this.settings.set(BUILTIN_BROWSER_HOMEPAGE_KEY, JSON.stringify(homepage));
     await fs.promises.rm(file, { force: true }).catch(() => undefined);
-    return homepage;
+    return { homepage };
   }
 
   /** Replaces the settings with `settings`, already checked by the caller. */

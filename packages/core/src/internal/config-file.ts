@@ -12,20 +12,20 @@
  *   `yaml.parseDocument`, with stat-cached synchronous key reads and OS-locked
  *   atomic updates.
  *
- * Both classes implement {@link ConfigBackend} so any domain can mount its
- * canonical file onto a `Config` scope path without exposing file paths or
- * format details to callers.
+ * Cooperative writers (Core, CLI, Server) are serialized by the OS lock; non-cooperating
+ * external editors are checked via content-hash CAS immediately before `rename`.
  */
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import fsSync from "node:fs";
 import fs from "node:fs/promises";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { parse as parseToml, stringify as stringifyToml } from "smol-toml";
-import { parseDocument, type Document } from "yaml";
-import { atomicWriteFile } from "./atomic-write.js";
+import { isMap, parseDocument, type Document } from "yaml";
+import { resolveWriteTarget } from "./atomic-write.js";
 
 const require = createRequire(import.meta.url);
+const NATIVE_LOCK_GLOBAL = Symbol.for("penguin.nativeLock");
 
 interface NativeLockModule {
   waitForLock(fd: number): Promise<void>;
@@ -33,11 +33,37 @@ interface NativeLockModule {
 }
 
 let cachedLockModule: NativeLockModule | null = null;
+
+/**
+ * Loads `fs-native-extensions` once, falling back to the running host entry (`process.argv[1]`)
+ * when executed from a hot-pushed bundle stored outside the installation's `node_modules`.
+ */
 function loadNativeLock(): NativeLockModule {
-  if (cachedLockModule === null) {
-    cachedLockModule = require("fs-native-extensions") as NativeLockModule;
+  if (cachedLockModule !== null) return cachedLockModule;
+  const g = globalThis as Record<symbol, NativeLockModule | undefined>;
+  if (g[NATIVE_LOCK_GLOBAL] !== undefined) {
+    cachedLockModule = g[NATIVE_LOCK_GLOBAL];
+    return cachedLockModule;
   }
-  return cachedLockModule;
+  const loaders: Array<() => NativeLockModule> = [
+    () => require("fs-native-extensions") as NativeLockModule,
+  ];
+  if (typeof process.argv[1] === "string" && process.argv[1].length > 0) {
+    const entryPath = path.resolve(process.argv[1]);
+    loaders.push(() => createRequire(entryPath)("fs-native-extensions") as NativeLockModule);
+  }
+  let lastErr: unknown;
+  for (const load of loaders) {
+    try {
+      const mod = load();
+      cachedLockModule = mod;
+      g[NATIVE_LOCK_GLOBAL] = mod;
+      return mod;
+    } catch (err) {
+      lastErr = err;
+    }
+  }
+  throw lastErr;
 }
 
 /** Thrown when an existing configuration file cannot be parsed; writers fail closed. */
@@ -80,9 +106,15 @@ export interface ConfigFileOptions {
   mode?: number;
   /**
    * Dedicated directory for OS lockfiles (e.g. `<root>/.locks`) so lockfiles never
-   * clutter domain directories. Falls back to `path.dirname(filePath)` when omitted.
+   * clutter domain directories. Falls back to `<canonicalTarget>.lock` when omitted.
    */
   lockDir?: string;
+  /**
+   * Whether writes follow a leaf symlink to update its target (default `true`, matching
+   * Core project/agent files). Set `false` for files whose symlink should be replaced in place
+   * rather than mutating the symlink target (e.g. organization files).
+   */
+  followSymlinks?: boolean;
 }
 
 export interface TomlConfigFileOptions extends ConfigFileOptions {
@@ -147,6 +179,8 @@ interface GlobalCoordinatorState {
 
 const GLOBAL_STATE_KEY = Symbol.for("penguin.setting.configFileState");
 const MAX_CAS_RETRIES = 3;
+const MAX_SYMLINK_HOPS = 40;
+const WIN_RENAME_RETRIES = 6;
 
 function globalState(): GlobalCoordinatorState {
   const g = globalThis as Record<symbol, GlobalCoordinatorState | undefined>;
@@ -162,19 +196,15 @@ function globalState(): GlobalCoordinatorState {
 
 /** Shared lock directory under a PenguinHarness data root (`<root>/.locks`). */
 export function configLockDir(root: string): string {
-  return path.join(path.resolve(root), ".locks");
+  return path.join(canonicalAncestorsSync(path.resolve(root)), ".locks");
 }
 
 function sha256(text: string): string {
   return createHash("sha256").update(text, "utf8").digest("hex");
 }
 
-/**
- * Resolves a stable barrier key synchronously by canonicalizing the deepest existing
- * ancestor with `fs.realpathSync`, preventing duplicate queues across case aliases
- * or symlinked parent paths while preserving FIFO invocation order.
- */
-function canonicalFileKey(filePath: string): string {
+/** Canonicalizes the deepest existing ancestor synchronously via `realpathSync`. */
+function canonicalAncestorsSync(filePath: string): string {
   const resolved = path.resolve(filePath);
   const tail: string[] = [];
   let cursor = resolved;
@@ -194,6 +224,30 @@ function canonicalFileKey(filePath: string): string {
   }
 }
 
+/**
+ * Resolves a stable barrier/lock key matching the actual write target:
+ * - When `followSymlinks` is `true`, follows leaf symlinks (including dangling ones) and
+ *   canonicalizes ancestors so symlink aliases share one queue and one OS lockfile.
+ * - When `followSymlinks` is `false`, canonicalizes only the parent directory and keeps
+ *   the leaf name so replacing a symlink locks the link path rather than its target.
+ */
+function canonicalFileKey(filePath: string, followSymlinks: boolean): string {
+  const resolved = path.resolve(filePath);
+  if (!followSymlinks) {
+    return path.join(canonicalAncestorsSync(path.dirname(resolved)), path.basename(resolved));
+  }
+  let current = resolved;
+  for (let hop = 0; hop < MAX_SYMLINK_HOPS; hop++) {
+    try {
+      const link = fsSync.readlinkSync(current);
+      current = path.resolve(path.dirname(current), link);
+    } catch {
+      break;
+    }
+  }
+  return canonicalAncestorsSync(current);
+}
+
 async function readRawIfExists(
   filePath: string,
 ): Promise<{ exists: true; text: string; hash: string } | { exists: false; hash: null }> {
@@ -205,6 +259,26 @@ async function readRawIfExists(
       return { exists: false, hash: null };
     }
     throw err;
+  }
+}
+
+async function renameWithWindowsRetry(src: string, dest: string): Promise<void> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      await fs.rename(src, dest);
+      return;
+    } catch (err) {
+      const code = (err as NodeJS.ErrnoException).code;
+      if (
+        process.platform === "win32" &&
+        (code === "EPERM" || code === "EACCES") &&
+        attempt < WIN_RENAME_RETRIES
+      ) {
+        await new Promise((r) => setTimeout(r, 15 * (attempt + 1)));
+        continue;
+      }
+      throw err;
+    }
   }
 }
 
@@ -225,11 +299,10 @@ function parseKeySegments(key: string): string[] {
 
 function getNestedValue(root: Record<string, unknown> | null, key: string): unknown {
   if (root === null) return undefined;
-  if (key in root) return root[key];
   const segments = parseKeySegments(key);
   let cursor: unknown = root;
   for (const segment of segments) {
-    if (!isPlainRecord(cursor) || !(segment in cursor)) return undefined;
+    if (!isPlainRecord(cursor) || !Object.hasOwn(cursor, segment)) return undefined;
     cursor = cursor[segment];
   }
   return cursor;
@@ -247,11 +320,15 @@ function setNestedValue(root: Record<string, unknown>, key: string, value: unkno
   for (let i = 0; i < segments.length - 1; i++) {
     const seg = segments[i]!;
     const existing = cursor[seg];
-    if (!isPlainRecord(existing)) {
+    if (existing === undefined) {
       if (value === undefined) return;
       cursor[seg] = {};
-    } else {
+    } else if (isPlainRecord(existing)) {
       cursor[seg] = { ...existing };
+    } else {
+      throw new ConfigValidationError(
+        `Cannot traverse non-table segment "${seg}" while updating key "${key}".`,
+      );
     }
     cursor = cursor[seg] as Record<string, unknown>;
   }
@@ -268,11 +345,16 @@ export abstract class ConfigFile implements ConfigBackend {
   readonly path: string;
   protected readonly mode: number | undefined;
   protected readonly lockDir: string | undefined;
+  protected readonly followSymlinks: boolean;
 
   constructor(filePath: string, options: ConfigFileOptions = {}) {
     this.path = path.resolve(filePath);
     this.mode = options.mode;
-    this.lockDir = options.lockDir !== undefined ? path.resolve(options.lockDir) : undefined;
+    this.lockDir =
+      options.lockDir !== undefined
+        ? canonicalAncestorsSync(path.resolve(options.lockDir))
+        : undefined;
+    this.followSymlinks = options.followSymlinks ?? true;
   }
 
   abstract get(key: string): unknown;
@@ -324,7 +406,7 @@ export abstract class ConfigFile implements ConfigBackend {
         ? (ev) => (listener as (key: string | null) => void)(ev.section)
         : (listener as ConfigFileWatcher);
     const entry: WatcherEntry = {
-      canonicalKey: canonicalFileKey(this.path),
+      canonicalKey: canonicalFileKey(this.path, this.followSymlinks),
       section: section ?? null,
       listener: wrapped,
     };
@@ -339,15 +421,15 @@ export abstract class ConfigFile implements ConfigBackend {
     if (this.lockDir !== undefined) {
       return path.join(this.lockDir, `${sha256(canonicalKey)}.lock`);
     }
-    return `${this.path}.lock`;
+    return `${canonicalKey}.lock`;
   }
 
   protected invalidateSnapshot(): void {
-    globalState().snapshots.delete(canonicalFileKey(this.path));
+    globalState().snapshots.delete(canonicalFileKey(this.path, this.followSymlinks));
   }
 
   protected readCachedSync<T>(parse: (raw: string) => T): T | null {
-    const key = canonicalFileKey(this.path);
+    const key = canonicalFileKey(this.path, this.followSymlinks);
     let stat: fsSync.Stats;
     try {
       stat = fsSync.statSync(this.path);
@@ -379,7 +461,7 @@ export abstract class ConfigFile implements ConfigBackend {
   }
 
   protected notify(section: string | null): void {
-    const key = canonicalFileKey(this.path);
+    const key = canonicalFileKey(this.path, this.followSymlinks);
     for (const entry of [...globalState().watchers]) {
       if (entry.canonicalKey !== key) continue;
       if (entry.section !== null && section !== null && entry.section !== section) continue;
@@ -396,7 +478,7 @@ export abstract class ConfigFile implements ConfigBackend {
    * file's dedicated lockfile before running `work`.
    */
   protected async withExclusiveLock<T>(work: () => Promise<T>): Promise<T> {
-    const key = canonicalFileKey(this.path);
+    const key = canonicalFileKey(this.path, this.followSymlinks);
     const { queues } = globalState();
     const prev = queues.get(key) ?? Promise.resolve();
     const run = prev.then(
@@ -418,10 +500,11 @@ export abstract class ConfigFile implements ConfigBackend {
   }
 
   private async withOsLock<T>(canonicalKey: string, work: () => Promise<T>): Promise<T> {
+    // Load the native addon BEFORE opening the lockfile so a load failure never leaks an fd.
+    const { waitForLock, unlock } = loadNativeLock();
     const lockPath = this.lockFilePath(canonicalKey);
     await fs.mkdir(path.dirname(lockPath), { recursive: true });
     const fh = await fs.open(lockPath, "a+", 0o600);
-    const { waitForLock, unlock } = loadNativeLock();
     let locked = false;
     try {
       await waitForLock(fh.fd);
@@ -439,26 +522,53 @@ export abstract class ConfigFile implements ConfigBackend {
     }
   }
 
+  /**
+   * Stages the replacement temp file in the resolved target directory FIRST, verifies the
+   * target's content hash immediately before promotion (`rename`), and cleans up on mismatch.
+   * Cooperative writers are serialized by the OS lock; non-cooperating external editors are
+   * detected up to the atomic `rename` boundary.
+   */
   protected async commitAtomically(
     expectedHash: string | null,
     nextText: string | null,
   ): Promise<boolean> {
-    const verify = await readRawIfExists(this.path);
-    if (verify.hash !== expectedHash) {
-      return false;
-    }
+    const target = this.followSymlinks ? await resolveWriteTarget(this.path) : this.path;
     if (nextText === null) {
-      await fs.rm(this.path, { force: true });
+      const verify = await readRawIfExists(target);
+      if (verify.hash !== expectedHash) return false;
+      await fs.rm(target, { force: true });
       this.invalidateSnapshot();
       return true;
     }
-    await fs.mkdir(path.dirname(this.path), { recursive: true });
-    await atomicWriteFile(this.path, nextText, {
-      followSymlinks: true,
-      ...(this.mode !== undefined ? { mode: this.mode } : {}),
-    });
-    this.invalidateSnapshot();
-    return true;
+    const dir = path.dirname(target);
+    await fs.mkdir(dir, { recursive: true });
+    const tmp = path.join(
+      dir,
+      `.${path.basename(target)}.${process.pid}.${randomBytes(6).toString("hex")}.tmp`,
+    );
+    let fh: fs.FileHandle | null = null;
+    try {
+      fh = await fs.open(tmp, "wx", this.mode ?? 0o666);
+      await fh.writeFile(nextText, "utf8");
+      await fh.sync();
+      await fh.close();
+      fh = null;
+      if (this.mode !== undefined && process.platform !== "win32") {
+        await fs.chmod(tmp, this.mode);
+      }
+      const verify = await readRawIfExists(target);
+      if (verify.hash !== expectedHash) {
+        await fs.unlink(tmp).catch(() => undefined);
+        return false;
+      }
+      await renameWithWindowsRetry(tmp, target);
+      this.invalidateSnapshot();
+      return true;
+    } catch (err) {
+      if (fh !== null) await fh.close().catch(() => undefined);
+      await fs.unlink(tmp).catch(() => undefined);
+      throw err;
+    }
   }
 }
 
@@ -652,6 +762,15 @@ export class YamlConfigFile extends ConfigFile {
         } else {
           if (value === undefined) return false;
           doc = parseDocument("{}\n");
+        }
+        for (let i = 1; i < segments.length; i++) {
+          const ancestor = segments.slice(0, i);
+          const existing = doc.getIn(ancestor, true);
+          if (existing !== undefined && !isMap(existing)) {
+            throw new ConfigValidationError(
+              `Cannot traverse non-map segment "${segments[i - 1]}" while updating key "${key}".`,
+            );
+          }
         }
         if (value === undefined) {
           doc.deleteIn(segments);
