@@ -34,7 +34,7 @@ import {
   DialogPresence,
   type DialogPresenceProps,
 } from "@prismshadow/penguin-library-workspace/web/dialog-presence";
-import { useCallback, useEffect, useId, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router";
 import type {
   OrgEmployeeItem,
@@ -337,6 +337,9 @@ function TicketDialog({
   /** Whether the board and roster on hand are this organization's, so the fields can read names. */
   const contextReady = contextOrg === `${projectId}/${orgId}`;
   const { tickets: ticketsVersion, runs: runsVersion } = company.versions;
+  /** What stands in the open section, so that a save can tell whether more was typed since. */
+  const typed = useRef<SummaryDraft | string | null>(null);
+  typed.current = editing === "summary" ? summaryDraft : textDraft;
   /** The open section's update: what Save would send; empty while nothing changed. */
   const pendingUpdate =
     detail === null || editing === null || editing === "block"
@@ -442,7 +445,10 @@ function TicketDialog({
     setEditing(section);
   };
 
-  /** Writes what the open section changed; the section closes once it landed. */
+  /**
+   * Writes what the open section changed; the section closes once it landed, unless more was typed
+   * meanwhile: that stays in it, unsaved.
+   */
   const save = () => {
     if (detail === null || !sectionDirty) return;
     if (!sectionValid) {
@@ -451,9 +457,10 @@ function TicketDialog({
       return;
     }
     const body = pendingUpdate;
+    const sent = typed.current;
     void run(async () => {
       await api.updateOrgTicket(projectId, orgId, detail.ticketId, body);
-      setEditing(null);
+      if (typed.current === sent) setEditing(null);
     }, S.company.tickets.saved);
   };
 
@@ -487,7 +494,8 @@ function TicketDialog({
       await api.progressOrgTicket(projectId, orgId, detail.ticketId, {
         text: progressText.trim(),
       });
-      setProgressText("");
+      // Emptied only of what was sent: more may have been typed while it was on its way.
+      setProgressText((text) => (text === progressText ? "" : text));
     });
   };
 
