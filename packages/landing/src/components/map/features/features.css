@@ -89,6 +89,7 @@
   color: var(--map-muted);
   font-size: 0.8125rem;
   line-height: 1.125rem;
+  text-wrap: balance;
 }
 
 .ft-group:not(:nth-of-type(4)) .ft-tile {
@@ -154,7 +155,7 @@
 
 @media (max-width: 1100px) {
   .ft {
-    grid-template-columns: minmax(0, 1fr) 13rem;
+    grid-template-columns: minmax(0, 1fr) 14rem;
   }
   .ft-group:not(:nth-of-type(1), :nth-of-type(4)) ul {
     grid-auto-flow: row;
