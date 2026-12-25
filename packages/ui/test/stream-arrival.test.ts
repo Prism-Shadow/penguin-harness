@@ -251,6 +251,29 @@ describe("streaming text fading in", () => {
     expect([...stamps.values()].some((seen) => seen.size > 1)).toBe(true);
   });
 
+  it("leaves the clock of an animation the stylesheet didn't start", () => {
+    class ThemeFade {
+      startTime: number | null = null;
+    }
+    vi.stubGlobal("CSSAnimation", ThemeFade);
+    const [fade, slide] = [new ThemeFade(), { startTime: 40 }];
+    const both = () => [slide, fade];
+    Object.defineProperty(both, "toString", {
+      value: () => "function getAnimations() { [native code] }",
+    });
+    Object.defineProperty(Element.prototype, "getAnimations", { configurable: true, value: both });
+    const container = document.createElement("div");
+    container.innerHTML = '<p data-arrive="1000">Written while the page slides</p>';
+    document.body.append(container);
+    try {
+      pinArrivals(container);
+      expect([slide.startTime, fade.startTime]).toEqual([40, 1000]);
+    } finally {
+      container.remove();
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("pins newly added elements with animation.startTime = at via MutationObserver, skips untouched nodes, and re-pins restarted CSS animations", async () => {
     const makeNative = <T extends (...args: never[]) => unknown>(fn: T): T => {
       Object.defineProperty(fn, "toString", {

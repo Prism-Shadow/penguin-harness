@@ -11,7 +11,7 @@ import {
   contributedRows,
   pluginRows,
 } from "@prismshadow/penguin-library-setting/web/settings-search-index";
-import { contributionsOf } from "@prismshadow/penguin-library-setting/web/settings-model";
+import { broughtBy } from "@prismshadow/penguin-library-setting/web/settings-model";
 import type { ContributedSection } from "@prismshadow/penguin-library-setting/web/contributed-sections";
 import type { SettingsSectionData } from "@prismshadow/penguin-web-plugin";
 import type { PluginConfigEntry, PluginItem } from "@prismshadow/penguin-server/api";
@@ -84,13 +84,28 @@ const ENTRIES: PluginConfigEntry[] = [
   },
 ];
 
+/** The sandbox's own group while it is off: its card shows the switch alone. */
+export const SANDBOX_OFF: PluginConfigEntry = {
+  name: "sandbox",
+  configuration: {
+    title: "Agent Sandbox",
+    titleZh: "Agent 运行沙箱",
+    switch: "enabled",
+    properties: {
+      enabled: { type: "boolean", title: "Enable", titleZh: "启用" },
+      maskedPaths: { type: "string", title: "Masked paths", titleZh: "屏蔽路径" },
+    },
+  },
+  values: { enabled: false },
+};
+
 /** The search as this viewer has it. */
 export const viewer = (isAdmin: boolean, sessionVia: SettingsViewer["sessionVia"] = "password") => {
   const v: SettingsViewer = { isAdmin, sessionVia };
   const context: SearchContext = {
     viewer: v,
-    categories: visibleSettingsCategories(v, contributionsOf(SHIPPED, v)),
-    brought: contributionsOf(SHIPPED, v).categories,
+    categories: visibleSettingsCategories(v),
+    brought: broughtBy(SHIPPED, v),
     companyMode: true,
   };
   return context;
@@ -113,12 +128,13 @@ const LIBRARY: PluginItem[] = [
 ];
 
 /** Every row this viewer's search looks through, before it asks who a row is for. */
-export const rowsFor = (context: SearchContext) => {
+export const rowsFor = (context: SearchContext, more: PluginConfigEntry[] = []) => {
   const model = { viewer: context.viewer, contributed: SHIPPED };
   const { rows, marks } = pluginRows(model, {
-    entries: context.viewer.isAdmin ? ENTRIES : [],
+    entries: context.viewer.isAdmin ? [...ENTRIES, ...more] : [],
     library: LIBRARY,
     machines: [],
+    waiting: false,
     retry: () => Promise.resolve(),
   });
   return [...SEARCH_ROWS, ...contributedRows(model, marks), ...rows];

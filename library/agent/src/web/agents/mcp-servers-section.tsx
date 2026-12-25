@@ -56,8 +56,8 @@ import {
   Spinner,
 } from "@prismshadow/penguin-kit";
 import { PlugIcon, PlusIcon } from "lucide-react";
+import type { Failure } from "@prismshadow/penguin-web/internal";
 import { toastSuccess } from "@prismshadow/penguin-ui";
-import type { Failure } from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
 import type { McpServerTestResponse } from "@prismshadow/penguin-server/api";
 import type { AgentMcpServerItem, PluginItem } from "@prismshadow/penguin-library-plugin/types";

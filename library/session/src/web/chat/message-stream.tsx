@@ -34,9 +34,10 @@ import {
   TooltipTrigger,
 } from "@prismshadow/penguin-kit";
 import { ArrowDownIcon, MessageSquareDashedIcon } from "lucide-react";
-import { exceptionReport, isReportable } from "@prismshadow/penguin-ui";
 import { useNavigate } from "react-router";
 import {
+  exceptionReport,
+  isReportable,
   FIND_LOAD_OLDER_EVENT,
   FIND_MORE_ATTR,
   FindRevealContext,
@@ -82,6 +83,7 @@ import {
   fillUpToPixel,
   followToBottom,
   holdPlace,
+  metricsOf,
   placeOf,
   scrollToFraction,
   scrolledPlace,
@@ -97,6 +99,7 @@ import {
   type ReadingLine,
 } from "./reading-line";
 import { useFarText } from "./use-far-text";
+import { useOpenAtQuestion } from "./open-at-question";
 import { useOwnSend } from "./own-send";
 import { movedSince, readingPlace, type ReadingPlace } from "./reading-place";
 import type { Edges, Place, StreamFollow } from "./stream-follow";
@@ -108,7 +111,7 @@ import { createFlag, useFlag, type Flag } from "./flag-store";
 import { useOlderArriving } from "./arrival";
 import { TranscriptRows, noteTranscriptViewport, type TranscriptRow } from "./transcript-rows";
 import { usePresence } from "./presence";
-import { TranscriptPaintedContext } from "./reply-markdown";
+import { TranscriptFollowingContext, TranscriptPaintedContext } from "./reply-markdown";
 import { ReplyTableRule } from "./reply-table-box";
 import {
   ensureSessionUiSnapshot,
@@ -181,6 +184,8 @@ function canScroll(event: Event, scroller: Element | null): boolean {
 /** How long what a line is held for must have stood still to be done: the groups that a search has set
  * off, or a new width (use-far-text.ts). On a slow machine the whole of it can take longer. */
 const LINE_SETTLES_MS = 1000;
+/** How long the view must have stood still for the word the reader is at to be looked for: longer than between two steps of a wheel. */
+const SCROLL_RESTS_MS = 120;
 /** Keyboard navigation keys that express explicit user scroll intent inside the transcript. */
 const SCROLL_KEYS = new Set(["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "]);
 
@@ -806,6 +811,7 @@ export const MessageStream = memo(function MessageStream({
   older,
   onAddExcerpt,
   findRegion = "conversation",
+  questionVisit = null,
 }: {
   items: ChatItem[];
   /** View-model version number (a repaint signal for in-place updates that also drives auto-scroll). */
@@ -823,6 +829,8 @@ export const MessageStream = memo(function MessageStream({
   older?: OlderHistoryControls;
   /** Stages a selection in the composer. Read-only transcripts offer Copy alone. */
   onAddExcerpt?: (reference: ComposerReference) => void;
+  /** The visit that asks to see the approval that waits (open-at-question.ts). */
+  questionVisit?: string | null;
   /**
    * The find-in-page region this transcript is (`data-find-region`). The main conversation and
    * the subagent panel are two of them, and the bar tells them apart by this value alone
@@ -852,6 +860,8 @@ export const MessageStream = memo(function MessageStream({
         filling?: boolean;
         touched?: boolean;
         height?: number;
+        /** Its word is still to be found, once it is back in its place (`restingLineRef`). */
+        inPassing?: boolean;
       })
     | null
   >(null);
@@ -959,6 +969,16 @@ export const MessageStream = memo(function MessageStream({
   const isFollowing = useCallback(
     () => followRef.current?.snaps === true && !returningRef.current,
     [],
+  );
+  const following = useMemo(
+    () => ({
+      isFollowing,
+      isHeld: () => followRef.current?.held === true,
+      placed: () => {
+        if (scrollRef.current) followRef.current?.placed(metricsOf(scrollRef.current));
+      },
+    }),
+    [isFollowing],
   );
   const wayToEnd = useCallback(() => {
     const el = scrollRef.current;
@@ -1166,15 +1186,36 @@ export const MessageStream = memo(function MessageStream({
    * The word that a reader who has scrolled up is at. The browser holds the text by itself, but not
    * where the transcript's own sides change with its width, and it goes by a block, not by the rows
    * of words in it. The same word is kept from one width to the next: there and back moves nothing.
+   * To find it the page is asked what stands at one place after the other, which is too much for
+   * every frame of a scroll: while it runs only the line is noted (`inPassing`).
    */
-  const restingLineRef = useRef<(ReadingLine & { edges: Edges }) | null>(null);
+  const restingLineRef = useRef<(ReadingLine & { edges: Edges; inPassing: boolean }) | null>(null);
+  const restTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const noteLine = (el: HTMLDivElement): ReadingLine | null => {
-    const line = readingWord(el);
+    const inPassing = restTimerRef.current !== null;
+    const line = inPassing ? readingLine(el) : readingWord(el);
     // Between two widths the text may stand elsewhere already, and nobody has scrolled there.
     if (heldLineRef.current === null && el.clientWidth === widthRef.current)
-      restingLineRef.current = line === null ? null : { ...line, edges: seenEdges(el) };
+      restingLineRef.current = line === null ? null : { ...line, edges: seenEdges(el), inPassing };
     return line;
   };
+  /** The view has moved. Once it stands still the word is looked for. */
+  const noteWordAtRest = () => {
+    if (restTimerRef.current !== null) clearTimeout(restTimerRef.current);
+    restTimerRef.current = setTimeout(() => {
+      restTimerRef.current = null;
+      const el = scrollRef.current;
+      if (el !== null && el.scrollHeight > 0 && !follow.stick && heldLineRef.current === null)
+        noteLine(el);
+    }, SCROLL_RESTS_MS);
+  };
+  useEffect(
+    () => () => {
+      if (restTimerRef.current !== null) clearTimeout(restTimerRef.current);
+      restTimerRef.current = null;
+    },
+    [],
+  );
   /** The transcript has been laid out: at another width, the reader's word is held where it was. */
   const holdAtNewWidth = (el: HTMLDivElement) => {
     const width = el.clientWidth;
@@ -1190,7 +1231,10 @@ export const MessageStream = memo(function MessageStream({
       held.until = Math.max(held.until, performance.now() + LINE_SETTLES_MS);
     } else if (
       held === null &&
-      (resting === null || Math.abs(driftOnScreen(el, resting) ?? Infinity) >= 0.5)
+      (resting === null ||
+        // Another line was held as the scroll came to rest, or the conversation was left just then.
+        (resting.inPassing && restTimerRef.current === null) ||
+        Math.abs(driftOnScreen(el, resting) ?? Infinity) >= 0.5)
     ) {
       noteLine(el);
     }
@@ -1413,6 +1457,7 @@ export const MessageStream = memo(function MessageStream({
     const isMoved = line !== null && !isRewrapping && Math.abs(el.scrollTop - line.put) > 1;
     if (isMoved && Math.abs(driftOnScreen(el, line) ?? Infinity) > 2) letLineGo(el);
     if (heldLineRef.current === null && !isRewrapping) restingLineRef.current = null;
+    noteWordAtRest();
     const prevTop = lastTopRef.current;
     lastTopRef.current = el.scrollTop;
     placeRef.current = scrolledPlace(el, placeRef.current);
@@ -1740,7 +1785,22 @@ export const MessageStream = memo(function MessageStream({
         lastTopRef.current = el.scrollTop;
         line.put = el.scrollTop;
         line.height = el.scrollHeight;
-        if (!line.filling && now > line.until) heldLineRef.current = null;
+        // The scroll was still running as the width changed: from this first width on it is the word.
+        if (line.inPassing) {
+          const word = readingWord(el);
+          line.inPassing = false;
+          if (word !== null) {
+            // The text stands right for the header as it is now. `noteLine` goes by the edges of the
+            // frame before: `holdPlace` has still to move the text after it.
+            restingLineRef.current = { ...word, edges, inPassing: false };
+            Object.assign(line, restingLineRef.current);
+          }
+        }
+        if (!line.filling && now > line.until) {
+          heldLineRef.current = null;
+          // Nothing need be laid out again before the next width: the word is looked for by itself.
+          if (restingLineRef.current?.inPassing) noteWordAtRest();
+        }
       } else if (pendingRestoreTopRef.current !== null && !follow.snaps) {
         const { top, edges: left } = pendingRestoreTopRef.current;
         pendingRestoreTopRef.current = null;
@@ -1897,6 +1957,16 @@ export const MessageStream = memo(function MessageStream({
     },
   });
 
+  useOpenAtQuestion({
+    visit: questionVisit,
+    waits: ctx.pendingApprovals.size > 0,
+    scrollRef,
+    resting: () => !returningRef.current,
+    toLatest: () => {
+      if (!follow.stick) jumpToLatest();
+    },
+  });
+
   // A read behind the transcript says so in the row (an older window loading, or the sync behind
   // the first paint); a failure keeps the row's retry. The row itself stands only where there
   // is history above, so a conversation that fits one window never gains or loses it.
@@ -2042,17 +2112,19 @@ export const MessageStream = memo(function MessageStream({
             <FindRevealContext.Provider value={revealedForFind}>
               <ElidedBodiesContext.Provider value={ctx.bodies ?? null}>
                 <TranscriptPaintedContext.Provider value={paintedRef}>
-                  <EnterRefContext.Provider value={enterContextValue}>
-                    <VirtualScrollContext.Provider value={virtualScrollValue}>
-                      <ReplyTableRule>
-                        <WayToEndContext.Provider value={wayToEnd}>
-                          <MessageItems items={items} ctx={ctx} />
-                        </WayToEndContext.Provider>
-                      </ReplyTableRule>
-                      {awaited !== null && <WaitingRow key={awaited.id} awaited={awaited} />}
-                      <AnswerRoom viewport={scrollRef} waiting={awaited !== null} />
-                    </VirtualScrollContext.Provider>
-                  </EnterRefContext.Provider>
+                  <TranscriptFollowingContext.Provider value={following}>
+                    <EnterRefContext.Provider value={enterContextValue}>
+                      <VirtualScrollContext.Provider value={virtualScrollValue}>
+                        <ReplyTableRule>
+                          <WayToEndContext.Provider value={wayToEnd}>
+                            <MessageItems items={items} ctx={ctx} />
+                          </WayToEndContext.Provider>
+                        </ReplyTableRule>
+                        {awaited !== null && <WaitingRow key={awaited.id} awaited={awaited} />}
+                        <AnswerRoom viewport={scrollRef} waiting={awaited !== null} />
+                      </VirtualScrollContext.Provider>
+                    </EnterRefContext.Provider>
+                  </TranscriptFollowingContext.Provider>
                 </TranscriptPaintedContext.Provider>
               </ElidedBodiesContext.Provider>
             </FindRevealContext.Provider>

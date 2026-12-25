@@ -26,7 +26,7 @@ machines, workflows.
 - **Typed controls commit on Save.** `Input`, `Textarea`, passwords, numbers, URLs,
   key-value and lines editors, `TagInput`, table/list editors, prompt editors. Never on blur, never
   debounced, and never on Enter in a form of more than one field — Enter may submit a form whose
-  only field it is (an API key's name, a rename), and that is still the Save. Build the form on `useFormDraft(loaded, { scope })` from `@prismshadow/penguin-ui`:
+  only field it is (an API key's name, a rename), and that is still the Save. Build the form on `useFormDraft(loaded, { scope })` from `@prismshadow/penguin-kit`:
   bind `draft`/`patch`, compute `errors` from the draft, and render
   `<Button disabled={!dirty || busy}>{S.common.save}</Button>`
   plus Cancel (a dialog) or Reset (`S.common.reset` on a page; `disabled={!dirty}`, no confirm).
@@ -35,7 +35,8 @@ machines, workflows.
   sends nothing; after that the errors follow the draft as it changes. A create dialog's submit
   is pressable from the start (an empty form is not "unchanged", it is incomplete). Mark the
   optional fields with `<FieldLabel optional>`; a required field carries no mark (no red "*").
-  After a successful save call `adopt(response)`; after a failed one do nothing — the draft stays
+  Send inside `form.save(async (draft) => …)` and return the stored value: what was typed while it
+  ran stays, as an edit. After a failed one do nothing — the draft stays
   dirty and the error sits under its field. Save writes at once: no "save changes?" confirm before
   an ordinary Save; a `ConfirmDialog` precedes a save only when it overwrites or destroys something
   else (a file on disk, an imported snapshot, restoring defaults, a delete, a price change that
@@ -67,12 +68,12 @@ machines, workflows.
 Checklist for a new settings surface:
 
 1. Sort every control: instant or typed. A switch beside typed fields is still instant (write
-   it alone, adopt the response; the typed draft stays) unless the dialog creates or edits one
+   it alone, take the response; the typed draft stays) unless the dialog creates or edits one
    record.
 2. Typed → `useFormDraft` with the surface's `scope` (one shared scope per dialog or rail, none
    for a record dialog, which gets its own); Save waits for a change, never for
    validity; Reset or Cancel;
-   errors under their fields; `adopt` on success only.
+   errors under their fields; the request runs inside `form.save`.
 3. Dialog → `useGuardedClose` on `onClose` and Cancel, `locked` while its save is in flight; a
    page inside a dialog it shares a scope with → `useSaving(busy, scope)` around its Save, which
    holds the dialog's close and its rail or tab switch.

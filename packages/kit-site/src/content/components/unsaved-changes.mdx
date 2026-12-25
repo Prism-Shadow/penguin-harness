@@ -1,0 +1,138 @@
+---
+title: Unsaved Changes
+description: A form's draft beside its stored value, and one question before the edits are lost.
+descriptionZh: "表单草稿与已保存的值分开保存；离开前只问一次要不要放弃修改。"
+base: base
+component: true
+---
+
+<ComponentPreview name="unsaved-changes-demo" previewClassName="h-48" />
+
+- `useFormDraft` holds what the person types beside the value it was loaded from, and counts the form as having edits while the two differ. Typing the stored value back is no edit.
+- Every way out of a form asks the same question in the same card: Esc, the ×, Cancel, another page, a reload. Without edits nothing asks.
+- Put `<UnsavedChangesPrompt />` once at the root of the app. Without it, a leave goes ahead unasked.
+- A setting that applies at once (a switch, a select) has no draft and needs none of this. See [Forms](/patterns/forms).
+
+## Installation
+
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
+
+## Usage
+
+```tsx showLineNumbers
+import { useState } from "react"
+import { Dialog, DialogContent, Input, useFormDraft, useGuardedClose } from "@prismshadow/penguin-kit"
+
+export function AgentDialog({ agent }: { agent: { name: string } }) {
+  const [open, setOpen] = useState(false)
+  const { draft, patch, scope } = useFormDraft(agent)
+  const close = useGuardedClose(() => setOpen(false), scope)
+  return (
+    <Dialog open={open} onOpenChange={(next) => (next ? setOpen(true) : close())}>
+      <DialogContent>
+        <Input aria-label="Name" value={draft.name} onChange={(event) => patch({ name: event.target.value })} />
+      </DialogContent>
+    </Dialog>
+  )
+}
+```
+
+Save and Reset take `unchanged={!dirty}`: they are off until there is an edit. A save under way goes beside it, `disabled={busy}`; the button is off while either holds.
+
+Give `close` to Cancel too. After a successful save, close the dialog directly.
+
+Send the draft inside `save`, and return what the server stored:
+
+```tsx
+import { Button, useFormDraft } from "@prismshadow/penguin-kit"
+
+function SaveName({ stored, put }: { stored: string; put: (name: string) => Promise<{ name: string }> }) {
+  const form = useFormDraft(stored)
+  const save = () => form.save(async (draft) => (await put(draft)).name)
+  return (
+    <Button unchanged={!form.dirty} onClick={save}>
+      Save
+    </Button>
+  )
+}
+```
+
+The stored value becomes the draft. What the person typed while the save ran stays, as an edit. If the request fails, nothing changes and `save` throws the error.
+
+## Scope
+
+Closing a dialog must not discard a draft on the page under it, so each form has a `scope` of its own. Forms that are left together, such as the pages of a settings dialog, share one: `useFormDraft(value, { scope: "settings" })`.
+
+`guardLeave(action, scope)` is the same question for a leave that is no dialog's close: a tab, a row that puts another form in this one's place.
+
+## A route change
+
+The router decides when a page is left, so ask from its blocker:
+
+```tsx showLineNumbers
+import { useEffect } from "react"
+import { useBlocker } from "react-router"
+import { confirmDiscard, discardUnsaved, hasUnsaved } from "@prismshadow/penguin-kit"
+
+export function LeaveGuard() {
+  // A hash or a new state on the same page leaves no form behind.
+  const blocker = useBlocker(
+    ({ currentLocation: from, nextLocation: to }) =>
+      hasUnsaved() && (from.pathname !== to.pathname || from.search !== to.search)
+  )
+  useEffect(() => {
+    if (blocker.state !== "blocked") return
+    let live = true
+    void confirmDiscard().then((discard) => {
+      // Another navigation took this one's place meanwhile, and has the same answer.
+      if (!live) return
+      if (!discard) return blocker.reset()
+      discardUnsaved()
+      blocker.proceed()
+    })
+    return () => {
+      live = false
+    }
+  }, [blocker])
+  return null
+}
+```
+
+## A save under way
+
+While a save runs, closing would offer to discard edits that are about to be stored. Pass `locked` to `useGuardedClose` for the dialog's own save. When a page inside the dialog saves by itself, it calls `useSaving(saving, scope)`.
+
+## API Reference
+
+### useFormDraft
+
+`useFormDraft(initial, options)`. When `initial` changes, compared by value, a form without edits follows it, and one with edits keeps the person's text. A value that is no plain object, list, date, set or map (a `URL`, a `File`) equals only itself, so don't build such an `initial` anew in every render.
+
+| Option | Type | Default | Description |
+| --- | --- | --- | --- |
+| `scope` | `string` | its own | The surface the form is left with. |
+| `normalize` | `(value) => unknown` | - | What Save would send, from a draft: trimmed text, parsed numbers. Edits are compared after it, so text it maps to the stored value is lost without a question. Let it keep what it can't parse. |
+
+| Returns | Description |
+| --- | --- |
+| `draft`, `setDraft`, `patch` | What the controls show; `patch` merges fields into an object. |
+| `baseline`, `dirty` | The stored value, and whether the draft differs from it. |
+| `reset` | Back to the stored value. |
+| `save` | Runs a save: `(draft) => Promise<stored value>`, or `null` if nothing was stored. |
+| `adopt` | Makes a value the stored one and the draft, for a value that no save brought. |
+| `scope` | For `useGuardedClose`. |
+
+### useGuardedClose
+
+`useGuardedClose(onClose, scope, { locked })` returns the close that asks first.
+
+### Others
+
+| Name | Description |
+| --- | --- |
+| `UnsavedChangesPrompt` | The question, and the browser's own before the page unloads. Takes no props; its words are in [KitProvider](/docs/i18n)'s `strings`. |
+| `guardLeave(action, scope?)` | Runs `action` at once, or after "Discard changes". Resolves with whether it ran. |
+| `useUnsavedChanges(dirty, { scope, discard })` | For a form that keeps its own state. |
+| `useSaving(saving, scope)` | Holds every leave of `scope` while a save runs. |
+| `hasUnsaved(scope?)`, `confirmDiscard()`, `discardUnsaved(scope?)` | For a route blocker. |
+| `joinUnsavedRegistry(registry)` | Lets these forms share a registry that an app has already. |

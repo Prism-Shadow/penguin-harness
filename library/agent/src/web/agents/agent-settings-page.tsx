@@ -105,9 +105,11 @@ import {
   EmptyMedia,
   EmptyTitle,
   InfoPopover,
+  useFormDraft,
+  type FormDraft,
 } from "@prismshadow/penguin-kit";
 import { ArrowLeftIcon, BotOffIcon, Trash2Icon } from "lucide-react";
-import { toastSuccess, useFormDraft } from "@prismshadow/penguin-ui";
+import { toastSuccess } from "@prismshadow/penguin-ui";
 
 import * as api from "@prismshadow/penguin-web/internal";
 import {
@@ -646,10 +648,10 @@ function SaveRow({
   return (
     // Reset, then the primary Save at the trailing edge: the order every form in the app uses.
     <div className="flex flex-wrap items-center justify-end gap-2">
-      <Button variant="outline" disabled={!dirty || busy} onClick={onReset}>
+      <Button variant="outline" unchanged={!dirty} disabled={busy} onClick={onReset}>
         {S.common.reset}
       </Button>
-      <Button disabled={!dirty || busy} onClick={onSave}>
+      <Button unchanged={!dirty} disabled={busy} onClick={onSave}>
         {busy && <Spinner />}
         {S.common.save}
       </Button>
@@ -764,16 +766,19 @@ function MenuSelect<T extends string>({
   );
 }
 
-/** Runs one tab save with its busy flag, adopting the stored answer when there is one. */
-async function saveWith(
+/** Runs one tab save with its busy flag; the form takes the stored answer when there is one. */
+async function saveWith<T>(
   setBusy: (busy: boolean) => void,
+  form: Pick<FormDraft<T>, "save">,
   run: () => Promise<AgentConfigResponse | null>,
-  adopt: (res: AgentConfigResponse) => void,
+  draftOf: (res: AgentConfigResponse) => T,
 ): Promise<void> {
   setBusy(true);
   try {
-    const res = await run();
-    if (res !== null) adopt(res);
+    await form.save(async () => {
+      const res = await run();
+      return res === null ? null : draftOf(res);
+    });
   } finally {
     setBusy(false);
   }
@@ -875,8 +880,9 @@ function OverviewTab({
     if (draft.author !== stored.author) config.author = draft.author;
     void saveWith(
       setSaving,
+      form,
       () => onSave({ config }),
-      (res) => form.adopt(overviewDraftOf(res.config)),
+      (res) => overviewDraftOf(res.config),
     );
   };
 
@@ -1086,11 +1092,7 @@ function PromptTab({ data, onSave }: FormTabProps) {
     if (form.draft.systemPrompt !== form.baseline.systemPrompt) {
       update.config = { systemPrompt: form.draft.systemPrompt };
     }
-    void saveWith(
-      setSaving,
-      () => onSave(update),
-      (res) => form.adopt(promptDraftOf(res)),
-    );
+    void saveWith(setSaving, form, () => onSave(update), promptDraftOf);
   };
 
   /**
@@ -1230,8 +1232,9 @@ function RuntimeTab({ data, onSave, projectId }: FormTabProps & { projectId: str
     const config = runtimeUpdateOf(form.draft, form.baseline);
     void saveWith(
       setSaving,
+      form,
       () => onSave({ config }),
-      (res) => form.adopt(runtimeDraftOf(res.config)),
+      (res) => runtimeDraftOf(res.config),
     );
   };
 
@@ -1511,8 +1514,9 @@ function ToolsTab({ data, onSave }: FormTabProps) {
     }
     void saveWith(
       setSaving,
+      form,
       () => onSave({ config: { toolsBuiltin: toolsUpdateOf(stored, form.draft) } }),
-      (res) => form.adopt(toolsDraftOf(res.config.toolsBuiltin)),
+      (res) => toolsDraftOf(res.config.toolsBuiltin),
     );
   };
 

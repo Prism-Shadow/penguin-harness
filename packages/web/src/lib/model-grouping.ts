@@ -139,6 +139,8 @@ export function groupModelRows<T extends ModelRowLike>(
   rows: T[],
   query: string,
   groupOrder: readonly string[] = [],
+  /** Built-in groups that stay without a model too, so that they can be connected. */
+  always: (id: string) => boolean = (id) => id === "custom",
 ): ProviderGroup<T>[] {
   const searching = query.trim() !== "";
   const filtered = rows.filter((r) => matchesQuery(r, query));
@@ -151,7 +153,7 @@ export function groupModelRows<T extends ModelRowLike>(
     rows: filtered.filter((r) => r.provider === id),
   }));
   const ordered = orderModelGroups([...builtin, ...extras], (g) => g.provider.id, groupOrder);
-  return ordered.filter((g) => g.rows.length > 0 || (!searching && g.provider.id === "custom"));
+  return ordered.filter((g) => g.rows.length > 0 || (!searching && always(g.provider.id)));
 }
 
 /**

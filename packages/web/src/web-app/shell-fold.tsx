@@ -90,9 +90,14 @@ class Fold {
       hold?.();
       return;
     }
-    this.shell.setAttribute("data-folding", "");
+    this.mark(true);
     this.oneFoot(folded ? "open" : "rail");
     const edge = (this.edge = edgeOf(this.card));
+    // The card's motion is cancelled when it turns back, which is another turn, and when the card is
+    // hidden (a window made as narrow as a phone's) or gone: then the fold is over.
+    edge?.animation.finished.catch(() => {
+      if (this.turns === turn) this.settle();
+    });
     const before = this.parts;
     this.parts = edge === null ? [] : runParts(this.shell, this.card, edge);
     for (const part of before) part.cancel();
@@ -117,11 +122,7 @@ class Fold {
     // window that was dragged on since: what that step moved is not the fold's to carry.
     if (this.beforeWidth !== window.innerWidth) this.before = null;
     const edge = this.edge;
-    if (edge === null) {
-      this.rest();
-      this.place();
-      return;
-    }
+    if (edge === null) return this.settle();
     const before = this.before ?? snapshot(this.shell);
     this.before = null;
     this.carried?.end();
@@ -139,9 +140,15 @@ class Fold {
         this.arrived = true;
         this.later(() => this.rest());
       },
-      // Cancelled: turned back, or the card is gone. What did that has seen to the rest.
+      // Cancelled: `turn` sees to that.
       () => undefined,
     );
+  }
+
+  /** On the shell for the app's own rules, and on the kit's column: it shows both its states then. */
+  private mark(folding: boolean): void {
+    for (const el of [this.shell, this.shell.querySelector('[data-slot="sidebar-column"]')])
+      el?.toggleAttribute("data-folding", folding);
   }
 
   private later(then: () => void): void {
@@ -179,7 +186,7 @@ class Fold {
     const name = at.getAttribute("aria-label");
     const row = at
       .closest('[data-sidebar="menu-item"]')
-      ?.querySelector<HTMLElement>(".sidebar-row");
+      ?.querySelector<HTMLElement>("[data-icon-cell]");
     const twin = [
       ...this.shell.querySelectorAll<HTMLElement>(
         `.pk-sidebar-container [data-only="${shows}"] button`,
@@ -228,11 +235,18 @@ class Fold {
     }
   }
 
+  /** Ends the fold here and now, with the page at its final width. */
+  private settle(): void {
+    this.stop();
+    this.rest();
+    this.place();
+  }
+
   /** Everything is where it belongs. */
   private rest(): void {
     this.passFocus();
     if (this.folded) this.listPlace();
-    this.shell.removeAttribute("data-folding");
+    this.mark(false);
     this.oneFoot(null);
     this.shell.removeAttribute("data-page-folding");
     for (const part of this.parts) part.cancel();

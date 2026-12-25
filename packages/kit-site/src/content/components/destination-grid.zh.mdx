@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:f34cb8d9f9d6 */}
+{/* en: sha256:e84579118d2d */}
 
 <ComponentPreview name="destination-grid-demo" />
 
@@ -50,6 +50,7 @@ DestinationGrid
     └── DestinationCard
         ├── DestinationCardTitle
         ├── DestinationCardIcon
+        ├── DestinationCardNote
         └── DestinationCardBadge
 ```
 
@@ -63,9 +64,13 @@ DestinationGrid
 
 `hint` 用来补充卡片上看不到的内容，比如为什么打不开。它显示在被截断的全名下方，名称没被截断时单独显示。
 
-## 角标 \{#badge\}
+## 文字与角标 \{#words-and-marks\}
 
-`DestinationCardBadge` 位于卡片右上角，放更新圆点、数量或状态标记。没有内容时不要渲染它，因为它会占用名称的宽度。它的含义也要写进卡片的无障碍名称。
+`DestinationCardNote` 在图标旁用几个字说明有什么在等待，或者它正在运行，比如“3 个更新”“运行中”。请用文字，圆点没法让人知道是什么意思。
+
+`DestinationCardBadge` 位于卡片右上角，放图标本身就能看懂的状态，比如警告。没有内容时不要渲染它，因为它会占用名称的宽度。这两处的含义也要写进卡片的无障碍名称。
+
+`DestinationCardSkeleton` 在加载时占住一张卡片的位置，用 `iconSize` 传入图标的大小。
 
 ## 键盘 \{#keyboard\}
 
@@ -73,7 +78,9 @@ DestinationGrid
 
 ## 拖动排序 \{#drag-to-reorder\}
 
-网格只负责画出拖动，拖动本身由你的代码处理。在某一项上设置 `data-drop="before"` 或 `"after"`，会在它旁边的间隙里画一条线；设为 `"into"` 会在卡片外画一圈；正在拖动的那一项加 `data-lifted=""`。拖动结束后在网格上设置 `data-lifted="off"`，等指针再次移动时去掉，因为在那之前，浏览器会让拖动起点处的卡片一直保持按下的样子。
+`useDrag` 拖动的是卡片自己的画面，它会跟着指针走。这时该项带有 `data-lifted`，网格会把它原来的位置画成空的。
+
+`DragRoom` 让其他卡片让出位置；在某一项上设置 `data-drop="into"`，会在能收下它的卡片外画一圈。放下之前不会重新渲染。
 
 <ComponentPreview name="destination-grid-drag" />
 
@@ -89,17 +96,36 @@ DestinationGrid
 | `render` | `ReactElement` | - |
 | `className` | `string` | - |
 
-### DestinationGrid
-
-| 属性 | 类型 | 默认值 |
-| -------------- | --------------------------------- | ------- |
-| `data-lifted` | `"off"` | - |
-
 ### DestinationItem \{#destinationitem\}
 
 | 属性 | 类型 | 默认值 |
-| -------------- | --------------------------------- | ------- |
-| `data-drop` | `"before" \| "after" \| "into"` | - |
+| -------------- | ---------- | ------- |
+| `data-drop` | `"into"` | - |
 | `data-lifted` | `""` | - |
 
-`DestinationGrid`、`DestinationCardTitle`、`DestinationCardIcon` 和 `DestinationCardBadge` 也接受各自元素的属性。
+### useDrag \{#usedrag\}
+
+返回三样东西：`props` 放在所有可拖动内容外面的元素上；要让手指也能拖动时，`areaRef` 放在同一个元素上；`cancel()` 取消拖动。
+
+| 选项 | 类型 | 说明 |
+| ---------- | ----------------------------------------------- | ------------------------------ |
+| `sourceAt` | `(target) => { element, item, picture? } \| null` | 在 `target` 上按下会拖动什么。只画 `element` 的一部分时，用 `picture` 指定。 |
+| `onStart` | `(over) => void` | 卡片已拿起。`over` 里有来源、`x`、`y`，以及指针下的元素 `target`。 |
+| `onMove` | `(over) => void` | 指针移动了，或页面在指针下滚动了。 |
+| `onDrop` | `(over) => (() => element \| { into }) \| void` | 在这里改变顺序。它返回的函数决定画面滑向哪里：滑到某个元素，或滑进某个元素。不返回时滑回来源。 |
+| `onEnd` | `(source, dropped) => void` | 拖动结束，按 Escape 取消时也会调用。 |
+| `touch` | `boolean` | 手指按住卡片不动即可拿起。 |
+| `axis` | `"y"` | 画面只上下移动。 |
+
+### DragRoom \{#dragroom\}
+
+`new DragRoom(list, items, dragged)` 在拖动开始时测量各项的位置。
+
+| 成员 | 说明 |
+| -------------- | ------------------------------ |
+| `at(x, y)` | 该处显示的项：`{ element, index, across, down }`，后两个值在 0 到 1 之间。 |
+| `open(index)` | 在顺序中的这个位置让出空位。 |
+| `index` | 空位现在在哪里。`home` 是该项原来的位置。 |
+| `close(glide)` | 各项回到原位。放下后顺序已改变时传 `false`。 |
+
+`DestinationGrid`、`DestinationCardTitle`、`DestinationCardIcon`、`DestinationCardNote` 和 `DestinationCardBadge` 也接受各自元素的属性。

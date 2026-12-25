@@ -83,7 +83,7 @@ A password must be at least 8 characters. It is stored one way only: as an scryp
 
 ### Change your own password
 
-If you know the current password, use **Change password** in your user settings (see [Change your password](/settings#change-your-password)). The current password is verified first.
+If you know the current password, use **Change password** in **Settings › Account & users** (see [Change your password](/settings#change-your-password)). The current password is verified first.
 
 ### Set a password without an old one
 
@@ -91,7 +91,7 @@ A `setup` session (see [Claim a fresh server](#claim-a-fresh-server)) or the des
 
 ### Reset another user's password
 
-An admin sets a new initial password for another account with **Reset password** in user management (see [Reset a user's password](/settings#reset-a-users-password)). The user is asked to change it at the next sign-in, and every session that user holds is revoked. See [Revoke access](#revoke-access).
+An admin sets a new initial password for another account with **Reset password** under **Users** in **Settings › Account & users** (see [Reset a user's password](/settings#reset-a-users-password)). The user is asked to change it at the next sign-in, and every session that user holds is revoked. See [Revoke access](#revoke-access).
 
 ### Recover a lost admin password
 
@@ -117,7 +117,7 @@ When a CLI command runs against a server on this machine, it authenticates with 
 
 The local API token cannot change an agent's exposure: turning an agent's API on, keyless access, its approval mode, its keys and the server-wide Agent API switch take a person's sign-in, because every agent's commands carry that token. The server refuses the token on them with `403` `human_required`, and outside a Session the CLI then sends the request once more with your stored sign-in, if you have one; `penguin auth token`, below, gives the CLI that sign-in. This keeps an agent from exposing itself through the credential the harness hands it; it is not a boundary, since a process running as the data root's OS account can mint a session too. The sandbox is what bounds an agent.
 
-For the same reason the token can read the plugin settings (Settings → Plugins) but not save them or run their actions, so an agent cannot loosen its own sandbox or switch on a plugin's riskier powers. A plugin command can also ask to run for a person rather than for the administrator the token stands for: an agent's call then needs a Session, and runs as the signed-in person whose message that Session is working on right now. With no such run in progress — a schedule nobody signed for, the Agent API, company mode, a goal, or a run someone else steered — it is refused. A schedule's runs count as the person who saved it with their own sign-in, until an agent or anyone else changes its file. This narrows the token as well; it is not a boundary: an agent can name another Session of a Project it reaches and borrow the person whose run is in progress there. Real confinement waits for each Session to get a credential of its own.
+For the same reason the token can read the plugin settings (a plugin's **Options** on the **Plugins** page, and **Settings › Agent access**) but not save them or run their actions, so an agent cannot loosen its own sandbox or switch on a plugin's riskier powers. A plugin command can also ask to run for a person rather than for the administrator the token stands for: an agent's call then needs a Session, and runs as the signed-in person whose message that Session is working on right now. With no such run in progress — a schedule nobody signed for, the Agent API, company mode, a goal, or a run someone else steered — it is refused. A schedule's runs count as the person who saved it with their own sign-in, until an agent or anyone else changes its file. This narrows the token as well; it is not a boundary: an agent can name another Session of a Project it reaches and borrow the person whose run is in progress there. Real confinement waits for each Session to get a credential of its own.
 
 Penguin Remote may exchange that local ownership for a browser session by sending `POST /api/remote/session` with `Authorization: Bearer <local API token>`, `Content-Type: application/json`, and an empty JSON object. This is the only accepted credential: password, desktop, setup, and Remote cookies are refused even when they belong to the administrator. Refused cookie requests do not renew the session or set a Cookie.
 

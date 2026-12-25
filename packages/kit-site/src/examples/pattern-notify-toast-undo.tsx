@@ -41,7 +41,7 @@ export function PatternNotifyToastUndo() {
 
   return (
     <div className="flex w-full max-w-sm flex-col gap-3">
-      <ItemGroup ref={listRef} tabIndex={-1} aria-label="Chats" className="rounded-xl border outline-none">
+      <ItemGroup ref={listRef} tabIndex={-1} aria-label="Chats" className="outline-none">
         {sessions.map((s) => (
           <Item key={s.id} size="sm">
             <ItemContent>

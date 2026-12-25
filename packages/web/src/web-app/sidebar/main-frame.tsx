@@ -33,7 +33,7 @@ import {
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
-  cn,
+  SidebarOpenOnly,
 } from "@prismshadow/penguin-kit";
 import { SearchIcon, SquarePenIcon } from "kubai-icons-react/line";
 import {
@@ -52,7 +52,6 @@ import { ROW_MENU_MARK, RowContextMenu, pageMenu } from "../../components/ui/ses
 import { opensInOwnWindow } from "../../lib/account-menu";
 import { useSwapFade } from "../../lib/swap-fade";
 import { SidebarAccountFooter } from "./account-footer";
-import { OpenOnly, SIDEBAR_ROW, RowFill } from "./fold-row";
 
 /** The New chat page. */
 const DRAFT_PATH = `/chat/${DRAFT_SESSION_ID}`;
@@ -152,8 +151,9 @@ export function renderMainSidebarFrame(scope: MainSidebarView) {
   ) => {
     const button = (
       <SidebarMenuButton
+        icon={<ControlIcon icon={icon} />}
         size="compact"
-        className={cn(SIDEBAR_ROW, ROW_MENU_MARK)}
+        className={ROW_MENU_MARK}
         isActive={active}
         aria-current={active ? "page" : undefined}
         aria-haspopup={opensWindow ? "dialog" : undefined}
@@ -168,11 +168,7 @@ export function renderMainSidebarFrame(scope: MainSidebarView) {
         onClick={onClick}
       />
     );
-    const content = (
-      <RowFill icon={<ControlIcon icon={icon} />}>
-        <span>{label}</span>
-      </RowFill>
-    );
+    const content = <span>{label}</span>;
     return page === undefined ? (
       <SidebarMenuItem key={key}>{cloneElement(button, undefined, content)}</SidebarMenuItem>
     ) : (
@@ -265,9 +261,9 @@ export function renderMainSidebarFrame(scope: MainSidebarView) {
     return section.foldsInPlace === true ? (
       list
     ) : (
-      <OpenOnly key={id} data-list="">
+      <SidebarOpenOnly key={id} list>
         {list}
-      </OpenOnly>
+      </SidebarOpenOnly>
     );
   });
   const frame = (
@@ -286,7 +282,7 @@ export function renderMainSidebarFrame(scope: MainSidebarView) {
       {fixedNav}
       <div className="relative mt-1.5 flex min-h-0 flex-1 flex-col">
         <SidebarContent
-          data-fold-rows=""
+          keepRows
           data-find-region="sessions"
           className="main-lists relative overflow-x-clip px-2 pb-2"
         >

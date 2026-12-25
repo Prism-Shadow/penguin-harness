@@ -47,7 +47,7 @@ export function ItemAvatar() {
       <Item variant="outline">
         <ItemMedia>
           {/* One avatar on a phone, where the group's overlap would pull the text under it. */}
-          <AvatarGroup className="max-sm:space-x-0 *:data-[slot=avatar]:grayscale">
+          <AvatarGroup className="max-sm:space-x-0">
             <Avatar>
               <AvatarImage src={picture(leo.avatar)} alt={leo.name} />
               <AvatarFallback />

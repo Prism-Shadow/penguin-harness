@@ -3,7 +3,7 @@ title: 安装
 description: "在 React 应用中通过 Tailwind CSS v4 或预构建样式表接入组件库。"
 ---
 
-{/* en: sha256:dde1eee44b29 */}
+{/* en: sha256:3dd2cf397dc7 */}
 
 组件库以包的形式直接导入，不需要运行 CLI。环境要求：React 19 和能编译 `node_modules` 里 TypeScript 的打包工具（Vite 开箱即用）。
 
@@ -107,7 +107,7 @@ pnpm approve @prismshadow/penguin-kit
 
 组件使用当前主题包的颜色和用户选定的强调色、字体。使用 `--background`、`--primary` 等语义变量，需要单独调整某个部件时，选择文档标明的 `data-slot`。插件只从组件库的公共入口导入组件，避免直接依赖 Base UI 或组件库内部路径。
 
-Workbench 页面和运行时安装的插件暂时不能导入组件库。
+Workbench 页面可以直接导入组件库，不需要以上步骤：样式和 Provider 由服务器设置。运行时安装的插件暂时不能导入。
 
 ### 在祖先元素上加 `style-penguin` \{#put-style-penguin-on-an-ancestor\}
 

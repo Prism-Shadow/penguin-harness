@@ -74,14 +74,15 @@ export class StorageModule {
   @Use() private readonly traceStore!: TraceIndexStore;
   @Use() private readonly fileReveal!: FileReveal;
   @Bind("StorageModule.routes") routes!: Hono<AppEnv>;
-  /** Ends this generation's measurements when it is disposed. */
-  private readonly stopping = new AbortController();
 
   setup(ctx: ClassCtx) {
-    ctx.effect(() => this.stopping.abort());
+    // Ends this generation's measurements when it is disposed. It belongs to the setup, not to the
+    // object: the host sets the same object up again when a plugin is added or removed.
+    const stopping = new AbortController();
+    ctx.effect(() => stopping.abort());
     const layout = this.layout;
     const limiter = new FsLimiter(STORAGE_FS_SLOTS);
-    const signal = this.stopping.signal;
+    const signal = stopping.signal;
     const now = () => Date.now();
     const log = (line: string) => this.log.line(line);
     const access = this.access;

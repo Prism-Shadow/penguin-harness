@@ -5,6 +5,10 @@ import { FileCodeIcon, GlobeIcon, PanelBottomIcon, PlusIcon, TerminalIcon } from
 
 import {
   Button,
+  ChatHeader,
+  ChatHeaderActions,
+  ChatHeaderContent,
+  ChatHeaderTitle,
   Dock,
   DockActions,
   DockClose,
@@ -37,21 +41,25 @@ export default function DockDemo() {
   }
 
   return (
-    <div className="flex h-96 w-full max-w-3xl flex-col overflow-hidden rounded-xl border">
-      <div className="flex items-center justify-between border-b px-3 py-2">
-        <span className="text-sm font-medium">Fix flaky e2e in session list</span>
-        <Toggle
-          size="sm"
-          aria-label="Bottom panel"
-          pressed={open}
-          onPressedChange={(pressed) => {
-            if (pressed && tabs.length === 0) setTabs(initialTabs)
-            setOpen(pressed)
-          }}
-        >
-          <PanelBottomIcon />
-        </Toggle>
-      </div>
+    <>
+      <ChatHeader>
+        <ChatHeaderContent>
+          <ChatHeaderTitle>Fix flaky e2e in session list</ChatHeaderTitle>
+        </ChatHeaderContent>
+        <ChatHeaderActions>
+          <Toggle
+            size="sm"
+            aria-label="Bottom panel"
+            pressed={open}
+            onPressedChange={(pressed) => {
+              if (pressed && tabs.length === 0) setTabs(initialTabs)
+              setOpen(pressed)
+            }}
+          >
+            <PanelBottomIcon />
+          </Toggle>
+        </ChatHeaderActions>
+      </ChatHeader>
       <div className="text-muted-foreground flex-1 p-4 text-sm">
         The agent edited 3 files and is waiting for you to approve a push.
       </div>
@@ -83,6 +91,6 @@ export default function DockDemo() {
           The dev server is running on port 5173.
         </DockContent>
       </Dock>
-    </div>
+    </>
   )
 }

@@ -336,6 +336,21 @@
     pointer-events: none;
   }
 
+  .pk-app-icon-owned {
+    position: relative;
+    display: flex;
+    width: fit-content;
+  }
+
+  .pk-app-icon-owner {
+    position: absolute;
+    inset: auto --spacing(-1) --spacing(-1) auto;
+    display: flex;
+    border-radius: var(--radius-md);
+    box-shadow: 0 0 0 2px var(--tile);
+    pointer-events: none;
+  }
+
   /* A third party's mark, white over its tile, at its own size where a row sizes the icons in it. */
   .pk-app-icon > :not(img) {
     position: relative;
@@ -343,11 +358,65 @@
     height: 58% !important;
   }
 
+  /* MARK: Drag (lib/drag.ts). The layer covers the page, so nothing under it answers the pointer. */
+  .pk-drag-layer {
+    position: fixed;
+    inset: 0;
+    z-index: var(--layer-drag-preview, 140);
+    cursor: grabbing;
+    touch-action: none;
+    user-select: none;
+
+    &[data-settling] {
+      pointer-events: none;
+    }
+  }
+
+  /* Its ground lies under one that lets the page through, or that the thing has only under the
+     pointer: over other things nothing is see-through. */
+  .pk-drag-picture {
+    position: absolute;
+    background: var(--popover);
+    display: grid;
+    grid-template: 100% / 100%;
+    list-style: none;
+    scale: 1.03;
+    will-change: translate, scale;
+    transition: scale var(--duration-spring-spatial-fast) var(--ease-spring-spatial-fast);
+
+    @starting-style {
+      scale: 1;
+    }
+
+    &::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      box-shadow: 0 18px 48px -12px var(--shadow-key), 0 0 0 1px var(--edge-soft);
+      transition: opacity var(--duration-spring-effects-default) var(--ease-spring-effects-default);
+
+      @starting-style {
+        opacity: 0;
+      }
+    }
+
+    & > * {
+      position: relative;
+      margin: 0;
+    }
+  }
+
+  .pk-drag-layer[data-settling] > .pk-drag-picture::before {
+    opacity: 0;
+  }
+
   /* MARK: Destination Grid (destination-grid.tsx): two columns at least, more from 10rem each. */
   .pk-destination-grid {
     display: grid;
     gap: --spacing(3);
     grid-template-columns: repeat(auto-fill, minmax(min(10rem, 50% - --spacing(1.5)), 1fr));
+    grid-auto-rows: 1fr;
   }
 
   /* A grid of one cell, so its card stretches to the row's height (the tallest card's). The cell
@@ -359,38 +428,28 @@
     min-width: 0;
   }
 
-  .pk-destination-item[data-lifted=""] {
-    opacity: 0.4;
-  }
+  /* The place a dragged card left, and the one it would take: quiet, with nothing in it. */
+  .pk-destination-item[data-lifted] {
+    border-radius: var(--radius-3xl);
+    background: oklch(from var(--foreground) l c h / 0.035);
 
-  /* A drag's landing line, in the middle of the gap beside the item. */
-  .pk-destination-item:is([data-drop=before], [data-drop=after])::before {
-    content: "";
-    position: absolute;
-    inset-block: --spacing(4);
-    inset-inline-start: --spacing(-1.75);
-    width: 2px;
-    background: var(--primary);
-  }
-
-  .pk-destination-item[data-drop=after]::before {
-    inset-inline: auto --spacing(-1.75);
+    & > .pk-destination-card {
+      opacity: 0;
+    }
   }
 
   /* The brightest surface there is (`--tile`), a hairline and a wide, faint shadow: the card lies on
-     the page. It stretches to its row (its item is a one-cell grid) and keeps two lines for its name,
-     so every icon in a grid sits on one line; 3:2 is its least height, and a narrow card grows to its
-     content. The name and the badge share the first row, so a name never runs under a badge, whatever
+     the page. It is as high as its name and its icon, and every card of a grid as the highest one
+     (its item is a one-cell grid in rows of one height), so the icons of a row sit on one line. The name and the badge share the first row, so a name never runs under a badge, whatever
      its width. The clear outline is its edge in forced colours, where no shadow is drawn. */
   .pk-destination-card {
     position: relative;
     isolation: isolate;
     display: grid;
     grid-template: auto 1fr / minmax(0, 1fr) auto;
-    row-gap: --spacing(3);
+    row-gap: --spacing(4);
     width: 100%;
     align-self: stretch;
-    aspect-ratio: 3 / 2;
     padding: --spacing(4);
     overflow: clip;
     border-radius: var(--radius-3xl);
@@ -401,7 +460,7 @@
     transition: scale var(--duration-press) var(--ease-out);
   }
 
-  :not([data-lifted], [data-lifted] > *) > .pk-destination-card:active:not(:focus-visible) {
+  .pk-destination-card:active:not(:focus-visible) {
     background: oklch(from var(--tile) calc(l - 0.04) c h);
     scale: 0.98;
   }
@@ -418,7 +477,6 @@
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
     overflow: hidden;
-    min-height: 2lh;
     font-size: var(--text-base);
     line-height: var(--leading-snug);
     font-weight: var(--font-weight-medium);
@@ -429,6 +487,7 @@
   .pk-destination-card-icon {
     z-index: -1;
     display: flex;
+    gap: --spacing(1);
     grid-area: 2 / 1;
     align-self: end;
     transform-origin: 0 100%;
@@ -451,8 +510,7 @@
     transition: opacity var(--duration-spring-effects-default) var(--ease-spring-effects-default);
   }
 
-  .pk-destination-card:is([data-popup-open], :focus-visible),
-  :not([data-lifted], [data-lifted] > *) > .pk-destination-card:is(:hover, :active) {
+  .pk-destination-card:is([data-popup-open], :focus-visible, :hover, :active) {
     & .pk-app-icon::before {
       opacity: 1;
     }
@@ -463,12 +521,42 @@
   }
 
   /* On the name's first line. */
+  .pk-destination-card-skeleton {
+    border-radius: var(--radius-lg);
+    background: color-mix(in oklab, var(--foreground) 7%, transparent);
+
+    .pk-destination-card-title > & {
+      width: 66%;
+      height: --spacing(4);
+      margin-block: calc((1lh - --spacing(4)) / 2);
+    }
+  }
+
+  /* Over the icon's row, from its other end; it is cut before it reaches the icon. */
+  .pk-destination-card-note {
+    grid-area: 2 / 1 / auto / -1;
+    align-self: end;
+    justify-self: end;
+    max-width: calc(100% - --spacing(9));
+    overflow: hidden;
+    font-size: var(--text-xs);
+    line-height: var(--leading-snug);
+    color: var(--muted-foreground);
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
   .pk-destination-card-badge {
     display: flex;
     grid-area: 1 / 2;
     align-items: center;
     height: calc(var(--text-base) * var(--leading-snug));
     margin-inline-start: --spacing(1);
+
+    & svg {
+      width: --spacing(4);
+      height: --spacing(4);
+    }
   }
 
   /* MARK: Badge */
@@ -528,8 +616,9 @@
 
   .pk-breadcrumb-link {
     /* The ring sits on a 4px pad (cancelled by a negative margin, so the trail does not move)
-       instead of an offset: on bare text an offset ring paints over the neighbouring glyphs. */
-    @apply hover:text-foreground -mx-1 rounded-sm px-1 outline-none focus-visible:ring-2 focus-visible:ring-ring;
+       instead of an offset: on bare text an offset ring paints over the neighbouring glyphs. The
+       2px over and under the line make the link 24px tall to the pointer. */
+    @apply hover:text-foreground -mx-1 -my-0.5 rounded-sm px-1 py-0.5 outline-none focus-visible:ring-2 focus-visible:ring-ring;
   }
 
   .pk-breadcrumb-page {
@@ -1623,7 +1712,7 @@
   /* MARK: Item */
   /* A link row changes fill, not elevation (Fluent): the hover wash, the pressed wash under it. */
   .pk-item {
-    @apply [a]:hover:bg-accent [a]:active:bg-accent-pressed rounded-lg border text-sm;
+    @apply [a]:hover:bg-accent [a]:active:bg-accent-pressed [button]:hover:bg-accent [button]:active:bg-accent-pressed rounded-lg border text-sm;
   }
 
   /* MARK: Glide Highlight */
@@ -1846,6 +1935,24 @@
       margin-inline-start: calc(var(--spacing) * 11);
       max-width: calc(100% - var(--spacing) * 11);
     }
+  }
+
+  /* A Table is a group's one child: its columns stand on the lines the rows of a group keep, and its
+     rows are of one height, whatever stands in them. */
+  .pk-inset-group-content :is(.pk-table-head, .pk-table-cell) {
+    padding-block: var(--spacing);
+  }
+
+  .pk-inset-group-content .pk-table-cell {
+    height: calc(var(--spacing) * 10);
+  }
+
+  .pk-inset-group-content :is(.pk-table-head, .pk-table-cell):first-child {
+    padding-inline-start: calc(var(--spacing) * 4);
+  }
+
+  .pk-inset-group-content :is(.pk-table-head, .pk-table-cell):last-child {
+    padding-inline-end: calc(var(--spacing) * 4);
   }
 
   /* MARK: Kbd */
@@ -2158,6 +2265,14 @@
     @apply text-muted-foreground ml-auto text-sm;
   }
 
+  /* MARK: List Detail */
+  @container list-detail (width >= 48rem) {
+    .pk-list-detail-list {
+      /* The window less a page's header and its edges. */
+      max-height: calc(100dvh - --spacing(24));
+    }
+  }
+
   /* MARK: Loading Dots */
   .pk-loading-dots {
     @apply h-[1em] gap-[0.2em];
@@ -2398,6 +2513,11 @@
   }
 
   /* MARK: Sidebar */
+  /* A panel's drawing has its column at the start, whichever set it comes from. */
+  .pk-sidebar-trigger > svg {
+    @apply rtl:-scale-x-100;
+  }
+
   /* Collapsing to icons animates the gap's and the container's width (the page beside the
      sidebar has to move), on the default spatial spring; offcanvas slides the container with
      translate on the same spring. The inner clips, and its sections keep their expanded width, so
@@ -2512,7 +2632,7 @@
     /* One fill, three strengths: the current row is --sidebar-accent, darker than the ground in light
        and lighter in dark, pressed 75% of it and hover half. See-through, so they read on every pack
        and on the window material (DESIGN.md §Focus and state). */
-    @apply relative ring-sidebar-ring not-data-active:hover:bg-sidebar-accent/50 hover:text-sidebar-accent-foreground active:bg-sidebar-accent/75 active:text-sidebar-accent-foreground data-active:bg-sidebar-accent data-active:text-sidebar-accent-foreground gap-2 rounded-md p-2 text-left text-sm group-data-[has-action]/menu-item:pr-8 pointer-coarse:group-data-[has-action]/menu-item:pr-10 group-data-[has-badge]/menu-item:pr-[max(--spacing(8),calc(var(--sidebar-menu-badge-width,0px)+--spacing(2)))] sidebar-icon:size-8! sidebar-icon:p-2! focus-visible:ring-2;
+    @apply relative ring-sidebar-ring not-data-active:hover:bg-sidebar-accent/50 hover:text-sidebar-accent-foreground active:bg-sidebar-accent/75 active:text-sidebar-accent-foreground data-active:bg-sidebar-accent data-active:text-sidebar-accent-foreground data-popup-open:bg-sidebar-accent data-popup-open:text-sidebar-accent-foreground gap-2 rounded-md p-2 text-left text-sm group-data-[has-action]/menu-item:pr-8 pointer-coarse:group-data-[has-action]/menu-item:pr-10 group-data-[has-badge]/menu-item:pr-[max(--spacing(8),calc(var(--sidebar-menu-badge-width,0px)+--spacing(2)))] sidebar-icon:size-8! sidebar-icon:p-2! focus-visible:ring-2;
   }
 
   .pk-sidebar-menu-button-variant-outline {
@@ -2794,6 +2914,15 @@
     @apply p-2 align-middle whitespace-nowrap [&:has([role=checkbox])]:pr-0;
   }
 
+  /* A row that opens something: its button covers it, and shows its focus round the whole row. */
+  .pk-table-row:has(.pk-table-row-button) {
+    @apply relative;
+  }
+
+  .pk-table-row-button:focus-visible::after {
+    @apply rounded-md ring-2 ring-ring ring-inset;
+  }
+
   .pk-table-caption {
     @apply text-muted-foreground mt-4 text-sm;
   }
@@ -3008,6 +3137,11 @@
 
   .pk-bubble-variant-muted {
     @apply *:data-[slot=bubble-content]:bg-muted [&>[data-slot=bubble-content]:is(button,a):hover]:bg-[color-mix(in_oklab,var(--muted),var(--foreground)_5%)];
+  }
+
+  /* A chip of code is muted everywhere else; on a muted bubble only its padding would show. */
+  .pk-bubble-variant-muted :not(pre) > code:not([data-slot]) {
+    @apply bg-foreground/10;
   }
 
   .pk-bubble-variant-tinted {
@@ -3958,6 +4092,10 @@
 
   .pk-link-variant-standalone {
     @apply gap-1 hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background;
+  }
+
+  .pk-link-tone-destructive {
+    @apply text-destructive decoration-destructive/40 hover:decoration-destructive;
   }
 
   .pk-link-external-icon {
@@ -5048,7 +5186,7 @@
   /* A bar like shadcn's site header (dashboard-01), on the canvas with a hairline under it; the
      title is a component heading, 500. The height is fixed, never derived from padding. */
   .pk-chat-header {
-    @apply h-(--pane-header-height) min-h-(--pane-header-height) gap-2 border-b bg-background px-4 py-0;
+    @apply @container/chat-header h-(--pane-header-height) min-h-(--pane-header-height) gap-2 border-b bg-background px-4 py-0;
   }
 
   .pk-chat-header-content {
@@ -5065,6 +5203,95 @@
 
   .pk-chat-header-actions {
     @apply gap-1;
+  }
+
+  /* An open find bar (`data-find-open` on the header) moves nothing in it: the first line keeps the
+     header's height. A host whose first line has something of its own before the title starts the
+     second at the page's edge with `--trigger-room`, and gives it air above with `--find-room`. */
+  .pk-chat-header-find {
+    @apply hidden min-w-0;
+  }
+
+  .pk-chat-header[data-find-open] {
+    @apply relative h-auto flex-wrap gap-y-0;
+    z-index: var(--layer-handle, 10);
+
+    .pk-chat-header-content {
+      min-height: calc(var(--pane-header-height) - var(--bar-rule, 1px));
+    }
+
+    /* It asks for three lines' width and gets one: no line has room for it beside the title. */
+    .pk-chat-header-find {
+      @apply order-1 flex pb-2;
+      flex: 0 1 300%;
+      margin-inline-start: calc(-1 * var(--trigger-room, 0px));
+      padding-top: var(--find-room, 0px);
+    }
+  }
+
+  @container chat-header (width >= 48rem) {
+    .pk-chat-header[data-find-open] .pk-chat-header-find {
+      @apply order-none ms-0 flex-1 py-0;
+    }
+  }
+
+  /* Beside a folded sidebar the title has room enough and stays. */
+  @container chat-header (48rem <= width < 56rem) {
+    .pk-chat-header[data-find-open]:not([data-page-beside="window"] *) .pk-chat-header-content {
+      display: contents !important;
+
+      > :is(h1, h2) {
+        @apply sr-only;
+      }
+    }
+  }
+
+  @container chat-header (width >= 56rem) {
+    .pk-chat-header[data-find-open] .pk-chat-header-find {
+      @apply max-w-136 min-w-104 flex-[1.5] pointer-coarse:min-w-112;
+    }
+  }
+
+  .pk-chat-header-stats {
+    @apply relative px-1.5 text-muted-foreground aria-expanded:bg-accent;
+  }
+
+  .pk-chat-header-stats-row {
+    @apply flex gap-3 px-0.5 text-xs motion-fit;
+  }
+
+  /* The figures and the icon take turns by the header's width: the one leaving is lifted out and
+     fades out over the one coming in, both icons in one cell. While a sidebar folds
+     (`data-page-folding`) the one leaving is carried from where it stood, so the one coming in
+     waits until it has faded. */
+  .pk-chat-header-stats-icon {
+    @apply flex motion-fit;
+  }
+
+  @container chat-header (width < 36rem) {
+    /* A square: what fades out over the icon is clipped to the icon's box. */
+    .pk-chat-header-stats {
+      overflow: clip;
+      overflow-clip-margin: content-box;
+    }
+
+    .pk-chat-header-stats-row {
+      @apply absolute start-1 hidden opacity-0;
+    }
+
+    [data-page-folding] .pk-chat-header-stats-icon {
+      transition-delay: var(--duration-spring-effects-fast), calc(0 * var(--duration-spring-effects-fast));
+    }
+  }
+
+  @container chat-header (width >= 36rem) {
+    .pk-chat-header-stats-icon {
+      @apply absolute start-2 hidden opacity-0;
+    }
+
+    [data-page-folding] .pk-chat-header-stats-row {
+      transition-delay: var(--duration-spring-effects-fast), calc(0 * var(--duration-spring-effects-fast));
+    }
   }
 }
 
@@ -5218,7 +5445,7 @@
     @apply border-t;
   }
 
-  .pk-app-shell[data-has-title-bar] > .pk-app-shell-body > [data-slot="sidebar"]:is([data-variant="inset"], [data-variant="floating"]) ~ [data-slot="sidebar-inset"] {
+  .pk-app-shell[data-has-title-bar] > .pk-app-shell-body > [data-slot="sidebar"]:is([data-variant="inset"], [data-variant="floating"]) ~ .pk-sidebar-inset {
     @apply border-t-0;
   }
 
@@ -5239,7 +5466,7 @@
     @apply bg-background md:m-2 md:rounded-xl md:border-t-0 md:shadow-sheet md:ring-1 md:ring-edge-soft;
   }
 
-  .pk-app-shell[data-variant="sheet"] > .pk-app-shell-body > [data-slot="sidebar"] ~ [data-slot="sidebar-inset"] {
+  .pk-app-shell[data-variant="sheet"] > .pk-app-shell-body > [data-slot="sidebar"] ~ .pk-sidebar-inset {
     @apply md:ms-0;
   }
 
@@ -5305,6 +5532,60 @@
     & .pk-sidebar-resize-handle::after {
       @apply bg-ring;
     }
+  }
+
+  /* MARK: SidebarColumn */
+  /* What only the open sidebar shows is laid out at its open width, so nothing in it wraps anew; the
+     sidebar's edge passes over it. What only the folded one shows lies over that place. */
+  [data-slot="sidebar-column"] {
+    /* As long as a row is in the open sidebar: what it holds is laid out at that length. */
+    --sidebar-row-width: calc(var(--sidebar-width) - var(--spacing) * 4);
+
+    & [data-only="open"],
+    & [data-keep-rows] {
+      width: var(--sidebar-width);
+    }
+
+    & [data-keep-rows] [data-only="open"] {
+      width: auto;
+    }
+
+    /* A long list has no such rows, and there can be thousands of elements: the length stops here,
+       or the start and the end of a drag of the edge would restyle them all. */
+    & [data-list] {
+      --sidebar-row-width: 0px;
+    }
+
+    &[data-fold="open"] [data-only="rail"],
+    &[data-fold="folded"] [data-only="open"] {
+      opacity: 0;
+    }
+
+    /* It lies over the lists until the fold is over: the rows seen there take the press. */
+    &[data-fold="open"] [data-only="rail"] {
+      pointer-events: none;
+    }
+
+    &[data-fold="open"]:not([data-folding]) [data-only="rail"],
+    &[data-fold="folded"]:not([data-folding]) [data-only="open"]:not([data-list]) {
+      visibility: hidden;
+    }
+
+    /* `visibility` is inherited: turning it restyles every element of the list. Skipping them hides
+       them as well, from the keyboard and from a screen reader too, and touches the one box. It
+       keeps their scroll. */
+    &[data-fold="folded"]:not([data-folding]) [data-list] {
+      content-visibility: hidden;
+    }
+  }
+
+  [data-slot="sidebar-wrapper"][data-resizing] [data-slot="sidebar-column"] {
+    --sidebar-row-width: 0px;
+  }
+
+  /* On a phone the sidebar is a sheet, which is never folded. */
+  [data-only="rail"]:not([data-slot="sidebar-column"] *) {
+    display: none;
   }
 
   /* MARK: Dock */
@@ -5995,6 +6276,10 @@
     @apply text-3xl leading-9 @max-[12.5rem]/stat:text-2xl @max-[12.5rem]/stat:leading-8 @max-[9rem]/stat:text-xl;
   }
 
+  .pk-stat-size-lg .pk-stat-value {
+    @apply gap-x-3 text-4xl leading-10 @max-3xs/stat:text-3xl;
+  }
+
   .pk-stat-unit {
     @apply text-muted-foreground font-sans text-sm font-normal;
   }
@@ -6300,7 +6585,7 @@
 
   /* MARK: Image */
   .pk-image {
-    @apply rounded-lg;
+    @apply rounded-lg object-cover;
   }
 
   .pk-image-variant-default {
@@ -6311,8 +6596,9 @@
     @apply bg-muted border;
   }
 
+  /* The fit is said on the frame: `object-contain` there shows the picture whole. */
   .pk-image-img {
-    @apply object-cover;
+    object-fit: inherit;
   }
 
   .pk-image[data-state='loading'] {

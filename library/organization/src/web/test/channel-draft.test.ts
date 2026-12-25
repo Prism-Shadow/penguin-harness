@@ -37,7 +37,7 @@ describe("channel drafts", () => {
     const storage = memStorage();
     const key = channelDraftKey("alice", "p1", "acme", "dev");
     expect(loadChannelDraft(key, storage)).toBe("");
-    storeChannelDraft(key, "@ceo 先看一下\nsecond line", storage);
+    storeChannelDraft(key, { text: "@ceo 先看一下\nsecond line" }, storage);
     expect(loadChannelDraft(key, storage)).toBe("@ceo 先看一下\nsecond line");
     expect(loadChannelDraft(channelDraftKey("alice", "p1", "acme", "ops"), storage)).toBe("");
   });
@@ -45,8 +45,8 @@ describe("channel drafts", () => {
   it("deletes the key when the box is emptied, rather than storing an empty draft", () => {
     const storage = memStorage();
     const key = channelDraftKey("alice", "p1", "acme", "dev");
-    storeChannelDraft(key, "half a sentence", storage);
-    storeChannelDraft(key, "", storage);
+    storeChannelDraft(key, { text: "half a sentence" }, storage);
+    storeChannelDraft(key, { text: "" }, storage);
     expect(storage.map.size).toBe(0);
   });
 

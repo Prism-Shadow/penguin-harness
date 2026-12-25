@@ -53,9 +53,10 @@ import {
   Spinner,
   Switch,
   Textarea,
+  useFormDraft,
 } from "@prismshadow/penguin-kit";
 import { TriangleAlertIcon } from "lucide-react";
-import { toastSuccess, useFormDraft } from "@prismshadow/penguin-ui";
+import { toastSuccess } from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
 import { S, useProject, useAgentLocation, toastApiError } from "@prismshadow/penguin-web/internal";
 import { Tip } from "./kit-parts";
@@ -236,10 +237,10 @@ export function PromptActions({
 }) {
   return (
     <div className="flex flex-wrap justify-end gap-2">
-      <Button variant="outline" disabled={!dirty || saving} onClick={onReset}>
+      <Button variant="outline" unchanged={!dirty} disabled={saving} onClick={onReset}>
         {S.common.reset}
       </Button>
-      <Button disabled={saveDisabled || !dirty || saving} onClick={onSave}>
+      <Button unchanged={!dirty} disabled={saveDisabled || saving} onClick={onSave}>
         {saving && <Spinner />}
         {S.common.save}
       </Button>
@@ -415,15 +416,17 @@ export function usePromptInjection({
     if (!projectId || !prompt.dirty || saving) return;
     setSaving(true);
     try {
-      const res = await api.putAgentConfig(
-        projectId,
-        agentId,
-        featurePatch({ prompt: prompt.draft }),
-        machineId,
-      );
-      applyConfig(res.config);
-      const dto = res.config[feature];
-      prompt.adopt("prompt" in dto ? dto.prompt : "");
+      await prompt.save(async (draft) => {
+        const res = await api.putAgentConfig(
+          projectId,
+          agentId,
+          featurePatch({ prompt: draft }),
+          machineId,
+        );
+        applyConfig(res.config);
+        const dto = res.config[feature];
+        return "prompt" in dto ? dto.prompt : "";
+      });
       toastSuccess(S.agent.savedTakesEffect);
       onConfigChanged?.();
     } catch (e) {

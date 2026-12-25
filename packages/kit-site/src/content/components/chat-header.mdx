@@ -7,7 +7,7 @@ component: true
 ---
 
 <ComponentPreview
-  name="chat-header-demo"
+  name="chat-header-demo" frame="strip"
   previewClassName="h-auto"
 />
 
@@ -53,8 +53,21 @@ ChatHeader
 ├── ChatHeaderContent
 │   ├── ChatHeaderTitle
 │   └── ChatHeaderDescription
+├── ChatHeaderFind
 └── ChatHeaderActions
+    └── ChatHeaderStats
+        └── (IconText)
 ```
+
+## Figures
+
+`ChatHeaderStats` is one button for the conversation's figures, to open their details in a popover. In a header narrower than 36rem it becomes one icon. Each figure is an [Icon Text](/docs/components/icon-text) with a `label`.
+
+<ComponentPreview name="chat-header-stats" />
+
+## Find Bar
+
+Put `ChatHeaderFind` between the title and the actions, and an open [Find Bar](/docs/components/find-bar) in it. While `data-find-open` is on the `ChatHeader` it stands under the title in a narrow header, in the title's place from 48rem, and beside the title from 56rem.
 
 ## API Reference
 
@@ -71,3 +84,16 @@ An `h2` on one line.
 ### ChatHeaderContent, ChatHeaderDescription, ChatHeaderActions
 
 `ChatHeaderContent` stacks the title and description. `ChatHeaderDescription` is the line under the title. `ChatHeaderActions` holds the buttons at the end.
+
+### ChatHeaderStats
+
+A ghost `Button` with the button's props.
+
+| Prop    | Type              | Default        | Description                                                |
+| ------- | ----------------- | -------------- | ---------------------------------------------------------- |
+| `label` | `string`          | -              | What the button opens, such as "Session details".          |
+| `icon`  | `React.ReactNode` | `<InfoIcon />` | Stands for the figures in a narrow header.                 |
+
+### ChatHeaderFind
+
+The place of an open find bar. It takes no room while `data-find-open` is off.

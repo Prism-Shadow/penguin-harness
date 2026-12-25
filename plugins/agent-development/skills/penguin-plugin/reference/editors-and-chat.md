@@ -27,7 +27,7 @@ skills: multimodal-tools
 [/use_skills]
 ```
 
-Track the turn through [AMSP](../SKILL.md#follow-the-agent-live-amsp). Confirm the result with
+Track the turn through [AMSP](follow-the-agent.md). Confirm the result with
 `host.sessionResult` and load the actual output before showing success. For a revision,
 send the current item and selection with the follow-up in the same Session. Preserve
 manual edits when refreshing the result.
@@ -48,7 +48,7 @@ Give each conversation its own Session, drafts, attachments and busy state. Rout
 
 Switching conversations must preserve the running turn and its latest progress. Keep its live reader within the connection limit or poll in the background and reconnect when the user returns. On reload, check every pending job by its saved ID without resending the message.
 
-Keep the Session ID with the document or conversation. Reopen the same Session for follow-ups and history. Use the Project's available chat models and the shared `ModelSelect` from `@prismshadow/penguin-ui`, paired with the host's picker when available. Show the current model, starting with the Session's effective default. Carry the pair `{ provider, modelId }` through the selection. Model IDs can repeat across providers. Read choices through the signed-in host and keep credentials on the server.
+Keep the Session ID with the document or conversation. Reopen the same Session for follow-ups and history. Use the Project's available chat models and the kit's `ModelSelector` ([kit/model-selector.md](../kit/model-selector.md)), paired with the host's picker when available. Show the current model, starting with the Session's effective default. Carry the pair `{ provider, modelId }` through the selection. Model IDs can repeat across providers. Read choices through the signed-in host and keep credentials on the server.
 
 Apply a choice to this Session. On a running Session, keep the draft and tell the user when switching is available. For an existing Session the page SDK can call `transport.post("/sessions/" + encodeURIComponent(sessionId) + "/switch-model", { provider, modelId })`. A `202` starts the switch. Wait for the Session to become idle and check its actual provider and model before sending the next turn. On refusal or interruption, show the reason and keep the previous selection. A choice in one document leaves another document's Session and the Project default intact.
 
@@ -58,7 +58,7 @@ Agent works, update one compact line below the request with the current step, su
 Keep tool details collapsed and omit reasoning events, subagent transcripts and raw
 tool output. Leave approvals and recoverable errors visible and actionable.
 
-Use the [AMSP example](../SKILL.md#follow-the-agent-live-amsp) to follow the turn.
+Use the [AMSP example](follow-the-agent.md) to follow the turn.
 When the Agent produces a file or figure, keep incomplete source out of the message.
 Confirm the result, replace the live reply in place and collapse the activity row.
 Rebuild the answer and final status from the Session on reopen.

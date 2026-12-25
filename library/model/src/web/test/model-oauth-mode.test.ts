@@ -144,8 +144,8 @@ const mountPage = () =>
 async function openConnectDialog(opened: Parameters<typeof modelsServer>[0]) {
   const server = modelsServer(opened);
   await mountPage();
-  await waitFor(() => hasButton(en.models.oauthKey));
-  await click(button(en.models.oauthKey));
+  await waitFor(() => hasButton(en.models.signInAction));
+  await click(button(en.models.signInAction));
   await waitFor(() => server.starts.length > 0);
   return server;
 }
@@ -196,9 +196,9 @@ describe("the key-authorization dialog's starts", () => {
   it("takes only the last of three slow ones, though the first asked for the same", async () => {
     const server = modelsServer((asked) => asked ?? "callback");
     await mountPage();
-    await waitFor(() => hasButton(en.models.oauthKey));
+    await waitFor(() => hasButton(en.models.signInAction));
     const answers = server.holdStarts();
-    await click(button(en.models.oauthKey));
+    await click(button(en.models.signInAction));
     await waitFor(() => answers.length === 1);
     await click(button(en.models.oauthManualSwitch));
     await waitFor(() => answers.length === 2);
@@ -246,8 +246,8 @@ describe("the key-authorization dialog on a page that is left and comes back", (
   it("keeps its flow and the code typed", async () => {
     const server = modelsServer(() => "manual");
     const { rerender } = await mount(at("visible"));
-    await waitFor(() => hasButton(en.models.oauthKey));
-    await click(button(en.models.oauthKey));
+    await waitFor(() => hasButton(en.models.signInAction));
+    await click(button(en.models.signInAction));
     await waitFor(() => hasButton(en.models.oauthSubmitCode));
     await type(field(en.models.oauthCodeLabel), "one-time-code");
 
@@ -262,9 +262,9 @@ describe("the key-authorization dialog on a page that is left and comes back", (
   it("takes the flow the server opened meanwhile", async () => {
     const server = modelsServer((asked) => asked ?? "callback");
     const { rerender } = await mount(at("visible"));
-    await waitFor(() => hasButton(en.models.oauthKey));
+    await waitFor(() => hasButton(en.models.signInAction));
     const answers = server.holdStarts();
-    await click(button(en.models.oauthKey));
+    await click(button(en.models.signInAction));
     await waitFor(() => server.starts.length === 1);
 
     await rerender(at("hidden"));

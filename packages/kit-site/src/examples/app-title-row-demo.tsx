@@ -1,0 +1,35 @@
+"use client"
+
+import * as React from "react"
+
+import { AppTitleRow, toast } from "@prismshadow/penguin-kit"
+
+export function AppTitleRowDemo() {
+  const [panel, setPanel] = React.useState(true)
+  return (
+    <AppTitleRow
+      title="Session list plan"
+      status="Saved"
+      back={{ id: "all", label: "All documents", onPress: () => toast("All documents") }}
+      buttons={[
+        {
+          id: "file",
+          label: "File",
+          menu: [
+            [{ id: "save", label: "Save", shortcut: "⌘S", onPress: () => toast.success("Saved") }],
+            [{ id: "history", label: "Version history", onPress: () => toast("Version history") }],
+          ],
+        },
+        {
+          id: "chat",
+          label: "AI chat",
+          icon: "panel",
+          pressed: panel,
+          hint: panel ? "Hide the AI chat" : "Show the AI chat",
+          onPress: () => setPanel(!panel),
+        },
+        { id: "present", label: "Present", icon: "play", primary: true, onPress: () => toast("Present") },
+      ]}
+    />
+  )
+}

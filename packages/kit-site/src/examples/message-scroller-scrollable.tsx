@@ -3,11 +3,9 @@
 import {
   Bubble,
   BubbleContent,
-  Card,
-  CardContent,
-  CardFooter,
-  CardHeader,
-  CardTitle,
+  ChatHeader,
+  ChatHeaderContent,
+  ChatHeaderTitle,
   Markdown,
   Message,
   MessageContent,
@@ -51,32 +49,32 @@ const messages: ChatMessage[] = tables.flatMap((table, index) => [
 
 export function MessageScrollerScrollable() {
   return (
-    <div className="mx-auto flex w-full max-w-sm flex-col gap-4">
-      <Card className="h-140 w-full gap-0 overflow-hidden rounded-3xl shadow-sm ring-foreground/5 [--card-spacing:--spacing(5)]">
-        <CardHeader className="gap-1 border-b">
-          <CardTitle>Position</CardTitle>
-        </CardHeader>
-        <MessageScrollerProvider defaultScrollPosition="start">
-          <CardContent className="min-h-0 flex-1 overflow-hidden p-0">
-            <MessageScroller>
-              <MessageScrollerViewport aria-label="Messages, scrollable example">
-                <MessageScrollerContent className="gap-4 p-(--card-spacing)">
-                  {messages.map((message) => (
-                    <ChatRow
-                      key={message.id}
-                      message={message}
-                      scrollAnchor={message.role === "user"}
-                    />
-                  ))}
-                </MessageScrollerContent>
-              </MessageScrollerViewport>
-              <MessageScrollerButton />
-            </MessageScroller>
-          </CardContent>
-          <ScrollStateFooter />
-        </MessageScrollerProvider>
-      </Card>
-    </div>
+    <>
+      <ChatHeader>
+        <ChatHeaderContent>
+          <ChatHeaderTitle>Position</ChatHeaderTitle>
+        </ChatHeaderContent>
+      </ChatHeader>
+      <MessageScrollerProvider defaultScrollPosition="start">
+        <div className="min-h-0 flex-1">
+          <MessageScroller>
+            <MessageScrollerViewport aria-label="Messages, scrollable example">
+              <MessageScrollerContent className="gap-4 p-4">
+                {messages.map((message) => (
+                  <ChatRow
+                    key={message.id}
+                    message={message}
+                    scrollAnchor={message.role === "user"}
+                  />
+                ))}
+              </MessageScrollerContent>
+            </MessageScrollerViewport>
+            <MessageScrollerButton />
+          </MessageScroller>
+        </div>
+        <ScrollStateFooter />
+      </MessageScrollerProvider>
+    </>
   )
 }
 
@@ -84,9 +82,9 @@ function ScrollStateFooter() {
   const { start, end } = useMessageScrollerScrollable()
 
   return (
-    <CardFooter className="justify-center border-t text-center text-sm text-muted-foreground">
+    <p className="p-4 text-center text-sm text-muted-foreground">
       {getScrollStatus({ start, end })}
-    </CardFooter>
+    </p>
   )
 }
 

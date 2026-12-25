@@ -13,7 +13,6 @@ import { DownloadIcon } from "kubai-icons-react/line";
 import { updateButtonModel } from "../../lib/update-flow";
 import { updateButtonCopy } from "../../lib/update-button-copy";
 import { openUpdateDialog, useUpdateFlow } from "../../lib/use-update-flow";
-import { SIDEBAR_ROW, RowFill } from "./fold-row";
 import { ControlIcon } from "./nav-icon";
 
 export function SidebarUpdate() {
@@ -23,17 +22,15 @@ export function SidebarUpdate() {
   const copy = updateButtonCopy(model);
   return (
     <SidebarMenuButton
+      icon={copy.busy ? <Spinner aria-hidden /> : <ControlIcon icon={DownloadIcon} />}
       variant="outline"
       size="compact"
       data-slot="update-button"
       aria-label={copy.sentence}
       tooltip={copy.sentence}
-      className={SIDEBAR_ROW}
       onClick={openUpdateDialog}
     >
-      <RowFill icon={copy.busy ? <Spinner aria-hidden /> : <ControlIcon icon={DownloadIcon} />}>
-        <span className="min-w-0 truncate">{copy.text}</span>
-      </RowFill>
+      <span className="min-w-0 truncate">{copy.text}</span>
     </SidebarMenuButton>
   );
 }

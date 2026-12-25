@@ -323,7 +323,7 @@ const items = [
 ]
 
 <Select items={items}>
-  <SelectTrigger className="w-[180px]">
+  <SelectTrigger className="w-44">
     <SelectValue placeholder="Choose a machine" />
   </SelectTrigger>
   <SelectContent>
@@ -814,7 +814,6 @@ export function CalendarDemo() {
       mode="single"
       selected={date}
       onSelect={setDate}
-      className="rounded-lg border"
     />
   )
 }
@@ -908,3 +907,53 @@ FileUpload
 ├── FileUploadTrigger
 └── FileUploadOverlay
 ```
+
+## Unsaved Changes
+
+A form’s draft beside its stored value, and one question before the edits are lost.
+
+- Exports: `UnsavedChangesPrompt`, `useFormDraft`, `useGuardedClose`, `useSaving`, `useUnsavedChanges`
+- Types: `FormDraft`, `FormDraftOptions`, `UnsavedChangesOptions`
+- Full page, every example's source inline: `/docs/components/unsaved-changes.md` on the kit site
+
+### Usage
+
+```tsx
+import { useState } from "react"
+import { Dialog, DialogContent, Input, useFormDraft, useGuardedClose } from "@prismshadow/penguin-kit"
+
+export function AgentDialog({ agent }: { agent: { name: string } }) {
+  const [open, setOpen] = useState(false)
+  const { draft, patch, scope } = useFormDraft(agent)
+  const close = useGuardedClose(() => setOpen(false), scope)
+  return (
+    <Dialog open={open} onOpenChange={(next) => (next ? setOpen(true) : close())}>
+      <DialogContent>
+        <Input aria-label="Name" value={draft.name} onChange={(event) => patch({ name: event.target.value })} />
+      </DialogContent>
+    </Dialog>
+  )
+}
+```
+
+Save and Reset take `unchanged={!dirty}`: they are off until there is an edit. A save under way goes beside it, `disabled={busy}`; the button is off while either holds.
+
+Give `close` to Cancel too. After a successful save, close the dialog directly.
+
+Send the draft inside `save`, and return what the server stored:
+
+```tsx
+import { Button, useFormDraft } from "@prismshadow/penguin-kit"
+
+function SaveName({ stored, put }: { stored: string; put: (name: string) => Promise<{ name: string }> }) {
+  const form = useFormDraft(stored)
+  const save = () => form.save(async (draft) => (await put(draft)).name)
+  return (
+    <Button unchanged={!form.dirty} onClick={save}>
+      Save
+    </Button>
+  )
+}
+```
+
+The stored value becomes the draft. What the person typed while the save ran stays, as an edit. If the request fails, nothing changes and `save` throws the error.

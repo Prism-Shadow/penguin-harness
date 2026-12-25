@@ -26,6 +26,7 @@ export const HAND_KINDS = {
   repeat: "the same composition in several places",
   twin: "own component with a twin in the library",
   frame: "a ground, a line or a shadow put on a part from outside",
+  resized: "a part's own height, padding, type or corner changed from outside",
   before: "the library of before: an import of it, its sheet, its classes",
 } as const;
 export type HandKind = keyof typeof HAND_KINDS;
@@ -98,7 +99,10 @@ const bare = (tag: string) => tag.replace(/^(motion|m)\./, "");
 const arbitrary = (utility: string) => /^(-?[a-z][a-z-]*?)-\[(.+)\](?:\/\d+)?$/.exec(utility);
 const SIZED =
   /^-?(w|h|size|min-w|max-w|min-h|max-h|p[xytrbles]?|m[xytrbles]?|gap(-[xy])?|space-[xy]|inset(-[xy])?|top|left|right|bottom|start|end|basis|text|leading|tracking|rounded(-[a-z]+)?|border(-[a-z])?|translate-[xy]|indent|scroll-[mp][xytrbl]?|outline-offset|ring|stroke)$/;
-const LENGTH = /^-?(\d*\.)?\d+(px|r?em|ch|lh|vh|vw|dvh|svh|%)$|^(calc|min|max|clamp)\(/;
+const LENGTH = /^-?(\d*\.)?\d+(px|r?em|ch|vh|vw|dvh|svh|%)$|^(calc|min|max|clamp)\(/;
+/** A share of the letters or the line beside it: it follows the text, which is on the scale. (`1lh` is no length above.) */
+const BY_TEXT =
+  /^-?(\d*\.)?\d+em$|^calc\((?=.*\dlh)(?:[-+*/() _]|(?:\d*\.)?\d+(?![\d.])(?:lh|em|%)?)+\)$/;
 const COLOR = /#[\da-f]{3,8}\b|\b(rgb|hsl|oklch|oklab|color-mix|lab|lch)a?\(/i;
 /** Read from the theme, the library or the element itself: the size is somebody's rule, not this line's. */
 const NAMED = /var\(--|--spacing\(|^--/;
@@ -109,6 +113,11 @@ const GROUND =
 /** What a part has from the library: a line, a shadow, a ground. How round it is, the screen may say. */
 const FRAME =
   /^(border(-[trblxy])?(-[1-9])?|border-dashed|ring(-[1-9])?|shadow(-(?!none)\w+)?|bg-(?!transparent|none|clip|origin|cover|center|no-repeat|\[length)\S+)$/;
+/** Parts that come in sizes: how tall, how wide inside, in which type and how round is theirs to say. */
+const SIZES =
+  /^(Button|Badge|Input|SearchInput|Textarea|SelectTrigger|NativeSelect|Toggle|ToggleGroupItem|SegmentedItem|TabsTrigger|Checkbox|Switch|Kbd|Card)$/;
+const RESIZE =
+  /^((h|size|p[xytrblse]?)-(?!full|auto|fit|px$)\S+|text-(xs|sm|base|lg|13|\d?xl)|rounded(-\S+)?)$/;
 const LOOK =
   /^(bg-(?!transparent|clip|origin)|border(-|$)|ring(-|$)|shadow(-|$)|rounded(-|$)|divide-|outline-|text-(xs|sm|base|lg|\d?xl|muted|foreground|primary|destructive|success|warning|info|secondary|accent|card|\[)|font-(medium|semibold|bold|mono)|fill-|stroke-|animate-|backdrop-|line-through|uppercase|underline$)/;
 
@@ -178,6 +187,10 @@ const groupsOf = (source: Source) => {
   }
   return by;
 };
+
+/** Written with `!`, so that it wins over the part's own class. */
+const isForced = (c: ClassToken): boolean =>
+  /^(!|.*!$)/.test(c.token.slice(c.token.lastIndexOf(":") + 1));
 
 /** Reaches from an element into what a component drew inside it. */
 function reaches(token: ClassToken): boolean {
@@ -257,6 +270,37 @@ function declared(source: Source): { name: string; at: number }[] {
   );
 }
 
+/**
+ * The classes that stand on a part of the library, in its `className` or in a constant named there
+ * (`className={cn(SIDEBAR_ROW, …)}`), with the part: a rule of ours on one of them restyles the part.
+ */
+function wornByParts(sources: readonly Source[], library: LibraryParts): Map<string, string> {
+  const constants = new Map<string, string[]>();
+  for (const { text } of sources)
+    for (const m of text.matchAll(/\bconst\s+([A-Z][A-Z\d_]+)\s*=\s*(["'`])([^"'`$]*)\2/g))
+      constants.set(m[1]!, [...(constants.get(m[1]!) ?? []), ...m[3]!.split(/\s+/)]);
+  const on = new Map<string, string>();
+  for (const source of sources) {
+    const { names } = imported(source.text, library);
+    if (names.size === 0) continue;
+    const wears = worn(source);
+    for (const element of source.elements) {
+      const part = names.get(element.tag);
+      if (part === undefined) continue;
+      const tag = source.text.slice(element.at, element.open);
+      const from = tag.indexOf("className");
+      const named = from < 0 ? [] : (tag.slice(from).match(/\b[A-Z][A-Z\d_]+\b/g) ?? []);
+      for (const name of [
+        ...(wears.get(element) ?? []).filter((c) => c.variants.length === 0).map((c) => c.utility),
+        ...named.flatMap((n) => constants.get(n) ?? []),
+      ])
+        // The window's own frame holds every page, and a rule about all that scrolls is about no part.
+        if (!/^$|^ui-shell$|^overflow-/.test(name)) on.set(name, part);
+    }
+  }
+  return on;
+}
+
 export function kitUse(
   files: readonly ScanFile[],
   library: LibraryParts,
@@ -269,6 +313,9 @@ export function kitUse(
   const hands: Hand[] = [];
   const made = new Map<string, { source: Source; at: number; size: number }[]>();
   const read: Drawn[] = [];
+  const onParts = sources.some((s) => s.rules.length > 0)
+    ? wornByParts(sources, library)
+    : new Map<string, string>();
 
   for (const source of sources) {
     let parts = 0;
@@ -291,6 +338,8 @@ export function kitUse(
     const wears = worn(source);
     /** The host elements that draw something. */
     const drawn: Element[] = [];
+    /** Those of them that are a box, a control or a picture: what a part is made of. */
+    const shaped: Element[] = [];
 
     for (const hit of rawControl.find(source, context))
       put(hit.found.startsWith("role") ? "role" : "raw-control", hit.at, hit.found, hit.write);
@@ -305,6 +354,18 @@ export function kitUse(
         );
         if (dress.length > 0)
           put("frame", element.at, `<${element.tag}> ${dress.map((c) => c.token).join(" ")}`);
+        const own = names.get(element.tag) ?? "";
+        const cut = (wears.get(element) ?? []).filter(
+          (c) =>
+            RESIZE.test(c.utility) &&
+            SIZES.test(own) &&
+            !isForced(c) &&
+            !reaches(c) &&
+            // How tall a card or a text box stands is the room its place gives it.
+            !(/^(Card|Textarea)$/.test(own) && c.utility.startsWith("h-")),
+        );
+        if (cut.length > 0)
+          put("resized", element.at, `<${element.tag}> ${cut.map((c) => c.token).join(" ")}`);
         continue;
       }
       const tag = bare(element.tag);
@@ -312,13 +373,15 @@ export function kitUse(
       const role = attribute(element, "role")?.value;
       const own = wears.get(element) ?? [];
       const looks = own.some((c) => LOOK.test(c.utility));
-      // A `role="alert"` that wears nothing only speaks: what is in it says how it looks.
-      if (typeof role === "string" && Object.hasOwn(ROLES, role) && (role !== "alert" || looks))
-        put("role", element.at, `role="${role}"`, ROLES[role]);
-      if (tag === "svg") put("svg", element.at, source.text.slice(element.at, element.open));
       const still = own.filter((c) => c.variants.length === 0);
       const box =
         still.some((c) => SHAPED.test(c.utility)) && own.some((c) => GROUND.test(c.utility));
+      // A `role="alert"` that is no box only speaks: the text says how it looks.
+      if (typeof role === "string" && Object.hasOwn(ROLES, role) && (role !== "alert" || box))
+        put("role", element.at, `role="${role}"`, ROLES[role]);
+      if (tag === "svg") put("svg", element.at, source.text.slice(element.at, element.open));
+      if (box || /^(svg|button|input|select|textarea|dialog|progress)$/.test(tag))
+        shaped.push(element);
       if (box) {
         const near = nearest(tag, own);
         const words = own.map((c) => c.token).join(" ");
@@ -351,11 +414,7 @@ export function kitUse(
     for (const { classes } of source.classes)
       for (const c of classes) {
         // `!assets/*` is a file left out, not a class.
-        if (
-          /^(!|.*!$)/.test(c.token.slice(c.token.lastIndexOf(":") + 1)) &&
-          !c.utility.includes("*")
-        )
-          put("forced", c.at, c.token);
+        if (isForced(c) && !c.utility.includes("*")) put("forced", c.at, c.token);
         if (c.variants.some((v) => /^@?(min|max)-(w-)?\[/.test(v))) put("width", c.at, c.token);
         if (reaches(c)) put("reach", c.at, c.token);
         const [, name = "", value = ""] = arbitrary(c.utility) ?? [];
@@ -365,7 +424,7 @@ export function kitUse(
           if (!/^var\([^,]*\)$/.test(plainValue)) put("shadow", c.at, c.token);
         } else if (COLOR.test(plainValue)) put("color", c.at, c.token);
         else if (SIZED.test(name) && LENGTH.test(plainValue) && !NAMED.test(plainValue))
-          put("size", c.at, c.token);
+          if (name === "text" || !BY_TEXT.test(plainValue)) put("size", c.at, c.token);
       }
     // The same in a `style`: what is written there as it stands, not what is computed.
     for (const d of source.declarations) {
@@ -391,8 +450,13 @@ export function kitUse(
       // So is one a script or a page of ours carries in itself.
       const own = surface !== "product" || source.kind !== "style";
       if (own && rule.declarations.length > 0) put("css", rule.at, rule.selector);
-      else if (rule.declarations.length > 0 && (slot !== undefined || mine !== null))
-        put("css", rule.at, rule.selector, slot?.[1] ?? mine![1]);
+      else if (rule.declarations.length > 0) {
+        const ours = [...rule.selector.matchAll(/\.([a-z][\w-]*)/gi)].find((m) =>
+          onParts.has(m[1]!),
+        );
+        const part = slot?.[1] ?? mine?.[1] ?? (ours && onParts.get(ours[1]!));
+        if (part !== undefined) put("css", rule.at, rule.selector, part);
+      }
     }
     for (const { at, found, names: taken } of ofBefore(source, library.before))
       put(
@@ -413,7 +477,7 @@ export function kitUse(
       if (twin === undefined) return;
       const end = own_[i + 1]?.at ?? source.text.length;
       const within = source.elements.filter((e) => e.at >= at && e.at < end);
-      const drawsIt = drawn.some((e) => e.at >= at && e.at < end);
+      const drawsIt = shaped.some((e) => e.at >= at && e.at < end);
       if (drawsIt && !within.some((e) => (names.get(e.tag) ?? "").startsWith(twin)))
         put("twin", at, name, twin);
     });

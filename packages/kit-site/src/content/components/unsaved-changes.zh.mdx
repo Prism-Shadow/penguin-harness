@@ -1,0 +1,140 @@
+---
+title: Unsaved Changes
+description: A form's draft beside its stored value, and one question before the edits are lost.
+descriptionZh: "表单草稿与已保存的值分开保存；离开前只问一次要不要放弃修改。"
+base: base
+component: true
+---
+
+{/* en: sha256:0b5de2e39a24 */}
+
+<ComponentPreview name="unsaved-changes-demo" previewClassName="h-48" />
+
+- `useFormDraft` 把正在输入的内容和加载时的值分开保存，两者不同就算有修改。改回原来的值，就不算修改。
+- 无论怎样离开表单，问的都是同一句话、同一张卡片：Esc、×、「取消」、换页面、刷新。没有修改就不问。
+- 在应用最外层放一个 `<UnsavedChangesPrompt />`。没有它，离开时不会询问，直接放行。
+- 立即生效的设置（开关、下拉选择）没有草稿，用不到这些。见[表单](/patterns/forms)。
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含它。安装组件库见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx showLineNumbers
+import { useState } from "react"
+import { Dialog, DialogContent, Input, useFormDraft, useGuardedClose } from "@prismshadow/penguin-kit"
+
+export function AgentDialog({ agent }: { agent: { name: string } }) {
+  const [open, setOpen] = useState(false)
+  const { draft, patch, scope } = useFormDraft(agent)
+  const close = useGuardedClose(() => setOpen(false), scope)
+  return (
+    <Dialog open={open} onOpenChange={(next) => (next ? setOpen(true) : close())}>
+      <DialogContent>
+        <Input aria-label="Name" value={draft.name} onChange={(event) => patch({ name: event.target.value })} />
+      </DialogContent>
+    </Dialog>
+  )
+}
+```
+
+「保存」和「重置」用 `unchanged={!dirty}`：有修改之前不能点。正在保存时另外加上 `disabled={busy}`，两个条件有一个成立，按钮就不能点。
+
+「取消」按钮也用 `close`。保存成功后，直接关闭对话框。
+
+在 `save` 里发送草稿，并返回服务器存下的值：
+
+```tsx
+import { Button, useFormDraft } from "@prismshadow/penguin-kit"
+
+function SaveName({ stored, put }: { stored: string; put: (name: string) => Promise<{ name: string }> }) {
+  const form = useFormDraft(stored)
+  const save = () => form.save(async (draft) => (await put(draft)).name)
+  return (
+    <Button unchanged={!form.dirty} onClick={save}>
+      Save
+    </Button>
+  )
+}
+```
+
+存下的值会成为新的草稿。保存期间用户继续输入的内容会保留，算作修改。请求失败时什么都不变，`save` 会抛出这个错误。
+
+## 范围 \{#scope\}
+
+关闭对话框时，不能丢掉它下面页面里的草稿，所以每个表单都有自己的 `scope`。会一起离开的表单（例如设置对话框的各个页面）共用一个：`useFormDraft(value, { scope: "settings" })`。
+
+不是关闭对话框的离开，例如切换标签页，或点开另一行、换上另一个表单，用 `guardLeave(action, scope)` 问同一句话。
+
+## 切换路由 \{#a-route-change\}
+
+什么时候离开页面由路由决定，所以在它的拦截器里询问：
+
+```tsx showLineNumbers
+import { useEffect } from "react"
+import { useBlocker } from "react-router"
+import { confirmDiscard, discardUnsaved, hasUnsaved } from "@prismshadow/penguin-kit"
+
+export function LeaveGuard() {
+  // A hash or a new state on the same page leaves no form behind.
+  const blocker = useBlocker(
+    ({ currentLocation: from, nextLocation: to }) =>
+      hasUnsaved() && (from.pathname !== to.pathname || from.search !== to.search)
+  )
+  useEffect(() => {
+    if (blocker.state !== "blocked") return
+    let live = true
+    void confirmDiscard().then((discard) => {
+      // Another navigation took this one's place meanwhile, and has the same answer.
+      if (!live) return
+      if (!discard) return blocker.reset()
+      discardUnsaved()
+      blocker.proceed()
+    })
+    return () => {
+      live = false
+    }
+  }, [blocker])
+  return null
+}
+```
+
+## 正在保存 \{#a-save-under-way\}
+
+保存还没完成时关闭，会问要不要放弃马上就要存好的修改。对话框自己的保存，把 `locked` 传给 `useGuardedClose`；对话框里的页面自己保存时，由页面调用 `useSaving(saving, scope)`。
+
+## API 参考 \{#api-reference\}
+
+### useFormDraft
+
+`useFormDraft(initial, options)`。`initial` 按值比较；它变化时，没有修改的表单跟着更新，有修改的保留用户输入的内容。普通对象、数组、日期、Set 和 Map 以外的值（如 `URL`、`File`）只与自身相等，所以不要在每次渲染时重新创建这样的 `initial`。
+
+| 选项 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `scope` | `string` | 自己的 | 表单随哪个界面一起离开。 |
+| `normalize` | `(value) => unknown` | - | 由草稿得出保存时要发送的值：去掉空格的文字、解析后的数字。比较的是处理后的值；如果处理后与已保存的值相同，输入的内容会直接丢失，不会询问。无法解析的内容请原样保留。 |
+
+| 返回值 | 说明 |
+| --- | --- |
+| `draft`、`setDraft`、`patch` | 控件显示的内容；`patch` 把几个字段合并进对象。 |
+| `baseline`、`dirty` | 已保存的值，以及草稿是否与它不同。 |
+| `reset` | 回到已保存的值。 |
+| `save` | 执行一次保存：`(draft) => Promise<存下的值>`；什么都没存下时返回 `null`。 |
+| `adopt` | 把一个值设为已保存的值和草稿，用于不是由保存带来的值。 |
+| `scope` | 传给 `useGuardedClose`。 |
+
+### useGuardedClose
+
+`useGuardedClose(onClose, scope, { locked })` 返回会先询问的关闭函数。
+
+### 其他 \{#others\}
+
+| 名称 | 说明 |
+| --- | --- |
+| `UnsavedChangesPrompt` | 那句询问，以及页面卸载前浏览器自己的询问。没有属性；文字在 [KitProvider](/docs/i18n) 的 `strings` 里。 |
+| `guardLeave(action, scope?)` | 立即执行 `action`，或在选择「放弃修改」后执行。返回是否执行了。 |
+| `useUnsavedChanges(dirty, { scope, discard })` | 用于自己管理状态的表单。 |
+| `useSaving(saving, scope)` | 保存期间不让离开 `scope`。 |
+| `hasUnsaved(scope?)`、`confirmDiscard()`、`discardUnsaved(scope?)` | 用于路由拦截器。 |
+| `joinUnsavedRegistry(registry)` | 让这些表单与应用已有的登记处共用一份记录。 |
