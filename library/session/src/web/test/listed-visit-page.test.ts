@@ -36,6 +36,13 @@ it("lists it once it has loaded, and not again while the reader stays", async ()
   expect(list).toHaveBeenCalledTimes(1);
 });
 
+it("lists one whose panel's page has the address before it has loaded, as after a reload", async () => {
+  await draw(page("s1", { loaded: false }));
+  window.history.replaceState(null, "", "/apps?app=default_agent%2Fboard&beside=s1");
+  await draw(page("s1"));
+  expect(list).toHaveBeenCalledTimes(1);
+});
+
 it("lists it again once its page was hidden", async () => {
   await draw(page("s1"));
   await draw(page("s1", { shown: false }));

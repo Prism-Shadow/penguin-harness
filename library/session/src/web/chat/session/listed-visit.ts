@@ -11,13 +11,24 @@ const KEY = "penguin.listedVisit";
 let listed = keptOverReload();
 let onScreen: string | null = null;
 
+/**
+ * Whether an address names the conversation: its own page, or a page in one of its panels, which
+ * takes the address while the conversation stays beside it.
+ */
+function names({ pathname, searchParams }: URL, sessionId: string | null): boolean {
+  if (sessionId === null) return false;
+  if (pathname.endsWith(`/chat/${sessionId}`)) return true;
+  const tool = /\/session-tools\/[^/]+\/?$/.test(pathname) ? searchParams.get("session") : null;
+  return (searchParams.get("beside") ?? tool) === sessionId;
+}
+
 /** Only a reload of that conversation itself goes on with the visit. */
 function keptOverReload(): string | null {
   try {
     const [load] = performance.getEntriesByType("navigation") as PerformanceNavigationTiming[];
     const kept = sessionStorage.getItem(KEY);
     // The entry has the address the page was loaded at, wherever the app has gone since.
-    const same = load?.type === "reload" && new URL(load.name).pathname.endsWith(`/chat/${kept}`);
+    const same = load?.type === "reload" && names(new URL(load.name), kept);
     if (same) return kept;
     // A visit of its own, also when it is reloaded before the conversation has loaded.
     sessionStorage.removeItem(KEY);
@@ -61,7 +72,7 @@ function leave(sessionId: string | null): void {
  * page's own route can't tell, it still names the conversation it was left at.
  */
 export function isAddressed(sessionId: string | null): boolean {
-  return sessionId === null || window.location.pathname.endsWith(`/chat/${sessionId}`);
+  return sessionId === null || names(new URL(window.location.href), sessionId);
 }
 
 /** Whether `sessionId` is still to be listed for this visit; it counts as listed from here on. */
