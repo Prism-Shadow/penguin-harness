@@ -7,7 +7,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:32bfac8e9a59 */}
+{/* en: sha256:a8b4383b1fae */}
 
 <ComponentPreview name="button-demo" />
 
@@ -87,6 +87,16 @@ import { Button } from "@prismshadow/penguin-kit"
 
 <ComponentPreview name="button-rounded" />
 
+`shape="cell"` 填满网格里的一格，比如日历的一天：没有圆角、内边距和自己的高度。
+
+## 一行文字 \{#row-of-words\}
+
+选项是一句话时用 `align="start"`：按钮与所在的位置同宽，文字从左侧开始，过长时换行。
+
+<ComponentPreview name="button-align" />
+
+手机上要点的按钮加 `touch`：手指操作时，高和宽至少 40px。
+
 ## 加载指示器 \{#spinner\}
 
 在按钮里渲染一个 `<Spinner />` 组件，表示正在加载。记得给它加上 `data-icon="inline-start"` 或 `data-icon="inline-end"` 属性，间距才正确。
@@ -117,5 +127,7 @@ import { Button } from "@prismshadow/penguin-kit"
 | --------- | ------------------------------------------------------------------------------------ | ----------- |
 | `variant` | `"default" \| "outline" \| "ghost" \| "destructive" \| "secondary" \| "link"` | `"default"` |
 | `size` | `"default" \| "xs" \| "sm" \| "lg" \| "icon" \| "icon-xs" \| "icon-sm" \| "icon-lg"` | `"default"` |
-| `shape` | `"default" \| "pill"` | `"default"` |
+| `shape` | `"default" \| "pill" \| "cell"` | `"default"` |
+| `align` | `"center" \| "start"` | `"center"` |
+| `touch` | `boolean`：手指操作时，高和宽至少 40px | `false` |
 | `unchanged` | `boolean`：用于「保存」和「重置」，表单有修改之前不能点，不受 `disabled` 影响。见[未保存的修改](/docs/components/unsaved-changes) | `false` |

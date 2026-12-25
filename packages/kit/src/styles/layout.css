@@ -123,6 +123,7 @@
 @source inline("[&>svg]:w-3.5");
 @source inline("[&[aria-orientation=horizontal]>div]:rotate-90");
 @source inline("[&[hidden]]:opacity-0");
+@source inline("[&_.pk-button-variant-ghost:not([aria-selected=true])]:hover:bg-sidebar-accent/50");
 @source inline("[&_.recharts-cartesian-grid_line[stroke='#ccc']]:stroke-border/50");
 @source inline("[&_.recharts-curve.recharts-tooltip-cursor]:stroke-border");
 @source inline("[&_.recharts-dot[stroke='#fff']]:stroke-transparent");
@@ -153,6 +154,7 @@
 @source inline("[&_svg]:size-full");
 @source inline("[&_svg]:transition-[fill]");
 @source inline("[--bar-field:--spacing(6.5)]");
+@source inline("[--muted-foreground:var(--sidebar-muted-foreground)]");
 @source inline("[--search-input-start:calc(--spacing(7.5)-1px)]");
 @source inline("[--sidebar-row-end:var(--sidebar-row-actions,--spacing(8))]");
 @source inline("[:root[data-title-row]_&]:hidden");
@@ -237,6 +239,7 @@
 @source inline("before:content-[attr(data-room)]");
 @source inline("bg-(--color-bg)");
 @source inline("bg-[Canvas]");
+@source inline("bg-[light-dark(var(--sidebar),color-mix(in_oklab,var(--sidebar),var(--popover)))]");
 @source inline("bg-accent");
 @source inline("bg-background");
 @source inline("bg-background/70");

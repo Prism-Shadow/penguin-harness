@@ -58,6 +58,10 @@ Use the `variant="line"` prop on `TabsList` for a line style.
 
 **This differs from shadcn/ui.** The underline is one indicator that slides to the active tab, so `after:` classes on a trigger do nothing.
 
+With `ruled`, the list spans its place and a rule runs under all tabs. Use it for the tabs at the top of a panel.
+
+<ComponentPreview name="tabs-ruled" />
+
 ## Overflow
 
 A list too narrow for its tabs scrolls sideways and fades at the edge. Where that can happen in use, set `overflow="menu"` on `TabsList`: a button after the list opens a menu of every tab, with the open one checked. The button is there only while a tab is out of sight.

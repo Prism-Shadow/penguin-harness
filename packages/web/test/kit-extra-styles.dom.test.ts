@@ -20,12 +20,18 @@ import {
   type LoadedRuntimePlugin,
 } from "../src/web-app/runtime-plugins";
 
-function makeDoc(withMeta: string | null = null): Document {
+/** A page as the build writes it: the app's sheet is the last of its `mainSheets`. */
+function makeDoc(
+  withMeta: string | null = null,
+  mainSheets: readonly string[] = ["/assets/index-abc12345.css"],
+): Document {
   const doc = document.implementation.createHTMLDocument("test");
-  const mainLink = doc.createElement("link");
-  mainLink.rel = "stylesheet";
-  mainLink.href = "/assets/index-abc12345.css";
-  doc.head.appendChild(mainLink);
+  for (const href of mainSheets) {
+    const mainLink = doc.createElement("link");
+    mainLink.rel = "stylesheet";
+    mainLink.href = href;
+    doc.head.appendChild(mainLink);
+  }
   const packLink = doc.createElement("link");
   packLink.rel = "stylesheet";
   packLink.setAttribute("data-theme-pack", "custom");
@@ -103,6 +109,21 @@ describe("kit-extra-styles lazy loader", () => {
     // Repeat call resolves immediately and never adds a second <link>
     await ensureKitExtraStyles(doc);
     expect(doc.head.querySelectorAll(`link[${KIT_EXTRA_LINK_ATTR}]`).length).toBe(1);
+  });
+
+  // Before the app's sheet it would name the cascade layers first, in a wrong order, and the base
+  // rules would win over every component of the app.
+  it.each([1, 2, 3])("stands after the app's sheet when the build links %i", (count) => {
+    const href = "/assets/kit-extra-1234abcd.css";
+    const main = Array.from({ length: count }, (_, i) => `/assets/index-${i}abc1234.css`);
+    const doc = makeDoc(href, main);
+    void ensureKitExtraStyles(doc);
+    const sheets = [...doc.head.querySelectorAll('link[rel="stylesheet"]')];
+    expect(sheets.map((el) => el.getAttribute("href"))).toEqual([
+      ...main,
+      href,
+      "/api/themes/custom/files/index.css",
+    ]);
   });
 
   it("logs once and resolves cleanly on stylesheet load error so plugin UI still renders", async () => {
@@ -352,7 +373,7 @@ describe("kit-extra-styles lazy loader", () => {
     const kitExtraPath = path.join(distDir, href!.replace(/^\//, ""));
     expect(fs.existsSync(kitExtraPath), kitExtraPath).toBe(true);
     const kitExtraCss = fs.readFileSync(kitExtraPath, "utf8");
-    const mainHref = linkedHrefs.find((u) => u?.includes("/assets/index-"));
+    const mainHref = linkedHrefs.findLast((u) => u?.includes("/assets/index-"));
     expect(mainHref).toBeDefined();
     const mainCss = fs.readFileSync(path.join(distDir, mainHref!.replace(/^\//, "")), "utf8");
 

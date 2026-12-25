@@ -40,6 +40,7 @@ export const componentZh: Record<string, string> = {
   "context-menu": "右键菜单",
   context: "上下文窗口",
   "corner-mark": "角标",
+  "icon-tile": "图标底块",
   "document-frame": "文档框",
   "copy-button": "复制按钮",
   "data-table": "数据表格",

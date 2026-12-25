@@ -9,7 +9,7 @@ links:
   api: https://base-ui.com/react/components/context-menu#api-reference
 ---
 
-{/* en: sha256:66206a3ccfb4 */}
+{/* en: sha256:b9229d1d8b49 */}
 
 <ComponentPreview
   name="context-menu-demo"
@@ -146,6 +146,14 @@ Shift+F10 或 Menu 键会在聚焦的元素处打开菜单。如果触发区域�
 ```
 
 很多人从来不会发现右键菜单，所以每个操作也要在别处提供，比如「更多」菜单。
+
+## 标出菜单针对的对象 \{#show-what-the-menu-is-about\}
+
+在列表里给 `ContextMenuTrigger` 加上 `showsOpen`：菜单打开时，这一行保持底色；由行内的「…」按钮打开时也一样。
+
+```tsx
+<ContextMenuTrigger showsOpen>Fix the sign-in page</ContextMenuTrigger>
+```
 
 ## API 参考 \{#api-reference\}
 

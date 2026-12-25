@@ -9,7 +9,7 @@ Import from `@prismshadow/penguin-kit`: `DropdownMenu`, `DropdownMenuPortal`, `D
 - **DropdownMenu** `defaultOpen?: boolean`, `loopFocus?: boolean`, `highlightItemOnHover?: boolean`, `modal?: boolean`, `onOpenChange?: (open: boolean) => void`, `onOpenChangeComplete?: (open: boolean) => void`, `onItemHighlighted?: (highlightedItem: HTMLElement | undefined) => void`, `open?: boolean`, `orientation?: "horizontal" | "vertical"`, `disabled?: boolean`, `closeParentOnEsc?: boolean`, `triggerId?: string`, `defaultTriggerId?: string`
 - **DropdownMenuPortal** `keepMounted?: boolean`, `container?: HTMLElement | RefObject<HTMLElement | ShadowRoot | null> | ShadowRoot`
 - **DropdownMenuTrigger** `disabled?: boolean`, `payload?: unknown`, `delay?: number`, `closeDelay?: number`, `openOnHover?: boolean`
-- **DropdownMenuContent** `id?: string`, `finalFocus?`, `anchor?`, `align?: "center" | "end" | "start"`, `alignOffset?: OffsetFunction | number`, `side?: "bottom" | "inline-end" | "inline-start" | "left" | "right" | "top"`, `sideOffset?: OffsetFunction | number`, `collisionPadding?`, `fromKey?: boolean`
+- **DropdownMenuContent** `id?: string`, `finalFocus?`, `align?: "center" | "end" | "start"`, `anchor?`, `alignOffset?: OffsetFunction | number`, `side?: "bottom" | "inline-end" | "inline-start" | "left" | "right" | "top"`, `sideOffset?: OffsetFunction | number`, `collisionPadding?`, `fromKey?: boolean`
 - **DropdownMenuLabel** `inset?: boolean`
 - **DropdownMenuItem** `label?: string`, `id?: string`, `onClick?: (event: BaseUIEvent<MouseEvent<HTMLDivElement, MouseEvent>>) => void`, `disabled?: boolean`, `closeOnClick?: boolean`, `onSelect?: MenuSelectHandler`, `inset?: boolean`, `variant?: "default" | "destructive"`, `hotkey?: string`
 - **DropdownMenuCheckboxItem** `defaultChecked?: boolean`, `label?: string`, `id?: string`, `onClick?: (event: BaseUIEvent<MouseEvent<HTMLDivElement, MouseEvent>>) => void`, `disabled?: boolean`, `checked?: boolean`, `closeOnClick?: boolean`, `onCheckedChange?: (checked: boolean) => void`, `onSelect?: MenuSelectHandler`, `inset?: boolean`
@@ -18,7 +18,7 @@ Import from `@prismshadow/penguin-kit`: `DropdownMenu`, `DropdownMenuPortal`, `D
 - **DropdownMenuSeparator** `orientation?: "horizontal" | "vertical"`
 - **DropdownMenuSub** `onOpenChange?: (open: boolean) => void`, `closeParentOnEsc?: boolean`, `disabled?: boolean`, `open?: boolean`, `defaultOpen?: boolean`, `onOpenChangeComplete?: (open: boolean) => void`, `orientation?: "horizontal" | "vertical"`, `highlightItemOnHover?: boolean`, `onItemHighlighted?: (highlightedItem: HTMLElement | undefined) => void`, `loopFocus?: boolean`
 - **DropdownMenuSubTrigger** `onClick?: (event: BaseUIEvent<MouseEvent<HTMLDivElement, MouseEvent>>) => void`, `label?: string`, `id?: string`, `disabled?: boolean`, `delay?: number`, `closeDelay?: number`, `openOnHover?: boolean`, `inset?: boolean`
-- **DropdownMenuSubContent** `id?: string`, `finalFocus?`, `anchor?`, `align?: "center" | "end" | "start"`, `alignOffset?: OffsetFunction | number`, `side?: "bottom" | "inline-end" | "inline-start" | "left" | "right" | "top"`, `sideOffset?: OffsetFunction | number`, `collisionPadding?`, `fromKey?: boolean`
+- **DropdownMenuSubContent** `id?: string`, `finalFocus?`, `align?: "center" | "end" | "start"`, `anchor?`, `alignOffset?: OffsetFunction | number`, `side?: "bottom" | "inline-end" | "inline-start" | "left" | "right" | "top"`, `sideOffset?: OffsetFunction | number`, `collisionPadding?`, `fromKey?: boolean`
 
 ## Usage
 

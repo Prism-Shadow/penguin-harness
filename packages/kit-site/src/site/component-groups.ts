@@ -41,7 +41,7 @@ export const componentGroups: { id: string; title: { en: string; zh: string }; s
   {
     id: "data-display",
     title: { en: "Data display", zh: "数据展示" },
-    slugs: ["card", "item", "glide-highlight", "motion-list", "table", "data-table", "badge", "corner-mark", "avatar", "typography", "empty", "skeleton", "chart", "description-list", "meta-line", "stat", "sparkline", "clock-face", "animated-number", "elapsed-time", "tree", "org-chart", "file-icon", "icon", "icon-text", "app-icon", "timeline", "entity-card", "board", "image", "clamped-text", "match-text", "truncate", "keep-room"],
+    slugs: ["card", "item", "glide-highlight", "motion-list", "table", "data-table", "badge", "corner-mark", "avatar", "typography", "empty", "skeleton", "chart", "description-list", "meta-line", "stat", "sparkline", "clock-face", "animated-number", "elapsed-time", "tree", "org-chart", "file-icon", "icon", "icon-text", "icon-tile", "app-icon", "timeline", "entity-card", "board", "image", "clamped-text", "match-text", "truncate", "keep-room"],
   },
   { id: "feedback", title: { en: "Feedback", zh: "反馈" }, slugs: ["alert", "progress", "usage-bar", "spinner", "toast", "status", "staged-progress"] },
   {

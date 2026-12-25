@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:84fd6fe4cf7c */}
+{/* en: sha256:7f66fce15ca7 */}
 
 <ComponentPreview name="dock-demo" frame="window" />
 
@@ -169,8 +169,11 @@ export function Workbench() {
 | 属性   | 类型                | 默认值      |
 | ------ | ------------------- | ----------- |
 | `size` | `"default" \| "sm"` | `"default"` |
+| `solid` | `boolean` | `false` |
 
 头部下方属于面板自己的一栏，比如文件的面包屑或浏览器的地址栏。它的高度是窗格头部高度 `--pane-header-height`，下方带边框。`size="sm"` 让它变成 36px 的窄条，和底部 Dock 的头部一样高。
+
+内容会从它下面滚过时，用 `solid` 给它加上页面的底色。
 
 把它放在 `DockHeader` 和 `DockContent` 之间，或放在按列布局的 `DockContent` 的最前面。
 

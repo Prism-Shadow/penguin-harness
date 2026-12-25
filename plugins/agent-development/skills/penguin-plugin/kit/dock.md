@@ -10,9 +10,9 @@ Import from `@prismshadow/penguin-kit`: `Dock`, `DockHeader`, `DockTabList`, `Do
 - **DockTabList** `activateOnFocus?: boolean`, `loopFocus?: boolean`
 - **DockTab** `value: any`, `disabled?: boolean`, `onClose?: () => void`, `closeLabel?: string`, `action?`
 - **DockTabAction** `label: string`
-- **DockSubBar** `size?: "default" | "sm"`
+- **DockSubBar** `size?: "default" | "sm"`, `solid?: boolean`
 - **DockContent** `value: any`, `keepMounted?: boolean`
-- **DockClose** `focusableWhenDisabled?: boolean`, `variant?: "default" | "destructive" | "field" | "ghost" | "link" | "outline" | "secondary"`, `size?: "default" | "icon" | "icon-lg" | "icon-sm" | "icon-xs" | "lg" | "sm" | "xs"`, `shape?: "default" | "pill"`, `unchanged?: boolean`
+- **DockClose** `focusableWhenDisabled?: boolean`, `variant?: "default" | "destructive" | "field" | "ghost" | "link" | "outline" | "secondary"`, `size?: "default" | "icon" | "icon-lg" | "icon-sm" | "icon-xs" | "lg" | "sm" | "xs"`, `shape?: "cell" | "default" | "pill"`, `align?: "center" | "start"`, `touch?: boolean`, `unchanged?: boolean`
 - **DockResizeHandle** `min?: number`, `max?: number`, `step?: number`, `onValueChange?: (size: number) => void`, `onValueCommitted?: (size: number) => void`
 - **DockDropTarget** `box: { left: number; top: number; width: number; height: number; }`, `over?: boolean`
 

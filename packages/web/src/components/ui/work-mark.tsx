@@ -12,8 +12,7 @@ import { LineIcon } from "./group-list";
 export function WorkMark({ kind }: { kind: SessionWork["kind"] }) {
   switch (kind) {
     case "approvals":
-      // The tone's ink: a pack's warning is a fill, under 3:1 on a light sidebar.
-      return <LineIcon icon={HourglassIcon} box={14} className="text-warning-ink" />;
+      return <LineIcon icon={HourglassIcon} box={14} className="text-warning-mark" />;
     case "running":
       return <Spinner aria-hidden className="size-3.5 text-muted-foreground" />;
     case "compacting":

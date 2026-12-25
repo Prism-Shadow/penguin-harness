@@ -6,7 +6,7 @@ Import from `@prismshadow/penguin-kit`: `Button`, `buttonVariants`.
 
 ## Props
 
-- **Button** `focusableWhenDisabled?: boolean`, `variant?: "default" | "destructive" | "field" | "ghost" | "link" | "outline" | "secondary"`, `size?: "default" | "icon" | "icon-lg" | "icon-sm" | "icon-xs" | "lg" | "sm" | "xs"`, `shape?: "default" | "pill"`, `unchanged?: boolean`
+- **Button** `focusableWhenDisabled?: boolean`, `variant?: "default" | "destructive" | "field" | "ghost" | "link" | "outline" | "secondary"`, `size?: "default" | "icon" | "icon-lg" | "icon-sm" | "icon-xs" | "lg" | "sm" | "xs"`, `shape?: "cell" | "default" | "pill"`, `align?: "center" | "start"`, `touch?: boolean`, `unchanged?: boolean`
 
 ## Usage
 
@@ -33,6 +33,8 @@ Use `shape="pill"` for a button with round ends. With an `icon` size it is a cir
 ```tsx
 <Button shape="pill">Get started</Button>
 ```
+
+`shape="cell"` fills a cell of a grid from edge to edge, such as a day of a calendar: no corners, no padding and no height of its own.
 
 ## A whole example
 

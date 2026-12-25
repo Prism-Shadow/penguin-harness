@@ -7,10 +7,10 @@ Import from `@prismshadow/penguin-kit`: `Confirmation`, `ConfirmationCaption`, `
 ## Props
 
 - **Confirmation** `state?`, `approval?: ConfirmationApproval`, `shortcutsLive?: boolean`
-- **ConfirmationAction** `variant?: "default" | "destructive" | "field" | "ghost" | "link" | "outline" | "secondary"`, `size?: "default" | "icon" | "icon-lg" | "icon-sm" | "icon-xs" | "lg" | "sm" | "xs"`, `shape?: "default" | "pill"`, `focusableWhenDisabled?: boolean`, `unchanged?: boolean`, `onClick?: (event: MouseEvent<HTMLButtonElement, MouseEvent>) => unknown`, `decision?: "allow" | "deny"`, `shortcut?: readonly string[]`
+- **ConfirmationAction** `variant?: "default" | "destructive" | "field" | "ghost" | "link" | "outline" | "secondary"`, `size?: "default" | "icon" | "icon-lg" | "icon-sm" | "icon-xs" | "lg" | "sm" | "xs"`, `shape?: "cell" | "default" | "pill"`, `align?: "center" | "start"`, `touch?: boolean`, `focusableWhenDisabled?: boolean`, `unchanged?: boolean`, `onClick?: (event: MouseEvent<HTMLButtonElement, MouseEvent>) => unknown`, `decision?: "allow" | "deny"`, `shortcut?: readonly string[]`
 - **ConfirmationScope** `disabled?: boolean`, `readOnly?: boolean`, `required?: boolean`, `name?: string`, `form?: string`, `value?: any`, `defaultValue?: any`, `onValueChange?`, `inputRef?`
 - **ConfirmationScopeItem** `value: string`, `disabled?: boolean`, `description?`
-- **ConfirmationQueueNext** `focusableWhenDisabled?: boolean`, `variant?: "default" | "destructive" | "field" | "ghost" | "link" | "outline" | "secondary"`, `size?: "default" | "icon" | "icon-lg" | "icon-sm" | "icon-xs" | "lg" | "sm" | "xs"`, `shape?: "default" | "pill"`, `unchanged?: boolean`
+- **ConfirmationQueueNext** `focusableWhenDisabled?: boolean`, `variant?: "default" | "destructive" | "field" | "ghost" | "link" | "outline" | "secondary"`, `size?: "default" | "icon" | "icon-lg" | "icon-sm" | "icon-xs" | "lg" | "sm" | "xs"`, `shape?: "cell" | "default" | "pill"`, `align?: "center" | "start"`, `touch?: boolean`, `unchanged?: boolean`
 
 ## Usage
 
