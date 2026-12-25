@@ -2847,8 +2847,7 @@ export const en: Strings = {
     mcpDuplicateName: "A server with this name already exists",
     mcpTest: "Test connection",
     mcpTestAll: "Test all",
-    mcpTestSaveFirst:
-      "Save it first, then test: an entry that uses keys is tested only as saved.",
+    mcpTestSaveFirst: "Save it first, then test: an entry that uses keys is tested only as saved.",
     mcpTestSaveFirstBadge: "Save first",
     mcpTesting: "Testing…",
     mcpTestOk: (toolCount: number, latencyMs?: number): string => {
@@ -3853,8 +3852,7 @@ export const en: Strings = {
     addTitle: "Add key",
     remove: "Remove",
     deleteTitle: "Delete key",
-    deleteConfirm: (key: string): string =>
-      `Delete key "${key}"? Its value cannot be recovered.`,
+    deleteConfirm: (key: string): string => `Delete key "${key}"? Its value cannot be recovered.`,
     overwriteTitle: "Overwrite existing key",
     overwriteConfirm: (key: string): string =>
       `"${key}" already exists — saving will overwrite its value, which cannot be recovered.`,
@@ -4792,7 +4790,7 @@ export const en: Strings = {
         `Find the PenguinHarness plugin described here and install it on this server: ${source}`,
     },
     importPromptTail: (projectId: string) =>
-      `A PenguinHarness plugin is an npm package: its package.json (npm's fields: name, version, description), its \`src/index.ts\`, whose decorator declares what the plugin carries — its card, its \`skills/<name>/SKILL.md\`, its MCP servers — and the \`ifaces.json\` its build writes from that, which is what the server reads. Whatever the source, before installing anything, read its package.json, its src/index.ts and every script it ships, and say what it does and what it would run; if anything looks unsafe, stop and tell me. If the source already is such a package — on npm, at an https link to a git repository or a tarball, or in a local folder (built first: \`npm install && npm run build\`) — install it with \`penguin plugin install <npm name, https link or folder> --project-id ${projectId}\`. If it is anything else — a folder or a file inside a GitHub repository, a Codex (\`.codex-plugin\`) or Claude Code (\`.claude-plugin\`) plugin, a skills repository — read the \`plugin-porting\` skill and follow it: fetch the source at a pinned commit, build the package in a scratch folder, review it, then install that folder the same way. The plugin's MCP servers (a \`.mcp.json\` or an \`mcpServers\` map) are part of it: carry them as the module's \`mcpServers\` entries, never with a secret value in the package. Report the installed name and version, the skills and MCP servers it carries, the vault keys I must set for those servers, and what you left out.`,
+      `A PenguinHarness plugin is an npm package: its package.json (npm's fields: name, version, description), its \`src/index.ts\`, whose decorator declares what the plugin carries — its card, its \`skills/<name>/SKILL.md\`, its MCP servers — and the \`ifaces.json\` its build writes from that, which is what the server reads. Whatever the source, before installing anything, read its package.json, its src/index.ts and every script it ships, and say what it does and what it would run; if anything looks unsafe, stop and tell me. If the source already is such a package — on npm, at an https link to a git repository or a tarball, or in a local folder (built first: \`npm install && npm run build\`) — install it with \`penguin plugin install <npm name, https link or folder> --project-id ${projectId}\`. If it is anything else — a folder or a file inside a GitHub repository, a Codex (\`.codex-plugin\`) or Claude Code (\`.claude-plugin\`) plugin, a skills repository — read the \`plugin-porting\` skill and follow it: fetch the source at a pinned commit, build the package in a scratch folder, review it, then install that folder the same way. The plugin's MCP servers (a \`.mcp.json\` or an \`mcpServers\` map) are part of it: carry them as the module's \`mcpServers\` entries, never with a secret value in the package. Report the installed name and version, the skills and MCP servers it carries, the keys I must set under the Agent's Keys for those servers, and what you left out.`,
     importUploadDesc:
       "A zip, or a .tgz as npm packs it: package.json at its root or in one top-level folder; exclude node_modules.",
     importUploadAction: "Choose a zip or .tgz file",
@@ -4890,7 +4888,8 @@ export const en: Strings = {
       `Its MCP server ${server} runs ${command} on ${machine ?? "this server"} whenever a session of the Agent starts.`,
     setUp: "Set up",
     setUpTitle: (plugin: string, agent: string): string => `Set up ${plugin} on ${agent}`,
-    setUpDesc: "The values are kept as the Agent's keys; its MCP servers read them when they connect.",
+    setUpDesc:
+      "The values are kept as the Agent's keys; its MCP servers read them when they connect.",
     setUpKeySet: "Set",
     setUpKeySetHint: "Already set: the MCP server receives this value",
     setUpHelpLink: "Where to get it",
