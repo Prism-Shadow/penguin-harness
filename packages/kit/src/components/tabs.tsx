@@ -291,18 +291,21 @@ function TabsMenu({
  * The tabs of a horizontal list keep their width; a list too narrow for them scrolls sideways and
  * fades at the edge. `overflow="menu"` adds a button after the list that opens a menu of all its
  * tabs, for a list that may run out of room where people use it: a fade alone is easy to miss, and
- * a mouse without a sideways wheel cannot scroll it.
+ * a mouse without a sideways wheel cannot scroll it. `ruled` spans its place and draws the rule under
+ * all tabs, for line tabs at the top of a panel.
  */
 function TabsList({
   className,
   variant = "default",
   overflow = "scroll",
+  ruled,
   children,
   ref,
   ...props
 }: TabsPrimitive.List.Props &
   VariantProps<typeof tabsListVariants> & {
     overflow?: "scroll" | "menu"
+    ruled?: boolean
   }) {
   const listRef = React.useRef<HTMLDivElement | null>(null)
   const fadeRef = useScrollFade<HTMLDivElement>("x")
@@ -316,7 +319,7 @@ function TabsList({
       ref={useComposedRefs(ref, listRef, fadeRef)}
       data-slot="tabs-list"
       data-variant={variant}
-      className={cn(tabsListVariants({ variant }), menu && "min-w-0 shrink scroll-px-8", className)}
+      className={cn(tabsListVariants({ variant }), ruled && "w-full justify-start border-b", menu && "min-w-0 shrink scroll-px-8", className)}
       {...props}
     >
       {/* The chosen tab is marked by one indicator that slides to it, so the selection visibly

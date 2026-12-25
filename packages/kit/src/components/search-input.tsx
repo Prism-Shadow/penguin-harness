@@ -27,6 +27,8 @@ function SearchInput({
   onKeyDown,
   disabled,
   size,
+  variant,
+  touch,
   icon = <SearchIcon aria-hidden />,
   ref,
   "aria-label": ariaLabel,
@@ -37,8 +39,12 @@ function SearchInput({
   onValueChange?: (value: string) => void
   /** Called after the clear button or Escape emptied the box. */
   onClear?: () => void
-  /** The InputGroup's size: `sm` is the 28px toolbar control. */
-  size?: "sm" | "default"
+  /** The InputGroup's size: `sm` is the 28px toolbar control, `lg` the search row of a panel. */
+  size?: "sm" | "default" | "lg"
+  /** `plain`: no edge, ground or ring, for the search row at the top of a panel. */
+  variant?: "default" | "plain"
+  /** At least 40px under a finger. */
+  touch?: boolean
   /** `null` where the row around it draws the magnifier: the text starts at `--search-input-start`. */
   icon?: React.ReactNode
 }) {
@@ -68,6 +74,8 @@ function SearchInput({
       data-slot="search-input"
       data-disabled={disabled || undefined}
       size={size}
+      variant={variant}
+      touch={touch}
       className={cn("pk-search-input", className)}
     >
       {icon !== null && <InputGroupAddon>{icon}</InputGroupAddon>}
@@ -92,12 +100,20 @@ function SearchInput({
           clear()
         }}
         className={cn(
-          "pk-search-input-input placeholder-shown:text-ellipsis [&::-webkit-search-cancel-button]:hidden [&::-webkit-search-decoration]:appearance-none",
+          "peer pk-search-input-input placeholder-shown:text-ellipsis [&::-webkit-search-cancel-button]:hidden [&::-webkit-search-decoration]:appearance-none",
           icon === null && "ps-(--search-input-start)"
         )}
         {...props}
       />
-      <InputGroupAddon align="inline-end" className="pk-search-input-clear-slot">
+      {/* A plain field is as wide as its panel: while it is empty, the unseen button's room is the
+          placeholder's. One as wide as what it holds would jump with the first letter. */}
+      <InputGroupAddon
+        align="inline-end"
+        className={cn(
+          "pk-search-input-clear-slot",
+          variant === "plain" && "peer-placeholder-shown:absolute peer-placeholder-shown:end-0"
+        )}
+      >
         <InputGroupButton
           size="icon-xs"
           aria-label={t.clearSearch}

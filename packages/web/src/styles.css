@@ -46,18 +46,6 @@
   }
 }
 
-/* The message box is told from the page by a step of colour (the kit's DESIGN.md §Elevation): it is
-   the lighter of the two in every pack. Where a pack's cards are no lighter than its page, the box
-   goes a step up. */
-:root:is([data-theme="geek"], [data-theme="doodle"]):not(.dark)
-  .pk-prompt-input[data-variant="raised"] {
-  --card: white;
-}
-
-:root.dark[data-theme="geek"] .pk-prompt-input[data-variant="raised"] {
-  --card: color-mix(in srgb, var(--ui-canvas) 95%, white);
-}
-
 /* Match @prismshadow/penguin-ui's frame contract when the app itself renders inside a Workbench iframe. */
 @layer base {
   :where(:root[data-workbench-frame]) body {
@@ -148,6 +136,7 @@
      holds is where the elements are, by the thousand, and none of it reads the width: it stops at
      the container, which is styled once, and nothing under it is. The boxes and rows of the frame
      that do read it (window-chrome.css) hold the stop on what they hold. */
+  /* ui-allow hand-css: it draws nothing: the drag of the sidebar's edge restyles nothing under these */
   .ui-shell
     :is(
       [data-slot="message-scroller-content"],
@@ -246,23 +235,4 @@
   scrollbar-width: thin;
   scrollbar-gutter: stable;
   pointer-events: auto;
-}
-
-/* ---------- What a conversation's menu is about, while it is open ---------- */
-
-/* The fill a row has under the pointer, over whatever fill the thing has of its own
-   (library/session, stream-selection-menu.tsx). */
-[data-menu-about] {
-  /* One flat layer. deslop-ignore-next-line 06 */
-  background-image: linear-gradient(var(--accent), var(--accent));
-}
-/* Words and pictures have no edge of their own for it to end at. */
-[data-slot="markdown"][data-menu-about] {
-  border-radius: var(--radius-sm);
-  box-shadow: 0 0 0 6px var(--accent);
-}
-:is(a, [data-slot="image-lightbox-trigger"])[data-menu-about] {
-  box-decoration-break: clone;
-  -webkit-box-decoration-break: clone;
-  box-shadow: 0 0 0 3px var(--accent);
 }

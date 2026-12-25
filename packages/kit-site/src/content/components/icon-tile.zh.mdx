@@ -1,0 +1,50 @@
+---
+title: Icon Tile
+description: The small square that an icon or a maker's mark stands on, before a name.
+descriptionZh: "名称前面放图标或品牌标志的小方块。"
+base: base
+component: true
+---
+
+{/* en: sha256:eae6175a1f9f */}
+
+<ComponentPreview name="icon-tile-demo" />
+
+应用或插件有自己的图标，用 [App Icon](/docs/components/app-icon)。在列表里，`ItemMedia variant="icon"` 显示没有方块的图标。
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含该组件。组件库的配置见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx showLineNumbers
+import { IconTile } from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<IconTile size={28}>
+  <BlocksIcon />
+</IconTile>
+```
+
+## 选哪一种 \{#which-one\}
+
+- `muted`：普通的方块。
+- `dashed`：还没有选定内容的位置。
+- `brand`：放单色品牌标志，圆角和应用图标一样。
+
+## 无障碍 \{#accessibility\}
+
+方块对屏幕阅读器隐藏。在旁边写出名称，或给它所在的控件加标签。
+
+## API 参考 \{#api-reference\}
+
+### IconTile
+
+接受 `span` 的所有属性。
+
+| 属性 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `size` | `number` | `36` | 边长，单位 px，以默认字号为准。里面的图标是一半大，除非自己设了尺寸。 |
+| `variant` | `"muted" \| "dashed" \| "brand"` | `"muted"` | 底色的样式。 |

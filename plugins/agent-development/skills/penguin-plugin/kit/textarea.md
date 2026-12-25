@@ -6,7 +6,7 @@ Import from `@prismshadow/penguin-kit`: `Textarea`.
 
 ## Props
 
-- **Textarea** `variant?: "code" | "default"`
+- **Textarea** `variant?: "code" | "default"`, `size?: "default" | "sm"`
 
 ## Usage
 
@@ -25,6 +25,10 @@ Use `variant="code"` for a prompt, a rule file or JSON: small text, every letter
 ```tsx
 <Textarea variant="code" aria-label="Allowed commands" />
 ```
+
+## Small
+
+Use `size="sm"` in the cell of a table: small text, as high as one line until there is more. This differs from shadcn/ui.
 
 ## A whole example
 

@@ -37,6 +37,19 @@ const NOT_READ = [
     "written by packages/outer-pages/scripts/generate.mjs from the kit's own parts, whose source is read; generate.mjs --check fails when they are touched by hand",
   ],
   [/(^|\/)scripts\//, "programs that run in a terminal"],
+  [/(^|\/)(vite|vitest|tsup|playwright)\.config\.\w+$/, "how a package is built"],
+  [
+    /^plugins\/browser-automation\/src\/server\/page-scripts\//,
+    "scripts that read somebody else's page in the Agent's browser and draw nothing",
+  ],
+  [
+    /^plugins\/use-bento-slides\/workbenches\/slides\/ui\/editor-look\.ts$/,
+    "how Bento's own slide editor looks beside our page: somebody else's program, which no part of the kit is in",
+  ],
+  [
+    /^packages\/desktop\/src\/title-bar\.ts$/,
+    "the bar over a page that is not the Web App, such as an older server's: the shell writes it into that page, which has no kit",
+  ],
 ];
 const OWN = {
   library: "somebody else's library, kept as it came",

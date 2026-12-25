@@ -2,12 +2,12 @@
 
 A panel that opens from a button, for a short note or a few settings beside it.
 
-Import from `@prismshadow/penguin-kit`: `POPUP_COLLISION_PADDING`, `Popover`, `PopoverContent`, `PopoverDescription`, `PopoverHeader`, `PopoverTitle`, `PopoverTrigger`, `PopupAnchorProvider`, `PopupAnchorReset`, `usePopupPlacement`.
+Import from `@prismshadow/penguin-kit`: `POPUP_COLLISION_PADDING`, `Popover`, `PopoverContent`, `PopoverDescription`, `PopoverHeader`, `PopoverTitle`, `PopoverTrigger`, `PopupAnchorProvider`, `PopupAnchorReset`, `PopupSide`, `usePopupPlacement`.
 
 ## Props
 
 - **Popover** `defaultOpen?: boolean`, `open?: boolean`, `onOpenChange?: (open: boolean) => void`, `onOpenChangeComplete?: (open: boolean) => void`, `modal?: "trap-focus" | boolean`, `triggerId?: string`, `defaultTriggerId?: string`
-- **PopoverContent** `initialFocus?`, `finalFocus?`, `anchor?`, `align?: "center" | "end" | "start"`, `alignOffset?: OffsetFunction | number`, `side?: "bottom" | "inline-end" | "inline-start" | "left" | "right" | "top"`, `sideOffset?: OffsetFunction | number`, `collisionPadding?`, `collisionAvoidance?: SideFlipMode | SideShiftMode`, `animateSize?: boolean`
+- **PopoverContent** `initialFocus?`, `finalFocus?`, `align?: "center" | "end" | "start"`, `anchor?`, `alignOffset?: OffsetFunction | number`, `side?: "bottom" | "inline-end" | "inline-start" | "left" | "right" | "top"`, `sideOffset?: OffsetFunction | number`, `collisionPadding?`, `collisionAvoidance?: SideFlipMode | SideShiftMode`, `animateSize?: boolean`, `variant?: "default" | "surface"`
 - **PopoverTrigger** `id?: string`, `payload?: unknown`, `openOnHover?: boolean`, `delay?: number`, `closeDelay?: number`
 - **PopupAnchorProvider** `anchor: RefObject<HTMLElement | null>`
 

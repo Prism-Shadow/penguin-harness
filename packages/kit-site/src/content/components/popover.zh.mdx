@@ -9,7 +9,7 @@ links:
   api: https://base-ui.com/react/components/popover#api-reference
 ---
 
-{/* en: sha256:325a53a2db6f */}
+{/* en: sha256:348c9bc98828 */}
 
 <ComponentPreview name="popover-demo" />
 
@@ -92,6 +92,20 @@ Popover
 ## 尺寸变化 \{#changing-size\}
 
 弹出层打开期间内容变高或变矮（展开一段设置、换一个步骤）时，可以滑到新高度，而不是跳过去：给 `PopoverContent` 设置 `animateSize`。内容立即按最终尺寸排版，只有外框在动。
+
+## 弹出层里放卡片 \{#cards-in-a-popover\}
+
+卡片放在弹出层的底色上看不出边界。`PopoverContent` 里有卡片时，用 `variant="surface"`。
+
+```tsx
+<PopoverContent variant="surface">…</PopoverContent>
+```
+
+## 侧边的一栏 \{#a-column-at-the-side\}
+
+较宽的弹出层里，把决定其余内容的选项放进 `PopupSide`，比如模型旁边的 Provider。选中的一项是带 `aria-current` 的 ghost `Button`。
+
+<ComponentPreview name="popover-side" />
 
 ## API 参考 \{#api-reference\}
 

@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:a677a958797c */}
+{/* en: sha256:60dfa5e2bfc7 */}
 
 <ComponentPreview name="corner-mark-demo" />
 
@@ -37,6 +37,12 @@ import { Button, CornerCount, CornerDot, CornerMark, StatusIcon } from "@prismsh
 - `CornerMark` 配 [StatusIcon](/docs/components/status)：用形状表示一种状态。
 - `CornerDot`：只表示有内容在等待，用在数字会盖住图标的地方。
 
+## 整体的状态 \{#how-something-stands\}
+
+表示整个对象的状态时用 `size="lg"`，比如正在安装：图标完整显示，一半在角的外面。
+
+<ComponentPreview name="corner-mark-large" />
+
 ## 无障碍 \{#accessibility\}
 
 屏幕阅读器会跳过角标。把它表达的内容写进控件的 `aria-label` 和提示。
@@ -49,7 +55,8 @@ import { Button, CornerCount, CornerDot, CornerMark, StatusIcon } from "@prismsh
 
 | 属性 | 类型 | 默认值 | 说明 |
 | -------- | -------------------------------------------------------------- | ----------- | ---------------------- |
-| `corner` | `"top-end" \| "bottom-end"` | `"top-end"` | 所在的角。 |
+| `size` | `"default" \| "lg"` | `"default"` | `lg` 放 16px 的图标，一半在外面。 |
+| `corner` | `"top-end" \| "bottom-end" \| "top-start"` | `"top-end"` | 所在的角。 |
 | `on` | `"box" \| "row"` | `"box"` | 在容器的角上，或在收起成图标的行里：不被圆角裁切，紧挨图标。 |
 
 ### CornerCount

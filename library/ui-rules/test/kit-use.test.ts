@@ -179,3 +179,19 @@ it("counts parts, what is drawn by hand and what only places things", () => {
   );
   expect(files).toEqual([{ path: "library/x/src/web/a.tsx", parts: 2, byHand: 1, plain: 1 }]);
 });
+
+it("takes an address, a file left out and a sentence for what they are", () => {
+  const text = [
+    'const pages = ["*://*/api/*", "!/package.json", "!/readme{,.*[^~$]}"];',
+    'const told = `icon: { "data": "<svg ..." }`;',
+  ].join("\n");
+  expect(kitUse([{ path: "library/x/src/a.ts", text }], KIT).hands).toEqual([]);
+});
+
+it("calls no component a twin that is made of any part of the library", () => {
+  const text =
+    'import { Button } from "@prismshadow/penguin-kit";\nfunction PlanCard() {\n  return <div className="rounded-lg border bg-card"><Button>Go</Button></div>;\n}\n';
+  const kinds = kitUse([{ path: "library/x/src/web/a.tsx", text }], KIT).hands.map((h) => h.kind);
+  expect(kinds).toContain("box");
+  expect(kinds).not.toContain("twin");
+});

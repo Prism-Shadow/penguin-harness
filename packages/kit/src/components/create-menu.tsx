@@ -35,7 +35,7 @@ function CreateMenu({
   size = "sm",
   align = "end",
   ...props
-}: Omit<React.ComponentProps<typeof Button>, "children" | "variant" | "size"> & {
+}: Omit<React.ComponentProps<typeof Button>, "children" | "variant" | "size" | "align"> & {
   /** What it makes: "New agent". */
   label: string
   ways: readonly CreateWay[]
