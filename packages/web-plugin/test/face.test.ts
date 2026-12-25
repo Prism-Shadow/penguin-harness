@@ -17,6 +17,8 @@ import {
   ApiError,
   apiFetch,
   defineStrings,
+  openChat,
+  openModelSetup,
   openPanel,
   requestSettings,
   retryDownload,
@@ -25,6 +27,7 @@ import {
   subscribeUserEvents,
   toastApiError,
   toneInk,
+  useCurrentProject,
   useFormatMoney,
   webLocale,
 } from "../src/index";
@@ -61,6 +64,10 @@ function standInHost(calls: unknown[][]): WebHost {
     toastApiError: record("toastApiError"),
     requestSettings: record("requestSettings"),
     navigate: record("navigate"),
+    openChat: record("openChat"),
+    openModelSetup: record("openModelSetup"),
+    useCurrentProject: () => ({ projectId: "p", role: "owner" }),
+    usePageCorner: () => null,
     openPanel: record("openPanel"),
     isTabShown: () => false,
     currentDockScope: () => "~none",
@@ -101,6 +108,9 @@ describe("the face's host abilities", () => {
     provideWebHost(standInHost(calls));
     expect(await apiFetch("/api/board", { method: "POST", body: { a: 1 } })).toEqual({ ok: true });
     openPanel("board", "bottom");
+    openChat({ text: "Draw the board", composerModes: ["plan"] });
+    openModelSetup();
+    expect(useCurrentProject()?.role).toBe("owner");
     const unsubscribe = subscribeUserEvents(() => undefined);
     expect(typeof unsubscribe).toBe("function");
     expect(useFormatMoney()(1.5)).toBe("money 1.5");
@@ -110,6 +120,8 @@ describe("the face's host abilities", () => {
     expect(calls).toEqual([
       ["apiFetch", "/api/board", { method: "POST", body: { a: 1 } }],
       ["openPanel", "board", "bottom", undefined],
+      ["openChat", { text: "Draw the board", composerModes: ["plan"] }],
+      ["openModelSetup"],
       ["subscribeUserEvents", "function"],
       ["startDownload", { url: "/api/board.zip", name: "board.zip" }],
       ["retryDownload", "download-1"],
@@ -188,12 +200,16 @@ describe("the testing stand-in host", () => {
     toastApiError(failed);
     requestSettings({ section: "board" });
     openPanel("board");
+    openChat({ text: "Draw the board" });
     expect(await startDownload({ url: "/api/board.zip", name: "board.zip" })).toBe("download-1");
     expect(record).toEqual({
       toasts: ["The board is locked."],
       settings: ["board"],
       panels: ["board"],
       downloads: [{ url: "/api/board.zip", name: "board.zip" }],
+      chats: [{ text: "Draw the board" }],
+      addresses: [],
+      modelSetups: 0,
     });
     expect(toneInk.danger).toBe("tone-danger");
   });

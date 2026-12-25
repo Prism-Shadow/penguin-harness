@@ -153,6 +153,7 @@ export * from "./components/feedback/notice/notice-strip";
 export * from "./components/overlays/toaster/toaster";
 export * from "./components/overlays/progress-toasts/progress-toasts";
 export * from "./components/overlays/corner-window/corner-window";
+export * from "./components/overlays/guide-panel/guide-panel";
 export * from "./components/overlays/download-panel/download-panel";
 
 // W5 — content: Markdown as reading text and its pipeline, the code surface and block with the

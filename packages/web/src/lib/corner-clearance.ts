@@ -64,6 +64,19 @@ const surfaces = new Set<HTMLElement>();
 const listeners = new Set<() => void>();
 const notify = () => listeners.forEach((listener) => listener());
 
+/** The surfaces nothing in a corner may cover, as they stand now (page-corner.ts reads them too). */
+export function cornerSurfaces(): readonly HTMLElement[] {
+  return [...surfaces];
+}
+
+/** Calls `listener` whenever such a surface comes, goes or moves, until the returned function is called. */
+export function onCornerSurfacesMoved(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
 /** Keeps the corner column off `ref`'s element for as long as the caller is mounted. */
 export function useKeepCornerClear(ref: RefObject<HTMLElement | null>): void {
   useEffect(() => {

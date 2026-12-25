@@ -28,6 +28,7 @@ if [ "${SKIP_BUILD:-0}" != "1" ]; then
     && pnpm --filter @penguinharness/computer-use build \
     && pnpm --filter @penguinharness/storage build \
     && pnpm --filter @penguinharness/backup build \
+    && pnpm --filter @penguinharness/getting-started build \
     && pnpm --filter @prismshadow/penguin-web build) || { echo "BUILD FAILED"; exit 1; }
 fi
 

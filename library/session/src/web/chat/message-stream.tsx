@@ -588,7 +588,8 @@ export function MessageStream({
     ro.observe(el);
     // The content wrapper is the scroll container's only child and stays mounted for this
     // component's whole lifetime, so observing it once covers all content growth.
-    if (el.firstElementChild) ro.observe(el.firstElementChild);
+    // Its border box, since the room it leaves for a panel in the page's corner is padding.
+    if (el.firstElementChild) ro.observe(el.firstElementChild, { box: "border-box" });
     return () => ro.disconnect();
     // syncJump is recreated per render; the observer only needs the stable follow object.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -715,7 +716,12 @@ export function MessageStream({
         // rides over the transcript's edge instead.
         className="anim-fade h-full overflow-y-auto px-[var(--stream-pad)] py-4 [--stream-pad:1rem] sm:pr-[clamp(var(--stream-pad),calc(2*var(--launcher-gutter,0px)_+_48rem_+_var(--stream-pad)_-_100%),var(--launcher-gutter,0px))] md:[--stream-pad:1.5rem]"
       >
-        <div className="mx-auto max-w-3xl">
+        {/* A panel in the page's corner over this column: the last message ends above it, however
+            tall it is (page-corner.ts). */}
+        <div
+          data-corner-keep="content"
+          className="mx-auto max-w-3xl data-[corner-over]:pb-[var(--corner-room)]"
+        >
           {/* Top-of-history affordance: spinner while the previous window loads, a notice with
               Retry after a failure, and — once at least one window was backfilled — a quiet
               beginning-of-conversation marker when there is nothing older. Idle-with-more shows

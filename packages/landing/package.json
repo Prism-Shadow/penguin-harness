@@ -41,6 +41,7 @@
     "@penguinharness/continual-learning": "https://github.com/Prism-Shadow/penguin-harness-apps/releases/download/v2026.11.26/continual-learning-0.2.20.tgz",
     "@penguinharness/data-analysis": "workspace:*",
     "@penguinharness/default-rsi-toolkit": "https://github.com/Prism-Shadow/penguin-harness-rsi-platform/releases/download/v0.2.0/penguinharness-default-rsi-toolkit-0.2.20.tgz",
+    "@penguinharness/getting-started": "workspace:*",
     "@penguinharness/goal": "workspace:*",
     "@penguinharness/model-development": "workspace:*",
     "@penguinharness/multimodal-tools": "workspace:*",

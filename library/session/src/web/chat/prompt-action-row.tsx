@@ -74,6 +74,7 @@ export function PromptActionRow({
       role="group"
       aria-label={S.chat.start.examplesTitle}
       data-slot="examples"
+      data-corner-keep="parts"
       className="mt-4 flex w-full min-w-0 flex-wrap items-center justify-center gap-2"
     >
       {prompts.map((action) => (

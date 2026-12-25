@@ -640,6 +640,11 @@ export const zh = {
         description:
           "Agent 操作一个不属于应用的页面时，应用在页面之上画的东西：Agent 光标及其标签与点击圈、挡住用户输入的遮罩，以及浮在页面顶部、带「接管」与「交还给 Agent」的提示条。",
       },
+      guide: {
+        title: "新手引导",
+        description:
+          "页面右下角的任务面板：一次展开一步，每步一句说明、一个按钮与「跳过」；折叠成写着「2/6」的小标；最后一句收尾。",
+      },
       retry: {
         title: "重试",
         description:
@@ -2401,6 +2406,30 @@ export const zh = {
         unknown: "状态未知",
       },
       checkState: { ok: "通过", action: "需要处理", unknown: "未知", na: "不适用" },
+    },
+    guide: {
+      panel: "面板",
+      panelHint: "点开未完成或已跳过的一步，按钮把它勾上",
+      room: "空间不足时，停在整行，并写明还有几步",
+      pill: "折叠后的小标",
+      closing: "最后一句",
+      title: "新手引导",
+      progress: (done: number, total: number) => `新手引导，已完成 ${done}/${total}`,
+      fold: "收起",
+      close: "关闭",
+      skip: "跳过",
+      more: (count: number) => `还有 ${count} 步`,
+      again: "重来",
+      states: { todo: "未完成", running: "进行中", done: "已完成", skipped: "已跳过" },
+      running: "正在后台运行，可以先做后面的步骤。",
+      end: "引导到这里就结束了。之后可以在设置里再看。",
+      steps: {
+        model: ["设置模型", "连接一个模型供应商，或填写自己的 API key。", "设置模型"],
+        message: ["发出第一条消息", "示例已经写好，也可以换成你自己的问题。", "打开新对话"],
+        evolve: ["运行第一次自进化", "比普通回答慢，也更贵。", "打开示例"],
+        app: ["安装第一个小应用", "从插件市场挑一个，装好后在应用中心打开。", "挑一个应用"],
+      },
+      outcome: "已退回",
     },
     driving: {
       cursor: "Agent 光标",

@@ -1406,14 +1406,14 @@ export function PluginsPage() {
       : 0;
   const categoryTitle = (id: string) => categories.find((c) => c.id === id)?.title ?? id;
   /**
-   * The row a link's `?plugin=` names; its detail opens even when its card is not in the grid.
+   * The row `?plugin=` names; its detail opens even when its card is not in the grid.
    * With `machine=`, that machine's row of the name; a machine no longer listed, or one that
    * has no such row, opens this server's.
    */
   const detailMachine = params.get(DETAIL_MACHINE_PARAM);
   const detailMarket = machineMarkets.find((m) => m.machineId === detailMachine);
-  const openRow =
-    openName === null
+  const rowNamed = (name: string | null) =>
+    name === null
       ? undefined
       : ((detailMarket === undefined
           ? undefined
@@ -1422,10 +1422,15 @@ export function PluginsPage() {
               here,
               machineMarkets,
               null,
-            ).find((row) => row.name === openName)) ??
-        allRows.find((row) => row.name === openName));
+            ).find((row) => row.name === name)) ?? allRows.find((row) => row.name === name));
+  const openRow = rowNamed(openName);
+  // The detail has a card of its own beside the grid's, and so does an install started in it. That
+  // card stays while the detail is closed: gone, it would take the install under way with it.
+  const [detailName, setDetailName] = useState<string | null>(null);
+  if (openRow !== undefined && openName !== detailName) setDetailName(openName);
+  const detailRow = detailName === openName ? openRow : rowNamed(detailName);
 
-  const cardProps = (row: PluginRow): PluginCardProps => {
+  const cardProps = (row: PluginRow, ownDetail = false): PluginCardProps => {
     const choices = targetsFor(row);
     const current = rowCurrentTarget(row, choices, currentAgent?.agentId, (t) =>
       row.library === undefined ? false : pluginComplete(row.library, installed.get(t.key)),
@@ -1438,8 +1443,7 @@ export function PluginsPage() {
       marketCard: true,
       layout: layout === "list" ? "row" : "cover",
       currentAgentId: current?.key,
-      // The first row of that name, should two packages share one: one detail at a time.
-      detailOpen: row === openRow,
+      detailOpen: ownDetail && row === openRow,
       onDetailOpenChange: (open) => (open ? openDetail(row) : closeDetail()),
       art: artOf(market, row),
       selected: isSelected(market, row),
@@ -2016,9 +2020,13 @@ export function PluginsPage() {
             : S.plugins.noMatch}
         </p>
       )}
-      {/* The plugin a link names, when its card is not in the grid: its dialogs alone. */}
-      {openRow !== undefined && !visible.includes(openRow) && (
-        <PluginCard key={`open:${openRow.key}`} {...cardProps(openRow)} surface="none" />
+      {/* Keyed as the grid's cards are, so an install that turns the row into a library row goes on. */}
+      {detailRow !== undefined && (
+        <PluginCard
+          key={`detail:${rowIdentity(detailRow)}`}
+          {...cardProps(detailRow, true)}
+          surface="none"
+        />
       )}
 
       {/* A server module change: what it does is said before it runs, and what it costs in

@@ -9,8 +9,9 @@
  * dock store — so a plugin's request goes through this app's transport, and a suite's socket
  * stand-in or the gallery's network swap catches it like any of the app's.
  */
-import { useCallback } from "react";
+import { useCallback, useMemo } from "react";
 import { webLocale } from "@prismshadow/penguin-web-plugin";
+import type { CurrentProject } from "@prismshadow/penguin-web-plugin";
 import { provideWebHost } from "@prismshadow/penguin-web-plugin/host";
 import { ApiError, apiFetch } from "../api/client";
 import { subscribeUserEvents } from "../lib/amsp/user-events";
@@ -25,6 +26,10 @@ import {
   formatRelativeShort,
 } from "../lib/format";
 import { useTheme } from "../state/theme";
+import { requestAiChat } from "@prismshadow/penguin-web/internal";
+import { requestModelSetup } from "../lib/default-models-request";
+import { usePageCorner } from "../lib/page-corner";
+import { useProject } from "../state/project";
 import { requestSettingsPage } from "../lib/settings-request";
 import { toastApiError } from "../lib/toast-api-error";
 import { toneDot, toneInk, toneSurface } from "../lib/tone";
@@ -38,6 +43,17 @@ function useFormatMoney(): (usd: number) => string {
   return useCallback((usd: number) => formatMoney(usd, currency), [currency]);
 }
 
+/** The Project on screen; the same object until it, or the viewer's role in it, changes. */
+function useCurrentProject(): CurrentProject | null {
+  const { currentProject } = useProject();
+  const projectId = currentProject?.projectId;
+  const role = currentProject?.role;
+  return useMemo(
+    () => (projectId === undefined || role === undefined ? null : { projectId, role }),
+    [projectId, role],
+  );
+}
+
 provideWebHost({
   ApiError,
   apiFetch,
@@ -47,6 +63,10 @@ provideWebHost({
   toastApiError,
   requestSettings: requestSettingsPage,
   navigate: navigateApp,
+  openChat: (request) => requestAiChat({ ...request, composerModes: request.composerModes ?? [] }),
+  openModelSetup: requestModelSetup,
+  useCurrentProject,
+  usePageCorner,
   openPanel,
   isTabShown,
   currentDockScope,

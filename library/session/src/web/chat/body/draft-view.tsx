@@ -1096,11 +1096,13 @@ export function DraftView({
         {...(banner ? { banner } : {})}
         onSkillsChange={onSkillsChange}
         initialText={cached.text ?? ""}
+        initialTextPrepared={cached.aiPrefill === true}
         onTextChange={onTextChange}
       />
 
       {/* Agent and Workspace selection below the composer. */}
       <div
+        data-corner-keep="parts"
         className="mt-2 flex flex-wrap items-center gap-2"
         onClickCapture={() => setSendWaiting(false)}
       >

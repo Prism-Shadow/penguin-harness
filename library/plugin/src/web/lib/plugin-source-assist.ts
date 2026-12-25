@@ -37,18 +37,27 @@ export function pluginSourceConfigRequest(
   };
 }
 
+/** A chat draft asked for from outside the Router: what `useAiBridge` opens, on the reader's current Agent unless one is named. */
+export interface AiChatHandoff {
+  agentId?: string;
+  text: string;
+  workspace?: string;
+  skills?: string[];
+  composerModes?: string[];
+}
+
 const AI_CHAT_REQUESTED = "penguin-ai-chat-requested";
 
 /** Requests the app frame (`AppLayout`) to open a prefilled AI chat draft. */
-export function requestAiChat(request: PluginSourceAiRequest): void {
+export function requestAiChat(request: AiChatHandoff): void {
   if (typeof window === "undefined") return;
   window.dispatchEvent(new CustomEvent(AI_CHAT_REQUESTED, { detail: request }));
 }
 
 /** Subscribes to AI chat handoff requests until the returned unsubscribe function is called. */
-export function onAiChatRequested(fn: (request: PluginSourceAiRequest) => void): () => void {
+export function onAiChatRequested(fn: (request: AiChatHandoff) => void): () => void {
   if (typeof window === "undefined") return () => {};
-  const listener = (event: Event) => fn((event as CustomEvent<PluginSourceAiRequest>).detail);
+  const listener = (event: Event) => fn((event as CustomEvent<AiChatHandoff>).detail);
   window.addEventListener(AI_CHAT_REQUESTED, listener);
   return () => window.removeEventListener(AI_CHAT_REQUESTED, listener);
 }

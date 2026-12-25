@@ -725,6 +725,7 @@ export function ChatInput({
   onSkillsChange,
   onHandoff,
   initialText,
+  initialTextPrepared = false,
   onTextChange,
   history = [],
   initialHandoffTargetId,
@@ -989,6 +990,8 @@ export function ChatInput({
   onSkillsChange?: (names: string[], steering?: string[]) => void;
   /** Draft's initial text (restored on mount; paired with onTextChange for draft auto-caching). */
   initialText?: string;
+  /** `initialText` was written for the reader, who has it to read first: it shows from its first line. */
+  initialTextPrepared?: boolean;
   /**
    * Callback when the user edits the text body (including paths that rewrite the text such as
    * running a slash command); the clear after a successful send does **not** call back — at
@@ -1101,7 +1104,7 @@ export function ChatInput({
   useKeepCornerClear(rootRef);
   // Takes the keyboard each time the composer comes on screen, not only when it mounts: see
   // composer-autofocus.ts for why the textarea's own `autoFocus` never fired for a Session.
-  useComposerAutoFocus(textareaRef, autoFocus === true);
+  useComposerAutoFocus(textareaRef, autoFocus === true, initialTextPrepared);
   // Shell-style ↑/↓ history recall state (null = not navigating); ended by the text-mismatch effect below.
   const historyNavRef = useRef<HistoryStep["nav"]>(null);
   // Short placeholder on narrow screens: a long hint would wrap and get clipped in a single-line textarea.
@@ -1787,15 +1790,16 @@ export function ChatInput({
 
   // Cursor placement on mount: move it to the end of a restored draft (by default the browser
   // places the cursor at the start when focusing a textarea that already has content), so typing
-  // continues the text naturally, and sync the caret state to match (the slash menu matches the
+  // continues the text naturally — a prepared prompt opens at its start instead, like an example's
+  // fill — and sync the caret state to match (the slash menu matches the
   // token at the cursor).
   useEffect(() => {
     const el = textareaRef.current;
     if (el && el.value.length > 0) {
-      const end = el.value.length;
-      el.setSelectionRange(end, end);
-      el.scrollTop = el.scrollHeight;
-      setCaret(end);
+      const at = initialTextPrepared ? 0 : el.value.length;
+      el.setSelectionRange(at, at);
+      el.scrollTop = initialTextPrepared ? 0 : el.scrollHeight;
+      setCaret(at);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
