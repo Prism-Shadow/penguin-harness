@@ -198,6 +198,8 @@ for (const app of dirs) {
     "dist/preload.cjs",
     ...FAR_SIDE_SCRIPTS.map(({ name }) => `dist/${name}`),
     "dist/install-image.gz",
+    // Its version: without it every new version of the app unpacks the image to read it.
+    "dist/install-image.json",
     "web-dist/index.html",
     ...pluginFiles,
     ...compilerFiles,
