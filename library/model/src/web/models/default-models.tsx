@@ -387,7 +387,7 @@ export function useDefaultModelRows({
       {
         ...(binding.model
           ? {}
-          : { hint: follows && defaultChat ? S.defaultModels.followDefault : without }),
+          : { hint: follows && defaultChat ? S.defaultModels.followsDefault : without }),
         ...(binding.model ? { onClear: () => void tools.bind(binding.key, null) } : {}),
         ...(follows && defaultChat
           ? {
