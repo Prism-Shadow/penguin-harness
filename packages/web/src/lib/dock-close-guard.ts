@@ -5,9 +5,9 @@
  * the panel's own confirm dialog and resolves with the user's answer. A tab with no guard
  * closes at once.
  *
- * That × is the only path here, because it is the only one that unmounts a body: hiding a
- * dock (its × or the toolbar's toggle) leaves every body mounted at zero size, so it takes
- * nothing away and asks nothing.
+ * A running app with unsaved words has a guard too (frame-unsaved.ts), which its × in the
+ * sidebar and its Reload ask as well. Hiding a dock (its × or the toolbar's toggle) leaves every
+ * body mounted at zero size, so it takes nothing away and asks nothing.
  */
 export type CloseGuard = () => Promise<boolean>;
 
@@ -17,6 +17,12 @@ const guards = new Map<string, CloseGuard>();
 export function setCloseGuard(tabKey: string, guard: CloseGuard | null): void {
   if (guard === null) guards.delete(tabKey);
   else guards.set(tabKey, guard);
+}
+
+/** Runs `end` at once when nothing guards the tab, else when its guard agrees. */
+export function endWhenAllowed(tabKey: string, end: () => void): void {
+  if (!guards.has(tabKey)) return end();
+  void confirmClose([tabKey]).then((ok) => ok && end());
 }
 
 /**

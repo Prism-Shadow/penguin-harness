@@ -178,22 +178,26 @@ for (const width of [390, 1440]) {
 }
 
 test("Host breakpoints override the Kit's default width", async ({ page }) => {
-  // An Agent's author: the select fills its field on a phone (`w-full`) and is held to `sm:w-64`
-  // from there up.
-  await page.setViewportSize({ width: 1440, height: 844 });
-  await page.goto("/app.html?route=/agents/docs-expert&mode=light&lang=en");
+  // The Cost Center's date range: as wide as its words by the Kit (`w-fit`), `w-28` by the page,
+  // and on a phone its share of the row (`max-sm:flex-1`).
+  await page.goto("/app.html?route=/usage&mode=light&lang=en");
   await page.locator("html[data-gallery-ready]").waitFor();
-  const trigger = page.locator("#docs-expert-author");
-  await expect(trigger).toBeVisible();
-  await expect
-    .poll(() =>
-      trigger.evaluate((el) => {
-        const host = el.closest('[data-slot="field"]').getBoundingClientRect();
-        const width = el.getBoundingClientRect().width;
-        return width > 190 && width < host.width - 30;
-      }),
-    )
-    .toBe(true);
+  const range = page.getByRole("combobox", { name: "Date range", exact: true });
+  // How much wider than `w-28` it stands.
+  const over = () =>
+    range.evaluate((el) => {
+      const probe = document.createElement("i");
+      probe.style.cssText = "position:fixed;width:calc(var(--spacing) * 28)";
+      el.after(probe);
+      const by = el.getBoundingClientRect().width - probe.getBoundingClientRect().width;
+      probe.remove();
+      return Math.round(by);
+    });
+  await page.setViewportSize({ width: 1440, height: 844 });
+  await expect(range).toBeVisible();
+  await expect.poll(over).toBe(0);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect.poll(over).not.toBe(0);
 });
 
 test("Collapsing the sidebar releases space for the conversation", async ({ page }) => {

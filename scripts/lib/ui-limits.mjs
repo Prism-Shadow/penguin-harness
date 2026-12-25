@@ -6,6 +6,8 @@
  * the check. Therefore a higher number, or a new entry, stands only with a line `Limits: <reason>`
  * in the message of the commit that raises it, or of a later one that agrees to it. The check
  * prints each with that line, for whoever keeps the limits to see.
+ *
+ * A limit above what is there is room for new work by hand that nobody sees. `loose` names it.
  */
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
@@ -52,6 +54,14 @@ function flat(value, name = "", into = {}) {
     for (const line of value) into[`${name} ${line}`] = (into[`${name} ${line}`] ?? 0) + 1;
   else for (const [key, of] of Object.entries(value)) flat(of, name ? `${name} ${key}` : key, into);
   return into;
+}
+
+/** The limits that are higher than what was counted: `{ name, limit, n }`. */
+export function loose(limits, counts) {
+  const found = flat(counts);
+  return Object.entries(flat(limits))
+    .map(([name, limit]) => ({ name, limit, n: found[name] ?? 0 }))
+    .filter(({ limit, n }) => limit > n);
 }
 
 /** This file: nobody had to give a reason before it was there. */

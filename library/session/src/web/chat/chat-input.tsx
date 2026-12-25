@@ -300,6 +300,7 @@ import { composerNotice } from "./composer-notice";
 import { focusAfterSend, useComposerAutoFocus } from "./composer-autofocus";
 import { useTypeAhead } from "./type-ahead";
 import { RefusedHandoffDetails, RefusedHandoffNotice } from "./refused-handoff-notice";
+import { useImagesRead } from "../images-read";
 import { FileDropZone } from "./drop-zone";
 import { Presence, FadeSwap } from "./presence";
 import { ContextGauge } from "./context-gauge";
@@ -649,6 +650,13 @@ function PlusMenu({
 }) {
   // The entry picked: closed without one, the menu gives the keyboard back to its button.
   const pickedRef = useRef<PlusMenuItem | null>(null);
+  // The modes it opened with keep their rows while it is open, since a row that comes or goes moves
+  // the others from under the pointer: one that is known later is there the next time, and one that
+  // is gone meanwhile can't be picked any more.
+  const [openedWith, setOpenedWith] = useState(modes);
+  const shownModes = openedWith.map(
+    (was) => modes.find((mode) => mode.key === was.key) ?? { ...was, disabled: true },
+  );
   // A pick closes the menu as it acts: an upload entry opens the file dialog, which must happen
   // inside the click.
   const row = (item: PlusMenuItem) => {
@@ -692,7 +700,9 @@ function PlusMenu({
   return (
     <PromptInputActionMenu
       onOpenChange={(open) => {
-        if (open) pickedRef.current = null;
+        if (!open) return;
+        pickedRef.current = null;
+        setOpenedWith(modes);
       }}
     >
       <ToolbarTip label={S.chat.plusMenu}>
@@ -709,7 +719,7 @@ function PlusMenu({
       >
         {items.map(row)}
         <DropdownMenuSeparator />
-        {modes.map(row)}
+        {shownModes.map(row)}
       </PromptInputActionMenuContent>
     </PromptInputActionMenu>
   );
@@ -1649,6 +1659,12 @@ export function ChatInput({
     return () => window.removeEventListener("pointerdown", hold, true);
   }, [goalBudgetOpen, goalBudgetSummary]);
   const goalGate = useGoalPluginGate(goalPlugin, goalOn);
+  // Read as soon as the modes are known, so the "+" menu opens with every icon in its place.
+  useImagesRead(
+    [...(switches?.modes ?? []), ...(switches?.offers ?? [])].flatMap(
+      ({ icon }) => icon?.url ?? [],
+    ),
+  );
   /** The switches on, as their chips show them; none while a goal is engaged, which takes none. */
   const switchesOn =
     switches === undefined || goalOn
@@ -4090,7 +4106,7 @@ export function ChatInput({
                   })),
                   ...(switches?.install !== undefined ? (switches.offers ?? []) : []).map(
                     (mode) => ({
-                      key: `offer:${mode.name}`,
+                      key: `switch:${mode.name}`,
                       icon: modeIcon(mode.icon, 16),
                       label: mode.title,
                       desc: mode.description,

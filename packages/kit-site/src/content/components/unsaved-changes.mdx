@@ -41,6 +41,8 @@ Save and Reset take `unchanged={!dirty}`: they are off until there is an edit. A
 
 Give `close` to Cancel too. After a successful save, close the dialog directly.
 
+`UnsavedChangesPrompt` asks the question. An app mounts it once at its root; a Workbench page has it already and mounts none.
+
 Send the draft inside `save`, and return what the server stored:
 
 ```tsx
