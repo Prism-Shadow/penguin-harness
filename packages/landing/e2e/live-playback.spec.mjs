@@ -43,9 +43,15 @@ async function openHero(page, lang = "zh", useVirtualClock = true) {
   return { iframe, frame };
 }
 
-/** Runs the page's clock on until `done`, in steps the walkthrough's own timers keep up with. */
-async function playUntil(page, done, step = 1500, limit = 80) {
-  for (let count = 0; count < limit && !(await done()); count++) await page.clock.runFor(step);
+/**
+ * Runs the page's clock on until `done`. The app's pages load in real time, so each step leaves
+ * them some: a clock racing ahead would run out the walkthrough's patience with a page.
+ */
+async function playUntil(page, done, step = 500, limit = 300) {
+  for (let count = 0; count < limit && !(await done()); count++) {
+    await page.clock.runFor(step);
+    await page.waitForTimeout(Math.min(step / 5, 100));
+  }
 }
 
 const LANGUAGES = {
@@ -113,6 +119,9 @@ for (const [step, missing] of [
   test(`ends and offers Play again without ${step}`, async ({ page }) => {
     test.setTimeout(120_000);
     const { frame } = await openHero(page, "en");
+    // The dock is part of the conversation the round plays in: it goes once the workbench is open.
+    if (missing === "[data-dock-row]")
+      await playUntil(page, () => frame.locator(`${WORKBENCH}:visible`).first().isVisible());
     await frame.locator("head").evaluate((head, selector) => {
       const style = document.createElement("style");
       style.textContent = `${selector} { display: none !important; }`;

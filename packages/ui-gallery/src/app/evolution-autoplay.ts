@@ -48,10 +48,11 @@ const DOCK_OUTLINE_MS = 700;
 
 /**
  * How long one step may take before the walkthrough gives up. The first covers the whole round;
- * the others only wait for a page of the app. Time off screen does not count.
+ * the others wait for a page of the app, which a slow connection may take a while to load. Time
+ * off screen does not count.
  */
 const ROUND_LIMIT_MS = 90_000;
-const STEP_LIMIT_MS = 15_000;
+const STEP_LIMIT_MS = 30_000;
 
 type Step =
   | "result"
