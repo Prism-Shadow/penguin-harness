@@ -266,7 +266,7 @@ export {
   sessionFilesDraft,
 } from "./lib/attachment-tray";
 export type {
-  ImageQuality,
+  IntakeContext,
   IntakeRefusal,
   TrayFile,
   TrayImage,
@@ -484,6 +484,7 @@ export {
   tryShellNotice,
 } from "./lib/completion-notice";
 export * from "./lib/send-shortcut-pref";
+export * from "./lib/sending-prefs";
 export * from "./lib/reader-find";
 export * from "./lib/settings-request";
 export * from "./lib/settings-categories";

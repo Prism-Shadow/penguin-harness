@@ -5638,16 +5638,14 @@ Example: Optimize the current app's interface so complete beginners with no tech
     steerQueued: "Queued",
     /** Accessible name of the queued tray: the steering messages waiting for the agent's next turn. */
     steerQueuedList: "Queued steering",
-    /** Mid-run send-mode setting: steer (delivered mid-run), follow-up (queued until the run ends) or interrupt (stop, then send). */
+    /** Settings › Chat: where a message goes during a run, and what the chosen way does: steer (delivered mid-run), follow-up (queued until the run ends) or interrupt (stop, then send). */
     steerModeLabel: "Mid-run send mode",
     steerModeSteer: "Steer",
-    steerModeSteerHint: "Steer now: delivered to the running agent with the next turn",
+    steerModeSteerHint: "Goes into the run with the agent’s next turn.",
     steerModeFollowUp: "Queue",
-    steerModeFollowUpHint:
-      "Queue a follow-up: sent automatically as a new message when this run finishes",
+    steerModeFollowUpHint: "Waits, and is sent when the run ends.",
     steerModeInterrupt: "Interrupt",
-    steerModeInterruptHint:
-      "Interrupt this run: stop it and send the message right after the turn it cut",
+    steerModeInterruptHint: "Stops the run and is sent right away.",
     uploadOriginal: "Upload original images",
     uploadOriginalInfo:
       "Photos keep full size and quality, using more data. Over 3.75 MB or 8000 px they are still compressed for the model.",
@@ -5888,13 +5886,16 @@ Example: Optimize the current app's interface so complete beginners with no tech
     /** The hint on a sent image that did not load (its file was removed, or its machine is out of reach). */
     imageUnavailable: "This image could not be loaded",
     toolImageAlt: "Image from tool output",
+    /** At the end of "Upload image" in the "+" menu, on a model that can't see pictures. */
+    imagesAsFileNote: "No vision: sent as a file",
     imagesAsPathHint:
       "This model cannot view images directly: on send, images are saved to the session scratchpad and passed as file paths (viewed via read_file)",
     audioAsFileHint:
       "This model does not support audio input. The Agent will receive the audio as a file.",
     recordAudio: "Record audio",
-    uploadFileAudioDesc: "The model hears WAV and MP3",
-    recordAudioUnsupported: "The current model does not support audio",
+    recordAudioUnsupported: "Not with this model",
+    /** At the end of "Upload file" there, on a model that hears audio. */
+    uploadFileAudioNote: "Hears WAV, MP3",
     recordingFull: "The recording stopped at ten minutes and is attached.",
     recordingSilent: "The microphone picked up no sound.",
     cancelRecording: "Cancel recording",

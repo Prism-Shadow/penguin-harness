@@ -205,11 +205,11 @@ test("Recording and file hints explain when the model cannot take audio", async 
   await seed(page);
   await page.goto(`${BASE}/chat/new`);
   await page.getByRole("button", { name: "More input options" }).click();
-  const upload = page.getByRole("menuitemcheckbox", { name: /^Upload file/ });
-  const record = page.getByRole("menuitemcheckbox", { name: /^Record audio/ });
+  const upload = page.getByRole("menuitem", { name: /^Upload file/ });
+  const record = page.getByRole("menuitem", { name: /^Record audio/ });
   await expect(upload).not.toHaveAttribute("aria-disabled", "true");
   await expect(record).toHaveAttribute("aria-disabled", "true");
-  await expect(record).toContainText("The current model does not support audio");
+  await expect(record).toContainText("Not with this model");
 
   const [picker] = await Promise.all([page.waitForEvent("filechooser"), upload.click()]);
   await picker.setFiles({ name: "sample.wav", mimeType: "audio/wav", buffer: toneWav() });
@@ -238,7 +238,7 @@ test("A recording can be heard, cancelled and kept, and only the chosen clips ar
   });
   await page.goto(`${BASE}/chat/new`);
   const more = page.getByRole("button", { name: "More input options" });
-  const record = page.getByRole("menuitemcheckbox", { name: /^Record audio/ });
+  const record = page.getByRole("menuitem", { name: /^Record audio/ });
   const send = page.getByRole("button", { name: "Send", exact: true });
   const composer = page.locator('[data-slot="composer"]');
   await composer.locator("textarea").fill("Compare these clips");
@@ -267,7 +267,7 @@ test("A recording can be heard, cancelled and kept, and only the chosen clips ar
     await more.click();
     const [picker] = await Promise.all([
       page.waitForEvent("filechooser"),
-      page.getByRole("menuitemcheckbox", { name: /^Upload file/ }).click(),
+      page.getByRole("menuitem", { name: /^Upload file/ }).click(),
     ]);
     await picker.setFiles({ name, mimeType: "audio/x-wav", buffer: toneWav() });
   };

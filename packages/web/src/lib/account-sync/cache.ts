@@ -109,6 +109,8 @@ export function watchCached(key: string, listener: () => void): () => void {
     if (event.key === key) listener();
   };
   const stop = subscribeAccountApplied(listener);
+  // A module that watches as it loads is read by tests without a window too.
+  if (typeof window === "undefined") return stop;
   window.addEventListener("storage", onStorage);
   return () => {
     stop();
