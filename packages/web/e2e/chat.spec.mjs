@@ -1,6 +1,7 @@
 import { test, expect } from "@playwright/test";
 import { provisionAndLogin } from "./auth.mjs";
 import { setAccountPrefs } from "./account-prefs.mjs";
+import { answer } from "./approval.mjs";
 
 const BASE = process.env.BASE_URL;
 const MOCK = process.env.MOCK_URL;
@@ -118,17 +119,11 @@ test("chat + tool approval + stats/cost/copy + traces + files", async ({ page })
   await toolCard.click();
   await expect(toolCard).toHaveAttribute("aria-expanded", "true");
 
-  // Desktop keeps the one-line pending preview (truncate); only phones wrap the command in
-  // full while pending (asserted at 390 in layout.spec).
-  expect(
-    await page
-      .getByText("$ ls -la")
-      .first()
-      .evaluate((el) => getComputedStyle(el).whiteSpace),
-    "pending preview stays one line at desktop",
-  ).toBe("nowrap");
+  // The waiting call shows its command whole, under the argument's own name (at 390 in
+  // layout.spec).
+  await expect(page.getByRole("region", { name: "cmd", exact: true })).toHaveText("ls -la");
 
-  await page.getByRole("button", { name: "允许" }).click();
+  await answer(page.getByRole("button", { name: "允许" }));
 
   // Final assistant answer (turn 2 from mock).
   await expect(page.getByText("Command finished; the result looks as expected.")).toBeVisible();

@@ -606,7 +606,8 @@ describe("approval re-delivery (origin composite key + missing-card backfill)", 
     h.resolveLoad([at(tc, "2026-07-05T00:00:00.000Z")]);
     await p;
     h.controller.handleServer({ type: "approval_request", toolCall: tc });
-    h.controller.resolveApproval(approvalKey(undefined, "t1"));
+    const key = approvalKey(undefined, "t1");
+    h.controller.resolveApproval(key, h.controller.pendingApprovals.get(key));
     const card = findToolCard(h.controller.model, undefined, "t1") as ToolCallItem;
     // The injected clock: clicking removes the pending entry a broadcast before the decision
     // event, and the card carries the moment this end answered for that whole window.
@@ -620,6 +621,27 @@ describe("approval re-delivery (origin composite key + missing-card backfill)", 
     h.controller.handleRecord(at(approvalDecision("allow", "t1"), "2026-07-05T00:00:05.000Z"));
     expect(card.approvalAtMs).toBe(Date.parse("2026-07-05T00:00:05.000Z"));
     expect(card.localApprovalAtMs).toBe(1_000_000);
+  });
+
+  it("keeps a call that is asked again when the answer to its first question returns after it", async () => {
+    const h = createHarness();
+    const p = h.controller.load();
+    h.resolveLoad([]);
+    await p;
+    const tc = toolCall({ name: "write_file", arguments: "{}", toolCallId: "t1" });
+    const key = approvalKey(undefined, "t1");
+    h.controller.handleServer({ type: "approval_request", toolCall: tc });
+    const answered = h.controller.pendingApprovals.get(key);
+    h.controller.markLocalDecision("t1");
+    // The path leads elsewhere by now: the server asks again before it answers the press.
+    const outside = [{ argument: "file_path", path: "/srv/notes.md", moved: true as const }];
+    h.controller.handleServer({ type: "approval_request", toolCall: tc, outside });
+    h.controller.resolveApproval(key, answered);
+    expect(h.controller.pendingApprovals.get(key)?.outside).toEqual(outside);
+    // Whoever answers the second question, the first answer here no longer speaks for it.
+    h.controller.handleRecord(approvalDecision("deny", "t1"));
+    const card = findToolCard(h.controller.model, undefined, "t1") as ToolCallItem;
+    expect(card.decisionSource).toBe("remote");
   });
 });
 

@@ -18,17 +18,24 @@
  * route under every mode but deny-all (still a denial) — with the reason on the pending
  * entry, so the card can say why it asks.
  *
+ * The request also names the paths that lead outside the Session's workspace
+ * (outside-workspace.ts): a path alone does not show where its links end. An allowed call starts
+ * at once, so they are looked at again right before: when one of them leads somewhere outside that
+ * the person was not told of (a link made while the question stood), the call is asked again.
+ *
  * Every approval decision re-reads the current approval_mode (`getMode` reads the DB),
  * so mode changes take effect immediately.
  * Docs: /docs/tools § "Approval".
  */
 import type { ApprovalMode, ApprovalReason, Approvals, PendingApproval } from "../session.js";
+import { outsideWorkspace } from "./outside-workspace.js";
 import type {
   ApprovalDecision,
   ApproveFn,
   AmspRecord,
   ToolCallPayload,
 } from "@prismshadow/penguin-core";
+import type { OutsidePath } from "@prismshadow/penguin-core/interfaces";
 
 // The Approvals contract and PendingApproval moved to @prismshadow/penguin-library-session
 // (the AgentState closed shape reaches them); re-exported here for the existing import paths.
@@ -56,15 +63,20 @@ export class ApprovalRegistry implements Approvals {
 
   /** All currently pending approvals (for subscription replay). */
   list(): PendingApproval[] {
-    return [...this.pending.values()].map(({ toolCall, origin, reason }) => ({
+    return [...this.pending.values()].map(({ toolCall, origin, reason, outside }) => ({
       toolCall,
       ...(origin !== undefined ? { origin } : {}),
       ...(reason !== undefined ? { reason } : {}),
+      ...(outside !== undefined ? { outside } : {}),
     }));
   }
 
   /** Register and wait for a decision. Re-registering the same id (defensive) resolves the old entry as deny. */
-  wait(toolCall: AmspRecord<ToolCallPayload>, reason?: ApprovalReason): Promise<ApprovalDecision> {
+  wait(
+    toolCall: AmspRecord<ToolCallPayload>,
+    reason?: ApprovalReason,
+    outside?: OutsidePath[],
+  ): Promise<ApprovalDecision> {
     const id = toolCall.payload.tool_call_id;
     return this.batch(
       () =>
@@ -74,6 +86,7 @@ export class ApprovalRegistry implements Approvals {
             toolCall,
             ...(toolCall.origin !== undefined ? { origin: toolCall.origin } : {}),
             ...(reason !== undefined ? { reason } : {}),
+            ...(outside !== undefined ? { outside } : {}),
             resolve: (decision) => {
               if (this.pending.get(id) !== entry) return;
               this.pending.delete(id);
@@ -160,20 +173,49 @@ export function makeApprove(args: {
    * Absent (development mode) keeps the suspending behaviour.
    */
   unattended?: () => boolean;
+  /**
+   * The Session's workspace, which its subagents share: the request names the paths that lead
+   * out of it. Absent = the request says nothing about where a path leads.
+   */
+  workspace?: () => string | undefined;
 }): ApproveFn {
-  const { getMode, toolPermission, registry, publishRequest, unattended } = args;
-  const manual = (
+  const { getMode, toolPermission, registry, publishRequest, unattended, workspace } = args;
+  const ask = (
     toolCall: AmspRecord<ToolCallPayload>,
-    reason?: ApprovalReason,
+    reason: ApprovalReason | undefined,
+    paths: OutsidePath[],
   ): Promise<ApprovalDecision> => {
-    if (unattended?.() === true) return Promise.resolve<ApprovalDecision>("deny");
-    const promise = registry.wait(toolCall, reason);
+    const outside = paths.length > 0 ? paths : undefined;
+    const promise = registry.wait(toolCall, reason, outside);
     publishRequest({
       toolCall,
       ...(toolCall.origin !== undefined ? { origin: toolCall.origin } : {}),
       ...(reason !== undefined ? { reason } : {}),
+      ...(outside !== undefined ? { outside } : {}),
     });
     return promise;
+  };
+  const manual = async (
+    toolCall: AmspRecord<ToolCallPayload>,
+    reason?: ApprovalReason,
+  ): Promise<ApprovalDecision> => {
+    if (unattended?.() === true) return "deny";
+    const look = (): OutsidePath[] => {
+      const root = workspace?.();
+      const { name, arguments: argsJson } = toolCall.payload;
+      return root === undefined ? [] : outsideWorkspace(name, argsJson, root);
+    };
+    let told = look();
+    for (;;) {
+      const decision = await ask(toolCall, reason, told);
+      if (decision !== "allow") return decision;
+      const known = told;
+      const isKnown = (now: OutsidePath): boolean =>
+        known.some((then) => then.argument === now.argument && then.path === now.path);
+      const now = look();
+      if (now.every(isKnown)) return decision;
+      told = now.map((place) => (isKnown(place) ? place : { ...place, moved: true }));
+    }
   };
   return async (toolCall, context) => {
     const mode = getMode();

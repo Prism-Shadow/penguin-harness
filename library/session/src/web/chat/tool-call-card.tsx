@@ -1,8 +1,9 @@
 /**
  * A tool call of the session's stream, drawn by the shared UI package's `ToolCallCard`: this
  * binds the stream item, the pending-approval map and the session's callbacks to the card, and
- * holds the tool-specific reading of the call's arguments (the previews below), which is the
- * app's knowledge of its tools, not the card's.
+ * holds the tool-specific reading of the call's arguments for the row (its description, its file),
+ * which is the app's knowledge of its tools, not the card's. What a person approves is never such
+ * a label: `shownRequest` gives the block every argument whole.
  *
  * Duration accounting = **argument-generation segment + execution segment** (excludes time
  * spent waiting on human approval): the model streaming out arguments token by token is often
@@ -29,6 +30,7 @@ import {
   elidedPreview,
   localWorkTime,
   routedUrl,
+  shownRequest,
   stripAnsi,
   toolDisplayName,
   useTheme,
@@ -90,30 +92,6 @@ export function shortenPath(p: string): string {
   const separator = p.includes("/") ? "/" : "\\";
   const segments = p.split(separator).filter(Boolean);
   return segments.length <= 2 ? p : ["…", ...segments.slice(-2)].join(separator);
-}
-
-/**
- * Argument preview (same approach as the CLI's tool-render): exec_command shows `$ <cmd>`,
- * the file tools show their shortened file path, other tools show a single-line
- * `name(args)` prefix. Arguments may be incomplete JSON (mid-stream), so extraction is done
- * leniently. The preview deliberately keeps the real arguments (not the model-written
- * description): it heads the approval row, and the user must approve the actual command,
- * not the model's summary of it.
- */
-export function previewArguments(name: string, argsJson: string): string {
-  if (name === "exec_command") {
-    // The schema names `cmd`; core also runs a call carrying the text as `command` (its alias,
-    // see core's exec-command.ts), and a call that runs must preview — and be approved — as
-    // the command it is.
-    const cmd = extractStringField(argsJson, "cmd") ?? extractStringField(argsJson, "command");
-    if (cmd !== null) return `$ ${cmd.value.replace(/\s+/g, " ").trim()}`;
-  }
-  const pathArg = pathArgument(name);
-  if (pathArg !== null) {
-    const filePath = extractStringField(argsJson, pathArg);
-    if (filePath !== null) return shortenPath(filePath.value.replace(/\s+/g, " ").trim());
-  }
-  return argsJson.replace(/\s+/g, " ").trim();
 }
 
 /**
@@ -215,47 +193,6 @@ export function showsBackgroundAction(
     DETACHABLE_TOOLS.has(name) &&
     !isBackgroundCall(argsJson)
   );
-}
-
-/**
- * Decoded file-tool payload for the pending-approval block: the user is approving a
- * concrete rewrite (old_string/new_string/content), so the bare path is not enough — the
- * actual arguments are rendered in the scrollable expanded style while the call is PENDING.
- * Null for other tools or unparseable arguments (arguments are complete by approval time).
- */
-export function pendingFilePayload(name: string, argsJson: string): string | null {
-  if (!FILE_TOOLS.has(name)) return null;
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(argsJson);
-  } catch {
-    return null;
-  }
-  if (parsed === null || typeof parsed !== "object") return null;
-  const args = parsed as Record<string, unknown>;
-  const sections: string[] = [];
-  const push = (label: string, value: unknown): void => {
-    if (value === undefined) return;
-    if (typeof value === "string" && value.includes("\n")) {
-      sections.push(`${label}:\n${value}`);
-    } else {
-      sections.push(`${label}: ${typeof value === "string" ? value : JSON.stringify(value)}`);
-    }
-  };
-  push("file_path", args["file_path"]);
-  if (name === "read_file") {
-    push("offset", args["offset"]);
-    push("limit", args["limit"]);
-    // The image branch's question is sent to the vision model, so it is part of what is approved.
-    push("prompt", args["prompt"]);
-  } else if (name === "edit_file") {
-    push("old_string", args["old_string"]);
-    push("new_string", args["new_string"]);
-    if (args["replace_all"] === true) push("replace_all", true);
-  } else if (name === "write_file") {
-    push("content", args["content"]);
-  }
-  return sections.join("\n");
 }
 
 /** A string field read from possibly-incomplete JSON: the value seen so far, and whether its closing quote has arrived (mirrors the CLI's PartialField). */
@@ -419,8 +356,7 @@ export function SessionToolCall({ item, ctx }: { item: ToolCallItem; ctx: Stream
       pending={
         pending
           ? {
-              preview: previewArguments(item.name, approvalArguments),
-              payload: pendingFilePayload(item.name, approvalArguments),
+              ...shownRequest(item.name, approvalArguments, pending.outside),
               // A command-policy rule asked, not the approval mode: the block says which one,
               // or a person who allowed everything would not know why this call stopped.
               ...(pending.reason?.kind === "policy"
@@ -431,6 +367,7 @@ export function SessionToolCall({ item, ctx }: { item: ToolCallItem; ctx: Stream
                     },
                   }
                 : {}),
+              asked: pending,
               onDecide: (decision) => ctx.onApprove(item.toolCallId, decision, ctx.origin),
               labels: { allow: S.chat.approve, deny: S.chat.deny },
             }

@@ -47,6 +47,7 @@ import {
   type ToolCallPayload,
 } from "@prismshadow/amsp";
 import { parseUserSteeringText } from "@prismshadow/amsp/markers";
+import type { OutsidePath } from "@prismshadow/penguin-core/interfaces";
 
 import type {
   ApprovalReason,
@@ -93,6 +94,8 @@ export interface PendingApproval {
   origin?: string[];
   /** Why it asks when the approval mode did not send it (a command-policy `ask` rule). */
   reason?: ApprovalReason;
+  /** The path arguments that lead outside the Session's workspace. */
+  outside?: OutsidePath[];
 }
 
 /** Buffered stream event; `id` is the SSE event id (`<epoch>-<seq>`, null when unknown); `seeded` marks a live-tail fragment injected at replay time (never carried over into a later round's buffer — the new round refetches fresh fragments). */
@@ -283,8 +286,12 @@ export interface StreamController {
   handleServer: (ev: ServerEvent, eventId?: string | null) => void;
   /** Register that this end clicked an approval ("manual" label, persists across resync rebuilds). */
   markLocalDecision: (toolCallId: string) => void;
-  /** Remove a pending approval by its composite key (optimistic update; also removed as a fallback when the event arrives). */
-  resolveApproval: (key: string) => void;
+  /**
+   * Remove the pending approval a person has answered (optimistic update; also removed as a fallback
+   * when the event arrives). `answered` is the request they saw: the same call may have been asked
+   * again before the answer to this one returned, and that request stays.
+   */
+  resolveApproval: (key: string, answered: PendingApproval | undefined) => void;
   dispose: () => void;
 }
 
@@ -740,9 +747,15 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
         const entry: PendingApproval = { toolCall: ev.toolCall };
         if (ev.origin) entry.origin = ev.origin;
         if (ev.reason) entry.reason = ev.reason;
+        if (ev.outside) entry.outside = ev.outside;
         pending.set(approvalKey(ev.origin, toolCallId), entry);
         adoptEarlierChild(ev.origin);
         const card = findToolCard(model, ev.origin, toolCallId);
+        if (ev.outside?.some((place) => place.moved)) {
+          // Asked again after an answer that may have been given here: it let nothing run.
+          localDecisions.delete(toolCallId);
+          if (card) delete card.localApprovalAtMs;
+        }
         // Resend scenario (reload / mid-stream join): sub-session messages
         // aren't in the parent Trace, so the tool card can be missing —
         // feed the event's toolCall (with origin) to the reducer to rebuild the nested card, so the approval button is visible.
@@ -1370,9 +1383,9 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
     markLocalDecision: (toolCallId) => {
       registerLocalDecision(model, toolCallId);
     },
-    resolveApproval: (key) => {
+    resolveApproval: (key, answered) => {
       const entry = pending.get(key);
-      if (entry === undefined) return;
+      if (entry === undefined || entry !== answered) return;
       pending.delete(key);
       // The local answer time, stamped as the pending entry goes: the approval_decision event
       // that sets approvalAtMs lands a broadcast later, and in that window an elapsed-time gate
