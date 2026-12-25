@@ -5,6 +5,7 @@ import { hasChildElement } from "../lib/dom-flag"
 import { useDrawnScrollbars } from "../lib/drawn-scrollbars"
 import { cn } from "../lib/utils"
 import { useKitStrings } from "./kit-provider"
+import { SidebarContext } from "./sidebar"
 
 // Nothing here is fixed or transformed, so menus and dialogs opened from the columns are never
 // trapped under a stacking context.
@@ -24,10 +25,14 @@ function AppShell({
    * `flat` (the default): the main column is ruled off from the sidebar and the title bar.
    * `sheet`: from `md` up the main column is a sheet laid on the one grey plane of title bar and
    * sidebar (DESIGN.md §Elevation). Below `md` it fills the screen.
+   * `panes`: from `md` up the sidebar and the page are two surfaces side by side, the page's own bar
+   * at the window's top. With the sidebar collapsed the whole window has the page's. Needs its two
+   * `AppShellSurface`s.
    */
-  variant?: "flat" | "sheet"
+  variant?: "flat" | "sheet" | "panes"
 }) {
   const drawnScrollbars = useDrawnScrollbars()
+  const sidebar = React.useContext(SidebarContext)
   const hasDirectTitleBar = hasChildElement(
     children,
     (el) =>
@@ -39,6 +44,7 @@ function AppShell({
       data-slot="app-shell"
       data-variant={variant}
       data-has-title-bar={hasDirectTitleBar ? "" : undefined}
+      data-sidebar={variant === "panes" ? sidebar?.state : undefined}
       data-drawn-scrollbars={drawnScrollbars ? "" : undefined}
       className={cn("pk-app-shell relative flex h-svh w-full flex-col overflow-hidden", className)}
       {...props}
@@ -54,6 +60,27 @@ function AppShellBody({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="app-shell-body"
       className={cn("pk-app-shell-body relative flex min-h-0 w-full flex-1", className)}
+      {...props}
+    />
+  )
+}
+
+/**
+ * What lies under the columns of a `variant="panes"` shell, for the eye alone. The first in
+ * `AppShellBody` is the page's surface, whose edge goes over the sidebar's as that collapses. One
+ * with `whole` after the `Sidebar` comes up over both, so the window ends as one surface.
+ */
+function AppShellSurface({ className, whole = false, ...props }: React.ComponentProps<"div"> & { whole?: boolean }) {
+  return (
+    <div
+      aria-hidden
+      data-slot="app-shell-surface"
+      data-beside-sidebar={whole ? undefined : ""}
+      className={cn(
+        whole ? "pk-app-shell-whole inset-0" : "pk-app-shell-surface inset-y-0",
+        "pointer-events-none absolute hidden md:block",
+        className
+      )}
       {...props}
     />
   )
@@ -116,4 +143,4 @@ function AppShellSkipLink({
   )
 }
 
-export { AppShell, AppShellBody, AppShellHeader, AppShellSkipLink }
+export { AppShell, AppShellBody, AppShellHeader, AppShellSkipLink, AppShellSurface }

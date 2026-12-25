@@ -73,7 +73,7 @@ export function holdWhatIsTyped(): void {
 }
 
 /** The conversation that is on its way to the screen: undefined when nothing is. */
-function sessionOnItsWay(): string | null | undefined {
+export function sessionOnItsWay(): string | null | undefined {
   if (ahead !== null) return ahead.session;
   const next = pagesAsked();
   if (next === null) return undefined;

@@ -422,16 +422,12 @@ function ShellLayout({ renderRoute }: LayoutProps) {
           </KitSidebar>
         )}
         <ShellGround />
-        {/* Clear over a wallpaper, so the image shows behind the page (the UI package's
-              wallpaper rules, keyed on `.ui-shell[data-wallpaper]`, clear the surfaces inside). */}
+        {/* Over a wallpaper the kit's shell leaves it clear, and the UI package's wallpaper rules, keyed
+              on `.ui-shell[data-wallpaper]`, the surfaces inside. */}
         <SidebarInset
           render={<div />}
           data-has-banner={bannerShown ? "" : undefined}
           data-phone-count={column.menuNote?.count ? "" : undefined}
-          className={cn(
-            "min-h-0 overflow-hidden",
-            background.image === null ? "bg-background" : "bg-transparent",
-          )}
         >
           {/* The outermost menu on a phone: it carries a count for EITHER trail, so its wording
                 is the combined one — naming one of two updates would point at the wrong trail.
@@ -648,13 +644,11 @@ function FoldingShell({
         } as CSSProperties
       }
     >
-      {/* The window is the chrome plane and the page a sheet laid on it (DESIGN.md §Elevation);
-          over a wallpaper the image is the window, so the page stays flat on it. */}
       <AppShell
         ref={shellRef}
         className="ui-shell"
-        variant={wallpaper ? "flat" : "sheet"}
-        data-sidebar={fullScreen ? "none" : shownCollapsed ? "collapsed" : "expanded"}
+        variant="panes"
+        {...(fullScreen ? { "data-sidebar": "none" } : {})}
         {...(wallpaper ? { "data-wallpaper": "" } : {})}
         {...(waits ? { "data-column-next": "" } : {})}
         {...(fold.atOnce ? { "data-column-at-once": "" } : {})}

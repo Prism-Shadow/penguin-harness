@@ -354,6 +354,7 @@ export class StorageCleanupService {
             kind: "serverCache",
             reason: "idle",
             name,
+            ...(location.is === undefined ? {} : { is: location.is }),
             bytes: size.bytes,
             lastModifiedAt: iso(size.newestMs),
             selected: location.selected,
