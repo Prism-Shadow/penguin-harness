@@ -104,7 +104,7 @@ function TagInput({
 }) {
   const t = useKitStrings()
   const [inner, setInner] = React.useState<string[]>(defaultValue ?? [])
-  const tags = useShown(value, inner, defaultValue ?? [])
+  const tags = useShown(value ?? undefined, inner, defaultValue ?? [])
   const [text, setText] = React.useState("")
   const [announcement, setAnnouncement] = React.useState("")
   const input = React.useRef<HTMLInputElement>(null)
@@ -131,7 +131,7 @@ function TagInput({
   })
 
   const commit = (next: string[]) => {
-    if (value === undefined) setInner(next)
+    if (value == null) setInner(next)
     onValueChange?.(next)
     const added = next.filter((tag) => !tags.includes(tag))
     const removed = tags.filter((tag) => !next.includes(tag))

@@ -48,7 +48,7 @@ function useModelSelectorState({
 }: ModelSelectorStateProps) {
   const [innerValue, setInnerValue] = React.useState(defaultValue)
   const [innerOpen, setInnerOpen] = React.useState(defaultOpen)
-  const value = useShown(valueProp, innerValue, defaultValue)
+  const value = useShown(valueProp ?? undefined, innerValue, defaultValue)
   const open = openProp ?? innerOpen
   const setOpen = React.useCallback(
     (next: boolean) => {
@@ -59,7 +59,7 @@ function useModelSelectorState({
   )
   const select = React.useCallback(
     (next: string) => {
-      if (valueProp === undefined) setInnerValue(next)
+      if (valueProp == null) setInnerValue(next)
       onValueChange?.(next)
       setOpen(false)
     },

@@ -22,7 +22,7 @@ function InputOTP({
   const [inner, setInner] = React.useState(() =>
     defaultValue == null ? "" : String(defaultValue)
   )
-  const value = useShown(valueProp, inner, defaultValue == null ? "" : String(defaultValue))
+  const value = useShown(valueProp ?? undefined, inner, defaultValue == null ? "" : String(defaultValue))
   return (
     <OTPInput
       data-slot="input-otp"
@@ -38,7 +38,7 @@ function InputOTP({
       {...props}
       value={value}
       onChange={(next: string) => {
-        if (valueProp === undefined) setInner(next)
+        if (valueProp == null) setInner(next)
         onChange?.(next)
       }}
     />

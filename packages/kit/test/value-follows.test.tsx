@@ -16,6 +16,7 @@ import { EditableText } from "../src/components/editable-text"
 import { HotkeyInput } from "../src/components/hotkey-input"
 import { Input } from "../src/components/input"
 import { InputOTP, InputOTPGroup, InputOTPSlot } from "../src/components/input-otp"
+import { ModelSelector, ModelSelectorContent, ModelSelectorItem } from "../src/components/model-selector"
 import { NativeSelect, NativeSelectOption } from "../src/components/native-select"
 import { NumberInput } from "../src/components/number-input"
 import { PasswordInput } from "../src/components/password-input"
@@ -240,4 +241,36 @@ it("a default stands until a value is given, also beside `value={undefined}`", a
   expect(box(el)).toBe("5")
   give(68.5)
   expect(box(el)).toBe("68.5")
+})
+
+it.each(["TagInput", "InputOTP", "TimeWheels"])("%s takes null for none, as the guide says", async (name) => {
+  const part = PARTS[name]!
+  const { el, give } = mount(part, true)
+  for (const [value, shown] of [[null, part.none], part.a, [null, part.none]] as const) {
+    give(value)
+    await settle()
+    expect(part.read(el)).toEqual(shown)
+  }
+})
+
+it("ModelSelector keeps the person's choice while its value is null", async () => {
+  mount(
+    {
+      ...PARTS.Input!,
+      draw: () => (
+        <ModelSelector open value={null as unknown as string}>
+          <ModelSelectorContent>
+            <ModelSelectorItem value="x">x</ModelSelectorItem>
+            <ModelSelectorItem value="y">y</ModelSelectorItem>
+          </ModelSelectorContent>
+        </ModelSelector>
+      ),
+    },
+    false
+  )
+  await settle()
+  const rows = () => [...document.querySelectorAll<HTMLElement>("[cmdk-item]")]
+  act(() => rows()[1]!.click())
+  await settle()
+  expect(rows().filter((x) => x.dataset.checked === "true").map((x) => x.textContent)).toEqual(["y"])
 })

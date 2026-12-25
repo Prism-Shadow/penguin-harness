@@ -302,11 +302,11 @@ function TimeWheels({
   const t = useKitStrings()
   const locale = intlLocale(useKitLocale())
   const [inner, setInner] = React.useState(defaultValue ?? "00:00")
-  const time: ClockTime = parseTime(useShown(value, inner, defaultValue ?? "00:00")) ?? { hour: 0, minute: 0 }
+  const time: ClockTime = parseTime(useShown(value ?? undefined, inner, defaultValue ?? "00:00")) ?? { hour: 0, minute: 0 }
   const cycle = hourCycle ?? hourCycleOf(locale)
   const set = (next: ClockTime) => {
     const v = timeValue(next)
-    if (value === undefined) setInner(v)
+    if (value == null) setInner(v)
     onValueChange?.(v)
   }
   const minute = (
