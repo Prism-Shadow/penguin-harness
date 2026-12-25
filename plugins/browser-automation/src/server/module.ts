@@ -280,7 +280,7 @@ export class BuiltinBrowserRoutes {
     const browser = new BuiltinBrowser({
       port,
       root: this.paths.root,
-      config: this.config,
+      settings,
       maxOpen: () => readResourceLimit(settings, "browserMaxOpen"),
       projectOf: (sessionId) => this.sessions.findById(sessionId)?.projectId ?? null,
       publish: (event) => {

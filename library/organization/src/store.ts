@@ -7,7 +7,11 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { atomicWriteFile } from "@prismshadow/penguin-core";
-import { TomlConfigFile, YamlConfigFile, configLockDir } from "@prismshadow/penguin-core/config-file";
+import {
+  TomlConfigFile,
+  YamlConfigFile,
+  configLockDir,
+} from "@prismshadow/penguin-core/config-file";
 import type { ConfigScope } from "@prismshadow/penguin-library-setting/config-service";
 import {
   containedFile,

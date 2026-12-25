@@ -5,6 +5,7 @@
       "@prismshadow/penguin-core": ["./packages/core/src/index.ts"],
       "@prismshadow/penguin-core/*": ["./packages/core/src/*"],
       "@prismshadow/penguin-core/atomic-write": ["./packages/core/src/internal/atomic-write.ts"],
+      "@prismshadow/penguin-core/config-file": ["./packages/core/src/internal/config-file.ts"],
       "@prismshadow/penguin-core/context-limits": ["./packages/core/src/llm/context-limits.ts"],
       "@prismshadow/penguin-core/model-connection": [
         "./packages/core/src/state/model-connection.ts"

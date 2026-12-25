@@ -78,8 +78,8 @@ import { BrowserUnavailableError } from "./link.js";
 import {
   SettingsStore,
   legacySettingsFile,
-  memoryBrowserConfigPort,
-  type BuiltinBrowserConfigPort,
+  memoryBrowserSettingsPort,
+  type BuiltinBrowserSettingsPort,
 } from "./settings.js";
 import { SiteIconStore, siteIconDir } from "./site-icons.js";
 import type { SiteIcon, SiteIconStoreOptions } from "./site-icons.js";
@@ -265,8 +265,8 @@ export interface BuiltinBrowserDeps {
    * counts only without a shell: a desktop app is never anyone's machine.
    */
   machine?: boolean;
-  /** Host configuration service storing browser settings (`builtinBrowser.homepage`). */
-  config?: BuiltinBrowserConfigPort;
+  /** Host SQLite settings store holding browser settings (`builtinBrowser.homepage`). */
+  settings?: BuiltinBrowserSettingsPort;
   /** The hub link's timing (tests). */
   hubLinkTiming?: Partial<ExtensionLinkTiming>;
   /** The start page's sites, whose icons `siteIcon` answers (tests); START_PAGE_SITE_URLS by default. */
@@ -310,7 +310,7 @@ export class BuiltinBrowser {
     this.noTabs = new TabRegistry(now);
     this.history = new HistoryStore(historyFile(deps.root), { now, log: deps.log });
     this.settings = new SettingsStore(
-      deps.config ?? memoryBrowserConfigPort(),
+      deps.settings ?? memoryBrowserSettingsPort(),
       legacySettingsFile(deps.root),
       deps.log,
     );

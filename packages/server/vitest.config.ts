@@ -130,6 +130,12 @@ export default defineConfig({
         ),
       },
       {
+        find: "@prismshadow/penguin-core/config-file",
+        replacement: fileURLToPath(
+          new URL("../../packages/core/src/internal/config-file.ts", import.meta.url),
+        ),
+      },
+      {
         find: "@prismshadow/penguin-core/version",
         replacement: fileURLToPath(
           new URL("../../packages/core/src/internal/version.ts", import.meta.url),
