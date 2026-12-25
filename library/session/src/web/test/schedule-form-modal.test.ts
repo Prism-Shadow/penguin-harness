@@ -164,6 +164,22 @@ describe("the scheduled task form", () => {
     });
   });
 
+  it("says nothing of the next run while the interval is empty, only what is missing", async () => {
+    const { server } = await openForm();
+    await type(inForm(en.schedule.prompt), "Write the report.");
+    await choose(en.schedule.when.label, en.schedule.when.repeats.every);
+    expect(topDialog().textContent).toContain("Next:");
+    const count = topDialog().querySelector<HTMLInputElement>(
+      `input[aria-label="${en.schedule.when.count}"]`,
+    )!;
+    await type(count, "");
+    await click(verb(en.common.create));
+    expect(topDialog().textContent).toContain(en.schedule.when.problems.period);
+    expect(topDialog().textContent).not.toContain(en.schedule.when.noNext);
+    expect(topDialog().textContent).not.toContain("Next:");
+    expect(server.writes()).toEqual([]);
+  });
+
   it("offers no workdays on an older server, which would run them every day", async () => {
     const { server } = await openForm(null, { schedulesKnowDays: false });
     await listed(server);

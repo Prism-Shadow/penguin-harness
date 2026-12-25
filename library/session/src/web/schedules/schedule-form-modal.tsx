@@ -515,7 +515,7 @@ function ScheduleFormDialog({
               {lockedSessionId !== undefined ? (
                 // Pinned to one Session: the target is a fact of where the form was opened — shown, not chosen.
                 <FieldDescription>
-                  {chat === null ? S.schedule.targetThisSession : S.schedule.targetFact(chat)}
+                  {chat == null ? S.schedule.targetThisSession : S.schedule.targetFact(chat)}
                 </FieldDescription>
               ) : (
                 <>

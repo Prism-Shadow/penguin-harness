@@ -7,7 +7,8 @@
  * - a plugin's icon in Settings covers the plate the other rows' line icons stand on, whatever
  *   size the theme gives the plate;
  * - what a suggested schedule's row says is readable on it (4.5:1), at rest and hovered, no word
- *   leaves its row, and its time stays on one line on a phone, in Chinese and in English.
+ *   leaves its row, its time stays on one line on a phone, in Chinese and in English, and its
+ *   drawing is there in the first frame that shows the row.
  */
 import { expect, test } from "@playwright/test";
 import { ADMIN_ID, ADMIN_PASSWORD, login, provisionAndLogin, userFor } from "./auth.mjs";
@@ -208,9 +209,7 @@ async function inkOnRow(row, text) {
  * task is, so these cases have a person of their own.
  */
 const rows = (page) =>
-  page
-    .locator('button[data-slot="item"]')
-    .filter({ has: page.locator('.pk-app-icon img[src*="idea"]') });
+  page.locator('button[data-slot="item"]').filter({ has: page.locator(".pk-app-icon > img") });
 
 test("a suggested schedule's text is readable on its row, hovered too, in every theme", async ({
   page,
@@ -267,3 +266,24 @@ for (const lang of ["zh", "en"])
       expect.soft(Math.max(...seen.map((row) => row.over)), `${width}`).toBeLessThan(0);
     }
   });
+
+test("the suggested schedules are painted with their drawings in the first frame", async ({
+  page,
+}) => {
+  await provisionAndLogin(page.request, userFor("suggestframe"), "password123");
+  // A drawing that is a file of its own would come long after the words.
+  await page.route(/\.svg/, async (route) => {
+    await new Promise((done) => setTimeout(done, 3000));
+    await route.continue().catch(() => {});
+  });
+  await page.addInitScript(() => {
+    const look = () => {
+      const icons = [...document.querySelectorAll('button[data-slot="item"] .pk-app-icon > img')];
+      if (icons.length === 0) return requestAnimationFrame(look);
+      window.__first = icons.map((icon) => icon.complete && icon.naturalWidth > 0);
+    };
+    requestAnimationFrame(look);
+  });
+  await page.goto("/agents/default_agent?tab=schedules");
+  await expect.poll(() => page.evaluate(() => window.__first)).toEqual([true, true, true, true]);
+});

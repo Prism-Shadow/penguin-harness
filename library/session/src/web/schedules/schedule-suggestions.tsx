@@ -8,6 +8,7 @@
  */
 import { useId, type ReactNode } from "react";
 import {
+  APP_ICON_FILES,
   AppIcon,
   InsetGroup,
   InsetGroupContent,
@@ -20,6 +21,16 @@ import {
 } from "@prismshadow/penguin-kit";
 import { S } from "@prismshadow/penguin-web/internal";
 import type { AiExample } from "@prismshadow/penguin-library-agent/web/ai-create";
+
+// The four drawings come with this module, as `data:` URLs: as files they were asked for once the
+// rows stood, and arrived one by one after the words.
+const DRAWINGS = import.meta.glob<string>(
+  "../../../../../packages/kit/src/assets/app-icons/idea--{daily-brief,weekly-review,follow-up,monitor}.svg",
+  { eager: true, query: "?raw", import: "default" },
+);
+for (const path in DRAWINGS)
+  APP_ICON_FILES[path.slice(path.lastIndexOf("/") + 1, -4)] =
+    `data:image/svg+xml,${encodeURIComponent(DRAWINGS[path]!)}`;
 
 export type ScheduleSuggestionKey = "dailyBrief" | "weeklyReview" | "followUp" | "monitor";
 

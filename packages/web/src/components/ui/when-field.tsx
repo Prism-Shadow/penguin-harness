@@ -88,6 +88,9 @@ export function WhenField({
   const setPeriod = (n: number | null, u: Unit) =>
     onValueChange({ ...value, period: `${n ?? ""}${u}` });
   const next = nextRun(value, now);
+  // An unreadable start or interval has no next run to speak of, also before Save asks for it.
+  const wrong =
+    problem !== undefined || ["start", "period"].includes(whenProblem(value, now) ?? "");
   const errorId = `${uid}-error`;
   const invalid = (...of: (typeof problem)[]) =>
     problem !== undefined && of.includes(problem)
@@ -190,11 +193,14 @@ export function WhenField({
             ))}
           </ToggleGroup>
         )}
-        <FieldDescription aria-live="polite">
-          {next === null
-            ? words.noNext
-            : S.schedule.human.next(describeInstant(next.toISOString(), locale, now))}
-        </FieldDescription>
+        {/* While a field is wrong, only its error is said. */}
+        {!wrong && (
+          <FieldDescription aria-live="polite">
+            {next === null
+              ? words.noNext
+              : S.schedule.human.next(describeInstant(next.toISOString(), locale, now))}
+          </FieldDescription>
+        )}
         {problem !== undefined && problem !== "end" && (
           <FieldError id={errorId}>{words.problems[problem]}</FieldError>
         )}

@@ -13,6 +13,7 @@ import {
   ItemDescription,
   ItemTitle,
   Status,
+  Skeleton,
   Switch,
   Tooltip,
   TooltipContent,
@@ -56,7 +57,15 @@ export function ScheduleRow({
   const navigate = useNavigate();
   const elsewhere = here ? undefined : item.sessionId;
   const chat = useSessionTitle(elsewhere, useProject().currentProject?.projectId ?? null);
-  const target = chat === null ? S.schedule.targetOther : S.schedule.targetFact(chat);
+  // Where it goes when that isn't the chat on screen; undefined while that chat's name is read.
+  const target =
+    item.sessionId === undefined
+      ? S.schedule.targetNew
+      : chat === undefined
+        ? undefined
+        : chat
+          ? S.schedule.targetFact(chat)
+          : S.schedule.targetOther;
   const title = taskTitle(item);
   const getItems = () => [
     ...(elsewhere === undefined
@@ -77,13 +86,12 @@ export function ScheduleRow({
     <ThingMenu getItems={getItems} render={<Item />}>
       <ItemContent>
         <ItemTitle className="w-full min-w-0">
-          {/* The whole prompt, where an unbound task goes and its last run are not on screen. */}
+          {/* The whole prompt and its last run are not on screen. */}
           <Tooltip>
             <TooltipTrigger render={<span className="truncate" />}>{title}</TooltipTrigger>
             <TooltipContent className="max-w-80 whitespace-pre-line">
               {[
                 item.prompt,
-                item.sessionId === undefined ? S.schedule.targetNew : "",
                 item.lastFiredAt === undefined
                   ? ""
                   : S.agent.scheduleLastFired(
@@ -96,16 +104,26 @@ export function ScheduleRow({
           </Tooltip>
           {item.queued && <Badge variant="secondary">{S.schedule.queued}</Badge>}
         </ItemTitle>
-        <span className="flex flex-wrap items-center gap-x-2">
+        <span className="flex flex-wrap items-center gap-x-1">
           {/* A task that runs as set needs nothing from anyone: only another state is named. */}
           {item.status !== "active" && (
             <Status status={scheduleTone(item.status)}>
               {S.schedule.statusNames[item.status] ?? item.status}
             </Status>
           )}
-          <ItemDescription>{item.invalidReason ?? describeSchedule(item, locale)}</ItemDescription>
+          <ItemDescription>
+            {item.status !== "active" && "· "}
+            {item.invalidReason ?? describeSchedule(item, locale)}
+          </ItemDescription>
         </span>
-        {elsewhere !== undefined && <ItemDescription>{target}</ItemDescription>}
+        {here || item.status === "invalid" ? null : target !== undefined ? (
+          <ItemDescription>{target}</ItemDescription>
+        ) : (
+          // The line has its room from the start, so the name moves nothing when it comes.
+          <Skeleton className="w-fit">
+            <ItemDescription>{S.schedule.targetOther}</ItemDescription>
+          </Skeleton>
+        )}
       </ItemContent>
       {(owner || elsewhere !== undefined) && (
         <ItemActions>

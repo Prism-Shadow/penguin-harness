@@ -153,6 +153,19 @@ describe("the scheduled-tasks panel of a conversation on a machine", () => {
     expect(saved?.sessionId).toBeUndefined();
   });
 
+  it("keeps the button to create one while a filter leaves nothing", async () => {
+    await openPanel(
+      [1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => task(`more-${n}`, `Look at buoy ${n}.`)),
+    );
+    const paused = [...document.querySelectorAll('[data-slot="segmented-item"]')].find(
+      (item) => item.textContent === en.schedule.filterPaused,
+    )!;
+    await click(paused);
+    await waitFor(() => document.body.textContent?.includes(en.schedule.panelNoMatch) === true);
+    expect(document.querySelectorAll('[role="switch"]')).toHaveLength(0);
+    expect(button(en.schedule.addTitle)).toBeDefined();
+  });
+
   it("deletes a task from the row menu on the machine, once confirmed", async () => {
     const server = await openPanel();
     await click(button(en.agent.scheduleRowActions(TITLE)));
