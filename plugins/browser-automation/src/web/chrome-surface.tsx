@@ -38,8 +38,8 @@ import { requestSettings, toneInk } from "@prismshadow/penguin-web-plugin";
 import { AddressBar } from "./address-bar";
 import {
   activateBrowserTab,
-  closeRemoteTab,
-  navigateRemoteTab,
+  closeChromeTab,
+  navigateChromeTab,
   openBrowserTab,
   switchTabControl,
 } from "./browser-actions";
@@ -75,7 +75,7 @@ export function ChromeSurface({ state, active }: { state: BrowserState; active: 
   const connect = () => setPairing(true);
   const navigate = (url: string) => {
     if (tab === null) void openBrowserTab(url);
-    else navigateRemoteTab(tab.id, url);
+    else navigateChromeTab(tab.id, url);
   };
   const lease = tab === null ? null : leaseOfTab(state, tab.id);
   const ringShown =
@@ -183,7 +183,7 @@ export function ChromeSurface({ state, active }: { state: BrowserState; active: 
           busy={(id) => tabBusy(state, id)}
           heavyMemory={() => null}
           onSelect={(id) => activateBrowserTab(id, "chrome")}
-          onClose={(id) => closeRemoteTab(id)}
+          onClose={closeChromeTab}
           onNew={() => void openBrowserTab()}
         />
       )}
